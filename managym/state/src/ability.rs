@@ -1041,6 +1041,10 @@ pub enum TriggerCondition {
         who: Actor,
         predicate: CardPredicate,
         nth: Option<u32>,
+        /// "your second or later spell each turn": at least this many matching
+        /// spells cast by the caster this turn, the new one included.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_nth: Option<u32>,
         /// What the spell must target as it is cast ("a spell that targets
         /// this creature").
         #[author(default = SpellTargetFilter::Any)]
@@ -1121,6 +1125,8 @@ pub enum TriggerCondition {
     /// player is "that player".
     ActivatesAbility {
         who: Actor,
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
         source: CardPredicate,
         /// "an exhaust ability" (CR 702.177a): only exhaust activations.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1129,6 +1135,17 @@ pub enum TriggerCondition {
         /// use the stack.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         nonmana_only: bool,
+        /// "an ability that targets a creature or player" (CR 115.1): what
+        /// the activation's chosen targets must include. A mana ability has
+        /// no targets (CR 605.1a), so a filter never matches one.
+        #[author(default = SpellTargetFilter::Any)]
+        #[serde(skip_serializing_if = "SpellTargetFilter::is_any")]
+        targets: SpellTargetFilter,
+        /// "an ability" of a source in any zone, a card in a hand, graveyard
+        /// or exile included (CR 602.2b); lifts only the battlefield
+        /// requirement, `source` still filters.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        any_zone: bool,
     },
     /// "Whenever [who] loses life" (CR 119.3): once per committed decrease
     /// of a life total, damage included; prevented or replaced loss that
@@ -1317,8 +1334,21 @@ pub enum TriggerCondition {
     /// leaves both doors of a Room `who` controls unlocked.
     FullyUnlocksRoom { who: Actor },
     /// CR 701.3a, 603.2: the subject Aura, Equipment or Fortification became
-    /// attached to a permanent; `Triggering` is the host it attached to.
-    BecomesAttached { subject: TriggerSubject },
+    /// attached to a permanent; `Triggering` is the host it attached to and
+    /// the attachment is remembered. The host must be `host_whose` and match
+    /// `host`, and with `host_mana_value_at_most_attachment` its mana value
+    /// is at most the attachment's (CR 202.3e: `{X}` is 0 on the battlefield).
+    BecomesAttached {
+        subject: TriggerSubject,
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "Whose::is_any")]
+        host_whose: Whose,
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
+        host: CardPredicate,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        host_mana_value_at_most_attachment: bool,
+    },
     /// CR 508.3f, 509.3g: unblocked when blocker declaration finishes.
     AttacksUnblocked {
         subject: TriggerSubject,
@@ -1743,6 +1773,7 @@ impl TriggerCondition {
             who,
             predicate,
             nth: None,
+            min_nth: None,
             targets: SpellTargetFilter::Any,
             owner: Actor::AnyPlayer,
             cast_from: None,
@@ -2104,6 +2135,7 @@ impl Condition {
             EffectValue::PermanentsEnteredThisTurn {
                 predicate: Box::new(predicate),
                 another: false,
+                except_triggering: false,
             },
             1,
         )
@@ -2125,7 +2157,7 @@ impl Condition {
     }
 
     pub fn is_land_entered_this_turn(&self) -> bool {
-        matches!(self.at_least_one_value(), Some(EffectValue::PermanentsEnteredThisTurn { predicate, another: false }) if **predicate == CardPredicate::land())
+        matches!(self.at_least_one_value(), Some(EffectValue::PermanentsEnteredThisTurn { predicate, another: false, except_triggering: false }) if **predicate == CardPredicate::land())
     }
 
     pub fn target_matches(predicate: CardPredicate) -> Self {
@@ -3630,6 +3662,9 @@ pub enum PlayerQuantity {
     /// (CR 700.8c).
     PartySize,
     RingTemptations,
+    /// The player themself: `1` per selected player, so a sum counts the
+    /// players chosen ("any number of target opponents", CR 115.1).
+    Count,
 }
 
 /// Bindings an expression can ask for. A bound role can have no subject,
@@ -3814,6 +3849,10 @@ pub enum EffectValue {
         /// (CR 109.1, 400.7).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         another: bool,
+        /// "for each other ... that entered": the triggering permanent is
+        /// not counted (CR 603.2), whichever ability it triggered.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        except_triggering: bool,
     },
     /// Matching creatures you declared as attackers this turn (CR 508.1a),
     /// counting each object once and reading ones that left as they last
@@ -4658,7 +4697,7 @@ pub enum ObjectSelector {
         in_zone: Option<ZoneType>,
         /// Only objects this player owns ("the cards you shuffled in this
         /// way", CR 108.3), read where `you` is the resolving player.
-        #[serde(skip_serializing_if = "Actor::is_any")]
+        #[serde(default, skip_serializing_if = "Actor::is_any")]
         owned_by: Actor,
         /// Only permanents this player now controls (CR 108.4), read where
         /// `you` is the resolving player: a delayed return that checks the
@@ -10616,6 +10655,15 @@ impl EffectValue {
                 ContextMask::SOURCE_CAST_PAYMENT
             }
             Self::SpellsCastBeforeTriggering { .. } => ContextMask::TRIGGERING_OBJECT,
+            Self::PermanentsEnteredThisTurn {
+                except_triggering, ..
+            } => {
+                if *except_triggering {
+                    ContextMask::TRIGGERING_OBJECT
+                } else {
+                    ContextMask::NONE
+                }
+            }
             Self::TriggeringAmount | Self::TriggeringSpellModes => {
                 ContextMask::TRIGGERING_EVENT_VALUE
             }
@@ -10640,7 +10688,6 @@ impl EffectValue {
             | Self::GraveyardsAtLeast { .. }
             | Self::DistinctPermanentNames(_)
             | Self::MostPermanentsSharingName(_)
-            | Self::PermanentsEnteredThisTurn { .. }
             | Self::AttackedThisTurn(_)
             | Self::AttackedThisTurnBy { .. }
             | Self::SpellsCastThisTurn { .. }
@@ -10657,8 +10704,24 @@ impl EffectValue {
             | Self::AttackedThisTurn(predicate)
             | Self::AttackedThisTurnBy { predicate, .. }
             | Self::CreaturesDiedThisTurn { predicate, .. } => Needs::predicate(predicate),
-            Self::PermanentsEnteredThisTurn { predicate, another }
-            | Self::SpellsCastThisTurn {
+            Self::PermanentsEnteredThisTurn {
+                predicate,
+                another,
+                except_triggering,
+            } => {
+                let needs = Needs::predicate(predicate);
+                let needs = if *another {
+                    needs.union(Needs::SOURCE)
+                } else {
+                    needs
+                };
+                if *except_triggering {
+                    needs.union(Needs::TRIGGERING)
+                } else {
+                    needs
+                }
+            }
+            Self::SpellsCastThisTurn {
                 predicate, another, ..
             } => {
                 let needs = Needs::predicate(predicate);

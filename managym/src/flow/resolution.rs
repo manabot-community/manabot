@@ -1143,11 +1143,24 @@ impl ValueEnv for GameValueEnv<'_> {
         })
     }
 
-    fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize {
+    fn triggering_object(&self) -> Option<ObjectId> {
+        self.game
+            .select_triggering(self.triggering?.target)
+            .into_iter()
+            .next()
+    }
+
+    fn entered_permanents(
+        &self,
+        predicate: &CardPredicate,
+        another: bool,
+        except: Option<ObjectId>,
+    ) -> usize {
         self.game.matching_entries(
             self.controller,
             self.source,
             another,
+            except,
             predicate,
             |object, entered_as| match entered_as {
                 Some(lki) => self.game.lki_matches_predicate(lki, predicate, self.asker),
@@ -3801,6 +3814,22 @@ impl Game {
         Some(modification)
     }
 
+    /// CR 611.2b: "for as long as that Aura is attached to it" follows the
+    /// attachment the trigger remembered, not the ability's source; from here
+    /// it is an ordinary `WhileAttached` record on that attachment.
+    fn attachment_bound_duration(
+        &self,
+        frame: &Frame,
+        duration: EffectDuration,
+    ) -> Option<(Option<ObjectId>, EffectDuration)> {
+        if duration != EffectDuration::WhileRememberedAttached {
+            return Some((frame.source_ref(), duration));
+        }
+        // No remembered Aura: the effect never began, so it must not bind to the source.
+        let aura = frame.scope().remembered.first()?.object;
+        Some((Some(aura), EffectDuration::WhileAttached))
+    }
+
     fn apply_continuous_in_frame(
         &mut self,
         frame: &Frame,
@@ -3808,7 +3837,10 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
-        let mut source_object = frame.source_ref();
+        let Some((mut source_object, duration)) = self.attachment_bound_duration(frame, duration)
+        else {
+            return;
+        };
         if duration == EffectDuration::UntilSourceCastFromExile {
             source_object = source_object
                 .filter(|source| self.state.zones.zone_of(*source) == Some(ZoneType::Exile));
@@ -5847,6 +5879,7 @@ impl Game {
                     }
                     return None;
                 }
+                let (source_object, duration) = self.attachment_bound_duration(frame, *duration)?;
                 let mut affected = Vec::new();
                 for id in permanents {
                     let permanent = self.live_permanent(id);
@@ -5857,11 +5890,11 @@ impl Game {
                 }
                 self.record_continuous(
                     frame.source(),
-                    frame.source_ref(),
+                    source_object,
                     player,
                     affected,
                     Modification::Control,
-                    *duration,
+                    duration,
                 );
                 frame.results_mut().moved.retain(|&object| {
                     self.state

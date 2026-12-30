@@ -358,7 +358,7 @@ impl StateReads {
                 PlayerQuantity::TurnsTaken | PlayerQuantity::ExtraTurnsBegun => {
                     self.history.include(HistoryMask::TURN)
                 }
-                PlayerQuantity::StartingLife => {}
+                PlayerQuantity::StartingLife | PlayerQuantity::Count => {}
             },
             _ => {}
         }

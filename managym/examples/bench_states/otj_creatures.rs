@@ -9,6 +9,33 @@ use managym::state::{mana::Mana, player::ManaPayment};
 
 pub(super) const STATES: &[State] = &[
     State::new(
+        "otj-ghired",
+        "N Ogres copying N tokens that entered this turn",
+    ),
+    State::new(
+        "otj-ertha",
+        "N Mercenaries with a copied activation and new targets",
+    ),
+    State::new(
+        "otj-geralf",
+        "Dread Summons creates N Zombies together under Geralf",
+    ),
+    State::new(
+        "otj-summons",
+        "Dread Summons with a Gray Ogre instead of Geralf",
+    ),
+    State::new(
+        "otj-static-hand",
+        "N uncastable Archangels with static abilities and no plot",
+    ),
+    State::new("otj-fblthp", "Two library plot prices after N plots"),
+    State::new("otj-eriette", "N Pacifisms stealing N opposing Bear Cubs"),
+    State::new("otj-fortune", "Fortune attacks with N recorded saddlers"),
+    State::new(
+        "otj-beaver",
+        "Giant Beaver attacks with N recorded saddlers",
+    ),
+    State::new(
         "otj-calamity",
         "N distinct saddlers, two attacking copies and delayed sacrifices",
     ),
@@ -54,6 +81,48 @@ const WALKERS: [&str; 6] = [
 
 pub(super) fn seats(name: &str, n: usize, [us, them]: &mut [Seat; 2]) {
     match name {
+        "otj-ghired" => {
+            us.add("Ghired, Mirror of the Wilds", 1);
+            us.add("Gray Ogre", n);
+            us.tokens = vec!["token.zombie_2_2_b".into(); n];
+        }
+        "otj-ertha" => {
+            us.add("Ertha Jo, Frontier Mentor", 1);
+            us.tokens = vec!["token.mercenary_1_1_r".into(); n];
+        }
+        "otj-geralf" | "otj-summons" => {
+            us.add(
+                if name == "otj-geralf" {
+                    "Geralf, the Fleshwright"
+                } else {
+                    "Gray Ogre"
+                },
+                1,
+            );
+            us.hand.push("Dread Summons".into());
+            us.library_top = vec!["Bear Cub".into(); n];
+        }
+        "otj-static-hand" => us.hand = vec!["Archangel of Tithes".into(); n],
+        "otj-fblthp" => {
+            us.add("Fblthp, Lost on the Range", 1);
+            us.library_top = vec!["Brimstone Roundup".into(); n + 1];
+        }
+        "otj-eriette" => {
+            us.add("Eriette, the Beguiler", 1);
+            us.hand = vec!["Pacifism".into(); n];
+            them.add("Bear Cub", n);
+        }
+        "otj-fortune" | "otj-beaver" => {
+            us.add(
+                if name == "otj-fortune" {
+                    "Fortune, Loyal Steed"
+                } else {
+                    "Giant Beaver"
+                },
+                1,
+            );
+            us.add("Gray Ogre", n);
+        }
         "otj-calamity" => {
             us.add("Calamity, Galloping Inferno", 1);
             us.add("Gray Ogre", n);
@@ -129,6 +198,7 @@ pub(super) fn prepare(r: &Recipe, e: &mut Env) {
     for (i, p) in state.permanents.iter_mut().flatten().enumerate() {
         let kind = match state.objects[p.object.slot()].name.as_str() {
             "Gray Ogre" | "Wind Drake" | "Boggart Brute" => CounterKind::PlusOnePlusOne,
+            "Zombie Token" | "Mercenary Token" | "Bear Cub" => CounterKind::PlusOnePlusOne,
             "Prophetic Prism" => CounterKind::Charge,
             s if WALKERS.contains(&s) => CounterKind::Loyalty,
             _ => continue,
@@ -136,6 +206,17 @@ pub(super) fn prepare(r: &Recipe, e: &mut Env) {
         p.change_counters(kind, i as i32 + 1);
     }
     match r.state.as_str() {
+        "otj-geralf" | "otj-summons" => state.players[0]
+            .mana_pool
+            .add(&Mana::parse(&format!("{}BB", r.size)), None),
+        "otj-fblthp" | "otj-eriette" => {
+            for _ in 0..=r.size {
+                state.players[0].mana_pool.add(
+                    &Mana::parse(if r.state == "otj-fblthp" { "RRR" } else { "WW" }),
+                    None,
+                );
+            }
+        }
         "otj-jumper" => {
             let cards = state
                 .zones
@@ -177,6 +258,87 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut points = vec![("priority".into(), root.fork().unwrap())];
     let mut record = |label: &str, e: &Env| points.push((label.into(), e.fork().unwrap()));
     match r.state.as_str() {
+        "otj-static-hand" => {}
+        "otj-ghired" | "otj-ertha" => {
+            let mut e = follow(root, &[("activate", 0)]);
+            assert!(e.action_count().unwrap() >= r.size);
+            record("targets", &e);
+            choose(&mut e, |a| matches!(a, Action::ChooseTarget { .. }));
+            if r.state == "otj-ertha" {
+                record("retarget", &advance_to(e, Kind::ChooseTarget));
+            } else {
+                record("resolution", &before_resolution(e, false));
+            }
+        }
+        "otj-geralf" | "otj-summons" => {
+            let mut e = root.fork().unwrap();
+            cast(&mut e, "Dread Summons");
+            choose(
+                &mut e,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == r.size),
+            );
+            let mut e = before_resolution(e, false);
+            let prior = e.fixture_game_mut().state.turn.entered_this_turn.len();
+            record("resolution-entry", &e);
+            record("resolve-batch", &e);
+            choose(&mut e, |a| matches!(a, Action::PassPriority { .. }));
+            assert_eq!(
+                e.fixture_game_mut().state.turn.entered_this_turn.len(),
+                prior + r.size
+            );
+            if r.state == "otj-geralf" {
+                record("triggers", &e);
+                let last = until(e, "last Zombie trigger", |e| {
+                    let g = e.fixture_game_mut();
+                    g.state.stack_objects.len() == 1 && g.state.priority.consecutive_passes == 1
+                });
+                record("resolution-trigger", &last);
+            }
+        }
+        "otj-fblthp" => {
+            let mut e = root.fork().unwrap();
+            for _ in 0..r.size {
+                choose(&mut e, |a| matches!(a, Action::Plot { granted: true, .. }));
+            }
+            assert_eq!(
+                actions(&mut e)
+                    .iter()
+                    .filter(|a| matches!(a, Action::Plot { .. }))
+                    .count(),
+                2
+            );
+            record("plotted", &e);
+        }
+        "otj-eriette" => {
+            let mut e = root.fork().unwrap();
+            let hosts: Vec<_> = {
+                let state = &e.fixture_game_mut().state;
+                state
+                    .permanents
+                    .iter()
+                    .flatten()
+                    .filter(|p| state[p.object].name == "Bear Cub")
+                    .map(|p| state.permanent_of(p.object).unwrap())
+                    .collect()
+            };
+            assert_eq!(hosts.len(), r.size);
+            for host in hosts {
+                cast(&mut e, "Pacifism");
+                choose(
+                    &mut e,
+                    |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == host),
+                );
+                e = settle(e);
+                assert_eq!(
+                    e.fixture_game_mut().state.permanents[host]
+                        .as_ref()
+                        .unwrap()
+                        .controller,
+                    PlayerId(0)
+                );
+            }
+            record("control", &e);
+        }
         "otj-tithes" => record("attack", &combat(root, false).unwrap()),
         "otj-block-tax" | "otj-block-free" => {
             let mut e = combat(root, true).unwrap();
@@ -204,17 +366,51 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             let hand = advance_to(e, Kind::LookAndSelect);
             record("hand", &hand);
         }
-        "otj-calamity" | "otj-felidar" => {
+        "otj-calamity" | "otj-felidar" | "otj-fortune" | "otj-beaver" => {
             let mut e = follow(root, &[("activate", 0)]);
             record("saddle", &e);
             let calamity = r.state == "otj-calamity";
-            for _ in 0..if calamity { r.size } else { 1 } {
+            for _ in 0..if r.state == "otj-felidar" { 1 } else { r.size } {
                 pick(&mut e);
             }
             if e.action_space_kind() == Some(Kind::LookAndSelect) {
                 choose(&mut e, |a| matches!(a, Action::PayCost { .. }));
             }
             let mut ready = settle(e);
+            if matches!(r.state.as_str(), "otj-fortune" | "otj-beaver") {
+                assert_eq!(
+                    ready.fixture_game_mut().state.turn.saddled_this_turn.len(),
+                    r.size
+                );
+                let name = if r.state == "otj-fortune" {
+                    "Fortune, Loyal Steed"
+                } else {
+                    "Giant Beaver"
+                };
+                let mut e = until(ready, name, |e| {
+                    e.action_space_kind() == Some(Kind::DeclareAttacker)
+                });
+                let id = permanent(&mut e, name);
+                choose(
+                    &mut e,
+                    |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == id),
+                );
+                if r.state == "otj-fortune" {
+                    e = until(e, "end of combat", |e| {
+                        let g = e.fixture_game_mut();
+                        g.state.turn.current_step_kind() == StepKind::EndOfCombat
+                            && !g.state.stack_objects.is_empty()
+                            && g.state.priority.consecutive_passes == 1
+                    });
+                    record("resolution", &e);
+                    e = advance_to(e, Kind::LookAndSelect);
+                } else {
+                    e = advance_to(e, Kind::ChooseTarget);
+                }
+                assert!(e.action_count().unwrap() >= r.size);
+                record("saddlers", &e);
+                return points;
+            }
             if calamity {
                 assert_eq!(
                     ready.fixture_game_mut().state.turn.saddled_this_turn.len(),

@@ -1706,9 +1706,12 @@ fn substitute_alias(game: &Game, action: &Action, alias_object: ObjectId) -> Act
             object: alias_object,
             ability_index,
         },
-        Action::Plot { player, .. } => Action::Plot {
+        Action::Plot {
+            player, granted, ..
+        } => Action::Plot {
             player,
             object: alias_object,
+            granted,
         },
         Action::Foretell { player, .. } => Action::Foretell {
             player,

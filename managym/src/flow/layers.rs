@@ -2933,12 +2933,18 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .distinct_permanent_names(self.controller, predicate, self.source, usize::MAX)
     }
 
-    fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize {
+    fn entered_permanents(
+        &self,
+        predicate: &CardPredicate,
+        another: bool,
+        except: Option<ObjectId>,
+    ) -> usize {
         let source = self.source.map(|source| source.object);
         let history = self.eval.input.game().matching_entries(
             self.controller,
             source,
             another,
+            except,
             predicate,
             |object, entered_as| match entered_as {
                 Some(lki) => matches_departure(
@@ -4958,6 +4964,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure
         | StaticAbility::LookAtLibraryTop
+        | StaticAbility::PlotLibraryTop
         | StaticAbility::RevealLibraryTop
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
@@ -5698,6 +5705,7 @@ fn turn_entry_thresholds_count_arrivals_after_replacements() {
     let another = EffectValue::PermanentsEnteredThisTurn {
         predicate: Box::new(CardPredicate::creature()),
         another: true,
+        except_triggering: false,
     };
     for (moment, prior, expected) in [
         (EntryMoment::Replacement, false, 0),
