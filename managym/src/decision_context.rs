@@ -1203,6 +1203,10 @@ impl Game {
                     "tap_payment",
                     "Choose an untapped permanent to pay the ability's tap cost. Each selected tap is reserved until the mana ability pays its costs.",
                 ),
+                decision if decision.choosing_mana_evidence() => (
+                    "additional_cost",
+                    "Choose cards to exile from your graveyard to collect evidence for this mana ability.",
+                ),
                 Decision::ManaUpfront { .. } => (
                     "mana_payment",
                     "Pay the mana ability activation cost before choosing its output.",

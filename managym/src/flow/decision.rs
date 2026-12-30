@@ -89,7 +89,9 @@ pub struct ManaUpfrontActivation {
     /// Cards of the controller's graveyard exiled with the other costs.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub(crate) graveyard_exile: u8,
-    /// The permanents chosen for counted taps and sacrifices, owed until completion.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) collect_evidence: Option<u16>,
+    /// Objects chosen for costs, owed until completion.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub(crate) chosen: PaymentReceipt,
     pub(crate) output: Effect,
@@ -117,10 +119,15 @@ impl ManaUpfrontActivation {
             sacrifice: raw.sacrifice().cloned(),
             exile: raw.mana_exile().cloned().map(Box::new),
             graveyard_exile: raw.mana_graveyard_exile().unwrap_or(0),
+            collect_evidence: raw.mana_collect_evidence(),
             chosen: PaymentReceipt::default(),
             output: output.clone(),
             suffix: suffix.to_vec(),
         }
+    }
+
+    pub(crate) fn evidence_cards(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        self.chosen.contributed(How::Exiled, Toward::GraveyardExile)
     }
 
     pub(super) fn departure_how(&self) -> How {
@@ -2069,6 +2076,11 @@ fn order_next(cards: &mut [ObjectId], next: &mut usize, object: ObjectId) -> boo
 }
 
 impl Decision {
+    pub(crate) fn choosing_mana_evidence(&self) -> bool {
+        matches!(self, Self::ManaUpfront { activation, tap_remaining: 0, departure_remaining: 0, .. }
+            if !activation.needs_x() && activation.mana_cost.mana_value == 0 && activation.collect_evidence.is_some())
+    }
+
     pub(super) fn select_one(
         player: PlayerId,
         candidates: Vec<ObjectId>,
@@ -4220,6 +4232,11 @@ impl Game {
                         ActionSpaceKind::LookAndSelect,
                         self.mana_chosen_cost_actions(*player, None),
                     )
+                } else if suspended.decision.choosing_mana_evidence() {
+                    (
+                        ActionSpaceKind::LookAndSelect,
+                        self.mana_evidence_actions(*player, activation, None),
+                    )
                 } else {
                     (
                         ActionSpaceKind::PayOrNot,
@@ -5052,6 +5069,20 @@ impl Game {
                 }
                 self.apply_mana_upfront_x(*mode)?;
                 return self.advance_mana_upfront();
+            }
+            (
+                decision @ Decision::ManaUpfront {
+                    player, activation, ..
+                },
+                action,
+            ) if decision.choosing_mana_evidence() => {
+                if !self
+                    .mana_evidence_actions(*player, activation, Some(action))
+                    .contains(action)
+                {
+                    return Err(AgentError("invalid mana evidence payment".into()));
+                }
+                return self.apply_mana_evidence(action);
             }
             (
                 Decision::ManaUpfront {

@@ -722,6 +722,7 @@ impl Game {
             Action::ChooseMode { mode, .. } => self.mode_description(*mode),
             // CR 702.94a. Neither offer names the card: a declined reveal
             // leaves no label an opponent could read it from.
+            Action::PayCost { .. } if self.state.suspended_decision.as_ref().is_some_and(|s| s.decision.choosing_mana_evidence()) => Some("Finish exiling cards".into()),
             Action::PayCost { .. } if self.pending_miracle_cost().is_some() => {
                 Some("Reveal for miracle".into())
             }
@@ -867,6 +868,9 @@ impl Game {
                 object: object_id, ..
             } => {
                 let name = &self.state.entry_object(*object_id).name;
+                if self.state.suspended_decision.as_ref().is_some_and(|s| s.decision.choosing_mana_evidence()) {
+                    return Some(format!("Exile {name} to pay"));
+                }
                 if matches!(self.pending_choice, Some(PendingChoice::Splice { .. })) {
                     return Some(format!("Splice {name}"));
                 }

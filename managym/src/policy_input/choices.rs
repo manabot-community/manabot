@@ -1055,6 +1055,9 @@ impl<'game> Projection<'game> {
         if let Some(how) = activation.source_departure {
             costs.push(PaymentCost::source(how));
         }
+        if let Some(min) = activation.collect_evidence {
+            costs.push(PaymentCost::CollectEvidence(min));
+        }
         if let Some(sacrifice) = &activation.sacrifice {
             costs.push(PaymentCost::Sacrifice(sacrifice.clone()));
         }
@@ -1086,6 +1089,9 @@ impl<'game> Projection<'game> {
             activation.announced_x.map_or(0, i32::from),
         );
         self.cost_objects(node, &activation.chosen)?;
+        for object in activation.evidence_cards() {
+            self.object_edge(node, object, answer(AnswerLabel::Selected));
+        }
         for object in activation.sacrificed() {
             self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
         }
@@ -1149,6 +1155,19 @@ impl<'game> Projection<'game> {
             });
         }
 
+        if let Some(min_value) = activation
+            .collect_evidence
+            .filter(|_| activation.mana_cost.mana_value == 0)
+        {
+            return self.component_offers(
+                &CostComponent::CollectEvidence {
+                    min_value,
+                    value: self.view.game.mana_evidence_value(activation),
+                    linked: false,
+                },
+                actions,
+            );
+        }
         self.ask_term = Some(AskTerm::Mana);
         self.ask_text = pips(&activation.mana_cost)?;
         self.mana_balance(*player, &activation.mana_cost)?;

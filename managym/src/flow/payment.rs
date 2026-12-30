@@ -2327,7 +2327,7 @@ impl Game {
                         self.cost_objects(player, Some(source), &frame, part, &receipt, &[]),
                         cost.count,
                     ),
-                    // Graveyard cards are checked with mana (graveyard_shortfall),
+                    // Graveyard cards are checked with mana (graveyard_cost),
                     // and counter costs are checked together below.
                     CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::CollectEvidence { .. }
@@ -3315,13 +3315,8 @@ impl Game {
         if graveyard_cost {
             let spent = take.min(arrivals.len());
             if fork
-                .graveyard_shortfall(
-                    player,
-                    &payment.operation,
-                    Some(trailing),
-                    &arrivals[spent..],
-                )
-                .is_some()
+                .graveyard_cost(&payment.operation, Some(trailing), &arrivals[spent..])
+                .is_some_and(|cost| !fork.graveyard_holds(player, &cost))
             {
                 return false;
             }
@@ -3386,7 +3381,10 @@ impl Game {
             .sum()
     }
 
-    fn graveyard_objects(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
+    pub(super) fn graveyard_objects(
+        &self,
+        player: PlayerId,
+    ) -> impl Iterator<Item = ObjectId> + '_ {
         self.state
             .zones
             .zone_objects(ZoneType::Graveyard, player)
@@ -3426,11 +3424,10 @@ impl Game {
         (source, excluded)
     }
 
-    /// The exile cost when mana abilities must supply more matching cards
+    /// The exile cost remaining after planned arrivals
     /// (CR 601.2g–h). Once priced, the payment owns the obligation.
-    pub(crate) fn graveyard_shortfall<A: Borrow<EffectiveActivation>>(
+    pub(crate) fn graveyard_cost<A: Borrow<EffectiveActivation>>(
         &self,
-        player: PlayerId,
         operation: &Operation<A>,
         owed: Option<&[CostComponent]>,
         arrivals: &[ObjectId],
@@ -3487,12 +3484,11 @@ impl Game {
             }
         }
         let (source, excluded) = self.payment_source_and_exclusion(operation);
-        let cost = GraveyardExile {
+        Some(GraveyardExile {
             need,
             source,
             excluded,
-        };
-        (!self.graveyard_holds(player, &cost)).then_some(cost)
+        })
     }
 
     /// Cards reserved for graveyard exile on the announced payment in progress.
@@ -4969,7 +4965,7 @@ impl Game {
         needed
     }
 
-    fn has_evidence(
+    pub(super) fn has_evidence(
         &self,
         cards: impl IntoIterator<Item = ObjectId>,
         min_value: u16,
@@ -5561,7 +5557,7 @@ impl Game {
 
     /// CR 701.59a, 601.2h: each collect evidence cost exiles its cards as one
     /// event, so a spell that pays two of them exiles twice.
-    fn commit_evidence(
+    pub(super) fn commit_evidence(
         &mut self,
         player: PlayerId,
         batches: &[Vec<ObjectId>],

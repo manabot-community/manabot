@@ -203,6 +203,8 @@ pub enum CounterKind {
     /// No rules meaning of its own; Grasping Shadows counts it and Shadows'
     /// Lair removes it.
     Dread,
+    /// Cryptex counts these to allow its sacrifice ability (CR 122.1).
+    Unlock,
 }
 
 impl CounterKind {
@@ -298,6 +300,7 @@ impl CounterKind {
             CounterKind::Net => "net",
             CounterKind::Bore => "bore",
             CounterKind::Dread => "dread",
+            CounterKind::Unlock => "unlock",
         }
     }
 
@@ -336,7 +339,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 89] = [
+    pub const ALL: [CounterKind; 90] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -426,6 +429,7 @@ impl CounterKind {
         CounterKind::Net,
         CounterKind::Bore,
         CounterKind::Dread,
+        CounterKind::Unlock,
     ];
 }
 

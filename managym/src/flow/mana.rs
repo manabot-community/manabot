@@ -522,6 +522,7 @@ impl PurposeProjection {
                 || x.life_cost != y.life_cost
                 || x.life_delta != y.life_delta
                 || x.graveyard_exile != y.graveyard_exile
+                || x.collect_evidence != y.collect_evidence
                 || !((x.cost.mana_value == 0 && y.cost.mana_value == 0) || x.cost == y.cost)
                 || x.outputs.len() != y.outputs.len()
             {
@@ -1109,6 +1110,7 @@ struct ManaActivation {
     life_delta: i32,
     /// Cards the activation exiles from its controller's graveyard.
     graveyard_exile: u32,
+    collect_evidence: Option<u16>,
     facts: ActivationFacts,
 }
 
@@ -1160,7 +1162,8 @@ impl ManaActivation {
     }
 
     fn is_bare_tap(&self) -> bool {
-        self.tap_source
+        self.collect_evidence.is_none()
+            && self.tap_source
             && self.cost.mana_value == 0
             && self.chosen.is_none()
             && self.source_departure.is_none()
@@ -4480,6 +4483,9 @@ impl Game {
             |_, _, ability| {
                 if model.life.can_pay(ability.life_cost)
                     && model.life.graveyard >= ability.graveyard_exile
+                    && ability
+                        .collect_evidence
+                        .is_none_or(|min| self.has_evidence(self.graveyard_objects(player), min, 0))
                 {
                     (0, ability.max_net())
                 } else {
@@ -5181,7 +5187,12 @@ impl Game {
                                     })
                             })
                     });
+                let collect_evidence = ability.mana_collect_evidence();
+                if collect_evidence.is_some() {
+                    reads = None;
+                }
                 mana_source.abilities.push(ManaActivation {
+                    collect_evidence,
                     kind: ManaActivationKind::Activated(index),
                     automatic,
                     tap_source,
@@ -5199,6 +5210,7 @@ impl Game {
                     life_delta: life_delta.unwrap_or(0),
                     graveyard_exile: ability.mana_graveyard_exile().map_or(0, u32::from),
                     facts: ActivationFacts {
+                        collect_evidence: collect_evidence.is_some(),
                         funded_tap_cost: ability.tap_cost().is_some()
                             && ability.mana_cost.mana_value > 0,
                         exhaust_closes_reuse: ability.restrictions.exhaust && limits.reuse_exhaust,
@@ -6015,6 +6027,13 @@ impl Game {
                 } else {
                     None
                 });
+            }
+            Some(decision) if decision.choosing_mana_evidence() => {
+                return Ok(space
+                    .actions
+                    .iter()
+                    .find(|a| matches!(a, Action::PayCost { .. }))
+                    .cloned());
             }
             Some(Decision::ManaUpfront { .. }) => false,
             // The most specific unit that can pay goes first, so mana only
@@ -8670,6 +8689,7 @@ impl Game {
             || activation.sacrifice.is_some()
             || activation.exile.is_some()
             || activation.graveyard_exile != 0
+            || activation.collect_evidence.is_some()
             || !activation.suffix.is_empty()
             || self.life_to_mana_permission(player).is_some()
         {
@@ -8942,7 +8962,11 @@ impl Game {
         else {
             return Ok(());
         };
-        if activation.needs_x() || tap_remaining > 0 || departure_remaining > 0 {
+        if activation.needs_x()
+            || tap_remaining > 0
+            || departure_remaining > 0
+            || suspended.decision.choosing_mana_evidence()
+        {
             return Ok(());
         }
         // With taps on, a mana-costed activation waits for the payer's taps
@@ -9015,7 +9039,7 @@ impl Game {
                 tap_remaining: 0,
                 departure_remaining: 0,
                 ..
-            }) if activation.mana_cost.mana_value == 0
+            }) if activation.mana_cost.mana_value == 0 && activation.collect_evidence.is_none()
         ) {
             let caller = self.state.suspended_decision_mut().take().unwrap();
             let announced = matches!(&caller.decision, Decision::ManaUpfront {activation,..} if activation.announced_x.is_some());
@@ -9072,6 +9096,109 @@ impl Game {
         })
     }
 
+    // A fee-funding sacrifice may itself supply the evidence (CR 601.2g-h).
+    fn finish_mana_fee(&mut self, mut caller: SuspendedResolution) -> Result<(), AgentError> {
+        if let Decision::ManaUpfront { activation, .. } = &mut caller.decision {
+            if activation.collect_evidence.is_some() {
+                activation.mana_cost = ManaCost::default();
+                *self.state.suspended_decision_mut() = Some(caller);
+                return Ok(());
+            }
+        }
+        self.complete_mana_upfront(caller)
+    }
+
+    pub(crate) fn mana_evidence_value(&self, activation: &ManaUpfrontActivation) -> u16 {
+        activation.evidence_cards().fold(0u16, |sum, id| {
+            sum.saturating_add(self.object_mana_value(id).into())
+        })
+    }
+
+    fn available_evidence<'a>(
+        &'a self,
+        player: PlayerId,
+        activation: &'a ManaUpfrontActivation,
+        reserved: &'a [ObjectId],
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        self.graveyard_objects(player).filter(move |id| {
+            !reserved.contains(id) && !activation.evidence_cards().any(|chosen| chosen == *id)
+        })
+    }
+
+    pub(super) fn mana_evidence_actions(
+        &self,
+        player: PlayerId,
+        activation: &ManaUpfrontActivation,
+        selected: Option<&Action>,
+    ) -> Vec<Action> {
+        let Some(min) = activation.collect_evidence else {
+            return vec![];
+        };
+        let model = PaymentModel::current(self, player, None);
+        let pool = self.pooled_mana(player);
+        let owed = self.payment_obligations_for(player, &model);
+        let problem = model.problem(&pool, &owed);
+        let mut actions = Vec::new();
+        let reserved = self.reserved_graveyard_exiles();
+        let mut classes = FastHashMap::default();
+        let by_value = selected.is_none()
+            && model
+                .coupled
+                .as_ref()
+                .is_some_and(|payment| payment.evidence_by_value(self));
+        for object in self.available_evidence(player, activation, &reserved) {
+            let action = Action::SelectCard { player, object };
+            if selected.is_some_and(|pick| *pick != action) {
+                continue;
+            }
+            let probe = || problem.step_is_legal(PaymentCandidate::EvidenceCard(object));
+            let legal = if by_value {
+                *classes
+                    .entry(self.object_mana_value(object))
+                    .or_insert_with(probe)
+            } else {
+                probe()
+            };
+            if legal {
+                actions.push(action);
+            }
+        }
+        let pay = Action::PayCost { player };
+        if selected.is_none_or(|pick| *pick == pay)
+            && self.mana_evidence_value(activation) >= min
+            && problem.step_is_legal(PaymentCandidate::PayEvidence)
+        {
+            actions.push(pay);
+        }
+        actions
+    }
+
+    pub(super) fn apply_mana_evidence(&mut self, action: &Action) -> Result<(), AgentError> {
+        let slot = self.state.suspended_decision_mut();
+        match action {
+            Action::SelectCard { object, .. } => {
+                let Some(SuspendedResolution {
+                    decision: Decision::ManaUpfront { activation, .. },
+                    ..
+                }) = slot
+                else {
+                    return Err(AgentError("expected mana evidence".into()));
+                };
+                activation
+                    .chosen
+                    .contribute(*object, How::Exiled, Toward::GraveyardExile);
+                Ok(())
+            }
+            Action::PayCost { .. } => {
+                let caller = slot
+                    .take()
+                    .ok_or_else(|| AgentError("expected mana evidence".into()))?;
+                self.complete_mana_upfront(caller)
+            }
+            _ => Err(AgentError("expected mana evidence".into())),
+        }
+    }
+
     /// Commit the remaining activation costs before evaluating its mana output.
     fn complete_mana_upfront(&mut self, caller: SuspendedResolution) -> Result<(), AgentError> {
         let Decision::ManaUpfront {
@@ -9114,6 +9241,9 @@ impl Game {
                 self.discard_candidates(player, None)
                     .map(|card| self.discard_proposal(card, DiscardCause::Cost(player))),
             );
+        }
+        if activation.collect_evidence.is_some() {
+            self.commit_evidence(player, &[activation.evidence_cards().collect()])?;
         }
         // CR 605.3b: the mana ability is activated once its costs are paid.
         if let Some(object) = self.permanent_object(permanent) {
@@ -9409,6 +9539,7 @@ impl Game {
                 life_cost: 0,
                 life_delta: 0,
                 graveyard_exile: 0,
+                collect_evidence: None,
                 facts: ActivationFacts::default(),
             }),
         )
@@ -10348,7 +10479,7 @@ impl Game {
                     self.advance_payment(player, payment)?;
                 }
                 SpendCompletion::Upfront(decision) => {
-                    self.complete_mana_upfront(SuspendedResolution {
+                    self.finish_mana_fee(SuspendedResolution {
                         execution: suspended.execution,
                         decision: *decision,
                     })?;
