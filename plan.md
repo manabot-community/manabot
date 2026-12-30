@@ -339,3 +339,6 @@ Done: Lilah plotted-later sorcery-only witness (`lilah_plotted_spell_is_castable
 
 ## Pass 15
 Done: Lilah Rest in Peace CR 616.1 witness (`lilah_and_rest_in_peace_are_ordered_by_the_spells_controller`, passes, c4a253749). Still owed: Kambal (counters on opp token d53635b3aa73 + Lingering Souls), Kaervek (Adventure from exile, token copy, 0 targets), Jasper (3), Kellan (2); then handoff checks + extension rebuild under ## Handoff results. Pattern for ordered-replacement tests: `pass_until(Modal)` then `choose_mode`.
+
+## Pass 16
+Done: Kambal counters witness `kambal_copy_ignores_counters_on_the_original_token` (passes). Still owed: Kambal Lingering Souls batch; Kaervek (Adventure from exile, token copy, 0 targets); Jasper (3); Kellan (2); then handoff checks + extension rebuild under ## Handoff results. Tip: Outlaw Stitcher needs two resolve_top (spell, ETB) before the Kambal trigger is on the stack.
