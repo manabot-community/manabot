@@ -12541,3 +12541,72 @@ fn stubborn_burrowfiend_mills_and_grows_once_per_turn_when_saddled() {
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 2);
     assert_eq!(s.game().characteristics(burrowfiend).power, 4);
 }
+
+/// The Gitrog, Ravenous Ride: sacrificing the creature that saddled it reads
+/// that creature's last-known power, counters included (ruling 8b84b43cef26),
+/// for both the draw and the land cap (CR 608.2h); the lands enter tapped.
+#[test]
+fn the_gitrog_ravenous_ride_draws_and_puts_lands_by_sacrificed_power() {
+    let mut s = five_color_unfunded_setup(&[
+        "The Gitrog, Ravenous Ride",
+        "Hill Giant",
+        "Forest",
+        "Gray Ogre",
+    ]);
+    let gitrog = s.force_permanent_on_battlefield(0, "The Gitrog, Ravenous Ride");
+    clear_summoning_sickness(&mut s, gitrog);
+    let rider = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, rider, CounterKind::PlusOnePlusOne, 1);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_hand(&mut s, 0);
+    pin_top(&mut s, &["Forest", "Forest", "Gray Ogre", "Gray Ogre"]);
+    let first = force_new_card_in_hand(&mut s, 0, "Forest");
+    saddle_burrowfiend(&mut s, gitrog, rider);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, gitrog);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    drive_gitrog_trigger(&mut s, true);
+    assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    let forests = s.battlefield_permanents_named(0, "Forest");
+    assert_eq!(forests.len(), 3, "all three lands in hand, under the cap of 4");
+    assert!(forests.iter().all(|&forest| tapped(&s, forest)));
+    assert_eq!(hand(&s, 0).len(), 2, "four drawn, three of them lands, one land from hand");
+    let _ = first;
+}
+
+/// Declining the optional sacrifice draws nothing and puts no lands.
+#[test]
+fn the_gitrog_ravenous_ride_declined_sacrifice_does_nothing() {
+    let mut s = five_color_unfunded_setup(&["The Gitrog, Ravenous Ride", "Hill Giant", "Forest"]);
+    let gitrog = s.force_permanent_on_battlefield(0, "The Gitrog, Ravenous Ride");
+    clear_summoning_sickness(&mut s, gitrog);
+    let rider = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_hand(&mut s, 0);
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    saddle_burrowfiend(&mut s, gitrog, rider);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, gitrog);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    drive_gitrog_trigger(&mut s, false);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
+}
+
+/// Pass priority and take the first offer at each choice, accepting or
+/// declining the "you may" at its mode choice.
+fn drive_gitrog_trigger(s: &mut Scenario, accept: bool) {
+    for _ in 0..24 {
+        match s.action_space().kind {
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                return
+            }
+            ActionSpaceKind::Modal => s.step_action(usize::from(!accept)),
+            _ => s.step_action(0),
+        }
+    }
+    panic!("Gitrog trigger did not settle");
+}

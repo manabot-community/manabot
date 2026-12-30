@@ -4737,6 +4737,11 @@ pub enum ObjectSelector {
     /// The objects the resolution's latest `Move` or `Sacrifice` moved, as
     /// they now exist ("then return it to the battlefield").
     Moved,
+    /// The battlefield objects the resolution's latest `Move` or `Sacrifice`
+    /// moved, as they last existed there (CR 608.2h, 400.7): "the sacrificed
+    /// creature's power". Unlike `Moved` it never names the arrivals, so
+    /// later draws cannot widen it.
+    Departed,
     /// Cards moved by the latest mill, surveil or discard in this scope. Milled
     /// cards are tracked only to a public zone (CR 701.17c). Later moves do not
     /// replace this distinct instruction result.
@@ -5160,6 +5165,7 @@ impl ObjectSelector {
             | Self::ExiledWithSource
             | Self::Grantor
             | Self::Moved
+            | Self::Departed
             | Self::CountersPutThisWay
             | Self::CardsThisWay
             | Self::DamagedThisWay
@@ -8049,6 +8055,7 @@ impl ObjectSelector {
             | Self::Amassed
             | Self::Grantor
             | Self::Moved
+            | Self::Departed
             | Self::CardsThisWay
             | Self::Selected
             | Self::Unselected
@@ -8120,6 +8127,7 @@ impl ObjectSelector {
             | Self::Amassed
             | Self::Grantor
             | Self::Moved
+            | Self::Departed
             | Self::CountersPutThisWay
             | Self::CardsThisWay
             | Self::DamagedThisWay

@@ -8867,6 +8867,14 @@ impl Game {
                         && self.matches_selection_predicate(of, frame, *object, predicate)
                 })
                 .collect(),
+            // CR 608.2h, 400.7: the departed battlefield objects, which no
+            // longer exist, so there is no liveness filter.
+            ObjectSelector::Departed => frame
+                .results()
+                .moved_from
+                .iter()
+                .map(|departure| departure.object)
+                .collect(),
             ObjectSelector::Moved
             | ObjectSelector::CountersPutThisWay
             | ObjectSelector::CardsThisWay

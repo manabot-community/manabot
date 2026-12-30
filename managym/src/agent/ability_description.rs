@@ -3114,6 +3114,7 @@ fn describe_selector(
         ObjectSelector::Grantor => "the permanent granting this ability".into(),
         ObjectSelector::Moved if triggering.moved_plural => "them".into(),
         ObjectSelector::Moved => "it".into(),
+        ObjectSelector::Departed => "the permanent that left the battlefield".into(),
         ObjectSelector::CountersPutThisWay => "the permanents you put counters on this way".into(),
         ObjectSelector::CardsThisWay => "cards moved by the latest mill or discard".into(),
         ObjectSelector::DamagedThisWay => "each permanent dealt damage this way".into(),

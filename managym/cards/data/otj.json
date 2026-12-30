@@ -8302,6 +8302,85 @@
     "text_box": "Target creature gets -1/-0 until end of turn. It gets -4/-0 until end of turn instead if you control an outlaw. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.)\nDraw a card."
   },
   {
+    "key": "otj.the_gitrog_ravenous_ride",
+    "scryfall_id": "7739311a-682b-48a6-8db2-c07f44141751",
+    "name": "The Gitrog, Ravenous Ride",
+    "mana_cost": "{1}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Frog", "Horror", "Mount"],
+    "power": 6,
+    "toughness": 5,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "Sacrifice",
+                  "what": {
+                    "select": "Chosen",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature",
+                      "saddled_source_this_turn": true
+                    }
+                  }
+                },
+                {
+                  "effect": "If",
+                  "condition": "Moved",
+                  "then": [
+                    {"effect": "Remember", "what": "Departed"},
+                    {
+                      "effect": "DrawCards",
+                      "count": {"value": "Property", "of": "Remembered", "property": "Power"}
+                    },
+                    {
+                      "effect": "SelectCards",
+                      "from": {"Zone": "Hand"},
+                      "predicate": {"card_type": "Land"},
+                      "max": {"value": "Property", "of": "Remembered", "property": "Power"},
+                      "effects": [
+                        {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 1, "toward": "Saddle"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "Saddled",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Trample\nWhenever The Gitrog deals combat damage to a player, you may sacrifice a creature that saddled it this turn. If you do, draw X cards, then put up to X land cards from your hand onto the battlefield tapped, where X is the sacrificed creature's power.\nSaddle 1"
+  },
+  {
     "key": "otj.the_key_to_the_vault",
     "scryfall_id": "166814af-a444-4a62-937e-7491673d9387",
     "name": "The Key to the Vault",
