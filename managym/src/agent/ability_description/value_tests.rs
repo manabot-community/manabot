@@ -185,6 +185,7 @@ fn every_object_property_reaches_tokens_and_description() {
         ColorCombination => ColorCombination, "color combinations";
         BasicLandTypes => BasicLandTypes, "number of basic land types";
         CardTypes => CardTypes, "number of card types";
+        PermanentTypes => PermanentTypes, "number of permanent types";
         Subtypes(..) => Subtypes(SubtypeCategory::Creature), "number of creature types";
         Keywords(..) => Keywords(None), "number of keywords";
         Counters(..) => Counters(CounterKind::PlusOnePlusOne), "number of +1/+1 counters";

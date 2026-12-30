@@ -960,8 +960,15 @@ pub enum TriggerCondition {
     },
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
     /// in its untap step or otherwise; a stun counter removed instead
-    /// (CR 122.1d) is no untapping.
-    BecomesUntapped { subject: TriggerSubject },
+    /// (CR 122.1d) is no untapping. With `Per::Batch`, "whenever you untap
+    /// one or more permanents": one trigger per simultaneous untap (CR 502.3,
+    /// 603.2c) remembering the permanents that untapped.
+    BecomesUntapped {
+        subject: TriggerSubject,
+        #[author(default = Per::Object)]
+        #[serde(default, skip_serializing_if = "Per::is_object")]
+        per: Per,
+    },
     /// "Whenever [subject] is tapped for mana."
     TappedForMana { subject: TriggerSubject },
     /// "Whenever [subject] becomes the target of a [spell] [or ability]
@@ -1144,6 +1151,7 @@ pub enum TriggerCondition {
         /// "an ability" of a source in any zone, a card in a hand, graveyard
         /// or exile included (CR 602.2b); lifts only the battlefield
         /// requirement, `source` still filters.
+        #[author(default = false)]
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         any_zone: bool,
     },
@@ -1417,6 +1425,9 @@ pub enum Condition {
     DuringMainPhase,
     /// "During [an] end step" (CR 513.1); pair with `YourTurn` for "your".
     DuringEndStep,
+    /// "During your untap step" (CR 502): the untap step is under way; pair
+    /// with `YourTurn` for "your".
+    DuringUntapStep,
     /// "If it's the first combat phase / end step of the turn": the
     /// occurrence is under way and none like it began earlier this turn.
     /// Skipped phases and steps never began (CR 500.11).
@@ -2312,6 +2323,7 @@ impl Condition {
             | Self::BeforeCombatDamage
             | Self::DuringMainPhase
             | Self::DuringEndStep
+            | Self::DuringUntapStep
             | Self::FirstOfTurn(_)
             | Self::Always
             | Self::AnyGraveyardAtLeast { .. }
@@ -2455,6 +2467,7 @@ impl Condition {
             | Self::BeforeCombatDamage
             | Self::DuringMainPhase
             | Self::DuringEndStep
+            | Self::DuringUntapStep
             | Self::FirstOfTurn(_)
             | Self::AnyGraveyardAtLeast { .. }
             | Self::UnspentManaAtLeast { .. }
@@ -3387,6 +3400,9 @@ pub enum ObjectProperty {
     /// How many creatures were tapped to crew this Vehicle this turn, each
     /// counted once even if it has since left (CR 702.122d, 608.2h).
     CrewersThisTurn,
+    /// Its card types that are permanent types (CR 205.2a), as one set:
+    /// instant, sorcery and kindred never count.
+    PermanentTypes,
 }
 
 #[derive(
@@ -3455,6 +3471,15 @@ impl PropertyValue {
             types
                 .types
                 .iter()
+                .fold(0u32, |bits, card_type| bits | 1 << *card_type as u32),
+        )
+    }
+
+    pub fn permanent_types(types: &crate::card::CardTypes) -> Self {
+        Self::from_bits(
+            crate::card::CardType::PERMANENT_TYPES
+                .iter()
+                .filter(|card_type| types.types.contains(card_type))
                 .fold(0u32, |bits, card_type| bits | 1 << *card_type as u32),
         )
     }
@@ -4128,6 +4153,14 @@ pub enum PaymentCost {
         predicate: CardPredicate,
         min_types: u8,
     },
+    /// Craft (CR 702.167a): exile this permanent and `min` or more other
+    /// permanents you control or cards in your graveyard matching
+    /// `predicate`, chosen one at a time as the cost is paid; all are exiled
+    /// together.
+    Craft {
+        predicate: CardPredicate,
+        min: u8,
+    },
     /// CR 608.2g, 202.1: pay the named object’s mana cost, reduced by
     /// up to this much generic mana. Read the cost during resolution.
     ObjectManaCost {
@@ -4239,6 +4272,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
+            | Self::Craft { .. }
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
             | Self::CollectEvidenceX
@@ -4420,6 +4454,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
+            | Self::Craft { .. }
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
             | Self::CollectEvidenceX
@@ -5682,6 +5717,14 @@ pub enum Effect {
     },
     Unprepare {
         what: ObjectSelector,
+    },
+    /// Link each card `what` names, in exile, to each permanent `to` names
+    /// (CR 607.2a, 702.167b): craft's exiled materials stay linked to the
+    /// permanent it returns, for the abilities that read them. They never
+    /// return.
+    LinkExiled {
+        what: ObjectSelector,
+        to: ObjectSelector,
     },
     /// Unattach each permanent `what` names from what it is attached to
     /// (CR 701.3d); a permanent attached to nothing is unchanged.
@@ -8172,6 +8215,7 @@ impl PaymentCost {
             | Self::SacrificePower { .. }
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
+            | Self::Craft { .. }
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceX
             | Self::CollectEvidenceLinked(_) => ContextMask::NONE,
@@ -8224,6 +8268,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
+            | Self::Craft { .. }
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
             | Self::CollectEvidenceX
@@ -8560,6 +8605,7 @@ impl Effect {
             | Self::Tap { .. }
             | Self::Prepare { .. }
             | Self::Unprepare { .. }
+            | Self::LinkExiled { .. }
             | Self::Unattach { .. }
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
@@ -8759,6 +8805,7 @@ impl Effect {
             | Self::Tap { .. }
             | Self::Prepare { .. }
             | Self::Unprepare { .. }
+            | Self::LinkExiled { .. }
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
@@ -8964,6 +9011,7 @@ impl Effect {
             | Self::Tap { .. }
             | Self::Prepare { .. }
             | Self::Unprepare { .. }
+            | Self::LinkExiled { .. }
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
@@ -9147,6 +9195,7 @@ impl Effect {
             | Effect::GrantPlay { what: selector, .. }
             | Effect::Prepare { what: selector }
             | Effect::Unprepare { what: selector }
+            | Effect::LinkExiled { what: selector, .. }
             | Effect::ChooseRingBearer { what: selector }
             | Effect::Harness { what: selector }
             | Effect::Solve { what: selector }
@@ -9356,6 +9405,7 @@ impl Effect {
             | Self::Tap { .. }
             | Self::Prepare { .. }
             | Self::Unprepare { .. }
+            | Self::LinkExiled { .. }
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
@@ -9682,6 +9732,7 @@ impl Effect {
             | Self::Tap { .. }
             | Self::Prepare { .. }
             | Self::Unprepare { .. }
+            | Self::LinkExiled { .. }
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }

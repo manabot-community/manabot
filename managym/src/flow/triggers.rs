@@ -637,6 +637,9 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventMask {
         | TriggerCondition::BecomesTapped {
             per: Per::Batch, ..
         }
+        | TriggerCondition::BecomesUntapped {
+            per: Per::Batch, ..
+        }
         | TriggerCondition::PutsCountersOn {
             per: Per::Batch, ..
         }
@@ -1930,6 +1933,7 @@ impl Game {
                     matches!(
                         event,
                         GameEvent::PermanentTapped { .. }
+                            | GameEvent::PermanentUntapped { .. }
                             | GameEvent::CardMoved { .. }
                             | GameEvent::PermanentSacrificed { .. }
                             | GameEvent::CountersPut { .. }
@@ -2246,9 +2250,9 @@ impl Game {
         // CR 400.7e follows the object that triggered this occurrence, not
         // just any object that moved in the same event.
         let source_moved = match (event, member) {
-            (GameEvent::DeathBatch { deaths }, TriggerMember::Cards(arrivals)) => deaths
-                .iter()
-                .any(|death| death.departed == source && arrivals.contains(&death.arrival)),
+            (GameEvent::DeathBatch { .. }, TriggerMember::Cards(departed)) => {
+                departed.contains(&source)
+            }
             (GameEvent::PermanentSacrificed { object_id, .. }, _) => *object_id == source,
             _ => event.departed_object() == Some(source),
         };
@@ -2761,7 +2765,7 @@ impl Game {
                         *greatest = self.greatest_power_before_deaths(death.controller, deaths);
                     }
                     if *greatest == Some(creature.power) {
-                        emit_moves(vec![death.arrival], MoveEnd::Arrived);
+                        emit_moves(vec![death.departed], MoveEnd::Departed);
                     }
                 }
             }
@@ -2784,9 +2788,11 @@ impl Game {
                             Some(death.departed),
                         )
                     })
-                    .map(|death| death.arrival)
+                    // Death triggers read the creatures as they last existed on
+                    // the battlefield (CR 603.10a, 608.2h).
+                    .map(|death| death.departed)
                     .collect();
-                emit_moves(matching, MoveEnd::Arrived);
+                emit_moves(matching, MoveEnd::Departed);
             }
             (
                 TriggerCondition::Discards {
@@ -2981,17 +2987,19 @@ impl Game {
                         condition,
                         TriggerCondition::EntersTheBattlefield { .. }
                             | TriggerCondition::PutIntoGraveyard { .. }
+                            | TriggerCondition::BecomesUntapped { .. }
                     ) {
                         let cause = self.presentation_simultaneous_cause(fired.clone());
-                        // "One or more ... enter" or "are put into a graveyard":
-                        // bind the ones that did.
-                        let entered = fired
+                        let objects = fired
                             .filter_map(|inner| match inner {
                                 GameEvent::CardMoved { object_id, .. } => Some(*object_id),
+                                GameEvent::PermanentUntapped { permanent } => {
+                                    self.permanent_object(*permanent)
+                                }
                                 _ => None,
                             })
                             .collect();
-                        emit(condition, TriggerMember::Cards(entered), cause);
+                        emit(condition, TriggerMember::Cards(objects), cause);
                     } else {
                         let cause = self.presentation_simultaneous_cause(fired);
                         emit(condition, TriggerMember::Event, cause);
@@ -3461,16 +3469,11 @@ impl Game {
                         moving.push((*departed, lki.permanent, lki.controller, false));
                     }
                 }
-                GameEvent::DeathBatch { deaths } => {
-                    if let TriggerMember::Cards(arrivals) = member {
-                        for death in deaths.iter().filter(|d| arrivals.contains(&d.arrival)) {
-                            if let Some(lki) = self.object_lki(death.departed) {
-                                moving.push((
-                                    death.departed,
-                                    lki.permanent,
-                                    death.controller,
-                                    false,
-                                ));
+                GameEvent::DeathBatch { .. } => {
+                    if let TriggerMember::Cards(departed) = member {
+                        for &object in departed {
+                            if let Some(lki) = self.object_lki(object) {
+                                moving.push((object, lki.permanent, lki.controller, false));
                             }
                         }
                     }
@@ -3542,9 +3545,9 @@ impl Game {
             } if creature(*object))
         };
         match (event, member) {
-            (GameEvent::DeathBatch { deaths }, TriggerMember::Cards(arrivals)) => deaths
-                .iter()
-                .any(|death| arrivals.contains(&death.arrival) && creature(death.departed)),
+            (GameEvent::DeathBatch { .. }, TriggerMember::Cards(departed)) => {
+                departed.iter().copied().any(creature)
+            }
             (GameEvent::Simultaneous { events }, _) => events.iter().any(|inner| {
                 dies(inner) && self.batch_member_causes_trigger(condition, owner, event, inner)
             }),
@@ -5444,7 +5447,7 @@ impl Game {
                     && self.subject_matches_permanent(subject, owner, *permanent)
             }
             (
-                TriggerCondition::BecomesUntapped { subject },
+                TriggerCondition::BecomesUntapped { subject, .. },
                 GameEvent::PermanentUntapped { permanent },
             )
             | (
@@ -5879,18 +5882,16 @@ impl Game {
                 who.includes(source_controller, *player)
                     && (*exhaust || !exhaust_only)
                     && (stack_ability.is_some() || !nonmana_only)
-                    && match self.object_lki(*activated) {
-                        Some(lki) => self.lki_matches_predicate(lki, source, asker),
-                        // CR 602.2b: a cost (channel's discard) may already have moved
-                        // the source, leaving only an unfiltered `source` decidable.
-                        None if self.state.object(*activated).is_err() => {
-                            *any_zone && source.is_default()
-                        }
-                        None => {
-                            (*any_zone || self.state.permanent_of(*activated).is_some())
-                                && self.object_matches_predicate(*activated, source, asker)
-                        }
-                    }
+                    && ((*any_zone && source.is_default())
+                        || match self.object_lki(*activated) {
+                            Some(lki) => self.lki_matches_predicate(lki, source, asker),
+                            None => {
+                                // A cost can move the source before this event (CR 602.2b).
+                                (self.state.permanent_of(*activated).is_some()
+                                    || (*any_zone && self.state.object(*activated).is_ok()))
+                                    && self.object_matches_predicate(*activated, source, asker)
+                            }
+                        })
                     && self.activation_targets_match(
                         targets,
                         *stack_ability,

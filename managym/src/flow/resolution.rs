@@ -1735,6 +1735,9 @@ impl Game {
                         Some(PropertyValue::color_combination(&spell.colors))
                     }
                     ObjectProperty::CardTypes => Some(PropertyValue::card_types(&printing().types)),
+                    ObjectProperty::PermanentTypes => {
+                        Some(PropertyValue::permanent_types(&printing().types))
+                    }
                     ObjectProperty::Keywords(listed) => {
                         Some(PropertyValue::keywords(printing().keywords, listed))
                     }
@@ -1809,6 +1812,7 @@ impl Game {
                 color,
             )),
             ObjectProperty::CardTypes => PropertyValue::card_types(&view().types),
+            ObjectProperty::PermanentTypes => PropertyValue::permanent_types(&view().types),
             ObjectProperty::Keywords(listed) => {
                 let view = view();
                 PropertyValue::keywords(view.keyword_abilities(&view.static_abilities), listed)
@@ -1873,6 +1877,9 @@ impl Game {
             | ObjectProperty::ColorsSpent
             | ObjectProperty::ManaSymbols(_) => PropertyValue::Number(0),
             ObjectProperty::CardTypes => PropertyValue::card_types(&lki.battlefield.types),
+            ObjectProperty::PermanentTypes => {
+                PropertyValue::permanent_types(&lki.battlefield.types)
+            }
             ObjectProperty::Keywords(listed) => PropertyValue::keywords(lki.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&lki.battlefield.colors),
             ObjectProperty::ColorCombination => {
@@ -1988,6 +1995,7 @@ impl Game {
                 PropertyValue::Number(Self::symbols_in(&card.mana_cost, color))
             }
             ObjectProperty::CardTypes => PropertyValue::card_types(&card.types),
+            ObjectProperty::PermanentTypes => PropertyValue::permanent_types(&card.types),
             ObjectProperty::Keywords(listed) => PropertyValue::keywords(card.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&card.colors()),
             ObjectProperty::ColorCombination => PropertyValue::color_combination(&card.colors()),
@@ -4736,6 +4744,24 @@ impl Game {
                 }
                 None
             }
+            Effect::LinkExiled { what, to } => {
+                // PaidToward already names the exile arrivals. Tokens that
+                // ceased to exist and cards that moved again cannot be linked.
+                let mut exiled = self.select(what, frame);
+                exiled.retain(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Exile));
+                for host in self.select(to, frame) {
+                    let link = self.linked_to_printed(host);
+                    for &card in &exiled {
+                        self.state.link_exile(
+                            link.creator,
+                            link.set,
+                            card,
+                            crate::flow::trigger::ExileReturn::Never,
+                        );
+                    }
+                }
+                None
+            }
             Effect::SetClassLevel(level) => {
                 if let Some(id) = self.source_permanent_id(frame) {
                     self.set_class_level(id, *level);
@@ -7027,46 +7053,23 @@ impl Game {
                         )
                     })
                     .collect();
-                if explorers.is_empty() {
-                    return None;
-                }
                 explorers.sort_by_key(|&(player, _)| player != active);
-                let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));
-                let steps = vec![
-                    Effect::Reveal { what: top() },
-                    Effect::If {
-                        condition: Box::new(Condition::CardsThisWayMatch(
-                            CardPredicate::card_type(CardType::Land),
-                        )),
-                        then: vec![Effect::move_to(top(), ZoneType::Hand)],
-                        otherwise: vec![
-                            Effect::put_counters(
-                                ObjectSelector::Remembered,
-                                CounterKind::PlusOnePlusOne,
-                                EffectValue::Fixed(1),
-                            ),
-                            Effect::select_cards(
-                                top(),
-                                CardPredicate::default(),
-                                0,
-                                EffectValue::Fixed(1),
-                                vec![Effect::move_to(
-                                    ObjectSelector::Selected,
-                                    ZoneType::Graveyard,
-                                )],
-                                Vec::new(),
-                            ),
-                        ],
-                    },
-                ];
                 // Each explorer resolves in its own scope, which names only
                 // that explorer, so the counter lands by identity and the
                 // enclosing scope's remembered objects survive. Scopes nest
                 // from the last explorer outward, so the first runs first.
                 for &(player, explorer) in explorers.iter().rev() {
-                    let mut child = frame.child_scope(steps.clone());
+                    let mut child = frame.child_scope(Vec::new());
                     child.remember_exact(explorer);
                     child.actor = player;
+                    child.batch = Some(self.event_with_inherited_replacements(
+                        &child,
+                        EventBinding::Explore,
+                        Some(ProposedEvent::Explore {
+                            explorer,
+                            controller: player,
+                        }),
+                    ));
                     frame.push(child, ReturnAction::Return);
                 }
                 None
@@ -7128,9 +7131,10 @@ impl Game {
                     }
                 };
                 let base_pt = base_pt.as_deref().map(|(power, toughness)| {
+                    // CR 107.1b: a negative size is zero.
                     (
-                        self.effect_value(power, frame),
-                        self.effect_value(toughness, frame),
+                        self.effect_value(power, frame).max(0),
+                        self.effect_value(toughness, frame).max(0),
                     )
                 });
                 // CR 509.3g: the named creature must still be attacking;
@@ -8823,7 +8827,16 @@ impl Game {
                 .contributions()
                 .iter()
                 .filter(|paid| paid.toward == *toward)
-                .filter_map(|paid| self.paid_appearance(paid.object, paid.how))
+                // A cost-exiled permanent is named by the card it became in
+                // exile, not by its departed appearance (CR 400.7).
+                .filter_map(|paid| {
+                    if paid.how == How::Exiled {
+                        if let Some(arrival) = self.exile_arrival(paid.object) {
+                            return Some(arrival);
+                        }
+                    }
+                    self.paid_appearance(paid.object, paid.how)
+                })
                 .collect(),
             ObjectSelector::Remembered | ObjectSelector::TriggeringDamageRecipient => frame
                 .scope()
@@ -9342,6 +9355,13 @@ impl Game {
             .collect()
     }
 
+    fn exile_arrival(&self, object: ObjectId) -> Option<ObjectId> {
+        self.state
+            .zones
+            .successor(object)
+            .filter(|&id| self.state.zones.zone_of(id) == Some(ZoneType::Exile))
+    }
+
     /// The paying appearance's battlefield LKI (CR 608.2h), the exiled
     /// card an "exile a card" cost made (CR 400.7j), or the paying
     /// appearance while it remains.
@@ -9353,12 +9373,7 @@ impl Game {
             return Some(object);
         }
         if how == How::Exiled {
-            if let Some(exiled) = self
-                .state
-                .zones
-                .successor(object)
-                .filter(|exiled| self.state.zones.zone_of(*exiled) == Some(ZoneType::Exile))
-            {
+            if let Some(exiled) = self.exile_arrival(object) {
                 return Some(exiled);
             }
         }

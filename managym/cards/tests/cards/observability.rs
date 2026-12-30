@@ -1138,6 +1138,7 @@ effect_variants! {
     Move,
     Prepare,
     Unprepare,
+    LinkExiled,
     RingTemptsYou,
     Enlist,
     ChooseRingBearer,
@@ -1297,6 +1298,10 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Unprepare {
             what: ObjectSelector::Attached,
+        },
+        Effect::LinkExiled {
+            what: ObjectSelector::Selected,
+            to: ObjectSelector::Moved,
         },
         Effect::RingTemptsYou,
         Effect::Enlist,
@@ -2279,6 +2284,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::BecomesUntapped {
             subject: TriggerSubject::Attached,
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::BecomesClassLevel(2),
         TriggerCondition::BecomesMonstrous {
@@ -2389,6 +2395,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::BeforeCombatDamage => "Condition::BeforeCombatDamage",
         Condition::DuringMainPhase => "Condition::DuringMainPhase",
         Condition::DuringEndStep => "Condition::DuringEndStep",
+        Condition::DuringUntapStep => "Condition::DuringUntapStep",
         Condition::FirstOfTurn(_) => "Condition::FirstOfTurn",
         Condition::Always => "Condition::Always",
         Condition::AnyGraveyardAtLeast { .. } => "Condition::AnyGraveyardAtLeast",
@@ -2474,6 +2481,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::BeforeCombatDamage,
         Condition::DuringMainPhase,
         Condition::DuringEndStep,
+        Condition::DuringUntapStep,
         Condition::FirstOfTurn(TurnOccurrence::EndStep),
         Condition::Always,
         Condition::AnyGraveyardAtLeast { count: 20 },
@@ -3360,11 +3368,13 @@ fn static_witnesses() -> Vec<StaticAbility> {
             source: InheritedAbilitySource::ExiledWithSource,
             predicate: creature(),
             scope: StaticScope::This,
+            once_each_turn: false,
         },
         StaticAbility::HasActivatedAbilitiesOf {
             source: InheritedAbilitySource::Graveyard(Actor::You),
             predicate: CardPredicate::subtype("Elf"),
             scope: StaticScope::This,
+            once_each_turn: false,
         },
         StaticAbility::BlockRestriction(StaticBlockRestriction {
             scope: StaticScope::Attached,
@@ -4617,6 +4627,7 @@ fn object_replacements_project_whose_in_printed_programs() {
         ),
         ("The Darkness Crystal", "ExileIfWouldDie", "Actor::Opponent"),
         ("Leader, Super-Genius", "ConniveInstead", "Actor::You"),
+        ("Twists and Turns", "ExploreInstead", "Actor::You"),
     ] {
         let card = card_definition(name);
         assert_control_scope(&card, &format!("ReplacementEffect::{variant}"), actor);
@@ -4626,7 +4637,8 @@ fn object_replacements_project_whose_in_printed_programs() {
         let mut effect = effect.clone();
         match &mut effect {
             ReplacementEffect::ExileIfWouldDie { whose, .. }
-            | ReplacementEffect::ConniveInstead { whose, .. } => *whose = Whose::ANY,
+            | ReplacementEffect::ConniveInstead { whose, .. }
+            | ReplacementEffect::ExploreInstead { whose, .. } => *whose = Whose::ANY,
             _ => panic!("unexpected replacement on {name}"),
         }
         let program = serde_json::to_value(effect).unwrap();

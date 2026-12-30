@@ -643,6 +643,7 @@ impl PaymentProfileBuilder {
             | ReplacementEffect::ModifyMill { .. }
             | ReplacementEffect::ModifyDraw { .. }
             | ReplacementEffect::ConniveInstead { .. }
+            | ReplacementEffect::ExploreInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::EntersTapped { .. }
             | ReplacementEffect::EntersAttacking { .. }
