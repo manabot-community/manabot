@@ -8703,3 +8703,174 @@ mod descend_and_stat_basics {
         assert!(s.game().characteristics(ogre).keywords.has(Keyword::Haste));
     }
 }
+
+mod ruling_witnesses_batch_6 {
+    use super::*;
+    use crate::support::{
+        game::{clear_summoning_sickness as unsick, move_to_hand},
+        inspect::{can_cast, library},
+        play::{activate, attack_with, castable, pass_until, select_card},
+    };
+
+    /// Descend counts every permanent card put into your graveyard from
+    /// anywhere: a creature dying from the battlefield is one descent.
+    #[test]
+    fn a_permanent_dying_from_the_battlefield_is_a_descent() {
+        for (name, check) in [
+            ("Deep Goblin Skulltaker", false),
+            ("Enterprising Scallywag", true),
+        ] {
+            let mut s = five_color_setup(&[name, "Gray Ogre"]);
+            let watcher = s.force_permanent_on_battlefield(0, name);
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            s.advance_to_active_step(0, StepKind::Main);
+            let card = card_of(&s, ogre);
+            move_card(&mut s, card, ZoneType::Graveyard);
+            s.advance_to_active_step(0, StepKind::End);
+            settle(&mut s);
+            if check {
+                assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+            } else {
+                assert_eq!(counters_of(&s, watcher, CounterKind::PlusOnePlusOne), 1);
+            }
+        }
+    }
+
+    /// Goldfury Strider's cost taps creatures you haven't controlled since
+    /// your most recent turn began.
+    #[test]
+    fn goldfury_strider_taps_summoning_sick_creatures_for_its_cost() {
+        let mut s = five_color_setup(&["Goldfury Strider", "Gray Ogre", "Runeclaw Bear"]);
+        let strider = s.force_permanent_on_battlefield(0, "Goldfury Strider");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let before = s.game().characteristics(ogre).power;
+        activate(&mut s, strider, 0);
+        for _ in 0..12 {
+            if s.game().characteristics(ogre).power != before {
+                break;
+            }
+            match s.action_space().kind {
+                ActionSpaceKind::Priority => s.pass_priority(),
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Permanent(ogre)));
+                }
+                _ => s.step_action(0),
+            }
+        }
+        assert_eq!(s.game().characteristics(ogre).power, before + 2);
+        let tapped = [strider, ogre, bear]
+            .iter()
+            .filter(|p| s.game().state.permanents[**p].as_ref().unwrap().tapped)
+            .count();
+        assert_eq!(tapped, 2);
+    }
+
+    /// Guardian of the Great Door's additional cost taps summoning-sick
+    /// creatures too.
+    #[test]
+    fn guardian_of_the_great_door_taps_summoning_sick_creatures() {
+        let mut s = five_color_unfunded_setup(&["Guardian of the Great Door", "Gray Ogre"]);
+        for _ in 0..4 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        s.set_player_mana_pool(0, "WW");
+        let card = move_to_hand(&mut s, "Guardian of the Great Door");
+        assert!(castable(&mut s, card));
+    }
+
+    /// Dinosaurs cast from exile by the Paleontologist keep their normal
+    /// timing: sorcery speed only.
+    #[test]
+    fn paleontologist_exiled_dinosaurs_still_cast_only_at_sorcery_speed() {
+        let mut s = five_color_unfunded_setup(&["Intrepid Paleontologist", "Giant Cindermaw"]);
+        let paleontologist = s.force_permanent_on_battlefield(0, "Intrepid Paleontologist");
+        let dinosaur = plant_in_graveyard(&mut s, 0, "Giant Cindermaw");
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, paleontologist, 1);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(dinosaur)));
+        resolve_everything(&mut s);
+        let dinosaur = now(&s, dinosaur);
+        s.set_player_mana_pool(0, "RRR");
+        assert!(castable(&mut s, dinosaur), "main phase, empty stack");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "RRR");
+        assert!(!can_cast(&s, dinosaur), "combat");
+    }
+
+    /// An adventurer card in the graveyard is a permanent card, so it counts
+    /// toward descend.
+    #[test]
+    fn an_adventurer_card_in_the_graveyard_counts_as_a_permanent_card_for_descend() {
+        let mut s =
+            five_color_setup(&["Frilled Cave-Wurm", "Kellan, Daring Traveler", "Gray Ogre"]);
+        let wurm = s.force_permanent_on_battlefield(0, "Frilled Cave-Wurm");
+        plant_in_graveyard(&mut s, 0, "Kellan, Daring Traveler");
+        for _ in 0..3 {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(s.game().characteristics(wurm).power, 4);
+    }
+
+    /// With fewer cards in the library than the damage dealt, Gishath
+    /// reveals what is there and its controller does not lose.
+    #[test]
+    fn gishath_with_a_short_library_reveals_what_remains_and_does_not_lose() {
+        let mut s = five_color_setup(&["Gishath, Sun's Avatar", "Gray Ogre"]);
+        let gishath = s.force_permanent_on_battlefield(0, "Gishath, Sun's Avatar");
+        unsick(&mut s, gishath);
+        while library(&s, 0).len() > 2 {
+            let top = library(&s, 0)[0];
+            move_card(&mut s, top, ZoneType::Graveyard);
+        }
+        let life = s.game().state.players[1].life;
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, gishath);
+        for _ in 0..30 {
+            if s.game().state.players[1].life < life
+                && s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+                && s.game().state.pending_triggers.is_empty()
+            {
+                break;
+            }
+            match s.action_space().kind {
+                ActionSpaceKind::LookAndSelect => {
+                    let top = library(&s, 0)[0];
+                    select_card(&mut s, top)
+                }
+                ActionSpaceKind::Priority => s.pass_priority(),
+                _ => s.step_action(0),
+            }
+        }
+        assert!(s.game().state.players[1].life < life, "combat damage dealt");
+        assert!(!s.game().is_game_over());
+        assert_eq!(library(&s, 0).len(), 2);
+    }
+
+    /// Johann lets you cast an instant or sorcery from the library's top: the
+    /// adventurer card qualifies only as its Adventure sorcery, never as the
+    /// creature.
+    #[test]
+    fn johann_casts_an_adventurer_from_the_library_only_as_its_adventure() {
+        use crate::support::{
+            game::pin_library_top,
+            play::{cast_profile, cast_profiles, pay_rest},
+        };
+        use managym::state::card::SpellProfile;
+        let mut s =
+            five_color_unfunded_setup(&["Johann, Apprentice Sorcerer", "Kellan, Daring Traveler"]);
+        s.force_permanent_on_battlefield(0, "Johann, Apprentice Sorcerer");
+        let top = pin_library_top(&mut s, 0, &["Kellan, Daring Traveler"]);
+        let kellan = now(&s, top[0]);
+        s.set_player_mana_pool(0, "G");
+        assert_eq!(cast_profiles(&mut s, kellan), [SpellProfile::Adventure]);
+        cast_profile(&mut s, kellan, SpellProfile::Adventure);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+        assert_eq!(zone_of(&s, now(&s, kellan)), Some(ZoneType::Exile));
+    }
+}
