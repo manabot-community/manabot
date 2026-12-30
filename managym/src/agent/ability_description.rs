@@ -5695,6 +5695,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
             " for as long as this remains on the battlefield"
         }
         EffectDuration::WhileSourceTapped => " for as long as this remains tapped",
+        EffectDuration::WhileAffectedTapped => " for as long as it remains tapped",
         EffectDuration::WhileAffectedHasCounter(_) => " for as long as it has such a counter",
         EffectDuration::WhileAffectedHasDesignation(
             crate::state::permanent::Designation::Suspected,

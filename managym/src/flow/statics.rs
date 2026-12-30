@@ -5001,6 +5001,47 @@ mod cache_tests {
     }
 
     #[test]
+    fn while_affected_tapped_never_starts_untapped_and_ends_on_untap() {
+        let mut game = opening_game();
+        let player = game.active_player();
+        let target = game.create_token("token.soldier", player).unwrap();
+        let object = game.permanent_object(target).unwrap();
+        let lock = |game: &mut Game| {
+            let affected = game.affected_permanent(target).unwrap();
+            game.record_continuous(
+                None,
+                None,
+                player,
+                [affected],
+                Modification::Restriction(Restriction::CantActivateAbilities),
+                EffectDuration::WhileAffectedTapped,
+            );
+            game.state
+                .effects
+                .iter()
+                .filter(|effect| effect.duration == EffectDuration::WhileAffectedTapped)
+                .count()
+        };
+        // CR 611.2b: an untapped permanent is never locked.
+        assert_eq!(lock(&mut game), 0);
+        game.tap_permanent(target, false, None);
+        assert_eq!(lock(&mut game), 1);
+        game.untap_permanent(target);
+        assert!(!game
+            .state
+            .effects
+            .iter()
+            .any(|effect| effect.affects_object(object)));
+        // Tapping it again does not bring the lock back.
+        game.tap_permanent(target, false, None);
+        assert!(!game
+            .state
+            .effects
+            .iter()
+            .any(|effect| effect.duration == EffectDuration::WhileAffectedTapped));
+    }
+
+    #[test]
     fn may_not_untap_resumes_without_repeating_the_start_of_untap() {
         let mut game = opening_game();
         let player = game.active_player();

@@ -558,6 +558,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         UntilSourceCastFromExile, ControllersNextUntapStep, YourNextUntapStep,
         ControllersNextTurn,
         WhileSourceOnBattlefield, WhileSourceTapped, WhileAffectedHasCounter(counter),
+        WhileAffectedTapped,
         WhileAffectedHasDesignation(Designation::Suspected),
         EndOfCombat, WhileYouControlAffected, WhileAttached, UntilNextEndStep,
     );

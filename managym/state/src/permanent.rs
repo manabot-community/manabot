@@ -196,6 +196,8 @@ pub enum CounterKind {
     /// No rules meaning of its own; Bandit's Haul puts one on itself and
     /// removes two to draw (CR 122.1).
     Loot,
+    /// No rules meaning of its own; Braided Net removes one to tap a permanent.
+    Net,
 }
 
 impl CounterKind {
@@ -288,6 +290,7 @@ impl CounterKind {
             CounterKind::Bloodstain => "bloodstain",
             CounterKind::Impostor => "impostor",
             CounterKind::Loot => "loot",
+            CounterKind::Net => "net",
         }
     }
 
@@ -326,7 +329,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 86] = [
+    pub const ALL: [CounterKind; 87] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -413,6 +416,7 @@ impl CounterKind {
         CounterKind::Bloodstain,
         CounterKind::Impostor,
         CounterKind::Loot,
+        CounterKind::Net,
     ];
 }
 
