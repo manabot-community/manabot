@@ -8851,3 +8851,74 @@ fn ertha_jo_copy_and_original_make_separate_resolution_choices() {
     }
     assert_eq!(discard_choices, 2, "copy and original each choose a discard");
 }
+
+/// Harrier Strix ruling: its entry may target a permanent that is already tapped.
+#[test]
+fn harrier_strix_may_target_an_already_tapped_permanent() {
+    let mut s = five_color_setup(&["Harrier Strix", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    tap(&mut s, ogre);
+    enter_until_target(&mut s, "Harrier Strix");
+    assert!(offered_targets(&s).contains(&Target::Permanent(ogre)));
+    target(&mut s, &[Target::Permanent(ogre)]);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+}
+
+/// Honest Rutstein ruling: the discount never reduces colored mana, so a
+/// {2}{W} creature spell still needs its {W} after the reduction.
+#[test]
+fn honest_rutstein_discount_leaves_the_colored_pip() {
+    let mut s = five_color_setup(&["Honest Rutstein", "Holy Cow"]);
+    s.force_permanent_on_battlefield(0, "Honest Rutstein");
+    let cow = force_new_card_in_hand(&mut s, 0, "Holy Cow");
+    assert!(castable_with_pool(&mut s, "1W", cow));
+    assert!(!castable_with_pool(&mut s, "2", cow), "no {{W}}, no cast");
+    assert!(!castable_with_pool(&mut s, "W", cow), "still costs {{1}}{{W}}");
+}
+
+/// Hardbristle Bandit ruling: its untap resolves even if the crime spell that
+/// caused it is countered first.
+#[test]
+fn hardbristle_bandit_untap_resolves_after_the_crime_spell_is_countered() {
+    use crate::support::game::move_card;
+    let mut s = five_color_setup(&["Hardbristle Bandit", "Lightning Bolt"]);
+    let bandit = s.force_permanent_on_battlefield(0, "Hardbristle Bandit");
+    clear_summoning_sickness(&mut s, bandit);
+    tap(&mut s, bandit);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    // The spell is countered (leaves the stack) while the trigger remains.
+    move_card(&mut s, bolt, ZoneType::Graveyard);
+    assert!(!s.game().state.stack_objects.is_empty(), "trigger remains");
+    settle(&mut s);
+    assert!(!tapped(&s, bandit), "the trigger still resolved");
+    s.assert_life(1, 20);
+}
+
+/// Freestrider Commando ruling: cast free but paying a cost increase (Aven
+/// Interrupter taxes opponents' spells cast from exile), mana was spent, so
+/// it enters without counters.
+#[test]
+fn freestrider_commando_cast_free_with_a_tax_enters_without_counters() {
+    let mut s = five_color_unfunded_setup(&["Freestrider Commando", "Aven Interrupter"]);
+    let card = in_hand(&mut s, 0, "Freestrider Commando");
+    s.set_player_mana_pool(0, "3G");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::Plot { object, .. } if *object == card),
+    );
+    next_main(&mut s);
+    s.force_permanent_on_battlefield(1, "Aven Interrupter");
+    s.set_player_mana_pool(0, "2");
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let permanent = permanent_of(&s, card).unwrap();
+    assert_eq!(s.game().characteristics(permanent).power, 3, "no counters");
+}
