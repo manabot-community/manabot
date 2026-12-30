@@ -8684,4 +8684,33 @@ mod lci_ruling_witnesses {
         assert_eq!(zone_of(&s, now(&s, keep)), Some(ZoneType::Library));
         assert_eq!(library(&s, 0).len(), 1);
     }
+
+    /// A non-transforming card copying an Ojer dies as an ordinary card: no
+    /// Temple returns (CR 712.4, CR 707.2).
+    #[test]
+    fn a_clone_of_an_ojer_does_not_return_when_it_dies() {
+        for name in [
+            "Ojer Taq, Deepest Foundation",
+            "Ojer Pakpatiq, Deepest Epoch",
+            "Ojer Kaslem, Deepest Growth",
+        ] {
+            let mut s = five_color_setup(&[name, "Clone"]);
+            let ojer = s.force_permanent_on_battlefield(1, name);
+            let clone = crate::support::play::cast_clone_as(&mut s, ojer);
+            assert_eq!(s.battlefield_permanents_named(0, name).len(), 1, "{name}");
+            move_card(&mut s, clone, ZoneType::Graveyard);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, now(&s, clone)), Some(ZoneType::Graveyard));
+            assert!(s.battlefield_permanents_named(0, name).is_empty(), "{name}");
+            assert!(
+                s.battlefield_permanents_named(0, "Temple of Civilization")
+                    .is_empty()
+                    && s.battlefield_permanents_named(0, "Temple of Cyclical Time")
+                        .is_empty()
+                    && s.battlefield_permanents_named(0, "Temple of Cultivation")
+                        .is_empty(),
+                "{name}"
+            );
+        }
+    }
 }
