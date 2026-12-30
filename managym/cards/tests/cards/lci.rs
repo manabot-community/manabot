@@ -4714,4 +4714,24 @@ mod ruling_witnesses {
         assert_eq!(view.pt(), (5, 4));
         assert!(view.is_creature() && view.types.is_artifact());
     }
+
+    /// The trigger goes on the stack above the artifact spell, so the Dinosaur
+    /// exists while the spell is still on the stack.
+    #[test]
+    fn poetic_ingenuity_resolves_before_the_spell_that_caused_it() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            inspect::{permanent_named, top_spell},
+            play::{cast_card, pay_rest, resolve_top},
+        };
+        let mut s = five_color_setup(&["Poetic Ingenuity", "Sol Ring"]);
+        s.force_permanent_on_battlefield(0, "Poetic Ingenuity");
+        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        s.set_player_mana_pool(0, "1");
+        cast_card(&mut s, ring);
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        let _dino = permanent_named(&s, "Dinosaur Token");
+        let _still_on_stack = top_spell(&s);
+    }
 }
