@@ -1556,6 +1556,7 @@ fn build(recipe: &Recipe) -> Env {
             | "chancellor-swarm"
             | "leyline-retarget"
             | "transformation-zones"
+            | "raptor-craft"
             | "warped-exile"
     ) && env.action_space_kind() == Some(ActionSpaceKind::LookAndSelect)
     {
