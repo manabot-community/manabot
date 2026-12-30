@@ -5183,6 +5183,27 @@ mod the_enigma_jewel {
         }
     }
 
+    /// CR 602.2, 707.10: Locus copies an ability activated from a hand too
+    /// (`ActivatesAbility.any_zone`): cycling Pest Control draws twice.
+    #[test]
+    fn cycling_from_hand_is_copied() {
+        use crate::support::{game::force_new_card_in_hand, play::choose};
+        let (mut s, _locus, _) = locus_from(&["Aether Syphon"], &["Pest Control"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Pest Control");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let before = s.zone_size(0, ZoneType::Hand);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+        );
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            before - 1 + 2,
+            "the cycling draw and its copy"
+        );
+    }
+
     /// Locus with two Goblin Bombardments and two Elves, plus Ogres to sacrifice.
     fn bombardment_locus() -> (Scenario, PermanentId, Vec<usize>) {
         let mut s = five_color_setup(&[
