@@ -11235,6 +11235,67 @@ fn rambling_possum_returns_any_number_of_two_saddlers() {
     }
 }
 
+/// Rambling Possum still returns a saddler an opponent has since gained control of, to its owner's hand.
+#[test]
+fn rambling_possum_returns_a_stolen_saddler_to_its_owner() {
+    use crate::support::play::{pass_until, resolve_everything, select_cost_cards};
+    let mut s = five_color_setup(&["Rambling Possum", "Hill Giant", "Harmless Offering"]);
+    let possum = s.force_permanent_on_battlefield(0, "Rambling Possum");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, possum);
+    clear_summoning_sickness(&mut s, giant);
+    let saddler = card_of(&s, giant);
+    activate(&mut s, possum, 0);
+    select_cost_cards(&mut s);
+    resolve_everything(&mut s);
+    assert!(tapped(&s, giant));
+    cast(&mut s, "Harmless Offering");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    crate::support::play::spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.permanents[giant].as_ref().unwrap().controller,
+        PlayerId(1)
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, possum);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, saddler);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, saddler)), Some(ZoneType::Hand));
+    assert_eq!(
+        s.game().state[now(&s, saddler)].owner,
+        PlayerId(0),
+        "the card returns to its owner's hand"
+    );
+}
+
+/// A saddler that left and re-entered is a new object (CR 400.7) and is not offered.
+#[test]
+fn rambling_possum_does_not_return_a_flickered_saddler() {
+    use crate::support::play::{flicker_permanent, resolve_everything, select_cost_cards};
+    let mut s = five_color_setup(&["Rambling Possum", "Hill Giant", "Unsummon"]);
+    let possum = s.force_permanent_on_battlefield(0, "Rambling Possum");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, possum);
+    clear_summoning_sickness(&mut s, giant);
+    let saddler = card_of(&s, giant);
+    activate(&mut s, possum, 0);
+    select_cost_cards(&mut s);
+    resolve_everything(&mut s);
+    flicker_permanent(&mut s, giant);
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, possum);
+    resolve_everything(&mut s);
+    assert_eq!(
+        zone_of(&s, now(&s, saddler)),
+        Some(ZoneType::Battlefield),
+        "the flickered saddler stays"
+    );
+}
+
 /// Servant of the Stinger may sacrifice itself after combat damage to a player only once a crime was committed.
 #[test]
 fn servant_of_the_stinger_tutors_after_a_crime_and_combat_damage() {
