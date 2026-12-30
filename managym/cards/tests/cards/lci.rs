@@ -6583,6 +6583,28 @@ mod explore_replacement {
         );
     }
 
+    /// CR 614.1a: the replaced explore never happens, so it emits no
+    /// Explored; Merfolk Cave-Diver sees only the replacement's explore.
+    #[test]
+    fn a_replaced_explore_emits_no_explored_event() {
+        let mut s = five_color_setup(&[
+            "Twists and Turns",
+            "Merfolk Cave-Diver",
+            "Gray Ogre",
+            "Craw Wurm",
+        ]);
+        s.force_permanent_on_battlefield(0, "Twists and Turns");
+        let diver = s.force_permanent_on_battlefield(0, "Merfolk Cave-Diver");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        pin_library_top(&mut s, 0, &["Craw Wurm"]);
+        let base = s.game().characteristics(diver).power;
+        explore_with_map(&mut s, ogre);
+        answer_scry(&mut s, false);
+        answer_explore(&mut s, false);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(diver).power, base + 1);
+    }
+
     /// Keeping the nonland on top: the explore then reveals it.
     #[test]
     fn twists_and_turns_keeping_a_nonland_on_top_explores_into_it() {
