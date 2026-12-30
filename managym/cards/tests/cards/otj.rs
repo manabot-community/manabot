@@ -11413,7 +11413,11 @@ fn prairie_dog_rechecks_no_spell_cast_when_its_trigger_resolves() {
     let mut s = five_color_unfunded_setup(&["Prairie Dog", "Lightning Bolt"]);
     let dog = s.force_permanent_on_battlefield(0, "Prairie Dog");
     s.advance_to_active_step(0, StepKind::End);
-    assert_eq!(s.game().state.stack_objects.len(), 1, "the end-step trigger");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the end-step trigger"
+    );
     bolt_face(&mut s);
     assert_eq!(counters_of(&s, dog, CounterKind::PlusOnePlusOne), 0);
 }
@@ -11477,11 +11481,8 @@ fn prairie_dog_activation_expires_at_end_of_turn() {
 #[test]
 #[ignore = "otj-8: moving Sheriff of Safe Passage onto the battlefield with Prairie Dog's activation and Doubling Season both applying leaves it in the library with only PassPriority offered; no replacement-order decision is surfaced"]
 fn prairie_dog_activation_composes_with_doubling_season() {
-    let mut s = five_color_unfunded_setup(&[
-        "Prairie Dog",
-        "Sheriff of Safe Passage",
-        "Doubling Season",
-    ]);
+    let mut s =
+        five_color_unfunded_setup(&["Prairie Dog", "Sheriff of Safe Passage", "Doubling Season"]);
     let dog = s.force_permanent_on_battlefield(0, "Prairie Dog");
     s.force_permanent_on_battlefield(0, "Doubling Season");
     s.set_player_mana_pool(0, "4W");

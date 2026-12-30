@@ -6219,7 +6219,7 @@
                   "select": "Each",
                   "clause": {
                     "zones": ["Battlefield"],
-                      "card_type": "Creature",
+                    "card_type": "Creature",
                     "saddled_source_this_turn": true
                   }
                 }
