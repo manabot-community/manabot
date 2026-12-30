@@ -1,0 +1,15 @@
+<h1>QA: Cryptex collect-evidence mana ability</h1>
+<p>Built the extension at HEAD (c86e122dc, debug profile), then drove seeded <code>managym.Env</code> games with Cryptex, Divination, Llanowar Elves and Island, in both <code>ManaPayment</code> modes. Seeds: 17, 31, 42.</p>
+<h2>Works</h2>
+<ul>
+<li><b>Manual:</b> Activate Cryptex, then pick graveyard cards ("Exile Divination to pay", ...), "Finish exiling cards" appears once MV&ge;3, then "Add {G}", then cast. The replay digests match step by step on all 3 seeds.</li>
+<li><b>Auto:</b> Cryptex activates unasked and stops for graveyard picks. It finishes and casts after enough picks. The replay digests match on all 3 seeds.</li>
+<li>The policy-input graph builds with and without card frames, and every offered action has an edge.</li>
+</ul>
+<h2>Still rough</h2>
+<ul>
+<li>The label reads "Put 1 unlock counters" because the shared PutCounters label doesn't pluralize. The fix is a separate change.</li>
+<li>Auto mode activates Cryptex without asking. This follows the Molt Tender precedent.</li>
+</ul>
+<h2>Not run</h2>
+<p>Workspace clippy, release benchmarks, and a conformance re-record. No Academy demo or conformance matchup uses Cryptex.</p>
