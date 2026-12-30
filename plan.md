@@ -446,3 +446,6 @@ Commit 124e51e20e: witnesses for Chimil (uncounterable), Grasping Shadows two at
 
 ### Slice 5 pass 23
 Witnesses + ledger rows for Volatile Fault indestructible, Skullspore +X/+0 doubling, Tarrian's Journal empty-hand discard (16 ruling_witnesses pass). Remaining: Spelunking (2), Journal (3 more), Skullspore (2 cost-timing), Enigma Jewel (13), Everflowing Well (5), Belligerent, Millennium Calendar, The Core mana ability, Grasping Shadows entering-attacking, Growing Rites (3, xln.rs). Handoff checks still deferred.
+
+### Slice 5 pass 24
+Tomb of Aclazotz timing witness + 3 Tarrian's Journal ledger rows (Vampire/no-choice reuse graveyard_doors_and_nexus test). Remaining: Spelunking (2), Skullspore cost-timing (2), Enigma Jewel (13), Everflowing Well (5), Belligerent, Millennium Calendar, The Core, Grasping Shadows entering-attacking, Growing Rites (3, xln.rs). Handoff checks deferred.
