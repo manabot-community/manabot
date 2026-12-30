@@ -13426,17 +13426,30 @@ fn stingerback_terror_shrinks_with_each_card_in_hand() {
 /// long as it is 1 or more by the time SBAs are checked (CR 704.3).
 #[test]
 fn stingerback_terror_survives_a_draw_then_discard_that_dips_to_zero_toughness() {
-    let mut s = five_color_setup(&["Stingerback Terror", "Bear Cub", "Gray Ogre", "Faithless Looting"]);
+    let mut s = five_color_setup(&[
+        "Stingerback Terror",
+        "Bear Cub",
+        "Gray Ogre",
+        "Faithless Looting",
+    ]);
     let terror = s.force_permanent_on_battlefield(0, "Stingerback Terror");
     clear_hand(&mut s, 0);
     for name in ["Bear Cub", "Bear Cub", "Bear Cub", "Gray Ogre", "Gray Ogre"] {
         force_new_card_in_hand(&mut s, 0, name);
     }
     cast(&mut s, "Faithless Looting");
-    assert_eq!(power_toughness(&s, terror), (2, 2), "five cards left in hand");
+    assert_eq!(
+        power_toughness(&s, terror),
+        (2, 2),
+        "five cards left in hand"
+    );
     let _ = terror;
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Stingerback Terror").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Stingerback Terror")
+            .len(),
+        1
+    );
 }
 
 /// Ruling dfd13ebabf80: damage marked earlier becomes lethal when later draws
@@ -13793,6 +13806,46 @@ fn stubborn_burrowfiend_mills_and_grows_once_per_turn_when_saddled() {
     assert!(tapped(&s, elves));
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 2);
     assert_eq!(s.game().characteristics(burrowfiend).power, 4);
+}
+
+/// CR 400.7: a flickered Mount is a new object, so saddling it again the same
+/// turn is the first time it becomes saddled and triggers again.
+#[test]
+fn stubborn_burrowfiend_triggers_again_after_flickering_the_same_turn() {
+    let mut s = five_color_unfunded_setup(&[
+        "Stubborn Burrowfiend",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Ephemerate",
+    ]);
+    let burrowfiend = s.force_permanent_on_battlefield(0, "Stubborn Burrowfiend");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    pin_top(
+        &mut s,
+        &["Hill Giant", "Craw Wurm", "Hill Giant", "Craw Wurm"],
+    );
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    saddle_burrowfiend(&mut s, burrowfiend, ogre);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 2);
+    s.set_player_mana_pool(0, "W");
+    cast(&mut s, "Ephemerate");
+    target(&mut s, &[Target::Permanent(burrowfiend)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let fresh = s.battlefield_permanents_named(0, "Stubborn Burrowfiend")[0];
+    assert_ne!(fresh, burrowfiend, "a new object");
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = false;
+    clear_summoning_sickness(&mut s, fresh);
+    saddle_burrowfiend(&mut s, fresh, ogre);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Graveyard),
+        graveyard + 4,
+        "milled two more; Ephemerate rebounds to exile"
+    );
 }
 
 /// The Gitrog, Ravenous Ride: sacrificing the creature that saddled it reads
