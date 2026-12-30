@@ -467,3 +467,6 @@ Linked e925d2cfa297 (copy not activated) to `activating_a_nonmana_ability_is_cop
 
 ### Slice 5 pass 30
 Token-as-material witness works via `s.game_mut().create_token("token.treasure", PlayerId(0))` (no new helper needed; `choose_entry_value` exists for choices). Linked 99fb3f6e8d0c. Left: ffcfa791c0fd (X=0), eb8289fc26c3 (copy w/ X), Enigma Jewel modal/target/once-per-turn/name/copy-of-craft/used-to-craft, Skullspore (2), Belligerent, Millennium Calendar, The Core, Grasping Shadows, Growing Rites (3, xln.rs). Handoff checks deferred.
+
+### Slice 5 pass 31
+Added `bombardment_locus()` fixture (Locus with 2 Goblin Bombardment) in `mod the_enigma_jewel`; witnesses for once-per-turn duplicates (67a2ab83662c) and same-target copy (6a615e10128a). Census: 19 missing. Left: Jewel modal/X/choices/name-substitution/copy-of-craft/used-to-craft/mana-for-craft/copy-order (need cards with those abilities), ffcfa791c0fd, Skullspore (2), Belligerent, Millennium Calendar, The Core, Grasping Shadows, Growing Rites (3, xln.rs), Brass's Tunnel-Grinder X. Handoff checks deferred.
