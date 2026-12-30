@@ -135,29 +135,7 @@ Admit `mkm.cryptex` (`8186a992-9065-4a7f-bb00-1c20e01e8fb6`, MKM #251) on the `c
 
 ## Passes
 
-### Pass 1: Shared collect-evidence mana-ability engine, solver, and policy input
-**Goal:** Prove the core mechanism (the riskiest slice: upfront execution + coupled solver dominance/packing + `policy_input` projection + zero regression on existing mana/payment tests).
-1. Add `CounterKind::Unlock` (`managym/state/src/permanent.rs`) and `has_collect_evidence_cost` / `mana_collect_evidence` / `mana_parts` / `mana_cost_has_side_effects` (`managym/state/src/card.rs`).
-2. Implement `ManaUpfrontActivation` evidence fields & helpers (`managym/src/flow/decision.rs`), `ManaUpfront` evidence phase + `complete_mana_upfront` `commit_evidence` + `SpendCompletion::Upfront` + `automatic_payment_action` + `ManaActivation`/`Obligation` updates (`managym/src/flow/mana.rs`), and `reserved_graveyard_exiles` (`managym/src/flow/payment.rs`).
-3. Implement solver support across `profile.rs`, `problem.rs`, `matcher.rs`, `coupled.rs`, and `coupled/memo.rs`.
-4. Wire `policy_input/choices.rs`, `decision_context.rs`, `decision_view.rs`, `flow/action.rs`, and `agent/heuristic/impact.rs`.
-5. Add focused unit tests in `managym/src/flow/mana/tests/manual_payment/coupled_boards.rs` (including `[2, 2, 2]` vs two `CE(3)`, `[6]` vs two `CE(3)`, `[4, 2, 1]` for `CE(3) + CE(4)`, `CE(3) + Molt Tender`, `CE(3) + Delve`, sacrificing MV-3 mana source to feed `CE(3)`, `{1} + CE(3)` mana ability, and `Manual` vs `Auto` parity) plus one memo/identity case (two graveyard cards of equal mana value where only one satisfies an outer card predicate — picking the wrong one for Cryptex must be refused and the right one offered) and a serialized-shape assertion (a suspended evidence-phase `ManaUpfront` serializes `collect_evidence` and its receipt, and no running-total key), and `managym/src/policy_input/tests.rs` (both `card_frames: false/true` + waiting seat privacy + state-unchanged illegal picks).
-6. **Verify (locked, pre-built, timed):**
-   ```bash
-   /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
-     env CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-state --lib --no-run && \
-   /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
-     env CARGO_BUILD_JOBS=1 perl -e 'alarm 290; exec @ARGV' -- \
-     cargo test --manifest-path managym/Cargo.toml -p managym-state --lib -- --test-threads 2
-   ```
-   ```bash
-   /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
-     env CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym --lib --no-run && \
-   /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
-     env CARGO_BUILD_JOBS=1 perl -e 'alarm 290; exec @ARGV' -- \
-     cargo test --manifest-path managym/Cargo.toml -p managym --lib \
-       "collect_evidence|mana_upfront|molt_tender|graveyard_shortfall|record_vocabulary" -- --test-threads 2
-   ```
+Pass 1 shipped locally in 4317211c3. One state and 20 engine tests passed plus fmt. Use -p managym-engine --lib with separate filters after -- and CARGO_PROFILE_TEST_OPT_LEVEL=0 CARGO_PROFILE_TEST_INCREMENTAL=true. Keep funded outer graveyard costs in PaymentModel when evidence mana is present. No pure Obligation needed. Pass 2 should exercise the real suffix, both activation orders with Molt Tender and trigger timing.
 
 ### Pass 2: Admit `mkm.cryptex`, directed card tests, and Oracle rulings
 **Goal:** Author `mkm.cryptex`, format catalog data, verify all 3 Scryfall Oracle rulings and edge interactions with directed tests.

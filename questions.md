@@ -13,3 +13,5 @@
 6. **`ManaUpfrontActivation` gains exactly one serialized key, `collect_evidence` (concept review).**
    - The running total is derived from the receipt and no "finished" flag is stored. A key shipped on `0.4.x` stays until `0.5.0`, so the smaller shape is the one to freeze; adding a stored total later is an append, removing one is not.
 
+7. Omitted the proposed pure Obligation variant. ActivationFacts routes the board and suspended caller through CoupledPayment, which strips the native prefix, and pure_finish removes mutating sources. No pure consumer needs to price evidence.
+8. When a board reads the graveyard or an outer predicate distinguishes cards, probe individual cards to preserve identity. The ordinary case prunes by mana value. Revisit only with a measured slow fixture.
