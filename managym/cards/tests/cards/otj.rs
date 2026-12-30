@@ -6833,6 +6833,7 @@ fn colossal_rattlewurm_fetches_a_desert_from_the_graveyard() {
     s.set_player_mana_pool(0, "1G");
     crate::support::play::activate_card(&mut s, wurm, 0);
     resolve_top(&mut s);
+    resolve_top(&mut s);
     select_card(&mut s, desert);
     settle(&mut s);
     assert_eq!(zone_of(&s, wurm), Some(ZoneType::Exile));
@@ -11041,4 +11042,207 @@ fn loan_shark_draws_on_the_second_spell() {
     spend_colorless(&mut t);
     settle(&mut t);
     assert_eq!(hand(&t, 0).len(), before);
+}
+
+/// Irascible Wolverine exiles the top card; a land there is playable this turn.
+#[test]
+fn irascible_wolverine_lets_you_play_the_exiled_land() {
+    let mut s = five_color_unfunded_setup(&["Irascible Wolverine", "Forest"]);
+    let top = pin_top(&mut s, &["Forest"])[0];
+    enter(&mut s, "Irascible Wolverine");
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+    assert!(can_play_land(&s, top));
+}
+
+/// Jem Lightfoote draws at your end step unless you cast a spell from hand
+/// this turn (CR 603.4: checked on trigger and again on resolution).
+#[test]
+fn jem_lightfoote_draws_only_without_a_spell_cast_from_hand() {
+    let mut s = five_color_setup(&["Jem Lightfoote, Sky Explorer", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Jem Lightfoote, Sky Explorer");
+    let before = hand(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+
+    let mut t = five_color_setup(&["Jem Lightfoote, Sky Explorer", "Bear Cub"]);
+    t.force_permanent_on_battlefield(0, "Jem Lightfoote, Sky Explorer");
+    cast_bear_cub(&mut t);
+    let before = hand(&t, 0).len();
+    t.advance_to_active_step(0, StepKind::End);
+    settle(&mut t);
+    assert_eq!(hand(&t, 0).len(), before);
+}
+
+/// Jolene makes one Treasure per attack batch with a power-4 creature, and
+/// sacrifices a Treasure for 1 damage.
+#[test]
+fn jolene_makes_one_treasure_per_batch_and_pings_by_sacrificing_one() {
+    use crate::support::play::{attack_with_group, resolve_everything};
+    let mut s = five_color_setup(&["Jolene, Plundering Pugilist", "Serra Angel"]);
+    let jolene = s.force_permanent_on_battlefield(0, "Jolene, Plundering Pugilist");
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    clear_summoning_sickness(&mut s, jolene);
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[jolene, angel]);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    s.advance_to_step(StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "1R");
+    activate(&mut s, jolene, 0);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    assert_eq!(s.life(1), 19 - 4 - 4);
+}
+
+/// Longhorn Sharpshooter: plotting it (a special action) triggers 2 damage
+/// from exile.
+#[test]
+fn longhorn_sharpshooter_deals_two_when_plotted() {
+    let mut s = five_color_unfunded_setup(&["Longhorn Sharpshooter"]);
+    let card = in_hand(&mut s, 0, "Longhorn Sharpshooter");
+    s.set_player_mana_pool(0, "3R");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::Plot { object, .. } if *object == card),
+    );
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(s.life(1), 18);
+}
+
+/// Marchesa: after a crime, pay {1} to look at two cards, one to hand and the
+/// other to the graveyard; declining the payment leaves the library alone.
+#[test]
+fn marchesa_pays_one_to_split_the_top_two_cards() {
+    for pay in [true, false] {
+        let mut s = five_color_setup(&[
+            "Marchesa, Dealer of Death",
+            "Disenchant",
+            "Sol Ring",
+            "Forest",
+            "Island",
+        ]);
+        s.force_permanent_on_battlefield(0, "Marchesa, Dealer of Death");
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let top = pin_top(&mut s, &["Forest", "Island"]);
+        cast(&mut s, "Disenchant");
+        target(&mut s, &[Target::Permanent(ring)]);
+        spend_colorless(&mut s);
+        for _ in 0..60 {
+            match s.action_space().kind {
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break
+                }
+                ActionSpaceKind::PayOrNot if pay => {
+                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }))
+                }
+                ActionSpaceKind::PayOrNot => {
+                    choose(&mut s, |a| matches!(a, Action::Decline { .. }))
+                }
+                ActionSpaceKind::LookAndSelect => select_card(&mut s, top[0]),
+                ActionSpaceKind::Modal => {
+                    crate::support::play::choose_mode(&mut s, usize::from(!pay))
+                }
+                ActionSpaceKind::ChooseTarget | ActionSpaceKind::OrderTriggers => s.step_action(0),
+                _ => s.pass_priority(),
+            }
+        }
+        if pay {
+            assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+            assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Graveyard));
+        } else {
+            assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+            assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
+        }
+    }
+}
+
+/// Miriam gives Mounts hexproof on your turn only, and each attacking Mount
+/// gets a +1/+1 counter.
+#[test]
+fn miriam_gives_attacking_mounts_counters_and_hexproof_on_your_turn() {
+    use crate::support::play::{attack_with, resolve_everything};
+    let mut s = five_color_setup(&["Miriam, Herd Whisperer", "Caustic Bronco"]);
+    s.force_permanent_on_battlefield(0, "Miriam, Herd Whisperer");
+    let bronco = s.force_permanent_on_battlefield(0, "Caustic Bronco");
+    clear_summoning_sickness(&mut s, bronco);
+    assert!(keywords(&s, bronco).has(Keyword::Hexproof));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, bronco);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, bronco), 1);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!keywords(&s, bronco).has(Keyword::Hexproof));
+}
+
+/// Ornery Tumblewagg: a counter at beginning of combat, then a saddled attack
+/// doubles the +1/+1 counters on the target.
+#[test]
+fn ornery_tumblewagg_adds_then_doubles_counters_when_saddled() {
+    use crate::support::play::{attack_with, resolve_everything};
+    let mut s = five_color_setup(&["Ornery Tumblewagg"]);
+    let wagg = s.force_permanent_on_battlefield(0, "Ornery Tumblewagg");
+    clear_summoning_sickness(&mut s, wagg);
+    set_counters(&mut s, wagg, CounterKind::PlusOnePlusOne, 2);
+    until_end_of_turn(&mut s, wagg, Modification::Saddled);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    target(&mut s, &[Target::Permanent(wagg)]);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, wagg), 3);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, wagg);
+    target(&mut s, &[Target::Permanent(wagg)]);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, wagg), 6);
+}
+
+/// Outcaster Greenblade fetches a basic land or a nonbasic Desert, and grows
+/// for each Desert.
+#[test]
+fn outcaster_greenblade_fetches_a_desert_and_grows_with_deserts() {
+    let mut s = five_color_setup(&["Outcaster Greenblade", "Endless Sands"]);
+    let desert = pin_top(&mut s, &["Endless Sands"])[0];
+    cast(&mut s, "Outcaster Greenblade");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, desert);
+    settle(&mut s);
+    let blade = s.battlefield_permanents_named(0, "Outcaster Greenblade")[0];
+    assert_eq!(zone_of(&s, desert), Some(ZoneType::Hand));
+    assert_eq!(pt(&s, blade), (1, 2));
+    s.force_permanent_on_battlefield(0, "Endless Sands");
+    assert_eq!(pt(&s, blade), (2, 3));
+}
+
+/// Outlaw Stitcher's token gets two counters per spell cast this turn other
+/// than the first, Stitcher itself included.
+#[test]
+fn outlaw_stitcher_counts_spells_after_the_first() {
+    let mut s = five_color_setup(&["Outlaw Stitcher", "Bear Cub"]);
+    cast_bear_cub(&mut s);
+    cast(&mut s, "Outlaw Stitcher");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Zombie Rogue Token")[0];
+    assert_eq!(pt(&s, token), (4, 4));
+    let mut t = five_color_setup(&["Outlaw Stitcher"]);
+    cast(&mut t, "Outlaw Stitcher");
+    spend_colorless(&mut t);
+    settle(&mut t);
+    let token = t.battlefield_permanents_named(0, "Zombie Rogue Token")[0];
+    assert_eq!(pt(&t, token), (2, 2));
 }
