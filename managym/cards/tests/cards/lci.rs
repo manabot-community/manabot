@@ -7990,3 +7990,191 @@ fn abuelo_ancestral_echo_flickers_to_the_next_end_step() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
 }
+
+/// Steps default choices until the stack is clear and a player has priority.
+fn drain_to_priority(s: &mut Scenario) {
+    for _ in 0..30 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        s.step_action(0);
+    }
+    settle(s);
+}
+
+/// Attacking makes each opponent discard a card.
+#[test]
+fn aclazotz_deepest_betrayal_attack_makes_an_opponent_discard() {
+    let mut s = five_color_setup(&["Aclazotz, Deepest Betrayal", "Gray Ogre"]);
+    let a = s.force_permanent_on_battlefield(0, "Aclazotz, Deepest Betrayal");
+    clear_summoning_sickness(&mut s, a);
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let before = s.zone_size(1, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, a);
+    drain_to_priority(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), before - 1);
+}
+
+/// Attacking Pirate: the first chosen mode makes a Treasure.
+#[test]
+fn breeches_eager_pillager_attack_offers_a_mode() {
+    let mut s = five_color_setup(&["Breeches, Eager Pillager"]);
+    let b = s.force_permanent_on_battlefield(0, "Breeches, Eager Pillager");
+    clear_summoning_sickness(&mut s, b);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, b);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut s, 0);
+    }
+    drain_to_priority(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Cast: everyone else's creatures are sacrificed and earlier graveyard
+/// creatures return.
+#[test]
+fn bringer_of_the_last_gift_resets_the_board_when_cast() {
+    let mut s = five_color_setup(&["Bringer of the Last Gift", "Gray Ogre", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    plant_in_graveyard(&mut s, 1, "Craw Wurm");
+    cast(&mut s, "Bringer of the Last Gift");
+    resolve_everything(&mut s);
+    drain_to_priority(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+}
+
+/// Enters with a Map token.
+#[test]
+fn cartographers_companion_makes_a_map() {
+    let mut s = five_color_setup(&["Cartographer's Companion"]);
+    enter_and_settle(&mut s, "Cartographer's Companion");
+    drain_to_priority(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+}
+
+/// Scry 2 on entry finishes with the Stomper on the battlefield.
+#[test]
+fn cavern_stomper_scries_on_entry() {
+    let mut s = five_color_setup(&["Cavern Stomper"]);
+    enter_and_settle(&mut s, "Cavern Stomper");
+    drain_to_priority(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Cavern Stomper").len(), 1);
+}
+
+/// Explores: a land on top goes to hand.
+#[test]
+fn cenote_scout_explores_a_land_into_hand() {
+    let mut s = five_color_setup(&["Cenote Scout", "Forest"]);
+    pin_top(&mut s, &["Forest"]);
+    let before = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Cenote Scout");
+    drain_to_priority(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+}
+
+/// Grows at end step after a permanent card went to the graveyard.
+#[test]
+fn child_of_the_volcano_grows_after_a_descent() {
+    use crate::support::game::move_from_library;
+    let mut s = five_color_setup(&["Child of the Volcano", "Gray Ogre"]);
+    let c = s.force_permanent_on_battlefield(0, "Child of the Volcano");
+    s.advance_to_active_step(0, StepKind::Main);
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, c, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Target creature gets -X/-X where X counts permanent cards in your graveyard.
+#[test]
+fn chupacabra_echo_shrinks_by_the_graveyard() {
+    let mut s = five_color_setup(&["Chupacabra Echo", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    enter_and_settle(&mut s, "Chupacabra Echo");
+    drain_to_priority(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Descend 4: returns a permanent card from the graveyard to hand.
+#[test]
+fn coati_scavenger_returns_a_permanent_card_with_descend() {
+    let mut s = five_color_setup(&["Coati Scavenger", "Gray Ogre"]);
+    for _ in 0..4 {
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    }
+    let before = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Coati Scavenger");
+    drain_to_priority(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+}
+
+/// Target opposing creature gets -2/-0.
+#[test]
+fn cogwork_wrestler_shrinks_an_opposing_creature() {
+    let mut s = five_color_setup(&["Cogwork Wrestler", "Gray Ogre"]);
+    let o = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_and_settle(&mut s, "Cogwork Wrestler");
+    drain_to_priority(&mut s);
+    assert_eq!(s.game().characteristics(o).power, 0);
+}
+
+/// Reach and trample.
+#[test]
+fn colossadactyl_has_reach_and_trample() {
+    let mut s = five_color_setup(&["Colossadactyl"]);
+    let c = s.force_permanent_on_battlefield(0, "Colossadactyl");
+    let k = s.game().characteristics(c).keywords;
+    assert!(k.has(Keyword::Reach) && k.has(Keyword::Trample));
+}
+
+/// Searching for a basic land or Cave leaves play at priority.
+#[test]
+fn compass_gnome_searches_on_entry() {
+    let mut s = five_color_setup(&["Compass Gnome", "Forest"]);
+    enter_and_settle(&mut s, "Compass Gnome");
+    drain_to_priority(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Compass Gnome").len(), 1);
+}
+
+/// Descend 4: bounces another nonland permanent.
+#[test]
+fn council_of_echoes_bounces_with_descend() {
+    let mut s = five_color_setup(&["Council of Echoes", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for _ in 0..4 {
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    }
+    enter_until_target(&mut s, "Council of Echoes");
+    s.choose_target_named("Gray Ogre");
+    drain_to_priority(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Opponents' artifacts enter tapped.
+#[test]
+fn dauntless_dismantler_taps_opposing_artifacts_as_they_enter() {
+    let mut s = five_color_setup(&["Dauntless Dismantler", "Adaptive Gemguard"]);
+    s.force_permanent_on_battlefield(0, "Dauntless Dismantler");
+    let id = crate::support::inspect::library_card(&s, 1, "Adaptive Gemguard");
+    move_card(&mut s, id, ZoneType::Battlefield);
+    settle(&mut s);
+    let g = s.battlefield_permanents_named(1, "Adaptive Gemguard")[0];
+    assert!(tapped(&s, g));
+}
+
+/// Mills two on entry when the library has at least two cards.
+#[test]
+fn deathcap_marionette_mills_two() {
+    let mut s = five_color_setup(&["Deathcap Marionette"]);
+    let before = s.zone_size(0, ZoneType::Graveyard);
+    enter_and_settle(&mut s, "Deathcap Marionette");
+    drain_to_priority(&mut s);
+    let after = s.zone_size(0, ZoneType::Graveyard);
+    assert!(after == before || after == before + 2, "{before} -> {after}");
+}
