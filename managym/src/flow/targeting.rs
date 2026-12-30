@@ -402,6 +402,13 @@ impl Game {
                     mana.clone(),
                 );
                 self.can_pay_announced_activation(player, &cost, operation)
+                    && self.alternative_branches_payable(
+                        player,
+                        identity.map(AbilitySource::object),
+                        ability,
+                        std::iter::empty(),
+                        operation,
+                    )
             })
         };
         let self_discount = pricing
@@ -422,7 +429,14 @@ impl Game {
                         );
                         (
                             host,
-                            self.can_pay_announced_activation(player, &cost, operation),
+                            self.can_pay_announced_activation(player, &cost, operation)
+                                && self.alternative_branches_payable(
+                                    player,
+                                    identity.map(AbilitySource::object),
+                                    ability,
+                                    std::iter::once(host),
+                                    operation,
+                                ),
                         )
                     })
                     .collect::<Vec<_>>();
@@ -486,6 +500,13 @@ impl Game {
                         );
                         *payable.entry(cost.generic()).or_insert_with(|| {
                             self.can_pay_announced_activation(player, &cost, operation)
+                                && self.alternative_branches_payable(
+                                    player,
+                                    identity.map(AbilitySource::object),
+                                    ability,
+                                    targets.answers.chosen.iter().copied().chain([target]),
+                                    operation,
+                                )
                         })
                     };
                     if self_discount.is_none() {

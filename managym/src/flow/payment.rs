@@ -2093,6 +2093,7 @@ impl Game {
         source: ObjectId,
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
+        let priced_by_targets = self.activation_priced_by_targets(player, ability);
         self.activation_has_free_alternative(player, Some(source), ability)
             || self.nonmana_parts_payable(
                 player,
@@ -2101,9 +2102,14 @@ impl Game {
                     .costs
                     .iter()
                     .filter(|cost| {
+                        // A mana branch of "pay {3} or discard" is priced per
+                        // target (CR 601.2f), so the target check owns it.
+                        !(priced_by_targets
+                            && matches!(cost, PaymentCost::AnyOf(branches)
+                                if branches.iter().any(|part| matches!(part, PaymentCost::Mana(..)))))
                         // Loyalty costs are checked together with the printed
                         // symbol, and {T} with the source's untapped state.
-                        !matches!(
+                        && !matches!(
                             cost,
                             PaymentCost::Object {
                                 what: ObjectSelector::This,
@@ -2124,6 +2130,43 @@ impl Game {
                 // cost unless another part of the cost already discards it.
                 (ability.discards_source() || ability.source_leaves()).then_some(source),
             )
+    }
+
+    /// CR 601.2f, 702.6a: each "pay {3} or discard a card" cost needs one
+    /// branch payable, its mana branch priced for `targets`.
+    pub(crate) fn alternative_branches_payable(
+        &self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        ability: &ActivatedAbilityDefinition,
+        targets: impl Iterator<Item = Target> + Clone,
+        operation: &Operation<impl Borrow<EffectiveActivation>>,
+    ) -> bool {
+        ability.costs.iter().all(|cost| {
+            let PaymentCost::AnyOf(branches) = cost else {
+                return true;
+            };
+            branches.iter().any(|branch| match branch {
+                PaymentCost::Mana(mana) => {
+                    let priced = self.price_activation_targets(
+                        player,
+                        source,
+                        ability,
+                        targets.clone(),
+                        mana.clone(),
+                    );
+                    self.can_pay_announced_activation(player, &priced, operation)
+                }
+                other => source.is_none_or(|source| {
+                    self.nonmana_parts_payable(
+                        player,
+                        source,
+                        CostComponent::resolving(other),
+                        None,
+                    )
+                }),
+            })
+        })
     }
 
     pub(super) fn hand_cost_candidates(

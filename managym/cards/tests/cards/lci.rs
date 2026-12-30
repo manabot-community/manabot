@@ -4294,6 +4294,38 @@ fn bloodthorn_flail_mana_branch_takes_equip_cost_reductions() {
     assert_eq!(untapped, 2, "the reduced branch costs {{1}}");
 }
 
+/// CR 601.2f, 702.6a: with an empty hand and one land, the reduced {1}
+/// branch is the only way to pay, so equip is still offered.
+#[test]
+fn bloodthorn_flail_is_offered_when_only_a_mana_branch_is_affordable() {
+    use crate::support::play::{enter_and_settle, offers_ability};
+    use managym::state::zone::ZoneType;
+    // {3} unreduced needs three lands; a Mauler's reduction leaves {1}.
+    for (mauler, lands, offered) in [(false, 3, true), (false, 2, false), (true, 1, true), (true, 0, false)] {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Bloodthorn Flail",
+            "Dwarven Mauler",
+            "Plains",
+            "Craw Wurm",
+        ]);
+        s.force_permanent_on_battlefield(0, if mauler { "Dwarven Mauler" } else { "Craw Wurm" });
+        for _ in 0..lands {
+            let land = s.force_permanent_on_battlefield(0, "Plains");
+            crate::support::game::clear_summoning_sickness(&mut s, land);
+        }
+        let flail = enter_and_settle(&mut s, "Bloodthorn Flail");
+        let flail = permanent_of(&s, flail).unwrap();
+        for card in crate::support::inspect::hand(&s, 0) {
+            crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        assert_eq!(
+            offers_ability(&mut s, flail, 0),
+            offered,
+            "mauler {mauler}, lands {lands}"
+        );
+    }
+}
+
 /// CR 601.2h, 106.3: Bat Colony makes a Bat for each mana a Cave produced to
 /// cast it, however the rest of the cost was paid.
 #[test]
