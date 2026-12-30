@@ -2,6 +2,24 @@
 
 Task `224df1`: Implement 33 Standard-legal paper cards from *The Lost Caverns of Ixalan* (LCI) on base `045b369059`.
 
+## Engine-performance-review pass 2 — advance
+
+Verified `a39ff7ed3e` (no code edits in review) against both pass 1 (`17021afaf8`) and fresh workspace base (`933554deaa`). Source mtimes strictly precede the uninstrumented release builds and opposite-order triples in `.lf/scratch/engine-subtypes/`.
+
+- **What held (speedup & profile):**
+  - `bench_search` retired instructions dropped **−0.1153%** (−330.3M mean; −310.0M and −350.5M consistently across both opposite-order pairs) vs `17021afaf8`, landing at **−0.0187%** (−53.6M mean; `286,012,015,772` / `286,381,553,096` vs base `286,005,077,673` / `286,495,653,436`) — fully erasing the original +0.468% (+1.34B) LCI search regression and beating base on wall time in both pairs (`23.136s`/`24.583s` vs `23.281s`/`24.804s`, worst `0.550s`/`0.592s` vs `0.558s`/`0.602s`).
+  - `bench_steps` retired instructions landed at **−0.3953%** (−104.1M mean) vs `933554deaa` base and **−0.1024%** (−26.9M mean; mixed +2.8M / −56.6M) vs `17021afaf8`.
+  - Fresh 20s 1ms `sample` on uninstrumented `bench_search` (`.lf/scratch/engine-subtypes/after-search.sample`, 15,000 main-thread samples) eliminated the remaining subtype-lookup overhead: `added_creature_types` `9` (base) → `19` (`17021afaf8`) → `0` (`a39ff7ed3e`), `off_battlefield_matcher` `72` → `89` → `68`, `stack_spell_has_added_subtypes` `0` → `1` → `0`.
+- **What held (semantic parity & invariants):**
+  - Exact non-timing parity across all 6 `bench_steps` runs (512 games, 119,452 decisions, 0 caps, digest `143573614047661880`), all 6 `bench_search` runs + sample run (seeds 1–3, exact action counts, 6,400 / 6,912 / 6,464 sims, 0 caps, digests `315857608085864485`, `4742163620004439216`, `17561986124750677614`, full BLAKE3 score hashes), and all 486 `bench_states` rows (digest `b315dc3be9181a76056ac4aed9c6f4582adb007b92ec20f79880c8030c7bee02`, no LCI-introduced superlinear growth).
+  - Audited `EffectRecords` mutation paths (`push`, `extend`, `bind_next_spell`, `retain`/`retain_remapped`, `begin_*`, damage shields): `has_added_subtypes` is kept strictly derived on every write/removal. Debug tests independently verified on `a39ff7ed3e`: `effect_records_tests` 7/7, `cache_tests::` 63/63, `h_l` `the_tomb_of_aclazotz` 3/3, plus compile-time `size_of` layout assertions.
+- **Ruled out / deferred (no worthwhile LCI headroom remaining):**
+  - CR 502.4 untap event drain (`flow/tick.rs`): empty queue already fast-pathed; Calendar requires pre-upkeep timing.
+  - `tomb-permissions` multi-grant search width: folding independent `PlayRoute::Static` slots would alter serialized `Command`s, action ordering, and digests; pre-existing redundant `cast_keyword` board read already filed in `.lf/wave/engine/research/static-play-permissions-2026-12.md`.
+  - `cave-producers` distinct mana spend observation scaling: pre-existing `flow/mana.rs` hotspot reproduced on base, already filed in `.lf/wave/engine/research/mana-producers-2026-12.md`.
+  - Remaining top search leaves (`priority_actions`, `memmove`, `evaluate_board`, `fold_action_space`): shared pre-existing engine costs outside LCI scope.
+  - Paired Linux CI `Engine Budget` timing: deferred to CI.
+
 ## Engine-implement pass 2 — advance
 
 `a39ff7ed3e` summarizes AddSubtypes on push and retention to skip unrelated object reads and stack scans. All 11 focused debug tests and formatting passed. Two opposite-order Mac triples under both native locks with the same build settings as card-perf reduced mean retired instructions by 0.1153% search (310M and 351M fewer) and 0.1024% steps (mixed direction) vs `17021afaf8`, and 0.0187% search and 0.3953% steps vs a fresh `933554deaa` archive. Search is within run variation of base. All ordinary non-timing fields including full score hashes and all 486 constructed rows match the digests below. Fresh 20 s search sample at 1 ms (15,000 main-thread samples) saw added_creature_types 19 → 0, off_battlefield_matcher 89 → 68, stack_spell_has_added_subtypes 1 → 0. See `.lf/scratch/engine-subtypes/comparison.log` and `after-search.sample`. No remaining profiled LCI regression. Paired Linux timing stays with CI Engine Budget.

@@ -1,0 +1,4 @@
+<h1>LCI 2 QA</h1>
+<p>Rebuilt the native extension at HEAD. Played 80 seeded random games (40 seeds, auto and manual mana payment). Each deck held six random new LCI cards, and decisions came through <code>capture_text_decision</code> and <code>submit_response</code>.</p>
+<p>Result: 80 terminal games, 0 cap hits, 0 exceptions. No fixes were needed.</p>
+<p>Not covered: random play reaches few card branches. The Rust ruling witnesses cover those, and I did not rerun them here.</p>
