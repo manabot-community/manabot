@@ -1017,7 +1017,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         (
             "saddled_this_turn",
-            Seen::Via("saddler and saddled Mount relation and PermanentData.saddled_mounts"),
+            Seen::Via("saddled answer edges and PermanentData.saddled_mounts"),
         ),
         (
             "combat_hit_sources",
@@ -1905,6 +1905,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Once { .. } => "TriggerCondition::Once",
         TriggerCondition::Expend(_) => "TriggerCondition::Expend",
         TriggerCondition::YouCycleThis => "TriggerCondition::YouCycleThis",
+        TriggerCondition::BecomesPlotted => "TriggerCondition::BecomesPlotted",
         TriggerCondition::YouCastThis => "TriggerCondition::YouCastThis",
         TriggerCondition::ChosenPlayerLoses => "TriggerCondition::ChosenPlayerLoses",
         TriggerCondition::State(_) => "TriggerCondition::State",
@@ -1984,6 +1985,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             TriggerCondition::dies(this()),
         ]),
         TriggerCondition::YouCycleThis,
+        TriggerCondition::BecomesPlotted,
         TriggerCondition::TurnedFaceUp {
             subject: this(),
             by: Default::default(),
@@ -3013,6 +3015,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "platypus_bear_mills_two_and_attacks_once_a_lesson_is_in_your_graveyard",
         ),
+        StaticAbility::BlockTax { .. } => witnessed(
+            "StaticAbility::BlockTax",
+            Seen::Actions("blocks offered only while the total tax stays payable, then its payment"),
+            "Archangel of Tithes",
+            "ori",
+            "archangel_of_tithes_taxes_every_block_while_attacking",
+        ),
         StaticAbility::AttackTax { .. } => witnessed(
             "StaticAbility::AttackTax",
             Seen::Actions("attacks offered only while the total tax stays payable, then its payment"),
@@ -3462,6 +3471,11 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::AttackTax {
             cost: ManaCost::parse("{1}"),
             condition: Some(Condition::HasEnduringStory),
+            include_planeswalkers: false,
+        },
+        StaticAbility::BlockTax {
+            cost: ManaCost::parse("{1}"),
+            condition: Some(Condition::YourTurn),
         },
         StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
         StaticAbility::IgnoreHexproof(CardPredicate::creature()),

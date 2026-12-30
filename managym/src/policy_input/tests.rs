@@ -6303,6 +6303,7 @@ fn input_projects_crewers_this_turn_when_the_roster_reads_it() {
 /// CR 702.171c: the Mounts a creature saddled this turn reach the model as an
 /// edge only when a card in the game reads it (Giant Beaver), under both frame
 /// layouts, never mix up with crew, and always reach the observation.
+/// A departed Mount drops out of the model input.
 #[test]
 fn input_projects_saddled_mounts_when_the_roster_reads_it() {
     let player = PlayerId(0);
@@ -6343,6 +6344,10 @@ fn input_projects_saddled_mounts_when_the_roster_reads_it() {
             );
             assert_eq!(answers(&input, "crewed").count(), 0);
         }
+        game.move_object(mount, ZoneType::Graveyard);
+        game.scenario_refresh_priority().unwrap();
+        let departed = project(&game).unwrap().admit().unwrap();
+        assert_eq!(answers(&departed, "saddled").count(), 0);
     }
 }
 

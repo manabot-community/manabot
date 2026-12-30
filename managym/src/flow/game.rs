@@ -1884,6 +1884,7 @@ impl TrackedState {
             }
             DeclarationKind::Blockers => {
                 combat.declined_blockers.clear();
+                combat.block_tax_charged = false;
                 0
             }
         };
@@ -1891,10 +1892,12 @@ impl TrackedState {
         already_attacking
     }
 
-    /// Remember that the attack tax was paid for this declaration.
-    pub(crate) fn mark_attack_tax_charged(&mut self) {
+    pub(super) fn mark_tax_charged(&mut self, kind: DeclarationKind) {
         if let Some(combat) = self.state.combat.as_mut() {
-            combat.attack_tax_charged = true;
+            match kind {
+                DeclarationKind::Attackers => combat.attack_tax_charged = true,
+                DeclarationKind::Blockers => combat.block_tax_charged = true,
+            }
         }
     }
 

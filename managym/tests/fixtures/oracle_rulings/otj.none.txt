@@ -20,3 +20,7 @@ otj.desperate_bloodseeker
 otj.discerning_peddler
 otj.frontier_seeker
 otj.holy_cow
+otj.akul_the_unrepentant
+otj.ambush_gigapede
+otj.ankle_biter
+otj.daring_thunder_thief

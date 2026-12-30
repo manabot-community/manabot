@@ -21,6 +21,7 @@ use crate::{
     cards::content_pack::spell_face,
     flow::{
         decision::{Frame, SpendCompletion},
+        event::GameEvent,
         game::{CastChoices, Game},
         knowledge::Announcement,
         proposed_event::ZoneEntry,
@@ -512,6 +513,8 @@ impl Game {
             keyword: Some(PlayKeyword::Plot),
             ..grant
         });
+        let owner = self.state[object].owner;
+        self.emit_trigger_event(GameEvent::CardPlotted { object, owner });
     }
 
     /// Whether `player` may suspend `card` now (CR 702.62a, 116.2f): a card

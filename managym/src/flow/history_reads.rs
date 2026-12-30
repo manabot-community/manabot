@@ -490,6 +490,7 @@ mod tests {
             (HistoryMask::COMBAT_HITS, "fin.blitzball"),
             (HistoryMask::CREWED, "fin.balthier_and_fran"),
             (HistoryMask::SADDLED, "otj.giant_beaver"),
+            (HistoryMask::SADDLED, "otj.calamity_galloping_inferno"),
             (HistoryMask::DAMAGE_RECEIVED_AMOUNT, "woe.tangled_colony"),
             (
                 HistoryMask::GRAVEYARD_ARRIVAL,

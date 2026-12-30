@@ -314,6 +314,8 @@ struct CanonicalCombat {
     attack_tax_charged: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     enlist_asked: Vec<PermanentId>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    block_tax_charged: bool,
 }
 
 impl From<&CombatState> for CanonicalCombat {
@@ -344,6 +346,7 @@ impl From<&CombatState> for CanonicalCombat {
             detached_declarers: combat.detached_declarers.clone(),
             attack_tax_charged: combat.attack_tax_charged,
             enlist_asked: combat.enlist_asked.clone(),
+            block_tax_charged: combat.block_tax_charged,
         }
     }
 }
