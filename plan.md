@@ -2,9 +2,43 @@
 
 Task `224df1`: Implement 33 Standard-legal paper cards from *The Lost Caverns of Ixalan* (LCI) on base `045b369059`.
 
-## Card-perf at `b6c340e53b` — optimize
+## Engine-measure at `1bd0d85ec0`
 
-**Scope for engine-measure.** Investigate the repeatable search delta on the curated matchup and the Tomb's duplicate casts. Keep independent permission uses and complete legal choices. No evidence attributes the delta to a rules type. No combined flag or narrower encoding is proposed.
+One slice for `engine-implement`. Keep the card-perf base `933554deaa` fixed. The candidate adds the stress recipes and mana follow-up to `b6c340e53b` with no further engine changes.
+
+### Slice 1 — Skip subtype work when no grant can apply
+
+**Hypothesis.** The Tomb added per-spell subtypes to `managym/src/flow/statics.rs`. On the curated decks, spell pricing still asks about every spell on the stack, and layer predicates look up controllers and merge empty type lists for individual cards. Both paths show up in the uninstrumented search profile.
+
+**Remove the unnecessary work.** Short-circuit the stack scan at the caller when `state.effects.is_empty()` or the stack is empty. Preserve the independent global board feature. In `off_battlefield_matcher`, decide once per scan if either global vector has entries and if effects exist. With neither, borrow the empty slice and skip `spell_controller`, its departed-spell lookup and the per-object merge. Only a global addition needs the controller. Keep object-specific additions when global lists are empty, and combine both without duplicate subtypes when both apply. Use the existing effect table and the caller's layer context. No extra cache, persisted flags, new layer reads or changes to visibility.
+
+**Focused checks.** In debug, run `the_tomb_of_aclazotz` in `managym-cards --test h_l`, `leyline_of_transformation` in `--test d_g` and the matching `managym-engine` policy tests for a foreign caster and both layouts. Cover a Tomb spell with a simultaneous global type addition, its printed types, the unrelated spell beside it, and removal from the stack. Retain face-down exile and departed spell behavior. Re-run both ordinary release benchmarks and the seven recipes below. Require identical ordered actions, scores, work and digests, with `skip_trivial`, observations and debug assertions intact. Compare retired instructions against this head and the fixed base. Revert if search does not improve reproducibly, steps regress materially or behavior shifts.
+
+### Measurements
+
+Reused the card-perf baseline and ran a fresh head/base pair on this Mac with the same two locks, sccache, two build jobs, two Rayon threads and workspace selection documented below. The base was a fresh archive of `managym` and `content`. Ran uninstrumented release binaries directly under `/usr/bin/time -l`. Timings exclude lock waits. Logs, profiles and diagnostic scripts are in `.lf/scratch/engine-measure/`.
+
+| Ordinary workload | Base instructions | Head instructions | Change | Base / head wall metric |
+| --- | ---: | ---: | ---: | --- |
+| Steps | 26,307,194,349 | 26,185,178,835 | −0.464% | 60,295 / 60,881 steps/s |
+| Search | 285,972,595,010 | 287,317,075,769 | +0.470% | 23.711 / 24.431 s |
+
+All non-timing fields matched the previous two pairs, including ordered action counts and full score hashes. No caps. Steps digest `143573614047661880` over 119,452 decisions in 512 games. Search seeds 1–3 returned `315857608085864485`, `4742163620004439216`, `17561986124750677614` over 40 decisions each and 6,400 / 6,912 / 6,464 simulations.
+
+- Separate `sample` runs at 1 ms for the first second of steps and 20 seconds of search also matched. Steps led with `Observation::permanent_data` (63/721 base, 57/708 head) and memmove (45, 53). Search had 14,900 / 14,854 main-thread samples. Leading individual leaf symbols were `priority_actions` (532 / 538), memmove (499 / 483) and board evaluation (350 / 326). No evidence for changing those shared paths here.
+- The layer card matcher had 25 / 63 leaf samples and `added_creature_types` 9 / 14. All 14 head samples came through the matcher. The new `stack_spell_has_added_subtypes` had 15, 13 from `unpriced_spell_cost_with` and two from `payable_spell_branch`. Small sample counts locate the calls but cannot attribute the full 1.34B extra instructions.
+- In a separate temporary head archive, `count.py` added frequency counters only. Both workloads matched all non-timing fields. Search made 4,417,060 stack checks, 3,960,428 with empty effects or an empty stack, zero hits. All 8,214,869 visible subtype candidate checks had empty global vectors and zero effects on the object. Only 2,937,060 had an entirely empty table. Avoid controller lookup even when unrelated effects exist. Steps including warmup showed 316,217 stack checks and 204,071 candidate checks, again no additions. No counter-build times entered the comparison.
+- Repeated the seven-state command below and two allocation passes. All 486 rows agreed on work and outputs, digest `b315dc3be9181a76056ac4aed9c6f4582adb007b92ec20f79880c8030c7bee02`. Allocation totals varied in 54 rows between repeats of the same binary, so use work counts and behavior digests for parity.
+
+### Scope decisions
+
+- **Untap.** The search sample has 113 inclusive samples directly from `perform_turn_based_actions` into `drain_pending_events`. Only 26 are from the added untap site (return offset +13768 after `untap_permanent`, confirmed with `llvm-objdump`). The other 87 are at +2812. The drain already skips empty queues. Pending untaps still need matching, and Calendar reads the step before upkeep. The inclusive cost does not show duplicate work. Keep the CR 502.4 boundary.
+- **Tomb.** At N=16 with one, two and three grants, action generation took 6.54 / 11.67 / 16.88 µs, with 18 / 34 / 50 actions and no board builds. Search took 3.32 / 7.91 / 13.78 ms for 72 / 136 / 200 simulations. All of these short fixture simulations hit the configured cap. Three-grant action enumeration took 4.9 / 9.2 / 16.9 µs at N=4/8/16. The extra search width is real. Each `PlayRoute::Static` names a slot, `priority_play_routes` names overlapping routes, and `spend_play_route` records the selected one. Folding three offers into one would change serialized Commands, action order, simulation counts and the recipe digest. Withdraw the earlier 18-action target for this performance pass. Keep the three-cast witness and every independent route.
+- **Other boards.** Median µs at N=4/8/16 for Jewel final choice 26.8 / 46.8 / 68.7, Locus resolution 20.7 / 29.3 / 44.9, Calendar transition 12.6 / 13.6 / 16.5 and Twists order pick 10.2 / 10.6 / 11.8. No runaway per-choice work here. Distinct mana spend observation again rises to 33.6 µs versus 6.5 for basics. The existing [engine-performance follow-up](../wave/engine/research/mana-producers-2026-12.md) reproduces that behavior on base. No global optimization in this batch.
+
+The Tomb-only search profile (sizes 4 through 16) also showed 25/528 samples computing the board below a second permission read in `cast_keyword`. This path precedes the batch. Filed [static play permission reads](../wave/engine/research/static-play-permissions-2026-12.md) under engine-performance with the Serra Paragon control and the completed-payment check.
+
+## Card-perf at `b6c340e53b` — optimize
 
 ### Ordinary play
 
@@ -35,8 +69,6 @@ Same locks and job limits. Timed medians of three per cell in µs, triples in N 
 | twists-explore | Initial resolution 12.2 / 14.5 / 19.3, order pick 10.1 / 10.7 / 11.9, first scry 14.1 / 14.7 / 20.0, last 18.1 / 20.6 / 27.3 | Both Maps reached N ordering offers. Sequential choices, no factorial list. The two-copy ruling test requires an ordering decision. Search at order 129 / 282 / 713 µs for 16 / 32 / 64 simulations. |
 | cave-producers vs basic-producers | Cast 14.4 / 19.2 / 41.2 vs 9.8 / 10.0 / 11.5, spend observation 8.5 / 13.1 / 33.8 vs 5.0 / 6.4 / 6.2 | N distinguished basics plus two readers give 6 / 10 / 18 spend choices. Replacing both readers with basics keeps two choices. One payment plan throughout. See engine-performance below. |
 | tomb-permissions | Actions with one grant 2.7 / 3.8 / 6.7, two 3.8 / 6.5 / 11.7, three 5.8 / 9.1 / 16.7 | N distinct creatures with a top Forest playable after The Belligerent attacks. At N=16 the same cards produce 16 / 32 / 48 casts plus land and pass for one / two / three Tomb activations. Search takes 3.39 / 7.99 / 13.98 ms for 72 / 136 / 200 simulations. |
-
-**Avoidable branching.** `flow/statics.rs` gives each grant its own slot. `flow/play.rs::permitted_priority_casts` excludes limited routes from equivalence checks. With three identical grants this repeats the same card three times. Aim for 18 actions and 72 simulations at N=16 for all three checkpoints. Offer a deterministic representative for equivalent unused grants from the same source with identical terms and duration. Spend exactly one, leave the others available, keep distinguishable sources and restrictions separate, and test route replay and policy ordering. The recipe casts three creatures in sequence and checks that no fourth is offered. Never merge independent allowances into a boolean.
 
 **Search width.** First-pick Jewel search costs 273 / 721 / 2,013 µs for 32 / 64 / 128 simulations, and Locus priority costs 782 / 1,761 / 4,616 µs for 20 / 36 / 68. Both grow faster than N across a full reply because each simulation also sees a larger board. Jewel's final-pick search spans 36 / 384 / 1,337 payment calls in eight simulations as different donor abilities come online, while the single last selection takes 5 / 16 / 22. Keep per-decision work separate from reply width. No reason to cap choices.
 

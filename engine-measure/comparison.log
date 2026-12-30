@@ -1,0 +1,47 @@
+../card-perf/base-steps-2.jsonl 26273296030 62267.1
+../card-perf/base-steps.jsonl 26313216372 60343.1
+../card-perf/head-steps-2.jsonl 26134448241 62407.5
+../card-perf/head-steps.jsonl 26169024830 62564.9
+base-steps-sample.jsonl matches
+base-steps.jsonl 26307194349 60294.7
+counts-steps.jsonl matches
+head-steps-sample.jsonl matches
+head-steps.jsonl 26185178835 60881.4
+steps delta -0.4638104405255139
+../card-perf/base-search-2.jsonl 285929784696 23.184
+../card-perf/base-search.jsonl 286014575934 23.495
+../card-perf/head-search-2.jsonl 287278979096 23.398
+../card-perf/head-search.jsonl 287344547934 25.004
+base-search-sample.jsonl matches
+base-search.jsonl 285972595010 23.711
+counts-search.jsonl matches
+head-search-sample.jsonl matches
+head-search.jsonl 287317075769 24.431
+search delta 0.47014321737821607
+base-search.sample 14900
+leaf [('priority_actions', 641), ('_platform_memmove', 499), ('evaluate_board', 350), ('advance_event_batch', 319), ('perform_state_based_batch', 314), ('drain_pending_events', 153), ('priority_play_routes', 102), ('added_creature_types', 9), ('off_battlefield_matcher', 25), ('play_routes', 102), ('priority_cast_choices', 5), ('castable_mana_value', 16), ('selected_priority_cast', 24)]
+[(('priority_play_routes', 'priority_actions'), 3591), (('drain_pending_events', '19advance_event_batch'), 1192), (('drain_pending_events', '9turn_tick'), 364), (('drain_pending_events', 'perform_turn_based_actions'), 84), (('drain_pending_events', '19commit_single_event'), 12), (('drain_pending_events', '20drain_pending_events'), 12), (('drain_pending_events', '13run_executionNtB6_9ExecutionEBa_'), 11), (('added_creature_types', 'off_battlefield_matcher'), 4), (('added_creature_types', 'ENtNtB7_5value8ValueEnv7objectsB9_'), 4), (('added_creature_types', '24object_matches_predicate0Bb_'), 1)]
+base-steps.sample 721
+leaf [('priority_actions', 21), ('_platform_memmove', 45), ('evaluate_board', 5), ('perform_state_based_batch', 8), ('drain_pending_events', 8)]
+[(('priority_play_routes', 'priority_actions'), 87), (('drain_pending_events', '19advance_event_batch'), 24), (('drain_pending_events', '9turn_tick'), 8)]
+head-search.sample 14854
+leaf [('priority_actions', 641), ('_platform_memmove', 483), ('evaluate_board', 326), ('advance_event_batch', 333), ('perform_state_based_batch', 295), ('drain_pending_events', 180), ('priority_play_routes', 103), ('stack_spell_has_added_subtypes', 15), ('added_creature_types', 14), ('off_battlefield_matcher', 63), ('play_routes', 103), ('priority_cast_choices', 8), ('castable_mana_value', 17), ('selected_priority_cast', 15)]
+[(('priority_play_routes', 'priority_actions'), 3428), (('drain_pending_events', '19advance_event_batch'), 1208), (('drain_pending_events', '9turn_tick'), 379), (('drain_pending_events', 'perform_turn_based_actions'), 113), (('drain_pending_events', '20drain_pending_events'), 19), (('added_creature_types', 'off_battlefield_matcher'), 14), (('stack_spell_has_added_subtypes', 'unpriced_spell_cost_with'), 13), (('drain_pending_events', '19commit_single_event'), 11), (('drain_pending_events', '13run_executionNtB6_9ExecutionEBa_'), 8), (('priority_play_routes', '9turn_tick'), 4), (('drain_pending_events', '4tick'), 4), (('stack_spell_has_added_subtypes', '20payable_spell_branch'), 2)]
+head-steps.sample 708
+leaf [('priority_actions', 14), ('_platform_memmove', 53), ('evaluate_board', 7), ('advance_event_batch', 9), ('perform_state_based_batch', 6)]
+[(('priority_play_routes', 'priority_actions'), 85), (('drain_pending_events', '19advance_event_batch'), 26), (('drain_pending_events', '9turn_tick'), 10)]
+tomb.sample 528
+leaf [('priority_actions', 6), ('_platform_memmove', 17), ('evaluate_board', 17), ('advance_event_batch', 5), ('resolve_play_permission', 10)]
+[(('priority_play_routes', 'priority_actions'), 116), (('resolve_play_permission', '12cast_keyword'), 27), (('drain_pending_events', '19advance_event_batch'), 8), (('drain_pending_events', '9turn_tick'), 5), (('resolve_play_permission', '16price_spell_cost'), 3), (('resolve_play_permission', '<deduplicated_symbol>'), 3)]
+../card-perf/final.jsonl 486 {'digest': 'b315dc3be9181a76056ac4aed9c6f4582adb007b92ec20f79880c8030c7bee02'} True
+alloc.jsonl 486 {'digest': 'b315dc3be9181a76056ac4aed9c6f4582adb007b92ec20f79880c8030c7bee02'} True
+../card-perf/alloc.jsonl 486 {'digest': 'b315dc3be9181a76056ac4aed9c6f4582adb007b92ec20f79880c8030c7bee02'} True
+grants-1 actions 6.54 {'actions': 18} 0 0
+grants-1 observe 17.29 {'actions': 18, 'cards': 17, 'permanents': 12} 0 0
+grants-1 search 3322.29 {'cap_hits': 72, 'simulations': 72} 529 382
+grants-2 actions 11.67 {'actions': 34} 0 0
+grants-2 observe 18.08 {'actions': 34, 'cards': 17, 'permanents': 12} 0 0
+grants-2 search 7906.71 {'cap_hits': 136, 'simulations': 136} 1560 823
+grants-3 actions 16.88 {'actions': 50} 0 0
+grants-3 observe 22.46 {'actions': 50, 'cards': 17, 'permanents': 12} 0 0
+grants-3 search 13775.04 {'cap_hits': 200, 'simulations': 200} 2339 1310
