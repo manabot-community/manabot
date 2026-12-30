@@ -12109,3 +12109,24 @@ fn kambal_copy_ignores_counters_on_the_original_token() {
     assert_eq!(counters(&s, mine), 0);
     assert_eq!(pt(&s, mine), (2, 2));
 }
+
+/// One Lingering Souls resolution puts two opponent tokens in one batch: Kambal
+/// copies both from a single trigger and drains once for the copies' batch.
+#[test]
+fn kambal_copies_a_batch_of_opponent_tokens_and_drains_once() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Kambal, Profiteering Mayor", "Lingering Souls"]);
+    s.force_permanent_on_battlefield(0, "Kambal, Profiteering Mayor");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "2W");
+    let souls = force_new_card_in_hand(&mut s, 1, "Lingering Souls");
+    cast_card(&mut s, souls);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Spirit Token").len(), 2);
+    let mine = s.battlefield_permanents_named(0, "Spirit Token");
+    assert_eq!(mine.len(), 2, "one copy per token in the batch");
+    assert!(mine.iter().all(|&m| tapped(&s, m)));
+    assert_eq!(s.life(0), 21, "drain triggers once per batch");
+    assert_eq!(s.life(1), 19);
+}
