@@ -1,0 +1,2 @@
+- Slice 2: The Belligerent's "until end of turn" look/play-from-top is granted to the Vehicle itself (`ApplyContinuous GrantStatic`, EndOfTurn), so it ends if the Vehicle leaves mid-turn; simplest reversible choice. Revisit with the play-permission-slot work in slice 3+.
+- Slice 2: Song of Stupefaction gates its mill on CardsInLibrary >= 2 (CR 701.13b) per plan.

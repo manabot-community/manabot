@@ -207,7 +207,7 @@ All 33 assigned Oracle IDs map 1-to-1 to `.lf/scratch/batch.tsv`.
   ```
 - **Deleted symbols**: None.
 
-### Slice 2 — `slice-2-composing-enchants-dfc` (13 cards, minor `CounterKind` + token additions)
+### Slice 2 — DONE (13 cards, CounterKind::Bore/Dread, token.merfolk_1_1_u_hexproof; tests `enchantments_and_flips` + xln `growing_rites`)
 
 - **Vocabulary**: Append `CounterKind::Bore` and `CounterKind::Dread` in `managym/state/src/permanent.rs` (plus `CounterKind::name` / `ALL` / `ability_description` / `record_vocabulary` if exhaustive); add `token.merfolk_1_1_u_hexproof` in `managym/cards/data/tokens.json`.
 - **Cards**:
