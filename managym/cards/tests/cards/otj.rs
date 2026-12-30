@@ -11406,7 +11406,8 @@ fn lilah_plots_a_resolved_multicolored_instant_only() {
 }
 
 /// CR 702.170: the spell Lilah plots is castable free only at sorcery timing
-/// on a later turn, never the turn it was plotted.
+/// on a later turn, never the turn it was plotted, and casting it from exile
+/// does not re-trigger Lilah.
 #[test]
 fn lilah_plotted_spell_is_castable_later_at_sorcery_timing_only() {
     let mut s = five_color_setup(&["Lilah, Undefeated Slickshot", "Lightning Helix"]);
@@ -11423,6 +11424,16 @@ fn lilah_plotted_spell_is_castable_later_at_sorcery_timing_only() {
         !castable(&mut s, helix),
         "an instant plotted is sorcery-speed"
     );
+    next_main(&mut s);
+    cast_card(&mut s, helix);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, helix),
+        Some(ZoneType::Graveyard),
+        "casting the plotted spell from exile does not re-trigger Lilah"
+    );
+    assert_eq!(s.life(1), 14);
 }
 
 /// CR 616.1: Lilah's plot and Rest in Peace both replace the spell going to the
