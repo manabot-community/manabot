@@ -224,6 +224,9 @@ pub(crate) struct TriggerSourceSnapshot {
     controller: PlayerId,
     #[serde(skip)]
     definition: CardDefId,
+    /// Event kinds from the index on the board where this source was captured.
+    #[serde(skip)]
+    kinds: EventMask,
     pub(crate) lki: Option<Arc<PermanentLki>>,
     #[serde(skip)]
     live: Option<LiveTriggers>,
@@ -250,22 +253,32 @@ pub(crate) struct TransitionGrantor {
     additional: crate::state::card::AdditionalTriggers,
 }
 
-/// CR 603.10a. Keep the original position among observers so matching a
-/// self trigger cannot change the order in which abilities are visited.
+/// CR 603.6c, 603.10a. A host and several attachments can all watch the
+/// same departure. Record how many ordinary observers precede each listener.
 #[derive(Default)]
 struct DepartureSources<'a> {
     observers: Vec<&'a TriggerSourceSnapshot>,
-    own: HashMap<ObjectId, (usize, &'a TriggerSourceSnapshot)>,
+    exact: HashMap<ObjectId, smallvec::SmallVec<[(usize, &'a TriggerSourceSnapshot); 1]>>,
 }
 
 impl<'a> DepartureSources<'a> {
     fn new(game: &Game, before: &'a [TriggerSourceSnapshot]) -> Self {
         let mut sources = Self::default();
         for source in before {
-            if game.only_self_departure(source) {
+            let watched = match game.exact_departure_subject(source) {
+                Some(TriggerSubject::This) => Some(source.object),
+                Some(TriggerSubject::Attached) => source
+                    .lki
+                    .as_ref()
+                    .and_then(|lki| lki.attached_to?.object()),
+                _ => None,
+            };
+            if let Some(object) = watched {
                 sources
-                    .own
-                    .insert(source.object, (sources.observers.len(), source));
+                    .exact
+                    .entry(object)
+                    .or_default()
+                    .push((sources.observers.len(), source));
             } else {
                 sources.observers.push(source);
             }
@@ -274,17 +287,28 @@ impl<'a> DepartureSources<'a> {
     }
 
     fn matching(&self, event: &GameEvent) -> impl Iterator<Item = &'a TriggerSourceSnapshot> + '_ {
-        let own = event.departed_object().and_then(|id| self.own.get(&id));
-        let (left, right) = self.observers.split_at(own.map_or(0, |x| x.0));
-        left.iter()
-            .copied()
-            .chain(own.map(|x| x.1))
-            .chain(right.iter().copied())
+        let mut exact = event
+            .departed_object()
+            .and_then(|id| self.exact.get(&id))
+            .into_iter()
+            .flatten()
+            .peekable();
+        let mut position = 0;
+        let kind = event.kind();
+        std::iter::from_fn(move || {
+            if exact.peek().is_some_and(|(at, _)| *at == position) {
+                return exact.next().map(|(_, source)| *source);
+            }
+            let source = self.observers.get(position)?;
+            position += 1;
+            Some(*source)
+        })
+        .filter(move |source| source.kinds.contains(kind))
     }
 }
 
-enum Lookback<'a> {
-    Departure(&'a DepartureSources<'a>),
+enum Lookback<'a, 'snapshot> {
+    Departure(&'a DepartureSources<'snapshot>),
     Control(&'a [TriggerSourceSnapshot]),
 }
 
@@ -390,6 +414,7 @@ impl From<PermanentLki> for TriggerSourceSnapshot {
             object: lki.object,
             controller: lki.controller,
             definition: lki.definition_id,
+            kinds: EventMask::ALL,
             lki: Some(Arc::new(lki)),
             live: None,
             discarded: false,
@@ -754,6 +779,7 @@ impl TriggerSourceEntry {
                     object: self.object,
                     controller: permanent.controller,
                     definition: definition.definition_id,
+                    kinds: self.kinds,
                     lki: None,
                     live: Some(LiveTriggers {
                         granted_from: view.printed_triggers(&definition).len(),
@@ -768,6 +794,7 @@ impl TriggerSourceEntry {
                 object: self.object,
                 controller,
                 definition: game.state[self.object].definition_id,
+                kinds: self.kinds,
                 lki: None,
                 live: None,
                 discarded: false,
@@ -1550,35 +1577,39 @@ impl Game {
         self.drain_pending_events(Some(before), departure_sources);
     }
 
-    fn only_self_departure(&self, source: &TriggerSourceSnapshot) -> bool {
-        if !source.granted_abilities().is_empty() {
-            return false;
+    /// Only specialize unambiguous per-object listeners. Mixed and granted
+    /// abilities still go through ordinary matching on both boards.
+    fn exact_departure_subject(&self, source: &TriggerSourceSnapshot) -> Option<&TriggerSubject> {
+        if !source.granted_abilities().is_empty() || source.kinds.contains(EventKind::Simultaneous)
+        {
+            return None;
         }
-        let Some(face) = self.source_face(source.object, source.definition) else {
-            return false;
-        };
-        // The same index serves individual moves and simultaneous departures.
-        // DeathBatch is dispatched separately against the full snapshot.
-        let departures =
-            EventMask::of(EventKind::CardMoved) | EventMask::of(EventKind::Simultaneous);
-        let mut has_self = false;
+        let face = self.source_face(source.object, source.definition)?;
+        let mut watched = None;
         for ability in source.printed_abilities(face) {
-            let condition = &ability.condition;
-            match condition {
+            let subject = match &ability.condition {
                 TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
+                    subject,
                     per: Per::Object,
                 }
                 | TriggerCondition::LeavesTheBattlefield {
-                    subject: TriggerSubject::This,
+                    subject,
                     per: Per::Object,
                     ..
-                } => has_self = true,
-                _ if condition_event_kinds(condition).intersects(departures) => return false,
-                _ => {}
+                } if matches!(subject, TriggerSubject::This | TriggerSubject::Attached) => subject,
+                condition if condition_event_kinds(condition).contains(EventKind::CardMoved) => {
+                    return None
+                }
+                _ => continue,
+            };
+            if watched
+                .replace(subject)
+                .is_some_and(|prior| prior != subject)
+            {
+                return None;
             }
         }
-        has_self
+        watched
     }
 
     fn drain_pending_events(
@@ -1662,11 +1693,13 @@ impl Game {
                             let sources = departures
                                 .get_or_insert_with(|| DepartureSources::new(self, before));
                             // All moves in this batch see the completed board. Surviving
-                            // self-death listeners can only fire from the earlier view.
+                            // self and attached listeners fire only from the earlier view.
                             let after = after_departures.get_or_insert_with(|| {
                                 let mut after =
                                     self.indexed_sources(EventMask::of(EventKind::CardMoved));
-                                after.retain(|source| !self.only_self_departure(source));
+                                after.retain(|source| {
+                                    self.exact_departure_subject(source).is_none()
+                                });
                                 after
                             });
                             self.check_triggers_for_event(
@@ -1721,7 +1754,13 @@ impl Game {
             // CR 603.2c: "one or more" triggers see each commit at once.
             let sources = self.indexed_sources(EventMask::of(EventKind::Simultaneous));
             if sources.is_empty()
-                && before.is_none_or(<[_]>::is_empty)
+                && before.is_none_or(|sources| {
+                    sources.is_empty()
+                        || (self.state.graveyard_triggers_absent()
+                            && !sources
+                                .iter()
+                                .any(|source| source.kinds.contains(EventKind::Simultaneous)))
+                })
                 && !self.delayed_watches(EventKind::Simultaneous)
             {
                 self.state.recycle_pending_events(events);
@@ -2096,15 +2135,22 @@ impl Game {
         &mut self,
         event: &GameEvent,
         sources: &[TriggerSourceSnapshot],
-        before_move: Option<Lookback<'_>>,
+        before_move: Option<Lookback<'_, '_>>,
         graveyard_arrivals: &[ObjectId],
     ) {
         if self.entry_triggers_suppressed(event) {
             return;
         }
+        // Sacrifices and deaths share a pre-move snapshot with departure
+        // listeners. Select on its original index even if the source has left.
+        let kind = event.kind();
+        let sources = sources.iter().filter(|source| {
+            !matches!(kind, EventKind::PermanentSacrificed | EventKind::DeathBatch)
+                || source.kinds.contains(kind)
+        });
         #[cfg(feature = "benchmark")]
         crate::benchmark_layers::record(|m| {
-            m.trigger_sources += (sources.len()
+            m.trigger_sources += (sources.clone().count()
                 + match &before_move {
                     Some(Lookback::Control(before)) => before.len(),
                     Some(Lookback::Departure(before)) => before.matching(event).count(),
@@ -3329,6 +3375,7 @@ impl Game {
             object,
             controller,
             definition: self.copiable_object(object).definition_id,
+            kinds: EventMask::ALL,
             lki: None,
             live: None,
             discarded: false,
@@ -4654,6 +4701,7 @@ impl Game {
                         object: *object,
                         controller: *player,
                         definition: card.definition_id,
+                        kinds: EventMask::ALL,
                         lki: None,
                         live: None,
                         discarded: false,
@@ -4677,6 +4725,7 @@ impl Game {
                 object: *object_id,
                 controller: card.owner,
                 definition: card.definition_id,
+                kinds: EventMask::ALL,
                 lki: None,
                 live: None,
                 discarded: true,

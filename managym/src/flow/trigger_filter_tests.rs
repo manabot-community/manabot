@@ -1017,7 +1017,7 @@ fn turning_up_an_ordinary_manifest_skips_trigger_matching() {
 fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
     let (mut game, ..) = target_authority_tests::fixture();
     let player = PlayerId(0);
-    let [first, victim, survivor, batch, last] = std::array::from_fn(|_| {
+    let [first, aura, victim, survivor, batch, second, other, last] = std::array::from_fn(|_| {
         let id = game.create_token("token.pest_1_1_bg", player).unwrap();
         game.permanent_object(id).unwrap()
     });
@@ -1051,9 +1051,19 @@ fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
     ];
     game.state[first].abilities = vec![dies(TriggerSubject::ThisOr(Box::new(any.clone())))];
     game.state[last].abilities = vec![dies(This), dies(any.clone())];
+    for (listener, host) in [(aura, victim), (second, victim), (other, survivor)] {
+        game.state[listener].abilities = vec![dies(TriggerSubject::Attached)];
+        let id = game.state.permanent_of(listener).unwrap();
+        game.state.permanents[id].as_mut().unwrap().attached_to =
+            Some(crate::state::game_object::AttachmentTarget::Permanent(host));
+    }
     let mut before = game.snapshot_trigger_sources();
-    before.retain(|s| [first, victim, survivor, batch, last].contains(&s.object));
+    before.retain(|s| {
+        [first, aura, victim, survivor, batch, second, other, last].contains(&s.object)
+    });
     let arrival = game.move_object(victim, ZoneType::Graveyard);
+    game.move_object(aura, ZoneType::Graveyard);
+    let returned = game.move_object(arrival, ZoneType::Battlefield);
     let event = |departed| E::CardMoved {
         object_id: arrival,
         from: Some(ZoneType::Battlefield),
@@ -1072,22 +1082,25 @@ fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
             .map(|s| s.object)
             .collect::<Vec<_>>()
     };
-    assert_eq!(candidates(&before, victim), [first, victim, batch, last]);
-    assert_eq!(candidates(&before, arrival), [first, batch, last]);
+    assert_eq!(
+        candidates(&before, victim),
+        [first, aura, victim, batch, second, last]
+    );
+    assert_eq!(candidates(&before, returned), [first, batch, last]);
 
     assert_eq!(
         candidates(&before, survivor),
-        [first, survivor, batch, last]
+        [first, survivor, batch, other, last]
     );
     let simultaneous = E::Simultaneous {
-        events: vec![event(victim)],
+        events: vec![event(victim), event(aura)],
     };
     assert_eq!(
         DepartureSources::new(&game, &before)
             .matching(&simultaneous)
             .map(|s| s.object)
             .collect::<Vec<_>>(),
-        [first, batch, last]
+        [batch]
     );
 
     // A granted observer on a self-death source still sees another death.
@@ -1096,8 +1109,62 @@ fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
         Box::new([EffectiveTrigger::printed(1, dies(any))]);
     assert_eq!(
         candidates(&before, victim),
-        [first, victim, survivor, batch, last]
+        [first, aura, victim, survivor, batch, second, last]
     );
+}
+
+#[test]
+fn sacrifice_observer_sees_food_and_filters_but_only_the_departing_filter_draws() {
+    use crate::{flow::proposed_event::ProposedEvent, state::player::PlayerConfig};
+    let deck = std::collections::BTreeMap::from([
+        ("Mountain".to_owned(), 24),
+        ("Chromatic Star".to_owned(), 4),
+        ("Wizard's Rockets".to_owned(), 4),
+    ]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("a", deck.clone()),
+            PlayerConfig::new("b", deck),
+        ],
+        42,
+        false,
+    );
+    game.keep_opening_hands();
+    let player = PlayerId(0);
+    let [observer, star, rockets] =
+        ["Mountain", "Chromatic Star", "Wizard's Rockets"].map(|name| {
+            let id = game.scenario_force_battlefield(player, name, true).unwrap();
+            game.permanent_object(id).unwrap()
+        });
+    let food = game.create_token("token.food", player).unwrap();
+    let food = game.permanent_object(food).unwrap();
+    game.state[observer].abilities = vec![TriggeredAbility {
+        condition: C::Sacrificed {
+            subject: TriggerSubject::any(CardPredicate::card_type(CardType::Artifact)),
+            per: Per::Object,
+        },
+        intervening_if: None,
+        program: vec![].into(),
+    }];
+    for target in [food, star, rockets] {
+        let start = game.state.pending_triggers.len();
+        assert!(game
+            .apply_immediate_event(ProposedEvent::Sacrifice { target })
+            .unwrap());
+        game.process_game_events();
+        let fired: Vec<_> = game
+            .state
+            .pending_triggers
+            .iter()
+            .skip(start)
+            .map(|trigger| trigger.source_identity.unwrap().object())
+            .collect();
+        if target == food {
+            assert_eq!(fired, [observer]);
+        } else {
+            assert_eq!(fired, [observer, target]);
+        }
+    }
 }
 
 #[test]
