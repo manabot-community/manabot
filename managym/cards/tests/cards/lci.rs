@@ -4455,7 +4455,13 @@ mod the_enigma_jewel {
     use managym::state::zone::ZoneType;
 
     pub(super) fn craftable(elves: usize) -> (Scenario, PermanentId, Vec<ObjectId>) {
-        let mut s = five_color_setup(&["The Enigma Jewel", "Llanowar Elves", "Island", "Gray Ogre", "Aether Syphon"]);
+        let mut s = five_color_setup(&[
+            "The Enigma Jewel",
+            "Llanowar Elves",
+            "Island",
+            "Gray Ogre",
+            "Aether Syphon",
+        ]);
         let jewel = s.force_permanent_on_battlefield(0, "The Enigma Jewel");
         let elves: Vec<_> = (0..elves)
             .map(|_| {
@@ -4475,18 +4481,26 @@ mod the_enigma_jewel {
     }
 
     pub(super) fn locus(s: &Scenario) -> Option<PermanentId> {
-        s.game().state.permanents.iter().enumerate().find_map(|(i, p)| {
-            let p = p.as_ref()?;
-            (s.game().state[p.object].name == "Locus of Enlightenment")
-                .then_some(PermanentId(i))
-        })
+        s.game()
+            .state
+            .permanents
+            .iter()
+            .enumerate()
+            .find_map(|(i, p)| {
+                let p = p.as_ref()?;
+                (s.game().state[p.object].name == "Locus of Enlightenment")
+                    .then_some(PermanentId(i))
+            })
     }
 
     #[test]
     fn four_battlefield_materials_return_it_transformed() {
         let (mut s, jewel, elves) = craftable(4);
         craft(&mut s, jewel);
-        assert!(locus(&s).is_some(), "Locus of Enlightenment returns transformed");
+        assert!(
+            locus(&s).is_some(),
+            "Locus of Enlightenment returns transformed"
+        );
         for object in elves {
             let object = now(&s, object);
             assert_eq!(s.game().state.zones.zone_of(object), Some(ZoneType::Exile));
@@ -4539,13 +4553,18 @@ mod the_enigma_jewel {
             .actions
             .iter()
             .filter_map(|a| match a {
-                Action::ActivateAbility { permanent, ability_index, .. } if *permanent == locus => {
-                    Some(*ability_index)
-                }
+                Action::ActivateAbility {
+                    permanent,
+                    ability_index,
+                    ..
+                } if *permanent == locus => Some(*ability_index),
                 _ => None,
             })
             .collect();
-        assert!(!offered.is_empty(), "the draw is offered; mana abilities are offered as taps: {offered:?}");
+        assert!(
+            !offered.is_empty(),
+            "the draw is offered; mana abilities are offered as taps: {offered:?}"
+        );
     }
 
     /// CR 603.2, 707.10: activating a nonmana ability Locus has triggers a
@@ -4562,9 +4581,11 @@ mod the_enigma_jewel {
             .actions
             .iter()
             .filter_map(|a| match a {
-                Action::ActivateAbility { permanent, ability_index, .. } if *permanent == locus => {
-                    Some(*ability_index)
-                }
+                Action::ActivateAbility {
+                    permanent,
+                    ability_index,
+                    ..
+                } if *permanent == locus => Some(*ability_index),
                 _ => None,
             })
             .collect();
@@ -4600,6 +4621,20 @@ mod ruling_witnesses {
         attack_with(&mut s, a);
         settle(&mut s);
         assert_eq!(counters_of(&s, shadows, CounterKind::Dread), 2);
+    }
+
+    /// CR 712.18: transforming keeps the permanent, so its dread counters stay.
+    #[test]
+    fn grasping_shadows_keeps_its_dread_counters_as_it_transforms() {
+        let mut s = five_color_setup(&["Grasping Shadows", "Gray Ogre"]);
+        let shadows = s.force_permanent_on_battlefield(0, "Grasping Shadows");
+        set_counters(&mut s, shadows, CounterKind::Dread, 2);
+        let a = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, a);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, a);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, shadows, CounterKind::Dread), 3);
     }
 
     #[test]

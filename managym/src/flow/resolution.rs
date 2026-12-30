@@ -4699,7 +4699,8 @@ impl Game {
                     .select(what, frame)
                     .into_iter()
                     .filter_map(|object| {
-                        let in_exile = |o: &ObjectId| self.state.zones.zone_of(*o) == Some(ZoneType::Exile);
+                        let in_exile =
+                            |o: &ObjectId| self.state.zones.zone_of(*o) == Some(ZoneType::Exile);
                         Some(object)
                             .filter(in_exile)
                             .or_else(|| self.state.zones.successor(object).filter(in_exile))
