@@ -1367,15 +1367,22 @@ impl ReplacementCandidate {
                 kind,
                 count,
                 tapped_if,
+                extra_counters,
                 ..
             } => {
                 let count = describe_value(count);
+                let extra: String = extra_counters
+                    .iter()
+                    .map(|(kind, count)| {
+                        format!(" and {} {} counters", describe_value(count), counter_description(*kind))
+                    })
+                    .collect();
                 let tapped = tapped_if.as_deref().map_or_else(String::new, |condition| {
                     format!(" and enter tapped if {}", condition_text("it", condition))
                 });
                 let noun = if count == "1" { "counter" } else { "counters" };
                 format!(
-                    "Enter with {count} {} {noun}{tapped}",
+                    "Enter with {count} {} {noun}{extra}{tapped}",
                     counter_description(*kind)
                 )
             }
@@ -6738,6 +6745,7 @@ impl Game {
                                 EffectValue::Fixed(count)
                             },
                             condition: None,
+                            extra_counters: Vec::new(),
                         },
                     ));
                 }
@@ -7677,6 +7685,7 @@ impl Game {
                     kind,
                     count,
                     tapped_if,
+                    extra_counters,
                     ..
                 },
             ) => {
@@ -7700,6 +7709,10 @@ impl Game {
                     _ => Asker::Frame(&frame),
                 };
                 let amount = self.effect_value_in(count, &frame, None, asker);
+                let extra: Vec<_> = extra_counters
+                    .iter()
+                    .map(|(kind, count)| (*kind, self.effect_value_in(count, &frame, None, asker)))
+                    .collect();
                 if let Some(condition) = tapped_if {
                     entry.tapped |= self.entry_condition(
                         Some(condition),
@@ -7710,6 +7723,9 @@ impl Game {
                     );
                 }
                 entry.counters.change(*kind, amount.max(0));
+                for (kind, amount) in extra {
+                    entry.counters.change(kind, amount.max(0));
+                }
             }
             (ProposedEvent::Draw { .. }, ReplacementEffect::DrawInstead { effects, .. })
             | (ProposedEvent::Connive { .. }, ReplacementEffect::ConniveInstead { effects, .. })
@@ -8927,6 +8943,7 @@ mod tests {
                 kind: CounterKind::PlusOnePlusOne,
                 count: controlled_creatures.clone(),
                 condition: Some(Condition::at_least(controlled_creatures, 1)),
+                extra_counters: Vec::new(),
             },
             ReplacementEffect::EntersAsCopy {
                 tapped: false,

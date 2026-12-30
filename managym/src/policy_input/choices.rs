@@ -2952,8 +2952,14 @@ impl<'game> Projection<'game> {
                             Some(view.card(*object)?),
                         ))
                     }
-                    Action::Plot { player, object } => {
-                        let cost = game.plot_cost(*player, *object).ok_or_else(|| unsupported(a))?;
+                    Action::Plot {
+                        player,
+                        object,
+                        granted,
+                    } => {
+                        let cost = game
+                            .plot_cost(*player, *object, *granted)
+                            .ok_or_else(|| unsupported(a))?;
                         Ok((literal(Some(TextTerm::Plot.word()), pips(&cost)?), Some(view.card(*object)?)))
                     }
                     Action::Suspend { object, .. } => {

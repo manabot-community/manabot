@@ -556,6 +556,8 @@ pub(super) struct AlternativeGrant {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PlayerPlayRules {
     pub library_top: LibraryTopAccess,
+    /// CR 702.170f: nonland cards on top of the library have plot.
+    pub plot_library_top: bool,
     pub cast_prohibitions: Vec<CastProhibition>,
     /// Creatures that pay {T} costs as though they had haste, per source.
     activation_haste: Vec<(CardPredicate, ObjectId)>,
@@ -1187,6 +1189,9 @@ impl Game {
                     StaticAbility::LookAtLibraryTop => {
                         permissions.library_top =
                             permissions.library_top.max(LibraryTopAccess::Controller)
+                    }
+                    StaticAbility::PlotLibraryTop => {
+                        play_rules[controller.0].plot_library_top = true;
                     }
                     StaticAbility::RevealLibraryTop => {
                         permissions.library_top = LibraryTopAccess::Public;

@@ -1,7 +1,10 @@
 use managym::{
     agent::action::ActionSpaceKind,
     state::{
-        ability::{Actor, Effect, ObjectSelector, PaymentCost, TriggerCondition, TriggeredAbility},
+        ability::{
+            Actor, Effect, ObjectSelector, PaymentCost, SpellTargetFilter, TriggerCondition,
+            TriggeredAbility,
+        },
         card::{ActivatedAbilityDefinition, ActivationRestrictions, Restriction},
         effect::Modification,
         game_object::PermanentId,
@@ -102,6 +105,7 @@ fn watch_nonmana_activations(s: &mut Scenario, source: PermanentId) {
                 source: CardPredicate::default(),
                 exhaust_only: false,
                 nonmana_only: true,
+                targets: SpellTargetFilter::Any,
                 any_zone: false,
             },
             intervening_if: None,

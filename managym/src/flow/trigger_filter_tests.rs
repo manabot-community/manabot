@@ -606,6 +606,7 @@ fn coarse_filter_admits_trigger_occurrences() {
             source: predicate(),
             exhaust_only: false,
             nonmana_only: false,
+            targets: SpellTargetFilter::Any,
             any_zone: false,
         },
         E::AbilityActivated {
