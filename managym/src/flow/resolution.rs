@@ -8502,18 +8502,24 @@ impl Game {
         mut hit: impl FnMut(&Self, ObjectId) -> bool,
     ) -> (Vec<ObjectId>, Option<ObjectId>) {
         let mut exiled = Vec::new();
-        while let Some(&top) = self
-            .state
-            .zones
-            .zone_objects(ZoneType::Library, player)
-            .last()
-        {
-            let Some(moved) = self
-                .latest_appearance(top)
-                .and_then(|appearance| self.move_library_top(appearance, ZoneType::Exile))
-            else {
+        // A token that left the battlefield lingers in the library until
+        // state-based actions run (CR 111.7, 111.8); it is not a card (CR 111.6),
+        // so "exile cards until" passes over it (CR 701.57a).
+        loop {
+            let found = self
+                .library_from_top(player)
+                .enumerate()
+                .find(|&(_, object)| self.state[object].is_card());
+            let Some((depth, top)) = found else { break };
+            let Some(appearance) = self.latest_appearance(top) else {
                 break;
             };
+            let moved = if depth == 0 {
+                self.move_library_top(appearance, ZoneType::Exile)
+            } else {
+                self.move_appearance(appearance, ZoneType::Exile)
+            };
+            let Some(moved) = moved else { break };
             let top = moved.arrival.into_id();
             exiled.push(top);
             if hit(self, top) {
