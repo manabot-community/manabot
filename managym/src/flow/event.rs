@@ -83,6 +83,21 @@ pub enum BlockerStatus {
     EnteredBlocking,
 }
 
+/// One object a batch put into exile (CR 400.7, 603.10a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExiledMove {
+    /// The new object in exile.
+    pub arrived: ObjectId,
+    /// The object as it was in `from`, whose last known information a
+    /// look-back trigger reads.
+    pub departed: ObjectId,
+    pub from: ZoneType,
+    /// Who controlled it on the battlefield, else whose zone it left.
+    pub controller: PlayerId,
+    /// A card rather than a token (CR 111.7).
+    pub is_card: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum GameEvent {
     PermanentSacrificed {
@@ -436,11 +451,11 @@ pub enum GameEvent {
         #[serde(skip)]
         cards: Vec<ObjectId>,
     },
-    /// Cards put into exile in one batch, each with the zone it left. Built
+    /// Objects put into exile in one batch, each with the zone it left. Built
     /// for trigger matching.
     CardsExiled {
         #[serde(skip)]
-        cards: Vec<(ObjectId, ZoneType)>,
+        cards: Vec<ExiledMove>,
     },
     /// Cards put into a library in one batch, each with the zone it left.
     /// Built for trigger matching.
@@ -552,6 +567,9 @@ pub enum GameEvent {
         permanent: PermanentId,
         /// The player who turned it face up (CR 708.8).
         by: PlayerId,
+        /// The announced X of a turn-up cost such as disguise {X}; 0 otherwise.
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        x: u8,
     },
     /// CR 709.5, 116.2k: a Room's door became unlocked.
     DoorUnlocked {
@@ -572,6 +590,16 @@ pub enum GameEvent {
     /// A player foraged (CR 701.61a); once the Food is sacrificed or the third card exiled.
     Foraged {
         player: PlayerId,
+    },
+    /// A player collected evidence (CR 701.59a), once per paid cost,
+    /// including X = 0 with no cards exiled.
+    CollectedEvidence {
+        player: PlayerId,
+    },
+    /// A Case became solved (CR 720.3b); never for one already solved.
+    SolvedCase {
+        player: PlayerId,
+        permanent: PermanentId,
     },
     /// CR 509.1h, 509.3g. Trigger-only, once at the end of declaration.
     AttackersUnblocked {
@@ -659,6 +687,8 @@ pub enum EventKind {
     DoorUnlocked,
     Investigated,
     Foraged,
+    CollectedEvidence,
+    SolvedCase,
     AttackersUnblocked,
     BecameMonstrous,
     CreatureEnlisted,
@@ -756,6 +786,8 @@ impl GameEvent {
             GameEvent::RingTempted { .. } => EventKind::RingTempted,
             GameEvent::Investigated { .. } => EventKind::Investigated,
             GameEvent::Foraged { .. } => EventKind::Foraged,
+            GameEvent::CollectedEvidence { .. } => EventKind::CollectedEvidence,
+            GameEvent::SolvedCase { .. } => EventKind::SolvedCase,
             GameEvent::GaveGift { .. } => EventKind::GaveGift,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::FacedDilemma { .. } => EventKind::FacedDilemma,

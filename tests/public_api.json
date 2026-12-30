@@ -2865,6 +2865,9 @@
           "crewed_vehicles": {
             "kind": "attribute"
           },
+          "crewers_this_turn": {
+            "kind": "attribute"
+          },
           "damage": {
             "kind": "attribute"
           },
@@ -3087,6 +3090,9 @@
           "damage_dealt_this_turn": {
             "kind": "attribute"
           },
+          "damage_sources_this_turn": {
+            "kind": "attribute"
+          },
           "effects": {
             "kind": "attribute"
           },
@@ -3177,6 +3183,9 @@
           "spells_cast": {
             "kind": "attribute"
           },
+          "spells_cast_from_hand": {
+            "kind": "attribute"
+          },
           "spells_cast_last_turn": {
             "kind": "attribute"
           },
@@ -3224,6 +3233,9 @@
       "PlayerTurnHistory": {
         "kind": "class",
         "members": {
+          "artifacts_died": {
+            "kind": "attribute"
+          },
           "artifacts_sacrificed": {
             "kind": "attribute"
           },
@@ -3255,6 +3267,12 @@
             "kind": "attribute"
           },
           "counters_put_on_creatures": {
+            "kind": "attribute"
+          },
+          "creature_cards_put_into_graveyard": {
+            "kind": "attribute"
+          },
+          "crimes_committed": {
             "kind": "attribute"
           },
           "creatures_died": {

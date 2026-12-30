@@ -249,6 +249,10 @@ pub(super) fn value_history(value: &EffectValue) -> HistoryMask {
             HistoryMask::ATTACKS
         }
         EffectValue::DamageDealtThisTurn { .. } => HistoryMask::DAMAGE_DEALT_LOG,
+        EffectValue::DamageSourcesThisTurn { .. } => {
+            HistoryMask::DAMAGE_DEALT_LOG.union(HistoryMask::DAMAGE_SOURCES)
+        }
+        EffectValue::SpellsCastThisTurn { .. } => Player::SpellsCast.bit(ThisTurn),
         _ => HistoryMask::EMPTY,
     }
 }
@@ -363,6 +367,9 @@ impl Visitor for Analysis<'_> {
                     }
                     Player::SpellsCast.bit(ThisTurn)
                 }
+                Condition::CastThisTurn {
+                    from_hand: true, ..
+                } => Player::SpellsCastFromHand.bit(ThisTurn),
                 Condition::CastThisTurn { .. }
                 | Condition::CastAnotherThisTurn(_)
                 | Condition::FirstSpellOfGame => Player::SpellsCast.bit(ThisTurn),
@@ -431,6 +438,7 @@ impl Visitor for Analysis<'_> {
         } else if let Some(property) = node.downcast_ref::<ObjectProperty>() {
             match property {
                 ObjectProperty::DamageDealtThisTurn => HistoryMask::DAMAGE_RECEIVED_AMOUNT,
+                ObjectProperty::CrewersThisTurn => HistoryMask::CREWED,
                 ObjectProperty::ManaSpent => HistoryMask::MANA_SPENT,
                 ObjectProperty::ColorsSpent => {
                     self.spent.get_or_insert_default().colors = true;

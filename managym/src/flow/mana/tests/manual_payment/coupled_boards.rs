@@ -4289,6 +4289,7 @@ fn priority_only_mana_pays_costs_before_color_and_stacks_discard_trigger_afterwa
         ],
         restrictions: ActivationRestrictions::instant(),
         effects: vec![Effect::AddOneColorManaValue {
+            expiry: Default::default(),
             spend_effect: None,
             amount: EffectValue::Fixed(3),
             chosen_color: false,

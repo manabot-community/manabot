@@ -231,6 +231,15 @@ pub(super) fn player_programs(
             programs.push(text);
         }
     }
+    if reads.reads(HistoryMask::DAMAGE_SOURCES) {
+        let sources = turn.damage_sources(&[seat]);
+        if sources > 0 {
+            programs.push(fact(
+                TextTerm::DamageSourcesThisTurn,
+                number(sources as i32),
+            ));
+        }
+    }
     if turn.extra_turns_begun[seat.0] > 0 {
         programs.push(fact(
             TextTerm::ExtraTurnsBegun,
@@ -395,7 +404,11 @@ fn player_history(
     count!(Descended);
     count!(FaceDownPermanentsEntered);
     count!(PermanentsTurnedFaceUp);
+    count!(ArtifactsDied);
+    count!(CreatureCardsPutIntoGraveyard);
+    count!(CrimesCommitted);
     count!(SpellsCast);
+    count!(SpellsCastFromHand);
 
     for (fact, enabled, spelling) in [
         (Attacked, history.attacked, "attacked"),
@@ -448,11 +461,13 @@ pub(super) fn spent_graveyard_types(game: &Game) -> HashMap<PublicId, Vec<(Playe
     spent_types
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn permanent_programs(
     game: &Game,
     id: PermanentId,
     view: &Characteristics,
     reads: HistoryMask,
+    crewers: u32,
     spent_types: &[(PlayerId, CardType)],
     activation_limits: &[OnceCell<ActivationLimits>; 2],
     programs: &mut Vec<Program>,
@@ -515,6 +530,12 @@ pub(super) fn permanent_programs(
                 number(i32::try_from(received).unwrap_or(i32::MAX)),
             ));
         }
+    }
+    if crewers > 0 {
+        programs.push(fact(
+            TextTerm::CrewersThisTurn,
+            number(i32::try_from(crewers).unwrap_or(i32::MAX)),
+        ));
     }
     flag(
         programs,

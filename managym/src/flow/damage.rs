@@ -401,6 +401,10 @@ impl Game {
                 combat,
                 amount,
                 colors,
+                source: self
+                    .pool_history_reads
+                    .reads(HistoryMask::DAMAGE_SOURCES)
+                    .then_some(source),
             });
     }
 

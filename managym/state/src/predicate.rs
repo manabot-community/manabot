@@ -450,7 +450,9 @@ flags! {
     HasX => has_x_in_mana_cost: MANA_COST,
     Adventure => has_adventure: ADVENTURE,
     NoAbilities => no_abilities: ABILITIES | KEYWORDS,
+    Disguise => has_disguise: ABILITIES,
     EvenManaValue => even_mana_value: MANA_VALUE,
+    NoName => no_name: NAME,
     ToughnessGreaterThanPower => toughness_greater_than_power: PT,
     Attacked => attacked_this_turn: ATTACKS,
     WasDealtDamageThisTurn => was_dealt_damage_this_turn: DAMAGE_TAKEN,
@@ -1162,6 +1164,8 @@ pub struct PrintedTarget<'a> {
     pub added_subtypes: &'a [SubtypeId],
     pub arrival: Option<GraveyardArrival>,
     pub warped: bool,
+    /// A spell cast face down shows no characteristics beyond the face-down ones (CR 708.2).
+    pub face_down: bool,
     pub has_counter: &'a dyn Fn(CounterKind) -> bool,
 }
 impl<'a> PrintedTarget<'a> {
@@ -1176,6 +1180,7 @@ impl<'a> PrintedTarget<'a> {
             added_subtypes: &[],
             arrival: None,
             warped: false,
+            face_down: false,
             has_counter: &|_| false,
         }
     }
@@ -1233,8 +1238,14 @@ impl PredicateTarget for PrintedTarget<'_> {
             Graveyard => self.arrival.is_some(),
             Discarded => self.arrival == Some(GraveyardArrival::Discarded),
             Warped => self.warped,
+            FaceDown => self.face_down,
             Adventure => self.face.has_adventure(),
             NoAbilities => !self.face.has_abilities(),
+            Disguise => self
+                .face
+                .statics
+                .iter()
+                .any(|s| matches!(s, crate::card::StaticAbility::Disguise(_))),
             _ => false,
         }
     }
@@ -1390,6 +1401,7 @@ impl CardPredicate {
                     && f.symbols().all(|symbol| t.has(symbol, source))
                     && f.flags().all(|flag| match flag {
                         FastFlag::EvenManaValue => t.mana_value().is_multiple_of(2),
+                        FastFlag::NoName => t.name().is_empty(),
                         FastFlag::HasX => t.mana_cost().is_some_and(|c| c.x > 0),
                         FastFlag::ToughnessGreaterThanPower => {
                             let (power, toughness) = t.pt();

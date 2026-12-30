@@ -382,6 +382,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         E::PermanentTurnedFaceUp {
             permanent,
             by: PlayerId(0),
+            x: 0,
         },
     );
 
@@ -505,9 +506,18 @@ fn coarse_filter_admits_trigger_occurrences() {
         C::PutIntoExile {
             from: ZoneSet::single(ZoneType::Hand),
             whose: Actor::AnyPlayer,
+            predicate: Default::default(),
+            include_tokens: false,
+            controlled_on_battlefield: false,
         },
         E::CardsExiled {
-            cards: vec![(bolt, ZoneType::Hand)],
+            cards: vec![ExiledMove {
+                arrived: bolt,
+                departed: bolt,
+                from: ZoneType::Hand,
+                controller: player,
+                is_card: true,
+            }],
         },
     );
     check(
@@ -718,6 +728,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         C::IsDealtDamage {
             subject: This,
             kind: DamageKind::Any,
+            min_amount: None,
         },
         E::PermanentDealtDamage {
             object,
@@ -994,8 +1005,8 @@ fn turning_up_an_ordinary_manifest_skips_trigger_matching() {
         .unwrap();
     let object = game.manifest(card, player);
     game.process_game_events();
-    assert!(game.turn_permanent_face_up(object, player));
-    assert!(!game.turn_permanent_face_up(object, player));
+    assert!(game.turn_permanent_face_up(object, player, 0, &mut Vec::new()));
+    assert!(!game.turn_permanent_face_up(object, player, 0, &mut Vec::new()));
     // Debug builds also consult the full index to validate this negative.
     assert!(!game.may_watch(EventMask::of(EventKind::PermanentTurnedFaceUp)));
     game.process_game_events();

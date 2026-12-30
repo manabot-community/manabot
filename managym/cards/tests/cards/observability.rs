@@ -411,6 +411,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::ExtraLoyaltyActivations(2)),
         (true, Modification::ExtraBoastActivation),
         (true, Modification::SeesOpponentsHands),
+        (true, Modification::LookAtOpponentFaceDownCreatures),
         (true, Modification::ControlledWhileSearchingLibrary),
         (true, Modification::SearchedCardsExiled),
         (true, Modification::PayLifeForMana(Color::Black)),
@@ -652,6 +653,8 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::AttachedController => "PlayerSelector::AttachedController",
         PlayerSelector::SourceOwner => "PlayerSelector::SourceOwner",
         PlayerSelector::OwnerOf(_) => "PlayerSelector::OwnerOf",
+        PlayerSelector::ControllerOf(_) => "PlayerSelector::ControllerOf",
+        PlayerSelector::ControlsMost(_) => "PlayerSelector::ControlsMost",
         PlayerSelector::DamagedThisWay => "PlayerSelector::DamagedThisWay",
         PlayerSelector::ChosenPlayer => "PlayerSelector::ChosenPlayer",
         PlayerSelector::ResolvingController => "PlayerSelector::ResolvingController",
@@ -672,6 +675,8 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::TargetOrController,
         PlayerSelector::TargetOwner,
         PlayerSelector::OwnerOf(Box::new(ObjectSelector::ExiledWithSource)),
+        PlayerSelector::ControllerOf(Box::new(ObjectSelector::Moved)),
+        PlayerSelector::ControlsMost(Box::new(CardPredicate::creature())),
         PlayerSelector::Accepting,
         PlayerSelector::Declining,
         PlayerSelector::EnchantedPlayer,
@@ -780,6 +785,9 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         descended: _,
         face_down_permanents_entered: _,
         permanents_turned_face_up: _,
+        artifacts_died: _,
+        creature_cards_put_into_graveyard: _,
+        crimes_committed: _,
         plus_one_counters_put_on_creatures: _,
         counters_put_on_creatures: _,
         searched_library: _,
@@ -812,7 +820,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         (
             "casts.this_turn",
-            Seen::Via("PlayerData.spells_cast"),
+            Seen::Via("PlayerData.spells_cast and PlayerData.spells_cast_from_hand"),
         ),
         ("casts.unidentified", Seen::Via("PlayerData.spells_cast")),
         ("history.exhaust_abilities_activated", Seen::Via("player turn state")),
@@ -840,6 +848,12 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.artifacts_sacrificed", Seen::Via("player turn history")),
         ("history.foods_sacrificed", Seen::Via("player turn history")),
         ("history.descended", Seen::Via("player turn history")),
+        ("history.artifacts_died", Seen::Via("player turn history")),
+        (
+            "history.creature_cards_put_into_graveyard",
+            Seen::Via("player turn history"),
+        ),
+        ("history.crimes_committed", Seen::Via("player turn history")),
         (
             "history.face_down_permanents_entered",
             Seen::Via("player turn history"),
@@ -997,7 +1011,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         (
             "crewed_this_turn",
-            Seen::Via("crewer and crewed Vehicle relation"),
+            Seen::Via("crewer and crewed Vehicle relation and PermanentData.crewers_this_turn"),
         ),
         (
             "combat_hit_sources",
@@ -1119,6 +1133,7 @@ effect_variants! {
     TurnFaceUp,
     Monstrosity,
     Suspect,
+    Unsuspect,
     PhaseOut,
     Tap,
     Untap,
@@ -1292,6 +1307,9 @@ fn effect_witnesses() -> Vec<Effect> {
             amount: 4.into(),
         },
         Effect::Suspect {
+            what: ObjectSelector::This,
+        },
+        Effect::Unsuspect {
             what: ObjectSelector::This,
         },
         Effect::PhaseOut {
@@ -1830,6 +1848,7 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::target(TargetSpec::spell_or_ability_with_single_target()),
         },
         Effect::AddOneColorManaValue {
+            expiry: Default::default(),
             spend_effect: None,
             chosen_color: false,
             restriction: Some(ManaRestriction::only_predicates(
@@ -2102,6 +2121,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::PutIntoExile {
             from: managym::state::zone::ZoneSet::of(&[ZoneType::Graveyard, ZoneType::Battlefield]),
             whose: Actor::AnyPlayer,
+            predicate: CardPredicate::creature(),
+            include_tokens: true,
+            controlled_on_battlefield: true,
         },
         TriggerCondition::PutIntoLibrary,
         TriggerCondition::DealsCombatDamage {
@@ -2165,10 +2187,12 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::IsDealtDamage {
             subject: TriggerSubject::This,
             kind: DamageKind::Any,
+            min_amount: None,
         },
         TriggerCondition::IsDealtDamage {
             subject: TriggerSubject::you_control(CardPredicate::permanent()),
             kind: DamageKind::Combat,
+            min_amount: Some(3),
         },
         TriggerCondition::Sacrificed {
             subject: TriggerSubject::another_you_control(CardPredicate::creature()),
@@ -2391,6 +2415,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SpellManaFrom(_) => "Condition::SpellManaFrom",
         Condition::TriggeringSpellManaFrom(_) => "Condition::TriggeringSpellManaFrom",
         Condition::Moved => "Condition::Moved",
+        Condition::Suspected => "Condition::Suspected",
         Condition::WonFlip => "Condition::WonFlip",
         Condition::CountersPut => "Condition::CountersPut",
         Condition::PutCounterOnSourceThisTurn { .. } => "Condition::PutCounterOnSourceThisTurn",
@@ -2444,6 +2469,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::CastThisTurn {
             who: Actor::You,
             spell: CardPredicate::instant_or_sorcery(),
+            from_hand: true,
         },
         Condition::CastAnotherThisTurn(CardPredicate::default()),
         Condition::FirstSpellOfGame,
@@ -2509,6 +2535,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::CardsThisWayMatch(CardPredicate::creature()),
         Condition::MovedMatching {
             whose: Default::default(),
+            another: true,
             predicate: CardPredicate::creature(),
         },
         Condition::ObjectsShareColor {
@@ -2843,13 +2870,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "StaticAbility::RevealLibraryTop",
             Seen::Via("both viewers see the top card only"),
             "Melek, Izzet Paragon", "dgm", "cr_601_3e_melek_and_garruks_horde_adventure_faces",
-        ),
-        StaticAbility::LookAtOpponentFaceDownCreatures => witnessed(
-            "StaticAbility::LookAtOpponentFaceDownCreatures",
-            Seen::Via("the opponent's face-down permanent row publishes its printing"),
-            "Found Footage",
-            "dsk",
-            "found_footage_shows_only_its_controller_the_opponents_face_down_creatures",
         ),
         StaticAbility::LookAtLibraryTop => witnessed(
             "StaticAbility::LookAtLibraryTop",
@@ -3354,7 +3374,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Morph(ManaCost::parse("{B}")),
         StaticAbility::Disguise(ManaCost::parse("{2}{R}")),
         StaticAbility::LookAtLibraryTop,
-        StaticAbility::LookAtOpponentFaceDownCreatures,
         StaticAbility::RevealLibraryTop,
         StaticAbility::ActivateAbilitiesAsThoughHaste(CardPredicate::creature()),
         StaticAbility::AttachedHas(ActivatedAbilityDefinition::default()),
@@ -3684,6 +3703,7 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
             TriggeredManaOutput::FixedIfProduced { .. } => "TriggeredManaOutput::FixedIfProduced",
             TriggeredManaOutput::OneProducedType => "TriggeredManaOutput::OneProducedType",
             TriggeredManaOutput::ChosenColor => "TriggeredManaOutput::ChosenColor",
+            TriggeredManaOutput::AnyColor => "TriggeredManaOutput::AnyColor",
         }
     }
     for (who, actor) in [
@@ -3698,6 +3718,7 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
             },
             TriggeredManaOutput::OneProducedType,
             TriggeredManaOutput::ChosenColor,
+            TriggeredManaOutput::AnyColor,
         ] {
             let definition = ObjectDefinition::face(PrintedCharacteristics {
                 name: "Gray Ogre".into(),
@@ -4158,6 +4179,8 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
         let effect = Effect::Move {
             unrevealed: false,
             face_down: false,
+            cloaked: false,
+            shuffled: false,
             library_end: None,
             library_depth: None,
             what: ObjectSelector::Moved,
@@ -7602,6 +7625,7 @@ fn every_static_and_cost_variant_covers_the_cost_modification_parts() {
         ("Firion, Wild Rose Warrior", &["CostSubject::ThisActivated"]),
         ("Dwarven Mauler", &["CostTarget::This"]),
         ("Warrior's Blades", &["CostTarget::Matching"]),
+        ("Officious Interrogation", &["CostTarget::BeyondFirst"]),
         ("Thalia, the Survivor", &["CostChange::Increase"]),
         ("Aven Interrupter", &["CastOrigin::GraveyardOrExile"]),
         (
@@ -7609,6 +7633,7 @@ fn every_static_and_cost_variant_covers_the_cost_modification_parts() {
             &["CostChange::Alternative", "TurnCount::EquipActivations"],
         ),
         ("Carth the Lion", &["CostChange::Loyalty"]),
+        ("Fugitive Codebreaker", &["CostSubject::ThisDisguise"]),
     ];
     for (card, expected) in witnesses {
         let tokens = tokens_of(&card_definition(card));

@@ -107,4 +107,7 @@ cohorts! {
     dsk_rooms => "dsk_rooms.rs",
     dsk_survivors => "dsk_survivors.rs",
     mkm => "mkm.rs",
+    mkm_spells => "mkm_spells.rs",
+    otj => "otj.rs",
+    otj_instants => "otj_instants.rs",
 }

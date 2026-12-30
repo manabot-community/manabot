@@ -2970,6 +2970,17 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .count()
     }
 
+    fn spells_cast(&self, predicate: &CardPredicate, who: Actor, another: bool) -> usize {
+        let excluded = self.source.map(|source| source.object).filter(|_| another);
+        self.eval.input.game().spells_cast_this_turn(
+            self.controller,
+            who,
+            predicate,
+            excluded,
+            Asker::if_present(self.source.map(|source| source.object)),
+        )
+    }
+
     fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
         let turn = &self.eval.input.game().state.turn;
         if !who.includes(self.controller, turn.active_player) {
@@ -4926,7 +4937,6 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure
         | StaticAbility::LookAtLibraryTop
-        | StaticAbility::LookAtOpponentFaceDownCreatures
         | StaticAbility::RevealLibraryTop
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
@@ -5326,6 +5336,13 @@ impl DerivedStatus<'_> {
         }
     }
 
+    fn has_disguise(&self) -> bool {
+        match self {
+            Self::Live { view, .. } | Self::Entering { view, .. } => view.has_disguise(),
+            Self::Departed { .. } => false,
+        }
+    }
+
     fn has_abilities(&self, statics_present: Option<bool>) -> bool {
         match self {
             Self::Live {
@@ -5589,6 +5606,7 @@ impl PredicateTarget for CharacteristicView<'_> {
             FromBattlefield | Graveyard | Discarded | Warped => false,
             Adventure => self.derived.has_adventure(),
             NoAbilities => !self.derived.has_abilities(self.statics_present),
+            Disguise => self.derived.has_disguise(),
             Attacked => {
                 matches!(self.derived,DerivedStatus::Live{game,object,..} if game.state.turn.attack_count(object)>0)
             }
@@ -5605,7 +5623,7 @@ impl PredicateTarget for CharacteristicView<'_> {
             }),
             AboveBasePower => self.power > self.base_power,
             Modified => self.modified.unwrap_or_else(|| self.derived.modified()),
-            HasX | EvenManaValue | ToughnessGreaterThanPower => {
+            HasX | EvenManaValue | NoName | ToughnessGreaterThanPower => {
                 unreachable!("shared characteristic tests")
             }
         }
@@ -5998,10 +6016,11 @@ fn damage_dealt_log_invalidates_the_layer_board() {
     let ogre = game
         .scenario_force_battlefield(player, "Gray Ogre", true)
         .unwrap();
+    let source = game.permanent_object(ogre).unwrap();
     game.apply_continuous(
         None,
         player,
-        [Affected::Object(game.permanent_object(ogre).unwrap())],
+        [Affected::Object(source)],
         Modification::GrantStatic(Box::new(StaticAbility::continuous(
             StaticScope::This,
             None,
@@ -6023,6 +6042,7 @@ fn damage_dealt_log_invalidates_the_layer_board() {
             combat: false,
             amount: 3,
             colors: Color::Red.bit(),
+            source: Some(source),
         });
     assert_eq!(game.characteristics(ogre).pt(), (5, 2));
 }

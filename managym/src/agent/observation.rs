@@ -140,6 +140,10 @@ pub struct PlayerData {
     /// card in the game reads it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub damage_dealt_this_turn: Vec<(bool, u8, u32)>,
+    /// Distinct sources that dealt damage this turn (CR 120.2, 608.2h);
+    /// present only while a card in the game reads it.
+    #[serde(default, skip_serializing_if = "managym_state::is_zero")]
+    pub damage_sources_this_turn: u32,
     /// No maximum hand size for the rest of the game (Spirit Water Revival).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_maximum_hand_size: bool,
@@ -203,6 +207,10 @@ pub struct PlayerData {
     /// Spells this player cast this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast: u32,
+    /// Spells this player cast this turn from their hand (CR 601.2a); zero unless a
+    /// card in the game reads it.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub spells_cast_from_hand: u32,
     /// Spells this player cast during the preceding turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast_last_turn: u32,
@@ -881,7 +889,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 126] = [
+pub const MODIFICATION_NAMES: [&str; 128] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -1008,6 +1016,8 @@ pub const MODIFICATION_NAMES: [&str; 126] = [
     "ExileLibraryInsteadOfPayLife",
     "CantActivate",
     "CantPlayFromHand",
+    Restriction::CantBecomeSuspected.name(),
+    "LookAtOpponentFaceDownCreatures",
 ];
 
 impl ContinuousEffectData {
@@ -1021,7 +1031,8 @@ impl ContinuousEffectData {
             &effect.modification,
             &subject,
             match effect.duration {
-                crate::state::effect::EffectDuration::WhileAffectedHasCounter(_) => {
+                crate::state::effect::EffectDuration::WhileAffectedHasCounter(_)
+                | crate::state::effect::EffectDuration::WhileAffectedHasDesignation(_) => {
                     format!("{:?}", effect.duration)
                 }
                 duration => <&'static str>::from(duration).to_owned(),
@@ -1250,6 +1261,7 @@ impl ContinuousEffectData {
             | Modification::ExtraPowerUpActivation
             | Modification::ExtraBoastActivation
             | Modification::SeesOpponentsHands
+            | Modification::LookAtOpponentFaceDownCreatures
             | Modification::ControlledWhileSearchingLibrary
             | Modification::SearchedCardsExiled
             | Modification::CantLoseAndOpponentsCantWin
@@ -1515,7 +1527,8 @@ impl crate::flow::game::PendingChoice {
             | Self::FreeCastChoice { object, .. }
             | Self::CastCostChoice { object, .. }
             | Self::AnnounceAdditionalCount { object, .. }
-            | Self::AnnounceX { object, .. } => Some(*object),
+            | Self::AnnounceX { object, .. }
+            | Self::TurnFaceUpX { object, .. } => Some(*object),
             Self::ChooseTargets { targeting, .. } => Some(targeting.object),
             Self::DivideAmount {
                 slots,
@@ -2155,6 +2168,14 @@ impl Observation {
             } else {
                 game.state.turn.damage_totals(player).collect()
             },
+            damage_sources_this_turn: if game
+                .pool_history_reads
+                .reads(crate::flow::history_reads::HistoryMask::DAMAGE_SOURCES)
+            {
+                game.state.turn.damage_sources(&[player]) as u32
+            } else {
+                0
+            },
             hand_only_until: game
                 .hand_only_until(player)
                 .map(|until| game.state.players[until.0].id.0 as i32),
@@ -2196,6 +2217,16 @@ impl Observation {
                 HistoryTurn::ThisTurn,
                 TurnCount::SpellsCast,
             ),
+            spells_cast_from_hand: if game.history_reads().reads(
+                crate::flow::history_reads::PlayerHistoryFact::SpellsCastFromHand
+                    .bit(HistoryTurn::ThisTurn),
+            ) {
+                game.state
+                    .turn
+                    .count(player, HistoryTurn::ThisTurn, TurnCount::SpellsCastFromHand)
+            } else {
+                0
+            },
             spells_cast_last_turn: game.state.turn.count(
                 player,
                 HistoryTurn::LastTurn,
@@ -2342,6 +2373,7 @@ impl Observation {
         let ids = sides
             .into_iter()
             .flat_map(|player| game.iter_battlefield_including_phased_out(player));
+        let crewers = game.state.turn.crewer_counts(game.history_reads());
         let combat = CombatRow::project(game);
         let cant_be_blocked = game.blocking_restriction();
         let mut limits = [None; 2];
@@ -2362,6 +2394,7 @@ impl Observation {
                         combat.get(&perm_id).copied().unwrap_or_default()
                     },
                     cant_be_blocked(perm_id),
+                    crewers(permanent.object),
                     &mut limits[permanent.controller.0],
                 )
             });
@@ -2405,6 +2438,7 @@ impl Observation {
         cards.push(Self::card_data(game, id, zone, card, false, adds_types));
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn permanent_data(
         game: &Game,
         permanent: &Permanent,
@@ -2412,6 +2446,7 @@ impl Observation {
         viewer: Option<&View<'_>>,
         combat: CombatRow,
         cant_be_blocked_this_turn: bool,
+        crewers_this_turn: u32,
         limits: &mut Option<ActivationLimits>,
     ) -> PermanentData {
         let live = &game.state[permanent.object];
@@ -2717,6 +2752,7 @@ impl Observation {
             face_down,
             dealt_damage_this_turn: permanent.history.taken_this_turn(),
             damage_received_this_turn: turn.damage_received_by(permanent.object),
+            crewers_this_turn,
             has_dealt_damage: permanent.history.dealt_damage(),
             has_dealt_damage_this_turn: permanent.history.dealt_this_turn(),
             tapped_this_turn: permanent.history.tapped_this_turn(),
@@ -3463,6 +3499,8 @@ impl Observation {
             | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
             | GameEvent::Foraged { .. }
+            | GameEvent::CollectedEvidence { .. }
+            | GameEvent::SolvedCase { .. }
             | GameEvent::GaveGift { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::AttackersUnblocked { .. }
@@ -3674,7 +3712,7 @@ impl Observation {
             Action::PayLifeToAddMana { .. } => SmallVec::new(),
             Action::ChooseTrigger { .. } => trigger
                 .and_then(|t| t.source_ref())
-                .and_then(|object| visible.reference(object).object)
+                .and_then(|object| visible.live_reference(object)?.object)
                 .map(|id| smallvec![PublicId(id as u32)])
                 .unwrap_or_default(),
             Action::PlayLand { object, .. } | Action::CastSpell { object, .. }
@@ -4427,6 +4465,7 @@ mod characteristics_tests {
                             viewer,
                             CombatRow::default(),
                             false,
+                            game.state.turn.crewers_of(permanent.object),
                             &mut limits[permanent.controller.0],
                         ));
                     }
@@ -4975,7 +5014,13 @@ impl View<'_> {
                     Decision::SelectObjects {
                         from: Some(domain), ..
                     } if !domain.whole_zones().is_empty() => {
-                        domain.whole_zone_objects(game).collect()
+                        // Face-down exiled cards stay hidden from a whole-zone
+                        // choice (CR 406.3); the Exile pass reveals those the
+                        // viewer may look at.
+                        domain
+                            .whole_zone_objects(game)
+                            .filter(|&object_id| !game.is_face_down_in_exile(object_id))
+                            .collect()
                     }
                     // A search of the library and outside the game (CR 400.11)
                     // pools both; the library cards in it are as visible to the

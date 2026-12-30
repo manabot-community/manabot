@@ -440,6 +440,7 @@ pub enum PermanentRestriction {
     CantBeBeamedUp,
     CantBlockAlone,
     CantTurnFaceUp,
+    CantBecomeSuspected,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema, Serialize)]
@@ -649,6 +650,10 @@ pub struct LegacyPermanentView {
     /// Total damage dealt to it this turn (CR 120.3), when a card reads it.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub damage_received_this_turn: u32,
+    /// Creatures that crewed it this turn (CR 702.122a), departed crewers
+    /// included, when a card reads it.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub crewers_this_turn: u32,
     /// It has dealt damage since entering, when tracked by the match.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_dealt_damage: bool,
@@ -734,6 +739,10 @@ pub struct LegacyPlayerView {
     /// card in the game reads it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub damage_dealt_this_turn: Vec<(bool, u8, u32)>,
+    /// Distinct sources that dealt damage this turn (CR 120.2, 608.2h);
+    /// present only while a card in the game reads it.
+    #[serde(default, skip_serializing_if = "managym_state::is_zero")]
+    pub damage_sources_this_turn: u32,
     /// Player id whose next turn ends this player's hand-only casting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hand_only_until: Option<u32>,
@@ -806,6 +815,10 @@ pub struct LegacyPlayerView {
     /// Spells this player cast this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast: u32,
+    /// Spells this player cast this turn from their hand (CR 601.2a); zero unless a
+    /// card in the game reads it.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub spells_cast_from_hand: u32,
     /// Spells this player cast during the preceding turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast_last_turn: u32,

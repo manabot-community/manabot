@@ -516,6 +516,10 @@ impl PermanentLki {
         self.battlefield.types.is_creature()
     }
 
+    pub fn was_artifact(&self) -> bool {
+        self.battlefield.types.is_artifact()
+    }
+
     pub fn was_land(&self) -> bool {
         self.battlefield.types.is_land()
     }
@@ -578,6 +582,15 @@ impl PermanentLkiLog {
                 .copiable = None;
             false
         });
+    }
+
+    /// Ordinary departures need no snapshot. Skip the history lookup when
+    /// no departed object still has extra copiable values.
+    pub fn retained_form(&self, object: ObjectId) -> Option<&CopiableValues> {
+        if self.indexes.forms.is_empty() {
+            return None;
+        }
+        self.get(object)?.copiable.as_deref()
     }
 
     pub fn get(&self, object: ObjectId) -> Option<&PermanentLki> {

@@ -3627,7 +3627,7 @@ fn a_library_reveal_names_every_watched_occurrence_of_only_that_object() {
         .expect("two library slots sharing their low six bits");
 
     game.reveal_cards(&[shown]);
-    for count in [3, 19, 66] {
+    for count in [3, 19, 64, 66] {
         let mut watch = vec![hidden; count];
         watch[0] = shown;
         watch[count - 1] = shown;
@@ -4193,6 +4193,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             },
             owed: Vec::new(),
             receipt: Default::default(),
+            evidence_batches: Vec::new(),
         }
     };
     let mut casting = source.clone();
@@ -10131,6 +10132,7 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
 
     // The departed slot still supplies LKI to its own clause, and an
     // occupied but illegal slot cannot contribute even when it is live.
+    // The permanent selected in both clauses contributes once to AllTargets.
     let illegal = game
         .scenario_force_battlefield(player, "Gray Ogre", true)
         .unwrap();
@@ -10158,7 +10160,7 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
         (ObjectSelector::target(TargetSpec::creature()), 4),
         (ObjectSelector::Targets, 6),
         (ObjectSelector::ClauseTarget(1), 2),
-        (ObjectSelector::AllTargets, 8),
+        (ObjectSelector::AllTargets, 6),
     ] {
         assert_eq!(
             game.effect_value(
@@ -10529,6 +10531,16 @@ fn departed_copy_with_exception_keeps_its_face_predicates_and_hash() {
         ["Ogre", "Wizard"]
     );
     assert_eq!(plain.source_face(clone, face).unwrap().subtypes, ["Ogre"]);
+
+    // Same face, different objects. Only the departed Clone was a Wizard.
+    game.move_object(ogre, ZoneType::Graveyard);
+    assert_eq!(game.source_face(ogre, face).unwrap().subtypes, ["Ogre"]);
+    assert_eq!(
+        game.source_face(clone, face).unwrap().subtypes,
+        ["Ogre", "Wizard"]
+    );
+    game.state.release_resolved_forms();
+    assert_eq!(game.source_face(clone, face).unwrap().subtypes, ["Ogre"]);
 }
 
 #[test]
@@ -11226,6 +11238,7 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                         },
                         owed: Vec::new(),
                         receipt: Default::default(),
+                        evidence_batches: Vec::new(),
                     };
                     game.commit_spell_payment(player, payment).unwrap();
                     game.collect_waiting_triggers();

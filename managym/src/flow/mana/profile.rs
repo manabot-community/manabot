@@ -297,7 +297,8 @@ impl PaymentProfileBuilder {
                     CostSubject::This
                     | CostSubject::Spells { .. }
                     | CostSubject::Plot
-                    | CostSubject::Unlock => return None,
+                    | CostSubject::Unlock
+                    | CostSubject::ThisDisguise => return None,
                 };
                 if matches!(modifier.change, CostChange::Loyalty(_)) {
                     return None;
@@ -373,7 +374,6 @@ impl PaymentProfileBuilder {
             | Fading(_)
             | Reconfigure
             | LookAtLibraryTop
-            | LookAtOpponentFaceDownCreatures
             | RevealLibraryTop
             | Restriction(_)
             | CreatureRule { .. }
@@ -555,6 +555,7 @@ impl PaymentProfileBuilder {
             | CantCastOrActivateNonmana
             | HandRevealed
             | SeesOpponentsHands
+            | LookAtOpponentFaceDownCreatures
             | ControlledWhileSearchingLibrary
             | SearchedCardsExiled
             | SpendAnyManaToCast(_)
@@ -648,6 +649,7 @@ impl PaymentProfileBuilder {
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
             | ReplacementEffect::AsTransforms(_)
+            | ReplacementEffect::TurnedFaceUpWithCounters { .. }
             | ReplacementEffect::MultiplyTokens { .. }
             | ReplacementEffect::AddTokens { .. }
             | ReplacementEffect::ReplaceTokenCreation { .. }

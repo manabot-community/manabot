@@ -1,6 +1,7 @@
 //! Read directed engine positions through the same policy input used by Env.
 use super::*;
 use crate::cards::content_pack::accesses_outside_game;
+use crate::flow::decision::PaymentXKind;
 use crate::state::card::TextSwap;
 use crate::state::stack_object::AdditionalCostKind;
 use crate::{
@@ -2492,6 +2493,7 @@ fn input_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
     let object = game.permanent_object(delver).unwrap();
     let mut grant = green_mana_tap();
     grant.effects.effects_mut().unwrap()[0] = Effect::AddOneColorManaValue {
+        expiry: Default::default(),
         spend_effect: None,
         amount: crate::state::ability::EffectValue::Fixed(2),
         chosen_color: false,
@@ -6124,6 +6126,130 @@ fn input_projects_damage_received_this_turn_when_the_roster_reads_it() {
     }
 }
 
+/// CR 601.2a: spells cast from hand reach the model as their own count only
+/// when a card in the game reads it (Emergent Haunting), under both frame
+/// layouts, and a cast from exile does not count.
+#[test]
+fn input_projects_spells_cast_from_hand_when_the_roster_reads_it() {
+    use crate::flow::turn::RecordedCast;
+    use crate::state::ability::TurnCount;
+    use crate::state::card::SpellProfile;
+    let player = PlayerId(0);
+    for reads in [false, true] {
+        let mut names = vec!["Gray Ogre"];
+        if reads {
+            names.push("Emergent Haunting");
+        }
+        let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let object = game.permanent_object(ogre).unwrap();
+        for (outside_hand, ordinal) in [(false, 0), (true, 1), (false, 2)] {
+            game.state.record_cast(
+                player,
+                RecordedCast {
+                    object,
+                    profile: SpellProfile::Front,
+                    outside_hand,
+                    ordinal,
+                },
+            );
+        }
+        game.scenario_refresh_priority().unwrap();
+        let mut expected = program(&TurnCount::SpellsCastFromHand).unwrap();
+        expected.extend(number(2));
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            let carriers = input
+                .nodes
+                .iter()
+                .filter(|node| node.programs.contains(&expected))
+                .count();
+            assert_eq!(carriers, usize::from(reads), "reader present: {reads}");
+        }
+    }
+}
+
+/// CR 702.122a: the creatures that crewed a Vehicle this turn reach the model
+/// as a number, even after a crewer has left, only when a card in the game
+/// reads it (Luxurious Locomotive), under both frame layouts.
+#[test]
+fn input_projects_crewers_this_turn_when_the_roster_reads_it() {
+    let player = PlayerId(0);
+    let definition = default_content_pack().definition_id("Gray Ogre").unwrap();
+    for reads in [false, true] {
+        let mut names = vec!["Gray Ogre", "Gray Ogre", "Gray Ogre"];
+        if reads {
+            names.push("Luxurious Locomotive");
+        }
+        let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
+        let vehicle = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let crewer = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let (vehicle, crewer) = (
+            game.permanent_object(vehicle).unwrap(),
+            game.permanent_object(crewer).unwrap(),
+        );
+        game.state.turn.record_crew(crewer, vehicle);
+        game.state.turn.record_crew(crewer, vehicle);
+        let other = game
+            .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+            .unwrap();
+        let other = game.permanent_object(other).unwrap();
+        game.state.turn.record_crew(crewer, other);
+        // The departed crewer still counts, but its own crew history stays
+        // with the old appearance when it returns (CR 400.7).
+        let departed = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let departed = game.permanent_object(departed).unwrap();
+        game.state.turn.record_crew(departed, vehicle);
+        game.state.turn.record_crew(crewer, departed);
+        let gone = game.move_object(departed, ZoneType::Graveyard);
+        let returned = game.move_object(gone, ZoneType::Battlefield);
+        game.scenario_refresh_priority().unwrap();
+        let counts = game.state.turn.crewer_counts(game.history_reads());
+        for object in [vehicle, other, crewer, departed, returned] {
+            assert_eq!(
+                counts(object),
+                if reads {
+                    game.state.turn.crewers_of(object)
+                } else {
+                    0
+                }
+            );
+        }
+        let obs = Observation::for_player(&game, player);
+        for (rows, objects) in [
+            (&obs.agent_permanents, &[vehicle, crewer, returned][..]),
+            (&obs.opponent_permanents, &[other][..]),
+        ] {
+            assert_eq!(rows.len(), objects.len());
+            for (row, &object) in rows.iter().zip(objects) {
+                assert_eq!(row.crewers_this_turn, counts(object));
+            }
+        }
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            for count in [1, 2] {
+                let expected = fact(TextTerm::CrewersThisTurn, number(count));
+                let carriers = input
+                    .nodes
+                    .iter()
+                    .filter(|node| {
+                        node.definition == Some(definition.0) && node.programs.contains(&expected)
+                    })
+                    .count();
+                assert_eq!(carriers, usize::from(reads), "reader present: {reads}");
+            }
+        }
+    }
+}
+
 /// CR 120.2: the damage log reaches the model only when a card in the game
 /// reads it (Ojer Axonil's Temple of Power), under both frame layouts, summed
 /// per (seat, combat, colors) on each seat's node, and a search fork keeps it.
@@ -6132,30 +6258,42 @@ fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
     use crate::flow::turn::RecordedDamageDealt;
     use crate::state::mana::Color;
     let player = PlayerId(0);
-    let facts = |game: &Game, card_frames: bool| -> Vec<Vec<(u16, i32)>> {
-        let input = admitted_input(game, card_frames);
+    let facts = |input: &PolicyInput, term: TextTerm| -> Vec<Vec<(u16, i32)>> {
         let mut found: Vec<_> = input
             .nodes
             .iter()
             .flat_map(|node| node.programs.iter())
-            .filter(|program| program.first() == Some(&TextTerm::DamageDealtThisTurn.word()))
+            .filter(|program| program.first() == Some(&term.word()))
             .cloned()
             .collect();
         found.sort();
         found
     };
-    for (roster_card, reads) in [("Island", false), ("Ojer Axonil, Deepest Might", true)] {
-        let mut game = priority_fixture_with_decklists(&[roster_card], DecklistMode::Open);
-        for (combat, amount, colors) in [
-            (false, 3, Color::Red.bit()),
-            (false, 1, Color::Red.bit()),
-            (true, 2, 0),
+    let temple = "Ojer Axonil, Deepest Might";
+    let masks = "Case of the Burning Masks";
+    for (roster, mode, reads, distinct) in [
+        (&["Island"][..], DecklistMode::Open, false, false),
+        (&[temple], DecklistMode::Open, true, false),
+        (&[masks], DecklistMode::Open, true, true),
+        (&[temple, masks], DecklistMode::Open, true, true),
+        (&["Island"], DecklistMode::Closed, true, true),
+        (&[masks], DecklistMode::Closed, true, true),
+    ] {
+        let mut game = priority_fixture_with_decklists(roster, mode);
+        let [source, opponent] = [player, PlayerId(1)]
+            .map(|seat| game.state.zones.zone_objects(ZoneType::Library, seat)[0]);
+        let next = crate::state::zone::ZoneManager::successor_id(source).unwrap();
+        for (combat, amount, colors, source) in [
+            (false, 3, Color::Red.bit(), source),
+            (false, 1, Color::Red.bit(), source),
+            (true, 2, 0, next),
         ] {
             game.state.record_damage_dealt_log(RecordedDamageDealt {
                 controller: player,
                 combat,
                 amount,
                 colors,
+                source: Some(source),
             });
         }
         game.state.record_damage_dealt_log(RecordedDamageDealt {
@@ -6163,17 +6301,32 @@ fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
             combat: false,
             amount: 9,
             colors: Color::Black.bit(),
+            source: Some(opponent),
         });
         game.scenario_refresh_priority().unwrap();
         let fork = game.fork_unobserved();
         for card_frames in [false, true] {
-            let seen = facts(&game, card_frames);
+            let input = admitted_input(&game, card_frames);
+            let forked = admitted_input(&fork, card_frames);
+            let sources = facts(&input, TextTerm::DamageSourcesThisTurn);
+            let counts: Vec<_> = sources.iter().map(|p| p[1].1).collect();
+            assert_eq!(
+                counts,
+                if distinct { &[1, 2][..] } else { &[] },
+                "{roster:?}"
+            );
+            assert_eq!(sources, facts(&forked, TextTerm::DamageSourcesThisTurn));
+            let seen = facts(&input, TextTerm::DamageDealtThisTurn);
             assert_eq!(
                 seen.len(),
                 if reads { 3 } else { 0 },
-                "{roster_card} frames={card_frames} {seen:?}"
+                "{roster:?} frames={card_frames} {seen:?}"
             );
-            assert_eq!(seen, facts(&fork, card_frames), "fork keeps the log");
+            assert_eq!(
+                seen,
+                facts(&forked, TextTerm::DamageDealtThisTurn),
+                "fork keeps the log"
+            );
             if reads {
                 let amounts: Vec<_> = seen.iter().map(|p| p[1].1).collect();
                 assert_eq!(amounts, [2, 4, 9], "per seat, red noncombat 3+1 summed");
@@ -6190,6 +6343,20 @@ fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
         let black = &[(false, Color::Black.bit(), 9)][..];
         for (viewer, own, other) in [(player, red, black), (PlayerId(1), black, red)] {
             let view = Observation::for_player(&fork, viewer);
+            let counts = if !distinct {
+                (0, 0)
+            } else if viewer == player {
+                (2, 1)
+            } else {
+                (1, 2)
+            };
+            assert_eq!(
+                (
+                    view.agent.damage_sources_this_turn,
+                    view.opponent.damage_sources_this_turn
+                ),
+                counts
+            );
             assert_eq!(view.agent.damage_dealt_this_turn, own);
             assert_eq!(view.opponent.damage_dealt_this_turn, other);
         }
@@ -6199,6 +6366,8 @@ fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
             game.state.turn.advance_step();
         }
         let view = Observation::for_player(&game, player);
+        assert_eq!(view.agent.damage_sources_this_turn, 0);
+        assert_eq!(view.opponent.damage_sources_this_turn, 0);
         assert!(view.agent.damage_dealt_this_turn.is_empty());
         assert!(view.opponent.damage_dealt_this_turn.is_empty());
     }
@@ -7209,8 +7378,9 @@ fn every_player_history_bit_emits_a_distinct_input_fact() {
     };
     use std::{collections::HashSet, sync::Arc};
 
-    let mut game = priority_fixture(&[]);
+    let mut game = priority_fixture(&["Gray Ogre"]);
     let seat = PlayerId(1);
+    let cast_object = hand_card(&mut game, PlayerId(0), "Gray Ogre");
     let turn = &mut game.state.turn;
     turn.history[seat.0] = PlayerTurnHistory {
         bent: Bending::ALL.iter().fold(0, |bits, &kind| bits | kind as u8),
@@ -7218,9 +7388,16 @@ fn every_player_history_bit_emits_a_distinct_input_fact() {
     };
     let casts = Arc::make_mut(&mut turn.casts);
     casts.unidentified[seat.0] = 1;
+    // A spell cast from hand, which the from-hand count reads (CR 601.2a).
+    casts.this_turn[seat.0].push(crate::flow::turn::RecordedCast {
+        object: cast_object,
+        profile: crate::state::card::SpellProfile::Front,
+        outside_hand: false,
+        ordinal: 0,
+    });
     casts.previous = Some(Arc::new(CompletedTurn {
         active_player: PlayerId(0),
-        casts: Default::default(),
+        casts: casts.this_turn.clone(),
         unidentified: casts.unidentified,
         history: turn.history,
     }));
@@ -15148,5 +15325,452 @@ fn simian_spirit_guide_stays_private_until_exiled_for_mana_tithe() {
         .contains("Simian Spirit Guide"));
     for frames in [false, true] {
         assert!(zone_definitions(&waiting(&game, frames), ZoneType::Exile).contains(&definition));
+    }
+}
+
+/// "Collect evidence X" (CR 701.59a) is a `ChoosePaymentX` whose X is exiled
+/// mana value rather than mana: the ask carries the evidence cost, and every
+/// offer (each X and the decline) projects under both card-frame layouts.
+#[test]
+fn collect_evidence_x_choice_projects_the_evidence_cost() {
+    use crate::flow::decision::Decision;
+    use crate::state::ability::PaymentCost;
+
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Incinerator of the Guilty", "Gray Ogre", "Lightning Bolt"]);
+    game.scenario_force_battlefield(player, "Incinerator of the Guilty", true)
+        .unwrap();
+    for name in ["Gray Ogre", "Lightning Bolt"] {
+        let card = hand_card(&mut game, player, name);
+        game.move_object(card, ZoneType::Graveyard);
+    }
+    game.scenario_refresh_priority().unwrap();
+    let attack = |a: &Action| {
+        matches!(
+            a,
+            Action::DeclareAttacker {
+                attack: Some(_),
+                ..
+            }
+        )
+    };
+    let pass = |a: &Action| {
+        matches!(
+            a,
+            Action::PassPriority { .. } | Action::DeclareAttacker { attack: None, .. }
+        )
+    };
+    for _ in 0..64 {
+        if matches!(
+            game.state.suspended_decision.as_ref().map(|s| &s.decision),
+            Some(Decision::ChoosePaymentX {
+                kind: PaymentXKind::CollectEvidence,
+                ..
+            })
+        ) {
+            break;
+        }
+        if game.action_space().unwrap().actions.iter().any(attack) {
+            step_offer(&mut game, attack);
+        } else {
+            step_offer(&mut game, pass);
+        }
+    }
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().map(|s| &s.decision),
+        Some(Decision::ChoosePaymentX {
+            kind: PaymentXKind::CollectEvidence,
+            ..
+        })
+    ));
+    let offered = game.action_space().unwrap().actions.len();
+    assert_eq!(offered, 6, "X = 0..=4 plus decline");
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert_eq!(offers(&input).count(), offered);
+        let evidence = program(&PaymentCost::CollectEvidenceX).unwrap();
+        let mana = program(&PaymentCost::Mana(Default::default())).unwrap();
+        assert_ne!(evidence, mana);
+        assert!(ask_text(&input).ends_with(&evidence));
+        assert!(!ask_text(&input).ends_with(&mana));
+        let waiting = project_for_player(&game, PlayerId(1), 64, frames).unwrap();
+        assert_eq!(offers(&waiting).count(), 0);
+        assert_eq!(waiting.ask.remaining, None);
+    }
+}
+
+#[test]
+fn turn_face_up_x_projects_to_both_seats_and_the_policy_input() {
+    use crate::agent::observation::Observation;
+    let mut game = priority_fixture(&["Aurelia's Vindicator"]);
+    let player = PlayerId(0);
+    let card = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, player)
+        .iter()
+        .copied()
+        .find(|&object| game.state[object].name == "Aurelia's Vindicator")
+        .unwrap();
+    let object = game.cloak(card, player);
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("5W"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object),
+    );
+    assert!(matches!(
+        game.pending_choice,
+        Some(crate::flow::game::PendingChoice::TurnFaceUpX { .. })
+    ));
+    let announced = game.state[object].id.0 as i32;
+    let mine = Observation::for_player(&game, player);
+    assert_eq!(mine.action_space.focus, [announced]);
+    assert_eq!(mine.action_space.actions.len(), 3);
+    // The waiting seat sees neither the offers nor the focus.
+    let theirs = Observation::for_player(&game, PlayerId(1));
+    assert!(theirs.action_space.actions.is_empty());
+    assert!(theirs.action_space.focus.is_empty());
+    // The announced turn-up shows the card to both seats while X is chosen
+    // (CR 702.168e).
+    let definition = default_content_pack()
+        .definition_id("Aurelia's Vindicator")
+        .unwrap();
+    let [permanent] = theirs.opponent_permanents.as_slice() else {
+        panic!("the cloaked permanent is the only opposing permanent");
+    };
+    assert_eq!(permanent.registry_key, definition.0 as i32);
+    project(&game).unwrap().admit().unwrap();
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 2, .. })
+    });
+    assert!(!game.state[object].is_face_down());
+    assert!(Observation::for_player(&game, PlayerId(1))
+        .to_json()
+        .contains("Aurelia's Vindicator"));
+}
+
+#[test]
+fn turn_face_up_x_survives_cold_replay_in_both_policy_layouts() {
+    use crate::{
+        agent::env::{Env, GameSnapshot, RestoreOptions},
+        flow::state_edit::{CardDestination, GameStateEdit},
+    };
+
+    fn slot(env: &Env, matches: impl Fn(&Action) -> bool) -> Option<usize> {
+        env.game
+            .as_ref()?
+            .action_space()?
+            .actions
+            .iter()
+            .position(matches)
+    }
+    fn drain_taps(env: &mut Env, limit: usize) {
+        for _ in 0..limit {
+            let Some(tap) = slot(env, |a| matches!(a, Action::TapForMana { .. })) else {
+                break;
+            };
+            env.step(tap as i64).unwrap();
+        }
+    }
+
+    let deck = BTreeMap::from([
+        ("Plains".to_owned(), 36),
+        ("Aurelia's Vindicator".to_owned(), 4),
+    ]);
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("caster", deck.clone()),
+        PlayerConfig::new("opponent", deck),
+    ]);
+    setup.mana_payment = [ManaPayment::Auto; 2];
+    let mut env = Env::new(811, false, false);
+    env.reset(setup).unwrap();
+    env.step(0).unwrap();
+    env.step(0).unwrap();
+    let mut edits = vec![
+        GameStateEdit::ClearHand { player: 0 },
+        GameStateEdit::MoveCard {
+            player: 0,
+            name: "Aurelia's Vindicator".into(),
+            zone: None,
+            to: CardDestination::Hand,
+        },
+    ];
+    edits.extend((0..10).map(|_| GameStateEdit::MoveToBattlefield {
+        player: 0,
+        name: "Plains".into(),
+        zone: None,
+        controller: None,
+        ready: true,
+        tapped: false,
+        attached_to: None,
+    }));
+    env.edit_game_state(edits).unwrap();
+    for _ in 0..10 {
+        if let Some(cast) = slot(&env, |a| {
+            matches!(
+                a,
+                Action::CastSpell {
+                    profile: SpellProfile::FaceDown,
+                    ..
+                }
+            )
+        }) {
+            env.step(cast as i64).unwrap();
+            break;
+        }
+        let pass = slot(&env, pass_priority).unwrap();
+        env.step(pass as i64).unwrap();
+    }
+    drain_taps(&mut env, 3);
+    for _ in 0..4 {
+        if slot(&env, |a| matches!(a, Action::TurnFaceUp { .. })).is_some() {
+            break;
+        }
+        let pass = slot(&env, pass_priority).unwrap();
+        env.step(pass as i64).unwrap();
+    }
+    let turn = slot(&env, |a| matches!(a, Action::TurnFaceUp { .. })).unwrap();
+    env.step(turn as i64).unwrap();
+    assert!(matches!(
+        env.game.as_ref().unwrap().pending_choice,
+        Some(crate::flow::game::PendingChoice::TurnFaceUpX { .. })
+    ));
+
+    let json = env.snapshot().unwrap().to_replay_json().unwrap();
+    let mut restored = GameSnapshot::from_replay_json(&json)
+        .unwrap()
+        .restore(RestoreOptions::default())
+        .unwrap();
+    for frames in [false, true] {
+        assert_eq!(
+            env.policy_input(64, frames).unwrap(),
+            restored.policy_input(64, frames).unwrap()
+        );
+    }
+    for branch in [&mut env, &mut restored] {
+        let two = slot(branch, |a| matches!(a, Action::ChooseMode { mode: 2, .. })).unwrap();
+        branch.step(two as i64).unwrap();
+        drain_taps(branch, 6);
+    }
+    assert_eq!(
+        env.state_digest().unwrap(),
+        restored.state_digest().unwrap()
+    );
+    for frames in [false, true] {
+        assert_eq!(
+            env.policy_input(64, frames).unwrap(),
+            restored.policy_input(64, frames).unwrap()
+        );
+    }
+}
+
+/// Lumbering Laundry (CR 708.5, 611.2c): the activator's look shows the
+/// definition of an opponent's face-down creature in both frame layouts, the
+/// opponent never learns they looked, `determinize` pins the seen card during
+/// the turn, and the look ends at cleanup.
+#[test]
+fn lumbering_laundry_look_shows_the_face_down_creature_until_cleanup() {
+    let [looker, owner] = [PlayerId(0), PlayerId(1)];
+    let mut game =
+        priority_fixture_with_decklists(&["Lumbering Laundry", "Gray Ogre"], DecklistMode::Open);
+    let laundry = game
+        .scenario_force_battlefield(looker, "Lumbering Laundry", true)
+        .unwrap();
+    let ogre = hand_card(&mut game, owner, "Gray Ogre");
+    let ogre_definition = game.state[ogre].definition_id.0;
+    game.manifest(ogre, owner);
+    game.scenario_refresh_priority().unwrap();
+
+    let seen_definitions = |game: &Game, viewer: PlayerId, card_frames: bool| {
+        project_for_player(game, viewer, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap()
+            .nodes
+            .iter()
+            .filter(|node| matches!(&node.data, NodeData::Object(row) if row.face_down == 1))
+            .filter(|node| node.definition == Some(ogre_definition))
+            .count()
+    };
+    for card_frames in [false, true] {
+        assert_eq!(seen_definitions(&game, looker, card_frames), 0);
+    }
+
+    *game.state.mana_pool_mut(looker) = Mana::parse("2").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == laundry),
+    );
+    while !game.stack_is_empty() {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    for card_frames in [false, true] {
+        assert_eq!(seen_definitions(&game, looker, card_frames), 1);
+        assert_eq!(seen_definitions(&game, owner, card_frames), 1);
+    }
+    for seed in 0..8 {
+        let mut sampled = game.clone();
+        sampled.determinize(looker, seed).unwrap();
+        assert_eq!(seen_definitions(&sampled, looker, true), 1, "seed {seed}");
+    }
+
+    let turn = game.state.turn.turn_number;
+    for _ in 0..400 {
+        if game.state.turn.turn_number != turn {
+            break;
+        }
+        step_offer(&mut game, |a| {
+            matches!(
+                a,
+                Action::PassPriority { .. } | Action::DeclareAttacker { attack: None, .. }
+            )
+        });
+    }
+    assert_ne!(game.state.turn.turn_number, turn);
+    for card_frames in [false, true] {
+        assert_eq!(seen_definitions(&game, looker, card_frames), 0);
+    }
+    let resampled = (0..16).any(|seed| {
+        let mut sampled = game.clone();
+        sampled.determinize(looker, seed).unwrap();
+        seen_definitions(&sampled, looker, true) == 0
+    });
+    assert!(
+        resampled,
+        "the hidden face-down card is resampled after cleanup"
+    );
+}
+
+/// CR 406.3: while Binding Negotiation's look-at-and-select is pending, the
+/// opponent's face-down exiled card is offered to nobody and shown only to its
+/// owner, in `Observation` and `PolicyInput` (both layouts); the face-up exiled
+/// card is public and selectable.
+#[test]
+fn binding_negotiation_keeps_a_face_down_exile_private_to_its_owner() {
+    let [caster, owner] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Binding Negotiation", "Hill Giant", "Gray Ogre", "Forest"]);
+    hand_card(&mut game, caster, "Binding Negotiation");
+    hand_card(&mut game, owner, "Forest");
+    let [up, down] = ["Hill Giant", "Gray Ogre"].map(|name| {
+        let card = hand_card(&mut game, owner, name);
+        crate::flow::scenario::exile_card(&mut game, card, name == "Gray Ogre")
+    });
+    game.let_look_at_face_down(
+        down,
+        FaceDownViewer::Player(owner),
+        None,
+        Default::default(),
+    );
+    let definitions = [up, down].map(|card| game.state[card].definition_id.0);
+    *game.state.mana_pool_mut(caster) = Mana::parse("1B").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if *p == owner),
+    );
+    step_offer(&mut game, pass_priority);
+    step_offer(&mut game, pass_priority);
+
+    let offered = &game.action_space().unwrap().actions;
+    assert!(offered
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == up)));
+    assert!(!offered
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == down)));
+
+    check_projections(&game, |obs, input| {
+        let exile = zone_definitions(input, ZoneType::Exile);
+        if input.viewer == owner {
+            assert!(exile.contains(&definitions[1]), "owner sees its own card");
+        } else {
+            assert!(!exile.contains(&definitions[1]), "caster must not see it");
+            assert!(obs
+                .opponent_cards
+                .iter()
+                .all(|c| c.registry_key as u32 != definitions[1]));
+        }
+        assert!(exile.contains(&definitions[0]), "face-up card is public");
+    });
+    let mut open = game.fork_unobserved();
+    open.state.disclosure = DecklistDisclosure::Open;
+    for viewer in [caster, owner] {
+        check_sampled_views(&open, viewer);
+    }
+}
+
+/// While One Last Job's Equipment waits to pick a host (`AttachOnEntry`), the
+/// choice belongs to the caster alone: every projection stays consistent for
+/// both seats, the opponent is offered nothing, and forks and sampled worlds
+/// see the same view.
+#[test]
+fn one_last_job_attach_choice_is_acting_seat_only_and_fork_stable() {
+    let [caster, other] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["One Last Job", "Bonesplitter", "Gray Ogre", "Bear Cub"]);
+    hand_card(&mut game, caster, "One Last Job");
+    let gear = hand_card(&mut game, caster, "Bonesplitter");
+    game.move_object(gear, ZoneType::Graveyard);
+    for name in ["Gray Ogre", "Bear Cub"] {
+        hand_card(&mut game, caster, name);
+        game.scenario_force_battlefield(caster, name, true).unwrap();
+    }
+    *game.state.mana_pool_mut(caster) = Mana::parse("3W").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 2, .. })
+    });
+    if game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. }))
+    {
+        step_offer(&mut game, |a| matches!(a, Action::Decline { .. }));
+    }
+    step_offer(&mut game, |a| {
+        matches!(
+            a,
+            Action::ChooseTarget {
+                target: Target::GraveyardCard(_),
+                ..
+            }
+        )
+    });
+    step_offer(&mut game, pass_priority);
+    step_offer(&mut game, pass_priority);
+
+    let space = game.action_space().unwrap();
+    assert_eq!(space.player, Some(caster));
+    assert_eq!(space.actions.len(), 2);
+    assert!(space.actions.iter().all(|a| matches!(
+        a,
+        Action::ChooseTarget {
+            target: Target::Permanent(_),
+            ..
+        }
+    )));
+
+    check_projections(&game, |_, input| {
+        if input.viewer == other {
+            assert_eq!(offers(input).count(), 0, "waiting seat is offered nothing");
+        } else {
+            assert_eq!(offers(input).count(), 2);
+        }
+    });
+    let branch = game.fork_unobserved();
+    for viewer in [caster, other] {
+        assert_same_view(&game, &branch, viewer);
+    }
+    let mut open = game.fork_unobserved();
+    open.state.disclosure = DecklistDisclosure::Open;
+    for viewer in [caster, other] {
+        check_sampled_views(&open, viewer);
     }
 }

@@ -159,6 +159,8 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
         EffectValue::PermanentsEnteredThisTurn { .. }
         | EffectValue::AttackedThisTurn(_)
         | EffectValue::AttackedThisTurnBy { .. }
+        | EffectValue::DamageSourcesThisTurn { .. }
+        | EffectValue::SpellsCastThisTurn { .. }
         | EffectValue::CreaturesDiedThisTurn { .. } => false,
         EffectValue::DistinctPermanentNames(predicate)
         | EffectValue::MostPermanentsSharingName(predicate) => {
@@ -275,6 +277,8 @@ pub enum CostSubject {
     Plot,
     /// Unlocking a locked door of a Room, a special action (CR 709.5e, 116.2m).
     Unlock,
+    /// Turning this face-down permanent up for its disguise cost (CR 702.168e, 116.2b).
+    ThisDisguise,
 }
 
 /// A keyword activated ability that cost effects name.
@@ -393,6 +397,9 @@ impl CastOrigin {
 pub enum CostTarget {
     /// The permanent granting this modifier.
     This,
+    /// The change repeats for each target of the spell beyond the first
+    /// (CR 601.2f; Strive, CR 702.104a).
+    BeyondFirst,
     Matching {
         predicate: CardPredicate,
         /// Controller and owner restrictions relative to the player who pays

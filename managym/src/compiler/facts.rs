@@ -337,6 +337,7 @@ impl StateReads {
             EffectValue::PermanentsEnteredThisTurn { predicate, .. }
             | EffectValue::AttackedThisTurn(predicate)
             | EffectValue::AttackedThisTurnBy { predicate, .. }
+            | EffectValue::SpellsCastThisTurn { predicate, .. }
             | EffectValue::CreaturesDiedThisTurn { predicate, .. } => self.predicate(predicate),
             EffectValue::Devotion { .. } => self.facts.include_fields(CONTROL),
             EffectValue::Player { quantity, .. } => match quantity {
@@ -366,7 +367,7 @@ impl StateReads {
     fn property(&mut self, property: ObjectProperty, changes_on_delve: bool) {
         let fields = match property {
             ObjectProperty::Power | ObjectProperty::Toughness => POWER,
-            ObjectProperty::Colors => COLORS,
+            ObjectProperty::Colors | ObjectProperty::ColorCombination => COLORS,
             ObjectProperty::BasicLandTypes | ObjectProperty::Subtypes(_) => SUBTYPES,
             ObjectProperty::CardTypes => CARD_TYPES,
             ObjectProperty::Keywords(_) => KEYWORDS | ABILITIES,
@@ -381,6 +382,10 @@ impl StateReads {
             | ObjectProperty::ColorsSpent => 0,
             ObjectProperty::DamageDealtThisTurn => {
                 self.history.include(HistoryMask::DAMAGE_RECEIVED_AMOUNT);
+                0
+            }
+            ObjectProperty::CrewersThisTurn => {
+                self.history.include(HistoryMask::CREWED);
                 0
             }
         };
@@ -545,6 +550,7 @@ impl StateReads {
             | Condition::TargetCardExiled { .. }
             | Condition::Moved { .. }
             | Condition::WonFlip { .. }
+            | Condition::Suspected
             | Condition::CountersPut { .. } => {}
         }
     }

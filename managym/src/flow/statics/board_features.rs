@@ -147,14 +147,16 @@ impl LayerBoard {
             }),
             Visibility => {
                 self.has_hand_reveal_effect
-                    || self.play_rules.iter().any(|p| {
-                        p.library_top != LibraryTopAccess::Hidden
-                            || p.look_at_opponent_face_down_creatures
-                    })
+                    || self
+                        .play_rules
+                        .iter()
+                        .any(|p| p.library_top != LibraryTopAccess::Hidden)
                     || self.player_modifications.iter().flatten().any(|rule| {
                         matches!(
                             rule.modification,
-                            Modification::SeesOpponentsHands | Modification::HandRevealed
+                            Modification::SeesOpponentsHands
+                                | Modification::HandRevealed
+                                | Modification::LookAtOpponentFaceDownCreatures
                         )
                     })
             }
@@ -211,7 +213,9 @@ impl BoardFeatures {
                 self.mechanics |= Self::REMOVES_CREATURE_TYPE;
             }
             Modification::Control => self.mechanics |= BoardFeature::Control.bit(),
-            Modification::SeesOpponentsHands | Modification::HandRevealed => {
+            Modification::SeesOpponentsHands
+            | Modification::HandRevealed
+            | Modification::LookAtOpponentFaceDownCreatures => {
                 self.mechanics |= BoardFeature::Visibility.bit()
             }
             Modification::ControlledWhileSearchingLibrary | Modification::SearchedCardsExiled => {
@@ -253,9 +257,9 @@ impl BoardFeatures {
     fn include_static(&mut self, ability: &StaticAbility) {
         self.mechanics |= StaticMask::of(ability).0;
         match ability {
-            StaticAbility::LookAtLibraryTop
-            | StaticAbility::LookAtOpponentFaceDownCreatures
-            | StaticAbility::RevealLibraryTop => self.mechanics |= BoardFeature::Visibility.bit(),
+            StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => {
+                self.mechanics |= BoardFeature::Visibility.bit()
+            }
             StaticAbility::TypeGrant(grant) if grant.types.contains(&CardType::Creature) => {
                 self.mechanics |= Self::ADDS_CREATURE_TYPE;
             }
@@ -350,6 +354,15 @@ impl Game {
         } else {
             BoardFeatures::ADDS_CREATURE_TYPE
         };
+        self.board_features().mechanics & mask != 0
+    }
+
+    // A dormant rule can turn on halfway through a batch. Check all sources,
+    // even when the current layered board has no active visibility rules.
+    pub(in crate::flow) fn may_change_visibility_during_moves(&self) -> bool {
+        let mask = BoardFeature::Visibility.bit()
+            | BoardFeature::Control.bit()
+            | BoardFeature::SearchControl.bit();
         self.board_features().mechanics & mask != 0
     }
 

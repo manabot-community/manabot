@@ -96,5 +96,17 @@
       "scryfall": "Token Land",
       "reason": "Creator-defined token (CR 111.3): Overlord of the Hauntwoods creates a colorless Everywhere land token with every basic land type per its 2024-09-20 WotC ruling; tdsk #16 prints only 'Token Land'."
     }
+  },
+  "008695e6-6d6f-4c16-bf05-377e8cc5f5ff": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Tumbleweed Rising and Dance of the Tumbleweeds (otj) create an X/X green Elemental creature token and set its base over the 0/0 definition (CR 111.3, not a CDA); totj #12 prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Tumbleweed Rising and Dance of the Tumbleweeds (otj) create an X/X green Elemental creature token and set its base over the 0/0 definition (CR 111.3, not a CDA); totj #12 prints */* with no CDA text."
+    }
   }
 }

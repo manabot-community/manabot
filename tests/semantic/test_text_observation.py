@@ -2491,6 +2491,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "used_abilities": "used-up abilities",
         "dealt_damage_this_turn": "dealt damage this turn",
         "damage_received_this_turn": "was dealt N damage this turn",
+        "crewers_this_turn": "was crewed by N creatures this turn",
         "has_dealt_damage": "has dealt damage",
         "has_dealt_damage_this_turn": "has dealt damage this turn",
         "tapped_this_turn": "tapped this turn",
@@ -2621,6 +2622,9 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "descended": "descended N times",
         "face_down_permanents_entered": "had N permanents enter the battlefield face down",
         "permanents_turned_face_up": "turned N permanents face up",
+        "artifacts_died": "had N artifacts put into their graveyard from the battlefield",
+        "creature_cards_put_into_graveyard": "had N creature cards put into their graveyard",
+        "crimes_committed": "committed N crimes",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "counters_put_on_creatures": "put N counters on creatures",
         "searched_library": "searched their library",
@@ -2675,6 +2679,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "turn_history": "This turn:",
         "noncombat_damage_taken_last_turn": "Took N noncombat damage last turn.",
         "spells_cast": "cast N spells",
+        "spells_cast_from_hand": "(N from hand)",
         "spells_cast_last_turn": "Last turn: cast N spells",
         "extra_turns": "extra turn",
         "extra_turns_begun": "Has begun N extra turn(s)",
@@ -2689,6 +2694,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "spent_graveyard_types": "graveyard play this turn",
         "combat_damage_sources": "Dealt combat damage this turn by",
         "damage_dealt_this_turn": "Sources dealt",
+        "damage_sources_this_turn": "dealt damage this turn.",
         "hand_only_until": "Can cast spells only from hand",
         "venture_marker": "Venture marker is in",
         "completed_dungeons": "Has completed",
@@ -2903,6 +2909,12 @@ def test_permanent_history_survives_capture_and_reaches_text_and_experience() ->
     board = serialize_observation(_viewer_observation(received))["agent"]["battlefield"]
     assert board[1]["damage_received_this_turn"] == 3
 
+    successor["crewers_this_turn"] = 2
+    crewed = render_decision(_redigest(payload))
+    assert "was crewed by 2 creatures this turn" in crewed.text
+    board = serialize_observation(_viewer_observation(crewed))["agent"]["battlefield"]
+    assert board[1]["crewers_this_turn"] == 2
+
 
 def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     env = priority_root((), ("Mountain", "Gray Ogre"))
@@ -2935,6 +2947,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         "names_cast": ["Approach of the Second Sun", "Approach of the Second Sun"],
         "cast_in_earlier_turn": True,
         "spells_cast": 2,
+        "spells_cast_from_hand": 1,
         "turn_history": {
             "attacked": True,
             "permanents_sacrificed": 2,
@@ -2951,6 +2964,10 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         ],
     }
     decision = render_decision(_redigest(payload))
+    assert "cast 2 spells (1 from hand)" in decision.text
+    assert serialize_observation(_viewer_observation(decision))["agent"][
+        "spells_cast_from_hand"
+    ] == 1
     observation = _viewer_observation(decision)
     battlefield = serialize_observation(observation)["agent"]["battlefield"]
     assert battlefield[0]["combat_damage_to_players"] == [1]
@@ -2987,7 +3004,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     assert (
         "This turn: attacked; sacrificed 2 permanents; had a land enter under "
         "their control; drew 1 card; gained life 2 times; gained 5 life; had 1 "
-        "creature they controlled die; lost 3 life; cast 2 spells." in text
+        "creature they controlled die; lost 3 life; cast 2 spells (1 from hand)." in text
     )
     assert "Restricted mana for anything but nonartifact spells: C 2." in text
 
@@ -3028,6 +3045,10 @@ def test_damage_dealt_this_turn_reaches_text() -> None:
     text = render_decision(_redigest(payload)).text
     assert "Sources dealt 4 noncombat damage this turn (red then)." in text
     assert "Sources dealt 2 combat damage this turn (colorless then)." in text
+
+    del agent["damage_dealt_this_turn"]
+    agent["damage_sources_this_turn"] = 2
+    assert "2 sources dealt damage this turn." in render_decision(_redigest(payload)).text
 
 
 def test_pooled_mana_text_puts_amounts_before_optional_qualifiers() -> None:
@@ -3553,6 +3574,11 @@ def test_protection_doubled_damage_and_land_type_loss_records_reach_llm_text() -
             "timestamp": 92,
         },
         {
+            "modification": "CantBlock",
+            "duration": "WhileAffectedHasDesignation(Suspected)",
+            "timestamp": 95,
+        },
+        {
             "modification": "CantPhaseIn",
             "duration": "WhileSourceTapped",
             "timestamp": 94,
@@ -3565,6 +3591,7 @@ def test_protection_doubled_damage_and_land_type_loss_records_reach_llm_text() -
     assert "protection from opponents" in text
     assert "until end of turn: damage it would be dealt is doubled" in text
     assert "while it has a blight counter: loses all land types" in text
+    assert "while it is suspected: can't block" in text
 
 
 @pytest.mark.parametrize("frequency", [None, 1, 2])
@@ -3853,7 +3880,7 @@ def test_joo_dee_surveil_and_copy_play_through_the_text_decision() -> None:
     assert (
         "This turn: sacrificed 1 permanent; had 1 creature they controlled die; "
         "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled; "
-        "created 1 token; had 1 creature leave the battlefield; descended 1 time."
+        "created 1 token; had 1 creature leave the battlefield; descended 1 time; had 1 creature card put into their graveyard."
         in text
     )
 

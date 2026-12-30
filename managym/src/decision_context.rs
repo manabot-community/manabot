@@ -28,7 +28,7 @@ use crate::{
         RetargetView, StackRenderId, SubjectRef,
     },
     flow::{
-        decision::{Decision, DecisionKind},
+        decision::{Decision, DecisionKind, PaymentXKind},
         game::{Game, PendingChoice},
         payment::CostComponent,
         retarget::Retargeted,
@@ -1065,6 +1065,10 @@ impl Game {
                 "announcement",
                 "Choose the Equipment to unattach as the cost. Its mana value is the amount to divide among the targets.",
             ),
+            Some(PendingChoice::TurnFaceUpX { .. }) => (
+                "announcement",
+                "Choose the value of X for the turn-up cost. Each choice is a value you can pay.",
+            ),
             Some(PendingChoice::ActivationX { .. }) => (
                 "announcement",
                 "Choose the value of X. Each choice is a value the announced total cost can pay.",
@@ -1150,9 +1154,13 @@ impl Game {
                 Decision::ChooseEntryValue { .. } => {
                     ("entry_choice", "Choose for the entering permanent.")
                 }
-                Decision::AttachOnEntry { .. } => (
+                Decision::AttachOnEntry { aura, .. } if self.state.entry_object(*aura).has_subtype("Aura") => (
                     "attach_on_entry",
                     "Choose what the Aura enters attached to.",
+                ),
+                Decision::AttachOnEntry { .. } => (
+                    "attach_on_entry",
+                    "Choose what the Equipment enters attached to.",
                 ),
                 Decision::Vote { .. } => (
                     "vote",
@@ -1290,9 +1298,19 @@ impl Game {
                     "order_replacement",
                     "Choose the next replacement to apply to the proposed event.",
                 ),
-                Decision::ChoosePaymentX { unit: Some(_), .. } => (
+                Decision::ChoosePaymentX {
+                    kind: PaymentXKind::Repeat(_),
+                    ..
+                } => (
                     "resolution_payment",
                     "Choose how many times to pay the displayed cost, or decline.",
+                ),
+                Decision::ChoosePaymentX {
+                    kind: PaymentXKind::CollectEvidence,
+                    ..
+                } => (
+                    "resolution_payment",
+                    "Choose X, the mana value to exile from your graveyard as evidence, or decline.",
                 ),
                 Decision::ChoosePaymentX { .. } => (
                     "resolution_payment",

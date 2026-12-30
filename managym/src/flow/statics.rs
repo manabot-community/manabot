@@ -372,6 +372,14 @@ impl Characteristics {
             .max()
     }
 
+    /// Disguise (CR 702.168a) among the abilities it has now (CR 613.1f).
+    pub(super) fn has_disguise(&self) -> bool {
+        self.details
+            .static_abilities
+            .iter()
+            .any(|s| matches!(s, StaticAbility::Disguise(_)))
+    }
+
     pub(super) fn has_abilities(
         &self,
         statics_present: Option<bool>,
@@ -547,9 +555,6 @@ pub(super) struct AlternativeGrant {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PlayerPlayRules {
     pub library_top: LibraryTopAccess,
-    /// CR 708.5: this player may look at face-down creatures their
-    /// opponents control.
-    pub look_at_opponent_face_down_creatures: bool,
     pub cast_prohibitions: Vec<CastProhibition>,
     /// Creatures that pay {T} costs as though they had haste, per source.
     activation_haste: Vec<(CardPredicate, ObjectId)>,
@@ -1075,7 +1080,9 @@ impl Game {
             for effect in self.state.effects.as_slice() {
                 has_hand_reveal_effect |= matches!(
                     effect.modification,
-                    Modification::HandRevealed | Modification::SeesOpponentsHands
+                    Modification::HandRevealed
+                        | Modification::SeesOpponentsHands
+                        | Modification::LookAtOpponentFaceDownCreatures
                 );
                 arithmetic.add_effect(&effect.modification);
                 if let (
@@ -1183,9 +1190,6 @@ impl Game {
                     StaticAbility::RevealLibraryTop => {
                         permissions.library_top = LibraryTopAccess::Public;
                     }
-                    StaticAbility::LookAtOpponentFaceDownCreatures => {
-                        permissions.look_at_opponent_face_down_creatures = true;
-                    }
                     StaticAbility::CostModification(modifier) => {
                         for (seat, rules) in play_rules.iter_mut().enumerate() {
                             if modifier.who.includes(controller, PlayerId(seat)) {
@@ -1208,7 +1212,7 @@ impl Game {
                                     }
                                     CostSubject::Plot => &mut rules.plot_cost_modifiers,
                                     CostSubject::Unlock => &mut unlock_modifiers[seat],
-                                    CostSubject::This => continue,
+                                    CostSubject::This | CostSubject::ThisDisguise => continue,
                                 };
                                 modifiers.push(CostModifierSource {
                                     object: object_id,
@@ -1575,6 +1579,9 @@ impl Game {
 
     #[inline]
     pub(super) fn library_top_access_for(&self, owner: PlayerId) -> LibraryTopAccess {
+        if !self.may_have_board_feature(BoardFeature::Visibility) {
+            return LibraryTopAccess::Hidden;
+        }
         self.visible_library_top_access(
             owner,
             self.with_layer_board(|board| board.play_rules[owner.0].library_top),
@@ -2472,6 +2479,7 @@ impl Game {
                     pt: if reads_pt { pt(id) } else { (0, 0) },
                     arrival: self.graveyard_arrival(id, reads_arrival),
                     warped: reads_warped && self.is_warped(id),
+                    face_down: object.is_face_down() || self.is_face_down_in_exile(id),
                     added_colors,
                     added_subtypes: self.added_creature_types(id, creature_types),
                 },
@@ -2738,6 +2746,53 @@ impl Game {
             return false;
         }
         self.recorded_spell_matches_predicate(cast.object, cast.profile, predicate, asker)
+    }
+
+    /// Unidentified and recorded casts for one seat (CR 601.2i). A referee's
+    /// unidentified casts satisfy only an unrestricted spell predicate.
+    fn matching_casts_this_turn<'a>(
+        &'a self,
+        seat: PlayerId,
+        predicate: &'a CardPredicate,
+        excluded: Option<ObjectId>,
+        asker: Asker<'a>,
+    ) -> (usize, impl Iterator<Item = &'a RecordedCast> + 'a) {
+        let casts = &self.state.turn.casts;
+        let unrestricted = predicate.is_default();
+        let unidentified = if unrestricted {
+            casts.unidentified[seat.0] as usize
+        } else {
+            0
+        };
+        let recorded = casts.this_turn[seat.0].iter().filter(move |&&cast| {
+            Some(cast.object) != excluded
+                && (unrestricted || self.recorded_cast_matches_predicate(cast, predicate, asker))
+        });
+        (unidentified, recorded)
+    }
+
+    pub(super) fn spells_cast_this_turn(
+        &self,
+        controller: PlayerId,
+        who: Actor,
+        predicate: &CardPredicate,
+        excluded: Option<ObjectId>,
+        asker: Asker<'_>,
+    ) -> usize {
+        [PlayerId(0), PlayerId(1)]
+            .into_iter()
+            .filter(|&seat| who.includes(controller, seat))
+            .map(|seat| {
+                let (unidentified, recorded) =
+                    self.matching_casts_this_turn(seat, predicate, excluded, asker);
+                let count = if excluded.is_none() && predicate.is_default() {
+                    self.state.turn.casts.this_turn[seat.0].len()
+                } else {
+                    recorded.count()
+                };
+                unidentified + count
+            })
+            .sum()
     }
 
     /// Creature types a global addition gives a spell or card (CR 613.1d);
@@ -3705,11 +3760,18 @@ impl Game {
             Condition::UnspentManaAtLeast { count } => {
                 u32::from(self.pooled_mana(controller).total()) >= *count
             }
-            Condition::CastThisTurn { who, spell } => [PlayerId(0), PlayerId(1)]
+            Condition::CastThisTurn {
+                who,
+                spell,
+                from_hand,
+            } => [PlayerId(0), PlayerId(1)]
                 .into_iter()
                 .filter(|&player| who.includes(controller, player))
                 .flat_map(|player| &self.state.turn.casts.this_turn[player.0])
-                .any(|&cast| self.recorded_cast_matches_predicate(cast, spell, asker)),
+                .any(|&cast| {
+                    (!from_hand || !cast.outside_hand)
+                        && self.recorded_cast_matches_predicate(cast, spell, asker)
+                }),
             Condition::FirstSpellOfGame => {
                 let casts = &self.state.turn.casts;
                 !casts.cast_in_earlier_turn[controller.0]
@@ -3730,11 +3792,11 @@ impl Game {
                 });
                 casts.times_cast_named(controller, name) > u8::from(own)
             }
-            Condition::CastAnotherThisTurn(predicate) => self.state.turn.casts.this_turn
-                [controller.0]
-                .iter()
-                .filter(|cast| Some(cast.object) != source)
-                .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
+            Condition::CastAnotherThisTurn(predicate) => {
+                let (unidentified, mut recorded) =
+                    self.matching_casts_this_turn(controller, predicate, source, asker);
+                unidentified > 0 || recorded.next().is_some()
+            }
             Condition::AttackedThisCombat { count, predicate } => {
                 self.state.turn.active_player == controller
                     && self.state.combat.as_ref().is_some_and(|combat| {
@@ -4012,10 +4074,15 @@ impl Game {
                 ).unwrap_or(false))
             }
             Condition::Moved => frame.is_some_and(|frame| !frame.results().moved.is_empty()),
-            Condition::MovedMatching { whose, predicate } => frame.is_some_and(|frame| {
+            Condition::MovedMatching {
+                whose,
+                another,
+                predicate,
+            } => frame.is_some_and(|frame| {
                 frame
                     .results().moved_from
                     .iter()
+                    .filter(|departure| !(*another && Some(departure.object) == source))
                     .filter_map(|departure| self.object_lki(departure.object))
                     .any(|lki| {
                         whose.matches(controller, lki.controller, || Some(lki.owner))
@@ -4023,6 +4090,7 @@ impl Game {
                     })
             }),
             Condition::WonFlip => frame.is_some_and(|frame| frame.results().heads > 0),
+            Condition::Suspected => frame.is_some_and(|frame| frame.results().suspected),
             Condition::CountersPut => frame.is_some_and(|frame| frame.results().counters_put),
             Condition::CardsThisWayMatch(predicate) => frame.is_some_and(|frame| {
                 frame
@@ -4577,6 +4645,7 @@ mod cache_tests {
             let condition = Condition::CastThisTurn {
                 who: crate::state::ability::Actor::You,
                 spell: CardPredicate::noncreature(),
+                from_hand: false,
             };
             let reads = crate::compiler::history(&condition);
             assert!(!reads.is_empty());
@@ -4737,6 +4806,46 @@ mod cache_tests {
         let mut game = opening_game();
         game.play().unwrap();
         game
+    }
+
+    #[test]
+    fn unidentified_casts_count_only_for_unrestricted_spell_queries() {
+        let players = ["a", "b"].map(|name| PlayerConfig::new(name, [("Shock".into(), 40)].into()));
+        let mut game = Game::new(Vec::from(players), 244, true);
+        let seat = PlayerId(0);
+        let object = game.state.zones.top(ZoneType::Library, seat).unwrap();
+        game.state.record_cast(
+            seat,
+            RecordedCast {
+                object,
+                profile: SpellProfile::Front,
+                outside_hand: false,
+                ordinal: 0,
+            },
+        );
+        game.state.turn.casts_mut().unidentified = [2, 0];
+        for (seat, predicate, excluded, expected) in [
+            (seat, CardPredicate::default(), None, 3),
+            (seat, CardPredicate::default(), Some(object), 2),
+            (PlayerId(1), CardPredicate::default(), None, 0),
+            (seat, CardPredicate::instant_or_sorcery(), None, 1),
+            (seat, CardPredicate::instant_or_sorcery(), Some(object), 0),
+        ] {
+            assert_eq!(
+                game.spells_cast_this_turn(seat, Actor::You, &predicate, excluded, Asker::Rules),
+                expected
+            );
+            assert_eq!(
+                game.condition_holds(
+                    &Condition::CastAnotherThisTurn(predicate),
+                    seat,
+                    None,
+                    excluded,
+                    None,
+                ),
+                expected > 0
+            );
+        }
     }
 
     #[test]
@@ -5085,7 +5194,7 @@ mod cache_tests {
         let object = game.permanent_object(holder).unwrap();
         let blocked_life_gain = |game: &Game, player| !game.can_gain_life(player);
         type PlayerCheck = fn(&Game, PlayerId) -> bool;
-        let rules: [(Modification, PlayerCheck); 9] = [
+        let rules: [(Modification, PlayerCheck); 10] = [
             (Modification::CantGainLife, blocked_life_gain),
             (Modification::CantPlayFromHand, Game::cant_play_from_hand),
             (Modification::CastOnlyFromHand, Game::casts_only_from_hand),
@@ -5115,6 +5224,12 @@ mod cache_tests {
                 game.view_for_seat(game.next_player(player))
                     .reveals_opponent_hand()
             }),
+            (
+                Modification::LookAtOpponentFaceDownCreatures,
+                |game, player| {
+                    game.player_has(player, &Modification::LookAtOpponentFaceDownCreatures)
+                },
+            ),
         ];
         for (modification, restricted) in rules {
             assert!(!restricted(&game, opponent), "{modification:?} absent");

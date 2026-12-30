@@ -536,6 +536,16 @@ def _turn_history(player: managym.Player) -> str:
         )
     if count := history.permanents_turned_face_up:
         parts.append(f"turned {count} permanent{'' if count == 1 else 's'} face up")
+    if count := history.artifacts_died:
+        parts.append(
+            f"had {count} artifact{'' if count == 1 else 's'} put into their graveyard from the battlefield"
+        )
+    if count := history.creature_cards_put_into_graveyard:
+        parts.append(
+            f"had {count} creature card{'' if count == 1 else 's'} put into their graveyard"
+        )
+    if count := history.crimes_committed:
+        parts.append(f"committed {count} crime{'' if count == 1 else 's'}")
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
@@ -554,6 +564,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"spent {amount} mana casting spells")
     if count := player.spells_cast:
         parts.append(f"cast {count} spell{'' if count == 1 else 's'}")
+        if from_hand := player.spells_cast_from_hand:
+            parts[-1] += f" ({from_hand} from hand)"
     return "; ".join(parts)
 
 
@@ -747,6 +759,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "SetLoyalty": f"has starting loyalty {effect.amount}",
         "ExtraBoastActivation": "may activate each boast ability one more time during their turn",
         "SeesOpponentsHands": "sees their opponents' hands",
+        "LookAtOpponentFaceDownCreatures": "may look at their opponents' face-down creatures",
         "ControlledWhileSearchingLibrary": "is controlled by the source's controller while searching their library",
         "SearchedCardsExiled": "exiles each card they find while searching their library",
         "PayLifeForMana": f"may pay 2 life for each {(effect.color or '').lower()} mana",
@@ -769,6 +782,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "ProtectionFromOpponents": "protection from opponents",
         "DoubleDamageReceived": "damage it would be dealt is doubled",
         "CantAttackYou": "can't attack the effect's controller",
+        "CantBecomeSuspected": "can't become suspected",
         "CantAttackYouOrPlaneswalkers": "can't attack the effect's controller or planeswalkers they control",
         "CantBlockYourCreatures": (
             "can't block creatures the effect's controller controls"
@@ -1366,6 +1380,12 @@ class _Renderer:
                     f"Sources dealt {amount} {'combat' if combat else 'noncombat'}"
                     f" damage this turn ({' '.join(names) or 'colorless'} then)."
                 )
+            if player.damage_sources_this_turn:
+                lines.append(
+                    f"{player.damage_sources_this_turn} source"
+                    f"{'' if player.damage_sources_this_turn == 1 else 's'}"
+                    " dealt damage this turn."
+                )
             if player.hand_only_until is not None:
                 lines.append(
                     "Can cast spells only from hand, overriding permissions to cast "
@@ -1792,6 +1812,10 @@ class _Renderer:
             parts.append("dealt damage this turn")
         if permanent.damage_received_this_turn:
             parts.append(f"was dealt {permanent.damage_received_this_turn} damage this turn")
+        if count := permanent.crewers_this_turn:
+            parts.append(
+                f"was crewed by {count} creature{'' if count == 1 else 's'} this turn"
+            )
         if permanent.has_dealt_damage:
             parts.append("has dealt damage")
         if permanent.has_dealt_damage_this_turn:
@@ -1864,6 +1888,7 @@ class _Renderer:
             "YourNextUntapStep": "through its record controller's next untap step: ",
             "WhileSourceTapped": "while its source remains tapped: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
+            "WhileSuspected": "for as long as it's suspected: ",
             "EndOfCombat": "until end of combat: ",
             "UntilNextEndStep": "until the next end step: ",
             "WhileYouControlAffected": "until its record controller loses control of it: ",
@@ -1876,6 +1901,9 @@ class _Renderer:
             }.get(kind, re.sub(r"(?<!^)([A-Z])", r" \1", kind).lower())
             article = "an" if counter[0] in "aeiou" else "a"
             until = f"while it has {article} {counter} counter: "
+        if match := re.fullmatch(r"WhileAffectedHasDesignation\((\w+)\)", effect.duration):
+            designation = re.sub(r"(?<!^)([A-Z])", r" \1", match[1]).lower()
+            until = f"while it is {designation}: "
         source = (
             f" (from {self.definition(effect.source_registry_key)})"
             if effect.source_registry_key is not None

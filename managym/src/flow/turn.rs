@@ -4,6 +4,7 @@ use std::{
 };
 
 use ecow::EcoVec;
+use smallvec::SmallVec;
 
 use crate::state::{
     ability::{
@@ -369,12 +370,28 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub permanents_turned_face_up: u16,
+    /// Artifacts put into a graveyard from the battlefield under this
+    /// player's control, tokens included (CR 700.4), by last known
+    /// information (CR 608.2h).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub artifacts_died: u16,
+    /// Creature cards put into this player's graveyard from anywhere, tokens
+    /// excluded (CR 111.7, 400.7).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub creature_cards_put_into_graveyard: u16,
+    /// Crimes this player committed (CR 700.13), one per qualifying spell or
+    /// ability however many targets qualify.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub crimes_committed: u16,
 }
 
 impl PlayerTurnHistory {
     fn count(&self, count: TurnCount) -> Option<u32> {
         Some(match count {
-            TurnCount::SpellsCast => return None,
+            TurnCount::SpellsCast | TurnCount::SpellsCastFromHand => return None,
             TurnCount::LifeGained => self.life_gained,
             TurnCount::LifeLost => self.life_lost,
             TurnCount::LoyaltyActivations => u32::from(self.loyalty_abilities_activated),
@@ -405,6 +422,11 @@ impl PlayerTurnHistory {
             TurnCount::Descended => u32::from(self.descended),
             TurnCount::FaceDownPermanentsEntered => u32::from(self.face_down_permanents_entered),
             TurnCount::PermanentsTurnedFaceUp => u32::from(self.permanents_turned_face_up),
+            TurnCount::ArtifactsDied => u32::from(self.artifacts_died),
+            TurnCount::CreatureCardsPutIntoGraveyard => {
+                u32::from(self.creature_cards_put_into_graveyard)
+            }
+            TurnCount::CrimesCommitted => u32::from(self.crimes_committed),
         })
     }
 
@@ -417,6 +439,8 @@ impl PlayerTurnHistory {
             KeywordAction::Connive
             | KeywordAction::Investigate
             | KeywordAction::Forage
+            | KeywordAction::CollectEvidence
+            | KeywordAction::SolveCase
             | KeywordAction::ManifestDread
             | KeywordAction::GiveGift => false,
             KeywordAction::Proliferate => self.proliferated,
@@ -627,6 +651,14 @@ pub struct RecordedDamageDealt {
     pub amount: u32,
     /// Bit set over [`Color::bit`] of the source when it dealt the damage.
     pub colors: u8,
+    /// The object that dealt it: a new incarnation after a zone change counts
+    /// as another source (CR 400.7). Totals-only games omit the identity
+    /// to preserve their canonical replay bytes.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    pub source: Option<ObjectId>,
 }
 
 /// One cast this turn: the spell's stack appearance and the printed profile
@@ -1018,6 +1050,13 @@ impl TurnState {
             };
             return unidentified.saturating_add(self.casts_for(player, turn).len() as u32);
         }
+        if count == TurnCount::SpellsCastFromHand {
+            return self
+                .casts_for(player, turn)
+                .iter()
+                .filter(|cast| !cast.outside_hand)
+                .count() as u32;
+        }
         self.histories(turn)
             .and_then(|histories| histories[player.0].count(count))
             .unwrap_or_default()
@@ -1047,6 +1086,22 @@ impl TurnState {
                 .enumerate()
                 .any(|(seat, history)| who.includes(you, PlayerId(seat)) && done(history))
         })
+    }
+
+    /// Distinct sources the given players controlled when they dealt damage this turn.
+    pub(crate) fn damage_sources(&self, players: &[PlayerId]) -> usize {
+        let damage = self.damage_dealt_this_turn();
+        if damage.is_empty() {
+            return 0;
+        }
+        let mut sources: SmallVec<[ObjectId; 32]> = damage
+            .iter()
+            .filter(|dealt| players.contains(&dealt.controller))
+            .filter_map(|dealt| dealt.source)
+            .collect();
+        sources.sort_unstable();
+        sources.dedup();
+        sources.len()
     }
 
     /// Public damage totals in stable (combat, source colors) order.
@@ -1177,6 +1232,30 @@ impl TurnState {
         self.crewed_this_turn
             .binary_search(&(crewer, vehicle))
             .is_ok()
+    }
+
+    /// How many creatures crewed `vehicle` this turn, as exact appearances (CR 702.122d).
+    pub fn crewers_of(&self, vehicle: ObjectId) -> u32 {
+        self.crewed_this_turn
+            .iter()
+            .filter(|&&(_, v)| v == vehicle)
+            .count() as u32
+    }
+
+    /// Reverse the unique (crewer, vehicle) pairs once for a whole battlefield.
+    /// Keep departed crewers and distinguish a returned Vehicle from its old appearance.
+    pub(crate) fn crewer_counts(
+        &self,
+        reads: super::history_reads::HistoryMask,
+    ) -> impl Fn(ObjectId) -> u32 {
+        let mut counts = crate::fast_hash::FastHashMap::default();
+        if reads.reads(super::history_reads::HistoryMask::CREWED) {
+            counts.reserve(self.crewed_this_turn.len());
+            for &(_, vehicle) in &self.crewed_this_turn {
+                *counts.entry(vehicle).or_insert(0) += 1;
+            }
+        }
+        move |vehicle| counts.get(&vehicle).copied().unwrap_or_default()
     }
 
     /// The Vehicles `crewer` crewed this turn.
@@ -1724,8 +1803,61 @@ mod schedule_tests {
     };
 
     #[test]
+    fn damage_dealt_hash_preserves_source_generation_only_when_recorded() {
+        use crate::{flow::game::Game, state::player::PlayerConfig};
+
+        let players = ["A", "B"]
+            .map(|name| PlayerConfig::new(name, [("Island".into(), 20)].into()))
+            .to_vec();
+        let game = Game::new(players, 19, false);
+        let controller = PlayerId(0);
+        let first = game.state.zones.zone_objects(ZoneType::Library, controller)[0];
+        let next = ZoneManager::successor_id(first).unwrap();
+        let with_damage = |source| {
+            let mut fork = game.fork_unobserved();
+            fork.state.record_damage_dealt_log(RecordedDamageDealt {
+                controller,
+                combat: false,
+                amount: 1,
+                colors: 0,
+                source,
+            });
+            fork
+        };
+        assert_ne!(
+            with_damage(Some(first)).state.deterministic_hash(),
+            with_damage(Some(next)).state.deterministic_hash()
+        );
+        let totals = with_damage(None).state.deterministic_hash_value();
+        let record = totals["turn"]["damage_dealt_this_turn"][0]
+            .as_object()
+            .unwrap();
+        assert!(!record.contains_key("source"));
+    }
+
+    /// CR 120.2: one source dealing damage repeatedly is one source, per controller.
+    #[test]
+    fn damage_sources_count_each_object_once() {
+        let mut turn = TurnState::new(PlayerId(0));
+        let mut zones = ZoneManager::default();
+        let [a, b, c] = [(); 3].map(|_| zones.allocate());
+        for (seat, source) in [(0, a), (0, a), (0, b), (1, a), (1, c)] {
+            turn.push_damage_dealt(RecordedDamageDealt {
+                controller: PlayerId(seat),
+                combat: false,
+                amount: 1,
+                colors: 0,
+                source: Some(source),
+            });
+        }
+        assert_eq!(turn.damage_sources(&[PlayerId(0)]), 2);
+        assert_eq!(turn.damage_sources(&[PlayerId(0), PlayerId(1)]), 3);
+    }
+
+    #[test]
     fn damage_dealt_totals_group_by_player_combat_and_color_mask() {
         let mut turn = TurnState::new(PlayerId(0));
+        let source = ZoneManager::default().allocate();
         for (seat, combat, colors, amount) in [
             (0, true, 31, 2),
             (0, false, 9, 4),
@@ -1739,6 +1871,7 @@ mod schedule_tests {
                 combat,
                 colors,
                 amount,
+                source: Some(source),
             });
         }
         assert_eq!(

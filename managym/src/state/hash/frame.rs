@@ -133,6 +133,8 @@ struct CanonicalFrame<'a> {
     die_result: i32,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     counters_put: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    suspected: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     counters_put_on: &'a Vec<ObjectId>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -386,6 +388,7 @@ impl Serialize for FrameRef<'_> {
             heads: results.heads,
             die_result: results.die_result,
             counters_put: results.counters_put,
+            suspected: results.suspected,
             counters_put_on: &results.counters_put_on,
             iterating_colors: self.iterating_colors(),
             chosen: &results.chosen,

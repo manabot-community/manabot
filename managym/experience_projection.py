@@ -320,6 +320,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "entered_this_turn": bool(permanent.entered_this_turn) or None,
         "dealt_damage_this_turn": bool(permanent.dealt_damage_this_turn) or None,
         "damage_received_this_turn": int(permanent.damage_received_this_turn) or None,
+        "crewers_this_turn": int(permanent.crewers_this_turn) or None,
         "has_dealt_damage": bool(permanent.has_dealt_damage) or None,
         "has_dealt_damage_this_turn": bool(permanent.has_dealt_damage_this_turn)
         or None,
@@ -373,6 +374,9 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "descended": history.descended,
         "face_down_permanents_entered": history.face_down_permanents_entered,
         "permanents_turned_face_up": history.permanents_turned_face_up,
+        "artifacts_died": history.artifacts_died,
+        "creature_cards_put_into_graveyard": history.creature_cards_put_into_graveyard,
+        "crimes_committed": history.crimes_committed,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "counters_put_on_creatures": history.counters_put_on_creatures,
         "searched_library": history.searched_library,
@@ -599,6 +603,11 @@ def _serialize_player(
         **({"keeps_red_mana": True} if player.keeps_red_mana else {}),
         **({"spells_cast": player.spells_cast} if player.spells_cast else {}),
         **(
+            {"spells_cast_from_hand": player.spells_cast_from_hand}
+            if player.spells_cast_from_hand
+            else {}
+        ),
+        **(
             {"spells_cast_last_turn": player.spells_cast_last_turn}
             if player.spells_cast_last_turn
             else {}
@@ -651,6 +660,11 @@ def _serialize_player(
         **(
             {"damage_dealt_this_turn": dealt}
             if (dealt := player.damage_dealt_this_turn)
+            else {}
+        ),
+        **(
+            {"damage_sources_this_turn": count}
+            if (count := player.damage_sources_this_turn)
             else {}
         ),
         **({"hexproof": True} if player.hexproof else {}),

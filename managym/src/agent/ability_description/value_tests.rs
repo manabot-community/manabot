@@ -81,6 +81,14 @@ pub(crate) fn effect_value_witnesses(
             kind: crate::state::ability::DamageKind::Noncombat,
             color: crate::state::mana::Color::Red,
         }, "the noncombat damage dealt this turn by red sources controlled by you";
+        DamageSourcesThisTurn { .. } => DamageSourcesThisTurn {
+            who: crate::state::ability::PlayerSelector::You,
+        }, "the number of sources controlled by you that dealt damage this turn";
+        SpellsCastThisTurn { .. } => SpellsCastThisTurn {
+            who: Actor::You,
+            predicate: Box::new(CardPredicate::creature()),
+            another: false,
+        }, "the number of creature spells you cast this turn";
         Fixed(..) => Fixed(7), "7";
         TimesAdditionalCostPaid(_) => TimesAdditionalCostPaid(AdditionalCostKind::AnyNumber), "the number of times the additional cost was paid";
         TimesKicked => TimesKicked, "the number of times it was kicked";
@@ -174,6 +182,7 @@ fn every_object_property_reaches_tokens_and_description() {
         ColorsSpent => ColorsSpent, "number of colors of mana spent to cast";
         ManaSymbols(..) => ManaSymbols(Color::Blue), "number of blue mana symbols in the mana cost";
         Colors => Colors, "number of colors";
+        ColorCombination => ColorCombination, "color combinations";
         BasicLandTypes => BasicLandTypes, "number of basic land types";
         CardTypes => CardTypes, "number of card types";
         Subtypes(..) => Subtypes(SubtypeCategory::Creature), "number of creature types";
@@ -183,6 +192,7 @@ fn every_object_property_reaches_tokens_and_description() {
         CounterKinds => CounterKinds, "number of kinds of counters";
         UnlockedDoors => UnlockedDoors, "number of unlocked doors";
         DamageDealtThisTurn => DamageDealtThisTurn, "damage dealt to it this turn";
+        CrewersThisTurn => CrewersThisTurn, "number of creatures that crewed it this turn";
     }) {
         let value = ObjectSelector::This.property(property, Aggregate::Sum);
         let expected = if matches!(property, ManaSpent | ColorsSpent) {
@@ -300,5 +310,18 @@ fn describes_batch_etb_and_second_main_phase() {
     assert_eq!(
         second_main_text,
         "At the beginning of your second main phase"
+    );
+}
+
+#[test]
+fn another_spells_cast_this_turn_renders_other() {
+    let value = EffectValue::SpellsCastThisTurn {
+        who: Actor::You,
+        predicate: Box::default(),
+        another: true,
+    };
+    assert_eq!(
+        describe_value(&value),
+        "the number of other spells you cast this turn"
     );
 }

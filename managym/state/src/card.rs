@@ -486,6 +486,9 @@ pub enum TriggeredManaOutput {
     /// Growth). The engine resolves it to `Fixed` from the source's entry
     /// choice when the trigger is read; unresolved it adds nothing.
     ChosenColor,
+    /// "adds an additional one mana of any color" (Buried in the Garden):
+    /// the tapping player chooses among the five colors (CR 106.12a).
+    AnyColor,
 }
 
 impl TriggeredManaOutput {
@@ -497,6 +500,13 @@ impl TriggeredManaOutput {
         }
         match self {
             Self::ChosenColor => smallvec::SmallVec::new(),
+            Self::AnyColor => (0..5)
+                .map(|slot| {
+                    let mut mana = Mana::default();
+                    mana.mana[slot] = 1;
+                    mana
+                })
+                .collect(),
             Self::Fixed(mana) => smallvec::smallvec![mana.clone()],
             Self::FixedIfProduced {
                 produced: wanted,
@@ -1097,6 +1107,9 @@ pub enum Restriction {
     /// source's controller and their planeswalkers are not legal defenders,
     /// though battles they protect still are.
     CantAttackYouOrPlaneswalkers,
+    /// "Can't become suspected" (CR 101.2, 701.60a): an instruction to
+    /// suspect it does nothing.
+    CantBecomeSuspected,
 }
 
 impl Restriction {
@@ -1127,6 +1140,7 @@ impl Restriction {
         Self::CantBlockAlone,
         Self::CantTurnFaceUp,
         Self::CantAttackYouOrPlaneswalkers,
+        Self::CantBecomeSuspected,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -2278,6 +2292,13 @@ pub enum ReplacementEffect {
         cost: super::ability::PaymentCost,
         otherwise: ZoneType,
     },
+    /// "As this permanent is turned face up, put `count` `kind` counters on
+    /// it" (CR 614.1c, 708.8, 122.6): part of the turn-up, so nothing uses the
+    /// stack. `count` reads the board with this permanent as the source.
+    TurnedFaceUpWithCounters {
+        kind: CounterKind,
+        count: EffectValue,
+    },
 }
 
 /// An instruction a mana ability may carry beyond its output without
@@ -2492,6 +2513,7 @@ pub fn materialize_one_color_mana(
     restriction: Option<&crate::mana::ManaRestriction>,
     spend_effect: Option<&crate::mana::SpendEffect>,
     chosen: Option<&crate::permanent::ValueChoice>,
+    expiry: crate::mana::ManaExpiry,
 ) -> Effect {
     use crate::{mana::ManaClass, permanent::ValueChoice};
     let amount = amount.max(0) as usize;
@@ -2502,7 +2524,7 @@ pub fn materialize_one_color_mana(
     let output = |color: Color| {
         let mut amounts = [0; 6];
         amounts[color as usize] = amount.min(u8::MAX as usize) as u8;
-        if restriction.is_none() && spend_effect.is_none() {
+        if restriction.is_none() && spend_effect.is_none() && expiry.is_step() {
             return Mana {
                 mana: amounts,
                 ..Mana::default()
@@ -2510,6 +2532,7 @@ pub fn materialize_one_color_mana(
         }
         Mana::of_class(
             ManaClass {
+                expiry,
                 restriction: restriction.clone(),
                 effect: spend_effect.cloned(),
                 ..ManaClass::default()
@@ -3083,6 +3106,8 @@ impl ActivatedAbilityDefinition {
                         | PaymentCost::ExileFromGraveyardCardTypes { .. }
                         | PaymentCost::CollectEvidence(_)
                         | PaymentCost::CollectEvidenceLinked(_)
+                        | PaymentCost::CollectEvidenceValue(_)
+                        | PaymentCost::CollectEvidenceX
                 )
             })
             && *predicate == CardPredicate::default())
@@ -3128,6 +3153,7 @@ impl ActivatedAbilityDefinition {
                 chosen_color,
                 restriction,
                 spend_effect,
+                expiry,
             },
             _,
         )) = self.mana_parts()
@@ -3140,6 +3166,7 @@ impl ActivatedAbilityDefinition {
             restriction.as_ref(),
             spend_effect.as_ref(),
             chosen,
+            *expiry,
         );
         if let Some(effects) = self.effects.effects_mut() {
             effects[0] = output;
@@ -4424,9 +4451,6 @@ pub enum StaticAbility {
     },
     /// "You may look at the top card of your library any time" (CR 401.2).
     LookAtLibraryTop,
-    /// "You may look at face-down creatures your opponents control any
-    /// time" (CR 708.5).
-    LookAtOpponentFaceDownCreatures,
     /// Both players see the top card of this permanent's controller's library.
     RevealLibraryTop,
     /// "Equipped creature has \"...\"": an activated ability the creature
@@ -4610,6 +4634,7 @@ pub enum StaticAbility {
     Enlist,
     /// Disguise [cost] (CR 702.168a): the card may be cast face down for {3}
     /// as a 2/2 creature with ward {2}, and turned face up for this cost.
+    /// The card may be a land (CR 702.168b).
     Disguise(ManaCost),
 }
 
@@ -4831,7 +4856,6 @@ impl StaticAbility {
             | Self::Miracle(_)
             | Self::Suspend { .. }
             | Self::LookAtLibraryTop
-            | Self::LookAtOpponentFaceDownCreatures
             | Self::RevealLibraryTop
             | Self::AttachedSetsCharacteristics(_)
             | Self::KeywordGrant(_)

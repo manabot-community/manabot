@@ -48,6 +48,7 @@ pub(super) trait ValueEnv {
     fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize;
     fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize;
     fn creatures_died(&self, predicate: &CardPredicate, who: Actor) -> usize;
+    fn spells_cast(&self, predicate: &CardPredicate, who: Actor, another: bool) -> usize;
     fn atom(&self, value: &EffectValue) -> Option<i32>;
 }
 
@@ -186,6 +187,15 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
                     .sum(),
             )
         }
+        EffectValue::DamageSourcesThisTurn { who } => {
+            let players: Vec<_> = env.players(who)?.collect();
+            Some(env.game().state.turn.damage_sources(&players) as i32)
+        }
+        EffectValue::SpellsCastThisTurn {
+            who,
+            predicate,
+            another,
+        } => Some(env.spells_cast(predicate, *who, *another) as i32),
         EffectValue::MostPermanentsSharingName(predicate) => {
             Some(env.most_permanents_sharing_name(predicate) as i32)
         }

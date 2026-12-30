@@ -283,9 +283,6 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::LookAtLibraryTop => {
             "You may look at the top card of your library any time".into()
         }
-        StaticAbility::LookAtOpponentFaceDownCreatures => {
-            "You may look at face-down creatures your opponents control any time".into()
-        }
         StaticAbility::RevealLibraryTop => "Play with the top card of your library revealed".into(),
         StaticAbility::AttachedHas(ability) => format!(
             "The permanent this is attached to has ‘{}’",
@@ -703,6 +700,11 @@ fn static_cost_description(modifier: &CostModification) -> String {
             "costs",
             "unlocked",
         ),
+        CostSubject::ThisDisguise => (
+            "turning this permanent face up for its disguise cost".into(),
+            "costs",
+            "turned up",
+        ),
         CostSubject::ThisActivated { ability } => (
             format!("this permanent's {}abilities", activated(ability)),
             "cost",
@@ -712,6 +714,7 @@ fn static_cost_description(modifier: &CostModification) -> String {
     let target = match target {
         None => String::new(),
         Some(CostTarget::This) => " that target this".into(),
+        Some(CostTarget::BeyondFirst) => " for each target beyond the first".into(),
         Some(CostTarget::Matching {
             predicate,
             whose,

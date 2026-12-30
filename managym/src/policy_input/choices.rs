@@ -21,8 +21,8 @@ use crate::{
         combat::AttackTarget,
         decision::{
             payment_x_cost, pile_members, CastOffer, Decision, Leftover, ManaProduction,
-            ManaUpfrontActivation, OfferedCards, SelectionDomain, SelectionOrigin, SpendCompletion,
-            SuspendedResolution,
+            ManaUpfrontActivation, OfferedCards, PaymentXKind, SelectionDomain, SelectionOrigin,
+            SpendCompletion, SuspendedResolution,
         },
         game::{
             ActivatedTargeting, ActivationSource, CastChoiceStep, DivisionParent, PendingChoice,
@@ -2016,13 +2016,18 @@ impl<'game> Projection<'game> {
                     return self.resolution_payment(payment, actions);
                 }
                 Decision::ChoosePaymentX {
-                    unit,
+                    kind,
                     if_paid,
                     if_declined,
                     ..
                 } => {
-                    if let Some(unit) = unit {
-                        self.ask_text = pips(unit)?;
+                    let unit = kind.unit();
+                    match kind {
+                        PaymentXKind::Mana => {}
+                        PaymentXKind::Repeat(unit) => self.ask_text = pips(unit)?,
+                        PaymentXKind::CollectEvidence => {
+                            self.ask_text = program(&PaymentCost::CollectEvidenceX)?
+                        }
                     }
                     self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::X);
@@ -2363,6 +2368,11 @@ impl<'game> Projection<'game> {
                     text.extend(pips(&price)?);
                     Ok((text, None))
                 })
+            }
+            (Some(PendingChoice::TurnFaceUpX { object, .. }), _) => {
+                let node = self.card(*object)?;
+                self.ask_on(node);
+                self.announce_x(actions)
             }
             (Some(PendingChoice::AnnounceX { object, .. }), _) => {
                 self.announce(*object)?;

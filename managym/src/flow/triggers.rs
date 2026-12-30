@@ -1,6 +1,7 @@
 // triggers.rs
 // Triggered ability processing: event handling, trigger matching, and target selection.
 
+use super::history_reads::PlayerHistoryFact;
 use super::modes::ModeSelection;
 use crate::flow::decision::Frame;
 use crate::state::ability::Modes;
@@ -14,7 +15,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{
         combat::AttackTarget,
-        event::{BlockerStatus, CombatPlayerHit, DamageTarget, EventKind, GameEvent},
+        event::{BlockerStatus, CombatPlayerHit, DamageTarget, EventKind, ExiledMove, GameEvent},
         functioning_abilities::{trigger_functions_in_hand, StaticSource},
         game::{Game, GameState},
         presentation::{FactId, MoveEnd},
@@ -662,6 +663,8 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
         KeywordAction::Connive => EventKind::Connived,
         KeywordAction::Investigate => EventKind::Investigated,
         KeywordAction::Forage => EventKind::Foraged,
+        KeywordAction::CollectEvidence => EventKind::CollectedEvidence,
+        KeywordAction::SolveCase => EventKind::SolvedCase,
         KeywordAction::GiveGift => EventKind::GaveGift,
         KeywordAction::Proliferate => EventKind::Proliferated,
         KeywordAction::FaceDilemma => EventKind::FacedDilemma,
@@ -683,6 +686,8 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
         GameEvent::Connived { player } => Some((*player, KeywordAction::Connive)),
         GameEvent::Investigated { player } => Some((*player, KeywordAction::Investigate)),
         GameEvent::Foraged { player } => Some((*player, KeywordAction::Forage)),
+        GameEvent::CollectedEvidence { player } => Some((*player, KeywordAction::CollectEvidence)),
+        GameEvent::SolvedCase { player, .. } => Some((*player, KeywordAction::SolveCase)),
         GameEvent::GaveGift { player } => Some((*player, KeywordAction::GiveGift)),
         GameEvent::Proliferated { player } => Some((*player, KeywordAction::Proliferate)),
         GameEvent::FacedDilemma { player } => Some((*player, KeywordAction::FaceDilemma)),
@@ -1180,7 +1185,7 @@ impl Game {
         self.emit_targeted(&answers.chosen, Target::StackAbility(id), controller);
         // Trigger ordering can suspend before dispatch. Pending events are
         // part of the saved state even without listeners (CR 603.3b).
-        self.emit_crime_if_committed(&answers.chosen, controller);
+        self.emit_crime_if_committed(&answers.chosen, controller, true);
         self.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
             source_face,
             source_transforms: trigger
@@ -1327,12 +1332,9 @@ impl Game {
             return;
         }
         self.emit_targeted(targets, by, controller);
-        if self.state.cast_caller.is_some()
-            || self.watches(EventMask::of(EventKind::CrimeCommitted))
-            || self.delayed_watches(EventKind::CrimeCommitted)
-        {
-            self.emit_crime_if_committed(targets, controller);
-        }
+        // A cast inside a resolving effect can suspend before dispatch, so
+        // its pending events are saved state even without listeners.
+        self.emit_crime_if_committed(targets, controller, self.state.cast_caller.is_some());
     }
 
     /// CR 700.13: `controller` commits a crime when the spell or ability they
@@ -1340,7 +1342,23 @@ impl Game {
     /// ability an opponent controls, or a card in an opponent's graveyard.
     /// One crime per stack object however many targets qualify (CR 700.13);
     /// retargeting and uncast copies never reach this call.
-    fn emit_crime_if_committed(&mut self, targets: &[Target], controller: PlayerId) {
+    fn emit_crime_if_committed(
+        &mut self,
+        targets: &[Target],
+        controller: PlayerId,
+        always_emit: bool,
+    ) {
+        let emit = always_emit
+            || self.watches(EventMask::of(EventKind::CrimeCommitted))
+            || self.delayed_watches(EventKind::CrimeCommitted);
+        let record = self.pool_history_reads.reads(
+            PlayerHistoryFact::CrimesCommitted
+                .bit(HistoryTurn::ThisTurn)
+                .union(PlayerHistoryFact::CrimesCommitted.bit(HistoryTurn::LastTurn)),
+        );
+        if !emit && !record {
+            return;
+        }
         let against_opponent = |game: &Self, target: &Target| match *target {
             Target::Player(player) => player != controller,
             Target::Permanent(id) => game
@@ -1357,7 +1375,15 @@ impl Game {
                 .is_some_and(|owner| owner != controller),
             Target::ExiledCard(_) => false,
         };
-        if targets.iter().any(|target| against_opponent(self, target)) {
+        if !targets.iter().any(|target| against_opponent(self, target)) {
+            return;
+        }
+        if record {
+            self.state
+                .record_player(controller, PlayerHistoryFact::CrimesCommitted)
+                .crimes_committed += 1;
+        }
+        if emit {
             self.emit_trigger_event(GameEvent::CrimeCommitted { player: controller });
         }
     }
@@ -1441,15 +1467,18 @@ impl Game {
                 departed,
                 from: Some(from),
                 to: ZoneType::Exile,
+                controller,
                 ..
-            } if *from != ZoneType::Exile
-                && matches!(
+            } if *from != ZoneType::Exile => Some(ExiledMove {
+                arrived: *object_id,
+                departed: departed.unwrap_or(*object_id),
+                from: *from,
+                controller: *controller,
+                is_card: matches!(
                     self.state.objects.provenance(*object_id),
                     Some((_, _, ObjectKind::Card))
-                ) =>
-            {
-                Some((departed.unwrap_or(*object_id), *from))
-            }
+                ),
+            }),
             _ => None,
         });
         let kind = EventMask::of(EventKind::CardsExiled);
@@ -2196,6 +2225,10 @@ impl Game {
             if let GameEvent::CardCycled { x, .. } = event {
                 trigger.x = i32::from(*x);
             }
+            // CR 702.37e, 107.3: a turned-face-up trigger knows the X it was paid with.
+            if let GameEvent::PermanentTurnedFaceUp { x, .. } = event {
+                trigger.x = i32::from(*x);
+            }
             // CR 701.37c: "monstrosity X" abilities read the X it became monstrous with.
             if let GameEvent::BecameMonstrous { amount, .. } = event {
                 trigger.x = *amount;
@@ -2597,20 +2630,43 @@ impl Game {
                     MoveEnd::Departed,
                 );
             }
-            (TriggerCondition::PutIntoExile { from, whose }, GameEvent::CardsExiled { cards }) => {
-                let matching: Vec<_> =
-                    cards
-                        .iter()
-                        .filter(|(_, zone)| from.contains(*zone))
-                        .filter(|(card, _)| {
-                            whose.is_any()
-                                || self.state.objects.provenance(*card).is_some_and(
-                                    |(_, owner, _)| whose.includes(source_controller, owner),
-                                )
-                        })
-                        .map(|&(card, _)| card)
-                        .collect();
-                emit_moves(matching, MoveEnd::Departed);
+            (
+                TriggerCondition::PutIntoExile {
+                    from,
+                    whose,
+                    predicate,
+                    include_tokens,
+                    controlled_on_battlefield,
+                },
+                GameEvent::CardsExiled { cards },
+            ) => {
+                let matching: Vec<_> = cards
+                    .iter()
+                    .filter(|moved| from.contains(moved.from))
+                    .filter(|moved| moved.is_card || *include_tokens)
+                    .filter(|moved| {
+                        if whose.is_any() {
+                            return true;
+                        }
+                        if *controlled_on_battlefield && moved.from == ZoneType::Battlefield {
+                            return whose.includes(source_controller, moved.controller);
+                        }
+                        self.state
+                            .objects
+                            .provenance(moved.arrived)
+                            .is_some_and(|(_, owner, _)| whose.includes(source_controller, owner))
+                    })
+                    .filter(|moved| {
+                        predicate.is_default()
+                            || self.recorded_object_matches_predicate(
+                                moved.departed,
+                                predicate,
+                                Asker::Source(source_object),
+                            )
+                    })
+                    .map(|moved| moved.arrived)
+                    .collect();
+                emit_moves(matching, MoveEnd::Arrived);
             }
             (
                 TriggerCondition::DealsCombatDamage {
@@ -4863,10 +4919,20 @@ impl Game {
                     )
             }
             (
-                TriggerCondition::IsDealtDamage { subject, kind },
-                GameEvent::PermanentDealtDamage { object, combat, .. },
+                TriggerCondition::IsDealtDamage {
+                    subject,
+                    kind,
+                    min_amount,
+                },
+                GameEvent::PermanentDealtDamage {
+                    object,
+                    combat,
+                    amount,
+                },
             ) => {
                 kind.includes(*combat)
+                    && min_amount
+                        .is_none_or(|min| u32::try_from(*amount).is_ok_and(|amount| amount >= min))
                     && self.subject_matches_damage_source(subject, owner, *object)
             }
             (
@@ -5075,6 +5141,7 @@ impl Game {
                 GameEvent::PermanentTurnedFaceUp {
                     permanent,
                     by: player,
+                    ..
                 },
             ) => {
                 by.includes(source_controller, *player)
