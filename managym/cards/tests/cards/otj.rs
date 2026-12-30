@@ -12130,3 +12130,143 @@ fn kambal_copies_a_batch_of_opponent_tokens_and_drains_once() {
     assert_eq!(s.life(0), 21, "drain triggers once per batch");
     assert_eq!(s.life(1), 19);
 }
+
+/// Kaervek (XMage `test_CastAdventureSide`): the copy of an Adventure card may
+/// be cast as its Adventure half; the two life are lost on cast and the copy
+/// ceases to exist after resolving.
+#[test]
+fn kaervek_casts_the_adventure_half_of_the_copy_from_exile() {
+    let mut s = five_color_setup(&[
+        "Kaervek, the Punisher",
+        "Disenchant",
+        "Sol Ring",
+        "Murderous Rider",
+        "Bear Cub",
+    ]);
+    s.force_permanent_on_battlefield(0, "Kaervek, the Punisher");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let rider = plant_in_graveyard(&mut s, 0, "Murderous Rider");
+    s.set_player_mana_pool(0, "1WBBB");
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    target(&mut s, &[Target::GraveyardCard(rider)]);
+    resolve_top(&mut s);
+    let copy = s
+        .action_space()
+        .actions
+        .iter()
+        .find_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .expect("the copy is offered");
+    let i = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| {
+            matches!(
+                a,
+                Action::CastSpell {
+                    profile: SpellProfile::Adventure,
+                    ..
+                }
+            )
+        })
+        .expect("the Adventure half is offered");
+    s.step_action(i);
+    target(&mut s, &[Target::Permanent(cub)]);
+    spend_colorless(&mut s);
+    assert_eq!(
+        s.life(0),
+        18,
+        "two life lost on cast, before Swift End resolves"
+    );
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert!(
+        s.game().state.permanents[cub].is_none(),
+        "Swift End destroyed the cub"
+    );
+    assert_eq!(s.life(0), 16, "Swift End's own life loss resolved too");
+    assert_eq!(zone_of(&s, copy), None, "the exiled copy ceases to exist");
+    assert_eq!(
+        zone_of(&s, rider),
+        Some(ZoneType::Exile),
+        "the original stays exiled"
+    );
+}
+
+/// CR 111.12 / Kaervek: the cast copy of a creature card becomes a token when
+/// it resolves, so it is a token permanent and the original stays exiled.
+#[test]
+fn kaervek_copy_of_a_creature_resolves_as_a_token() {
+    let mut s = five_color_setup(&[
+        "Kaervek, the Punisher",
+        "Disenchant",
+        "Sol Ring",
+        "Murderous Rider",
+    ]);
+    s.force_permanent_on_battlefield(0, "Kaervek, the Punisher");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let rider = plant_in_graveyard(&mut s, 0, "Murderous Rider");
+    s.set_player_mana_pool(0, "1WBBB");
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    target(&mut s, &[Target::GraveyardCard(rider)]);
+    resolve_top(&mut s);
+    let copy = s
+        .action_space()
+        .actions
+        .iter()
+        .find_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .expect("the copy is offered");
+    select_card(&mut s, copy);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    let riders = s.battlefield_permanents_named(0, "Murderous Rider");
+    assert_eq!(riders.len(), 1);
+    assert!(crate::support::inspect::observed(&s, riders[0]).is_token);
+    assert_eq!(zone_of(&s, rider), Some(ZoneType::Exile));
+    assert_eq!(s.life(0), 18);
+}
+
+/// "Up to one target": choosing no target exiles nothing and offers no copy.
+#[test]
+fn kaervek_with_no_target_exiles_and_costs_nothing() {
+    let mut s = five_color_setup(&[
+        "Kaervek, the Punisher",
+        "Disenchant",
+        "Sol Ring",
+        "Dark Ritual",
+    ]);
+    s.force_permanent_on_battlefield(0, "Kaervek, the Punisher");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ritual = plant_in_graveyard(&mut s, 0, "Dark Ritual");
+    s.set_player_mana_pool(0, "1WB");
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    let i = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::Decline { .. }))
+        .expect("up to one target may be declined");
+    s.step_action(i);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, ritual), Some(ZoneType::Graveyard));
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { .. })));
+    assert_eq!(s.life(0), 20);
+}
