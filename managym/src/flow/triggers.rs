@@ -2893,6 +2893,18 @@ impl Game {
                     .filter_map(|&id| self.permanent_object(id))
                     .collect()
             }
+            // CR 603.10a, 608.2h: a death batch remembers each creature as it
+            // last existed on the battlefield, not the graveyard card.
+            TriggerMember::Cards(arrivals) if matches!(event, GameEvent::DeathBatch { .. }) => {
+                let GameEvent::DeathBatch { deaths } = event else {
+                    return Vec::new();
+                };
+                deaths
+                    .iter()
+                    .filter(|death| arrivals.contains(&death.arrival))
+                    .map(|death| death.departed)
+                    .collect()
+            }
             TriggerMember::Cards(cards) => cards.clone(),
             TriggerMember::Event => match event {
                 GameEvent::DamageDealt {

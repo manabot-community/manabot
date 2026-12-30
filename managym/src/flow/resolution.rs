@@ -1722,6 +1722,9 @@ impl Game {
                         Some(PropertyValue::color_combination(&spell.colors))
                     }
                     ObjectProperty::CardTypes => Some(PropertyValue::card_types(&printing().types)),
+                    ObjectProperty::PermanentTypes => {
+                        Some(PropertyValue::permanent_types(&printing().types))
+                    }
                     ObjectProperty::Keywords(listed) => {
                         Some(PropertyValue::keywords(printing().keywords, listed))
                     }
@@ -1796,6 +1799,7 @@ impl Game {
                 color,
             )),
             ObjectProperty::CardTypes => PropertyValue::card_types(&view().types),
+            ObjectProperty::PermanentTypes => PropertyValue::permanent_types(&view().types),
             ObjectProperty::Keywords(listed) => {
                 let view = view();
                 PropertyValue::keywords(view.keyword_abilities(&view.static_abilities), listed)
@@ -1860,6 +1864,9 @@ impl Game {
             | ObjectProperty::ColorsSpent
             | ObjectProperty::ManaSymbols(_) => PropertyValue::Number(0),
             ObjectProperty::CardTypes => PropertyValue::card_types(&lki.battlefield.types),
+            ObjectProperty::PermanentTypes => {
+                PropertyValue::permanent_types(&lki.battlefield.types)
+            }
             ObjectProperty::Keywords(listed) => PropertyValue::keywords(lki.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&lki.battlefield.colors),
             ObjectProperty::ColorCombination => {
@@ -1975,6 +1982,7 @@ impl Game {
                 PropertyValue::Number(Self::symbols_in(&card.mana_cost, color))
             }
             ObjectProperty::CardTypes => PropertyValue::card_types(&card.types),
+            ObjectProperty::PermanentTypes => PropertyValue::permanent_types(&card.types),
             ObjectProperty::Keywords(listed) => PropertyValue::keywords(card.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&card.colors()),
             ObjectProperty::ColorCombination => PropertyValue::color_combination(&card.colors()),

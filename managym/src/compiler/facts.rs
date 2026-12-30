@@ -369,7 +369,7 @@ impl StateReads {
             ObjectProperty::Power | ObjectProperty::Toughness => POWER,
             ObjectProperty::Colors | ObjectProperty::ColorCombination => COLORS,
             ObjectProperty::BasicLandTypes | ObjectProperty::Subtypes(_) => SUBTYPES,
-            ObjectProperty::CardTypes => CARD_TYPES,
+            ObjectProperty::CardTypes | ObjectProperty::PermanentTypes => CARD_TYPES,
             ObjectProperty::Keywords(_) => KEYWORDS | ABILITIES,
             ObjectProperty::Counters(_)
             | ObjectProperty::TotalCounters

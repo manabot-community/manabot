@@ -3336,6 +3336,9 @@ pub enum ObjectProperty {
     /// How many creatures were tapped to crew this Vehicle this turn, each
     /// counted once even if it has since left (CR 702.122d, 608.2h).
     CrewersThisTurn,
+    /// Its card types that are permanent types (CR 205.2a), as one set:
+    /// instant, sorcery and kindred never count.
+    PermanentTypes,
 }
 
 #[derive(
@@ -3404,6 +3407,15 @@ impl PropertyValue {
             types
                 .types
                 .iter()
+                .fold(0u32, |bits, card_type| bits | 1 << *card_type as u32),
+        )
+    }
+
+    pub fn permanent_types(types: &crate::card::CardTypes) -> Self {
+        Self::from_bits(
+            crate::card::CardType::PERMANENT_TYPES
+                .iter()
+                .filter(|card_type| types.types.contains(card_type))
                 .fold(0u32, |bits, card_type| bits | 1 << *card_type as u32),
         )
     }

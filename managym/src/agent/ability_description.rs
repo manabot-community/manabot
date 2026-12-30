@@ -3571,12 +3571,14 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::TotalCounters => "number of counters".into(),
                 ObjectProperty::CounterKinds => "kinds of counters".into(),
                 ObjectProperty::CardTypes => "card types".into(),
+                ObjectProperty::PermanentTypes => "permanent types".into(),
             };
             let is_set = matches!(
                 property,
                 ObjectProperty::Colors
                     | ObjectProperty::BasicLandTypes
                     | ObjectProperty::CardTypes
+                    | ObjectProperty::PermanentTypes
                     | ObjectProperty::Keywords(_)
                     | ObjectProperty::Subtypes(_)
                     | ObjectProperty::CounterKinds
@@ -5831,6 +5833,7 @@ fn target_unit_description(property: ObjectProperty) -> String {
         ObjectProperty::CounterKinds => "kind of counter on".into(),
         ObjectProperty::ManaSpent => "mana spent to cast".into(),
         ObjectProperty::CardTypes => "card type of".into(),
+        ObjectProperty::PermanentTypes => "permanent type of".into(),
         ObjectProperty::Keywords(_) => "keyword ability of".into(),
         ObjectProperty::ColorsSpent => "color of mana spent to cast".into(),
         ObjectProperty::ManaSymbols(color) => {
