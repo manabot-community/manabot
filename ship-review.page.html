@@ -1,0 +1,263 @@
+<h1>LCI 2 Ship Review — 33 Cards, Craft, Explore Replacements &amp; Subtype Fast Paths</h1>
+
+<p><strong>Outcome:</strong> Ships <strong>33 Standard-legal paper cards</strong> from <em>The Lost Caverns of Ixalan</em> (32 first-printed in LCI plus XLN reprint <em>Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun</em>) on top of <strong>six local, <code>0.4.x</code> patch-clean rules primitives</strong>, 178 new classified Oracle ruling rows (0 missing/stale across 111 LCI/XLN cards and 353 rulings), and seven constructed stress recipes. Two follow-up fast paths (<code>17021afaf8</code>, <code>a39ff7ed3e</code>) erased the earlier +0.47% LCI search regression on arm64 macOS retired instructions (landing at <strong>−0.02% search</strong> and <strong>−0.40% steps</strong> vs base <code>933554deaa</code> with identical actions, score hashes, and digests). Paired Linux CI <code>Engine Budget</code> on <code>96cf347f33</code> is still running and deferred to CI.</p>
+
+<p><strong>Recommendation:</strong> <code>advance</code> (PR <a href="https://github.com/manabot-community/manabot/pull/1328">#1328</a>; reading order in <a data-path=".lf/scratch/tour.yaml"><code>.lf/scratch/tour.yaml</code></a>). Two open outside choices below are numbered <strong>1–2</strong> to match chat.</p>
+
+<h2>What Changes for the Person</h2>
+
+<p>All 33 assigned LCI 2 cards (enchantments, artifacts, lands, and <em>Quintorius Kand</em>) now load from catalog data, render in text observations and Academy play, and carry directed Rust witnesses plus Oracle ruling citations. Key terms used below: <strong>LKI</strong> (Last Known Information — the characteristics an object had right before leaving a zone, CR 608.2h), <strong>TDFC</strong> (Transforming Double-Faced Card), <strong>SBA</strong> (State-Based Action), and <strong>retired instructions</strong> (hardware CPU instruction counts from <code>/usr/bin/time -l</code>, free of laptop wall-clock jitter).</p>
+
+<ul>
+  <li><strong>Craft &amp; inherited activations (<em>The Enigma Jewel // Locus of Enlightenment</em>):</strong> Multi-zone material selection (other permanents you control and/or graveyard cards with activated abilities), single-use exile reservation, linked exile back to the transformed permanent, per-donor once-each-turn limits, and any-zone nonmana ability copying.</li>
+  <li><strong>Explore replacements (<em>Twists and Turns // Mycoid Maze</em>):</strong> Explore now passes through the replacement-effect batch pipeline, so "would explore" replacements scry before exploring, apply at most once per event (CR 614.5), and handle departed explorers via LKI (CR 701.44c).</li>
+  <li><strong>Simultaneous untap-step batches (<em>The Millennium Calendar</em>):</strong> Permanents untapping in your untap step batch into one <code>BecomesUntapped</code> trigger evaluated during the untap step and stacked at upkeep (CR 502.3, 502.4, 503.1a), excluding stun-counter removals.</li>
+  <li><strong>Multi-grant play permissions &amp; stack subtypes (<em>Tarrian's Journal // The Tomb of Aclazotz</em>, <em>The Belligerent</em>):</strong> Repeated Tomb activations each get an independent static play slot and apply added subtypes (Vampire) while the spell is on the stack as well as on the battlefield; <em>The Belligerent</em>'s library-top permission is scoped to its controller.</li>
+  <li><strong>Batch-death LKI &amp; distinct permanent types (<em>The Skullspore Nexus</em>, <em>Matzalantli, the Great Door // The Core</em>):</strong> Batch death triggers bind departed LKI identities so token P/T sums battlefield power (clamped at 0 per CR 107.1b); <code>ObjectProperty::PermanentTypes</code> counts distinct CR 205.2a permanent types excluding Instant, Sorcery, and Kindred.</li>
+  <li><strong>27 composing cards:</strong> Caves, Discover Auras/artifacts/lands, enchantments, DFCs, and <em>Quintorius Kand</em> authored from existing catalog vocabulary, plus two new tokens (<code>token.merfolk_1_1_u_hexproof</code> and <code>token.fungus_dinosaur_0_0_g</code>).</li>
+</ul>
+
+<p>Try it locally:</p>
+<pre><code>uv run --no-sync python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv
+# Batch (.lf/scratch/batch.tsv): 33/33 Assigned/Printed/Eligible/Ready across 5 slices, Problems: None
+
+cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- \
+  jewel-craft locus-copy calendar-untap twists-explore cave-producers basic-producers tomb-permissions --sizes 4,8,16
+# 486 rows completed, digest b315dc3be9181a76056ac4aed9c6f4582adb007b92ec20f79880c8030c7bee02</code></pre>
+
+<h2>How It Works</h2>
+
+<p>Click a layer in the map to inspect the exact diffs, callouts, and contract tables it owns.</p>
+
+<div class="lf-split">
+  <div class="lf-sticky">
+    <lf-map group="layer">
+      <lf-node key="schema" title="State &amp; Schema" kicker="managym/state/" delta="+136 / -18" diff="changed">Additive 0.4.x variants, FastFlag u64 widening, EffectRecords subtype summary</lf-node>
+      <lf-node key="flow" title="Flow Execution" kicker="payment / proposed_event / triggers / tick" delta="+266 / -40" diff="changed">Craft selection, Explore batch, DeathBatch LKI, untap-step drain</lf-node>
+      <lf-node key="statics" title="Statics &amp; Hot Path" kicker="statics.rs / effect.rs" delta="+175 / -19" diff="changed">Per-grant play slots and zero-cost subtype/controller skip</lf-node>
+      <lf-node key="consumers" title="Projections &amp; Cards" kicker="policy_input / agent / cards/" delta="33 cards + 7 recipes" diff="changed">Policy choices, text descriptions, LCI/XLN definitions, witnesses, stress boards</lf-node>
+      <lf-tier label="Schema">schema</lf-tier>
+      <lf-tier label="Engine">flow statics</lf-tier>
+      <lf-tier label="Surfaces">consumers</lf-tier>
+      <lf-edge from="schema" to="flow"/>
+      <lf-edge from="schema" to="statics"/>
+      <lf-edge from="flow" to="consumers"/>
+      <lf-edge from="statics" to="consumers"/>
+    </lf-map>
+  </div>
+
+  <div>
+    <section data-panel="layer:schema">
+      <h3>Additive <code>0.4.x</code> Schema &amp; Contract Additions</h3>
+      <p>Every new enum variant is appended and every new struct or variant field uses <code>#[serde(default, skip_serializing_if = ...)]</code>, keeping unrelated card definitions, digests, learning tokens, and the public Python API (<code>tests/public_api.json</code>) unchanged.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>File</th>
+            <th>Addition</th>
+            <th>Purpose</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><a data-path="managym/state/src/ability.rs"><code>state/src/ability.rs</code></a></td>
+            <td><code>PaymentCost::Craft</code>, <code>Effect::LinkExiled</code>, <code>ObjectProperty::PermanentTypes</code>, <code>Condition::DuringUntapStep</code>, <code>BecomesUntapped.per</code>, <code>ActivatesAbility.any_zone</code></td>
+            <td>Craft payment &amp; reverse exile linking, CR 205.2a permanent-type bitset, untap-step batches, off-battlefield activation watching</td>
+          </tr>
+          <tr>
+            <td><a data-path="managym/state/src/card.rs"><code>state/src/card.rs</code></a></td>
+            <td><code>ReplacementEffect::ExploreInstead</code>, <code>HasActivatedAbilitiesOf.once_each_turn</code></td>
+            <td>Explore replacement body and per-donor once-each-turn restriction on inherited abilities</td>
+          </tr>
+          <tr>
+            <td><a data-path="managym/state/src/predicate.rs"><code>state/src/predicate.rs</code></a></td>
+            <td><code>FastFlag::HasActivatedAbility</code>; <code>FastLeafMask.flags: u32 → u64</code></td>
+            <td>Matches activated/mana abilities (layered on battlefield, printed + basic land types off battlefield); avoids 33-flag shift overflow</td>
+          </tr>
+          <tr>
+            <td><a data-path="managym/state/src/effect.rs"><code>state/src/effect.rs</code></a></td>
+            <td><code>EffectRecords::has_added_subtypes()</code></td>
+            <td>Derived flag maintained on push/extend/retain so unrelated continuous effects skip stack scans and object effect reads</td>
+          </tr>
+          <tr>
+            <td><a data-path="managym/state/src/payment.rs"><code>state/src/payment.rs</code></a>, <a data-path="managym/state/src/permanent.rs"><code>permanent.rs</code></a>, <a data-path="managym/state/src/subtype.rs"><code>subtype.rs</code></a></td>
+            <td><code>Toward::Craft</code>, <code>CounterKind::Bore</code>, <code>CounterKind::Dread</code>, <code>"Quintorius"</code></td>
+            <td>Craft receipt tagging, counter kinds for <em>Brass's Tunnel-Grinder</em> and <em>Grasping Shadows</em>, planeswalker subtype</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <lf-diff path="managym/state/src/effect.rs" lines="1825-1840">
+        <lf-note line="1831">Derived summary flag recomputed on push/extend/retain — lets <code>statics.rs</code> skip stack scans and per-object reads in O(1) when no <code>AddSubtypes</code> effect exists.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="layer:flow">
+      <h3>Flow Execution: Craft, Explore, Batch Deaths &amp; Untap Step</h3>
+      <p><strong>Craft material selection &amp; reservation</strong> extends the existing multi-step payment loop so battlefield permanents (excluding the source) and graveyard cards share one reservation index and exile simultaneously on commit:</p>
+      <lf-diff path="managym/src/flow/payment.rs" lines="271-285">
+        <lf-note line="279">Stores <code>min: u8</code> only; an optional upper bound (<code>max: Option&lt;u8&gt;</code>) can append patch-cleanly if an exact-count Craft card arrives later.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/payment.rs" lines="2047-2065">
+        <lf-note line="2052">Chains layered battlefield candidates (excluding source) with graveyard candidates, filtered through one <code>unreserved_exiles</code> check so no card can be picked twice.</lf-note>
+      </lf-diff>
+
+      <p><strong>Explore replacement</strong> mirrors <code>ProposedEvent::Connive</code> so CR 614.5 applied-replacement tracking prevents infinite loops across nested <code>Explore</code> effects:</p>
+      <lf-diff path="managym/src/flow/proposed_event.rs" lines="634-646">
+        <lf-note line="641">Carries <code>controller</code> explicitly (including LKI controller for departed creatures, CR 701.44c).</lf-note>
+      </lf-diff>
+
+      <p><strong>Batch-death LKI &amp; simultaneous untap triggers:</strong> <code>DeathBatch</code> now binds <code>death.departed</code> (matching single-object <code>Dies</code> triggers) so <em>The Skullspore Nexus</em> sums last-known battlefield power even if a card is exiled from the graveyard in response; <code>tick.rs</code> drains untap-step events before leaving <code>StepKind::Untap</code> so <em>The Millennium Calendar</em> sees <code>Condition::DuringUntapStep</code> and queues for upkeep:</p>
+      <lf-diff path="managym/src/flow/triggers.rs" lines="2658-2672">
+        <lf-note line="2668">Switches batch deaths from graveyard arrival to departed LKI (CR 603.10a, 608.2h); existing batch-death cards were audited not to read graveyard arrivals via <code>Remembered</code>.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/tick.rs" lines="588-595">
+        <lf-note line="593">Empty event queues already short-circuit; pending untap triggers stay queued until upkeep priority (CR 502.4, 503.1a).</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="layer:statics">
+      <h3>Static Play Slots &amp; Subtype Hot-Path Elimination</h3>
+      <p>Assigning independent slots per <code>(player, source)</code> grant prevents repeated activations of <em>The Tomb of Aclazotz</em> from colliding on slot 255:</p>
+      <lf-diff path="managym/src/flow/statics.rs" lines="1252-1269">
+        <lf-note line="1263">Counts down from 255 per <code>(player, source)</code>, keeping every once-each-turn grant independently spendable.</lf-note>
+      </lf-diff>
+
+      <p>Initial profiling (<code>card-perf</code> at <code>b6c340e53b</code>) caught a <strong>+0.468% (+1.34B)</strong> search retired-instruction regression caused by Tomb's stack-spell subtype check running even when no <code>AddSubtypes</code> effect was active. Two targeted passes (<code>17021afaf8</code>, <code>a39ff7ed3e</code>) eliminated that work completely:</p>
+      <lf-diff path="managym/src/flow/statics.rs" lines="1690-1722">
+        <lf-note line="1693">Short-circuits in O(1) when <code>has_added_subtypes()</code> is false or the stack is empty — zero stack scans on ordinary boards.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/statics.rs" lines="2491-2538">
+        <lf-note line="2495">Computes <code>global_types</code> and <code>check_types</code> once per scan; when neither applies, skips <code>spell_controller</code> and per-object effect lookups and borrows <code>&amp;[]</code>.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="layer:consumers">
+      <h3>Policy Input, Descriptions, Cards &amp; Constructed Stress Boards</h3>
+      <ul>
+        <li><strong>Policy input &amp; descriptions:</strong> <a data-path="managym/src/policy_input/choices.rs"><code>policy_input/choices.rs</code></a>, <a data-path="managym/src/policy_input/nodes.rs"><code>nodes.rs</code></a>, and <a data-path="managym/src/policy_input/replacements.rs"><code>replacements.rs</code></a> project <code>CostComponent::Craft</code> and <code>ProposedEvent::Explore</code> cleanly across both policy layouts without changing observation schema versions; <a data-path="managym/src/agent/ability_description.rs"><code>ability_description.rs</code></a> and <a data-path="managym/src/agent/record_vocabulary.rs"><code>record_vocabulary.rs</code></a> cover all new variants.</li>
+        <li><strong>Catalog &amp; witnesses:</strong> 32 LCI cards inserted alphabetically in <a data-path="managym/cards/data/lci.json"><code>cards/data/lci.json</code></a>, <em>Growing Rites of Itlimoc</em> in <a data-path="managym/cards/data/xln.json"><code>cards/data/xln.json</code></a>, two tokens in <a data-path="managym/cards/data/tokens.json"><code>tokens.json</code></a>, directed + Oracle ruling witnesses in <a data-path="managym/cards/tests/cards/lci.rs"><code>tests/cards/lci.rs</code></a> and <a data-path="managym/cards/tests/cards/xln.rs"><code>xln.rs</code></a>, and 80 seeded random QA games (40 seeds × auto/manual mana, 0 caps, 0 exceptions) via text decision/response.</li>
+        <li><strong>Stress recipes:</strong> <a data-path="managym/examples/bench_states/lci_permanents.rs"><code>examples/bench_states/lci_permanents.rs</code></a> benchmarks seven worst-case LCI scaling boards (Craft selection, Locus inherited abilities, Calendar untap batch, Twists chained explore, distinct Cave mana producers vs basics control, and multi-grant Tomb graveyard permissions).</li>
+      </ul>
+    </section>
+  </div>
+</div>
+
+<h2>Engine Budget &amp; Performance Measurements</h2>
+
+<p><strong>Ordinary curated decks (arm64 macOS, two opposite-order paired release runs vs fresh base <code>933554deaa</code>):</strong> Hardware retired instructions (<code>/usr/bin/time -l</code>) are the primary local signal because wall time reflects shared-laptop contention. Every non-timing output matched across all six runs: <code>bench_steps</code> 512 games / 119,452 decisions / 0 caps / digest <code data-no-check>143573614047661880</code>; <code>bench_search</code> seeds 1–3 (40 decisions each, 6,400 / 6,912 / 6,464 sims, 0 caps, exact action counts, digests <code data-no-check>315857608085864485</code> / <code data-no-check>4742163620004439216</code> / <code data-no-check>17561986124750677614</code>, and identical BLAKE3 score hashes).</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Workload</th>
+      <th>Base <code>933554deaa</code></th>
+      <th>Pre-opt <code>b6c340e53b</code></th>
+      <th>Final <code>a39ff7ed3e</code></th>
+      <th>Delta vs Base</th>
+      <th>Wall Metric (Base → Final, 2 pairs)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>bench_steps</code></td>
+      <td>26,307M / 26,382M</td>
+      <td>26,169M / 26,134M</td>
+      <td>26,237M / 26,244M</td>
+      <td><strong>−0.3953%</strong> (−104.1M)</td>
+      <td>63,191 / 59,088 → 63,087 / 58,669 steps/s</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code></td>
+      <td>286,005M / 286,496M</td>
+      <td>287,345M / 287,279M (+0.468%)</td>
+      <td>286,012M / 286,382M</td>
+      <td><strong>−0.0187%</strong> (−53.6M)</td>
+      <td>Total 23.281s / 24.804s → <strong>23.136s / 24.583s</strong>; worst 0.558s / 0.602s → <strong>0.550s / 0.592s</strong></td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Fresh 20s 1ms uninstrumented <code>sample</code> on <code>bench_search</code> (15,000 main-thread samples): <code>added_creature_types</code> dropped <strong>9 (base) → 19 (<code>17021afaf8</code>) → 0 (<code>a39ff7ed3e</code>)</strong>, <code>off_battlefield_matcher</code> dropped <strong>72 → 89 → 68</strong>, and <code>stack_spell_has_added_subtypes</code> dropped <strong>0 → 1 → 0</strong>. Linux CI <a href="https://github.com/manabot-community/manabot/actions/runs/52687906023/job/163057466311"><code>Engine Budget</code></a> is currently in progress on merge commit <code>96cf347f33</code>; inspect its artifact before merge if any Linux regression appears.</p>
+
+<p><strong>Constructed stress boards (<code>bench_states</code>, N = 4 / 8 / 16, median µs, 486 rows, digest <code data-no-check>b315dc3be9181a76056ac4aed9c6f4582adb007b92ec20f79880c8030c7bee02</code>):</strong></p>
+<table>
+  <thead>
+    <tr>
+      <th>Recipe</th>
+      <th>Key Median µs (N = 4 / 8 / 16)</th>
+      <th>Assessment</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>jewel-craft</code></td>
+      <td>Activation 12.8 / 12.5 / 16.9; final pick 26.1 / 41.2 / 64.7</td>
+      <td>Linear per-choice cost; no subset enumeration.</td>
+    </tr>
+    <tr>
+      <td><code>locus-copy</code></td>
+      <td>Craft resolution 20.1 / 28.3 / 44.8; actions 1.4 / 2.6 / 4.7</td>
+      <td>2N inherited abilities, single cold board per size.</td>
+    </tr>
+    <tr>
+      <td><code>calendar-untap</code></td>
+      <td>End-step through upkeep 12.8 / 13.5 / 16.7 (20.4 / 21.5 / 22.7 at N = 20 / 30 / 40)</td>
+      <td>Zero board builds; scales flatly across N.</td>
+    </tr>
+    <tr>
+      <td><code>twists-explore</code></td>
+      <td>Resolution 12.2 / 14.5 / 19.3; order pick 10.1 / 10.7 / 11.9</td>
+      <td>Sequential replacement choices, no factorial blowup.</td>
+    </tr>
+    <tr>
+      <td><code>cave-producers</code> vs <code>basic-producers</code></td>
+      <td>Cast 14.4 / 19.2 / 41.2 vs 9.8 / 10.0 / 11.5; observe spend 8.5 / 13.1 / 33.8 vs 5.0 / 6.4 / 6.2</td>
+      <td>Pre-existing linear scan in <code>flow/mana.rs</code> reproduced on base (178.5 / 161.5 µs at N = 32); tracked in Choice 1 below.</td>
+    </tr>
+    <tr>
+      <td><code>tomb-permissions</code></td>
+      <td>Actions with 1 / 2 / 3 grants at N = 16: 6.54 / 11.67 / 16.88 µs (18 / 34 / 50 actions)</td>
+      <td>Independent static slots preserve serialized <code>Command</code>s; pre-existing second board read in <code>cast_keyword</code> (25/528 samples) tracked in Choice 1 below.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Trade-offs &amp; Security</h2>
+
+<ul>
+  <li><strong>Keep independent <code>PlayRoute::Static</code> slots for Tomb (settled default):</strong> Folding three identical Tomb grants into one offered cast action would shrink search width on multi-activation boards, but it would also change serialized <code>Command</code>s, action ordering, and recipe digests. Kept distinct slots (<code>255 - ordinal</code>) and the three-cast witness; changing offered commands requires a separate rules/protocol decision.</li>
+  <li><strong>Keep CR 502.4 untap-step event drain (settled default):</strong> Profiling showed only 26/15,000 search samples from the added untap drain, and empty event queues already short-circuit. Removing it would break <em>The Millennium Calendar</em>'s <code>DuringUntapStep</code> check.</li>
+  <li><strong>Reversible choice on <em>The Belligerent</em>:</strong> Library-top look/play permission is now player-scoped (surviving mid-turn departure of the Vehicle, per <code>c6f2d0f023</code>), superseding the earlier Slice 2 vehicle-scoped note in <a data-path=".lf/scratch/questions.md"><code>.lf/scratch/questions.md</code></a>.</li>
+  <li><strong>Security &amp; architecture boundaries:</strong> Pure local rules/card additions — no new network, auth, filesystem, or untrusted wire boundary (<code>lf security-review</code> not needed). If future LCI/Standard sets expand <code>PaymentCost::Craft</code> or static play-route folding, run <code>lf tech-review</code> on those contracts before committing to a wire change.</li>
+</ul>
+
+<h2>Fixed Here</h2>
+
+<ul>
+  <li><strong>PR #1328 description copy:</strong> Fixed two factual errors on GitHub PR #1328 (credited <em>The Tomb of Aclazotz</em> and <em>The Belligerent</em> for static play permissions instead of <em>Matzalantli</em> and <em>The Skullspore Nexus</em>, attributed LCI's perf commits accurately to subtype/controller fast paths rather than main-merge trigger edits, and accurately described <code>lci.json</code>'s alphabetical insertion).</li>
+  <li><strong>Tour reading order:</strong> Replaced the 1-line stub in <a data-path=".lf/scratch/tour.yaml"><code>.lf/scratch/tour.yaml</code></a> with a 20-file schema → flow → statics → consumers/cards reading order and hid generated Scryfall/printings/ruling snapshots.</li>
+</ul>
+
+<h2>Outside Findings &amp; Open Choices</h2>
+
+<p>Numbered <strong>1–2</strong> to match chat. Neither blocks LCI 2.</p>
+
+<lf-component name="decision" id="f1" title="1. File one Engine-wave Task for two pre-existing scaling hotspots" recommendation="File Task">
+  <p><strong>Destinations:</strong> <a data-path=".lf/wave/engine/research/mana-producers-2026-12.md"><code>mana-producers-2026-12.md</code></a> (linear producer scan in <code>flow/mana.rs</code>) and <a data-path=".lf/wave/engine/research/static-play-permissions-2026-12.md"><code>static-play-permissions-2026-12.md</code></a> (second layer-board read in <code>cast_keyword</code> after <code>commit_spell_payment</code>).</p>
+  <p><strong>Practical cost / effect:</strong> Both predate LCI 2 and reproduce on base <code>933554deaa</code> (<em>Barracks of the Thousand</em> hits 178.5 µs cast / 161.5 µs spend-observe at N = 32 distinct producers vs 14.3 / 8.5 µs for basics; <em>Serra Paragon</em> shares the duplicate <code>cast_keyword</code> board rebuild, 25/528 samples on Tomb search). Bundling both reproducers into one Engine-wave Task captures the scaling wins without blocking LCI 2 or multiplying Tasks.</p>
+  <button data-lf='{"kind":"work.create","title":"Optimize distinct mana producer scan and duplicate cast_keyword board reads"}'>File Engine Task</button>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Defer or drop batching MayNotUntap choices into untap_all_permanents" recommendation="Drop">
+  <p><strong>Location:</strong> <a data-path="managym/src/flow/zones.rs" lines="356-402"><code>managym/src/flow/zones.rs</code></a> (<code>ask_next_may_not_untap</code>, untouched by LCI 2).</p>
+  <p><strong>Practical cost / effect:</strong> Untapping a <code>MayNotUntap</code> permanent (e.g., <em>Mana Vault</em>) alongside other permanents while controlling <em>The Millennium Calendar</em> currently emits two separate untap triggers instead of one CR 502.3 simultaneous batch (total time counters added still equal N; observable only with <em>Stifle</em> or trigger doublers). Reworking the suspended untap choice loop is invasive relative to the rarity of the interaction; recommend dropping unless another untap-batch card raises priority.</p>
+</lf-component>
+
+<h3>Clear Drops (no Task needed)</h3>
+<ul>
+  <li><strong><code>PaymentCost::Craft</code> upper bound (<code>max: Option&lt;u8&gt;</code>):</strong> <em>The Enigma Jewel</em> is "four or more"; adding an optional <code>max</code> field is patch-clean on <code>0.4.x</code> when an exact-count Craft card arrives.</li>
+  <li><strong><code>DerivedStatus::Departed::has_activated_ability</code> (<a data-path="managym/src/flow/layers.rs" lines="5375-5382"><code>layers.rs</code></a>):</strong> Returns <code>false</code> for departed objects; zero current LKI predicates read it, so adding a <code>BattlefieldFacts</code> field now adds unused state.</li>
+  <li><strong><code>Song of Stupefaction</code> CR 701.17b guard:</strong> Authored cleanly in card JSON (<code>If(CardsInLibrary &gt;= 2, May(MillCards(2)))</code>); centralize in <code>Effect::May(MillCards)</code> only if more optional-mill cards are added.</li>
+  <li><strong><code>stack_spell_has_added_subtypes</code> departed-spell check (<a data-path="managym/src/flow/statics.rs" lines="1700-1705"><code>statics.rs</code></a>):</strong> Checks live <code>stack_objects</code> only; <code>SpellCast</code> triggers fire while the spell is on the stack, and no current caller reads <code>recorded_predicate_subtypes</code> after departure without another active grant.</li>
+</ul>

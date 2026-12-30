@@ -1,4 +1,49 @@
 at: 96cf347f334d729a388e67d584b349e6bc844174
 first:
-  - path: managym/
-    why: engine changes skipping subtype and controller lookups
+  - path: managym/state/src/ability.rs
+    why: Craft cost, LinkExiled, PermanentTypes, untap batch, any-zone trigger
+  - path: managym/state/src/card.rs
+    why: ExploreInstead replacement and inherited once-each-turn flag
+  - path: managym/state/src/effect.rs
+    why: EffectRecords has_added_subtypes fast-path summary
+  - path: managym/state/src/predicate.rs
+    why: HasActivatedAbility leaf and u64 fast-flag widening
+  - path: managym/src/flow/payment.rs
+    why: Craft multi-zone material selection and exile reservation
+  - path: managym/src/flow/proposed_event.rs
+    why: ProposedEvent::Explore replacement dispatch and serialization
+  - path: managym/src/flow/resolution.rs
+    why: LinkExiled, Explore dispatch, zero-clamped token size
+  - path: managym/src/flow/statics.rs
+    why: Per-grant play slots and stack-spell subtype fast paths
+  - path: managym/src/flow/triggers.rs
+    why: Departed-LKI death batches, untap batches, any-zone activations
+  - path: managym/src/flow/tick.rs
+    why: Untap-step event drain preserving CR 502.4 timing
+  - path: managym/src/flow/layers.rs
+    why: Once-each-turn inherited abilities and has_activated_ability
+  - path: managym/src/policy_input/
+    why: Policy-input projection for Craft and Explore replacements
+  - path: managym/src/agent/
+    why: Ability descriptions, execution notes, and record vocabulary
+  - path: managym/cards/data/lci.json
+    why: 32 LCI card definitions inserted alphabetically
+  - path: managym/cards/data/xln.json
+    why: Growing Rites of Itlimoc definition
+  - path: managym/cards/data/tokens.json
+    why: Hexproof Merfolk and 0/0 Fungus Dinosaur tokens
+  - path: managym/cards/tests/cards/lci.rs
+    why: Directed card and Oracle ruling witnesses for LCI
+  - path: managym/cards/tests/cards/xln.rs
+    why: Growing Rites of Itlimoc witnesses
+  - path: managym/examples/bench_states/lci_permanents.rs
+    why: Seven constructed stress recipes for LCI scaling
+  - path: .lf/wave/engine/research/
+    why: Pre-existing mana-producer and static-permission perf notes
+hide:
+  - path: managym/tests/fixtures/scryfall_cards/
+    why: Regenerated Scryfall snapshots for added cards and tokens
+  - path: managym/cards/src/printings/
+    why: Generated printing index rows for LCI and XLN
+  - path: managym/tests/fixtures/oracle_rulings/
+    why: Classified ruling ledgers verified by rules_tests
