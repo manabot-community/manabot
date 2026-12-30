@@ -8584,6 +8584,64 @@ mod instants_and_sorceries_two {
             .agent
             .effects
             .iter()
-            .all(|e| e.modification != "Replacement"));
+            .all(|e| e.modification != "GraveyardInstead"));
+    }
+
+    /// Mode 3 destroys the target enchantment; a repeated mode needs a
+    /// fresh target each time.
+    #[test]
+    fn cosmium_confluence_destroys_a_target_enchantment() {
+        let mut s = five_color_setup(&["Cosmium Confluence", "Anointed Procession"]);
+        let ench = s.force_permanent_on_battlefield(1, "Anointed Procession");
+        let object = card_of(&s, ench);
+        cast(&mut s, "Cosmium Confluence");
+        for _ in 0..3 {
+            choose_mode(&mut s, 2);
+        }
+        assert!(s.choose_target(Target::Permanent(ench)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, object)), Some(ZoneType::Graveyard));
+    }
+
+    /// CR 608.2b: with its only target gone, the destroy mode does nothing
+    /// and the other modes still resolve.
+    #[test]
+    fn cosmium_confluence_destroy_fizzles_when_the_enchantment_is_gone() {
+        let mut s = five_color_setup(&["Cosmium Confluence", "Anointed Procession"]);
+        let ench = s.force_permanent_on_battlefield(1, "Anointed Procession");
+        let object = card_of(&s, ench);
+        cast(&mut s, "Cosmium Confluence");
+        for _ in 0..3 {
+            choose_mode(&mut s, 2);
+        }
+        for _ in 0..3 {
+            assert!(s.choose_target(Target::Permanent(ench)));
+        }
+        spend_colorless(&mut s);
+        move_card(&mut s, object, ZoneType::Exile);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, object)), Some(ZoneType::Exile));
+    }
+
+    /// "It's still a land": the animated Cave keeps its Cave subtype.
+    #[test]
+    fn cosmium_confluence_animated_cave_keeps_its_cave_subtype() {
+        let mut s = five_color_setup(&["Cosmium Confluence", "Hidden Volcano"]);
+        let cave = s.force_permanent_on_battlefield(0, "Hidden Volcano");
+        cast(&mut s, "Cosmium Confluence");
+        for _ in 0..3 {
+            choose_mode(&mut s, 1);
+        }
+        spend_colorless(&mut s);
+        for _ in 0..3 {
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            let object = card_of(&s, cave);
+            select_card(&mut s, object);
+        }
+        settle(&mut s);
+        let view = s.game().characteristics(cave);
+        assert!(view.subtypes.iter().any(|t| t == "Cave"));
+        assert!(view.subtypes.iter().any(|t| t == "Elemental"));
     }
 }
