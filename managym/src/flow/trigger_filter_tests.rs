@@ -1014,13 +1014,46 @@ fn turning_up_an_ordinary_manifest_skips_trigger_matching() {
 }
 
 #[test]
+fn ordinary_casts_and_draws_skip_battlefield_move_listeners() {
+    let (mut game, object, ..) = target_authority_tests::fixture();
+    let player = PlayerId(0);
+    let id = game.create_token("token.pest_1_1_bg", player).unwrap();
+    let listener = game.permanent_object(id).unwrap();
+    game.state[listener].abilities = vec![TriggeredAbility {
+        condition: C::dies(This),
+        intervening_if: None,
+        program: vec![].into(),
+    }];
+    let listeners = |from, to, discarded| {
+        game.trigger_ability_sources(&E::CardMoved {
+            object_id: object,
+            from: Some(from),
+            to,
+            departed: None,
+            discarded,
+            madness_fallback: false,
+            controller: player,
+            face_down: false,
+            public_source: true,
+            visible: true,
+        })
+    };
+    use ZoneType::{Exile, Graveyard, Hand, Library, Stack};
+    assert!(listeners(Hand, Stack, false).is_empty());
+    assert!(listeners(Library, Hand, false).is_empty());
+    assert!(!listeners(Hand, Exile, true).is_empty());
+    assert!(!listeners(Library, Graveyard, false).is_empty());
+}
+
+#[test]
 fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
     let (mut game, ..) = target_authority_tests::fixture();
     let player = PlayerId(0);
-    let [first, aura, victim, survivor, batch, second, other, last] = std::array::from_fn(|_| {
-        let id = game.create_token("token.pest_1_1_bg", player).unwrap();
-        game.permanent_object(id).unwrap()
-    });
+    let [first, aura, victim, survivor, batch, second, other, last, detached] =
+        std::array::from_fn(|_| {
+            let id = game.create_token("token.pest_1_1_bg", player).unwrap();
+            game.permanent_object(id).unwrap()
+        });
     let any = TriggerSubject::any(CardPredicate::creature());
     let trigger = |condition| TriggeredAbility {
         condition,
@@ -1050,6 +1083,7 @@ fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
         }),
     ];
     game.state[first].abilities = vec![dies(TriggerSubject::ThisOr(Box::new(any.clone())))];
+    game.state[detached].abilities = vec![dies(TriggerSubject::Attached)];
     game.state[last].abilities = vec![dies(This), dies(any.clone())];
     for (listener, host) in [(aura, victim), (second, victim), (other, survivor)] {
         game.state[listener].abilities = vec![dies(TriggerSubject::Attached)];
@@ -1059,7 +1093,10 @@ fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
     }
     let mut before = game.snapshot_trigger_sources();
     before.retain(|s| {
-        [first, aura, victim, survivor, batch, second, other, last].contains(&s.object)
+        [
+            first, aura, victim, survivor, batch, second, other, last, detached,
+        ]
+        .contains(&s.object)
     });
     let arrival = game.move_object(victim, ZoneType::Graveyard);
     game.move_object(aura, ZoneType::Graveyard);
