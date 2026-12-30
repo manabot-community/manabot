@@ -8250,4 +8250,119 @@ mod instants_and_sorceries_two {
         settle(&mut s);
         assert_eq!(counters_of(&s, cave, CounterKind::PlusOnePlusOne), 9);
     }
+    fn treasures(s: &Scenario) -> Vec<PermanentId> {
+        s.battlefield_permanents_named(0, "Treasure Token")
+    }
+
+    /// Cast `name`, then free-cast the discovered `hit` or decline it into hand.
+    fn cast_and_discover(s: &mut Scenario, name: &str, hit: ObjectId, cast_it: bool) {
+        cast(s, name);
+        spend_colorless(s);
+        pass_until(s, ActionSpaceKind::LookAndSelect);
+        if cast_it {
+            select_card(s, hit);
+        } else {
+            choose(s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(s);
+    }
+
+    /// CR 701.57a, CR 608.2h: the Treasures count the discovered card's mana
+    /// value, read after the card has left exile for the stack.
+    #[test]
+    fn hit_the_mother_lode_makes_the_difference_in_tapped_treasures_after_casting() {
+        for cast_it in [false, true] {
+            let mut s = five_color_setup(&["Hit the Mother Lode", "Gray Ogre", "Forest"]);
+            let top = pin_top(&mut s, &["Forest", "Gray Ogre"]);
+            cast_and_discover(&mut s, "Hit the Mother Lode", top[1], cast_it);
+            let expected = if cast_it {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Hand
+            };
+            assert_eq!(zone_of(&s, now(&s, top[1])), Some(expected));
+            let made = treasures(&s);
+            assert_eq!(made.len(), 7, "10 - mana value 3");
+            assert!(made.iter().all(|&t| tapped(&s, t)));
+        }
+    }
+
+    /// CR 701.57c: no discovered card means no difference to pay out.
+    #[test]
+    fn hit_the_mother_lode_with_nothing_to_discover_makes_no_treasures() {
+        let mut s = five_color_setup(&["Hit the Mother Lode", "Forest"]);
+        let hit = force_new_card_in_hand(&mut s, 0, "Hit the Mother Lode");
+        for object in crate::support::inspect::library(&s, 0) {
+            if s.game().state[object].name != "Forest" {
+                move_card(&mut s, object, ZoneType::Graveyard);
+            }
+        }
+        crate::support::play::cast_card(&mut s, hit);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(treasures(&s).is_empty());
+    }
+
+    /// Ruling 2023-11-10: "up to three target creatures" with none chosen
+    /// still discovers.
+    #[test]
+    fn daring_discovery_with_no_targets_still_discovers() {
+        let mut s = five_color_setup(&["Daring Discovery", "Gray Ogre"]);
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Daring Discovery");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+    }
+
+    /// Targeted creatures can't block, and the discover still happens.
+    #[test]
+    fn daring_discovery_stops_targets_blocking_then_discovers() {
+        let mut s = five_color_setup(&["Daring Discovery", "Gray Ogre", "Bear Cub", "Craw Wurm"]);
+        let attacker = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        clear_summoning_sickness(&mut s, attacker);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Daring Discovery");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, attacker);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        let blockers: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::DeclareBlocker { blocker, .. } => Some(*blocker),
+                _ => None,
+            })
+            .collect();
+        assert!(blockers.contains(&cub));
+        assert!(!blockers.contains(&ogre));
+    }
+
+    /// Returns the chosen permanent card, then discovers.
+    #[test]
+    fn walk_with_the_ancestors_returns_a_permanent_card_then_discovers() {
+        let mut s = five_color_setup(&["Walk with the Ancestors", "Gray Ogre", "Bear Cub"]);
+        let dead = plant_in_graveyard(&mut s, 0, "Bear Cub");
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Walk with the Ancestors");
+        assert!(s.choose_target(Target::GraveyardCard(dead)));
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert!(hand_has(&s, now(&s, dead)));
+        assert!(hand_has(&s, now(&s, top[0])));
+    }
 }
