@@ -1,0 +1,386 @@
+# LCI 2 — Enchantments, Artifacts, Lands & Planeswalkers (33 cards)
+
+Task `224df1`: Implement 33 Standard-legal paper cards from *The Lost Caverns of Ixalan* (LCI) on base `045b369059`.
+
+## Operational constraints & reconciliation
+
+- **Reconciled on `045b369059`**: 0 of the 33 assigned Oracle IDs are currently in `managym/cards/src/printings/*.tsv`. All 33 are unblocked and assigned in `.lf/scratch/batch.tsv` (32 first-printed in `lci` → `managym/cards/data/lci.json` & `managym/cards/tests/cards/lci.rs` under `--test h_l`; 1 reprint `Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun` first-printed in `xln` → `managym/cards/data/xln.json` & `managym/cards/tests/cards/xln.rs` under `--test s_z`).
+- **Local host & lock**: Run all native builds, tests, measurements, and extension rebuilds on this MacBook using `uv run`, `sccache`, the local Scryfall bulk snapshot `/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz`, and the shared local native lock:
+  ```sh
+  /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 <cmd>
+  ```
+  Always release the lock between commands, bound test execution with `--test-threads 2`, use bounded fixtures only, and never induce artificial load.
+- **0.4.x compatibility**: Append new enum variants (`CounterKind::Bore`, `CounterKind::Dread`, `ObjectProperty::PermanentTypes`, `ReplacementEffect::ExploreInstead`, `PaymentCost::Craft`, `Toward::Craft`) and use `#[serde(default, skip_serializing_if = ...)]` on all new opt-in struct/variant fields so unrelated cards keep byte-identical definitions, digests, learning tokens, receipts, and Academy fixtures.
+- **Coverage records & Limited closure**: `.lf/wave/coverage/review.jsonl` contains 0 LCI entries and stays untouched per `docs/development.md`. LCI is an in-flight Standard set (41 cards currently in `lci.json`, creatures/instants/sorceries handled by other Tasks); this PR does **not** close LCI's Limited target.
+- **Cross-engine refactors flagged**: None. Every required primitive is local to `managym/state/`, `managym/src/flow/`, and existing observation/token/policy projections.
+
+---
+
+## Shared mechanisms
+
+### 1. Distinct permanent types count (`ObjectProperty::PermanentTypes`)
+
+- **Unlocks**: `Matzalantli, the Great Door // The Core` (`{4}, {T}: Transform ... Activate only if there are four or more permanent types among cards in your graveyard`).
+- **CR rule & noun**: CR 205.2a — *permanent types* (artifact, battle, creature, enchantment, land, and planeswalker; instant, sorcery, and kindred are not permanent types even on a card that also has a permanent type such as a Kindred Enchantment).
+- **External precedents**:
+  - **Phase**: `crates/engine/src/game/casting.rs:8167` (`CoreType::PERMANENT_TYPES`, CR 110.4 enumeration) and `layers.rs:11756` (`any_permanent_type`).
+  - **Forge**: `matzalantli_the_great_door_the_core.txt` (`Count$ValidGraveyard Card.YouOwn$CardTypesPermanent` dedicated permanent-type distinct counter).
+  - **XMage**: `CardType.isPermanentType()` filter over graveyard cards' distinct card types (`MatzalantliTheGreatDoor`).
+- **Single owner**: `ObjectProperty::PermanentTypes` in `managym/state/src/ability.rs` (appended after `CrewersThisTurn`). Do **not** overload `ObjectProperty::CardTypes` with a flag — permanent types are a distinct CR 205.2a set.
+- **Managym choice**: Reuse `PropertyValue::Set([u32; PROPERTY_SET_WORDS])` masking `CardTypes` to `CardType::PERMANENT_TYPES` (Artifact, Battle, Creature, Enchantment, Land, Planeswalker) so `Aggregate::Distinct` unions bitmasks across `ObjectSelector::Each` in O(graveyard size) with zero heap allocations.
+- **Consumer projection**: Serializes via `ObjectProperty::PermanentTypes` into definition-derived catalog tokens (`managym/src/cards/tokens.rs`) and `ability_description.rs` (`"permanent types"`). No new observation column or policy-input schema bump; both policy-input layouts consume it automatically through program tokens.
+- **Rust test scenarios**:
+  1. Graveyard with 4 distinct permanent types (e.g., Artifact, Creature, Enchantment, Land) activates transform; 3 permanent types + Instant + Sorcery does **not** qualify.
+  2. Dual-type permanent card (e.g., Artifact Creature) contributes 2 permanent types; Kindred Enchantment (or Instant/Sorcery) contributes only its permanent type(s), never Kindred/Instant/Sorcery.
+  3. Transforming keeps Matzalantli tapped (no untap, same permanent — CR 701.27a).
+
+### 2. Batch-death last-known battlefield power (`DeathBatch` departed-LKI binding)
+
+- **Unlocks**: `The Skullspore Nexus` (`Whenever one or more nontoken creatures you control die, create a green Fungus Dinosaur creature token with base power and toughness each equal to the total power of those creatures`).
+- **CR rule & noun**: CR 603.2c (batch death trigger), CR 603.10a & CR 608.2h (last known information on the battlefield for creatures that died simultaneously).
+- **External precedents**:
+  - **Phase**: No dedicated Skullspore test; `triggers.rs` binds pre-departure LKI snapshots on zone-change triggers.
+  - **Forge**: `the_skullspore_nexus.txt` (`TriggerCount$ValidLKI` / `Remembered` summing LKI battlefield power of dying nontoken creatures controlled by you).
+  - **XMage**: `TheSkullsporeNexus.java` & `TheSkullsporeNexusTest.java` (`test_trigger`: Damnation kills a 6/6 Grave Titan, two 2/2 tokens, a 1/1 Butcher Ghoul with undying, and opponent's 2/2 Grizzly Bears → only 6 + 1 = 7/7 Fungus Dinosaur token; second Damnation after Butcher Ghoul returns as 2/2 with +1/+1 counter → 2/2 token; `test_costreduction_opp_card`: casting opponent's exiled Nexus reads *caster's* greatest creature power, not owner's).
+- **Single owner**: `TriggerMember` / `member_remembered` in `managym/src/flow/triggers.rs` (currently `DeathBatch` at `triggers.rs:2569` collects `death.arrival`, so `ObjectSelector::Remembered` in `resolution.rs:1026` falls back to printed graveyard power instead of `self.object_lki(death.departed)`!).
+- **Managym choice**: Carry both `departed` and `arrival` in `DeathBatch` matching (or bind `death.departed` in `member_remembered` for `Dies { per: Per::Batch }`, matching `Dies { per: Per::Object }` which binds `departed` for LKI reads). Verify no existing `Dies { per: Per::Batch }` card reads `Remembered` for graveyard moves (audited: `dsk`, `mh3`, `blb`, `fin`, `hob` batch-dies triggers do not read `Remembered`). `CreateToken.base_pt` evaluates `EffectValue::Property { of: Remembered, property: Power, aggregate: Sum }` (clamping negative totals to 0 per CR 107.1b) onto new `token.fungus_dinosaur_0_0_g` (`tlci` #12, `f92f2858-e524-4d23-b947-d4dff20e7f59`).
+- **Consumer projection**: `Remembered` bindings already project via `TriggerOccurrence.remembered` into `Observation`, `PolicyInput` (both layouts), `text_observation`, and `Academy`. Fork/replay identity preserves exact `ObjectId` bindings.
+- **Rust test scenarios**:
+  1. XMage `test_trigger`: board wipe kills a buffed 6/6 (or creature with +1/+1 counters), a 1/1, a 2/2 token, and an opponent's 2/2 → creates one token with base P/T equal to sum of *last-known battlefield powers* of your nontoken creatures only (counters/pumps counted; tokens & opponent creatures excluded).
+  2. Creature exiled from graveyard in response before trigger resolves still contributes its last-known battlefield power (CR 608.2h).
+  3. Zero/negative total power creates a 0/0 token that dies to SBAs (CR 107.1b, 704.5f).
+  4. XMage `test_costreduction_opp_card`: casting opponent's Nexus from exile reduces by caster's greatest creature power, and cost locks before mana abilities change power (CR 601.2f-g).
+  5. Activated ability doubles power by giving `+X/+0` where `X` is current power at resolution (including negative power and subsequent buffs).
+
+### 3. Multi-grant `PlayPermission` slot identity & stack-spell `AddSubtypes`
+
+- **Unlocks**: `Tarrian's Journal // The Tomb of Aclazotz` (`{T}: You may cast a creature spell from your graveyard this turn. If you do, it enters with a finality counter on it and is a Vampire in addition to its other types`).
+- **CR rule & noun**: CR 601.2a / 611.2a (one-shot casting permission created by an activated ability, and continuous subtype modification applying to the spell on the stack and the permanent it becomes, CR 400.7a).
+- **External precedents**:
+  - **Phase**: `crates/engine/src/game/casting.rs:3503` tracks per-grant `once_per_turn_source` independently per granted permission instance.
+  - **Forge**: `tarrians_journal_the_tomb_of_aclazotz.txt` creates a distinct effect object per activation with its own `MayPlay` permission and spell/permanent subtype + finality counter entry modifier.
+  - **XMage**: `TarriansJournal.java` & `TarriansJournalTest.java` (`testFunctionality`: casting non-Vampire `Kraken Hatchling` from graveyard via Tomb triggers `Edgar Markov` "Whenever you cast another Vampire spell" on the stack, enters as a Vampire with a finality counter).
+- **Single owner**:
+  1. `managym/src/flow/statics.rs:1255`: `granted_play_statics` currently passes hardcoded `slot = 255` for every player-scoped `Modification::GrantStatic(PlayPermission)` effect, causing two activations of the same `The Tomb of Aclazotz` in one turn to collide on `PlayRoute::Static { source, slot: 255 }` and block the second cast! Assign distinct slots (`255u8.saturating_sub(ordinal)` per `(player, source)` in creation order, bounded below printed statics) so each activation creates an independent `PlayLimit::OnceEachTurn` permission.
+  2. `managym/src/flow/statics.rs:2485` (`off_battlefield_matcher` / `added_creature_types` / `spell_creature_types`): read per-object `Modification::AddSubtypes` from `self.state.effects` targeting `Affected::Object(spell_object)` so `PlayTerms.entry_modifications` applied via `push_object_effect` (`play.rs:5533`) make the spell a Vampire **while on the stack** (checked by `SpellCast` triggers and stack-targeting predicates) as well as on the battlefield. Fast path: skip scan when `self.state.effects` has no `Affected::Object` `AddSubtypes` (zero overhead on ordinary boards).
+- **Managym choice**: Author Tomb's ability using existing `ApplyContinuous(Players(You), GrantStatic(PlayPermission { from: Zone(Graveyard, You), limit: OnceEachTurn, terms: { predicate: Creature, enters_with: Some(Finality), entry_modifications: [AddSubtypes(["Vampire"])] } }), EndOfTurn)`.
+- **Consumer projection**: Stack spell's added Vampire subtype is visible in `Observation` stack-card rows, `PolicyInput` (both layouts), `text_observation`, and `Academy`; distinct `PlayRoute::Static` slots remain legal and distinguishable under `skip_trivial` when two permissions overlap (with deduplication when permissions are identical in terms/cost, keeping one available after the first is spent!).
+- **Rust test scenarios**:
+  1. XMage `TarriansJournalTest`: cast non-Vampire creature from graveyard → triggers a "Whenever you cast a Vampire spell" watcher on the stack, resolves as a Vampire in addition to its other types with a finality counter, and exiles instead of dying when destroyed (even after losing abilities).
+  2. Double activation of Tomb in one turn (untap + activate again) allows casting two creature spells from graveyard that turn, and interacts cleanly with a second independent graveyard-cast permission.
+  3. Permission applies to creature cards put into your graveyard *after* Tomb's ability resolves, obeys sorcery timing (flash still allows instant speed), and expires at cleanup.
+  4. Front face: discarding an empty hand legally transforms Tarrian's Journal.
+
+### 4. Explore replacement (`ProposedEvent::Explore` + `ReplacementEffect::ExploreInstead`)
+
+- **Unlocks**: `Twists and Turns // Mycoid Maze` (`If a creature you control would explore, instead you scry 1, then that creature explores`).
+- **CR rule & noun**: CR 701.44 (explore), CR 614.1a & CR 614.5 (replacement effects replacing a keyword action, each applying at most once per event), CR 616.1 (affected player orders multiple applicable replacements).
+- **External precedents**:
+  - **Phase**: `crates/engine/src/game/replacement.rs:2717` routes explore through replacement checking with departed-explorer LKI support (CR 701.44c).
+  - **Forge**: `forge-game/src/main/java/forge/game/replacement/ReplaceExplore.java` & `twists_and_turns_mycoid_maze.txt` (`R:Event$ Explore | ValidExplorer$ Creature.YouCtrl | ReplaceWith$ DBScry` → `Scry 1` then `Explore Defined$ ReplacedCard`).
+  - **XMage**: `TwistsAndTurns.java` (`GameEvent.EventType.EXPLORE` replaced by `Scry 1` then original explore).
+- **Single owner**: Mirror `ReplacementEffect::ConniveInstead` (`managym/state/src/card.rs:2045`) and `ProposedEvent::Connive` (`managym/src/flow/proposed_event.rs:6071, 7668`) directly:
+  - Add `ReplacementEffect::ExploreInstead { whose: Whose, predicate: CardPredicate, effects: Vec<Effect> }` in `managym/state/src/card.rs`.
+  - Add `ProposedEvent::Explore { explorer: ObjectId, controller: PlayerId }` in `managym/src/flow/proposed_event.rs` and route `Effect::Explore` (`resolution.rs:6960`) through `EventBatch` so CR 614.5 tracks applied replacement identities across nested `Effect::Explore` calls inside the replacement body!
+- **Managym choice**: Reuses the exact `ProposedEvent` batch + `applied` set machinery built for `ConniveInstead` (zero new decision kinds, complete CR 616.1 ordering when multiple replacements apply, exact LKI check for departed explorers per CR 701.44c).
+- **Consumer projection**: Register `ReplacementEffect::ExploreInstead` in `record_vocabulary.rs`, `ability_description.rs`, `functioning_abilities.rs`, `mana/profile.rs`, `observability.rs`, and `policy_input` coverage. No new observation column or schema version.
+- **Rust test scenarios**:
+  1. Single `Twists and Turns`: creature you control explores → scry 1 first, then explores using the post-scry top card (scrying a land to top draws it; scrying a nonland to bottom reveals next card).
+  2. Two copies of `Twists and Turns`: scry 1, then scry 1 again, then explore (CR 614.5 — neither applies a second time; CR 616.1 choice order if distinct).
+  3. Negative cases: opponent's creature exploring is not replaced; a noncreature permanent exploring (CR 701.44c / Twists ruling) is not replaced; a creature that left the battlefield before exploring still explores using LKI (if it was a creature you controlled when it left, Twists replaces it; no +1/+1 counter placed, nonland may still go to graveyard).
+  4. Empty library exploring still puts a +1/+1 counter; exploring twice in a row with nonland left on top reveals the same card again; transforming on 7th land checks intervening-if at trigger and resolution.
+
+### 5. Simultaneous untap-step batch trigger (`TriggerCondition::BecomesUntapped` + untap-step `Simultaneous`)
+
+- **Unlocks**: `The Millennium Calendar` (`Whenever you untap one or more permanents during your untap step, put that many time counters on The Millennium Calendar`).
+- **CR rule & noun**: CR 502.3 (active player untaps all their untapping permanents simultaneously during their untap step), CR 503.1a & CR 502.4 (triggers firing during untap step wait until beginning of upkeep and go on the stack alongside upkeep triggers), CR 603.2c (batch trigger counting simultaneously untapped permanents).
+- **External precedents**:
+  - **Phase**: `crates/engine/src/game/triggers.rs:225` (`UntapStep` turn-based action triggers queue and wait until upkeep, CR 503.1a).
+  - **Forge**: `the_millennium_calendar.txt` (`T:Mode$ UntapAll | ValidCards$ Permanent | ValidPlayer$ You | Phase$ Untap | PlayerTurn$ True` with `TriggerCount$Amount`).
+  - **XMage**: `TheMillenniumCalendar.java` (`BatchTriggeredAbility<UntappedEvent>` filtering `Step.UNTAP` + active player) & `TheMillenniumCalendarTest.java` (`test_untap_effect_not_triggering`: untapping via `Aphetto Alchemist` during upkeep puts 0 counters; `test_untap_trigger`: untapping 10 tapped Raging Goblins during untap step puts 10 time counters in one trigger).
+- **Single owner**: Extend `TriggerCondition::BecomesUntapped` in `managym/state/src/ability.rs:961` with opt-in default-omitted fields (preserving all existing digests/tokens!):
+  ```rust
+  BecomesUntapped {
+      subject: TriggerSubject,
+      #[author(default = Per::Object)]
+      #[serde(default, skip_serializing_if = "Per::is_object")]
+      per: Per,
+      #[author(default = false)]
+      #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+      during_your_untap_step: bool,
+  }
+  ```
+  (Or `step: Option<TurnStep>` + `whose: Actor` if cleaner; `during_your_untap_step` or `While(AllOf([YourTurn, DuringUntapStep]))` — note `Condition::DuringUntapStep` composes cleanly with `TriggerCondition::While` AND keeps `BecomesUntapped { subject, per }` orthogonal! **Choice**: add `per: Per` (default `Per::Object`) to `BecomesUntapped` and `Condition::DuringUntapStep` to `Condition`, so `While { holds: AllOf([YourTurn, DuringUntapStep]), condition: BecomesUntapped { subject: Matching(controlled_by(You), ...), per: Batch } }` expresses CR 502.3 cleanly with zero duplicate vocabulary!)
+- **Managym choice**:
+  1. Wrap `untap_all_permanents` (`zones.rs:344`) in a `GameEvent::Simultaneous` batch (emitting individual `PermanentUntapped` inside it — matching how `BecomesTapped { per: Per::Batch }` works via `EventMask::of(EventKind::Simultaneous)`!). Only permanents that actually transitioned tapped → untapped (not stun-counter removals, CR 122.1d, and not already-untapped permanents) emit `PermanentUntapped`, so the batch count (`TriggerMember::Cards` / `TriggeringAmount`) is exact.
+  2. Verify `tick.rs` leaves triggers fired during `StepKind::Untap` in `pending_triggers` until `StepKind::Upkeep` begins (CR 502.4, 503.1a), so players can order Millennium Calendar's untap trigger relative to "at the beginning of your upkeep" triggers!
+  3. Calendar's third ability uses existing `TriggerCondition::State(Compare(Property(This, Counters(Time)) >= 1000))`; `Counters` uses `i32` (`permanent.rs:425`), so 1,000+ time counters work natively without overflow (use saturating addition on doubling if needed).
+- **Consumer projection**: Register `Condition::DuringUntapStep` and `BecomesUntapped.per` in `ability_description.rs`, `record_vocabulary.rs`, `policy_input/words.rs` (if referenced), `observability.rs`, and `triggers.rs` `condition_event_kinds`. `TriggeringAmount` projects through existing `TriggerOccurrence` fields.
+- **Rust test scenarios**:
+  1. XMage `test_untap_trigger`: 4 tapped permanents untap during your untap step → triggers once, waits until upkeep (orderable with an upkeep trigger), puts 4 time counters on Calendar.
+  2. Stun counter on a tapped permanent removes the stun counter instead of untapping → does **not** count toward the time counters put on Calendar (CR 122.1d).
+  3. XMage `test_untap_effect_not_triggering`: untapping a permanent outside your untap step (or during opponent's untap step via `UntapsDuringOtherUntapSteps`) puts 0 counters.
+  4. `{2}, {T}` doubles time counters (and interacts with counter doublers as `PutCounters`); reaching 1,000+ triggers state trigger (sacrifices Calendar, opponent loses 1,000 life); if the state trigger is countered while Calendar still has 1,000+ counters, it immediately triggers again (CR 603.8, WotC ruling).
+
+### 6. Craft (`PaymentCost::Craft`, `CardPredicate.has_activated_ability`, craft exile-links, `HasActivatedAbilitiesOf.once_each_turn`, `ActivatesAbility.any_zone`)
+
+- **Unlocks**: `The Enigma Jewel // Locus of Enlightenment` (`Craft with four or more nonlands with activated abilities {8}{U}`; `Locus of Enlightenment has each activated ability of the exiled cards used to craft it. You may activate each of those abilities only once each turn.`; `Whenever you activate an ability that isn't a mana ability, copy it. You may choose new targets for the copy.`).
+- **CR rule & noun**:
+  - CR 702.167a-c — *Craft*: `"[Cost], Exile this permanent, Exile [materials] from among other permanents you control and/or cards in your graveyard: Return this card to the battlefield transformed under its owner's control. Activate only as a sorcery."` Linked abilities (CR 607.2a, 702.167b): exiled material *cards* (not tokens, CR 111.7) become linked to the transformed permanent returned by that craft ability's resolution. Non-transforming copies stay in exile (CR 712.14a).
+  - CR 602.1 — *activated abilities* (`[Cost]: [Effect]`, including mana abilities and keyword activated abilities such as equip, crew, cycling, craft, station, loyalty).
+  - CR 602.5b & CR 613.1f — Layer-6 inherited activated abilities with per-instance once-each-turn restriction (even across multiple copies of the same exiled donor card).
+  - CR 602.2 & CR 109.2c — triggered ability watching any nonmana activated ability from any zone (battlefield, hand, graveyard, exile), copying it on the stack (CR 707.10) with optional new targets; copies are not "activated" so Locus never triggers on its own copies.
+- **External precedents**:
+  - **Phase**: `crates/engine/src/game/layers.rs:10420` (`expand_granted_activated_abilities` with orthogonal `cap: Option<&ActivationRestriction>`) and `layers.rs:27408` (`locus_grants_craft_pile_activated_abilities` using `ExileLinkKind::CraftMaterial` links scoped to Locus's craft pile, excluding other exiled cards).
+  - **Forge**: `the_enigma_jewel_locus_of_enlightenment.txt` (`K:Craft:8 U XMin4 ExileCtrlOrGrave<X/Permanent.Other+nonLand+hasAbility Activated/...>`, `GainsAbilitiesOfDefined$ ExiledWith | GainsAbilitiesLimitPerTurn$ 1`, `T:Mode$ AbilityCast | ValidActivatingPlayer$ You | ValidSA$ SpellAbility.!ManaAbility`).
+  - **XMage**: `CraftAbility.java`, `CraftTest.java` (`testExilePermanent`, `testExileCard`, `testEffigy`, `testEffigyMultiple`), `TheEnigmaJewel.java`, `TheEnigmaJewelTest.java` (`testTheEnigmaJewelCraft`: crafting with 4 permanents/cards grants all 4 activated abilities to Locus).
+- **Single owners (four small, orthogonal additions — zero cramped flags)**:
+  1. **`CardPredicate` leaf `has_activated_ability: bool`** (`managym/state/src/predicate.rs` `FastFlag::HasActivatedAbility` + `wire.rs`): on battlefield reads layered `view.activated_abilities` + `view.mana_abilities`; off battlefield reads printed `activated_abilities` + `mana_abilities` + intrinsic basic-land-type mana abilities (CR 305.6). Domain: `PredicateDomain::ABILITIES`.
+  2. **`PaymentCost::Craft { predicate: CardPredicate, min: u8, max: Option<u8> }` + `Toward::Craft`** (`managym/state/src/ability.rs`, `payment.rs`, `managym/src/flow/payment.rs`):
+     - Reuses `PaymentProgress`'s multi-step selection loop (same pattern as `CollectEvidence` / `ExileFromGraveyardCardTypes`): offers eligible other permanents you control (layered predicate, excluding `This`) and cards in your graveyard (off-battlefield predicate) one at a time, offering "finish" once `chosen.len() >= min` and stopping automatically at `max` (unbounded when `max: None`).
+     - When payment finishes, exiles `This` and all chosen materials simultaneously (CR 601.2h, 602.2b), recording each exiled material card's exile arrival in `PaymentReceipt` under `(arrival, How::Exiled, Toward::Craft)` (tokens cease to exist and are omitted from card links per CR 111.7 & WotC ruling; `This`'s exile arrival is recorded under `(arrival, How::Exiled, Toward::Printed)`).
+     - Resolution effect (`Effect::Move { what: Paid(How::Exiled) / This, to: Battlefield, transformed: true, under: Owner }` or `linked: Some(LinkedExile::CraftMaterials)`): verifies the exiled source card is still in exile (CR 400.7) and has a back face (CR 712.14a — non-TDFC clones stay in exile!), returns it transformed under its owner's control, and creates `ExileLink { source: returned_object, ability_set: self.printed_ability_set(returned_object), exiled_object, turn, returns: ExileReturn::None }` for each `Toward::Craft` card still in exile (CR 702.167b).
+  3. **`StaticAbility::HasActivatedAbilitiesOf.once_each_turn: bool`** (`#[author(default = false)] #[serde(default, skip_serializing_if = "Not::not")]`, `managym/state/src/card.rs` & `layers.rs:4442`): sets `ability.restrictions.once_each_turn = true` on each donated activation (including donated mana abilities). Because `layers.rs:4434` already keys each donor card by `key.donated_by(donor)` (its unique exiled `ObjectId`), two copies of the same exiled card automatically yield two independent once-each-turn abilities!
+  4. **`TriggerCondition::ActivatesAbility.any_zone: bool`** (`#[author(default = false)] #[serde(default, skip_serializing_if = "Not::not")]`, `managym/state/src/ability.rs` & `triggers.rs:5608`): when `any_zone: true`, skips the `permanent_of(*activated).is_some()` battlefield gate so hand (cycling/channel), graveyard (scavenge/unearth), and exile activations trigger too (CR 602.2, 109.2c). `GameEvent::AbilityActivated` is already emitted for all zones at `decision.rs:3444`.
+- **Consumer projection**:
+  - `PaymentCost::Craft` selections project through existing `Decision::Payment` (`ChooseObject` / `SelectCard` + `Finish`) into `Observation`, `PolicyInput` (both layouts), `text_observation`, and `Academy`, with `record_vocabulary.rs` and `observability.rs` updated.
+  - Crafted `ExileLink`s project through existing `exile_links` / `InheritedActivated` / `AbilityGrant` paths (no new schema columns; viewer privacy unaffected since battlefield/graveyard/exile are public zones).
+  - Verify `SpendPredicate::Activated { source: default, equip: false, permanent: false }` on The Enigma Jewel's `{T}: Add {C}{C}` allows paying craft, equip, cycling, graveyard activations, and battlefield activations while rejecting spell casts, special actions (morph/room unlock), and ward/resolution costs.
+- **Rust test scenarios**:
+  1. Front face: enters tapped; `{C}{C}` pays battlefield activation, hand cycling, graveyard activation, AND its own Craft ability, but cannot cast spells or turn a face-down creature face up.
+  2. Craft payment & resolution (XMage `CraftTest` + `TheEnigmaJewelTest` + WotC rulings):
+     - Craft using a mix of battlefield permanents and graveyard cards (4 exact, and 5 = "four or more"); excludes lands and cards without activated abilities; cannot exile Enigma Jewel itself as a material.
+     - Exiling a token with an activated ability counts toward the 4 materials, ceases to exist, and donates no abilities to Locus.
+     - A non-TDFC clone copying Enigma Jewel that activates Craft stays in exile and does not return (CR 712.14a).
+     - Exiling Enigma Jewel from exile in response to the craft ability prevents its return (CR 400.7).
+  3. Locus of Enlightenment inherited abilities (Phase `locus_grants_craft_pile_activated_abilities` + WotC rulings):
+     - Has all activated abilities (including mana abilities and keyword activated abilities) of exiled craft materials, not triggered/static/non-activated keywords; ignores cards exiled by other sources.
+     - Self-references by name act on Locus itself.
+     - Two copies of the same exiled card grant two distinct instances, each usable once per turn; activating one does not lock the other; resets next turn.
+     - Keeps craft links after controller change.
+  4. Locus copy trigger (WotC rulings):
+     - Copies nonmana activated abilities from battlefield, hand (e.g., cycling), and graveyard; does **not** copy mana abilities (including mana abilities costing mana); copy resolves before original; copy does not re-trigger Locus.
+     - Preserves mode, X, and damage/counter division on the copy; allows choosing new targets or keeping existing targets; resolution-time choices are made separately for copy and original.
+
+### 7. Minor vocabulary additions (no new rules mechanics)
+
+- **`CounterKind::Bore`** (for `Brass's Tunnel-Grinder`) and **`CounterKind::Dread`** (for `Grasping Shadows // Shadows' Lair`): append at the end of `CounterKind` in `managym/state/src/permanent.rs` and `CounterKind::ALL` (no rules meaning of their own, CR 122.1; preserves all existing ordinals).
+- **Two new tokens** in `managym/cards/data/tokens.json`:
+  - `token.merfolk_1_1_u_hexproof` (`tlci` #5, `scryfall_id: "f5d353ad-7160-41fa-809c-d76b36478a2a"`, 1/1 blue Merfolk creature with hexproof — `Deeproot Pilgrimage`).
+  - `token.fungus_dinosaur_0_0_g` (`tlci` #12, `scryfall_id: "f92f2858-e524-4d23-b947-d4dff20e7f59"`, 0/0 green Fungus Dinosaur creature, sized by `CreateToken.base_pt` — `The Skullspore Nexus`).
+  (Note: `token.dinosaur_3_1_r`, `token.spirit_3_2_rw`, and `token.treasure` already exist in `tokens.json`.)
+
+---
+
+## Slices
+
+All 33 assigned Oracle IDs map 1-to-1 to `.lf/scratch/batch.tsv`.
+
+### Slice 1 — `slice-1-composing-caves-discover` (14 cards, pure catalog composition)
+
+- **Cards** (all in `managym/cards/data/lci.json`, tests in `managym/cards/tests/cards/lci.rs`):
+  1. `lci.captivating_cave` — Captivating Cave
+  2. `lci.cavernous_maw` — Cavernous Maw
+  3. `lci.chimil_the_inner_sun` — Chimil, the Inner Sun
+  4. `lci.etalis_favor` — Etali's Favor
+  5. `lci.forgotten_monument` — Forgotten Monument
+  6. `lci.hidden_cataract` — Hidden Cataract
+  7. `lci.hidden_courtyard` — Hidden Courtyard
+  8. `lci.hidden_necropolis` — Hidden Necropolis
+  9. `lci.hidden_nursery` — Hidden Nursery
+  10. `lci.hidden_volcano` — Hidden Volcano
+  11. `lci.promising_vein` — Promising Vein
+  12. `lci.quintorius_kand` — Quintorius Kand
+  13. `lci.volatile_fault` — Volatile Fault
+  14. `lci.zoetic_glyph` — Zoetic Glyph
+- **Notable Forge/XMage & rules scenarios to reproduce**:
+  - **Discover (shared across Chimil, Etali's Favor, 5 Hidden Caves, Quintorius, Zoetic Glyph)**: face-up exile; mandatory exile with optional cast vs hand; uncastable spell (no legal target) goes to hand; `{X}` forced to 0; no alternative costs allowed, mandatory additional costs must be paid; split/Adventure/MDFC mana value check on exile vs face cast; illegal target on Etali's Favor/Zoetic Glyph Aura spell puts it into graveyard from stack (no ETB / no battlefield-to-graveyard trigger).
+  - **Chimil**: Chimil itself can be countered on the stack; counterspell can still target your uncounterable spell and perform secondary effects (e.g. draw/scry).
+  - **Zoetic Glyph**: animated Equipment unattaches from creature (CR 301.5c); overwrites earlier P/T-setting effects, overwritten by later ones, keeps counters/+X/+Y/P-T switch; summoning sickness follows battlefield control duration, not animation time.
+  - **Volatile Fault**: illegal target fizzles whole ability (no Treasure); indestructible nonbasic land isn't destroyed yet opponent still searches basic land AND you still create a Treasure.
+  - **Quintorius Kand**: `-6` exiles 0..N target graveyard cards, adds `{R}` per card actually exiled, grants play this turn obeying normal timing and costs; casting an exiled spell triggers Quintorius's passive 2 damage / 2 life.
+  - **Cavernous Maw**: counts *other* Caves on battlefield + Cave cards in graveyard >= 3 (doesn't count itself).
+  - **Forgotten Monument**: grants `{T}, Pay 1 life: Add any color` to *other* Caves you control only.
+- **Test root & focused commands**:
+  ```sh
+  (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog --test h_l lci:: -- --test-threads 2)
+  ```
+- **Deleted symbols**: None.
+
+### Slice 2 — `slice-2-composing-enchants-dfc` (13 cards, minor `CounterKind` + token additions)
+
+- **Vocabulary**: Append `CounterKind::Bore` and `CounterKind::Dread` in `managym/state/src/permanent.rs` (plus `CounterKind::name` / `ALL` / `ability_description` / `record_vocabulary` if exhaustive); add `token.merfolk_1_1_u_hexproof` in `managym/cards/data/tokens.json`.
+- **Cards**:
+  - In `managym/cards/data/lci.json` (`managym/cards/tests/cards/lci.rs`, `--test h_l`):
+    1. `lci.brasss_tunnel_grinder` — Brass's Tunnel-Grinder // Tecutlan, the Searing Rift
+    2. `lci.deeproot_pilgrimage` — Deeproot Pilgrimage
+    3. `lci.fungal_fortitude` — Fungal Fortitude
+    4. `lci.grasping_shadows` — Grasping Shadows // Shadows' Lair
+    5. `lci.might_of_the_ancestors` — Might of the Ancestors
+    6. `lci.petrify` — Petrify
+    7. `lci.poetic_ingenuity` — Poetic Ingenuity
+    8. `lci.song_of_stupefaction` — Song of Stupefaction
+    9. `lci.spelunking` — Spelunking
+    10. `lci.tarrians_soulcleaver` — Tarrian's Soulcleaver
+    11. `lci.the_belligerent` — The Belligerent
+    12. `lci.the_everflowing_well` — The Everflowing Well // The Myriad Pools
+  - In `managym/cards/data/xln.json` (`managym/cards/tests/cards/xln.rs`, `--test s_z`):
+    13. `xln.growing_rites_of_itlimoc` — Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun
+- **Notable Forge/XMage & rules scenarios to reproduce**:
+  - **Brass's Tunnel-Grinder // Tecutlan**: choose 0 cards to discard and draw 1; discard N under a replacement effect (e.g. Rest in Peace) still draws N+1 (`Objects(CardsThisWay)`); descended earlier in turn before Grinder entered still triggers at end step; tokens dying do not count as descending; Tecutlan triggers on permanent spell cast with Tecutlan's mana (`intervening_if: TriggeringSpellManaFrom { source_relation: This }`), resolves before the spell, uses announced X in mana value (`Property(Triggering, ManaValue)`), triggers once even if two Tecutlan mana were spent.
+  - **Deeproot Pilgrimage** (XMage `DeeprootPilgrimageTest`): batch tap of 4 nontoken Merfolk (e.g., Convoke / Sleep / Crew) creates exactly 1 hexproof Merfolk token; attacking triggers; Merfolk tokens, non-Merfolk, and opponent's Merfolk do not trigger.
+  - **Grasping Shadows // Shadows' Lair**: attacking with 2 creatures and removing 1 from combat is not "attacks alone"; creature entering attacking after trigger doesn't cancel it; dread counters remain across transform for Shadows' Lair's draw ability.
+  - **Growing Rites of Itlimoc** (`xln`): intervening-if checks 4+ creatures at end-step trigger and resolution; temporary end-of-turn control/animation still counts through end step; orderable ahead of "sacrifice at beginning of end step" trigger; Itlimoc's `{T}: Add {G} for each creature you control` is a mana ability.
+  - **Petrify**: shuts off mana abilities AND keyword activated abilities (e.g., Equip / Crew) as well as attack/block.
+  - **Poetic Ingenuity**: batch Dinosaur attack creates that many Treasures; artifact cast trigger resolves before spell (still creates 3/1 Dinosaur if countered) and triggers once per turn.
+  - **Song of Stupefaction**: enchants creature or Vehicle; CR 701.13b — cannot choose to mill 2 when library has 0 or 1 cards (`If(CardsInLibrary >= 2, [May([MillCards(2)])])`); `-X/-0` updates dynamically as permanent cards enter/leave graveyard.
+  - **Spelunking**: land put from hand onto battlefield checks `Matching(Moved, Cave, Battlefield)` for +4 life; land with its own enters-tapped replacement gives player CR 616.1 choice (tapped or untapped), whereas effect putting land onto battlefield tapped always enters untapped; simultaneous entry with Spelunking does not apply Spelunking's replacement (CR 614.12).
+  - **The Belligerent**: temporary `LookAtLibraryTop` + `PlayPermission(LibraryTop, play_lands: true)` until end of turn; top card hidden while casting a spell from top of library until cast finishes; Adventure on top is castable; obeys normal costs/timing; viewer privacy hides top card from opponent.
+  - **The Everflowing Well // The Myriad Pools** (XMage `TheMyriadPoolsTest`): Descend 8 intervening-if checked at trigger and resolution; Myriad Pools trigger resolves before the spell, copies permanent spell's printed values + cast choices (X=0 on battlefield), keeps non-copy effects/+1/+1 counters on the target permanent, does not trigger ETB abilities of the copied spell, and works with LKI if the spell leaves the stack before trigger resolution.
+- **Test roots & focused commands**:
+  ```sh
+  (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog --test observability --test h_l --test s_z lci:: xln:: -- --test-threads 2)
+  ```
+- **Deleted symbols**: None.
+
+### Slice 3 — `slice-3-permanent-types-graveyard-cast-batch-death` (3 cards + 3 local primitives)
+
+- **Primitives** (Shared mechanisms #1, #2, #3):
+  1. `ObjectProperty::PermanentTypes` (`managym/state/src/ability.rs`, `managym/src/flow/resolution.rs`, `ability_description.rs`, `observability.rs`).
+  2. `DeathBatch` departed-LKI binding for `ObjectSelector::Remembered` (`managym/src/flow/triggers.rs`, `resolution.rs`) + `token.fungus_dinosaur_0_0_g` in `tokens.json`.
+  3. Per-grant slot assignment for `granted_play_statics` + stack-spell `AddSubtypes` reading from `Affected::Object` continuous effects (`managym/src/flow/statics.rs`).
+- **Cards** (in `managym/cards/data/lci.json`, tests in `managym/cards/tests/cards/lci.rs`):
+  1. `lci.matzalantli_the_great_door` — Matzalantli, the Great Door // The Core
+  2. `lci.tarrians_journal` — Tarrian's Journal // The Tomb of Aclazotz
+  3. `lci.the_skullspore_nexus` — The Skullspore Nexus
+- **Test roots & focused commands**:
+  ```sh
+  (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog --test observability --test h_l lci:: -- --test-threads 2)
+  (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym --test rules_tests -- --test-threads 2)
+  ```
+- **Deleted symbols**: None.
+
+### Slice 4 — `slice-4-explore-replacement-untap-batch` (2 cards + 2 local primitives)
+
+- **Primitives** (Shared mechanisms #4, #5):
+  1. `ProposedEvent::Explore` + `ReplacementEffect::ExploreInstead` (`managym/state/src/card.rs`, `managym/src/flow/proposed_event.rs`, `resolution.rs`, `functioning_abilities.rs`, `mana/profile.rs`, `ability_description.rs`, `record_vocabulary.rs`, `observability.rs`).
+  2. Simultaneous untap-step `GameEvent::Simultaneous` wrapping `untap_all_permanents` + `TriggerCondition::BecomesUntapped.per` + `Condition::DuringUntapStep` (`managym/state/src/ability.rs`, `managym/src/flow/zones.rs`, `triggers.rs`, `statics.rs`, `tick.rs`, `ability_description.rs`, `observability.rs`).
+- **Cards** (in `managym/cards/data/lci.json`, tests in `managym/cards/tests/cards/lci.rs`):
+  1. `lci.the_millennium_calendar` — The Millennium Calendar
+  2. `lci.twists_and_turns` — Twists and Turns // Mycoid Maze
+- **Test roots & focused commands**:
+  ```sh
+  (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog --test observability --test h_l lci:: -- --test-threads 2)
+  (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym --test rules_tests -- --test-threads 2)
+  ```
+- **Deleted symbols**: None.
+
+### Slice 5 — `slice-5-craft-locus-handoff` (1 card + Craft/Locus primitives + Card-Batch Handoff Checks)
+
+- **Primitives** (Shared mechanism #6):
+  1. `CardPredicate.has_activated_ability: bool` (`managym/state/src/predicate.rs`, `predicate/wire.rs`, `managym/src/flow/statics.rs`, `layers.rs`).
+  2. `PaymentCost::Craft { predicate, min, max }` + `Toward::Craft` + craft exile-link handoff on transformed return (`managym/state/src/ability.rs`, `payment.rs`, `managym/src/flow/payment.rs`, `play.rs`, `resolution.rs`, `action.rs`, `decision.rs`, `continuation.rs`, `ability_description.rs`, `record_vocabulary.rs`, `policy_input/`, `observability.rs`).
+  3. `StaticAbility::HasActivatedAbilitiesOf.once_each_turn: bool` (`managym/state/src/card.rs`, `managym/src/flow/layers.rs`, `ability_description/`).
+  4. `TriggerCondition::ActivatesAbility.any_zone: bool` (`managym/state/src/ability.rs`, `managym/src/flow/triggers.rs`, `ability_description.rs`).
+- **Card** (in `managym/cards/data/lci.json`, tests in `managym/cards/tests/cards/lci.rs`):
+  1. `lci.the_enigma_jewel` — The Enigma Jewel // Locus of Enlightenment
+- **Focused Rust tests**:
+  ```sh
+  (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog --test observability --test h_l lci:: -- --test-threads 2)
+  (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib record_vocabulary effect_execution -- --test-threads 2)
+  ```
+- **Deleted symbols**: None.
+- **Card-batch handoff checks** (`docs/development.md#card-batch-handoff-checks`, run under `/usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2` for all native steps):
+  1. Rebuild native extension & refresh printings/Scryfall snapshot using local bulk file:
+     ```sh
+     /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 uv run python scripts/build_managym_extension.py
+     uv run python scripts/cards/refresh_printings.py "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"
+     uv run python scripts/refresh_card_fixture.py --bulk "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"
+     ```
+  2. Author Oracle rulings for all 33 cards in `managym/tests/fixtures/oracle_rulings/lci.jsonl` / `lci.none.txt` and `xln.jsonl` (see Authoritative rulings plan below), run `rulings_census.py --set lci --set xln --dump-missing`, and link any newly in-scope judge Q&A rows via `judge_qa_census.py check`.
+  3. Rust handoff suite (foreground, under shared native lock, `CARGO_BUILD_JOBS=2`):
+     ```sh
+     (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo fmt --all -- --check)
+     (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo clippy --workspace --all-targets --all-features)
+     (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym --test conformance_tests -- --test-threads 2)
+     (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym-cards --lib printings:: -- --test-threads 2)
+     (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog -- --test-threads 2)
+     (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test observability -- --test-threads 2)
+     (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym --test rules_tests oracle_rulings -- --test-threads 2)
+     (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym --test rules_tests mechanic_rulings -- --nocapture --test-threads 2)
+     (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym --test rules_tests cr_citations -- --test-threads 2)
+     (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib state_edit -- --test-threads 2)
+     (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lci:: -- --test-threads 2)
+     (cd managym && /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test s_z xln:: -- --test-threads 2)
+     ```
+  4. Python handoff suite (from repo root):
+     ```sh
+     uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q
+     uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv
+     uv run --no-project python scripts/rulings_census.py --set lci --set xln
+     uv run --no-project python scripts/judge_qa_census.py check
+     uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
+     uv run --extra dev pytest tests/model/test_input_readings.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q
+     ```
+  5. Verify both policy-input layouts, legal offers & order under `skip_trivial`, viewer privacy (`The Belligerent` library-top, `ExileUntil` face-up visibility, `Quintorius` / `Growing Rites` look-at), sampled worlds, forks, and replay across new mechanics. Record results and tested commit in this plan.
+
+---
+
+## Authoritative rulings plan
+
+All 178 WotC Scryfall rulings across the 33 cards were fetched and archived in `.lf/scratch/lci2_rulings.json` (94 unique texts; 7 cards have zero rulings and go into `managym/tests/fixtures/oracle_rulings/lci.none.txt`: `Captivating Cave`, `Cavernous Maw`, `Forgotten Monument`, `Fungal Fortitude`, `Might of the Ancestors`, `Promising Vein`, `Tarrian's Soulcleaver`). After refreshing printings, run `uv run --no-project python scripts/rulings_census.py --set lci --set xln --dump-missing` and classify every row in `lci.jsonl` / `xln.jsonl` using CR-verified expected behavior (never external-engine behavior as authority):
+
+- **Shared Discover boilerplate (9 rulings × 10 cards = 90 rows)**: `Brass's Tunnel-Grinder`, `Chimil`, `Etali's Favor`, `Hidden Cataract`, `Hidden Courtyard`, `Hidden Necropolis`, `Hidden Nursery`, `Hidden Volcano`, `Quintorius Kand`, `Zoetic Glyph`. Reuse existing verified LCI Discover witnesses (e.g., `lci::trumpeting_carnosaur_*`) where the ruling is card-agnostic, and write card-specific witnesses where targeting/triggering applies (`Etali's Favor` Aura fizzle, `Zoetic Glyph` stack-vs-battlefield graveyard trigger, `Tecutlan` X-spell mana value).
+- **Shared Descend / Fathomless Descent boilerplate (5 rows)**: `Matzalantli`, `Song of Stupefaction`, `The Everflowing Well` (intervening-if at trigger & resolution; fathomless descent counts permanent cards in graveyard).
+- **Card-specific rulings (83 rows)** — every in-scope ruling gets a dedicated Rust `#[test]` witness in `lci.rs` (or `xln.rs` for `Growing Rites of Itlimoc`):
+  - `Brass's Tunnel-Grinder // Tecutlan` (9 specific): discard 0 → draw 1; X-spell MV on Tecutlan; Tecutlan resolves before spell; descend-this-turn counting, tokens excluded, cards leaving GY still count, Grinder entering after descend still triggers, end-step intervening-if.
+  - `Chimil, the Inner Sun` (2 specific): counterspell still targets uncounterable spell & executes secondary effects; Chimil itself is counterable on stack.
+  - `Deeproot Pilgrimage` (1): simultaneous tap of multiple nontoken Merfolk triggers once.
+  - `Grasping Shadows // Shadows' Lair` (3): attacking alone vs partner removed from combat; entering attacking after trigger; dread counters retained on transform.
+  - `Growing Rites of Itlimoc` (`xln.rs`, 3): end-step 4-creature intervening-if; orderable before end-step departure trigger; temporary end-of-turn control/animation persists through end step.
+  - `Matzalantli // The Core` (2 specific): transform stays tapped / same object; The Core's ability is a mana ability (no stack).
+  - `Petrify` (1): blocks keyword activated abilities (with colons) as well as printed activated/mana abilities.
+  - `Poetic Ingenuity` (1): cast trigger resolves before artifact spell (token created even if countered).
+  - `Quintorius Kand` (1 specific): `-6` exiled cards obey normal timing and cost rules.
+  - `Song of Stupefaction` (2 specific): cannot choose to mill 2 with <2 cards in library (CR 701.13b); `-X/-0` updates dynamically with graveyard permanent count.
+  - `Spelunking` (2): CR 616.1 player choice vs land's enters-tapped replacement vs forced tapped entry always untapped; simultaneous entry with Spelunking still enters tapped (CR 614.12).
+  - `Tarrian's Journal // The Tomb of Aclazotz` (9): empty-hand discard transforms; Tomb grants later-in-turn permission obeying timing; cast creature is a Vampire on stack and battlefield; multiple activations stack independently; finality counters work on any permanent, redundant in multiples, ignore non-graveyard departures, and persist through ability loss.
+  - `The Belligerent` (4): look at top any time until EOT; hidden during cast/play/activation until complete; Adventure castable from top; normal costs and timing.
+  - `The Enigma Jewel // Locus of Enlightenment` (17): Jewel mana pays Craft; activated-ability definition; Locus inherits only activated abilities (not static/triggered/non-activated keywords); name self-reference; per-ability once-each-turn even for duplicate exiled cards; mana abilities not copied (even mana-costing ones); copy resolves first, doesn't re-trigger, preserves mode/X/division, makes resolution choices separately, may change any subset of targets; craft links persist across control/copy changes; mixed battlefield+GY materials; tokens can pay craft but don't link; non-TDFC clone stays in exile (CR 712.14a).
+  - `The Everflowing Well // The Myriad Pools` (6 specific): resolves before spell; copies printed + cast choices; X=0 on battlefield; target keeps counters/non-copy effects; no ETB abilities trigger; descend 8 threshold.
+  - `The Millennium Calendar` (2): untap-step trigger waits until upkeep and stacks alongside upkeep triggers; countered 1,000+ state trigger immediately re-triggers.
+  - `The Skullspore Nexus` (4): spell moves to stack before cost reduction is calculated (hand-size CDA updates); power changes during mana abilities don't alter locked cost; token uses LKI battlefield power of dying nontoken creatures; doubling power gives `+X/+0`.
+  - `Twists and Turns // Mycoid Maze` (7): 2+ copies stack scry 1 + scry 1 + explore; full explore sequence; no priority mid-explore; empty library grants +1/+1 counter; departed creature still explores (no counter, optional GY); repeated explore with nonland left on top; noncreature permanent exploring.
+  - `Volatile Fault` (2): illegal target fizzles Treasure; indestructible nonbasic still lets opponent search and creates Treasure.
+  - `Zoetic Glyph` (5 specific): retains types/subtypes/supertypes & unattaches animated Equipment; layer 7b timestamp ordering vs other base-P/T setters; keeps +X/+Y, counters, and P/T switch; summoning sickness tracks battlefield duration; illegal Aura target dies from stack without discovering.
+
+---
+
+## Stress shapes
+
+For `card-perf` evaluation:
+
+1. **Craft unbounded material selection (`The Enigma Jewel`)**
+   - **Cards**: `The Enigma Jewel` + 12 nonland permanents with activated abilities on battlefield + 12 nonland cards with activated abilities in graveyard.
+   - **Step**: Main-phase craft activation payment (`PaymentCost::Craft { min: 4, max: None }`).
+   - **Growth axis**: Number of eligible craft materials `N` (offer count per selection step is `O(N)` and multi-step depth is up to `N`, bounded only by stopping choice once `>= 4` are chosen; ensure candidate scanning and payment-preview feasibility check stay linear without exponential subset enumeration!).
+2. **Inherited activated abilities & copy triggers (`Locus of Enlightenment`)**
+   - **Cards**: `Locus of Enlightenment` crafted with 8–12 cards each having 2–3 activated abilities (including mana abilities and targeted abilities).
+   - **Step**: Layer 6 evaluation (`InheritedActivated`), priority action enumeration, and activation-copy stack retargeting.
+   - **Growth axis**: Number of exiled craft materials × abilities per card (grows Locus's effective `activated_abilities` list, `once_each_turn` lookup set, and mana-source preview table if any donated ability is a mana ability).
+3. **Simultaneous untap-step batching (`The Millennium Calendar`)**
+   - **Cards**: `The Millennium Calendar` + 20–40 tapped permanents (mix of lands, creatures, stun-countered permanents).
+   - **Step**: Untap step (`untap_all_permanents` emitting `Simultaneous` batch) and upkeep trigger stacking.
+   - **Growth axis**: Number of permanents untapping simultaneously (verify single batched trigger evaluation, zero per-permanent layer rebuilds during untap loop).
+4. **Stacked Explore replacements (`Twists and Turns`)**
+   - **Cards**: 3–4 copies of `Twists and Turns` + creature exploring repeatedly.
+   - **Step**: Resolution of `Effect::Explore` through `ProposedEvent::Explore` replacement choice & CR 616.1 ordering.
+   - **Growth axis**: Number of `Twists and Turns` copies `K` (replacement choice fan-out at each step of `K!` orderings if distinct, collapsed when identical copies share equivalent replacement effects; verify identical copies don't explode choices unnecessarily while preserving distinct replacement choices).
+5. **Mana-source producer tracking (`Tecutlan, the Searing Rift` & `The Myriad Pools`)**
+   - **Cards**: `Tecutlan` / `The Myriad Pools` alongside 10+ mana-producing lands/Treasures in pool and on battlefield.
+   - **Step**: Casting a permanent spell (`mana_sources_in_use()` + `same_mana_producer` / `ManaSpendChoice` expansion).
+   - **Growth axis**: Distinct mana producers in pool (verify `HistoryMask::MANA_SOURCES` stays gated to boards that actually read mana sources so ordinary boards pay zero extra spend offers).
+6. **Multi-activation graveyard casting & top-of-library permissions (`The Tomb of Aclazotz` & `The Belligerent`)**
+   - **Cards**: `The Tomb of Aclazotz` activated 2–3 times in one turn with 15+ creature cards in graveyard; `The Belligerent` attacking with `PlayPermission(LibraryTop)`.
+   - **Step**: Priority cast-offer enumeration (`priority_cast_choices` + `StaticPlaySource` slot deduplication).
+   - **Growth axis**: Active granted `PlayPermission` records × graveyard creature count (ensure identical unused `Tomb` permissions don't multiply duplicate cast offers per creature while still permitting sequential casts up to the number of activations).

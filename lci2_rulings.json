@@ -1,0 +1,1406 @@
+{
+  "af1553eb-4f9f-4335-9078-56649bd8d8fc": {
+    "name": "Brass's Tunnel-Grinder // Tecutlan, the Searing Rift",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You choose how many cards to discard as the first ability of Brass's Tunnel-Grinder resolves. You may choose to discard no cards and just draw a card."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If a permanent spell cast using mana produced by Tecutlan, the Searing Rift has {X} in its mana cost, use the value chosen for X when calculating that spell's mana value."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Tecutlan, the Searing Rift's triggered ability will resolve before the spell that caused it to trigger."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "A spell's mana value is determined only by its mana cost. Ignore any alternative costs, additional costs, cost increases, or cost reductions."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "When you discover, you must exile cards. The only optional part of the ability is whether you cast the exiled card or put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You exile the cards face up. All players will be able to see them."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you cast a spell \"without paying its mana cost\", you can't choose to cast it for any alternative costs. You can, however, pay additional costs. If the spell has any mandatory additional costs, you must pay those to cast it."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the discovered card has {X} in its mana cost, you must choose 0 as the value of X when casting it without paying its mana cost."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you can't cast the discovered card (perhaps because there are no legal targets for the spell), you'll put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Some spells and abilities that cause you to discover may require targets. If each target chosen is an illegal target as that spell or ability tries to resolve, it won't resolve and you won't discover."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The mana value of a split card is determined by the combined mana cost of its two halves. If discover allows you to cast a split card, you may cast either half (as long as its mana value is less than or equal to the effect's discover value) but not both halves."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you discover an adventurer card, split card, or modal double-faced card, you might be able to cast that card with either set of characteristics depending on the effect's discover value. For example, if you discover 4 and reveal Galvanic Giant (an adventurer card from Wilds of Eldraine with a mana value of 4), you could cast Galvanic Giant, but not Storm Reading (its Adventure, which has a mana value of 7). If you discover 7 and reveal Galvanic Giant, you could cast either Galvanic Giant or Storm Reading."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Some cards refer to a player who has \"descended this turn.\" This means that a permanent card has been put into that player's graveyard from anywhere this turn."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Some cards refer to the number of times a player descended this turn. Those cards care about the number of permanent cards put into that player's graveyard from anywhere this turn."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "In either case, it doesn't matter if those cards are still in that player's graveyard."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "A permanent card is an artifact, battle, creature, enchantment, land, or planeswalker card. Tokens are not cards, and while tokens are put into the graveyard before ceasing to exist, that action doesn't count as a player having descended."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Multiple cards have abilities that begin with \"At the beginning of your end step, if you descended this turn.\" These cards don't need to have been under your control at the time you descended. For example, if a permanent card is put into your graveyard during your first main phase and you cast Stalactite Stalker your second main phase, its ability will trigger at the beginning of your end step."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "af1553eb-4f9f-4335-9078-56649bd8d8fc",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Abilities that begin with \"At the beginning of your end step, if you descended this turn\" will trigger only once during your end step, no matter how many times you descended this turn. However, if you haven't descended this turn as your end step begins, the ability won't trigger at all. It's not possible to put a permanent card into your graveyard during the end step in time to have the ability trigger."
+      }
+    ]
+  },
+  "4c77767a-8133-43bc-b7a5-09a73259d354": {
+    "name": "Captivating Cave",
+    "rulings": []
+  },
+  "952ab8fe-f7d3-4673-89de-8c6d3f8a081f": {
+    "name": "Cavernous Maw",
+    "rulings": []
+  },
+  "119d9671-61ba-4629-89b1-f94bdec5cb74": {
+    "name": "Chimil, the Inner Sun",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "119d9671-61ba-4629-89b1-f94bdec5cb74",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The mana value of a split card is determined by the combined mana cost of its two halves. If discover allows you to cast a split card, you may cast either half (as long as its mana value is less than or equal to the effect's discover value) but not both halves."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "119d9671-61ba-4629-89b1-f94bdec5cb74",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "When you discover, you must exile cards. The only optional part of the ability is whether you cast the exiled card or put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "119d9671-61ba-4629-89b1-f94bdec5cb74",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you cast a spell \"without paying its mana cost\", you can't choose to cast it for any alternative costs. You can, however, pay additional costs. If the spell has any mandatory additional costs, you must pay those to cast it."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "119d9671-61ba-4629-89b1-f94bdec5cb74",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "A spell's mana value is determined only by its mana cost. Ignore any alternative costs, additional costs, cost increases, or cost reductions."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "119d9671-61ba-4629-89b1-f94bdec5cb74",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the discovered card has {X} in its mana cost, you must choose 0 as the value of X when casting it without paying its mana cost."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "119d9671-61ba-4629-89b1-f94bdec5cb74",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "A spell or ability that counters spells can still target spells that can't be countered. When that spell or ability resolves, the uncounterable spell won't be countered, but any additional effects of the countering spell or ability will still happen."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "119d9671-61ba-4629-89b1-f94bdec5cb74",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you can't cast the discovered card (perhaps because there are no legal targets for the spell), you'll put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "119d9671-61ba-4629-89b1-f94bdec5cb74",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Chimil, the Inner Sun's first ability applies only while it's on the battlefield. While it's a spell, it can be countered."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "119d9671-61ba-4629-89b1-f94bdec5cb74",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you discover an adventurer card, split card, or modal double-faced card, you might be able to cast that card with either set of characteristics depending on the effect's discover value. For example, if you discover 4 and reveal Galvanic Giant (an adventurer card from Wilds of Eldraine with a mana value of 4), you could cast Galvanic Giant, but not Storm Reading (its Adventure, which has a mana value of 7). If you discover 7 and reveal Galvanic Giant, you could cast either Galvanic Giant or Storm Reading."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "119d9671-61ba-4629-89b1-f94bdec5cb74",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Some spells and abilities that cause you to discover may require targets. If each target chosen is an illegal target as that spell or ability tries to resolve, it won't resolve and you won't discover."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "119d9671-61ba-4629-89b1-f94bdec5cb74",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You exile the cards face up. All players will be able to see them."
+      }
+    ]
+  },
+  "188656d8-4ea8-4e58-88da-b010a16eb6f2": {
+    "name": "Deeproot Pilgrimage",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "188656d8-4ea8-4e58-88da-b010a16eb6f2",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If more than one nontoken Merfolk you control becomes tapped at the same time (for example, to pay the cost of Adaptive Gemguard's activated ability), Deeproot Pilgrimage's ability will trigger only once."
+      }
+    ]
+  },
+  "df98b93b-0aa6-4bea-9d8d-798ebc795b0b": {
+    "name": "Etali's Favor",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "df98b93b-0aa6-4bea-9d8d-798ebc795b0b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "A spell's mana value is determined only by its mana cost. Ignore any alternative costs, additional costs, cost increases, or cost reductions."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "df98b93b-0aa6-4bea-9d8d-798ebc795b0b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "When you discover, you must exile cards. The only optional part of the ability is whether you cast the exiled card or put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "df98b93b-0aa6-4bea-9d8d-798ebc795b0b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You exile the cards face up. All players will be able to see them."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "df98b93b-0aa6-4bea-9d8d-798ebc795b0b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you cast a spell \"without paying its mana cost\", you can't choose to cast it for any alternative costs. You can, however, pay additional costs. If the spell has any mandatory additional costs, you must pay those to cast it."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "df98b93b-0aa6-4bea-9d8d-798ebc795b0b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the discovered card has {X} in its mana cost, you must choose 0 as the value of X when casting it without paying its mana cost."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "df98b93b-0aa6-4bea-9d8d-798ebc795b0b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you can't cast the discovered card (perhaps because there are no legal targets for the spell), you'll put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "df98b93b-0aa6-4bea-9d8d-798ebc795b0b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Some spells and abilities that cause you to discover may require targets. If each target chosen is an illegal target as that spell or ability tries to resolve, it won't resolve and you won't discover."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "df98b93b-0aa6-4bea-9d8d-798ebc795b0b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The mana value of a split card is determined by the combined mana cost of its two halves. If discover allows you to cast a split card, you may cast either half (as long as its mana value is less than or equal to the effect's discover value) but not both halves."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "df98b93b-0aa6-4bea-9d8d-798ebc795b0b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you discover an adventurer card, split card, or modal double-faced card, you might be able to cast that card with either set of characteristics depending on the effect's discover value. For example, if you discover 4 and reveal Galvanic Giant (an adventurer card from Wilds of Eldraine with a mana value of 4), you could cast Galvanic Giant, but not Storm Reading (its Adventure, which has a mana value of 7). If you discover 7 and reveal Galvanic Giant, you could cast either Galvanic Giant or Storm Reading."
+      }
+    ]
+  },
+  "71393988-ad6f-43fd-9978-c0de15ae8e87": {
+    "name": "Forgotten Monument",
+    "rulings": []
+  },
+  "cf73d2e7-584f-41d0-8fc7-50d886dcf9fe": {
+    "name": "Fungal Fortitude",
+    "rulings": []
+  },
+  "522a4b02-24c7-45d2-9097-2803cc9fffad": {
+    "name": "Grasping Shadows // Shadows' Lair",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "522a4b02-24c7-45d2-9097-2803cc9fffad",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "A creature attacks alone if it's the only creature declared as an attacker during the declare attackers step. For example, the triggered ability of Grasping Shadows won't trigger if you attack with multiple creatures and all but one of them are removed from combat."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "522a4b02-24c7-45d2-9097-2803cc9fffad",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Once the ability of Grasping Shadows has triggered, creatures entering the battlefield attacking won't affect that ability."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "522a4b02-24c7-45d2-9097-2803cc9fffad",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Grasping Shadows keeps its dread counters as it transforms into Shadows' Lair."
+      }
+    ]
+  },
+  "ea9c459a-6047-43aa-968f-a582be4000e8": {
+    "name": "Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "ea9c459a-6047-43aa-968f-a582be4000e8",
+        "source": "wotc",
+        "published_at": "2017-09-29",
+        "comment": "The last ability of Growing Rites of Itlimoc doesn't trigger if you don't control four or more creatures as your end step begins. If you don't control four or more creatures as it resolves, it does nothing."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "ea9c459a-6047-43aa-968f-a582be4000e8",
+        "source": "wotc",
+        "published_at": "2017-09-29",
+        "comment": "If you control a creature that will be removed from the battlefield \"at the beginning of the next end step,\" you can resolve the ability of Growing Rites of Itlimoc before that creature leaves the battlefield."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "ea9c459a-6047-43aa-968f-a582be4000e8",
+        "source": "wotc",
+        "published_at": "2017-09-29",
+        "comment": "If you gain control of a creature \"until end of turn,\" or if a noncreature permanent you control becomes a creature \"until end of turn,\" it'll be a creature under your control through the entire end step."
+      }
+    ]
+  },
+  "927979d7-9b5c-4448-aef0-baf2907a89f1": {
+    "name": "Hidden Cataract",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "927979d7-9b5c-4448-aef0-baf2907a89f1",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "A spell's mana value is determined only by its mana cost. Ignore any alternative costs, additional costs, cost increases, or cost reductions."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "927979d7-9b5c-4448-aef0-baf2907a89f1",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "When you discover, you must exile cards. The only optional part of the ability is whether you cast the exiled card or put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "927979d7-9b5c-4448-aef0-baf2907a89f1",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You exile the cards face up. All players will be able to see them."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "927979d7-9b5c-4448-aef0-baf2907a89f1",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you cast a spell \"without paying its mana cost\", you can't choose to cast it for any alternative costs. You can, however, pay additional costs. If the spell has any mandatory additional costs, you must pay those to cast it."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "927979d7-9b5c-4448-aef0-baf2907a89f1",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the discovered card has {X} in its mana cost, you must choose 0 as the value of X when casting it without paying its mana cost."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "927979d7-9b5c-4448-aef0-baf2907a89f1",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you can't cast the discovered card (perhaps because there are no legal targets for the spell), you'll put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "927979d7-9b5c-4448-aef0-baf2907a89f1",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Some spells and abilities that cause you to discover may require targets. If each target chosen is an illegal target as that spell or ability tries to resolve, it won't resolve and you won't discover."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "927979d7-9b5c-4448-aef0-baf2907a89f1",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The mana value of a split card is determined by the combined mana cost of its two halves. If discover allows you to cast a split card, you may cast either half (as long as its mana value is less than or equal to the effect's discover value) but not both halves."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "927979d7-9b5c-4448-aef0-baf2907a89f1",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you discover an adventurer card, split card, or modal double-faced card, you might be able to cast that card with either set of characteristics depending on the effect's discover value. For example, if you discover 4 and reveal Galvanic Giant (an adventurer card from Wilds of Eldraine with a mana value of 4), you could cast Galvanic Giant, but not Storm Reading (its Adventure, which has a mana value of 7). If you discover 7 and reveal Galvanic Giant, you could cast either Galvanic Giant or Storm Reading."
+      }
+    ]
+  },
+  "e19d5071-4ea1-4883-b067-a21e553f96e0": {
+    "name": "Hidden Courtyard",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "e19d5071-4ea1-4883-b067-a21e553f96e0",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "A spell's mana value is determined only by its mana cost. Ignore any alternative costs, additional costs, cost increases, or cost reductions."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "e19d5071-4ea1-4883-b067-a21e553f96e0",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "When you discover, you must exile cards. The only optional part of the ability is whether you cast the exiled card or put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "e19d5071-4ea1-4883-b067-a21e553f96e0",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You exile the cards face up. All players will be able to see them."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "e19d5071-4ea1-4883-b067-a21e553f96e0",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you cast a spell \"without paying its mana cost\", you can't choose to cast it for any alternative costs. You can, however, pay additional costs. If the spell has any mandatory additional costs, you must pay those to cast it."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "e19d5071-4ea1-4883-b067-a21e553f96e0",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the discovered card has {X} in its mana cost, you must choose 0 as the value of X when casting it without paying its mana cost."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "e19d5071-4ea1-4883-b067-a21e553f96e0",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you can't cast the discovered card (perhaps because there are no legal targets for the spell), you'll put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "e19d5071-4ea1-4883-b067-a21e553f96e0",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Some spells and abilities that cause you to discover may require targets. If each target chosen is an illegal target as that spell or ability tries to resolve, it won't resolve and you won't discover."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "e19d5071-4ea1-4883-b067-a21e553f96e0",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The mana value of a split card is determined by the combined mana cost of its two halves. If discover allows you to cast a split card, you may cast either half (as long as its mana value is less than or equal to the effect's discover value) but not both halves."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "e19d5071-4ea1-4883-b067-a21e553f96e0",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you discover an adventurer card, split card, or modal double-faced card, you might be able to cast that card with either set of characteristics depending on the effect's discover value. For example, if you discover 4 and reveal Galvanic Giant (an adventurer card from Wilds of Eldraine with a mana value of 4), you could cast Galvanic Giant, but not Storm Reading (its Adventure, which has a mana value of 7). If you discover 7 and reveal Galvanic Giant, you could cast either Galvanic Giant or Storm Reading."
+      }
+    ]
+  },
+  "f780ee53-62b0-4c32-b5b7-047651f48e5f": {
+    "name": "Hidden Necropolis",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "f780ee53-62b0-4c32-b5b7-047651f48e5f",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "A spell's mana value is determined only by its mana cost. Ignore any alternative costs, additional costs, cost increases, or cost reductions."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "f780ee53-62b0-4c32-b5b7-047651f48e5f",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "When you discover, you must exile cards. The only optional part of the ability is whether you cast the exiled card or put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "f780ee53-62b0-4c32-b5b7-047651f48e5f",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You exile the cards face up. All players will be able to see them."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "f780ee53-62b0-4c32-b5b7-047651f48e5f",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you cast a spell \"without paying its mana cost\", you can't choose to cast it for any alternative costs. You can, however, pay additional costs. If the spell has any mandatory additional costs, you must pay those to cast it."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "f780ee53-62b0-4c32-b5b7-047651f48e5f",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the discovered card has {X} in its mana cost, you must choose 0 as the value of X when casting it without paying its mana cost."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "f780ee53-62b0-4c32-b5b7-047651f48e5f",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you can't cast the discovered card (perhaps because there are no legal targets for the spell), you'll put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "f780ee53-62b0-4c32-b5b7-047651f48e5f",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Some spells and abilities that cause you to discover may require targets. If each target chosen is an illegal target as that spell or ability tries to resolve, it won't resolve and you won't discover."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "f780ee53-62b0-4c32-b5b7-047651f48e5f",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The mana value of a split card is determined by the combined mana cost of its two halves. If discover allows you to cast a split card, you may cast either half (as long as its mana value is less than or equal to the effect's discover value) but not both halves."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "f780ee53-62b0-4c32-b5b7-047651f48e5f",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you discover an adventurer card, split card, or modal double-faced card, you might be able to cast that card with either set of characteristics depending on the effect's discover value. For example, if you discover 4 and reveal Galvanic Giant (an adventurer card from Wilds of Eldraine with a mana value of 4), you could cast Galvanic Giant, but not Storm Reading (its Adventure, which has a mana value of 7). If you discover 7 and reveal Galvanic Giant, you could cast either Galvanic Giant or Storm Reading."
+      }
+    ]
+  },
+  "1a26e2d6-6bfc-4cdc-9bd6-8b37a9be2961": {
+    "name": "Hidden Nursery",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "1a26e2d6-6bfc-4cdc-9bd6-8b37a9be2961",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "A spell's mana value is determined only by its mana cost. Ignore any alternative costs, additional costs, cost increases, or cost reductions."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1a26e2d6-6bfc-4cdc-9bd6-8b37a9be2961",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "When you discover, you must exile cards. The only optional part of the ability is whether you cast the exiled card or put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1a26e2d6-6bfc-4cdc-9bd6-8b37a9be2961",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You exile the cards face up. All players will be able to see them."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1a26e2d6-6bfc-4cdc-9bd6-8b37a9be2961",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you cast a spell \"without paying its mana cost\", you can't choose to cast it for any alternative costs. You can, however, pay additional costs. If the spell has any mandatory additional costs, you must pay those to cast it."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1a26e2d6-6bfc-4cdc-9bd6-8b37a9be2961",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the discovered card has {X} in its mana cost, you must choose 0 as the value of X when casting it without paying its mana cost."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1a26e2d6-6bfc-4cdc-9bd6-8b37a9be2961",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you can't cast the discovered card (perhaps because there are no legal targets for the spell), you'll put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1a26e2d6-6bfc-4cdc-9bd6-8b37a9be2961",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Some spells and abilities that cause you to discover may require targets. If each target chosen is an illegal target as that spell or ability tries to resolve, it won't resolve and you won't discover."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1a26e2d6-6bfc-4cdc-9bd6-8b37a9be2961",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The mana value of a split card is determined by the combined mana cost of its two halves. If discover allows you to cast a split card, you may cast either half (as long as its mana value is less than or equal to the effect's discover value) but not both halves."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1a26e2d6-6bfc-4cdc-9bd6-8b37a9be2961",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you discover an adventurer card, split card, or modal double-faced card, you might be able to cast that card with either set of characteristics depending on the effect's discover value. For example, if you discover 4 and reveal Galvanic Giant (an adventurer card from Wilds of Eldraine with a mana value of 4), you could cast Galvanic Giant, but not Storm Reading (its Adventure, which has a mana value of 7). If you discover 7 and reveal Galvanic Giant, you could cast either Galvanic Giant or Storm Reading."
+      }
+    ]
+  },
+  "a1c7cd7a-0795-4135-b787-effeb981d95b": {
+    "name": "Hidden Volcano",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "a1c7cd7a-0795-4135-b787-effeb981d95b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "A spell's mana value is determined only by its mana cost. Ignore any alternative costs, additional costs, cost increases, or cost reductions."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "a1c7cd7a-0795-4135-b787-effeb981d95b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "When you discover, you must exile cards. The only optional part of the ability is whether you cast the exiled card or put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "a1c7cd7a-0795-4135-b787-effeb981d95b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You exile the cards face up. All players will be able to see them."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "a1c7cd7a-0795-4135-b787-effeb981d95b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you cast a spell \"without paying its mana cost\", you can't choose to cast it for any alternative costs. You can, however, pay additional costs. If the spell has any mandatory additional costs, you must pay those to cast it."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "a1c7cd7a-0795-4135-b787-effeb981d95b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the discovered card has {X} in its mana cost, you must choose 0 as the value of X when casting it without paying its mana cost."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "a1c7cd7a-0795-4135-b787-effeb981d95b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you can't cast the discovered card (perhaps because there are no legal targets for the spell), you'll put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "a1c7cd7a-0795-4135-b787-effeb981d95b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Some spells and abilities that cause you to discover may require targets. If each target chosen is an illegal target as that spell or ability tries to resolve, it won't resolve and you won't discover."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "a1c7cd7a-0795-4135-b787-effeb981d95b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The mana value of a split card is determined by the combined mana cost of its two halves. If discover allows you to cast a split card, you may cast either half (as long as its mana value is less than or equal to the effect's discover value) but not both halves."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "a1c7cd7a-0795-4135-b787-effeb981d95b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you discover an adventurer card, split card, or modal double-faced card, you might be able to cast that card with either set of characteristics depending on the effect's discover value. For example, if you discover 4 and reveal Galvanic Giant (an adventurer card from Wilds of Eldraine with a mana value of 4), you could cast Galvanic Giant, but not Storm Reading (its Adventure, which has a mana value of 7). If you discover 7 and reveal Galvanic Giant, you could cast either Galvanic Giant or Storm Reading."
+      }
+    ]
+  },
+  "16182e01-22ff-4786-985d-919b47c4aa4d": {
+    "name": "Matzalantli, the Great Door // The Core",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "16182e01-22ff-4786-985d-919b47c4aa4d",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Transforming Matzalantli doesn't cause it to leave the battlefield. It also doesn't cause it to become untapped."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "16182e01-22ff-4786-985d-919b47c4aa4d",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The Core's activated ability is a mana ability. It doesn't use the stack and can't be responded to."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "16182e01-22ff-4786-985d-919b47c4aa4d",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Cards with the ability word \"fathomless descent\" have abilities that care how many permanent cards are in your graveyard."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "16182e01-22ff-4786-985d-919b47c4aa4d",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Some descend triggered abilities include intervening \"if\" clauses (i.e. \"if you have [four or eight] permanent cards in your graveyard\" in the middle of the ability). Each of these abilities checks your graveyard at the moment it would trigger to see if it does. If you don't have the required number of permanent cards in your graveyard at that time, the ability doesn't trigger at all. If it does trigger, it will check again as it tries to resolve. If you don't have the required number of permanent cards in your graveyard at that time, the ability won't resolve and none of its effects will happen."
+      }
+    ]
+  },
+  "5e4107ce-8450-4501-9cb3-a6344ef320f1": {
+    "name": "Might of the Ancestors",
+    "rulings": []
+  },
+  "ebec110e-aff3-48aa-abf6-309dd2ffb478": {
+    "name": "Petrify",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "ebec110e-aff3-48aa-abf6-309dd2ffb478",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Activated abilities contain a colon. They're generally written \"[Cost]: [Effect].\" Some keywords are activated abilities and will have colons in their reminder text."
+      }
+    ]
+  },
+  "9780d975-acbe-40c6-b444-1e1e6b772788": {
+    "name": "Poetic Ingenuity",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "9780d975-acbe-40c6-b444-1e1e6b772788",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Poetic Ingenuity's last ability resolves before the spell that caused it to trigger. You create a Dinosaur token even if the artifact spell is countered."
+      }
+    ]
+  },
+  "861eb7d7-7616-4620-a4fd-4b8c3bf00dd1": {
+    "name": "Promising Vein",
+    "rulings": []
+  },
+  "91babc5f-ebeb-4894-8c35-b0f60249cb80": {
+    "name": "Quintorius Kand",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "91babc5f-ebeb-4894-8c35-b0f60249cb80",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You must follow all normal timing rules for a card you play with Quintorius Kand's last ability and, if it's a spell, you must pay its costs to cast it."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "91babc5f-ebeb-4894-8c35-b0f60249cb80",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "A spell's mana value is determined only by its mana cost. Ignore any alternative costs, additional costs, cost increases, or cost reductions."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "91babc5f-ebeb-4894-8c35-b0f60249cb80",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "When you discover, you must exile cards. The only optional part of the ability is whether you cast the exiled card or put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "91babc5f-ebeb-4894-8c35-b0f60249cb80",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You exile the cards face up. All players will be able to see them."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "91babc5f-ebeb-4894-8c35-b0f60249cb80",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you cast a spell \"without paying its mana cost\", you can't choose to cast it for any alternative costs. You can, however, pay additional costs. If the spell has any mandatory additional costs, you must pay those to cast it."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "91babc5f-ebeb-4894-8c35-b0f60249cb80",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the discovered card has {X} in its mana cost, you must choose 0 as the value of X when casting it without paying its mana cost."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "91babc5f-ebeb-4894-8c35-b0f60249cb80",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you can't cast the discovered card (perhaps because there are no legal targets for the spell), you'll put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "91babc5f-ebeb-4894-8c35-b0f60249cb80",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Some spells and abilities that cause you to discover may require targets. If each target chosen is an illegal target as that spell or ability tries to resolve, it won't resolve and you won't discover."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "91babc5f-ebeb-4894-8c35-b0f60249cb80",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The mana value of a split card is determined by the combined mana cost of its two halves. If discover allows you to cast a split card, you may cast either half (as long as its mana value is less than or equal to the effect's discover value) but not both halves."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "91babc5f-ebeb-4894-8c35-b0f60249cb80",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you discover an adventurer card, split card, or modal double-faced card, you might be able to cast that card with either set of characteristics depending on the effect's discover value. For example, if you discover 4 and reveal Galvanic Giant (an adventurer card from Wilds of Eldraine with a mana value of 4), you could cast Galvanic Giant, but not Storm Reading (its Adventure, which has a mana value of 7). If you discover 7 and reveal Galvanic Giant, you could cast either Galvanic Giant or Storm Reading."
+      }
+    ]
+  },
+  "87300967-1a59-4dce-8876-f008ff3bfb0b": {
+    "name": "Song of Stupefaction",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "87300967-1a59-4dce-8876-f008ff3bfb0b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you don't have at least two cards in your library, you can't choose to mill two cards."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "87300967-1a59-4dce-8876-f008ff3bfb0b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The value of X will change as the number of permanent cards in your graveyard changes."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "87300967-1a59-4dce-8876-f008ff3bfb0b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Cards with the ability word \"fathomless descent\" have abilities that care how many permanent cards are in your graveyard."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "87300967-1a59-4dce-8876-f008ff3bfb0b",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Some descend triggered abilities include intervening \"if\" clauses (i.e. \"if you have [four or eight] permanent cards in your graveyard\" in the middle of the ability). Each of these abilities checks your graveyard at the moment it would trigger to see if it does. If you don't have the required number of permanent cards in your graveyard at that time, the ability doesn't trigger at all. If it does trigger, it will check again as it tries to resolve. If you don't have the required number of permanent cards in your graveyard at that time, the ability won't resolve and none of its effects will happen."
+      }
+    ]
+  },
+  "2962fe4c-bf48-454b-8a6b-0f8253352ae8": {
+    "name": "Spelunking",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "2962fe4c-bf48-454b-8a6b-0f8253352ae8",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If a land has an ability that says it enters the battlefield tapped, you choose the order in which that ability's effect and Spelunking's effect apply. This means you can choose to have the land enter tapped or untapped. If a land you control is simply put onto the battlefield tapped without a replacement effect being applied, it always enters untapped if you control Spelunking."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "2962fe4c-bf48-454b-8a6b-0f8253352ae8",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If Spelunking would enter the battlefield at the same time a land you control would enter the battlefield tapped, that land still enters the battlefield tapped."
+      }
+    ]
+  },
+  "a75b02ba-b0c8-47e3-a05c-e9ba221a7578": {
+    "name": "Tarrian's Journal // The Tomb of Aclazotz",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "a75b02ba-b0c8-47e3-a05c-e9ba221a7578",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Multiple finality counters on a single permanent are redundant."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "a75b02ba-b0c8-47e3-a05c-e9ba221a7578",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You can discard your hand even if you hand has zero cards in it."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "a75b02ba-b0c8-47e3-a05c-e9ba221a7578",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You don't choose which creature spell you're casting while activating or resolving The Tomb of Aclazotz's last ability. The ability creates a permission for you to cast a creature spell from your graveyard later in the turn."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "a75b02ba-b0c8-47e3-a05c-e9ba221a7578",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You must still follow any timing restrictions and permissions for creature spells you cast with the permission granted by The Tomb of Aclazotz's last ability. Normally, you'll be able to cast them only during your main phase while the stack is empty."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "a75b02ba-b0c8-47e3-a05c-e9ba221a7578",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The creature spell you cast will be a Vampire in addition to its other types while on the stack. The resulting creature will be a Vampire in addition to its other types."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "a75b02ba-b0c8-47e3-a05c-e9ba221a7578",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you somehow activate The Tome of Aclazotz's ability more than once during a turn, you can cast a creature spell for each ability's permission. Similarly, if another effect allows you to cast a creature spell from your graveyard, you may use that permission and later use The Tomb of Aclazotz's ability to cast another creature spell."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "a75b02ba-b0c8-47e3-a05c-e9ba221a7578",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Finality counters work on any permanent, not only creatures. If a permanent with a finality counter on it would be put into a graveyard from the battlefield, exile it instead."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "a75b02ba-b0c8-47e3-a05c-e9ba221a7578",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Finality counters don't stop permanents from going to zones other than the graveyard from the battlefield. For example, if a permanent with a finality counter on it would be put into its owner's hand from the battlefield, it does so normally."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "a75b02ba-b0c8-47e3-a05c-e9ba221a7578",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Finality counters aren't keyword counters, and a finality counter doesn't give any abilities to the permanent it's on. If that permanent loses its abilities and then would go to a graveyard, it will still be exiled instead."
+      }
+    ]
+  },
+  "2ffb38ec-5852-4e91-85a5-cfccd1f23556": {
+    "name": "Tarrian's Soulcleaver",
+    "rulings": []
+  },
+  "9a0c9023-9431-4f98-b167-ab4c7215319c": {
+    "name": "The Belligerent",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "9a0c9023-9431-4f98-b167-ab4c7215319c",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Once The Belligerent's triggered ability resolves, you can look at the top card of your library whenever you want until end of turn (with one restriction; see below), even if you don't have priority. This action doesn't use the stack. Knowing what that card is becomes part of the information you have access to, just like you can look at the cards in your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "9a0c9023-9431-4f98-b167-ab4c7215319c",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the top card of your library changes while you're casting a spell, playing a land, or activating an ability, you can't look at the new top card until you finish doing so. This means that if you cast a spell from the top of your library, you can't look at the next one until you're done paying for that spell."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "9a0c9023-9431-4f98-b167-ab4c7215319c",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the top card of your library has an Adventure, you can cast the Adventure spell this way."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "9a0c9023-9431-4f98-b167-ab4c7215319c",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You must pay all costs and follow all timing rules for spells cast and lands played from the top of your library this way."
+      }
+    ]
+  },
+  "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494": {
+    "name": "The Enigma Jewel // Locus of Enlightenment",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Craft abilities are activated abilities. You can spend mana from The Enigma Jewel's activated ability to activate its own craft ability, for example."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Activated abilities contain a colon. They're generally written \"[Cost]: [Effect].\" Some keyword abilities are activated abilities and will have colons in their reminder text."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Locus of Enlightenment has only the activated abilities of the exiled cards used to craft it. It doesn't gain keyword abilities (unless those keyword abilities are activated), triggered abilities, or static abilities."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If an activated ability of an exiled card used to craft Locus of Enlightenment references the card it's printed on by name, treat Locus of Enlightenment's version of that ability as though it referenced Locus of Enlightenment instead."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The \"only once each turn\" restriction applies to each ability individually, even if multiples of the same card were exiled to craft Locus of Enlightenment. For example, if two of the same card were exiled to craft Locus of Enlightenment, it will have two instances of each of that card's activated abilities. Each of those abilities may be activated once each turn."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "An activated mana ability is one that produces mana as it resolves, not one that costs mana to activate."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The copy of the activated ability created by Locus of Enlightenment's triggered ability resolves before the original ability."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The copy is created on the stack, so it's not \"activated.\" Abilities that trigger when a player activates an ability (such as Locus of Enlightenment's own triggered ability) won't trigger."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the ability that's copied is modal (that is, it says \"Choose one \u2014\" or the like), the copy will have the same mode or modes. You can't choose different ones."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the ability that's copied has an X whose value was determined as it was cast, the copy has the same value of X."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the ability has damage divided as it was put onto the stack, the division can't be changed, although the targets receiving that damage still can. The same is true of abilities that distribute counters."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Any choices made when the ability resolves won't have been made yet when it's copied. Any such choices will be made separately when the copy resolves."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The copy will have the same targets as the ability it's copying unless you choose new ones. You may change any number of the targets, including all of them or none of them."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The back faces of some cards with craft refer to cards \"used to craft\" it. This refers to the cards exiled as part of the cost of the craft ability of the front face. Those cards are considered to be \"used to craft\" that permanent as long as they remain exiled and the permanent remains on the battlefield, even if the permanent's controller changes or some of its characteristics change (because of a copy effect, for example.)"
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the materials required include multiple objects, you may exile some of them from among permanents you control and the rest from among cards in your graveyard. You don't have to choose all permanents or all cards from your graveyard."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You may exile tokens you control as part of the materials required. However, because they aren't cards and won't stay in exile, any abilities that refer to what you \"used to craft\" the back faces won't refer to anything."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If a card that isn't a transforming double-faced card becomes a copy of a card with craft, it'll stay in exile if you activate the craft ability. It won't return to the battlefield."
+      }
+    ]
+  },
+  "1f57a9f1-6b95-4395-bdf0-c5289b786ab1": {
+    "name": "The Everflowing Well // The Myriad Pools",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "1f57a9f1-6b95-4395-bdf0-c5289b786ab1",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The triggered ability of The Myriad Pools will resolve before the spell that caused it to trigger."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1f57a9f1-6b95-4395-bdf0-c5289b786ab1",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The target permanent copies what is printed on the original card, plus any choices that were made when casting the spell."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1f57a9f1-6b95-4395-bdf0-c5289b786ab1",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the copied spell has {X} in its mana cost, X is still 0 for the purposes of determining the mana value of the permanent on the battlefield."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1f57a9f1-6b95-4395-bdf0-c5289b786ab1",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Non-copy effects that have already applied to the target permanent will continue to apply to it. For example, if it's a creature, +1/+1 counters on it will still affect it."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1f57a9f1-6b95-4395-bdf0-c5289b786ab1",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Because the target permanent isn't entering the battlefield when it becomes a copy of a permanent spell, any \"When [this permanent] enters the battlefield\" or \"[This permanent] enters the battlefield with\" abilities of the copied spell won't apply for the target permanent."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1f57a9f1-6b95-4395-bdf0-c5289b786ab1",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Cards with the ability word \"descend N\" have abilities that care if you have at least N permanent cards in your graveyard."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1f57a9f1-6b95-4395-bdf0-c5289b786ab1",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Some descend triggered abilities include intervening \"if\" clauses (i.e. \"if you have [four or eight] permanent cards in your graveyard\" in the middle of the ability). Each of these abilities checks your graveyard at the moment it would trigger to see if it does. If you don't have the required number of permanent cards in your graveyard at that time, the ability doesn't trigger at all. If it does trigger, it will check again as it tries to resolve. If you don't have the required number of permanent cards in your graveyard at that time, the ability won't resolve and none of its effects will happen."
+      }
+    ]
+  },
+  "1f250443-8d5e-46c9-920e-8e9373780e32": {
+    "name": "The Millennium Calendar",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "1f250443-8d5e-46c9-920e-8e9373780e32",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The Millenium Calendar's first ability triggers during the untap step. However, since no player gets priority during the untap step, the ability waits to be put on the stack until the upkeep starts. At that time, any \"beginning of upkeep\" triggers will also trigger. Those abilities and The Millenium Calendar's ability are put onto the stack at that time."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1f250443-8d5e-46c9-920e-8e9373780e32",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If The Millenium Calendar's last ability is countered or otherwise removed from the stack, it will just trigger again immediately if The Millenium Calendar still has 1,000 or more time counters on it."
+      }
+    ]
+  },
+  "ba26ff0a-e714-44f2-95cf-1a5a6088edf9": {
+    "name": "The Skullspore Nexus",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "ba26ff0a-e714-44f2-95cf-1a5a6088edf9",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The first step of casting a spell is to move it to the stack. If this causes the greatest power among creatures you control to change (for example, if you control a creature with \"This creature's power is equal to the number of cards in your hand\"), that new power will be used to determine the cost reduction."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "ba26ff0a-e714-44f2-95cf-1a5a6088edf9",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Once you determine the cost to cast The Skullspore Nexus, you may activate abilities to pay that cost. If the greatest power among creatures you control changes while activating mana abilities, the cost to cast The Skullspore Nexus remains what you previously determined."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "ba26ff0a-e714-44f2-95cf-1a5a6088edf9",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Use the power of the nontoken creatures that died as they last existed on the battlefield to determine the base power and toughness of the token created by the middle ability."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "ba26ff0a-e714-44f2-95cf-1a5a6088edf9",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "To double a creature's power, that creature gets +X/+0, where X is that creature's power as The Skullspore Nexus's activated ability resolves."
+      }
+    ]
+  },
+  "740aa9d9-91a9-431e-8bf9-1344e5273e27": {
+    "name": "Twists and Turns // Mycoid Maze",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "740aa9d9-91a9-431e-8bf9-1344e5273e27",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you control two copies of Twists and Turns and a creature you control would explore, instead you scry 1, then scry 1 again, then that creature explores. If you control three copies of Twists and Turns, you'd scry 1 an additional time before that creature explores, and so on."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "740aa9d9-91a9-431e-8bf9-1344e5273e27",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If an ability instructs a creature to explore, its controller reveals the top card of their library. If it's a land card, they'll put it into their hand. Otherwise, they'll put a +1/+1 counter on that creature, then choose to either leave that card on top of their library or put it into their graveyard."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "740aa9d9-91a9-431e-8bf9-1344e5273e27",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Once an ability that causes a creature to explore begins to resolve, no player may take any other actions until it's done. Notably, opponents can't try to remove the exploring creature after you reveal a nonland card but before it receives a counter."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "740aa9d9-91a9-431e-8bf9-1344e5273e27",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If no card is revealed, most likely because that player's library is empty, the exploring creature receives a +1/+1 counter."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "740aa9d9-91a9-431e-8bf9-1344e5273e27",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If a resolving spell or ability instructs a specific creature to explore but that creature has left the battlefield, the creature still explores. If you reveal a nonland card this way, you won't put a +1/+1 counter on anything, but you may put the revealed card into your graveyard. Effects that trigger \"whenever a creature explores\" trigger as appropriate."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "740aa9d9-91a9-431e-8bf9-1344e5273e27",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Some spells or abilities might cause a creature to explore multiple times in a row. If you reveal a nonland card when a creature explores and leave it on top of your library, then the creature explores again immediately afterwards, you'll reveal the same card again."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "740aa9d9-91a9-431e-8bf9-1344e5273e27",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "In some unusual cases, noncreature permanents may explore. For example, if the creature card returned by Defossilize is somehow not a creature once it's on the battlefield, it can still explore. You'll take all the same actions, and you may end up putting a +1/+1 counter on the permanent. (Note that some effects target a creature, and those effects would still require a legal target to have it explore.)"
+      }
+    ]
+  },
+  "95c44f28-f7fa-4785-83b9-0d81be0db0c8": {
+    "name": "Volatile Fault",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "95c44f28-f7fa-4785-83b9-0d81be0db0c8",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the target of Volatile Fault's last ability is illegal as the ability tries to resolve, it won't resolve and none of its effects will happen. You won't create a Treasure token."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "95c44f28-f7fa-4785-83b9-0d81be0db0c8",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If Volatile Fault's ability resolves, the target nonbasic land's controller gets to search for a basic land card even if the land wasn't destroyed by Volatile Fault's ability. This may happen because the land has indestructible. In this case, you'll still create a Treasure token."
+      }
+    ]
+  },
+  "1c21efcf-1007-45bb-ba21-ac33c2a8d751": {
+    "name": "Zoetic Glyph",
+    "rulings": [
+      {
+        "object": "ruling",
+        "oracle_id": "1c21efcf-1007-45bb-ba21-ac33c2a8d751",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The artifact retains any types, subtypes, or supertypes it has. Notably, an Equipment that becomes an artifact creature usually can't be attached to another creature. If it was attached to a creature, it becomes unattached."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1c21efcf-1007-45bb-ba21-ac33c2a8d751",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the artifact was already a creature, its base power and toughness will become 5/4. This overwrites any previous effects that set the creature's base power and toughness to specific values. Any power- or toughness-setting effects that start to apply after Zoetic Glyph becomes attached to the artifact will overwrite this effect."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1c21efcf-1007-45bb-ba21-ac33c2a8d751",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Effects that modify a creature's power and/or toughness, such as the ones created by Giant Growth, will apply to the creature no matter when they started to take effect. The same is true for any counters that change its power and/or toughness and effects that switch power and toughness."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1c21efcf-1007-45bb-ba21-ac33c2a8d751",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The resulting artifact creature will be able to attack on your turn if it's been under your control continuously since the turn began. That is, it doesn't matter how long it's been a creature, just how long it's been on the battlefield."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1c21efcf-1007-45bb-ba21-ac33c2a8d751",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the creature Zoetic Glyph would enchant is an illegal target as Zoetic Glyph tries to resolve, it won't resolve. It's put into your graveyard from the stack, not the battlefield, so its last ability won't trigger."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1c21efcf-1007-45bb-ba21-ac33c2a8d751",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "A spell's mana value is determined only by its mana cost. Ignore any alternative costs, additional costs, cost increases, or cost reductions."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1c21efcf-1007-45bb-ba21-ac33c2a8d751",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "When you discover, you must exile cards. The only optional part of the ability is whether you cast the exiled card or put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1c21efcf-1007-45bb-ba21-ac33c2a8d751",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "You exile the cards face up. All players will be able to see them."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1c21efcf-1007-45bb-ba21-ac33c2a8d751",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you cast a spell \"without paying its mana cost\", you can't choose to cast it for any alternative costs. You can, however, pay additional costs. If the spell has any mandatory additional costs, you must pay those to cast it."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1c21efcf-1007-45bb-ba21-ac33c2a8d751",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If the discovered card has {X} in its mana cost, you must choose 0 as the value of X when casting it without paying its mana cost."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1c21efcf-1007-45bb-ba21-ac33c2a8d751",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you can't cast the discovered card (perhaps because there are no legal targets for the spell), you'll put it into your hand."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1c21efcf-1007-45bb-ba21-ac33c2a8d751",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "Some spells and abilities that cause you to discover may require targets. If each target chosen is an illegal target as that spell or ability tries to resolve, it won't resolve and you won't discover."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1c21efcf-1007-45bb-ba21-ac33c2a8d751",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "The mana value of a split card is determined by the combined mana cost of its two halves. If discover allows you to cast a split card, you may cast either half (as long as its mana value is less than or equal to the effect's discover value) but not both halves."
+      },
+      {
+        "object": "ruling",
+        "oracle_id": "1c21efcf-1007-45bb-ba21-ac33c2a8d751",
+        "source": "wotc",
+        "published_at": "2023-11-10",
+        "comment": "If you discover an adventurer card, split card, or modal double-faced card, you might be able to cast that card with either set of characteristics depending on the effect's discover value. For example, if you discover 4 and reveal Galvanic Giant (an adventurer card from Wilds of Eldraine with a mana value of 4), you could cast Galvanic Giant, but not Storm Reading (its Adventure, which has a mana value of 7). If you discover 7 and reveal Galvanic Giant, you could cast either Galvanic Giant or Storm Reading."
+      }
+    ]
+  }
+}

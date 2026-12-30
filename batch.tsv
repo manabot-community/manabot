@@ -1,0 +1,34 @@
+oracle_id	slice	blocked_on	name
+4c77767a-8133-43bc-b7a5-09a73259d354	slice-1-composing-caves-discover	-	Captivating Cave
+952ab8fe-f7d3-4673-89de-8c6d3f8a081f	slice-1-composing-caves-discover	-	Cavernous Maw
+119d9671-61ba-4629-89b1-f94bdec5cb74	slice-1-composing-caves-discover	-	Chimil, the Inner Sun
+df98b93b-0aa6-4bea-9d8d-798ebc795b0b	slice-1-composing-caves-discover	-	Etali's Favor
+71393988-ad6f-43fd-9978-c0de15ae8e87	slice-1-composing-caves-discover	-	Forgotten Monument
+927979d7-9b5c-4448-aef0-baf2907a89f1	slice-1-composing-caves-discover	-	Hidden Cataract
+e19d5071-4ea1-4883-b067-a21e553f96e0	slice-1-composing-caves-discover	-	Hidden Courtyard
+f780ee53-62b0-4c32-b5b7-047651f48e5f	slice-1-composing-caves-discover	-	Hidden Necropolis
+1a26e2d6-6bfc-4cdc-9bd6-8b37a9be2961	slice-1-composing-caves-discover	-	Hidden Nursery
+a1c7cd7a-0795-4135-b787-effeb981d95b	slice-1-composing-caves-discover	-	Hidden Volcano
+861eb7d7-7616-4620-a4fd-4b8c3bf00dd1	slice-1-composing-caves-discover	-	Promising Vein
+91babc5f-ebeb-4894-8c35-b0f60249cb80	slice-1-composing-caves-discover	-	Quintorius Kand
+95c44f28-f7fa-4785-83b9-0d81be0db0c8	slice-1-composing-caves-discover	-	Volatile Fault
+1c21efcf-1007-45bb-ba21-ac33c2a8d751	slice-1-composing-caves-discover	-	Zoetic Glyph
+af1553eb-4f9f-4335-9078-56649bd8d8fc	slice-2-composing-enchants-dfc	-	Brass's Tunnel-Grinder // Tecutlan, the Searing Rift
+188656d8-4ea8-4e58-88da-b010a16eb6f2	slice-2-composing-enchants-dfc	-	Deeproot Pilgrimage
+cf73d2e7-584f-41d0-8fc7-50d886dcf9fe	slice-2-composing-enchants-dfc	-	Fungal Fortitude
+522a4b02-24c7-45d2-9097-2803cc9fffad	slice-2-composing-enchants-dfc	-	Grasping Shadows // Shadows' Lair
+ea9c459a-6047-43aa-968f-a582be4000e8	slice-2-composing-enchants-dfc	-	Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun
+5e4107ce-8450-4501-9cb3-a6344ef320f1	slice-2-composing-enchants-dfc	-	Might of the Ancestors
+ebec110e-aff3-48aa-abf6-309dd2ffb478	slice-2-composing-enchants-dfc	-	Petrify
+9780d975-acbe-40c6-b444-1e1e6b772788	slice-2-composing-enchants-dfc	-	Poetic Ingenuity
+87300967-1a59-4dce-8876-f008ff3bfb0b	slice-2-composing-enchants-dfc	-	Song of Stupefaction
+2962fe4c-bf48-454b-8a6b-0f8253352ae8	slice-2-composing-enchants-dfc	-	Spelunking
+2ffb38ec-5852-4e91-85a5-cfccd1f23556	slice-2-composing-enchants-dfc	-	Tarrian's Soulcleaver
+9a0c9023-9431-4f98-b167-ab4c7215319c	slice-2-composing-enchants-dfc	-	The Belligerent
+1f57a9f1-6b95-4395-bdf0-c5289b786ab1	slice-2-composing-enchants-dfc	-	The Everflowing Well // The Myriad Pools
+16182e01-22ff-4786-985d-919b47c4aa4d	slice-3-permanent-types-graveyard-cast-batch-death	-	Matzalantli, the Great Door // The Core
+a75b02ba-b0c8-47e3-a05c-e9ba221a7578	slice-3-permanent-types-graveyard-cast-batch-death	-	Tarrian's Journal // The Tomb of Aclazotz
+ba26ff0a-e714-44f2-95cf-1a5a6088edf9	slice-3-permanent-types-graveyard-cast-batch-death	-	The Skullspore Nexus
+1f250443-8d5e-46c9-920e-8e9373780e32	slice-4-explore-replacement-untap-batch	-	The Millennium Calendar
+740aa9d9-91a9-431e-8bf9-1344e5273e27	slice-4-explore-replacement-untap-batch	-	Twists and Turns // Mycoid Maze
+c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494	slice-5-craft-locus-handoff	-	The Enigma Jewel // Locus of Enlightenment
