@@ -5646,7 +5646,7 @@ impl Game {
                         || match self.object_lki(*activated) {
                             Some(lki) => self.lki_matches_predicate(lki, source, asker),
                             None => {
-                                self.state.permanent_of(*activated).is_some()
+                                (*any_zone || self.state.permanent_of(*activated).is_some())
                                     && self.object_matches_predicate(*activated, source, asker)
                             }
                         })

@@ -1698,6 +1698,32 @@ impl Game {
     #[inline]
     pub(crate) fn has_off_battlefield_creature_types(&self) -> bool {
         self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes)
+            || self.stack_spell_has_added_subtypes()
+    }
+
+    /// A spell cast under a permission that adds creature types (The Tomb of
+    /// Aclazotz) is that type on the stack too (CR 400.7a, 613.1d).
+    fn stack_spell_has_added_subtypes(&self) -> bool {
+        self.state.stack_objects.iter().any(|stacked| {
+            let crate::state::stack_object::StackObject::Spell(spell) = stacked else {
+                return false;
+            };
+            self.state
+                .effects
+                .on(spell.object)
+                .any(|effect| matches!(effect.modification, Modification::AddSubtypes(_)))
+        })
+    }
+
+    fn object_added_subtypes(&self, object: ObjectId) -> impl Iterator<Item = &SubtypeId> {
+        self.state
+            .effects
+            .on(object)
+            .filter_map(|effect| match &effect.modification {
+                Modification::AddSubtypes(types) => Some(types),
+                _ => None,
+            })
+            .flatten()
     }
 
     /// Subtypes a creature card outside the battlefield (or a creature spell)
@@ -2496,7 +2522,7 @@ impl Game {
                     warped: reads_warped && self.is_warped(id),
                     face_down: object.is_face_down() || self.is_face_down_in_exile(id),
                     added_colors,
-                    added_subtypes: self.added_creature_types(id, creature_types),
+                    added_subtypes: &self.added_creature_types(id, creature_types),
                 },
                 source.as_ref(),
             )
@@ -2509,14 +2535,22 @@ impl Game {
         &self,
         object: ObjectId,
         types: &'t [Vec<SubtypeId>; 2],
-    ) -> &'t [SubtypeId] {
-        if types.iter().all(Vec::is_empty) || self.is_face_down_in_exile(object) {
-            return &[];
+    ) -> std::borrow::Cow<'t, [SubtypeId]> {
+        use std::borrow::Cow;
+        if self.is_face_down_in_exile(object) {
+            return Cow::Borrowed(&[]);
         }
         let player = self
             .spell_controller(object)
             .unwrap_or(self.state[object].owner);
-        &types[player.0]
+        let global = &types[player.0];
+        let mut own = self.object_added_subtypes(object).peekable();
+        if own.peek().is_none() {
+            return Cow::Borrowed(global);
+        }
+        let mut all = global.clone();
+        all.extend(own.filter(|t| !global.contains(t)).cloned());
+        Cow::Owned(all)
     }
 
     /// Creature types a creature spell's controller's statics give it. A spell
@@ -2541,7 +2575,19 @@ impl Game {
                 .provenance(object)
                 .map_or_else(|| self.state[object].owner, |(_, owner, _)| owner)
         });
-        self.with_layer_board(|board| board.off_battlefield_creature_types[controller.0].clone())
+        let mut types = if self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes) {
+            self.with_layer_board(|board| {
+                board.off_battlefield_creature_types[controller.0].clone()
+            })
+        } else {
+            Vec::new()
+        };
+        for added in self.object_added_subtypes(object) {
+            if !types.contains(added) {
+                types.push(added.clone());
+            }
+        }
+        types
     }
 
     pub(super) fn exhaust_reuse_available(&self, player: PlayerId) -> bool {

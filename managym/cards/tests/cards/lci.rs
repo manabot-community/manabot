@@ -4352,6 +4352,46 @@ mod graveyard_doors_and_nexus {
         settle(&mut s);
         assert!(permanent_of(&s, now(&s, giant)).is_some());
     }
+
+    /// The permission's Vampire is a spell characteristic on the stack
+    /// (CR 400.7a, XMage `TarriansJournalTest`): a Vampire-naming
+    /// Chronicle of Victory sees the cast and draws.
+    #[test]
+    fn the_tomb_of_aclazotz_creature_is_a_vampire_spell_on_the_stack() {
+        use crate::support::{
+            game::move_to_hand,
+            inspect::hand,
+            play::{choose_entry_value, resolve_top},
+        };
+        let mut s = five_color_setup(&[
+            "Tarrian's Journal",
+            "Chronicle of Victory",
+            "Gray Ogre",
+            "Forest",
+            "Forest",
+        ]);
+        let journal = s.force_permanent_on_battlefield(0, "Tarrian's Journal");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "6");
+        let chronicle = move_to_hand(&mut s, "Chronicle of Victory");
+        crate::support::play::cast_card(&mut s, chronicle);
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Vampire");
+        settle(&mut s);
+        s.game_mut()
+            .transform_permanent(journal, managym::flow::zones::TransformCause::Instruction);
+        crate::support::game::clear_summoning_sickness(&mut s, journal);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::activate(&mut s, journal, 0);
+        crate::support::play::resolve_everything(&mut s);
+        let before = hand(&s, 0).len();
+        s.set_player_mana_pool(0, "2R");
+        crate::support::play::cast_card(&mut s, ogre);
+        crate::support::play::spend_colorless(&mut s);
+        crate::support::play::resolve_everything(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1, "the cast trigger drew");
+    }
 }
 
 mod explore_replacement {
