@@ -388,3 +388,8 @@ For `card-perf` evaluation:
    - **Cards**: `The Tomb of Aclazotz` activated 2–3 times in one turn with 15+ creature cards in graveyard; `The Belligerent` attacking with `PlayPermission(LibraryTop)`.
    - **Step**: Priority cast-offer enumeration (`priority_cast_choices` + `StaticPlaySource` slot deduplication).
    - **Growth axis**: Active granted `PlayPermission` records × graveyard creature count (ensure identical unused `Tomb` permissions don't multiply duplicate cast offers per creature while still permitting sequential casts up to the number of activations).
+
+
+## Slice 5 progress (pass 6)
+- Done in 91577d5a49 + follow-ups: `CardPredicate.has_activated_ability`, `HasActivatedAbilitiesOf.once_each_turn`, `ActivatesAbility.any_zone` (primitives only; no witnesses yet).
+- Remaining for pass 7: `PaymentCost::Craft` + `Toward::Craft` (model on Forage / ExileFromGraveyardCardTypes sites: flow/payment.rs, play.rs, action.rs, decision.rs, decision_context.rs, policy_input/choices.rs, record_vocabulary, ability_description, observation, event.rs, interchangeable.rs, mana*.rs), craft exile-link on transformed return, the Enigma Jewel card JSON + witnesses, then the open witnesses and handoff checks from the slice-4 feedback.
