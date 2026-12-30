@@ -3600,6 +3600,8 @@ fn run(
                     path.push(next as i64);
                 }
                 path
+            } else if recipe.state == "otj-vraska-treasures" {
+                otj_creatures::treasure_path(&mut probe, recipe.size, |_| {})
             } else if recipe.state == "mindskinner-order" {
                 // Choose the first replacement for each attacking source.
                 let mut path = vec![index.unwrap() as i64];
