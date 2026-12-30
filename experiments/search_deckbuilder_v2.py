@@ -278,17 +278,19 @@ def report() -> Report:
     return Report(
         title="Zero-human-data search deckbuilder v2 on TLA, FDN, and unseen DFT",
         summary=(
-            "Pre-scoring design committed: tests rank-1 core anchoring with 12-game "
-            "Round-1 CRN budgets, mono/cycling/utility nonbasic land exposure, and "
-            "flexible 16/17/18-land low-curve seeding + 2-pass local swaps against "
-            "354ce3 Stage C (42.7% / 43.0%) on 96 identical TLA/FDN/DFT pools ($0 M4 Max MLX)."
+            "Rejected: v2 core anchoring, nonbasic-land exposure, and 16/17/18-land seeds "
+            "with land-step swaps beat v1 Stage C head to head (51.0% / 55.7%) but lost "
+            "to 7-win humans under the independent referee (37.0% vs 44.3%, "
+            "-7.3 pp [-12.8, -1.6]) on 96 identical TLA/FDN/DFT pools; own-pool "
+            "search fitness does not transfer. Keep v1 as the zero-human teacher ($0 M4 Max MLX)."
         ),
         tier="experiment",
-        verdict="inconclusive",
+        verdict="rejected",
         tags=("deckbuilding", "search", "zero-human-data", "tla", "fdn", "dft", "mlx"),
         revisit=(
-            "Distill verified Stage C-v2 zero-human decks as an ExIt teacher for Stage 2.x/3 neural deckbuilders.",
-            "Re-test early-horizon value pruning only once a calibrated midgame critic replaces step-24 geo-fast V(s).",
+            "A fixed outside gauntlet or mixed-pilot fitness whose candidate ranking correlates with vs-human score on a held-out slice.",
+            "A per-fix ablation (land steps off, core anchoring off) if one v2 fix is needed on its own.",
+            "A curve-aware or stronger pilot that could make 16-land seeds pay off.",
         ),
         evals=(),
         perf=(),
