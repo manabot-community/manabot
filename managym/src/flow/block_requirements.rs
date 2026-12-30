@@ -436,7 +436,7 @@ fn general_best_choices(
         rewards,
         company,
         budget,
-        &[],
+        None,
     )
     .into_iter();
     maximizing_block_choices(options, |_| bounds.next().flatten())
@@ -449,14 +449,9 @@ pub(super) struct PairRequirements {
     pub(super) current: Vec<(usize, usize)>,
 }
 
-/// Bound on combos of pair-satisfied blockers; pair requirements come from
-/// individual triggers, so real boards stay far below it.
-const PAIR_FIXING_LIMIT: usize = 4096;
-
-/// A blocker either blocks its required attacker (fixed to that pair and
-/// scored by the requirements it meets) or stays in the pool. The best total
-/// over every fixing is the exact maximum, because a pooled blocker that
-/// happens to block its attacker scores no more than the fixed branch.
+/// Exact best totals when blockers also earn for blocking a specific attacker.
+/// The remaining blockers are an assignment problem, solved by max-gain flow in
+/// `pair_requirement_bound`, so wide boards stay polynomial.
 fn pair_best_choices(
     rules: &[BlockRequirements],
     edges: &[Vec<usize>],
@@ -467,99 +462,35 @@ fn pair_best_choices(
     company: Option<&Company>,
     pairs: &PairRequirements,
 ) -> Vec<Option<usize>> {
-    let mut fixings: Vec<Vec<(usize, usize, usize)>> = vec![Vec::new()];
-    for (blocker, list) in pairs.remaining.iter().enumerate() {
-        let base = fixings.len();
-        // A pair the blocker cannot realize never scores; fixing it only
-        // multiplies the combos.
-        let feasible: Vec<_> = list
-            .iter()
-            .copied()
-            .filter(|&(attacker, _)| edges[attacker].contains(&blocker))
-            .collect();
-        if feasible.is_empty() || base * (1 + feasible.len()) > PAIR_FIXING_LIMIT {
-            continue;
-        }
-        for k in 0..base {
-            for &(attacker, gain) in &feasible {
-                let mut fixed = fixings[k].clone();
-                fixed.push((blocker, attacker, gain));
-                fixings.push(fixed);
-            }
-        }
-    }
-    let current_gain = |choice: &Option<usize>| {
-        choice.map_or(0, |i| {
-            pairs
-                .current
-                .iter()
-                .find_map(|&(attacker, gain)| (attacker == i).then_some(gain))
-                .unwrap_or(0)
-        })
-    };
-    let mut best: Vec<Option<usize>> = vec![None; options.len()];
-    for fixed in &fixings {
-        let gain: usize = fixed.iter().map(|&(_, _, gain)| gain).sum();
-        let placed: Vec<_> = fixed.iter().map(|&(b, a, _)| (b, a)).collect();
-        let bounds = choice_bounds(
-            rules,
-            edges,
-            decline_edges,
-            counts,
-            options,
-            rewards,
-            company,
-            None,
-            &placed,
-        );
-        for ((slot, bound), choice) in best.iter_mut().zip(bounds).zip(options) {
-            let total = bound.map(|b| b + gain + current_gain(choice));
-            *slot = (*slot).max(total);
-        }
-    }
-    let mut bounds = best.into_iter();
+    let mut bounds = choice_bounds(
+        rules,
+        edges,
+        decline_edges,
+        counts,
+        options,
+        rewards,
+        company,
+        None,
+        Some(pairs),
+    )
+    .into_iter();
     maximizing_block_choices(options, |_| bounds.next().flatten())
 }
 
-/// Best requirement total for each option of the current blocker, with the
-/// `fixed` blockers already blocking their pair attacker.
+/// Best requirement total for each option of the current blocker.
 fn choice_bounds(
     rules: &[BlockRequirements],
     edges: &[Vec<usize>],
     decline_edges: Option<&[Vec<usize>]>,
     counts: &[usize],
     options: &[Option<usize>],
-    (remaining_rewards, current_reward): (&[usize], usize),
+    (rewards, current_reward): (&[usize], usize),
     company: Option<&Company>,
     budget: Option<usize>,
-    fixed: &[(usize, usize)],
+    pairs: Option<&PairRequirements>,
 ) -> Vec<Option<usize>> {
-    let open_edges = edges;
-    let open_decline = decline_edges;
     let mut counts = counts.to_vec();
-    let mut excluded = vec![false; remaining_rewards.len()];
-    let mut fixed_reward = 0;
-    let mut rewards = remaining_rewards.to_vec();
-    for &(blocker, attacker) in fixed {
-        counts[attacker] += 1;
-        excluded[blocker] = true;
-        fixed_reward += std::mem::take(&mut rewards[blocker]);
-    }
     let committed = counts.iter().sum::<usize>();
-    let placed_edges = (!fixed.is_empty()).then(|| exclude_blockers(edges, &excluded));
-    let placed_decline = decline_edges
-        .filter(|_| !fixed.is_empty())
-        .map(|decline| exclude_blockers(decline, &excluded));
-    let (edges, decline_edges) = if fixed.is_empty() {
-        (edges, decline_edges)
-    } else {
-        (
-            placed_edges.as_deref().unwrap_or(edges),
-            placed_decline.as_deref().or(decline_edges),
-        )
-    };
-    let fixed_needs_partner =
-        company.is_some_and(|company| fixed.iter().any(|&(blocker, _)| company.remaining[blocker]));
     let mut blocked = vec![None; rules.len()];
     options
         .iter()
@@ -571,37 +502,36 @@ fn choice_bounds(
                 }
                 None => decline_edges.unwrap_or(edges),
             };
-            let open = match choice {
-                Some(_) => open_edges,
-                None => open_decline.unwrap_or(open_edges),
-            };
-            let legal = fixed.iter().all(|&(blocker, attacker)| {
-                open[attacker].contains(&blocker)
-                    && (!rules[attacker].limited || counts[attacker] <= 1)
-            });
             let mut solve = |edges: &[Vec<usize>], minimum| {
-                block_requirement_bound(
-                    rules,
-                    edges,
-                    &counts,
-                    &mut blocked,
-                    &rewards,
-                    minimum,
-                    budget.map(|paid| paid.saturating_sub(usize::from(choice.is_some()))),
-                )
+                let budget = budget.map(|paid| paid.saturating_sub(usize::from(choice.is_some())));
+                match pairs {
+                    Some(pairs) => pair_requirement_bound(
+                        rules,
+                        edges,
+                        &counts,
+                        &mut blocked,
+                        rewards,
+                        &pairs.remaining,
+                        minimum,
+                        budget,
+                    ),
+                    None => block_requirement_bound(
+                        rules,
+                        edges,
+                        &counts,
+                        &mut blocked,
+                        rewards,
+                        minimum,
+                        budget,
+                    ),
+                }
             };
             // Either at least two creatures block (possibly different attackers),
             // or every blocker with the restriction sits out.
-            let bound = if !legal {
-                None
-            } else if let Some(company) = company {
+            let bound = if let Some(company) = company {
                 let minimum = 2usize.saturating_sub(committed + usize::from(choice.is_some()));
                 let together = solve(choice_edges, minimum);
-                if minimum == 0
-                    || company.committed
-                    || fixed_needs_partner
-                    || (choice.is_some() && company.current)
-                {
+                if minimum == 0 || company.committed || (choice.is_some() && company.current) {
                     together
                 } else {
                     let unrestricted = exclude_blockers(choice_edges, &company.remaining);
@@ -610,7 +540,12 @@ fn choice_bounds(
             } else {
                 solve(choice_edges, 0)
             }
-            .map(|score| score + fixed_reward + usize::from(choice.is_some()) * current_reward);
+            .map(|score| {
+                let gain = choice
+                    .zip(pairs)
+                    .map_or(0, |(i, pairs)| pair_count(&pairs.current, i));
+                score + gain + usize::from(choice.is_some()) * current_reward
+            });
             if let Some(i) = choice {
                 counts[i] -= 1;
             }
@@ -774,31 +709,18 @@ fn no_minimum_best_choices(
     })
 }
 
-/// Match remaining blockers to slots on attackers. The first slot earns all
-/// "must be blocked" requirements and every slot earns all lure requirements.
-/// Slots matchable to distinct blockers form a transversal matroid: taking
-/// the highest-value augmentable slot first maximizes total reward. Mandatory
-/// slots (an attacker with a minimum group already committed to being blocked) go first.
-///
-/// A relaxed optimum with fewer blockers than the minimum on an undecided
-/// attacker bounds both legal alternatives: leave it open, or insist on the
-/// full group. Only those ambiguous attackers branch; ordinary declarations use one match.
-fn block_requirement_bound(
+/// `(scale, committed score, slots)`: each slot is `(required, reward, attacker,
+/// count)`. `None` when a required group cannot fit.
+fn requirement_slots(
     rules: &[BlockRequirements],
     edges: &[Vec<usize>],
     counts: &[usize],
-    blocked: &mut [Option<bool>],
-    rewards: &[usize],
+    blocked: &[Option<bool>],
+    valued: bool,
     min_matched: usize,
-    max_matched: Option<usize>,
-) -> Option<usize> {
-    let limit = max_matched.map_or(rewards.len(), |max| max.min(rewards.len()));
-    if limit < min_matched {
-        return None;
-    }
-    let rewards_blockers = rewards.iter().any(|&reward| reward > 0);
+) -> Option<(usize, usize, Vec<(bool, usize, usize, usize)>)> {
     // Even zero-value slots can supply a required partner.
-    let mut slot_groups = Vec::with_capacity(if rewards_blockers { rules.len() } else { 0 });
+    let mut slot_groups = Vec::with_capacity(if valued { rules.len() } else { 0 });
     // Scores are scaled so a group of `min_blockers` earns the first-block
     // bonus in equal shares; a legal completion scores whole requirements.
     let scale = rules
@@ -842,10 +764,38 @@ fn block_requirement_bound(
             };
             slot_groups.push((required > 0, each + bonus, i, head));
         }
-        if capacity > head && (rewards_blockers || min_matched > 0 || each > 0) {
+        if capacity > head && (valued || min_matched > 0 || each > 0) {
             slot_groups.push((false, each, i, capacity - head));
         }
     }
+    Some((scale, score, slot_groups))
+}
+
+/// Match remaining blockers to slots on attackers. The first slot earns all
+/// "must be blocked" requirements and every slot earns all lure requirements.
+/// Slots matchable to distinct blockers form a transversal matroid: taking
+/// the highest-value augmentable slot first maximizes total reward. Mandatory
+/// slots (an attacker with a minimum group already committed to being blocked) go first.
+///
+/// A relaxed optimum with fewer blockers than the minimum on an undecided
+/// attacker bounds both legal alternatives: leave it open, or insist on the
+/// full group. Only those ambiguous attackers branch; ordinary declarations use one match.
+fn block_requirement_bound(
+    rules: &[BlockRequirements],
+    edges: &[Vec<usize>],
+    counts: &[usize],
+    blocked: &mut [Option<bool>],
+    rewards: &[usize],
+    min_matched: usize,
+    max_matched: Option<usize>,
+) -> Option<usize> {
+    let limit = max_matched.map_or(rewards.len(), |max| max.min(rewards.len()));
+    if limit < min_matched {
+        return None;
+    }
+    let rewards_blockers = rewards.iter().any(|&reward| reward > 0);
+    let (scale, mut score, mut slot_groups) =
+        requirement_slots(rules, edges, counts, blocked, rewards_blockers, min_matched)?;
     if slot_groups.is_empty() {
         return (min_matched == 0).then_some(score / scale);
     }
@@ -939,6 +889,197 @@ fn block_requirement_bound(
     }
 }
 
+/// Times `blocker`-style `(attacker, count)` requirements name `attacker`.
+fn pair_count(pairs: &[(usize, usize)], attacker: usize) -> usize {
+    pairs
+        .iter()
+        .find_map(|&(a, count)| (a == attacker).then_some(count))
+        .unwrap_or(0)
+}
+
+/// Gain added to every slot that must fill, so maximum gain fills them first.
+const REQUIRED_SLOT: i64 = 1 << 40;
+
+/// `block_requirement_bound` when a blocker also earns for blocking a
+/// specific attacker (CR 509.1c "blocks that creature if able"). Slot rewards
+/// and per-pair rewards no longer separate, so the remaining blockers are an
+/// assignment problem: successive max-gain augmenting paths give the best total
+/// for every number of blockers, and its gains only shrink, so stopping when
+/// the next gain is not positive (and the minimum is met) is optimal.
+fn pair_requirement_bound(
+    rules: &[BlockRequirements],
+    edges: &[Vec<usize>],
+    counts: &[usize],
+    blocked: &mut [Option<bool>],
+    rewards: &[usize],
+    pairs: &[Vec<(usize, usize)>],
+    min_matched: usize,
+    max_matched: Option<usize>,
+) -> Option<usize> {
+    let limit = max_matched.map_or(rewards.len(), |max| max.min(rewards.len()));
+    if limit < min_matched {
+        return None;
+    }
+    let valued = rewards.iter().any(|&reward| reward > 0)
+        || pairs.iter().flatten().any(|&(_, count)| count > 0);
+    let (scale, mut score, slot_groups) =
+        requirement_slots(rules, edges, counts, blocked, valued, min_matched)?;
+    if slot_groups.is_empty() {
+        return (min_matched == 0).then_some(score / scale);
+    }
+    let blockers = rewards.len();
+    let (source, sink) = (0, 1 + blockers + rules.len());
+    let mut flow = MaxGainFlow::new(sink + 1);
+    for blocker in 0..blockers {
+        flow.arc(source, 1 + blocker, 1, 0);
+    }
+    for (attacker, list) in edges.iter().enumerate() {
+        for &blocker in list {
+            let gain = scale * (rewards[blocker] + pair_count(&pairs[blocker], attacker));
+            flow.arc(1 + blocker, 1 + blockers + attacker, 1, gain as i64);
+        }
+    }
+    let slots: Vec<_> = slot_groups
+        .iter()
+        .map(|&(required, reward, attacker, count)| {
+            let bonus = if required { REQUIRED_SLOT } else { 0 };
+            flow.arc(1 + blockers + attacker, sink, count, reward as i64 + bonus)
+        })
+        .collect();
+    let mut matched = 0;
+    let mut total = 0i64;
+    while matched < limit {
+        let Some((gain, path)) = flow.best_path(source, sink) else {
+            break;
+        };
+        if gain <= 0 && matched >= min_matched {
+            break;
+        }
+        flow.push(&path);
+        matched += 1;
+        total += gain;
+    }
+    if matched < min_matched {
+        return None;
+    }
+    let mut blocks = counts.to_vec();
+    for (&arc, &(required, _, attacker, count)) in slots.iter().zip(&slot_groups) {
+        let filled = flow.flow(arc);
+        if required {
+            if filled < count {
+                return None;
+            }
+            total -= REQUIRED_SLOT * count as i64;
+        }
+        blocks[attacker] += filled;
+    }
+    score += usize::try_from(total).ok()?;
+    if let Some(i) = rules
+        .iter()
+        .enumerate()
+        .position(|(i, r)| r.min_blockers >= 2 && blocks[i] > 0 && blocks[i] < r.min_blockers)
+    {
+        debug_assert_eq!(counts[i], 0);
+        let mut best = None;
+        for decided in [true, false] {
+            blocked[i] = Some(decided);
+            let branch = pair_requirement_bound(
+                rules,
+                edges,
+                counts,
+                blocked,
+                rewards,
+                pairs,
+                min_matched,
+                max_matched,
+            );
+            best = best.max(branch);
+            // The relaxed optimum bounds both branches.
+            if best == Some(score / scale) {
+                break;
+            }
+        }
+        blocked[i] = None;
+        best
+    } else {
+        Some(score / scale)
+    }
+}
+
+/// Max-gain augmenting paths on a unit-capacity source (SPFA; the residual
+/// graph of successive best paths has no positive cycle).
+struct MaxGainFlow {
+    out: Vec<Vec<usize>>,
+    to: Vec<usize>,
+    capacity: Vec<usize>,
+    gain: Vec<i64>,
+}
+
+impl MaxGainFlow {
+    fn new(nodes: usize) -> Self {
+        Self {
+            out: vec![Vec::new(); nodes],
+            to: Vec::new(),
+            capacity: Vec::new(),
+            gain: Vec::new(),
+        }
+    }
+
+    /// Add an arc and its residual twin; returns the arc id.
+    fn arc(&mut self, from: usize, to: usize, capacity: usize, gain: i64) -> usize {
+        let id = self.to.len();
+        self.out[from].push(id);
+        self.out[to].push(id + 1);
+        self.to.extend([to, from]);
+        self.capacity.extend([capacity, 0]);
+        self.gain.extend([gain, -gain]);
+        id
+    }
+
+    /// Units pushed through arc `id`.
+    fn flow(&self, id: usize) -> usize {
+        self.capacity[id ^ 1]
+    }
+
+    fn best_path(&self, source: usize, sink: usize) -> Option<(i64, Vec<usize>)> {
+        let mut best = vec![i64::MIN; self.out.len()];
+        let mut via = vec![usize::MAX; self.out.len()];
+        let mut queued = vec![false; self.out.len()];
+        let mut queue = std::collections::VecDeque::from([source]);
+        best[source] = 0;
+        while let Some(node) = queue.pop_front() {
+            queued[node] = false;
+            for &arc in &self.out[node] {
+                let next = self.to[arc];
+                if self.capacity[arc] > 0 && best[node] + self.gain[arc] > best[next] {
+                    best[next] = best[node] + self.gain[arc];
+                    via[next] = arc;
+                    if !std::mem::replace(&mut queued[next], true) {
+                        queue.push_back(next);
+                    }
+                }
+            }
+        }
+        if best[sink] == i64::MIN {
+            return None;
+        }
+        let mut path = Vec::new();
+        let mut node = sink;
+        while node != source {
+            path.push(via[node]);
+            node = self.to[via[node] ^ 1];
+        }
+        Some((best[sink], path))
+    }
+
+    fn push(&mut self, path: &[usize]) {
+        for &arc in path {
+            self.capacity[arc] -= 1;
+            self.capacity[arc ^ 1] += 1;
+        }
+    }
+}
+
 fn lcm(a: usize, b: usize) -> usize {
     fn gcd(a: usize, b: usize) -> usize {
         if b == 0 {
@@ -1008,6 +1149,7 @@ mod tests {
         rewards: &[usize],
         needs_partner: &[bool],
         restricted: bool,
+        pairs: &[Vec<(usize, usize)>],
     ) -> Option<usize> {
         let Some((&reward, remaining)) = rewards.split_last() else {
             if restricted && counts.iter().sum::<usize>() < 2 {
@@ -1020,14 +1162,23 @@ mod tests {
         };
         let blocker = remaining.len();
         let recurse = |counts: &mut [usize], restricted| {
-            enumerate(rules, edges, counts, remaining, needs_partner, restricted)
+            enumerate(
+                rules,
+                edges,
+                counts,
+                remaining,
+                needs_partner,
+                restricted,
+                pairs,
+            )
         };
         let mut best = recurse(counts, restricted);
         for (i, eligible) in edges.iter().enumerate() {
             if eligible.contains(&blocker) {
                 counts[i] += 1;
                 let score = recurse(counts, restricted || needs_partner[blocker]);
-                best = best.max(score.map(|score| score + reward));
+                let gain = pair_count(&pairs[blocker], i);
+                best = best.max(score.map(|score| score + reward + gain));
                 counts[i] -= 1;
             }
         }
@@ -1083,6 +1234,7 @@ mod tests {
                                     &rewards[..2],
                                     &company.remaining,
                                     restricted,
+                                    &[vec![], vec![]],
                                 )
                                 .map(|score| score + if choice.is_some() { rewards[2] } else { 0 })
                             });
@@ -1233,8 +1385,15 @@ mod tests {
                     .collect();
                 for mut counts in [[0, 0], [1, 0], [0, 1], [1, 1]] {
                     for rewards in [[0, 0, 0, 0], [1, 0, 0, 0], [2, 1, 3, 1]] {
-                        let expected =
-                            enumerate(&rules, &edges, &mut counts, &rewards, &[false; 4], false);
+                        let expected = enumerate(
+                            &rules,
+                            &edges,
+                            &mut counts,
+                            &rewards,
+                            &[false; 4],
+                            false,
+                            &vec![vec![]; 4],
+                        );
                         assert_eq!(
                             block_requirement_bound(
                                 &rules,
@@ -1475,5 +1634,144 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Every blocker assignment on small boards, scored directly: slot rewards,
+    /// menace/limited groups, "can't block alone" companions, per-blocker
+    /// rewards, and blocker-attacker pair requirements.
+    #[test]
+    fn pair_requirements_agree_with_all_small_block_declarations() {
+        let profiles = [
+            BlockRequirements::default(),
+            BlockRequirements {
+                first: 1,
+                each: 1,
+                ..Default::default()
+            },
+            BlockRequirements {
+                each: 1,
+                min_blockers: 2,
+                ..Default::default()
+            },
+            BlockRequirements {
+                first: 2,
+                limited: true,
+                ..Default::default()
+            },
+        ];
+        let pair_sets: [[Vec<(usize, usize)>; 3]; 4] = [
+            [vec![(0, 1)], vec![(1, 1)], vec![]],
+            [vec![(0, 1)], vec![(0, 2)], vec![(1, 1)]],
+            [vec![(1, 1)], vec![(1, 1)], vec![(0, 1), (1, 1)]],
+            [vec![(0, 1), (1, 1)], vec![], vec![(0, 1)]],
+        ];
+        for mask in 0..16usize {
+            let edges: Vec<Vec<_>> = (0..2)
+                .map(|i| (0..2).filter(|b| mask & (1 << (2 * i + b)) != 0).collect())
+                .collect();
+            let decline: Vec<Vec<_>> = edges
+                .iter()
+                .map(|e| e.iter().copied().filter(|&b| b != 0).collect())
+                .collect();
+            for (r0, r1) in [(0, 0), (1, 0), (2, 1), (2, 2), (3, 2), (1, 3), (0, 2)] {
+                let rules = [profiles[r0], profiles[r1]];
+                for counts in [[0, 0], [1, 0], [0, 1]] {
+                    let options: Vec<_> = (0..2)
+                        .filter(|&i| !rules[i].limited || counts[i] == 0)
+                        .map(Some)
+                        .chain([None])
+                        .collect();
+                    for pairs in &pair_sets {
+                        for current in [vec![], vec![(0, 1)], vec![(1, 2)]] {
+                            for alone in [0, 1, 3, 4 | 1, 8 | 2] {
+                                let company = (alone != 0).then(|| Company {
+                                    committed: counts != [0, 0] && alone & 8 != 0,
+                                    current: alone & 4 != 0,
+                                    remaining: vec![alone & 1 != 0, alone & 2 != 0],
+                                });
+                                for rewards in [[0, 0, 0], [1, 0, 1]] {
+                                    let blocker_pairs = PairRequirements {
+                                        remaining: pairs[..2].to_vec(),
+                                        current: current.clone(),
+                                    };
+                                    let expected = maximizing_block_choices(&options, |choice| {
+                                        let mut total = counts;
+                                        let lists = if let Some(i) = choice {
+                                            total[i] += 1;
+                                            &edges
+                                        } else {
+                                            &decline
+                                        };
+                                        let restricted = company.as_ref().is_some_and(|c| {
+                                            c.committed || choice.is_some() && c.current
+                                        });
+                                        let needs = company
+                                            .as_ref()
+                                            .map_or(vec![false; 2], |c| c.remaining.clone());
+                                        enumerate(
+                                            &rules,
+                                            lists,
+                                            &mut total,
+                                            &rewards[..2],
+                                            &needs,
+                                            restricted,
+                                            &blocker_pairs.remaining,
+                                        )
+                                        .map(|score| {
+                                            score
+                                                + choice.map_or(0, |i| {
+                                                    rewards[2] + pair_count(&current, i)
+                                                })
+                                        })
+                                    });
+                                    let actual = pair_best_choices(
+                                        &rules,
+                                        &edges,
+                                        Some(&decline),
+                                        &counts,
+                                        &options,
+                                        (&rewards[..2], rewards[2]),
+                                        company.as_ref(),
+                                        &blocker_pairs,
+                                    );
+                                    assert_eq!(
+                                        actual, expected,
+                                        "mask={mask} rules=({r0},{r1}) counts={counts:?} \
+                                         pairs={pairs:?} current={current:?} alone={alone} \
+                                         rewards={rewards:?}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn pair_requirements_on_a_wide_board_stay_polynomial() {
+        // Eight attackers, sixteen remaining blockers: blocker b must block
+        // attacker b % 8 and can block any attacker.
+        let rules = [BlockRequirements::default(); 8];
+        let edges: Vec<Vec<usize>> = (0..8).map(|_| (0..16).collect()).collect();
+        let pairs = PairRequirements {
+            remaining: (0..16).map(|b| vec![(b % 8, 1)]).collect(),
+            current: vec![(3, 1)],
+        };
+        let options: Vec<_> = (0..8).map(Some).chain([None]).collect();
+        let choices = pair_best_choices(
+            &rules,
+            &edges,
+            None,
+            &[0; 8],
+            &options,
+            (&[0; 16], 0),
+            None,
+            &pairs,
+        );
+        // Every pair can be met by the other blockers, so only the current
+        // blocker's own requirement decides: block attacker 3.
+        assert_eq!(choices, vec![Some(3)]);
     }
 }
