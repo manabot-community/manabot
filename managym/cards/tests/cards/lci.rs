@@ -4975,6 +4975,100 @@ mod the_enigma_jewel {
             assert_eq!(offered(&mut s).len(), indices.len() - n - 1);
         }
     }
+
+    /// Ruling 2023-11-10: the copy made by Locus's trigger resolves before the
+    /// original ability (CR 603.3b puts the trigger above it; the copy it
+    /// creates is the newest, topmost object).
+    #[test]
+    fn the_copy_resolves_before_the_original() {
+        use crate::support::{inspect::card_of, play::select_card};
+        use managym::state::game_object::{PlayerId, Target};
+        use managym::state::stack_object::StackObject;
+        let (mut s, locus, indices) = bombardment_locus();
+        activate(&mut s, locus, indices[0]);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        let fodder = card_of(&s, ogre);
+        select_card(&mut s, fodder);
+        // Pass until both the original and its copy are on the stack.
+        for _ in 0..4 {
+            if s.game()
+                .state
+                .stack_objects
+                .iter()
+                .filter(|o| matches!(o, StackObject::ActivatedAbility(_)))
+                .count()
+                == 2
+            {
+                break;
+            }
+            if let Some(i) = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::Decline { .. }))
+            {
+                s.step_action(i);
+            } else {
+                s.pass_priority();
+            }
+        }
+        let ids: Vec<_> = s
+            .game()
+            .state
+            .stack_objects
+            .iter()
+            .filter_map(|o| match o {
+                StackObject::ActivatedAbility(a) => Some(a.id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ids.len(), 2, "original and copy are on the stack");
+        assert!(
+            ids[1] > ids[0],
+            "the copy is created later and sits above the original: {ids:?}"
+        );
+        for _ in 0..4 {
+            if s.game().state.players[1].life < 20 {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(20 - s.game().state.players[1].life, 1, "one resolved");
+        let remaining: Vec<_> = s
+            .game()
+            .state
+            .stack_objects
+            .iter()
+            .filter_map(|o| match o {
+                StackObject::ActivatedAbility(a) => Some(a.id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            remaining,
+            vec![ids[0]],
+            "the original is left; the copy resolved first"
+        );
+    }
+
+    /// Ruling 2023-11-10: Craft is an activated ability, so mana from the
+    /// Jewel's own "spend only to activate abilities" ability may pay for it.
+    #[test]
+    fn the_jewels_own_mana_pays_for_its_craft() {
+        let mut s =
+            five_color_setup(&["The Enigma Jewel", "Llanowar Elves", "Island", "Gray Ogre"]);
+        let jewel = s.force_permanent_on_battlefield(0, "The Enigma Jewel");
+        for _ in 0..4 {
+            s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        }
+        // {8}{U} with seven lands: the Jewel's {C}{C} covers the rest.
+        force_lands(&mut s, 0, "Island", 7);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(crate::support::play::offers_ability(&mut s, jewel, 1));
+        craft(&mut s, jewel);
+        assert!(locus(&s).is_some(), "Locus returns transformed");
+    }
 }
 
 mod ruling_witnesses {
