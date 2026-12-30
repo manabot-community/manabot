@@ -2055,7 +2055,12 @@ pub(crate) fn contribution_phrase(
         format!("{object}, {how}{toward} when the payment completes")
     } else if paid.how == How::Exiled
         && pending
-        && game.state.zones.zone_of(paid.object) == Some(crate::state::zone::ZoneType::Graveyard)
+        && matches!(
+            game.state.zones.zone_of(paid.object),
+            Some(
+                crate::state::zone::ZoneType::Graveyard | crate::state::zone::ZoneType::Battlefield
+            )
+        )
     {
         format!("{object}, chosen for exile{toward}")
     } else {

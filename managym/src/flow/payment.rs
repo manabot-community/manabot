@@ -175,15 +175,11 @@ pub enum CostComponent {
     SacrificePower {
         power: i64,
     },
-    /// Exile one or more permanents with total mana value `owed` more
-    /// (CR 107.1c, 602.2b). Each choice lowers `owed` by its mana value; the
-    /// payer finishes once it is 0, and the `selected` permanents wait on the
-    /// receipt and are exiled together when the payment completes.
+    /// CR 107.1c, 602.2b. Chosen permanents are reserved on the receipt.
     ExileTotalManaValue {
         predicate: Box<CardPredicate>,
         another: bool,
-        owed: i64,
-        selected: Vec<ObjectId>,
+        owed: u8,
     },
     /// "Tap N untapped [predicate] you control"; `count` is what is still
     /// owed, and the second value is the part of the cost the taps pay. A
@@ -1306,6 +1302,13 @@ static NO_MANA: ManaCost = ManaCost {
 };
 
 impl<A> Payment<A> {
+    pub(super) fn exile_total_complete(&self) -> bool {
+        matches!(
+            self.owed.first(),
+            Some(CostComponent::ExileTotalManaValue { owed: 0, .. })
+        ) && self.receipt.paid_as(How::Exiled).next().is_some()
+    }
+
     pub(super) fn reserved_hand_cards(&self) -> impl Iterator<Item = ObjectId> + '_ {
         self.receipt
             .paid_as(How::Discarded)
@@ -2093,7 +2096,6 @@ impl Game {
         source: ObjectId,
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
-        let priced_by_targets = self.activation_priced_by_targets(player, ability);
         self.activation_has_free_alternative(player, Some(source), ability)
             || self.nonmana_parts_payable(
                 player,
@@ -2102,14 +2104,14 @@ impl Game {
                     .costs
                     .iter()
                     .filter(|cost| {
-                        // A mana branch of "pay {3} or discard" is priced per
-                        // target (CR 601.2f), so the target check owns it.
-                        !(priced_by_targets
-                            && matches!(cost, PaymentCost::AnyOf(branches)
-                                if branches.iter().any(|part| matches!(part, PaymentCost::Mana(..)))))
+                        if cost.has_mana_branch()
+                            && self.activation_priced_by_targets(player, ability)
+                        {
+                            return false;
+                        }
                         // Loyalty costs are checked together with the printed
                         // symbol, and {T} with the source's untapped state.
-                        && !matches!(
+                        !matches!(
                             cost,
                             PaymentCost::Object {
                                 what: ObjectSelector::This,
@@ -3977,6 +3979,7 @@ impl Game {
                 ..
             } => {
                 let targets = &answers.chosen;
+                let source_object = self.payment_source_object(operation);
                 let mut owed = Vec::new();
                 let ability = ability.borrow();
                 if let Some((power, toward)) = ability.tap_power().filter(|(power, _)| *power > 0) {
@@ -3986,22 +3989,19 @@ impl Game {
                         selected: Vec::new(),
                     });
                 }
-                if let Some((predicate, another, total)) =
-                    ability.costs.iter().find_map(|cost| match cost {
-                        PaymentCost::ExileTotalManaValue {
-                            predicate,
-                            another,
-                            total,
-                        } => Some((predicate, *another, *total)),
-                        _ => None,
-                    })
-                {
-                    owed.push(CostComponent::ExileTotalManaValue {
-                        predicate: Box::new(predicate.clone()),
+                for cost in &ability.costs {
+                    if let PaymentCost::ExileTotalManaValue {
+                        predicate,
                         another,
-                        owed: i64::from(total),
-                        selected: Vec::new(),
-                    });
+                        total,
+                    } = cost
+                    {
+                        owed.push(CostComponent::ExileTotalManaValue {
+                            predicate: Box::new(predicate.clone()),
+                            another: *another,
+                            owed: *total,
+                        });
+                    }
                 }
                 if let Some((cost, toward)) = ability.chosen_tap() {
                     owed.push(CostComponent::Tap(cost, toward));
@@ -4045,7 +4045,6 @@ impl Game {
                         // CR 601.2f, 702.6a: an alternative that pays mana is
                         // priced like the ability's own mana cost.
                         CostComponent::AnyOf(mut branches) => {
-                            let source_object = self.payment_source_object(operation);
                             for part in branches.iter_mut().flatten() {
                                 if let CostComponent::Mana { cost, .. } = part {
                                     *cost = self.price_activation_branch(
@@ -4062,7 +4061,6 @@ impl Game {
                         component => owed.push(component),
                     }
                 }
-                let source_object = self.payment_source_object(operation);
                 let cost = self.price_activation_targets(
                     player,
                     source_object,
@@ -4099,17 +4097,12 @@ impl Game {
                 if ability.life_cost() > 0 {
                     owed.push(CostComponent::Life(ability.life_cost()));
                 }
-                let grantor = || {
-                    ability
+                for how in ability.grantor_costs() {
+                    let grant = ability
                         .acquired
                         .and_then(|grant| grant.attachment)
-                        .expect("grantor cost requires an attached ability grant")
-                        .grantor
-                };
-                for how in [How::Tapped, How::Exiled, How::Sacrificed] {
-                    if ability.pays_with(&ObjectSelector::Grantor, how) {
-                        owed.push(CostComponent::Grantor(grantor(), how));
-                    }
+                        .ok_or_else(|| AgentError("missing grantor for activation cost".into()))?;
+                    owed.push(CostComponent::Grantor(grant.grantor, how));
                 }
                 if ability.taps_source() {
                     owed.push(CostComponent::Source(How::Tapped));
@@ -4550,21 +4543,20 @@ impl Game {
                 predicate,
                 another,
                 owed,
-                mut selected,
             } => {
-                if !self.exile_total_choices(player, &payment).contains(&object) {
+                if !self
+                    .exile_total_choices(player, &payment, Some(object))
+                    .contains(&object)
+                {
                     return Err(AgentError("permanent cannot pay this exile cost".into()));
                 }
                 payment
                     .receipt
                     .contribute(object, How::Exiled, Toward::Printed);
-                let owed = owed - i64::from(self.object_mana_value(object));
-                selected.push(object);
                 payment.owed[0] = CostComponent::ExileTotalManaValue {
                     predicate,
                     another,
-                    owed,
-                    selected,
+                    owed: owed - self.object_mana_value(object),
                 };
             }
             CostComponent::SacrificePower { .. } => {
@@ -4888,7 +4880,7 @@ impl Game {
         match &payment.owed[0] {
             CostComponent::Mana { .. } => self.finish_mana_payment(player),
             CostComponent::ExileTotalManaValue { .. } => {
-                if !self.exile_total_complete(payment) {
+                if !payment.exile_total_complete() {
                     return Err(AgentError(
                         "the exiled permanents' total mana value must equal X".into(),
                     ));
@@ -5627,15 +5619,15 @@ impl Game {
             })
     }
 
-    /// The permanents `payment`'s pending exile-by-total-mana-value cost may
-    /// still choose, each with its mana value.
     pub(super) fn exile_total_candidates<A>(
         &self,
         player: PlayerId,
         payment: &Payment<A>,
-    ) -> Vec<(ObjectId, i64)> {
+    ) -> Vec<(PermanentId, u8)> {
         let Some(CostComponent::ExileTotalManaValue {
-            predicate, another, ..
+            predicate,
+            another,
+            owed,
         }) = payment.owed.first()
         else {
             return Vec::new();
@@ -5644,46 +5636,12 @@ impl Game {
         let claimed = self.claimed_departures(source, &payment.receipt, &payment.owed[1..]);
         self.cost_candidates(player, How::Exiled, predicate, Asker::if_present(source))
             .filter(|id| !claimed.contains(id))
-            .filter_map(|id| self.permanent_object(id))
-            .filter(|&object| !(*another && Some(object) == source))
-            .map(|object| (object, i64::from(self.object_mana_value(object))))
-            .collect()
-    }
-
-    /// Permanents whose exile keeps the pending total reachable: choosing
-    /// one must leave a subset of the rest that makes up what is then owed,
-    /// so no choice dead-ends (CR 107.1c, 602.2b).
-    pub(crate) fn exile_total_choices(&self, player: PlayerId, payment: &Payment) -> Vec<ObjectId> {
-        let Some(CostComponent::ExileTotalManaValue { owed, .. }) = payment.owed.first() else {
-            return Vec::new();
-        };
-        let candidates = self.exile_total_candidates(player, payment);
-        candidates
-            .iter()
-            .enumerate()
-            .filter(|&(index, &(object, value))| {
-                value <= *owed
-                    && self.exile_total_leaves_mana(player, payment, &candidates, Some(object))
-                    && subset_sum_reachable(
-                        candidates
-                            .iter()
-                            .enumerate()
-                            .filter(|&(other, _)| other != index)
-                            .map(|(_, &(_, value))| value),
-                        *owed - value,
-                    )
+            .filter_map(|id| {
+                let object = self.permanent_object(id)?;
+                let value = self.object_mana_value(object);
+                (value <= *owed && !(*another && Some(object) == source)).then_some((id, value))
             })
-            .map(|(_, &(object, _))| object)
             .collect()
-    }
-
-    /// Whether the pending exile-by-total-mana-value cost has chosen at
-    /// least one permanent and exactly its announced total.
-    pub(crate) fn exile_total_complete(&self, payment: &Payment) -> bool {
-        matches!(
-            payment.owed.first(),
-            Some(CostComponent::ExileTotalManaValue { owed: 0, selected, .. }) if !selected.is_empty()
-        )
     }
 
     fn sacrifice_power(&self, id: PermanentId) -> Option<i64> {
@@ -6270,22 +6228,4 @@ mod tests {
             matching.label()
         );
     }
-}
-
-/// Whether some subset of `values` (possibly empty) sums to `target`.
-pub(crate) fn subset_sum_reachable(values: impl IntoIterator<Item = i64>, target: i64) -> bool {
-    let Ok(target) = usize::try_from(target) else {
-        return false;
-    };
-    let mut reachable = vec![false; target + 1];
-    reachable[0] = true;
-    for value in values {
-        let Ok(value) = usize::try_from(value) else {
-            continue;
-        };
-        for sum in (value..=target).rev() {
-            reachable[sum] |= reachable[sum - value];
-        }
-    }
-    reachable[target]
 }

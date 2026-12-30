@@ -847,7 +847,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, CostComponent;
         TapPower { power: 4, toward, selected: vec![] },
         SacrificePower { power: 12 },
-        ExileTotalManaValue { predicate: Box::new(creature()), another: true, owed: 3, selected: vec![] },
+        ExileTotalManaValue { predicate: Box::new(creature()), another: true, owed: 3 },
         Tap(tap(), toward),
         Discard,
         AnyOf(vec![vec![CostComponent::Life(1)]]),

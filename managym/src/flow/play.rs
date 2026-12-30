@@ -5971,11 +5971,13 @@ impl Game {
                 })
                 .map(|(index, _)| self.permanent_mana_value(PermanentId(index)))
                 .max()?
-        } else if ability.exile_total_mana_value_x().is_some() {
-            self.exile_total_values(player, permanent, ability)
-                .iter()
-                .sum::<i64>()
-                .min(i64::from(u8::MAX)) as i32
+        } else if let Some((predicate, another)) = ability.exile_total_mana_value_x() {
+            self.cost_candidates(player, How::Exiled, predicate, Asker::Source(source.object))
+                .filter(|&id| !another || id != permanent)
+                .filter_map(|id| self.permanent_object(id))
+                .map(|object| self.object_mana_value(object))
+                .fold(0u8, u8::saturating_add)
+                .into()
         } else if ability.discards_x() {
             self.state.zones.zone_objects(ZoneType::Hand, player).len() as i32
         } else if let Some(predicate) = ability.exile_from_graveyard_x() {
@@ -6005,30 +6007,6 @@ impl Game {
         (least <= most).then_some(least..=most)
     }
 
-    /// The mana values of the permanents `ability`'s exile-by-total-mana-value
-    /// cost may exile.
-    fn exile_total_values(
-        &self,
-        player: PlayerId,
-        source: PermanentId,
-        ability: &EffectiveActivation,
-    ) -> Vec<i64> {
-        let Some((predicate, another)) = ability.exile_total_mana_value_x() else {
-            return Vec::new();
-        };
-        let source_object = self.permanent_object(source);
-        self.cost_candidates(
-            player,
-            How::Exiled,
-            predicate,
-            Asker::if_present(source_object),
-        )
-        .filter(|&id| !(another && id == source))
-        .filter_map(|id| self.permanent_object(id))
-        .map(|object| i64::from(self.object_mana_value(object)))
-        .collect()
-    }
-
     /// Payability is monotone in mana X, but target requirements can leave gaps.
     fn legal_activation_announcements<'a>(
         &'a self,
@@ -6049,24 +6027,10 @@ impl Game {
         let board = (range.is_some() && ability.mana_cost.x > 0).then(|| self.layer_board());
         let gaps =
             ability.sacrifices_mana_value_x() || ability.exile_total_mana_value_x().is_some();
-        // CR 107.1c, 602.2b: X is the total of some nonempty set of permanents.
-        let exile_totals = ability
-            .exile_total_mana_value_x()
-            .and_then(|_| match source {
-                ActivationSource::Permanent(permanent) => {
-                    Some(self.exile_total_values(player, permanent, ability))
-                }
-                ActivationSource::Card(_) => None,
-            });
         range
             .into_iter()
             .flatten()
             .map(move |x| {
-                if let Some(values) = &exile_totals {
-                    if !nonempty_subset_sum_reachable(values, i64::from(x)) {
-                        return None;
-                    }
-                }
                 let counted = ability.with_announced_x(x);
                 let Some(board) = &board else {
                     let Some(counted) = counted else {
@@ -7063,12 +7027,4 @@ mod alternative_cost_tests {
             assert!(card.has_cast_choice());
         }
     }
-}
-
-/// Whether some nonempty subset of `values` sums to `target`.
-fn nonempty_subset_sum_reachable(values: &[i64], target: i64) -> bool {
-    if target > 0 {
-        return super::payment::subset_sum_reachable(values.iter().copied(), target);
-    }
-    values.contains(&0)
 }

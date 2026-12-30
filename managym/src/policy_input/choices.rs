@@ -141,14 +141,10 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             toward: *toward,
         }),
         CostComponent::ExileTotalManaValue {
-            predicate,
-            another,
-            owed,
-            ..
-        } => Ok(PaymentCost::ExileTotalManaValue {
+            predicate, another, ..
+        } => Ok(PaymentCost::ExileTotalManaValueX {
             predicate: (**predicate).clone(),
             another: *another,
-            total: (*owed).clamp(0, i64::from(u8::MAX)) as u8,
         }),
         CostComponent::SacrificePower { power } => Ok(PaymentCost::SacrificePower {
             power: (*power).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
@@ -677,6 +673,14 @@ impl<'game> Projection<'game> {
             }
         };
         self.cost_objects(node, &payment.receipt)?;
+        if matches!(
+            payment.owed.first(),
+            Some(CostComponent::ExileTotalManaValue { .. })
+        ) {
+            for object in payment.receipt.paid_as(How::Exiled) {
+                self.object_edge(node, object, answer(AnswerLabel::Selected));
+            }
+        }
         for object in payment.receipt.paid_as(How::Sacrificed) {
             self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
         }
@@ -835,7 +839,7 @@ impl<'game> Projection<'game> {
         } else if let CostComponent::ExileTotalManaValue { owed, .. } = component {
             // The running total is state, not ask text: it goes in `remaining`.
             self.ask_text = program(&resolution_cost(component)?)?;
-            self.remaining = i32::try_from(*owed).ok();
+            self.remaining = Some(i32::from(*owed));
         } else if matches!(component, CostComponent::Unattach(_)) {
             self.ask_term = Some(AskTerm::Unattach);
         } else {

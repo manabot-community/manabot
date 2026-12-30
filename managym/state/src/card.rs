@@ -3362,18 +3362,19 @@ impl ActivatedAbilityDefinition {
         })
     }
 
-    /// Whether part of the cost is paid by the permanent that granted this
-    /// ability (exiling or tapping it), which the activation then names.
-    pub fn has_grantor_cost(&self) -> bool {
-        self.costs.iter().any(|cost| {
-            matches!(
-                cost,
-                PaymentCost::Object {
-                    what: ObjectSelector::Grantor,
-                    ..
-                }
-            )
+    /// Costs naming the permanent that granted this ability (CR 109.2).
+    pub fn grantor_costs(&self) -> impl Iterator<Item = How> + '_ {
+        self.costs.iter().filter_map(|cost| match cost {
+            PaymentCost::Object {
+                what: ObjectSelector::Grantor,
+                how,
+            } => Some(*how),
+            _ => None,
         })
+    }
+
+    pub fn has_grantor_cost(&self) -> bool {
+        self.grantor_costs().next().is_some()
     }
 
     /// Whether a cost does `how` to the object `what` names.
@@ -3419,23 +3420,6 @@ impl ActivatedAbilityDefinition {
     /// "Exert this permanent" (CR 701.43a): it skips its controller's next untap step.
     pub fn exerts_source(&self) -> bool {
         self.pays_with(&ObjectSelector::This, How::Exerted)
-    }
-
-    /// "Exile [the permanent granting this ability]".
-    pub fn exiles_grantor(&self) -> bool {
-        self.pays_with(&ObjectSelector::Grantor, How::Exiled)
-    }
-
-    /// "Sacrifice [the permanent granting this ability]" (Deconstruction
-    /// Hammer); only its controller can (CR 701.21a).
-    pub fn sacrifices_grantor(&self) -> bool {
-        self.pays_with(&ObjectSelector::Grantor, How::Sacrificed)
-    }
-
-    /// "Tap [the permanent granting this ability]" (Fishing Pole); the
-    /// grantor must be untapped.
-    pub fn taps_grantor(&self) -> bool {
-        self.pays_with(&ObjectSelector::Grantor, How::Tapped)
     }
 
     /// Discard this card (cycling, CR 702.29); only hand abilities do.

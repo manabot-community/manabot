@@ -583,8 +583,6 @@ impl ExecutionNote for CostComponent {
                 predicate,
                 another,
                 owed,
-                // Chosen permanents are their own visible references.
-                selected: _,
             } => format!(
                 "exile {} with total mana value {owed} more",
                 counted(1, *another, predicate)

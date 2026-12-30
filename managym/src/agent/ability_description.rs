@@ -3713,20 +3713,13 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         }
         EffectValue::TriggeringSpellModes => "the number of modes chosen for the spell".into(),
         EffectValue::LifeLostThisWay => "the life lost this way".into(),
-        EffectValue::ManaSpentToCast {
-            color: None,
-            from: Some(predicate),
-        } => format!(
-            "the amount of mana from a {} spent to cast it",
-            predicate_description(predicate, "permanent")
-        ),
-        EffectValue::ManaSpentToCast { color: None, .. } => {
-            "the amount of mana spent to cast it".into()
-        }
-        EffectValue::ManaSpentToCast {
-            color: Some(color), ..
-        } => {
-            format!("the amount of {{{}}} spent to cast it", color.symbol())
+        EffectValue::ManaSpentToCast { color, from } => {
+            let mana =
+                color.map_or_else(|| "mana".into(), |color| format!("{{{}}}", color.symbol()));
+            let source = from.as_ref().map_or_else(String::new, |predicate| {
+                format!(" from a {}", predicate_description(predicate, "permanent"))
+            });
+            format!("the amount of {mana}{source} spent to cast it")
         }
         EffectValue::ColorsSpentToCast => "the number of colors of mana spent to cast it".into(),
         EffectValue::StationAmount => "the tapped creature’s contribution to station".into(),
@@ -6575,7 +6568,7 @@ fn modification_sentence(
             let by = match &**sources {
                 DamageSource::Matching { whose, predicate } => {
                     let noun = match predicate {
-                        Some(predicate) => predicate_description(predicate, "permanent"),
+                        Some(predicate) => predicate_description(predicate, "sources"),
                         None => "sources".to_string(),
                     };
                     if whose.controlled_by.is_you() {

@@ -2490,6 +2490,70 @@ impl PaymentModel<'_> {
         choose(self, &competing, needed, &mut used, &payable)
     }
 
+    /// CR 107.1c, 601.2g-h. Exile at least one permanent for exactly X.
+    /// Only permanents that could also pay for mana need individual reservations.
+    fn can_exile_total(
+        &self,
+        candidates: &[(PermanentId, u8)],
+        owed: u8,
+        pick: Option<PermanentId>,
+        competes: impl Fn(PermanentId) -> bool,
+        payable: impl Fn(&Self) -> bool,
+    ) -> bool {
+        let reserved = pick
+            .filter(|&id| competes(id))
+            .map(|id| self.reserving_sacrifice(id));
+        let model = reserved.as_ref().unwrap_or(self);
+        if !payable(model) {
+            return false;
+        }
+        let owed = usize::from(owed);
+        let mut reachable = vec![false; owed + 1];
+        // X = 0 still needs a pick. A zero-value permanent can supply it.
+        reachable[0] = pick.is_some();
+        let mut competing = Vec::new();
+        for &(id, value) in candidates {
+            let value = usize::from(value);
+            if Some(id) == pick || value > owed || (value == 0 && (owed > 0 || pick.is_some())) {
+                continue;
+            }
+            if competes(id) {
+                competing.push((id, value));
+                continue;
+            }
+            for sum in (value..=owed).rev() {
+                reachable[sum] |= reachable[sum - value];
+            }
+            reachable[value] = true;
+        }
+
+        fn choose<'a>(
+            model: &PaymentModel<'a>,
+            remaining: &[(PermanentId, usize)],
+            owed: usize,
+            reachable: &[bool],
+            payable: &impl Fn(&PaymentModel<'a>) -> bool,
+        ) -> bool {
+            reachable[owed]
+                || remaining.iter().enumerate().any(|(index, &(id, value))| {
+                    if value > owed {
+                        return false;
+                    }
+                    let next = model.reserving_sacrifice(id);
+                    payable(&next)
+                        && (value == owed
+                            || choose(
+                                &next,
+                                &remaining[index + 1..],
+                                owed - value,
+                                reachable,
+                                payable,
+                            ))
+                })
+        }
+        choose(model, &competing, owed, &reachable, &payable)
+    }
+
     fn reserving_sacrifice(&self, permanent: PermanentId) -> Self {
         let mut model = self.clone();
         model.reserve(SourceReservation::owed(permanent, false, true));
@@ -6864,12 +6928,20 @@ impl Game {
                 .exile_payment_choices(player, payment, what, None)
                 .is_empty();
         }
-        if payment
-            .owed
-            .iter()
-            .any(|component| matches!(component, CostComponent::ExileTotalManaValue { .. }))
-        {
-            return self.exile_total_payable(player, payment);
+        if let Some(CostComponent::ExileTotalManaValue { owed, .. }) = payment.owed.first() {
+            for reservation in reservations.into_iter().flatten() {
+                model.reserve(reservation);
+            }
+            let candidates = self.exile_total_candidates(player, payment);
+            return model.can_exile_total(
+                &candidates,
+                *owed,
+                None,
+                model.competing_sacrifices(),
+                |model| {
+                    self.announced_cost_payable(player, payment, model, [None; 2], selected_tap, 0)
+                },
+            );
         }
         let Some((how, cost, toward)) = payment.owed.iter().find_map(|component| match component {
             CostComponent::Sacrifice(cost, toward) => Some((How::Sacrificed, cost, *toward)),
@@ -7126,141 +7198,35 @@ impl Game {
         candidates
     }
 
-    /// CR 601.2g-h, 107.1c. Whether some set of permanents with the owed
-    /// total mana value (including `forced`, if given, and any already
-    /// chosen) can be exiled while the mana stays payable: an exiled
-    /// permanent may tap for mana first but cannot also be sacrificed for it.
-    pub(super) fn exile_total_leaves_mana<'a, A: Borrow<EffectiveActivation> + Clone>(
-        &'a self,
-        player: PlayerId,
-        payment: &'a Payment<A>,
-        candidates: &[(ObjectId, i64)],
-        forced: Option<ObjectId>,
-    ) -> bool {
-        let Some(CostComponent::ExileTotalManaValue { owed, selected, .. }) = payment.owed.first()
-        else {
-            return true;
-        };
-        let Some((model, competes)) = self.departure_model(player, payment) else {
-            return true;
-        };
-        let reserve =
-            |model: &PaymentModel<'a>, object: ObjectId| match self.state.permanent_of(object) {
-                Some(permanent) if competes(permanent) => model.reserving_sacrifice(permanent),
-                _ => model.clone(),
-            };
-        let mut start = model;
-        for &object in selected.iter() {
-            start = reserve(&start, object);
-        }
-        let payable = |model: &PaymentModel<'a>| {
-            self.announced_cost_payable(player, payment, model, [None; 2], None, 0)
-        };
-        if !payable(&start) {
-            return false;
-        }
-        let mut owed = *owed;
-        let mut any = !selected.is_empty();
-        let mut rest = candidates.to_vec();
-        if let Some(forced) = forced {
-            let Some(index) = rest.iter().position(|&(object, _)| object == forced) else {
-                return false;
-            };
-            let (_, value) = rest.remove(index);
-            if value > owed {
-                return false;
-            }
-            start = reserve(&start, forced);
-            if !payable(&start) {
-                return false;
-            }
-            owed -= value;
-            any = true;
-        }
-        // Permanents no mana source competes for never change payability, so
-        // only their subset sums matter; the search branches over the rest.
-        let (competing, free): (Vec<_>, Vec<_>) = rest.into_iter().partition(|&(object, _)| {
-            self.state
-                .permanent_of(object)
-                .is_some_and(|permanent| competes(permanent))
-        });
-        let width = owed.max(0) as usize + 1;
-        let mut reach_any = vec![false; width];
-        let mut reach_nonempty = vec![false; width];
-        reach_any[0] = true;
-        for &(_, value) in &free {
-            if value < 0 || value as usize >= width {
-                continue;
-            }
-            let value = value as usize;
-            for sum in (0..width - value).rev() {
-                if reach_any[sum] {
-                    reach_nonempty[sum + value] = true;
-                }
-                if reach_nonempty[sum] {
-                    reach_nonempty[sum + value] = true;
-                }
-            }
-            for sum in (0..width - value).rev() {
-                if reach_any[sum] {
-                    reach_any[sum + value] = true;
-                }
-            }
-        }
-        #[allow(clippy::too_many_arguments)]
-        fn go<'a>(
-            competing: &[(ObjectId, i64)],
-            reserve: &dyn Fn(&PaymentModel<'a>, ObjectId) -> PaymentModel<'a>,
-            payable: &dyn Fn(&PaymentModel<'a>) -> bool,
-            reach: [&[bool]; 2],
-            from: usize,
-            owed: i64,
-            any: bool,
-            model: &PaymentModel<'a>,
-        ) -> bool {
-            if reach[usize::from(any)][owed as usize] {
-                return true;
-            }
-            (from..competing.len()).any(|index| {
-                let (object, value) = competing[index];
-                value <= owed && {
-                    let next = reserve(model, object);
-                    // Reserving more sacrifices never restores payability.
-                    payable(&next)
-                        && go(
-                            competing,
-                            reserve,
-                            payable,
-                            reach,
-                            index + 1,
-                            owed - value,
-                            true,
-                            &next,
-                        )
-                }
-            })
-        }
-        go(
-            &competing,
-            &reserve,
-            &payable,
-            [&reach_nonempty, &reach_any],
-            0,
-            owed,
-            any,
-            &start,
-        )
-    }
-
-    /// Whether the pending exile-by-total cost can complete with the mana
-    /// still payable.
-    fn exile_total_payable<A: Borrow<EffectiveActivation> + Clone>(
+    /// A pick is legal only if the remaining permanents can complete the
+    /// exact total while leaving the mana payable (CR 601.2g-h).
+    pub(super) fn exile_total_choices(
         &self,
         player: PlayerId,
-        payment: &Payment<A>,
-    ) -> bool {
+        payment: &Payment,
+        selected: Option<ObjectId>,
+    ) -> Vec<ObjectId> {
+        let Some(CostComponent::ExileTotalManaValue { owed, .. }) = payment.owed.first() else {
+            return Vec::new();
+        };
+        let Some((model, competes)) = self.departure_model(player, payment) else {
+            return Vec::new();
+        };
         let candidates = self.exile_total_candidates(player, payment);
-        self.exile_total_leaves_mana(player, payment, &candidates, None)
+        candidates
+            .iter()
+            .filter_map(|&(id, value)| {
+                let object = self.permanent_object(id)?;
+                if selected.is_some_and(|pick| pick != object) {
+                    return None;
+                }
+                model
+                    .can_exile_total(&candidates, *owed - value, Some(id), &competes, |model| {
+                        self.announced_cost_payable(player, payment, model, [None; 2], None, 0)
+                    })
+                    .then_some(object)
+            })
+            .collect()
     }
 
     /// The sacrifices that leave a payable cost. Priority and the payment

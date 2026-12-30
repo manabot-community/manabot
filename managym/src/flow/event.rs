@@ -482,12 +482,6 @@ pub enum GameEvent {
     PermanentDealtDamage {
         object: ObjectId,
         amount: i32,
-        /// All of it was combat damage: one combat damage step's batch.
-        #[serde(skip)]
-        combat: bool,
-        /// Excess damage among its sources (CR 120.4a).
-        #[serde(skip)]
-        excess: u32,
         /// Every permanent dealt damage in the same batch, in order, and this
         /// one's position, for "one or more" triggers (CR 603.2c).
         #[serde(skip)]

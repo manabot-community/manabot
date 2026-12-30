@@ -1362,8 +1362,6 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             GameEvent::PermanentDealtDamage {
                 object,
                 amount: _,
-                combat: _,
-                excess: _,
                 batch: _,
                 index: _,
             } => self.mark_object(*object),
@@ -1565,8 +1563,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
 
     fn walk_cost_component(&mut self, component: &CostComponent) {
         match component {
-            CostComponent::TapPower { selected, .. }
-            | CostComponent::ExileTotalManaValue { selected, .. } => {
+            CostComponent::TapPower { selected, .. } => {
                 for &object in selected {
                     self.mark_object(object);
                 }
@@ -1595,6 +1592,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | CostComponent::DiscardHand
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
+            | CostComponent::ExileTotalManaValue { .. }
             | CostComponent::Exile { .. }
             | CostComponent::Behold { .. }
             | CostComponent::BeholdChosenType { .. }

@@ -6,7 +6,7 @@ use super::{
     statics::{Asker, LayerBoard},
 };
 use crate::state::{
-    ability::{clause_requirements, EffectValue, TargetRequirement},
+    ability::{clause_requirements, EffectValue, PaymentCost, TargetRequirement},
     card::{ActivatedAbilityDefinition, PrintedCharacteristics, SpellProfile, StaticAbility},
     cost_modification::{
         CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
@@ -1148,19 +1148,13 @@ impl Game {
             .any(|modifier| modifier.target.is_some())
             || ability.equip
                 && self.with_layer_board(|board| {
-                    board.play_rules[player.0]
-                        .activation_cost_modifiers
+                    let modifiers = &board.play_rules[player.0].activation_cost_modifiers;
+                    modifiers
                         .iter()
                         .any(|source| source.modifier.target.is_some())
+                        || !modifiers.is_empty()
+                            && ability.costs.iter().any(PaymentCost::has_mana_branch)
                 })
-            // CR 601.2f: a mana branch of an alternative cost is priced
-            // apart from the printed cost, so any modifier reaches it here.
-            || ability.equip && ability.costs.iter().any(|cost| {
-                matches!(cost, managym_state::ability::PaymentCost::AnyOf(branches)
-                    if branches.iter().any(|part| matches!(part, managym_state::ability::PaymentCost::Mana(..))))
-            }) && self.with_layer_board(|board| {
-                !board.play_rules[player.0].activation_cost_modifiers.is_empty()
-            })
     }
 
     fn activation_modifier_matches(
@@ -1209,8 +1203,6 @@ impl Game {
             )
     }
 
-    /// The printed and battlefield prices are already fixed. Target choices
-    /// supply the remaining reductions on that finalized cost.
     /// CR 601.2f, 702.6a. The mana branch of an alternative activation cost
     /// takes the battlefield's untargeted modifiers (Firion's equip
     /// reduction) before the target-priced ones.
@@ -1229,6 +1221,8 @@ impl Game {
         self.price_activation_targets(player, object, ability, targets, cost)
     }
 
+    /// The printed and battlefield prices are already fixed. Target choices
+    /// supply the remaining reductions on that finalized cost.
     pub(crate) fn price_activation_targets(
         &self,
         player: PlayerId,

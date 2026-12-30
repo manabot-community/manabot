@@ -4402,25 +4402,26 @@ impl Game {
         })
     }
 
-    /// Whether an ability's grantor cost can be paid by `player`: "tap" needs
-    /// the granting permanent untapped (summoning sickness doesn't matter,
-    /// CR 302.6); "sacrifice" needs `player` to control it and it to be
-    /// sacrificable (CR 701.21a, 101.2).
-    /// True for an ability without a grantor cost.
+    /// Tapping a grantor ignores summoning sickness (CR 302.6). Only its
+    /// controller can sacrifice it (CR 701.21a, 101.2).
     pub(crate) fn can_pay_grantor(&self, player: PlayerId, ability: &EffectiveActivation) -> bool {
-        if !ability.taps_grantor() && !ability.sacrifices_grantor() {
-            return true;
-        }
-        ability
-            .acquired
-            .and_then(|grant| grant.attachment)
-            .and_then(|grant| self.state.permanent_of(grant.grantor))
-            .and_then(|id| Some((id, self.state.permanents[id].as_ref()?)))
-            .is_some_and(|(id, grantor)| {
-                (!ability.taps_grantor() || !grantor.tapped)
-                    && (!ability.sacrifices_grantor()
-                        || (grantor.controller == player && self.can_be_sacrificed(id)))
-            })
+        use crate::state::payment::How;
+        ability.grantor_costs().all(|how| {
+            let Some(id) = ability
+                .acquired
+                .and_then(|grant| grant.attachment)
+                .and_then(|grant| self.state.permanent_of(grant.grantor))
+            else {
+                return false;
+            };
+            let grantor = self.live_permanent(id);
+            match how {
+                How::Tapped => !grantor.tapped,
+                How::Sacrificed => grantor.controller == player && self.can_be_sacrificed(id),
+                How::Exiled => true,
+                _ => false,
+            }
+        })
     }
 
     /// Whether a static grants `id` payment of {T} costs as though it had

@@ -735,8 +735,6 @@ fn coarse_filter_admits_trigger_occurrences() {
         E::PermanentDealtDamage {
             object,
             amount: 1,
-            combat: false,
-            excess: 0,
             batch: Arc::from([DamagedPermanent {
                 object,
                 amount: 1,

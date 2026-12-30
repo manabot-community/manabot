@@ -188,8 +188,8 @@ impl<'a> PaymentModel<'a> {
             Some(SourceReservation::owed(
                 game.state
                     .permanent_of(ability.acquired?.attachment?.grantor)?,
-                ability.taps_grantor(),
-                ability.exiles_grantor() || ability.sacrifices_grantor(),
+                ability.grantor_costs().any(|how| how == How::Tapped),
+                ability.grantor_costs().any(|how| how.leaves_battlefield()),
             ))
         } else {
             None

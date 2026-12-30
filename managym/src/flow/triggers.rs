@@ -1832,8 +1832,6 @@ impl Game {
             let event = GameEvent::PermanentDealtDamage {
                 object: damaged.object,
                 amount: damaged.amount,
-                combat: damaged.combat,
-                excess: damaged.excess,
                 batch: Arc::clone(&batch),
                 index,
             };

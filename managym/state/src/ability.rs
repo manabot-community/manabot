@@ -4468,6 +4468,11 @@ impl PaymentCost {
         }
     }
 
+    /// Alternative mana prices take activation modifiers separately (CR 601.2f).
+    pub fn has_mana_branch(&self) -> bool {
+        matches!(self, Self::AnyOf(branches) if branches.iter().any(|cost| matches!(cost, Self::Mana(_))))
+    }
+
     /// Total life this cost requires; 0 without a life component.
     pub fn life(&self) -> u32 {
         match self {
