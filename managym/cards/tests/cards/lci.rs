@@ -9811,3 +9811,82 @@ mod instants_part_one {
         assert_eq!(count(&s, 1, "Gray Ogre"), 1);
     }
 }
+
+/// Temple transform gates (CR 701.28 transform; "Activate only if" is a
+/// restriction on the ability, CR 602.5b): each Temple offers its transform
+/// only while its own condition holds.
+mod lci_temple_transform_gates {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters, Scenario},
+        play::{attack_with_group, offers_ability, settle},
+    };
+    use managym::flow::{turn::StepKind, zones::TransformCause};
+    use managym::state::{game_object::PermanentId, permanent::CounterKind};
+
+    fn flipped(s: &mut Scenario, front: &str) -> PermanentId {
+        let id = s.force_permanent_on_battlefield(0, front);
+        s.game_mut()
+            .transform_permanent(id, TransformCause::Instruction);
+        id
+    }
+
+    /// Temple of Cultivation: ten or more permanents you control.
+    #[test]
+    fn temple_of_cultivation_needs_ten_permanents() {
+        let mut names = vec!["Ojer Kaslem, Deepest Growth"];
+        names.extend(["Forest", "Island", "Swamp", "Mountain", "Plains"].repeat(2));
+        let mut s = five_color_setup(&names);
+        let temple = flipped(&mut s, "Ojer Kaslem, Deepest Growth");
+        for land in ["Forest", "Island", "Swamp", "Mountain", "Plains"]
+            .repeat(2)
+            .into_iter()
+            .take(8)
+        {
+            s.force_permanent_on_battlefield(0, land);
+        }
+        s.set_player_mana_pool(0, "2G");
+        assert!(!offers_ability(&mut s, temple, 0), "nine permanents");
+        s.force_permanent_on_battlefield(0, "Plains");
+        s.set_player_mana_pool(0, "2G");
+        assert!(offers_ability(&mut s, temple, 0), "ten permanents");
+    }
+
+    /// Temple of Cyclical Time: no time counters.
+    #[test]
+    fn temple_of_cyclical_time_needs_zero_time_counters() {
+        let mut s = five_color_setup(&["Ojer Pakpatiq, Deepest Epoch"]);
+        let temple = flipped(&mut s, "Ojer Pakpatiq, Deepest Epoch");
+        set_counters(&mut s, temple, CounterKind::Time, 1);
+        s.set_player_mana_pool(0, "2U");
+        assert!(!offers_ability(&mut s, temple, 1), "one time counter");
+        set_counters(&mut s, temple, CounterKind::Time, 0);
+        s.set_player_mana_pool(0, "2U");
+        assert!(offers_ability(&mut s, temple, 1), "no time counters");
+    }
+
+    /// Temple of Civilization: attacked with three or more creatures this turn.
+    #[test]
+    fn temple_of_civilization_needs_three_attackers() {
+        for (attackers, offered) in [(2, false), (3, true)] {
+            let mut s = five_color_setup(&["Ojer Taq, Deepest Foundation", "Gray Ogre"]);
+            let temple = flipped(&mut s, "Ojer Taq, Deepest Foundation");
+            let ogres: Vec<_> = (0..attackers)
+                .map(|_| {
+                    let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+                    clear_summoning_sickness(&mut s, id);
+                    id
+                })
+                .collect();
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &ogres);
+            settle(&mut s);
+            s.advance_to_active_step(0, StepKind::PostcombatMain);
+            s.set_player_mana_pool(0, "2W");
+            assert_eq!(
+                offers_ability(&mut s, temple, 0),
+                offered,
+                "{attackers} attackers"
+            );
+        }
+    }
+}
