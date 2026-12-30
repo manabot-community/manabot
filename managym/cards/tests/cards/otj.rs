@@ -8553,3 +8553,82 @@ fn fblthp_offers_printed_and_granted_plot_costs_for_a_card_that_has_plot() {
     let (s, _) = fblthp_setup("Slickshot Show-Off", "1R");
     assert_eq!(plot_offers(&s), [false]);
 }
+
+/// Hardbristle Bandit ruling: the untap trigger resolves before the crime that caused it.
+#[test]
+fn hardbristle_bandit_untaps_before_the_crime_spell_resolves() {
+    let mut s = five_color_setup(&["Hardbristle Bandit", "Lightning Bolt"]);
+    let bandit = s.force_permanent_on_battlefield(0, "Hardbristle Bandit");
+    clear_summoning_sickness(&mut s, bandit);
+    tap(&mut s, bandit);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    assert_eq!(s.game().state.stack_objects.len(), 2, "bolt and the trigger");
+    resolve_top(&mut s);
+    assert!(!tapped(&s, bandit), "the trigger resolved first");
+    s.assert_life(1, 20);
+}
+
+/// Hellspur Posse Boss ruling: an outlaw that already attacked keeps attacking after the haste is gone.
+#[test]
+fn hellspur_posse_boss_leaving_does_not_remove_a_hasty_attacker_from_combat() {
+    let mut s = five_color_setup(&["Hellspur Posse Boss"]);
+    enter_and_settle(&mut s, "Hellspur Posse Boss");
+    let boss = s.battlefield_permanents_named(0, "Hellspur Posse Boss")[0];
+    let mercs = s.battlefield_permanents_named(0, MERCENARY);
+    let merc = mercs[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with_group(&mut s, &mercs);
+    settle(&mut s);
+    let boss_card = card_of(&s, boss);
+    crate::support::game::move_card(&mut s, boss_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(!keywords(&s, merc).has(Keyword::Haste));
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(1, 18);
+}
+
+/// Geyser Drake ruling: the discount changes the price paid, not the spell's mana value.
+#[test]
+fn geyser_drake_discount_keeps_the_spells_mana_value() {
+    let mut s = five_color_unfunded_setup(&["Geyser Drake", "Salvation Swan"]);
+    s.force_permanent_on_battlefield(0, "Geyser Drake");
+    let swan = in_hand(&mut s, 0, "Salvation Swan");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    cast_card(&mut s, swan);
+    let spell = top_spell(&s).object;
+    assert_eq!(s.game().state[spell].mana_value_with_x(0), 4);
+    assert_eq!(pool(&s, 0), 0);
+}
+
+/// Honest Rutstein ruling: the creature-spell discount keeps mana value.
+#[test]
+fn honest_rutstein_discount_keeps_the_spells_mana_value() {
+    let mut s = five_color_unfunded_setup(&["Honest Rutstein", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Honest Rutstein");
+    let ogre = in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1R");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    cast_card(&mut s, ogre);
+    let spell = top_spell(&s).object;
+    assert_eq!(s.game().state[spell].mana_value_with_x(0), 3);
+    assert_eq!(pool(&s, 0), 0);
+}
+
+/// Hollow Marauder ruling: the graveyard discount keeps mana value 7.
+#[test]
+fn hollow_marauder_discount_keeps_mana_value_seven() {
+    let mut s = five_color_unfunded_setup(&["Hollow Marauder", "Bear Cub"]);
+    plant_in_graveyard(&mut s, 0, "Bear Cub");
+    let marauder = move_to_hand(&mut s, "Hollow Marauder");
+    s.set_player_mana_pool(0, "5B");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    cast_card(&mut s, marauder);
+    let spell = top_spell(&s).object;
+    assert_eq!(s.game().state[spell].mana_value_with_x(0), 7);
+}
