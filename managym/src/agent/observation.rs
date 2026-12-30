@@ -1234,7 +1234,7 @@ impl ContinuousEffectData {
                 ) {
                     &ObjectSelector::Triggering
                 } else {
-                    subject
+                    &ObjectSelector::This
                 };
                 data.describe_program(modification, affected);
             }
