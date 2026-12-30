@@ -8445,3 +8445,177 @@ mod reflexive_and_tap_costs {
         assert_eq!(s.game().characteristics(ogre).power, before + 2);
     }
 }
+
+mod descend_and_stat_basics {
+    use super::*;
+    use crate::support::{
+        game::move_from_library,
+        inspect::{counters, library_card},
+    };
+
+    fn enter(s: &mut Scenario, name: &str) -> PermanentId {
+        let id = library_card(s, 0, name);
+        crate::support::game::move_card(s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::inspect::permanent_named(s, name)
+    }
+
+    /// Answers the pending target choice with `target`, then resolves the stack.
+    fn target_and_settle(s: &mut Scenario, target: Target) {
+        for _ in 0..12 {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget => assert!(s.choose_target(target.clone())),
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    return
+                }
+                ActionSpaceKind::Priority => s.pass_priority(),
+                _ => s.step_action(0),
+            }
+        }
+        panic!("target/settle did not converge");
+    }
+
+    /// CR 700.11 / Descend 4: the bonus applies exactly while four or more
+    /// permanent cards are in your graveyard.
+    #[test]
+    fn descend_four_statics_turn_on_at_four_permanent_cards() {
+        for (cards, on) in [(3, false), (4, true)] {
+            let mut s = five_color_setup(&[
+                "Frilled Cave-Wurm",
+                "Echo of Dusk",
+                "Didact Echo",
+                "Gray Ogre",
+            ]);
+            let wurm = s.force_permanent_on_battlefield(0, "Frilled Cave-Wurm");
+            let dusk = s.force_permanent_on_battlefield(0, "Echo of Dusk");
+            let didact = s.force_permanent_on_battlefield(0, "Didact Echo");
+            for _ in 0..cards {
+                plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            }
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let wurm = s.game().characteristics(wurm);
+            assert_eq!(wurm.power, if on { 4 } else { 2 }, "{cards} cards");
+            let dusk = s.game().characteristics(dusk);
+            assert_eq!((dusk.power, dusk.toughness), if on { (3, 3) } else { (2, 2) });
+            assert_eq!(dusk.keywords.has(Keyword::Lifelink), on);
+            assert_eq!(s.game().characteristics(didact).keywords.has(Keyword::Flying), on);
+        }
+    }
+
+    /// Only permanent cards count: an instant in the graveyard is not enough.
+    #[test]
+    fn descend_four_ignores_nonpermanent_cards() {
+        let mut s = five_color_setup(&["Frilled Cave-Wurm", "Gray Ogre", "Lightning Bolt"]);
+        let wurm = s.force_permanent_on_battlefield(0, "Frilled Cave-Wurm");
+        for _ in 0..3 {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        }
+        plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(s.game().characteristics(wurm).power, 2);
+    }
+
+    fn end_step(name: &str, milled: &str) -> (Scenario, PermanentId) {
+        let mut s = five_color_setup(&[name, milled]);
+        let creature = s.force_permanent_on_battlefield(0, name);
+        s.advance_to_active_step(0, StepKind::Main);
+        move_from_library(&mut s, 0, milled, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        (s, creature)
+    }
+
+    #[test]
+    fn deep_goblin_skulltaker_grows_only_after_a_descent() {
+        let (s, g) = end_step("Deep Goblin Skulltaker", "Gray Ogre");
+        assert_eq!(counters_of(&s, g, CounterKind::PlusOnePlusOne), 1);
+        let (s, g) = end_step("Deep Goblin Skulltaker", "Lightning Bolt");
+        assert_eq!(counters_of(&s, g, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    #[test]
+    fn enterprising_scallywag_makes_a_treasure_only_after_a_descent() {
+        let (s, _) = end_step("Enterprising Scallywag", "Gray Ogre");
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+        let (s, _) = end_step("Enterprising Scallywag", "Lightning Bolt");
+        assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    }
+
+    /// "As long as you control an artifact" includes Goblin Tomb Raider's own
+    /// controller's other artifacts but not an opponent's.
+    #[test]
+    fn goblin_tomb_raider_needs_an_artifact_you_control() {
+        for (owner, on) in [(0, true), (1, false), (usize::MAX, false)] {
+            let mut s = five_color_setup(&["Goblin Tomb Raider", "Hoverstone Pilgrim"]);
+            let raider = s.force_permanent_on_battlefield(0, "Goblin Tomb Raider");
+            if owner != usize::MAX {
+                s.force_permanent_on_battlefield(owner, "Hoverstone Pilgrim");
+            }
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let view = s.game().characteristics(raider);
+            assert_eq!(view.power, if on { 2 } else { 1 });
+            assert_eq!(view.keywords.has(Keyword::Haste), on);
+        }
+    }
+
+    #[test]
+    fn ironpaw_aspirant_puts_a_counter_on_any_creature() {
+        let mut s = five_color_setup(&["Ironpaw Aspirant", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter(&mut s, "Ironpaw Aspirant");
+        target_and_settle(&mut s, Target::Permanent(ogre));
+        assert_eq!(counters(&s, ogre), 1);
+    }
+
+    #[test]
+    fn dinotomaton_grants_menace_until_end_of_turn() {
+        let mut s = five_color_setup(&["Dinotomaton", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter(&mut s, "Dinotomaton");
+        assert!(!s.game().characteristics(ogre).keywords.has(Keyword::Menace));
+        target_and_settle(&mut s, Target::Permanent(ogre));
+        assert!(s.game().characteristics(ogre).keywords.has(Keyword::Menace));
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!s.game().characteristics(ogre).keywords.has(Keyword::Menace));
+    }
+
+    #[test]
+    fn envoy_of_okinec_ahau_makes_a_gnome_for_five() {
+        let mut s = five_color_setup(&["Envoy of Okinec Ahau"]);
+        let envoy = s.force_permanent_on_battlefield(0, "Envoy of Okinec Ahau");
+        s.set_player_mana_pool(0, "WWWWW");
+        activate(&mut s, envoy, 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 1);
+    }
+
+    #[test]
+    fn hermitic_nautilus_pumps_power_and_shrinks_toughness() {
+        let mut s = five_color_setup(&["Hermitic Nautilus"]);
+        let n = s.force_permanent_on_battlefield(0, "Hermitic Nautilus");
+        s.set_player_mana_pool(0, "UU");
+        activate(&mut s, n, 0);
+        settle(&mut s);
+        let view = s.game().characteristics(n);
+        assert_eq!((view.power, view.toughness), (4, 1));
+    }
+
+    /// Hotfoot Gnome's target must be another creature, never itself.
+    #[test]
+    fn hotfoot_gnome_gives_another_creature_haste() {
+        let mut s = five_color_setup(&["Hotfoot Gnome", "Gray Ogre"]);
+        let gnome = s.force_permanent_on_battlefield(0, "Hotfoot Gnome");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, gnome);
+        activate(&mut s, gnome, 0);
+        assert_eq!(
+            crate::support::inspect::offered_targets(&s),
+            vec![Target::Permanent(ogre)]
+        );
+        target_and_settle(&mut s, Target::Permanent(ogre));
+        assert!(s.game().characteristics(ogre).keywords.has(Keyword::Haste));
+    }
+}

@@ -1118,6 +1118,34 @@
     "text_box": "Flying, lifelink\nWhen this creature enters, look at target opponent's hand. You may exile a nonland card from it until this creature leaves the battlefield."
   },
   {
+    "key": "lci.deep_goblin_skulltaker",
+    "scryfall_id": "0b24bb7c-6b34-48b6-af94-f312ebdbb759",
+    "name": "Deep Goblin Skulltaker",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warrior"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "Descended"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace\nAt the beginning of your end step, if you descended this turn, put a +1/+1 counter on this creature. (You descended if a permanent card was put into your graveyard from anywhere.)"
+  },
+  {
     "key": "lci.deepfathom_echo",
     "scryfall_id": "64d78301-333a-428e-9af9-588a103cc527",
     "name": "Deepfathom Echo",
@@ -1234,6 +1262,55 @@
     "text_box": "Indestructible (Effects that say \"destroy\" don't destroy this Equipment.)\nEquipped creature gets +1/+1 and has \"Whenever this creature attacks, create a Treasure token.\" (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nEquip {2}"
   },
   {
+    "key": "lci.didact_echo",
+    "scryfall_id": "3c068b2e-17cc-4fb8-bd79-b775a4713d74",
+    "name": "Didact Echo",
+    "mana_cost": "{4}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit", "Cleric"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": [
+                  "Artifact",
+                  "Battle",
+                  "Creature",
+                  "Enchantment",
+                  "Land",
+                  "Planeswalker"
+                ]
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "modifications": [{"AddKeywords": ["flying"]}]
+      }
+    ],
+    "text_box": "When this creature enters, draw a card.\nDescend 4 — This creature has flying as long as there are four or more permanent cards in your graveyard."
+  },
+  {
     "key": "lci.digsite_conservator",
     "scryfall_id": "dfa3cd5e-b727-479d-9a77-9f320b92f3f2",
     "name": "Digsite Conservator",
@@ -1296,6 +1373,47 @@
       }
     ],
     "text_box": "Sacrifice this creature: Exile up to four target cards from a single graveyard. Activate only as a sorcery.\nWhen this creature dies, you may pay {4}. If you do, discover 4. (Exile cards from the top of your library until you exile a nonland card with mana value 4 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
+  },
+  {
+    "key": "lci.dinotomaton",
+    "scryfall_id": "9de1a93e-ec71-45fa-b0b8-2c21123e390c",
+    "name": "Dinotomaton",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Dinosaur", "Gnome"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["menace"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, target creature you control gains menace until end of turn."
   },
   {
     "key": "lci.dire_flail",
@@ -1768,6 +1886,50 @@
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nEnchant creature\nEnchanted creature loses all abilities and is a black Skeleton creature with base power and toughness 1/1. (It loses all other colors, card types, and creature types.)"
   },
   {
+    "key": "lci.echo_of_dusk",
+    "scryfall_id": "319a457c-89b7-47f6-a13c-20bb50d41138",
+    "name": "Echo of Dusk",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Spirit"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": [
+                  "Artifact",
+                  "Battle",
+                  "Creature",
+                  "Enchantment",
+                  "Land",
+                  "Planeswalker"
+                ]
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["lifelink"]}
+        ]
+      }
+    ],
+    "text_box": "Descend 4 — As long as there are four or more permanent cards in your graveyard, this creature gets +1/+1 and has lifelink."
+  },
+  {
     "key": "lci.echoing_deeps",
     "scryfall_id": "244c06b3-532d-426e-8bee-ee9461d092a6",
     "name": "Echoing Deeps",
@@ -1783,6 +1945,48 @@
       }
     ],
     "text_box": "You may have this land enter tapped as a copy of any land card in a graveyard, except it's a Cave in addition to its other types.\n{T}: Add {C}."
+  },
+  {
+    "key": "lci.enterprising_scallywag",
+    "scryfall_id": "44420f52-2ed8-4f81-93e4-5decc77bed01",
+    "name": "Enterprising Scallywag",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Pirate"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "Descended"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your end step, if you descended this turn, create a Treasure token. (You descended if a permanent card was put into your graveyard from anywhere.)"
+  },
+  {
+    "key": "lci.envoy_of_okinec_ahau",
+    "scryfall_id": "96de0741-9270-4118-bb8e-f3480c75a582",
+    "name": "Envoy of Okinec Ahau",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Advisor"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}{W}",
+        "effects": [{"effect": "CreateToken", "token": "token.gnome_1_1_c_artifact", "count": 1}]
+      }
+    ],
+    "text_box": "{4}{W}: Create a 1/1 colorless Gnome artifact creature token."
   },
   {
     "key": "lci.etalis_favor",
@@ -1995,6 +2199,47 @@
       }
     ],
     "text_box": "{T}: Add {C}.\nOther Caves you control have \"{T}, Pay 1 life: Add one mana of any color.\""
+  },
+  {
+    "key": "lci.frilled_cave_wurm",
+    "scryfall_id": "6f65e1bc-fade-4fdf-a1fd-de068bff9e4c",
+    "name": "Frilled Cave-Wurm",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Salamander", "Wurm"],
+    "power": 2,
+    "toughness": 5,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": [
+                  "Artifact",
+                  "Battle",
+                  "Creature",
+                  "Enchantment",
+                  "Land",
+                  "Planeswalker"
+                ]
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Descend 4 — This creature gets +2/+0 as long as there are four or more permanent cards in your graveyard."
   },
   {
     "key": "lci.fungal_fortitude",
@@ -2283,6 +2528,40 @@
     "text_box": "Equipped creature has \"You may look at the top card of your library any time\" and \"Whenever this creature attacks, it explores.\" (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on that creature, then put the card back or put it into your graveyard.)\nEquip {2}"
   },
   {
+    "key": "lci.goblin_tomb_raider",
+    "scryfall_id": "018160fe-f602-43f5-8495-241a08eaa69c",
+    "name": "Goblin Tomb Raider",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Pirate"],
+    "power": 1,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Artifact"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}, {"AddKeywords": ["haste"]}]
+      }
+    ],
+    "text_box": "As long as you control an artifact, this creature gets +1/+0 and has haste."
+  },
+  {
     "key": "lci.goldfury_strider",
     "scryfall_id": "415904fe-b77f-4c1a-850f-688484d629e6",
     "name": "Goldfury Strider",
@@ -2455,6 +2734,31 @@
       }
     ],
     "text_box": "Return target creature card with mana value 3 or less from your graveyard to the battlefield tapped."
+  },
+  {
+    "key": "lci.hermitic_nautilus",
+    "scryfall_id": "545503f8-a8c6-4518-9ad6-76e4996397fc",
+    "name": "Hermitic Nautilus",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Nautilus"],
+    "power": 1,
+    "toughness": 4,
+    "keywords": ["vigilance"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{U}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": 3, "toughness": -3}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Vigilance\n{1}{U}: This creature gets +3/-3 until end of turn."
   },
   {
     "key": "lci.hidden_cataract",
@@ -2665,6 +2969,43 @@
     "mana_abilities": [{"mana": "{R}"}],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\n{T}: Add {R}.\n{4}{R}, {T}, Sacrifice this land: Discover 4. Activate only as a sorcery. (Exile cards from the top of your library until you exile a nonland card with mana value 4 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
+  },
+  {
+    "key": "lci.hotfoot_gnome",
+    "scryfall_id": "87468b6b-6f78-42e4-ab0d-6730aeecdc3f",
+    "name": "Hotfoot Gnome",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Gnome"],
+    "power": 3,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["haste"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Haste\n{T}: Another target creature gains haste until end of turn."
   },
   {
     "key": "lci.hoverstone_pilgrim",
@@ -3232,6 +3573,37 @@
       ],
       "text_box": "Whenever this creature attacks, you may tap or untap target artifact or creature."
     }
+  },
+  {
+    "key": "lci.ironpaw_aspirant",
+    "scryfall_id": "f70689a0-ac69-4052-84fc-9055e9e1c54b",
+    "name": "Ironpaw Aspirant",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Warrior"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, put a +1/+1 counter on target creature."
   },
   {
     "key": "lci.itzquinth_firstborn_of_gishath",
