@@ -8517,7 +8517,7 @@ mod descend_and_stat_basics {
     fn target_and_settle(s: &mut Scenario, target: Target) {
         for _ in 0..12 {
             match s.action_space().kind {
-                ActionSpaceKind::ChooseTarget => assert!(s.choose_target(target.clone())),
+                ActionSpaceKind::ChooseTarget => assert!(s.choose_target(target)),
                 ActionSpaceKind::Priority
                     if s.game().state.stack_objects.is_empty()
                         && s.game().state.pending_triggers.is_empty() =>
