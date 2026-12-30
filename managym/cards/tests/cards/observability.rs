@@ -2179,6 +2179,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             per: managym_state::ability::Per::Object,
             min_amount: None,
             max_amount: None,
+            equal_to_recipient_toughness: false,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Combat,
@@ -2187,6 +2188,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             per: managym_state::ability::Per::Object,
             min_amount: None,
             max_amount: None,
+            equal_to_recipient_toughness: false,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Combat,
@@ -2195,6 +2197,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             per: managym_state::ability::Per::Object,
             min_amount: None,
             max_amount: None,
+            equal_to_recipient_toughness: false,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Any,
@@ -2205,6 +2208,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             per: managym_state::ability::Per::Object,
             min_amount: Some(4),
             max_amount: None,
+            equal_to_recipient_toughness: false,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Noncombat,
@@ -2215,6 +2219,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             per: managym_state::ability::Per::Object,
             min_amount: None,
             max_amount: None,
+            equal_to_recipient_toughness: true,
         },
         TriggerCondition::PlaysExiledWithThis { who: Actor::You },
         TriggerCondition::plays_land(

@@ -1142,7 +1142,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 ),
             }
         }
-        TriggerCondition::DealsDamage { kind, source, to, per, min_amount, max_amount } => {
+        TriggerCondition::DealsDamage { kind, source, to, per, min_amount, max_amount, equal_to_recipient_toughness } => {
             let kind = match kind {
                 DamageKind::Any => "",
                 DamageKind::Combat => "combat ",
@@ -1166,6 +1166,11 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                     subject_description(recipient, attached)
                 ),
             };
+            let equal = if *equal_to_recipient_toughness {
+                " equal to that creature's toughness"
+            } else {
+                ""
+            };
             let kind = match (min_amount, max_amount) {
                 (Some(n), Some(m)) if n == m => format!("exactly {n} {kind}"),
                 (Some(n), _) => format!("{n} or more {kind}"),
@@ -1177,7 +1182,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                     subject_phrase(source, ["a", "another"], "source", attached)
                 ),
                 Per::Object => format!(
-                    "Whenever {} deals {kind}damage to {to}",
+                    "Whenever {} deals {kind}damage to {to}{equal}",
                     subject_phrase(source, ["a", "another"], "source", attached)
                 ),
                 Per::Batch => format!(

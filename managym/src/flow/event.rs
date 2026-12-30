@@ -181,6 +181,10 @@ pub enum GameEvent {
         /// (CR 120.4a); zero for a player and for a noncreature permanent.
         #[serde(skip)]
         excess: u32,
+        /// A creature recipient's toughness as the damage was dealt
+        /// (CR 120.3); `None` for a player or a noncreature permanent.
+        #[serde(skip)]
+        recipient_toughness: Option<i32>,
     },
     LifeChanged {
         player: PlayerId,

@@ -3798,6 +3798,14 @@ impl Game {
                         .find(|(offered, _)| *offered == chosen)?;
                     *source = DamageSource::Exact(pinned);
                 }
+                if let DamageTransform::Add(value) | DamageTransform::AtLeast(value) = transform {
+                    // CR 608.2h: a value only the resolving frame can read
+                    // (announced X) locks now; the damage event reads the rest.
+                    if !value.needs().fits(ValueNeeds::SOURCE) {
+                        let locked = self.effect_value(value, frame);
+                        *value = Box::new(EffectValue::Fixed(locked));
+                    }
+                }
                 if let DamageTransform::RedirectNext {
                     to: to @ RedirectTarget::Selected,
                     ..

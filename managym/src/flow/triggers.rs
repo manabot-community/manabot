@@ -5765,6 +5765,7 @@ impl Game {
                     per,
                     min_amount,
                     max_amount,
+                    equal_to_recipient_toughness,
                 },
                 GameEvent::DamageDealt {
                     source: Some(damage_source),
@@ -5772,6 +5773,7 @@ impl Game {
                     combat,
                     amount,
                     only_target,
+                    recipient_toughness,
                     ..
                 },
             ) => {
@@ -5780,6 +5782,8 @@ impl Game {
                     && (*per == Per::Batch
                         || (min_amount.is_none_or(|min| *amount as u32 >= min)
                             && max_amount.is_none_or(|max| *amount as u32 <= max)))
+                    && (!*equal_to_recipient_toughness
+                        || recipient_toughness.is_some_and(|t| *amount as i32 == t))
                     && match (to, target) {
                         (DamageRecipientFilter::Any, _) => true,
                         (

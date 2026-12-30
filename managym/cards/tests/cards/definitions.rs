@@ -263,6 +263,9 @@ fn walk_values(
                     (_, "EntersWithCounters" | "EntersTappedUnless" | "AsEntersMove") => {
                         Needs::RESOLUTION
                     }
+                    // `bind_modification` locks frame-bound damage values when
+                    // the effect resolves (CR 608.2h).
+                    (_, "ModifyDamage") if path.contains("/ApplyContinuous/") => bindings,
                     (_, "ModifyDamage" | "TurnedFaceUpWithCounters")
                     | ("CreatureRule", "condition") => Needs::SOURCE,
                     // A static hand size is read while its source functions (CR 604.2).

@@ -8208,6 +8208,54 @@
     "text_box": "Whenever this creature becomes saddled for the first time each turn, mill two cards, then this creature gets +X/+X until end of turn, where X is the number of creature cards in your graveyard.\nSaddle 2 (Tap any number of other creatures you control with total power 2 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)"
   },
   {
+    "key": "otj.taii_wakeen_perfect_shot",
+    "scryfall_id": "17327d50-be12-423d-9d37-d6bae519f50c",
+    "name": "Taii Wakeen, Perfect Shot",
+    "mana_cost": "{2}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "kind": "Noncombat",
+            "source": {"Matching": {"whose": {"controlled_by": "You"}}},
+            "to": {"Permanent": {"Matching": {"predicate": {"card_type": "Creature"}}}},
+            "equal_to_recipient_toughness": true
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{X}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "EachPlayer"},
+            "modification": {
+              "Replacement": {
+                "replace": "ModifyDamage",
+                "source": {"Matching": {"whose": {"controlled_by": "You"}}},
+                "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+                "kind": "Noncombat",
+                "transform": {"Add": "X"}
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever a source you control deals noncombat damage to a creature equal to that creature's toughness, draw a card.\n{X}, {T}: If a source you control would deal noncombat damage to a permanent or player this turn, it deals that much damage plus X instead."
+  },
+  {
     "key": "otj.take_for_a_ride",
     "scryfall_id": "c8e2ff9c-0e98-46f9-a33c-739388c5f3d0",
     "name": "Take for a Ride",

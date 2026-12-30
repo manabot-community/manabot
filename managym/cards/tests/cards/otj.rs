@@ -12568,9 +12568,17 @@ fn the_gitrog_ravenous_ride_draws_and_puts_lands_by_sacrificed_power() {
     drive_gitrog_trigger(&mut s, true);
     assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
     let forests = s.battlefield_permanents_named(0, "Forest");
-    assert_eq!(forests.len(), 3, "all three lands in hand, under the cap of 4");
+    assert_eq!(
+        forests.len(),
+        3,
+        "all three lands in hand, under the cap of 4"
+    );
     assert!(forests.iter().all(|&forest| tapped(&s, forest)));
-    assert_eq!(hand(&s, 0).len(), 2, "four drawn, three of them lands, one land from hand");
+    assert_eq!(
+        hand(&s, 0).len(),
+        2,
+        "four drawn, three of them lands, one land from hand"
+    );
     let _ = first;
 }
 
@@ -12609,4 +12617,57 @@ fn drive_gitrog_trigger(s: &mut Scenario, accept: bool) {
         }
     }
     panic!("Gitrog trigger did not settle");
+}
+
+/// Taii Wakeen, Perfect Shot: noncombat damage equal to a creature's
+/// toughness draws a card; less or more does not (CR 120.3).
+#[test]
+fn taii_wakeen_draws_only_when_noncombat_damage_equals_toughness() {
+    for (spell, draws) in [("Shock", 1), ("Lightning Bolt", 0)] {
+        let mut s = five_color_setup(&["Taii Wakeen, Perfect Shot", "Gray Ogre", spell]);
+        s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, spell);
+        let before = hand(&s, 0).len();
+        target(&mut s, &[Target::Permanent(ogre)]);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + draws, "{spell}");
+    }
+}
+
+/// Damage to a player never counts, even when it equals some toughness.
+#[test]
+fn taii_wakeen_ignores_damage_to_players() {
+    let mut s = five_color_setup(&["Taii Wakeen, Perfect Shot", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
+    cast(&mut s, "Shock");
+    let before = hand(&s, 0).len();
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before);
+}
+
+/// `{X}, {T}`: the +X locks at resolution (CR 608.2h), so Shock deals 3 to a
+/// 3/3 and Taii's own trigger sees damage equal to toughness.
+#[test]
+fn taii_wakeen_adds_x_to_noncombat_damage_and_then_draws() {
+    let mut s = five_color_unfunded_setup(&["Taii Wakeen, Perfect Shot", "Hill Giant", "Shock"]);
+    let taii = s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
+    clear_summoning_sickness(&mut s, taii);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, taii, 0);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Shock");
+    let before = hand(&s, 0).len();
+    target(&mut s, &[Target::Permanent(giant)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    assert_eq!(hand(&s, 0).len(), before + 1);
 }

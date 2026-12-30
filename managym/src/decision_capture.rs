@@ -494,6 +494,7 @@ mod tests {
             combat: false,
             only_target: false,
             excess: 0,
+            recipient_toughness: None,
         });
         game.emit(GameEvent::AbilityCountered {
             ability: PublicId(0),
@@ -600,6 +601,7 @@ mod tests {
             combat: false,
             only_target: false,
             excess: 0,
+            recipient_toughness: None,
         });
         game.move_object(manifest, ZoneType::Hand);
         let rows: Vec<_> = game
