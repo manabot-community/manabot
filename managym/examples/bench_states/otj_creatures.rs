@@ -9,6 +9,22 @@ use managym::state::{mana::Mana, player::ManaPayment};
 
 pub(super) const STATES: &[State] = &[
     State::new(
+        "otj-kambal-batch",
+        "Kambal copies N opposing Dread Summons Zombies, then drains once",
+    ),
+    State::new(
+        "otj-jasper-exile",
+        "N outlaws give Jasper N opposing spells payable with off-color mana",
+    ),
+    State::new(
+        "otj-kellan-hand",
+        "Kellan offers a free permanent among N cards after a cast from exile",
+    ),
+    State::new(
+        "otj-lazav-graveyards",
+        "Lazav commits a crime with N cards across both graveyards",
+    ),
+    State::new(
         "otj-ghired",
         "N Ogres copying N tokens that entered this turn",
     ),
@@ -90,7 +106,7 @@ pub(super) fn seats(name: &str, n: usize, [us, them]: &mut [Seat; 2]) {
             us.add("Ertha Jo, Frontier Mentor", 1);
             us.tokens = vec!["token.mercenary_1_1_r".into(); n];
         }
-        "otj-geralf" | "otj-summons" => {
+        "otj-geralf" | "otj-summons" | "otj-kambal-batch" => {
             us.add(
                 if name == "otj-geralf" {
                     "Geralf, the Fleshwright"
@@ -99,8 +115,51 @@ pub(super) fn seats(name: &str, n: usize, [us, them]: &mut [Seat; 2]) {
                 },
                 1,
             );
+            if name == "otj-kambal-batch" {
+                them.add("Kambal, Profiteering Mayor", 1);
+            }
             us.hand.push("Dread Summons".into());
             us.library_top = vec!["Bear Cub".into(); n];
+        }
+        "otj-jasper-exile" => {
+            us.add("Laughing Jasper Flint", 1);
+            us.add("Mine Raider", n - 1);
+            us.add("Island", 3);
+            them.library_top = vec!["Bear Cub".into(); n];
+            them.library_top.push("Plains".into());
+        }
+        "otj-kellan-hand" => {
+            us.add("Kellan, the Kid", 1);
+            // Identical hand cards collapse to a single free-cast choice.
+            let eligible = n - n / 4;
+            us.hand = hob::distinct_cards(eligible.saturating_sub(2), |c| {
+                c.types.is_creature()
+                    && c.inset.is_none()
+                    && c.mana_cost
+                        .as_ref()
+                        .is_some_and(|m| m.mana_value <= 4 && m.x == 0)
+                    && c.statics.is_empty()
+                    && c.name != "Loan Shark"
+                    && c.abilities.is_empty()
+            });
+            us.hand.extend(
+                ["Walking Ballista", "Bonecrusher Giant"]
+                    .into_iter()
+                    .take(eligible)
+                    .map(String::from),
+            );
+            us.hand.resize(n, "Craw Wurm".into());
+            us.hand.push("Loan Shark".into());
+        }
+        "otj-lazav-graveyards" => {
+            us.add("Lazav, Familiar Stranger", 1);
+            us.graveyard = hob::distinct_cards(n, |c| {
+                c.types.is_creature()
+                    && c.inset.is_none()
+                    && c.activated_abilities.is_empty()
+                    && c.statics.is_empty()
+            });
+            them.graveyard = us.graveyard.split_off(n / 2);
         }
         "otj-static-hand" => us.hand = vec!["Archangel of Tithes".into(); n],
         "otj-fblthp" => {
@@ -206,7 +265,7 @@ pub(super) fn prepare(r: &Recipe, e: &mut Env) {
         p.change_counters(kind, i as i32 + 1);
     }
     match r.state.as_str() {
-        "otj-geralf" | "otj-summons" => state.players[0]
+        "otj-geralf" | "otj-summons" | "otj-kambal-batch" => state.players[0]
             .mana_pool
             .add(&Mana::parse(&format!("{}BB", r.size)), None),
         "otj-fblthp" | "otj-eriette" => {
@@ -216,6 +275,29 @@ pub(super) fn prepare(r: &Recipe, e: &mut Env) {
                     None,
                 );
             }
+        }
+        "otj-kellan-hand" => {
+            use managym::{
+                flow::cast_permission::PlayGrant,
+                state::permission::{PlayCost, PlayDuration, PlayTerms},
+            };
+            let player = PlayerId(0);
+            let shark = *state
+                .zones
+                .zone_objects(ZoneType::Hand, player)
+                .iter()
+                .find(|&&id| state[id].name == "Loan Shark")
+                .unwrap();
+            let object = game.move_object(shark, ZoneType::Exile);
+            game.state.cast_permissions.grant(PlayGrant::new(
+                object,
+                player,
+                PlayDuration::WhileInZone,
+                PlayTerms {
+                    cost: PlayCost::WithoutPayingManaCost,
+                    ..Default::default()
+                },
+            ));
         }
         "otj-jumper" => {
             let cards = state
@@ -258,6 +340,65 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut points = vec![("priority".into(), root.fork().unwrap())];
     let mut record = |label: &str, e: &Env| points.push((label.into(), e.fork().unwrap()));
     match r.state.as_str() {
+        "otj-jasper-exile" => {
+            let mut main = until(root.fork().unwrap(), "Jasper main phase", |e| {
+                let g = e.fixture_game_mut();
+                g.state.cast_permissions.grants.len() == r.size
+                    && g.state.turn.current_step_kind() == StepKind::Main
+            });
+            assert_eq!(
+                actions(&mut main)
+                    .iter()
+                    .filter(|a| matches!(a, Action::CastSpell { .. }))
+                    .count(),
+                r.size + 1
+            );
+            record("granted", &main);
+        }
+        "otj-kellan-hand" | "otj-lazav-graveyards" => {
+            let mut e = root.fork().unwrap();
+            if r.state == "otj-kellan-hand" {
+                let shark = e
+                    .fixture_game_mut()
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Exile, PlayerId(0))[0];
+                choose(
+                    &mut e,
+                    |a| matches!(a, Action::CastSpell {object, ..} if *object == shark),
+                );
+            } else {
+                cast(&mut e, "Lightning Bolt");
+                choose(&mut e, |a| {
+                    matches!(
+                        a,
+                        Action::ChooseTarget {
+                            target: Target::Player(PlayerId(1)),
+                            ..
+                        }
+                    )
+                });
+            }
+            let mut trigger = until(e, "trigger above spell", |e| {
+                let g = e.fixture_game_mut();
+                g.state.stack_objects.len() == 2 && g.state.priority.consecutive_passes == 1
+            });
+            record("resolution-trigger", &trigger);
+            choose(&mut trigger, |a| matches!(a, Action::PassPriority { .. }));
+            let picks = actions(&mut trigger)
+                .iter()
+                .filter(|a| matches!(a, Action::SelectCard { .. }))
+                .count();
+            assert_eq!(
+                picks,
+                if r.state == "otj-kellan-hand" {
+                    r.size - r.size / 4
+                } else {
+                    r.size
+                }
+            );
+            record("pick", &trigger);
+        }
         "otj-static-hand" => {}
         "otj-ghired" | "otj-ertha" => {
             let mut e = follow(root, &[("activate", 0)]);
@@ -270,7 +411,7 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                 record("resolution", &before_resolution(e, false));
             }
         }
-        "otj-geralf" | "otj-summons" => {
+        "otj-geralf" | "otj-summons" | "otj-kambal-batch" => {
             let mut e = root.fork().unwrap();
             cast(&mut e, "Dread Summons");
             choose(
@@ -286,7 +427,12 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                 e.fixture_game_mut().state.turn.entered_this_turn.len(),
                 prior + r.size
             );
-            if r.state == "otj-geralf" {
+            if r.state == "otj-kambal-batch" {
+                let mut copy = before_resolution(e, false);
+                record("resolution-trigger", &copy);
+                choose(&mut copy, |a| matches!(a, Action::PassPriority { .. }));
+                assert_eq!(hob::battlefield_named(&mut copy, 1, "Zombie"), r.size);
+            } else if r.state == "otj-geralf" {
                 record("triggers", &e);
                 let last = until(e, "last Zombie trigger", |e| {
                     let g = e.fixture_game_mut();
