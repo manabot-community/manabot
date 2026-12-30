@@ -11304,6 +11304,75 @@ fn patient_naturalist_returns_a_milled_land_or_makes_a_treasure() {
     }
 }
 
+/// With two milled lands Patient Naturalist forces a pick (no Decline), and under Rest in
+/// Peace the exiled land is still found (CR 701.17c) and no Treasure is made.
+#[test]
+fn patient_naturalist_must_return_a_land_even_from_exile() {
+    for rest_in_peace in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Patient Naturalist",
+            "Hill Giant",
+            "Forest",
+            "Rest in Peace",
+        ]);
+        if rest_in_peace {
+            s.force_permanent_on_battlefield(1, "Rest in Peace");
+        }
+        pin_top(&mut s, &["Forest", "Forest", "Hill Giant"]);
+        enter_and_settle_selecting(&mut s, "Patient Naturalist");
+        let actions = s.action_space().actions.clone();
+        assert!(
+            !actions.iter().any(|a| matches!(a, Action::Decline { .. })),
+            "a milled land makes the return mandatory: {actions:?}"
+        );
+        choose(&mut s, |_| true);
+        settle(&mut s);
+        let forests = hand(&s, 0)
+            .iter()
+            .filter(|c| s.game().state[**c].name == "Forest")
+            .count();
+        assert_eq!(forests, 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 0);
+    }
+}
+
+/// Overzealous Muscle stays destructible when its controller commits a crime on an opponent's turn.
+#[test]
+fn overzealous_muscle_gains_no_indestructible_on_the_opponents_turn() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Overzealous Muscle", "Lightning Bolt"]);
+    let muscle = s.force_permanent_on_battlefield(0, "Overzealous Muscle");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.pass_priority();
+    bolt_face(&mut s);
+    assert!(!keywords(&s, muscle).has(Keyword::Indestructible));
+}
+
+/// Resilient Roadrunner has protection from Coyotes: an untapped Coyote cannot block it.
+#[test]
+fn resilient_roadrunner_cannot_be_blocked_by_a_coyote() {
+    use crate::support::play::pass_until;
+    for blocker in ["Cunning Coyote", "Hill Giant"] {
+        let mut s = five_color_setup(&["Resilient Roadrunner", blocker]);
+        let runner = s.force_permanent_on_battlefield(0, "Resilient Roadrunner");
+        clear_summoning_sickness(&mut s, runner);
+        s.force_permanent_on_battlefield(1, blocker);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, runner);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        let can_block = s.action_space().actions.iter().any(|a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        assert_eq!(can_block, blocker == "Hill Giant");
+    }
+}
+
 /// Peerless Ropemaster returns a tapped creature, whoever controls it.
 #[test]
 fn peerless_ropemaster_returns_only_a_tapped_creature() {
