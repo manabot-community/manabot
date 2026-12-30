@@ -16,7 +16,7 @@ pub(super) const STATES: &[State] = &[
     State::new("lci-gishath", "Gishath deals N combat damage, puts N-2 Hulking Raptors onto the battlefield and randomly bottoms two other cards (N >= 4). Repeated selections and batch entry allocate superlinearly"),
     State::new("lci-spelunker", "Jadelight Spelunker explores N times, milling a nonland each time"),
     State::new("lci-seedstones", "Jade Seedstones divides counters among N creatures then crafts among those and N graveyard creatures"),
-    State::new("lci-paleontologists", "N Intrepid Paleontologists each linked to one exiled Hulking Raptor. Priority checks every source against every card and scans the links again"),
+    State::new("lci-paleontologists", "N Intrepid Paleontologists each linked to one exiled Hulking Raptor. Priority checks every source against every card"),
     State::new("lci-paleontologist", "One Intrepid Paleontologist linked to N exiled Hulking Raptors"),
     State::new("lci-digsite", "Digsite Conservator chooses up to four targets from N distinct cards split across two graveyards"),
 ];
