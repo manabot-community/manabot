@@ -10,3 +10,5 @@
 - Engine-implement treats the explicit performance comparison as the exception to the general no-release-build rule. Only the three named benchmark examples run in release. Pass 2 uses fresh base, retained pre-change and updated binaries in that order and the reverse, so both comparisons share the same two updated runs.
 
 - CI repair keeps the LCI paraphrase for Oracle ruling `21e14e6da2fb` in both shards. The OTJ wording matches the source text in the local rulings snapshot, and the ledger requires a shared paraphrase. Both witness references stay attached to their own card.
+
+- Sync onto main keeps both LCI batches and appends Bore and Dread after main's Net. The automatically merged Oracle ledger keeps main's Stalactite Stalker row for the duplicated descent ruling, shares a paraphrase per ruling hash, and preserves both batches' dispositions and witnesses.
