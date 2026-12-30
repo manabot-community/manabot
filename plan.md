@@ -280,3 +280,6 @@ All 107 WotC rulings from Scryfall across the 28 assigned cards are in-scope (0 
 ## Handoff results
 
 _(To be filled by `card-implement` with tested commit and exact matched check counts.)_
+
+## Pass log
+- Pass 1 (commit on branch): slice-1 cards authored+tested: Kraum, Malcolm, Iron-Fist Pulverizer, Outlaw Medic, Nezumi Linkbreaker, Oasis Gardener, Marauding Sphinx, Omenport Vigilante, Mine Raider, Nimble Brigand, Loan Shark (11). Authoring helper `.lf/scratch/tools/add_cards.py` (appends then run catalog with MANAGYM_CARDS_FORMAT=write). Findings: "another X" in Objects uses `"except":"This"` on the selector; conditional can't-be-blocked is `static: Restriction` with `unless`. Tests appended at end of otj.rs; ruling-depth tests (Loan Shark plot, Brigand blockers-declared, Mine Raider removal) still owed at final pass. Remaining slice-1: Irascible Wolverine, Jem, Jolene, Longhorn, Magebane Lizard, Marchesa, Miriam, Ornery Tumblewagg, Outcaster Greenblade, Outlaw Stitcher; then slices 2-4; then printings/rulings/coverage handoff.
