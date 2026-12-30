@@ -26,4 +26,4 @@ bd7c5a8b-cf62-41e1-a664-b16e3e5d142b	slice-2	-	Laughing Jasper Flint
 ca60623a-1a98-4153-a0ee-2f34981de5cb	slice-2	-	Lazav, Familiar Stranger
 fa9a6083-75ab-41ae-b607-39d21d9a3d3a	slice-3	-	Kaervek, the Punisher
 0757c5a7-e51b-4c39-bb4d-b32657c10cb4	slice-3	-	Lilah, Undefeated Slickshot
-1d15a06f-5471-48f2-8c4a-9b0886bef5af	slice-4	-	Obeka, Splitter of Seconds
+1d15a06f-5471-48f2-8c4a-9b0886bef5af	slice-4	turn-scheduling:TurnState.additional_phases	Obeka, Splitter of Seconds
