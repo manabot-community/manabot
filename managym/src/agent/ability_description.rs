@@ -4850,6 +4850,12 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
             effects_description_in(triggering, &window.if_none_cast)
         );
     }
+    if !window.if_cast.is_empty() {
+        text += &format!(
+            ". If you do, {}",
+            effects_description_in(triggering, &window.if_cast)
+        );
+    }
     match window.from {
         CastFrom::UntilNonland => text += ". If you don't cast it this way, put it into your hand",
         CastFrom::Cascade => text += ". Put the exiled cards on the bottom in a random order",
@@ -6817,7 +6823,7 @@ fn continuous_replacement_description(
         ReplacementEffect::Riot { .. } => format!(
             "{subject} enters with your choice of a +1/+1 counter or haste"
         ),
-        ReplacementEffect::ExileOnResolve { counter, yours, returns } => {
+        ReplacementEffect::ExileOnResolve { counter, yours, returns, plotted } => {
             let with = counter
                 .map(|counter| format!(" with a {} counter on it", counter.name()))
                 .unwrap_or_default();
@@ -6826,6 +6832,11 @@ fn continuous_replacement_description(
                 ". If you do, return it to your hand at the beginning of the next end step"
             } else {
                 ""
+            };
+            let back = if *plotted {
+                ". If you do, it becomes plotted"
+            } else {
+                back
             };
             format!(
                 "As {} resolves, exile it{with} instead of putting it into {whose} graveyard{back}",

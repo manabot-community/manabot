@@ -1206,6 +1206,12 @@ pub struct CastOffer {
     /// cast clears them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub if_none_cast: Vec<Effect>,
+    /// Instructions that run if the window closes after a cast (CR 608.2g).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub if_cast: Vec<Effect>,
+    /// A spell was cast through this window.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cast_any: bool,
     /// Where offered exiled cards not cast go when the window closes.
     #[serde(skip_serializing_if = "Leftover::is_stay")]
     pub leftover: Leftover,
@@ -1261,6 +1267,7 @@ impl CastOffer {
             *remaining -= 1;
         }
         self.if_none_cast.clear();
+        self.cast_any = true;
     }
 
     /// One spell from `cards`, paying its costs, with no further bound.
@@ -1274,6 +1281,8 @@ impl CastOffer {
             cost: PlayCost::Normal,
             leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
+            if_cast: Vec::new(),
+            cast_any: false,
             leftover: Leftover::Stay,
             spending: None,
             play_lands: false,
@@ -7543,7 +7552,11 @@ impl Game {
     /// instructions run next in `frame`; offered exiled cards not cast go
     /// where the window says.
     pub(crate) fn close_cast_window(&mut self, offer: CastOffer, frame: &mut Frame) {
-        frame.prepend_effects(offer.if_none_cast.into_iter());
+        if offer.cast_any {
+            frame.prepend_effects(offer.if_cast.into_iter());
+        } else {
+            frame.prepend_effects(offer.if_none_cast.into_iter());
+        }
         match offer.leftover {
             Leftover::Stay => {}
             Leftover::Hand => {

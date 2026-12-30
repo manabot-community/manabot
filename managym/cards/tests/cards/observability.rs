@@ -359,6 +359,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
                 counter: Some(CounterKind::Dream),
                 yours: false,
                 returns: false,
+                plotted: false,
             },
         )),
         (true, Modification::KeepUnspentMana(Color::Red)),

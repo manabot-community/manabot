@@ -4774,6 +4774,46 @@
     "text_box": "Whenever you attack with one or more creatures with power 4 or greater, create a Treasure token.\n{1}{R}, Sacrifice a Treasure: Jolene deals 1 damage to any target."
   },
   {
+    "key": "otj.kaervek_the_punisher",
+    "scryfall_id": "7f3affc1-be42-48c7-89ff-b59550ff278c",
+    "name": "Kaervek, the Punisher",
+    "mana_cost": "{1}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "CommitsCrime", "who": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "colors_any": ["Black"]
+                },
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Targets", "to": "Exile"},
+                {
+                  "effect": "MayCast",
+                  "from": {"CopiesOf": "Moved"},
+                  "if_cast": [{"effect": "LoseLife", "player": "You", "amount": 2}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you commit a crime, exile up to one target black card from your graveyard and copy it. You may cast the copy. If you do, you lose 2 life. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime. Copies of permanent spells become tokens.)"
+  },
+  {
     "key": "otj.kambal_profiteering_mayor",
     "scryfall_id": "8cfd5a0f-8859-4272-a08f-13b788422f4c",
     "name": "Kambal, Profiteering Mayor",
@@ -5147,6 +5187,55 @@
       }
     ],
     "text_box": "Whenever you commit a crime, put a +1/+1 counter on Lazav. Then you may exile a card from a graveyard. If a creature card was exiled this way, you may have Lazav become a copy of that card until end of turn. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
+  },
+  {
+    "key": "otj.lilah_undefeated_slickshot",
+    "scryfall_id": "e21f90ea-5934-4757-8515-38ef116afac1",
+    "name": "Lilah, Undefeated Slickshot",
+    "mana_cost": "{1}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"min_colors": 2, "card_types_any": ["Instant", "Sorcery"]},
+            "cast_from": "Hand"
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Triggering",
+              "modification": {"Replacement": {"replace": "ExileOnResolve", "plotted": true}},
+              "duration": "Indefinite"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhenever you cast a multicolored instant or sorcery spell from your hand, exile that spell instead of putting it into your graveyard as it resolves. If you do, it becomes plotted. (You may cast it as a sorcery on a later turn without paying its mana cost.)"
   },
   {
     "key": "otj.lively_dirge",

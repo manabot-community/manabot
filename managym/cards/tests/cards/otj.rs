@@ -11357,3 +11357,76 @@ fn laughing_jasper_flint_exiles_one_card_per_outlaw_and_casts_it_with_any_mana()
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
 }
+
+/// Kaervek: a crime exiles a black card from your graveyard, and casting its
+/// copy costs 2 life the moment it is cast.
+#[test]
+fn kaervek_casts_a_copy_of_a_black_card_and_loses_two_life() {
+    let mut s = five_color_setup(&["Kaervek, the Punisher", "Disenchant", "Sol Ring", "Dark Ritual"]);
+    s.force_permanent_on_battlefield(0, "Kaervek, the Punisher");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ritual = plant_in_graveyard(&mut s, 0, "Dark Ritual");
+    s.set_player_mana_pool(0, "1WB");
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    target(&mut s, &[Target::GraveyardCard(ritual)]);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, ritual), Some(ZoneType::Exile));
+    let copy = s
+        .action_space()
+        .actions
+        .iter()
+        .find_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .expect("the copy is offered");
+    select_card(&mut s, copy);
+    assert_eq!(s.life(0), 18, "two life lost on cast, before the copy resolves");
+}
+
+/// Declining the copy loses nothing.
+#[test]
+fn kaervek_declined_copy_costs_no_life() {
+    let mut s = five_color_setup(&["Kaervek, the Punisher", "Disenchant", "Sol Ring", "Dark Ritual"]);
+    s.force_permanent_on_battlefield(0, "Kaervek, the Punisher");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ritual = plant_in_graveyard(&mut s, 0, "Dark Ritual");
+    s.set_player_mana_pool(0, "1WB");
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    target(&mut s, &[Target::GraveyardCard(ritual)]);
+    resolve_top(&mut s);
+    settle_answering_may(&mut s, false);
+    assert_eq!(s.life(0), 20);
+}
+
+/// Lilah exiles and plots a multicolored instant as it resolves; a
+/// monocolored one still goes to the graveyard.
+#[test]
+fn lilah_plots_a_resolved_multicolored_instant_only() {
+    let mut s = five_color_setup(&["Lilah, Undefeated Slickshot", "Lightning Helix", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Lilah, Undefeated Slickshot");
+    s.set_player_mana_pool(0, "RWR");
+    let helix = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
+    cast_card(&mut s, helix);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, helix), Some(ZoneType::Exile), "plotted, not in the graveyard");
+    assert_eq!(s.life(1), 17);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+}
