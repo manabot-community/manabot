@@ -285,3 +285,7 @@ Boards that can grow copies, choices, or solver work (for `card-perf`):
 - Done: planeswalker-defender helper unified (`Game::attack_target_is_player_or_planeswalker`, combat_actions.rs) — commit "Share one planeswalker-defender helper…"; Melek creature-first/earlier-instant + Voja Changeling tests (mkm.rs) — commit "Test Melek's discount…". `blocked_on` cleared in batch.tsv.
 - Still open: Tomik remove_from_combat + Battle-defender tests; Voja resolution recount + Ward {3}; Melek opponent-turn + ability-loss; Slice 2 Cryptex (Decision::ManaUpfront, EvidenceBudget, Obligation::CollectEvidence, CounterKind::Unlock); Slice 3 A Killer Among Us; handoff checks (printings, census, .so rebuild, coverage report).
 - Next pass: start Cryptex per Pass 2 recon map (mana.rs / problem.rs / matcher.rs / decision.rs analogues of graveyard_exile).
+
+## Pass 5 (card-implement) status
+- Done: `CounterKind::Unlock` appended (permanent.rs; ALL len 90); `cargo check -p managym-engine` clean. Commit "Add the unlock counter kind for Cryptex".
+- Next: Cryptex engine work per Pass 2 recon map (state/card.rs mana_collect_evidence + has_graveyard_exile_cost widening; decision.rs ManaUpfrontActivation.collect_evidence omit-zero; mana.rs ManaActivation/Obligation/EvidenceBudget/pay_mana_upfront ~9148-9163; problem.rs:393; matcher.rs:193,275,753; coupled.rs:630). Do it in one fresh window, then `--test m mkm::cryptex_` and `flow::mana::`.
