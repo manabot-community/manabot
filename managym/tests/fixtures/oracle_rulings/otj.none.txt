@@ -15,3 +15,8 @@ otj.map_the_frontier
 otj.deserts_due
 otj.neutralize_the_guards
 otj.trick_shot
+otj.deadeye_duelist
+otj.desperate_bloodseeker
+otj.discerning_peddler
+otj.frontier_seeker
+otj.holy_cow
