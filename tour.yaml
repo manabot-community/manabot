@@ -1,0 +1,12 @@
+at: 6ebea813d6e9d5414522e1adbbe68af09280d804
+first:
+  - path: managym/src/flow/mana/coupled.rs
+    why: Coupled payment search and shared fixed taps
+  - path: managym/src/flow/mana.rs
+    why: Cast X range proof, funded-pool spend, witness reuse
+  - path: managym/src/benchmark_payments.rs
+    why: Benchmark counters for the new paths
+  - path: managym/src/flow/mana/tests.rs
+    why: Shared test helpers
+  - path: managym/src/flow/mana/tests/
+    why: Regression tests for each slice
