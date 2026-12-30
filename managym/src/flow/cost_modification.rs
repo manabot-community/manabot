@@ -955,13 +955,43 @@ impl Game {
             })
     }
 
-    pub(crate) fn plot_cost(&self, player: PlayerId, object: ObjectId) -> Option<ManaCost> {
-        let cost = self.state.object(object).ok()?.plot()?;
-        let board = self.layer_board();
-        Some(self.price_special_action(
-            cost.clone(),
-            &board.play_rules[player.0].plot_cost_modifiers,
-        ))
+    /// The priced cost to plot `object` (CR 702.170a): its printed plot cost
+    /// from hand or the top of the library, or when `granted` its mana cost
+    /// from the top of the library (CR 702.170f; `{X}` is 0, CR 107.3b).
+    pub(crate) fn plot_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        granted: bool,
+    ) -> Option<ManaCost> {
+        let record = self.state.object(object).ok()?;
+        let printed = if granted {
+            None
+        } else {
+            // Priority checks every candidate. Reject non-plot cards before scanning the hand.
+            let cost = record.plot()?;
+            if self.state.zones.contains(object, ZoneType::Hand, player) {
+                // Doc Aurlock only discounts plots from hand.
+                let board = self.layer_board();
+                return Some(self.price_special_action(
+                    cost.clone(),
+                    &board.play_rules[player.0].plot_cost_modifiers,
+                ));
+            }
+            Some(cost)
+        };
+        if record.types.is_land()
+            || self.state.zones.top(ZoneType::Library, player) != Some(object)
+            || !self.layer_board().play_rules[player.0].plot_library_top
+        {
+            return None;
+        }
+        if let Some(cost) = printed {
+            return Some(cost.clone());
+        }
+        let mut cost = record.mana_cost.clone()?;
+        cost.x = 0;
+        Some(cost)
     }
 
     // CR 702.168e: read disguise modifiers from the face-up printing.

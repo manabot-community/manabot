@@ -271,6 +271,9 @@ pub(crate) struct TriggerSourceSnapshot {
     controller: PlayerId,
     #[serde(skip)]
     definition: CardDefId,
+    /// Event kinds from the index on the board where this source was captured.
+    #[serde(skip)]
+    lookback: LookbackKinds,
     pub(crate) lki: Option<Arc<PermanentLki>>,
     #[serde(skip)]
     live: Option<LiveTriggers>,
@@ -297,41 +300,105 @@ pub(crate) struct TransitionGrantor {
     additional: crate::state::card::AdditionalTriggers,
 }
 
-/// CR 603.10a. Keep the original position among observers so matching a
-/// self trigger cannot change the order in which abilities are visited.
+/// Only these four index bits survive in the pre-move snapshot (CR 603.10a).
+#[derive(Clone, Copy)]
+struct LookbackKinds(u8);
+
+impl LookbackKinds {
+    const MOVE: u8 = 1;
+    const BATCH: u8 = 2;
+    const SACRIFICE: u8 = 4;
+    const DEATH: u8 = 8;
+    const ALL: Self = Self(Self::MOVE | Self::BATCH | Self::SACRIFICE | Self::DEATH);
+
+    fn watches(self, mask: u8) -> bool {
+        self.0 & mask != 0
+    }
+}
+
+impl From<EventMask> for LookbackKinds {
+    fn from(mask: EventMask) -> Self {
+        Self(
+            (u8::from(mask.contains(EventKind::CardMoved)) * Self::MOVE)
+                | (u8::from(mask.contains(EventKind::Simultaneous)) * Self::BATCH)
+                | (u8::from(mask.contains(EventKind::PermanentSacrificed)) * Self::SACRIFICE)
+                | (u8::from(mask.contains(EventKind::DeathBatch)) * Self::DEATH),
+        )
+    }
+}
+
+/// CR 603.6c, 603.10a. A host and several attachments can all watch the
+/// same departure. Record how many ordinary observers precede each listener.
 #[derive(Default)]
 struct DepartureSources<'a> {
     observers: Vec<&'a TriggerSourceSnapshot>,
-    own: HashMap<ObjectId, (usize, &'a TriggerSourceSnapshot)>,
+    exact: HashMap<ObjectId, smallvec::SmallVec<[(usize, &'a TriggerSourceSnapshot); 1]>>,
 }
 
 impl<'a> DepartureSources<'a> {
     fn new(game: &Game, before: &'a [TriggerSourceSnapshot]) -> Self {
         let mut sources = Self::default();
         for source in before {
-            if game.only_self_departure(source) {
-                sources
-                    .own
-                    .insert(source.object, (sources.observers.len(), source));
-            } else {
-                sources.observers.push(source);
+            if !source
+                .lookback
+                .watches(LookbackKinds::MOVE | LookbackKinds::BATCH)
+            {
+                continue;
             }
+            let object = match game.exact_departure_subject(source) {
+                Some(TriggerSubject::This) => source.object,
+                Some(TriggerSubject::Attached) => {
+                    // A later SBA pass may see an Aura after its host has left.
+                    let Some(host) = source
+                        .lki
+                        .as_ref()
+                        .and_then(|lki| lki.attached_to?.object())
+                    else {
+                        continue;
+                    };
+                    host
+                }
+                _ => {
+                    sources.observers.push(source);
+                    continue;
+                }
+            };
+            sources
+                .exact
+                .entry(object)
+                .or_default()
+                .push((sources.observers.len(), source));
         }
         sources
     }
 
     fn matching(&self, event: &GameEvent) -> impl Iterator<Item = &'a TriggerSourceSnapshot> + '_ {
-        let own = event.departed_object().and_then(|id| self.own.get(&id));
-        let (left, right) = self.observers.split_at(own.map_or(0, |x| x.0));
-        left.iter()
-            .copied()
-            .chain(own.map(|x| x.1))
-            .chain(right.iter().copied())
+        let mut exact = event
+            .departed_object()
+            .and_then(|id| self.exact.get(&id))
+            .map_or(&[][..], |listeners| listeners.as_slice())
+            .iter()
+            .peekable();
+        let mut position = 0;
+        let kind = if matches!(event, GameEvent::Simultaneous { .. }) {
+            LookbackKinds::BATCH
+        } else {
+            LookbackKinds::MOVE
+        };
+        std::iter::from_fn(move || {
+            if let Some(&(_, source)) = exact.next_if(|(at, _)| *at == position) {
+                return Some(source);
+            }
+            let source = self.observers.get(position)?;
+            position += 1;
+            Some(*source)
+        })
+        .filter(move |source| source.lookback.watches(kind))
     }
 }
 
-enum Lookback<'a> {
-    Departure(&'a DepartureSources<'a>),
+enum Lookback<'a, 'snapshot> {
+    Departure(&'a DepartureSources<'snapshot>),
     Control(&'a [TriggerSourceSnapshot]),
 }
 
@@ -437,6 +504,7 @@ impl From<PermanentLki> for TriggerSourceSnapshot {
             object: lki.object,
             controller: lki.controller,
             definition: lki.definition_id,
+            lookback: LookbackKinds::ALL,
             lki: Some(Arc::new(lki)),
             live: None,
             discarded: false,
@@ -779,6 +847,7 @@ struct TriggerSourceEntry {
     kinds: EventMask,
     location: TriggerLocation,
     watches_others: EventMask,
+    watches_graveyard: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -801,6 +870,7 @@ impl TriggerSourceEntry {
                     object: self.object,
                     controller: permanent.controller,
                     definition: definition.definition_id,
+                    lookback: LookbackKinds::from(self.kinds),
                     lki: None,
                     live: Some(LiveTriggers {
                         granted_from: view.printed_triggers(&definition).len(),
@@ -815,6 +885,7 @@ impl TriggerSourceEntry {
                 object: self.object,
                 controller,
                 definition: game.state[self.object].definition_id,
+                lookback: LookbackKinds::from(self.kinds),
                 lki: None,
                 live: None,
                 discarded: false,
@@ -1457,6 +1528,65 @@ impl Game {
         }
     }
 
+    /// Whether `targets` (CR 115.1) satisfy a trigger's target filter.
+    fn targets_match(
+        &self,
+        filter: &SpellTargetFilter,
+        targets: &[Target],
+        source_controller: PlayerId,
+        owner: TriggerOwner<'_>,
+    ) -> bool {
+        match filter {
+            SpellTargetFilter::Any => true,
+            SpellTargetFilter::Single => targets.len() == 1,
+            SpellTargetFilter::Matches {
+                quantifier,
+                player,
+                permanent,
+            } => {
+                let matches = |target| match target {
+                    Target::Player(target) => {
+                        player.is_some_and(|who| who.includes(source_controller, target))
+                    }
+                    Target::Permanent(target) => permanent.as_ref().is_some_and(|subject| {
+                        self.subject_matches_permanent(subject, owner, target)
+                    }),
+                    _ => false,
+                };
+                match quantifier {
+                    SpellTargetQuantifier::Any => targets.iter().copied().any(matches),
+                    SpellTargetQuantifier::Only => targets.first().is_some_and(|&first| {
+                        matches(first) && targets.iter().all(|&target| target == first)
+                    }),
+                }
+            }
+        }
+    }
+
+    /// An activation's chosen targets against a filter; a mana ability is
+    /// not on the stack and has none (CR 605.1a).
+    fn activation_targets_match(
+        &self,
+        filter: &SpellTargetFilter,
+        stack_ability: Option<crate::state::game_object::PublicId>,
+        source_controller: PlayerId,
+        owner: TriggerOwner<'_>,
+    ) -> bool {
+        if filter.is_any() {
+            return true;
+        }
+        stack_ability
+            .and_then(|id| self.stack_index_of(Target::StackAbility(id)))
+            .is_some_and(|index| {
+                self.targets_match(
+                    filter,
+                    self.state.stack_objects[index].targets(),
+                    source_controller,
+                    owner,
+                )
+            })
+    }
+
     /// Offer an activation (CR 602.2b, 605.3b) to the abilities watching
     /// for one. Mana abilities activate inside payments, so nothing is
     /// recorded while no ability could trigger, and whether the ability was an
@@ -1597,35 +1727,38 @@ impl Game {
         self.drain_pending_events(Some(before), departure_sources);
     }
 
-    fn only_self_departure(&self, source: &TriggerSourceSnapshot) -> bool {
-        if !source.granted_abilities().is_empty() {
-            return false;
+    /// Only specialize unambiguous per-object listeners. Mixed and granted
+    /// abilities still go through ordinary matching on both boards.
+    fn exact_departure_subject(&self, source: &TriggerSourceSnapshot) -> Option<&TriggerSubject> {
+        if !source.granted_abilities().is_empty() || source.lookback.watches(LookbackKinds::BATCH) {
+            return None;
         }
-        let Some(face) = self.source_face(source.object, source.definition) else {
-            return false;
-        };
-        // The same index serves individual moves and simultaneous departures.
-        // DeathBatch is dispatched separately against the full snapshot.
-        let departures =
-            EventMask::of(EventKind::CardMoved) | EventMask::of(EventKind::Simultaneous);
-        let mut has_self = false;
+        let face = self.source_face(source.object, source.definition)?;
+        let mut watched = None;
         for ability in source.printed_abilities(face) {
-            let condition = &ability.condition;
-            match condition {
+            let subject = match &ability.condition {
                 TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
+                    subject,
                     per: Per::Object,
                 }
                 | TriggerCondition::LeavesTheBattlefield {
-                    subject: TriggerSubject::This,
+                    subject,
                     per: Per::Object,
                     ..
-                } => has_self = true,
-                _ if condition_event_kinds(condition).intersects(departures) => return false,
-                _ => {}
+                } if matches!(subject, TriggerSubject::This | TriggerSubject::Attached) => subject,
+                condition if condition_event_kinds(condition).contains(EventKind::CardMoved) => {
+                    return None
+                }
+                _ => continue,
+            };
+            if watched
+                .replace(subject)
+                .is_some_and(|prior| prior != subject)
+            {
+                return None;
             }
         }
-        has_self
+        watched
     }
 
     fn drain_pending_events(
@@ -1709,11 +1842,13 @@ impl Game {
                             let sources = departures
                                 .get_or_insert_with(|| DepartureSources::new(self, before));
                             // All moves in this batch see the completed board. Surviving
-                            // self-death listeners can only fire from the earlier view.
+                            // self and attached listeners fire only from the earlier view.
                             let after = after_departures.get_or_insert_with(|| {
                                 let mut after =
                                     self.indexed_sources(EventMask::of(EventKind::CardMoved));
-                                after.retain(|source| !self.only_self_departure(source));
+                                after.retain(|source| {
+                                    self.exact_departure_subject(source).is_none()
+                                });
                                 after
                             });
                             self.check_triggers_for_event(
@@ -1727,7 +1862,17 @@ impl Game {
                             GameEvent::PermanentSacrificed { .. } | GameEvent::DeathBatch { .. },
                             Some(before),
                         ) => {
-                            self.check_triggers_for_event(event, before, None, &arrivals);
+                            let kind = if matches!(event, GameEvent::DeathBatch { .. }) {
+                                LookbackKinds::DEATH
+                            } else {
+                                LookbackKinds::SACRIFICE
+                            };
+                            let sources = if before.iter().any(|s| s.lookback.watches(kind)) {
+                                before
+                            } else {
+                                &[]
+                            };
+                            self.check_triggers_for_event(event, sources, None, &arrivals);
                         }
                         (GameEvent::ControlChanged { .. }, _) if !prior_controllers.is_empty() => {
                             // CR 603.10d: abilities that trigger when a player loses control of
@@ -1768,7 +1913,13 @@ impl Game {
             // CR 603.2c: "one or more" triggers see each commit at once.
             let sources = self.indexed_sources(EventMask::of(EventKind::Simultaneous));
             if sources.is_empty()
-                && before.is_none_or(<[_]>::is_empty)
+                && before.is_none_or(|sources| {
+                    sources.is_empty()
+                        || (self.state.graveyard_triggers_absent()
+                            && !sources
+                                .iter()
+                                .any(|source| source.lookback.watches(LookbackKinds::BATCH)))
+                })
                 && !self.delayed_watches(EventKind::Simultaneous)
             {
                 self.state.recycle_pending_events(events);
@@ -2153,7 +2304,7 @@ impl Game {
         &mut self,
         event: &GameEvent,
         sources: &[TriggerSourceSnapshot],
-        before_move: Option<Lookback<'_>>,
+        before_move: Option<Lookback<'_, '_>>,
         graveyard_arrivals: &[ObjectId],
     ) {
         self.check_triggers_with_matches(
@@ -3006,6 +3157,10 @@ impl Game {
                 GameEvent::PermanentTargeted { permanent, .. } => {
                     self.permanent_object(*permanent).into_iter().collect()
                 }
+                // CR 611.2b: "that Aura" is the attachment that moved.
+                GameEvent::PermanentAttached { attachment, .. } => {
+                    self.permanent_object(*attachment).into_iter().collect()
+                }
                 GameEvent::ManifestedDread {
                     graveyard_cards, ..
                 } => graveyard_cards.clone(),
@@ -3428,6 +3583,7 @@ impl Game {
             object,
             controller,
             definition: self.copiable_object(object).definition_id,
+            lookback: LookbackKinds::ALL,
             lki: None,
             live: None,
             discarded: false,
@@ -4634,6 +4790,7 @@ impl Game {
             location,
             kinds: EventMask::NONE,
             watches_others: EventMask::NONE,
+            watches_graveyard: false,
         };
         for TriggeredAbility { condition, .. } in abilities {
             if !self.trigger_condition_functions(object, condition) {
@@ -4641,6 +4798,14 @@ impl Game {
             }
             let events = indexed_condition_kinds(condition);
             entry.kinds = entry.kinds | events;
+            // Keep composite listeners in the normal matcher for their alternatives.
+            entry.watches_graveyard |= matches!(
+                condition.leaf(),
+                TriggerCondition::PutIntoGraveyard {
+                    per: Per::Object,
+                    ..
+                } | TriggerCondition::AnyOf(_)
+            );
             if !matches!(
                 condition.leaf(),
                 TriggerCondition::UnlocksDoor { .. }
@@ -4711,6 +4876,21 @@ impl Game {
                 discarded,
                 ..
             } if *from != Some(ZoneType::Battlefield) => self.entry_sources(*object_id, *discarded),
+            // CR 603.6: the remaining per-card move listeners watch departures,
+            // graveyard arrivals and discards. Batch events dispatch separately.
+            GameEvent::CardMoved {
+                from,
+                to,
+                discarded: false,
+                ..
+            } if *from != Some(ZoneType::Battlefield) => {
+                if *to != ZoneType::Graveyard {
+                    return Vec::new();
+                }
+                self.indexed_sources_matching(EventMask::of(EventKind::CardMoved), |entry| {
+                    entry.watches_graveyard
+                })
+            }
             // CR 603.2, 709.5d–e: skip unrelated self-only listeners before
             // snapshotting. Batch tap triggers see the simultaneous event separately.
             GameEvent::PermanentTapped { permanent, .. }
@@ -4749,6 +4929,7 @@ impl Game {
                         object: *object,
                         controller: *player,
                         definition: card.definition_id,
+                        lookback: LookbackKinds::ALL,
                         lki: None,
                         live: None,
                         discarded: false,
@@ -4772,6 +4953,7 @@ impl Game {
                 object: *object_id,
                 controller: card.owner,
                 definition: card.definition_id,
+                lookback: LookbackKinds::ALL,
                 lki: None,
                 live: None,
                 discarded: true,
@@ -5229,9 +5411,27 @@ impl Game {
                 .as_ref()
                 .is_some_and(|p| who.includes(source_controller, p.controller)),
             (
-                TriggerCondition::BecomesAttached { subject },
-                GameEvent::PermanentAttached { attachment, .. },
-            ) => self.subject_matches_permanent(subject, owner, *attachment),
+                TriggerCondition::BecomesAttached {
+                    subject,
+                    host_whose,
+                    host,
+                    host_mana_value_at_most_attachment,
+                },
+                GameEvent::PermanentAttached {
+                    attachment,
+                    host: attached_to,
+                },
+            ) => {
+                self.subject_matches_permanent(subject, owner, *attachment)
+                    && self.attached_host_matches(
+                        owner,
+                        *host_whose,
+                        host,
+                        *host_mana_value_at_most_attachment,
+                        *attachment,
+                        *attached_to,
+                    )
+            }
             (
                 TriggerCondition::TurnedFaceUp { subject, by },
                 GameEvent::PermanentTurnedFaceUp {
@@ -5463,6 +5663,7 @@ impl Game {
                     who,
                     predicate,
                     nth,
+                    min_nth,
                     targets: filter,
                     owner: spell_owner,
                     cast_from,
@@ -5502,36 +5703,8 @@ impl Game {
                         predicate,
                         linked.map_or(Asker::Source(source_object), Asker::Linked),
                     )
-                    && match filter {
-                        SpellTargetFilter::Any => true,
-                        SpellTargetFilter::Single => targets.len() == 1,
-                        SpellTargetFilter::Matches {
-                            quantifier,
-                            player,
-                            permanent,
-                        } => {
-                            let matches = |target| match target {
-                                Target::Player(target) => player
-                                    .is_some_and(|who| who.includes(source_controller, target)),
-                                Target::Permanent(target) => {
-                                    permanent.as_ref().is_some_and(|subject| {
-                                        self.subject_matches_permanent(subject, owner, target)
-                                    })
-                                }
-                                _ => false,
-                            };
-                            match quantifier {
-                                SpellTargetQuantifier::Any => targets.iter().copied().any(matches),
-                                SpellTargetQuantifier::Only => {
-                                    targets.first().is_some_and(|&first| {
-                                        matches(first)
-                                            && targets.iter().all(|&target| target == first)
-                                    })
-                                }
-                            }
-                        }
-                    }
-                    && nth.is_none_or(|n| {
+                    && self.targets_match(filter, targets, source_controller, owner)
+                    && (nth.is_some() || min_nth.is_some()).then(|| {
                         self.state.turn.cast_of(*object).map(|this| {
                             self.state
                                 .turn
@@ -5549,7 +5722,12 @@ impl Game {
                                         )
                                 })
                                 .count()
-                        }) == Some(n as usize - 1)
+                        })
+                    }).is_none_or(|earlier| {
+                        earlier.is_some_and(|earlier| {
+                            nth.is_none_or(|n| earlier == n as usize - 1)
+                                && min_nth.is_none_or(|n| earlier + 1 >= n as usize)
+                        })
                     })
             }
             (
@@ -5687,6 +5865,8 @@ impl Game {
                     source,
                     exhaust_only,
                     nonmana_only,
+                    targets,
+                    any_zone,
                 },
                 GameEvent::AbilityActivated {
                     player,
@@ -5701,11 +5881,22 @@ impl Game {
                     && (stack_ability.is_some() || !nonmana_only)
                     && match self.object_lki(*activated) {
                         Some(lki) => self.lki_matches_predicate(lki, source, asker),
+                        // CR 602.2b: a cost (channel's discard) may already have moved
+                        // the source, leaving only an unfiltered `source` decidable.
+                        None if self.state.object(*activated).is_err() => {
+                            *any_zone && source.is_default()
+                        }
                         None => {
-                            self.state.permanent_of(*activated).is_some()
+                            (*any_zone || self.state.permanent_of(*activated).is_some())
                                 && self.object_matches_predicate(*activated, source, asker)
                         }
                     }
+                    && self.activation_targets_match(
+                        targets,
+                        *stack_ability,
+                        source_controller,
+                        owner,
+                    )
             }
             (
                 TriggerCondition::BeginningOf {
@@ -6126,6 +6317,26 @@ impl Game {
             }
             _ => false,
         }
+    }
+
+    /// CR 701.3a: the permanent an attachment became attached to.
+    fn attached_host_matches(
+        &self,
+        owner: TriggerOwner<'_>,
+        whose: crate::state::ability::Whose,
+        predicate: &crate::state::predicate::CardPredicate,
+        mana_value_at_most_attachment: bool,
+        attachment: PermanentId,
+        host: PermanentId,
+    ) -> bool {
+        let Some(permanent) = self.state.permanents[host].as_ref() else {
+            return false;
+        };
+        whose.matches(owner.controller, permanent.controller, || {
+            Some(self.state[permanent.object].owner)
+        }) && self.permanent_matches_predicate(host, predicate, Asker::Source(owner.object))
+            && (!mana_value_at_most_attachment
+                || self.permanent_mana_value(host) <= self.permanent_mana_value(attachment))
     }
 
     fn subject_matches_permanent(

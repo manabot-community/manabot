@@ -801,6 +801,7 @@ fn empower_reuses_existing_tokens_and_chooses_only_one() {
                     kind: CounterKind::Loyalty,
                     count: 1.into(),
                     condition: None,
+                    extra_counters: Vec::new(),
                 }];
             branch.game_mut().state[object].statics.clear();
         }

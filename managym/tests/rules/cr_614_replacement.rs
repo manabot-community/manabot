@@ -293,6 +293,7 @@ fn cr_614_1c_enters_tapped_and_with_counters_before_card_moved_commits() {
             count: 2.into(),
             condition: None,
             kind: CounterKind::PlusOnePlusOne,
+            extra_counters: Vec::new(),
         },
     ];
     let _ = s.drain_events();
@@ -348,6 +349,7 @@ fn entry_replacements_do_not_modify_other_objects_or_nonbattlefield_moves() {
             count: 2.into(),
             condition: None,
             kind: CounterKind::PlusOnePlusOne,
+            extra_counters: Vec::new(),
         },
     ];
     let driver = move_card(&mut s, driver, ZoneType::Graveyard);

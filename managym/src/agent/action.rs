@@ -199,11 +199,16 @@ pub enum Action {
     PayLifeToAddMana {
         player: PlayerId,
     },
-    /// Plot this card from hand as a special action (CR 116.2k, 702.170a).
+    /// Plot this card as a special action (CR 116.2k, 702.170a): from hand
+    /// for its printed plot cost, or from the top of its owner's library when
+    /// `granted` (CR 702.170f), for its mana cost. A top card with a printed
+    /// plot cost can be plotted either way.
     Plot {
         player: PlayerId,
         #[serde(rename = "card", serialize_with = "crate::state::game_object::exact")]
         object: ObjectId,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        granted: bool,
     },
 }
 

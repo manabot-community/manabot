@@ -665,7 +665,21 @@ fn format_offer_label(
         Action::TakeCompanion { object, .. } => {
             format!("Take companion {}", game.observed_object_name(*object))
         }
-        Action::Plot { object, .. } => format!("Plot {}", game.observed_object_name(*object)),
+        // The priced label tells Fblthp's granted offer from the printed one.
+        Action::Plot {
+            player,
+            object,
+            granted,
+        } => {
+            let name = game.observed_object_name(*object);
+            match game.plot_cost(*player, *object, *granted) {
+                Some(cost) => format!(
+                    "Plot {name} {}",
+                    crate::agent::ability_description::cost_description(&cost)
+                ),
+                None => format!("Plot {name}"),
+            }
+        }
         Action::Foretell { object, .. } => {
             format!("Foretell {}", game.observed_object_name(*object))
         }

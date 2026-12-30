@@ -483,6 +483,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
                 kind: CounterKind::PlusOnePlusOne,
                 count: 1.into(),
                 condition: None,
+                extra_counters: Vec::new(),
             },
         )),
     ];
@@ -1989,7 +1990,12 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: this(),
             by: Default::default(),
         },
-        TriggerCondition::BecomesAttached { subject: this() },
+        TriggerCondition::BecomesAttached {
+            subject: this(),
+            host_whose: Default::default(),
+            host: Default::default(),
+            host_mana_value_at_most_attachment: false,
+        },
         TriggerCondition::Transforms {
             subject: this(),
             into: Some(
@@ -2033,6 +2039,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::Opponent,
             predicate: CardPredicate::creature(),
             nth: Some(2),
+            min_nth: Some(2),
             targets: SpellTargetFilter::Any,
             cast_from: None,
             cast_outside_hand: false,
@@ -2045,6 +2052,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::You,
             predicate: CardPredicate::default(),
             nth: None,
+            min_nth: None,
             targets: SpellTargetFilter::Matches {
                 quantifier: SpellTargetQuantifier::Any,
                 player: None,
@@ -2077,6 +2085,8 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             source: CardPredicate::creature(),
             exhaust_only: true,
             nonmana_only: false,
+            targets: SpellTargetFilter::Any,
+            any_zone: false,
         },
         TriggerCondition::Dies {
             subject: TriggerSubject::another(CardPredicate::creature()),
@@ -2889,6 +2899,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "hakoda_reveals_the_top_card_to_you_and_casts_allies_from_it",
         ),
+        StaticAbility::PlotLibraryTop => witnessed(
+            "StaticAbility::PlotLibraryTop",
+            Seen::Actions("the top card of the library is offered as Action::Plot"),
+            "Fblthp, Lost on the Range",
+            "otj",
+            "fblthp_offers_plot_for_the_top_card_at_its_mana_cost",
+        ),
         StaticAbility::AttachedHas(_) => witnessed(
             "StaticAbility::AttachedHas",
             Seen::Actions("the attached creature is offered the granted activation"),
@@ -3392,6 +3409,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Morph(ManaCost::parse("{B}")),
         StaticAbility::Disguise(ManaCost::parse("{2}{R}")),
         StaticAbility::LookAtLibraryTop,
+        StaticAbility::PlotLibraryTop,
         StaticAbility::RevealLibraryTop,
         StaticAbility::ActivateAbilitiesAsThoughHaste(CardPredicate::creature()),
         StaticAbility::AttachedHas(ActivatedAbilityDefinition::default()),
@@ -3839,6 +3857,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         who: Actor::You,
         predicate: CardPredicate::default(),
         nth: None,
+        min_nth: None,
         targets: SpellTargetFilter::Matches {
             quantifier: SpellTargetQuantifier::Any,
             player: Some(Actor::Opponent),

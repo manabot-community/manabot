@@ -507,6 +507,7 @@ impl Game {
         context: TargetContext,
         requirements: &[BoundClause<'_>],
         index: usize,
+        hint: &mut Option<Target>,
     ) -> bool {
         let clause = requirements[index];
         if context.chooser(clause).is_none() {
@@ -519,6 +520,7 @@ impl Game {
         if self.target_limit(context, clause).0 < min {
             return false;
         }
+        let mut remember = false;
         // With one required target and no other clauses there is no partner,
         // later relation or previous selection to check (CR 601.2c).
         if requirements.len() == 1
@@ -541,6 +543,32 @@ impl Game {
                     return available;
                 }
             }
+            if let TargetProducer::Activation { ability, .. } = context.producer {
+                // CR 702.16. A previous source's target is only a candidate.
+                // Recheck protection and all other restrictions for this source.
+                if context.identity.is_some()
+                    && !self.activation_priced_by_targets(context.controller, ability)
+                {
+                    remember = true;
+                    if let Some(target @ Target::Permanent(_)) = *hint {
+                        if self.target_fits_clause(
+                            target,
+                            clause,
+                            &self.ability_targeting_source(context.controller, context.identity),
+                            context.identity,
+                            ability.linked_set,
+                            context.x,
+                            context.spent,
+                            context.follows_departure,
+                            context.trigger_context,
+                            context.triggering_player,
+                            context.remembered,
+                        ) {
+                            return true;
+                        }
+                    }
+                }
+            }
         }
         self.clause_candidates(
             context,
@@ -550,7 +578,13 @@ impl Game {
                 ..TargetAnnouncement::default()
             },
             true,
-            |targets| targets.nth(min - 1).is_some(),
+            |targets| {
+                let found = targets.nth(min - 1);
+                if remember {
+                    *hint = found;
+                }
+                found.is_some()
+            },
         )
     }
 
@@ -571,6 +605,7 @@ impl Game {
         ability_index: usize,
         ability: &EffectiveActivation,
         x: i32,
+        hint: &mut Option<Target>,
     ) -> bool {
         if ability.effects.modes().is_some() {
             return !matches!(
@@ -578,7 +613,7 @@ impl Game {
                 super::modes::ModeSelection::Impossible
             );
         }
-        self.activation_selection_available(player, source, ability_index, ability, x, &[])
+        self.activation_selection_available(player, source, ability_index, ability, x, &[], hint)
     }
 
     pub(super) fn activation_selection_available(
@@ -589,6 +624,7 @@ impl Game {
         ability: &EffectiveActivation,
         x: i32,
         chosen: &[usize],
+        hint: &mut Option<Target>,
     ) -> bool {
         let context = self.activation_target_context(
             player,
@@ -602,6 +638,7 @@ impl Game {
         let options = self.activation_unattach_options(context, &clauses);
         match options {
             Some(mut options) => options.next().is_some(),
+            None if clauses.len() == 1 => self.clause_available(context, &clauses, 0, hint),
             None => self.targets_available(context, &clauses),
         }
     }
@@ -704,7 +741,8 @@ impl Game {
     }
 
     fn targets_available(&self, context: TargetContext, requirements: &[BoundClause<'_>]) -> bool {
-        (0..requirements.len()).all(|index| self.clause_available(context, requirements, index))
+        (0..requirements.len())
+            .all(|index| self.clause_available(context, requirements, index, &mut None))
     }
 
     /// Each divided target must receive at least one share (CR 601.2d).

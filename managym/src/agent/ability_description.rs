@@ -481,6 +481,30 @@ fn delayed_event_description(
     }
 }
 
+/// The "that targets ..." clause a trigger's target filter adds (CR 115.1).
+fn spell_targets_suffix(targets: &SpellTargetFilter) -> String {
+    match targets {
+        SpellTargetFilter::Any => String::new(),
+        SpellTargetFilter::Single => " with a single target".to_owned(),
+        SpellTargetFilter::Matches {
+            quantifier,
+            player,
+            permanent,
+        } => {
+            let only = match quantifier {
+                SpellTargetQuantifier::Any => "",
+                SpellTargetQuantifier::Only => " only",
+            };
+            let player = player.map(|who| actor_noun(who).to_owned());
+            let permanent = permanent
+                .as_ref()
+                .map(|subject| subject_description(subject, "the attached permanent"));
+            let subjects = player.into_iter().chain(permanent).collect::<Vec<_>>();
+            format!(" that targets{only} {}", subjects.join(" or "))
+        }
+    }
+}
+
 pub(super) fn condition_description(condition: &TriggerCondition, attached: &str) -> String {
     match condition {
         TriggerCondition::AnyOf(alternatives) => alternatives
@@ -556,11 +580,22 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 one_or_more(subject, "permanents", attached)
             ),
         },
-        TriggerCondition::BecomesAttached { subject } => {
-            format!(
-                "Whenever {} becomes attached to a permanent",
-                subject_description(subject, attached)
-            )
+        TriggerCondition::BecomesAttached {
+            subject,
+            host_whose,
+            host,
+            host_mana_value_at_most_attachment,
+        } => {
+            let mut text = format!(
+                "Whenever {} becomes attached to a {}{}",
+                subject_description(subject, attached),
+                predicate_description(host, "permanent"),
+                whose_description(*host_whose, false)
+            );
+            if *host_mana_value_at_most_attachment {
+                text.push_str(" with mana value at most its mana value");
+            }
+            text
         }
         TriggerCondition::TurnedFaceUp { subject, by } => {
             let when = if matches!(subject, TriggerSubject::This) {
@@ -836,8 +871,10 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             source,
             exhaust_only,
             nonmana_only,
+            targets,
+            any_zone,
         } => format!(
-            "Whenever {} {} of {}",
+            "Whenever {} {}{}{}",
             actor_does(*who, "activate", "activates"),
             match (*exhaust_only, *nonmana_only) {
                 (true, true) => "an exhaust ability that isn't a mana ability",
@@ -845,7 +882,18 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 (false, true) => "an ability that isn't a mana ability",
                 (false, false) => "an ability",
             },
-            with_indefinite_article(&predicate_description(source, "permanent"))
+            if *any_zone && source.is_default() {
+                String::new()
+            } else {
+                format!(
+                    " of {}",
+                    with_indefinite_article(&predicate_description(
+                        source,
+                        if *any_zone { "source" } else { "permanent" }
+                    ))
+                )
+            },
+            spell_targets_suffix(targets)
         ),
         TriggerCondition::CopiesSpell { who, predicate } => format!(
             "Whenever {} {}",
@@ -861,6 +909,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             who,
             predicate,
             nth,
+            min_nth,
             targets,
             cast_from,
             cast_outside_hand,
@@ -884,29 +933,15 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             } else {
                 spell
             };
-            let spell = match targets {
-                SpellTargetFilter::Any => spell,
-                SpellTargetFilter::Single => format!("{spell} with a single target"),
-                SpellTargetFilter::Matches { quantifier, player, permanent } => {
-                    let only = match quantifier {
-                        SpellTargetQuantifier::Any => "",
-                        SpellTargetQuantifier::Only => " only",
-                    };
-                    let player = player.map(|who| actor_noun(who).to_owned());
-                    let permanent = permanent.as_ref().map(|subject| {
-                        subject_description(subject, "the attached permanent")
-                    });
-                    let subjects = player.into_iter().chain(permanent).collect::<Vec<_>>();
-                    format!("{spell} that targets{only} {}", subjects.join(" or "))
-                }
-            };
-            match nth {
-                None => format!("Whenever {} a {spell}", actor_does(*who, "cast", "casts")),
+            let spell = format!("{spell}{}", spell_targets_suffix(targets));
+            let casts = actor_does(*who, "cast", "casts");
+            match nth.or(*min_nth) {
+                None => format!("Whenever {casts} a {spell}"),
                 Some(n) => format!(
-                    "Whenever {} {} {} {spell} each turn",
-                    actor_does(*who, "cast", "casts"),
+                    "Whenever {casts} {} {}{} {spell} each turn",
                     actor_possessive(*who),
-                    ordinal(*n),
+                    ordinal(n),
+                    if nth.is_none() { " or later" } else { "" },
                 ),
             }
         }
@@ -1755,8 +1790,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             predicate_description(predicate, "spell")
         ),
         Condition::Compare { .. }
-            if let Some(EffectValue::PermanentsEnteredThisTurn { predicate, another }) =
-                condition.at_least_one_value() =>
+            if let Some(EffectValue::PermanentsEnteredThisTurn {
+                predicate, another, ..
+            }) = condition.at_least_one_value() =>
         {
             let noun = predicate_description(predicate, "permanent");
             let subject = if *another {
@@ -3429,9 +3465,17 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of differently named {} you control",
             predicate_description(predicate, "permanents"),
         ),
-        EffectValue::PermanentsEnteredThisTurn { predicate, another } => format!(
+        EffectValue::PermanentsEnteredThisTurn {
+            predicate,
+            another,
+            except_triggering,
+        } => format!(
             "the number of {}{} that entered the battlefield under your control this turn",
-            if *another { "other " } else { "" },
+            if *another || *except_triggering {
+                "other "
+            } else {
+                ""
+            },
             predicate_description(predicate, "permanents"),
         ),
         EffectValue::AttackedThisTurn(predicate) => format!(
@@ -3887,6 +3931,7 @@ fn player_value_description(
             "the number of counters on {}",
             player_description(triggering, who)
         ),
+        PlayerQuantity::Count => format!("the number of {player}"),
         PlayerQuantity::PartySize => format!("the number of creatures in {} party", possessive()),
         PlayerQuantity::Counters(kind) => format!(
             "the number of {} counters on {}",
@@ -5696,7 +5741,9 @@ fn duration_text(duration: EffectDuration) -> &'static str {
     match duration {
         EffectDuration::EndOfTurn => " until end of turn",
         EffectDuration::Indefinite => "",
-        EffectDuration::WhileAttached => " while attached",
+        EffectDuration::WhileAttached | EffectDuration::WhileRememberedAttached => {
+            " while attached"
+        }
         EffectDuration::WhileYouControlSource => " for as long as you control this",
         EffectDuration::UntilNextEndStep => " until the next end step",
         EffectDuration::UntilYourNextTurn => " until your next turn",
@@ -6715,10 +6762,13 @@ fn continuous_replacement_description(
             "Damage that would be dealt to {player} or a permanent {control} is increased by {}{until}",
             value_description(triggering, amount)
         ),
-        ReplacementEffect::EntersWithCounters { kind, count, tapped_if, .. } => format!(
-            "{subject} enters with additional {} counters: {}{}",
+        ReplacementEffect::EntersWithCounters { kind, count, tapped_if, extra_counters, .. } => format!(
+            "{subject} enters with additional {} counters: {}{}{}",
             kind.name(),
             value_description(triggering, count),
+            extra_counters.iter().map(|(kind, count)| {
+                format!(", {} {} counters", value_description(triggering, count), kind.name())
+            }).collect::<String>(),
             tapped_if.as_deref().map_or_else(String::new, |condition| {
                 format!(" and enters tapped if {}", condition_text_in(triggering, condition))
             })
@@ -7881,6 +7931,7 @@ mod tests {
                     EffectValue::PermanentsEnteredThisTurn {
                         predicate: Box::new(CardPredicate::creature()),
                         another: true,
+                        except_triggering: false,
                     },
                     1,
                 ),
@@ -8066,6 +8117,7 @@ mod tests {
                     who: Actor::Opponent,
                     predicate: CardPredicate::creature(),
                     nth: Some(2),
+                    min_nth: None,
                     cast_from: None,
                     cast_outside_hand: false,
                     card_only: false,
@@ -8219,6 +8271,8 @@ mod tests {
                     source: CardPredicate::creature(),
                     exhaust_only: false,
                     nonmana_only: false,
+                    targets: SpellTargetFilter::Any,
+                    any_zone: false,
                 },
                 "Whenever you activate an ability of a creature",
             ),
@@ -8481,6 +8535,7 @@ mod tests {
                     who: Actor::You,
                     predicate: CardPredicate::default(),
                     nth: None,
+                    min_nth: None,
                     targets: SpellTargetFilter::Any,
                     cast_from: None,
                     cast_outside_hand: false,

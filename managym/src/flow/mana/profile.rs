@@ -374,6 +374,7 @@ impl PaymentProfileBuilder {
             | Fading(_)
             | Reconfigure
             | LookAtLibraryTop
+            | PlotLibraryTop
             | RevealLibraryTop
             | Restriction(_)
             | CreatureRule { .. }

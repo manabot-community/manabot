@@ -1362,6 +1362,12 @@ pub enum EffectDuration {
     /// attachment is unattached or leaves the battlefield (CR 611.2b), even if
     /// the ability that started it is gone.
     WhileAttached,
+    /// "For as long as that Aura is attached to it" (CR 611.2b): like
+    /// `WhileAttached`, bound to the attachment the trigger remembered
+    /// (`remembered[0]`) rather than to the ability's source, so the effect
+    /// outlives its source. It never starts if that attachment is no longer
+    /// attached to the affected permanent.
+    WhileRememberedAttached,
     /// "Until the next end step" (CR 611.2a, 513.1a): ends as the next end
     /// step begins, before its "at the beginning of the end step" triggers
     /// look. Made during an end step, it survives that turn's cleanup (CR
@@ -1378,6 +1384,7 @@ impl EffectDuration {
             | Self::WhileSourceTapped
             | Self::WhileAttached
             | Self::UntilSourceCastFromExile => super::ability::ContextMask::SOURCE_OBJECT,
+            Self::WhileRememberedAttached => super::ability::ContextMask::REMEMBERED,
             Self::WhileYouControlAffected
             | Self::EndOfTurn
             | Self::EndOfCombat
