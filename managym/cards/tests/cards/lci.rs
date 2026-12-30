@@ -8420,4 +8420,105 @@ mod instants_and_sorceries_two {
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         assert!(treasures(&s).is_empty());
     }
+    /// Ruling 2023-11-10: a nonland permanent card is any card that is not a
+    /// land, so a Land Creature in the graveyard counts toward X but is
+    /// never offered as a target.
+    #[test]
+    fn squirming_emergence_never_targets_a_multi_type_land_card() {
+        let mut s = five_color_setup(&["Squirming Emergence", "Dryad Arbor", "Bear Cub", "Forest"]);
+        let arbor = plant_in_graveyard(&mut s, 0, "Dryad Arbor");
+        plant_in_graveyard(&mut s, 0, "Forest");
+        let ogre = plant_in_graveyard(&mut s, 0, "Bear Cub");
+        cast(&mut s, "Squirming Emergence");
+        let offered = crate::support::inspect::offered_targets(&s);
+        assert!(!offered.contains(&Target::GraveyardCard(arbor)));
+        assert!(
+            offered.contains(&Target::GraveyardCard(ogre)),
+            "the Arbor counts toward X (3 cards), so a Bear Cub is legal"
+        );
+    }
+
+    /// Ruling 2023-11-10: Daring Discovery with one of two targets gone
+    /// still discovers; the remaining target still can't block.
+    #[test]
+    fn daring_discovery_with_one_target_gone_still_discovers() {
+        let mut s = five_color_setup(&["Daring Discovery", "Gray Ogre", "Bear Cub"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let cub_card = card_of(&s, cub);
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Daring Discovery");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(cub)));
+        spend_colorless(&mut s);
+        move_card(&mut s, cub_card, ZoneType::Graveyard);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+    }
+
+    /// Ruling 2023-11-10: with no target chosen, Walk with the Ancestors
+    /// still discovers.
+    #[test]
+    fn walk_with_the_ancestors_with_no_target_still_discovers() {
+        let mut s = five_color_setup(&["Walk with the Ancestors", "Gray Ogre"]);
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Walk with the Ancestors");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+    }
+
+    /// CR 608.2b: its one target gone, Walk with the Ancestors fizzles.
+    #[test]
+    fn walk_with_the_ancestors_fizzles_when_its_target_is_exiled() {
+        let mut s = five_color_setup(&["Walk with the Ancestors", "Gray Ogre", "Bear Cub"]);
+        let dead = plant_in_graveyard(&mut s, 0, "Bear Cub");
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Walk with the Ancestors");
+        assert!(s.choose_target(Target::GraveyardCard(dead)));
+        spend_colorless(&mut s);
+        move_card(&mut s, dead, ZoneType::Exile);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Library));
+    }
+
+    /// Both viewers read the live replacement as rules text, never as an
+    /// enum name, and it clears with the turn.
+    #[test]
+    fn malicious_eclipse_replacement_reads_as_rules_text_for_both_viewers() {
+        use managym::agent::observation::Observation;
+        let mut s = five_color_setup(&["Malicious Eclipse", "Gray Ogre"]);
+        cast_at(&mut s, "Malicious Eclipse", &[]);
+        for viewer in 0..2 {
+            let view =
+                Observation::for_player(s.game(), managym::state::game_object::PlayerId(viewer));
+            let rows = if viewer == 0 {
+                &view.agent.effects
+            } else {
+                &view.opponent.effects
+            };
+            let rows: Vec<_> = rows
+                .iter()
+                .chain(view.shared_effects.iter().flatten().map(|e| &e.effect))
+                .collect();
+            let text = rows
+                .iter()
+                .filter_map(|e| e.description.as_deref())
+                .find(|d| d.contains("exile it instead"))
+                .unwrap_or_else(|| panic!("viewer {viewer}: {rows:?}"));
+            assert!(!text.contains("ExileIfWouldDie"), "{text}");
+            assert!(text.contains("an opponent controls"), "{text}");
+        }
+        s.advance_to_active_step(1, StepKind::Main);
+        let view = Observation::for_player(s.game(), managym::state::game_object::PlayerId(0));
+        assert!(view
+            .agent
+            .effects
+            .iter()
+            .all(|e| e.modification != "Replacement"));
+    }
 }

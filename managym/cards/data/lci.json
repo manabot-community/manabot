@@ -1181,7 +1181,7 @@
         ]
       }
     ],
-    "text_box": "Up to three target creatures can't block this turn.\\nDiscover 4. (Exile cards from the top of your library until you exile a nonland card with mana value 4 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
+    "text_box": "Up to three target creatures can't block this turn.\nDiscover 4. (Exile cards from the top of your library until you exile a nonland card with mana value 4 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
   },
   {
     "key": "lci.deconstruction_hammer",
@@ -5179,7 +5179,8 @@
           "spec": {
             "zones": ["Graveyard"],
             "whose": {"owned_by": "You"},
-            "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Planeswalker"]
+            "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Planeswalker"],
+            "none_of": [{"card_type": "Land"}]
           },
           "min": 1,
           "max": 1,
