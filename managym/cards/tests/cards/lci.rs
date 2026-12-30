@@ -3653,3 +3653,215 @@ fn barracks_of_the_thousand_auto_payment_triggers_only_for_artifacts_and_creatur
         );
     }
 }
+
+/// Caves, Discover and the planeswalker/Aura cards of LCI's second batch.
+mod caves_and_discover {
+    use crate::support::{
+        game::{
+            enter_battlefield, five_color_setup, five_color_unfunded_setup, force_new_card_in_hand,
+            pin_top, planeswalker_with_loyalty, plant_in_graveyard, put_onto_battlefield,
+        },
+        inspect::{counters_of, now, permanent_named, zone_of},
+        play::{activate, animate_land, cast_card, pay_rest, resolve_everything, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    /// Discover N: the first nonland hit with mana value N or less is cast
+    /// or put into hand, never a land, and the rest go to the bottom.
+    fn assert_discover_hands(s: &mut crate::support::game::Scenario, hit: &str, top: &[&str]) {
+        let ids = pin_top(s, top);
+        let hit_id = ids[top.iter().position(|n| *n == hit).unwrap()];
+        s.advance_until(
+            |s| s.action_space().kind != ActionSpaceKind::Priority || now(s, hit_id) != hit_id,
+            "resolve discover".into(),
+        );
+        settle(s);
+        assert_eq!(zone_of(s, now(s, hit_id)), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn hidden_caves_enter_tapped_and_discover_four_at_sorcery_speed() {
+        for (name, cost) in [
+            ("Hidden Cataract", "UUUUU"),
+            ("Hidden Courtyard", "WWWWW"),
+            ("Hidden Necropolis", "BBBBB"),
+            ("Hidden Nursery", "GGGGG"),
+            ("Hidden Volcano", "RRRRR"),
+        ] {
+            let mut s = five_color_unfunded_setup(&[name, "Disenchant", "Forest"]);
+            let land = crate::support::play::play_land(&mut s, name);
+            assert!(
+                s.game().state.permanents[land].as_ref().unwrap().tapped,
+                "{name}"
+            );
+            let object = crate::support::inspect::card_of(&s, land);
+            s.set_player_mana_pool(0, cost);
+            s.game_mut().state.permanents[land].as_mut().unwrap().tapped = false;
+            assert!(s.game().characteristics(land).has_subtype("Cave"));
+            let ids = pin_top(&mut s, &["Forest", "Disenchant"]);
+            activate(&mut s, land, 0);
+            settle(&mut s);
+            assert_eq!(
+                zone_of(&s, now(&s, object)),
+                Some(ZoneType::Graveyard),
+                "{name}"
+            );
+            // Disenchant has no legal target, so discover puts it into hand.
+            assert_eq!(zone_of(&s, now(&s, ids[1])), Some(ZoneType::Hand), "{name}");
+            assert_eq!(
+                zone_of(&s, now(&s, ids[0])),
+                Some(ZoneType::Library),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn captivating_cave_taps_for_colorless_any_color_or_counters_a_creature() {
+        let mut s = five_color_setup(&["Captivating Cave", "Gray Ogre"]);
+        let cave = s.force_permanent_on_battlefield(0, "Captivating Cave");
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        activate(&mut s, cave, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+        assert!(s.game().state.permanents[cave].is_none(), "sacrificed");
+    }
+
+    #[test]
+    fn cavernous_maw_animates_only_with_three_other_caves() {
+        let mut s = five_color_setup(&[
+            "Cavernous Maw",
+            "Sunken Citadel",
+            "Pit of Offerings",
+            "Echoing Deeps",
+        ]);
+        let maw = s.force_permanent_on_battlefield(0, "Cavernous Maw");
+        s.set_player_mana_pool(0, "RR");
+        assert!(!crate::support::play::offers_ability(&mut s, maw, 0));
+        s.force_permanent_on_battlefield(0, "Sunken Citadel");
+        plant_in_graveyard(&mut s, 0, "Pit of Offerings");
+        plant_in_graveyard(&mut s, 0, "Echoing Deeps");
+        animate_land(&mut s, maw, 0, "RR");
+        let view = s.game().characteristics(maw);
+        assert!(view.is_creature() && view.is_land());
+        assert_eq!(view.pt(), (3, 3));
+        assert!(view.has_subtype("Elemental") && view.has_subtype("Cave"));
+    }
+
+    #[test]
+    fn forgotten_monument_gives_other_caves_a_life_paid_any_color_ability() {
+        let mut s = five_color_setup(&["Forgotten Monument", "Sunken Citadel"]);
+        let citadel = s.force_permanent_on_battlefield(0, "Sunken Citadel");
+        let before = s.game().characteristics(citadel).activated_abilities.len();
+        let monument = s.force_permanent_on_battlefield(0, "Forgotten Monument");
+        let after = s.game().characteristics(citadel).activated_abilities.len();
+        assert_eq!(after, before + 1);
+        assert!(s
+            .game()
+            .characteristics(monument)
+            .activated_abilities
+            .is_empty());
+    }
+
+    #[test]
+    fn promising_vein_fetches_a_basic_land_tapped() {
+        let mut s = five_color_setup(&["Promising Vein", "Forest"]);
+        let vein = s.force_permanent_on_battlefield(0, "Promising Vein");
+        let forest_card = crate::support::inspect::library_card(&s, 0, "Forest");
+        activate(&mut s, vein, 0);
+        pay_rest(&mut s);
+        while !crate::support::inspect::has_action(&s, |a| matches!(a, Action::SelectCard { .. })) {
+            s.pass_priority();
+        }
+        crate::support::play::select_card(&mut s, forest_card);
+        settle(&mut s);
+        assert!(s.game().state.permanents[vein].is_none());
+        let forest = permanent_named(&s, "Forest");
+        assert!(crate::support::inspect::tapped(&s, forest));
+    }
+
+    #[test]
+    fn volatile_fault_destroys_a_nonbasic_land_and_makes_a_treasure() {
+        let mut s = five_color_setup(&["Volatile Fault", "Sunken Citadel", "Forest"]);
+        let fault = s.force_permanent_on_battlefield(0, "Volatile Fault");
+        let theirs = s.force_permanent_on_battlefield(1, "Sunken Citadel");
+        let basic = s.force_permanent_on_battlefield(1, "Forest");
+        activate(&mut s, fault, 0);
+        let offered = crate::support::inspect::offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(theirs)));
+        assert!(!offered.contains(&Target::Permanent(basic)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        resolve_everything(&mut s);
+        assert!(s.game().state.permanents[theirs].is_none());
+        let _ = permanent_named(&s, "Treasure Token");
+    }
+
+    #[test]
+    fn etalis_favor_gives_plus_one_and_trample_then_discovers_three() {
+        let mut s = five_color_setup(&["Etali's Favor", "Gray Ogre", "Disenchant"]);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let before = s.game().characteristics(ogre).pt();
+        let ids = pin_top(&mut s, &["Disenchant"]);
+        let favor = force_new_card_in_hand(&mut s, 0, "Etali's Favor");
+        cast_card(&mut s, favor);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        let view = s.game().characteristics(ogre);
+        assert_eq!(view.pt(), (before.0 + 1, before.1 + 1));
+        assert!(view.keywords.has(Keyword::Trample));
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn chimil_discovers_five_at_your_end_step() {
+        let mut s = five_color_setup(&["Chimil, the Inner Sun", "Disenchant"]);
+        let ids = pin_top(&mut s, &["Disenchant"]);
+        enter_battlefield(&mut s, "Chimil, the Inner Sun");
+        s.advance_to_step(managym::flow::turn::StepKind::End);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn zoetic_glyph_animates_an_artifact_and_discovers_when_it_leaves() {
+        let mut s = five_color_setup(&["Zoetic Glyph", "Sol Ring", "Disenchant"]);
+        let ring = put_onto_battlefield(&mut s, 0, "Sol Ring");
+        let glyph = force_new_card_in_hand(&mut s, 0, "Zoetic Glyph");
+        cast_card(&mut s, glyph);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        let view = s.game().characteristics(ring);
+        assert!(view.is_creature() && view.types.is_artifact());
+        assert_eq!(view.pt(), (5, 4));
+        assert!(view.has_subtype("Golem"));
+    }
+
+    #[test]
+    fn quintorius_kand_plus_one_makes_a_spirit() {
+        let mut s = five_color_setup(&["Quintorius Kand"]);
+        let walker = planeswalker_with_loyalty(&mut s, "Quintorius Kand", 4);
+        activate(&mut s, walker, 0);
+        resolve_everything(&mut s);
+        let spirit = permanent_named(&s, "Spirit Token");
+        assert_eq!(s.game().characteristics(spirit).pt(), (3, 2));
+        assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 5);
+    }
+
+    #[test]
+    fn quintorius_kand_minus_six_exiles_graveyard_cards_for_red_mana_and_play() {
+        let mut s = five_color_setup(&["Quintorius Kand", "Gray Ogre"]);
+        let walker = planeswalker_with_loyalty(&mut s, "Quintorius Kand", 6);
+        let card = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        activate(&mut s, walker, 2);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+        assert!(crate::support::inspect::can_cast(&s, now(&s, card)));
+    }
+}

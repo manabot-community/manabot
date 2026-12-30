@@ -194,6 +194,161 @@
     "text_box": "Flying, first strike\nAt the beginning of your upkeep, exile the top two cards of your library. You may play them this turn. If you exiled a land card this way, create a 3/1 red Dinosaur creature token. If you exiled a nonland card this way, create a Treasure token."
   },
   {
+    "key": "lci.captivating_cave",
+    "scryfall_id": "1d1a645e-85c7-4044-b817-6e24744d245e",
+    "name": "Captivating Cave",
+    "types": ["Land"],
+    "subtypes": ["Cave"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{4}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 2}
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\n{4}, {T}, Sacrifice this land: Put two +1/+1 counters on target creature. Activate only as a sorcery."
+  },
+  {
+    "key": "lci.cavernous_maw",
+    "scryfall_id": "2a51ebf6-a465-42e2-82b7-d2cb928ca632",
+    "name": "Cavernous Maw",
+    "types": ["Land"],
+    "subtypes": ["Cave"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Arithmetic",
+              "op": "Add",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "source_relation": "Other",
+                    "subtype": "Cave"
+                  }
+                }
+              },
+              "right": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "subtype": "Cave"
+                  }
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 3
+          }
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Elemental"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 3, "toughness": 3}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{2}: This land becomes a 3/3 Elemental creature until end of turn. It's still a Cave land. Activate only if the number of other Caves you control plus the number of Cave cards in your graveyard is three or greater."
+  },
+  {
+    "key": "lci.chimil_the_inner_sun",
+    "scryfall_id": "27a1bfb5-ddfc-49cf-baa3-5d1958d2067a",
+    "name": "Chimil, the Inner Sun",
+    "mana_cost": "{6}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "ExileUntil",
+              "player": "You",
+              "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 5}},
+              "effects": [
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "Selected"},
+                  "mana_value": {"TotalAtMost": 5},
+                  "cost": "WithoutPayingManaCost",
+                  "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                },
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "SpellsCantBeCountered"}],
+    "text_box": "Spells you control can't be countered.\nAt the beginning of your end step, discover 5. (Exile cards from the top of your library until you exile a nonland card with mana value 5 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
+  },
+  {
     "key": "lci.confounding_riddle",
     "scryfall_id": "f2ae23db-c391-402c-9568-65447cada66e",
     "name": "Confounding Riddle",
@@ -412,6 +567,104 @@
     "text_box": "You may have this land enter tapped as a copy of any land card in a graveyard, except it's a Cave in addition to its other types.\n{T}: Add {C}."
   },
   {
+    "key": "lci.etalis_favor",
+    "scryfall_id": "6d4075a8-c15d-4078-bf4b-0f85c03fecec",
+    "name": "Etali's Favor",
+    "mana_cost": "{2}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ExileUntil",
+              "player": "You",
+              "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 3}},
+              "effects": [
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "Selected"},
+                  "mana_value": {"TotalAtMost": 3},
+                  "cost": "WithoutPayingManaCost",
+                  "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                },
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}, {"AddKeywords": ["trample"]}]
+      }
+    ],
+    "text_box": "Enchant creature you control\nWhen this Aura enters, discover 3. (Exile cards from the top of your library until you exile a nonland card with mana value 3 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)\nEnchanted creature gets +1/+1 and has trample."
+  },
+  {
+    "key": "lci.forgotten_monument",
+    "scryfall_id": "de8c1c02-e533-46b2-a3eb-91dff561854b",
+    "name": "Forgotten Monument",
+    "types": ["Land"],
+    "subtypes": ["Cave"],
+    "mana_abilities": [{"mana": "{C}"}],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Cave"},
+            "another": true
+          }
+        },
+        "modifications": [
+          {
+            "GrantActivated": {
+              "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Life": 1}],
+              "mana_cost": "{0}",
+              "effects": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [{"effect": "AddMana", "mana": "{W}"}],
+                    [{"effect": "AddMana", "mana": "{U}"}],
+                    [{"effect": "AddMana", "mana": "{B}"}],
+                    [{"effect": "AddMana", "mana": "{R}"}],
+                    [{"effect": "AddMana", "mana": "{G}"}]
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {C}.\nOther Caves you control have \"{T}, Pay 1 life: Add one mana of any color.\""
+  },
+  {
     "key": "lci.get_lost",
     "scryfall_id": "522aa72b-2b8c-484c-872b-f082101cee35",
     "name": "Get Lost",
@@ -477,6 +730,216 @@
       }
     ],
     "text_box": "Return target creature card with mana value 3 or less from your graveyard to the battlefield tapped."
+  },
+  {
+    "key": "lci.hidden_cataract",
+    "scryfall_id": "69f317fc-f603-45b5-9208-545be4dcbf36",
+    "name": "Hidden Cataract",
+    "types": ["Land"],
+    "subtypes": ["Cave"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{4}{U}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ExileUntil",
+            "player": "You",
+            "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 4}},
+            "effects": [
+              {
+                "effect": "MayCast",
+                "from": {"Objects": "Selected"},
+                "mana_value": {"TotalAtMost": 4},
+                "cost": "WithoutPayingManaCost",
+                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+              },
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{U}"}],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {U}.\n{4}{U}, {T}, Sacrifice this land: Discover 4. Activate only as a sorcery. (Exile cards from the top of your library until you exile a nonland card with mana value 4 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
+  },
+  {
+    "key": "lci.hidden_courtyard",
+    "scryfall_id": "b8685d46-99fc-44b3-be95-707a4b7b8327",
+    "name": "Hidden Courtyard",
+    "types": ["Land"],
+    "subtypes": ["Cave"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{4}{W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ExileUntil",
+            "player": "You",
+            "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 4}},
+            "effects": [
+              {
+                "effect": "MayCast",
+                "from": {"Objects": "Selected"},
+                "mana_value": {"TotalAtMost": 4},
+                "cost": "WithoutPayingManaCost",
+                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+              },
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{W}"}],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {W}.\n{4}{W}, {T}, Sacrifice this land: Discover 4. Activate only as a sorcery. (Exile cards from the top of your library until you exile a nonland card with mana value 4 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
+  },
+  {
+    "key": "lci.hidden_necropolis",
+    "scryfall_id": "f67fd04f-05da-4418-97de-abeb7346cc69",
+    "name": "Hidden Necropolis",
+    "types": ["Land"],
+    "subtypes": ["Cave"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{4}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ExileUntil",
+            "player": "You",
+            "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 4}},
+            "effects": [
+              {
+                "effect": "MayCast",
+                "from": {"Objects": "Selected"},
+                "mana_value": {"TotalAtMost": 4},
+                "cost": "WithoutPayingManaCost",
+                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+              },
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{B}"}],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {B}.\n{4}{B}, {T}, Sacrifice this land: Discover 4. Activate only as a sorcery. (Exile cards from the top of your library until you exile a nonland card with mana value 4 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
+  },
+  {
+    "key": "lci.hidden_nursery",
+    "scryfall_id": "a942939a-c06e-4b90-a404-ae5acfffcff9",
+    "name": "Hidden Nursery",
+    "types": ["Land"],
+    "subtypes": ["Cave"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{4}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ExileUntil",
+            "player": "You",
+            "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 4}},
+            "effects": [
+              {
+                "effect": "MayCast",
+                "from": {"Objects": "Selected"},
+                "mana_value": {"TotalAtMost": 4},
+                "cost": "WithoutPayingManaCost",
+                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+              },
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{G}"}],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {G}.\n{4}{G}, {T}, Sacrifice this land: Discover 4. Activate only as a sorcery. (Exile cards from the top of your library until you exile a nonland card with mana value 4 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
+  },
+  {
+    "key": "lci.hidden_volcano",
+    "scryfall_id": "9fa06aed-52c1-48f1-9906-362db12a3cf7",
+    "name": "Hidden Volcano",
+    "types": ["Land"],
+    "subtypes": ["Cave"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{4}{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ExileUntil",
+            "player": "You",
+            "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 4}},
+            "effects": [
+              {
+                "effect": "MayCast",
+                "from": {"Objects": "Selected"},
+                "mana_value": {"TotalAtMost": 4},
+                "cost": "WithoutPayingManaCost",
+                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+              },
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{R}"}],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {R}.\n{4}{R}, {T}, Sacrifice this land: Discover 4. Activate only as a sorcery. (Exile cards from the top of your library until you exile a nonland card with mana value 4 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
   },
   {
     "key": "lci.huatli_poet_of_unity",
@@ -1129,6 +1592,37 @@
     "text_box": "Deathtouch\nWhenever this creature attacks the player with the most life or tied for most life, create a 1/1 white Vampire creature token with lifelink.\nWhenever this creature attacks while you have the most life or are tied for most life, you draw a card and you lose 1 life."
   },
   {
+    "key": "lci.promising_vein",
+    "scryfall_id": "e9681a54-6413-4ff4-b6b1-ee4decb25bfa",
+    "name": "Promising Vein",
+    "types": ["Land"],
+    "subtypes": ["Cave"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{1}, {T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."
+  },
+  {
     "key": "lci.pugnacious_hammerskull",
     "scryfall_id": "632e5635-a9bc-473a-a885-02e1fd258f7b",
     "name": "Pugnacious Hammerskull",
@@ -1171,6 +1665,84 @@
       }
     ],
     "text_box": "Whenever this creature attacks while you don't control another Dinosaur, put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
+  },
+  {
+    "key": "lci.quintorius_kand",
+    "scryfall_id": "03c80368-0fe6-481a-bee0-7d9f65afb233",
+    "name": "Quintorius Kand",
+    "mana_cost": "{3}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Quintorius"],
+    "loyalty": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "cast_from": "Exile"},
+          "program": [
+            {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}},
+            {"effect": "GainLife", "amount": 2}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.spirit_3_2_rw", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -3}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ExileUntil",
+            "player": "You",
+            "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 4}},
+            "effects": [
+              {
+                "effect": "MayCast",
+                "from": {"Objects": "Selected"},
+                "mana_value": {"TotalAtMost": 4},
+                "cost": "WithoutPayingManaCost",
+                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+              },
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -6}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}},
+              "max": 2147483647
+            },
+            "effects": [
+              {
+                "effect": "ForEachTarget",
+                "effects": [
+                  {"effect": "Move", "what": "Target", "to": "Exile"},
+                  {"effect": "AddMana", "mana": "{R}"},
+                  {"effect": "GrantPlay", "what": "Moved", "until": "ThisTurn"}
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you cast a spell from exile, Quintorius Kand deals 2 damage to each opponent and you gain 2 life.\n+1: Create a 3/2 red and white Spirit creature token.\n−3: Discover 4.\n−6: Exile any number of target cards from your graveyard. Add {R} for each card exiled this way. You may play those cards this turn."
   },
   {
     "key": "lci.restless_anchorage",
@@ -2004,6 +2576,59 @@
     "text_box": "Trample\nWhen this creature enters, discover 5. (Exile cards from the top of your library until you exile a nonland card with mana value 5 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)\n{2}{R}, Discard this card: It deals 3 damage to target creature or planeswalker."
   },
   {
+    "key": "lci.volatile_fault",
+    "scryfall_id": "9385abf3-b067-4586-bf3d-175526cf8f0a",
+    "name": "Volatile Fault",
+    "types": ["Land"],
+    "subtypes": ["Cave"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "Opponent"},
+              "none_of": [{"supertype": "basic"}],
+              "card_type": "Land"
+            }
+          },
+          {
+            "effect": "ForPlayer",
+            "player": "TargetController",
+            "effects": [
+              {
+                "effect": "May",
+                "effects": [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {"supertype": "basic", "card_type": "Land"},
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ]
+              }
+            ]
+          },
+          {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{1}, {T}, Sacrifice this land: Destroy target nonbasic land an opponent controls. That player may search their library for a basic land card, put it onto the battlefield, then shuffle. You create a Treasure token."
+  },
+  {
     "key": "lci.warden_of_the_inner_sky",
     "scryfall_id": "549fd992-ed37-431d-97cb-9ca017db1d47",
     "name": "Warden of the Inner Sky",
@@ -2044,5 +2669,61 @@
       }
     ],
     "text_box": "As long as this creature has three or more counters on it, it has flying and vigilance.\nTap three untapped artifacts and/or creatures you control: Put a +1/+1 counter on this creature. Scry 1. Activate only as a sorcery."
+  },
+  {
+    "key": "lci.zoetic_glyph",
+    "scryfall_id": "a2f498ac-179e-4055-9b83-97bcc5ab1bb9",
+    "name": "Zoetic Glyph",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This", "to": "Graveyard"},
+          "program": [
+            {
+              "effect": "ExileUntil",
+              "player": "You",
+              "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 3}},
+              "effects": [
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "Selected"},
+                  "mana_value": {"TotalAtMost": 3},
+                  "cost": "WithoutPayingManaCost",
+                  "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                },
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          "BecomeCreature",
+          {"AddSubtypes": ["Golem"]},
+          {"SetBasePt": {"power": 5, "toughness": 4}}
+        ]
+      }
+    ],
+    "text_box": "Enchant artifact\nEnchanted artifact is a Golem creature with base power and toughness 5/4 in addition to its other types.\nWhen this Aura is put into a graveyard from the battlefield, discover 3."
   }
 ]
