@@ -4151,6 +4151,29 @@ fn subterranean_schooner_explores_the_creature_that_crewed_it() {
     );
 }
 
+/// Explore's creature is the one that crewed the Schooner, not a bystander:
+/// a nonland top card puts the +1/+1 counter on the crew member alone.
+#[test]
+fn subterranean_schooner_cannot_explore_a_creature_that_did_not_crew() {
+    use crate::support::play::{activate, resolve_everything};
+    let mut s =
+        five_color_unfunded_setup(&["Subterranean Schooner", "Gray Ogre", "Craw Wurm", "Forest"]);
+    let ship = s.force_permanent_on_battlefield(0, "Subterranean Schooner");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bystander = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    crate::support::game::clear_summoning_sickness(&mut s, ship);
+    crate::support::game::pin_top(&mut s, &["Craw Wurm"]);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    activate(&mut s, ship, 0);
+    settle(&mut s);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, ship);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, bystander, CounterKind::PlusOnePlusOne), 0);
+}
+
 /// Equipped creature has reach and "{2},{T}: Tap target artifact or creature".
 #[test]
 fn swashbucklers_whip_grants_reach_and_a_tap_ability() {
@@ -4501,6 +4524,42 @@ fn magmatic_galleon_entering_excess_damage_triggers_itself_but_own_creatures_do_
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
 
+/// Excess combat damage to an opposing creature, and excess noncombat damage
+/// to your own creature, make no Treasure (CR 120.4a).
+#[test]
+fn magmatic_galleon_ignores_combat_excess_and_own_creature_excess() {
+    use crate::support::play::{attack_with, cast, pay_rest, settle};
+    use managym::flow::turn::StepKind;
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Magmatic Galleon",
+        "Pyroclasm",
+        "Craw Wurm",
+        "Llanowar Elves",
+    ]);
+    s.force_permanent_on_battlefield(0, "Magmatic Galleon");
+    let treasures = |s: &Scenario| s.battlefield_permanents_named(0, "Treasure Token").len();
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    crate::support::game::clear_summoning_sickness(&mut s, wurm);
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, wurm);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(s
+        .battlefield_permanents_named(1, "Llanowar Elves")
+        .is_empty());
+    assert_eq!(treasures(&s), 0, "combat damage is not noncombat");
+
+    let mine = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Pyroclasm");
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[mine].is_none());
+    assert_eq!(treasures(&s), 0, "your own creature does not count");
+}
+
 const FOUNDRY_DECK: [&str; 6] = [
     "Fabrication Foundry",
     "Myr Retriever",
@@ -4606,6 +4665,26 @@ fn fabrication_foundry_needs_another_artifact_and_a_sorcery_window() {
     assert!(!offers_ability(&mut s, foundry, 1));
     s.force_permanent_on_battlefield(0, "Myr Retriever");
     assert!(offers_ability(&mut s, foundry, 1));
+    s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "2W");
+    assert!(!offers_ability(&mut s, foundry, 1), "sorcery timing");
+}
+
+/// The Foundry's {W} may be spent only on artifact spells and abilities of
+/// artifact sources (CR 106.6): it pays for an artifact spell, not a white one.
+#[test]
+fn fabrication_foundry_mana_is_restricted_to_artifacts() {
+    use crate::support::play::castable;
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Fabrication Foundry",
+        "Chromatic Sphere",
+        "Savannah Lions",
+    ]);
+    s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    let sphere = force_new_card_in_hand(&mut s, 0, "Chromatic Sphere");
+    let lions = force_new_card_in_hand(&mut s, 0, "Savannah Lions");
+    assert!(castable(&mut s, sphere), "an artifact spell takes it");
+    assert!(!castable(&mut s, lions), "a nonartifact spell does not");
 }
 
 /// X = 0 is a real total when a mana value 0 artifact exists (CR 107.1c).
@@ -5517,6 +5596,65 @@ fn contested_game_ball_ignores_point_counters_put_on_it_elsewhere() {
     assert!(s
         .battlefield_permanents_named(0, "Treasure Token")
         .is_empty());
+}
+
+/// CR 101.2, 701.21a: a Hammer that can't be sacrificed can't pay its own
+/// sacrifice cost, so the granted ability is not offered.
+#[test]
+fn deconstruction_hammer_that_cant_be_sacrificed_grants_nothing_usable() {
+    use crate::support::game::until_end_of_turn;
+    use crate::support::play::offers_ability;
+    use managym::state::{
+        card::{Restriction, StaticAbility, StaticScope},
+        effect::Modification,
+        game_object::AttachmentTarget,
+    };
+    let mut s = five_color_unfunded_setup(&["Deconstruction Hammer", "Craw Wurm", "Pirate Hat"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    crate::support::game::clear_summoning_sickness(&mut s, wurm);
+    s.force_permanent_on_battlefield(1, "Pirate Hat");
+    let hammer = s.force_permanent_on_battlefield(0, "Deconstruction Hammer");
+    let creature = crate::support::inspect::card_of(&s, wurm);
+    s.game_mut().state.permanents[hammer]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(creature));
+    s.set_player_mana_pool(0, "3");
+    assert!(offers_ability(&mut s, wurm, 0));
+    until_end_of_turn(
+        &mut s,
+        hammer,
+        Modification::GrantStatic(Box::new(StaticAbility::restriction(
+            StaticScope::This,
+            Restriction::CantBeSacrificed,
+        ))),
+    );
+    assert!(!offers_ability(&mut s, wurm, 0));
+}
+
+/// Opponents never see the top card the Lantern shows its controller.
+#[test]
+fn glowcap_lantern_top_card_stays_hidden_from_the_opponent() {
+    use managym::agent::observation::Observation;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Glowcap Lantern", "Craw Wurm", "Forest"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let lantern = s.force_permanent_on_battlefield(0, "Glowcap Lantern");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    equip_with(&mut s, lantern, 0, "2", wurm);
+    let sees = |s: &Scenario, seat: usize| {
+        Observation::for_player(s.game(), PlayerId(seat))
+            .agent_cards
+            .iter()
+            .chain(
+                Observation::for_player(s.game(), PlayerId(seat))
+                    .opponent_cards
+                    .iter(),
+            )
+            .any(|c| c.zone == ZoneType::Library)
+    };
+    assert!(sees(&s, 0));
+    assert!(!sees(&s, 1));
 }
 
 /// CR 602.2: a creature's other controller cannot pay the Hammer's
