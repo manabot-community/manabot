@@ -4790,7 +4790,10 @@ mod craft {
         assert!(s
             .battlefield_permanents_named(0, "Sovereign's Macuahuitl")
             .is_empty());
-        assert!(s.zone_size(0, ZoneType::Exile) >= 2, "copy card and material stay exiled");
+        assert!(
+            s.zone_size(0, ZoneType::Exile) >= 2,
+            "copy card and material stay exiled"
+        );
     }
 
     /// The Blade makes each opponent sacrifice; crafting it with a creature
@@ -5037,5 +5040,180 @@ mod craft {
             .keywords
             .has(Keyword::Vigilance));
         assert_eq!(s.game().characteristics(gondola).pt(), (4, 4));
+    }
+
+    /// The draw counts every artifact you control as the ability resolves,
+    /// and the Quipu lands third from the top of its owner's library.
+    #[test]
+    fn braided_quipu_draws_per_artifact_and_returns_third_from_top() {
+        let (mut s, quipu) = crafted(
+            "Braided Net",
+            1,
+            "1U",
+            "Braided Quipu",
+            &["Island", "Mox Jet"],
+        );
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+        s.force_permanent_on_battlefield(0, "Mox Jet");
+        s.set_player_mana_pool(0, "3U");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let quipu_card = object(&s, quipu);
+        activate(&mut s, quipu, 0);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 3);
+        let library = crate::support::inspect::library(&s, 0);
+        let at = library.iter().position(|o| *o == now(&s, quipu_card));
+        assert_eq!(
+            at,
+            Some(library.len() - 3),
+            "the library lists its bottom first"
+        );
+    }
+
+    /// Guidestone Compass explores a creature you control: a nonland puts a
+    /// +1/+1 counter on it; it is sorcery-speed and cannot target an
+    /// opponent's creature.
+    #[test]
+    fn guidestone_compass_explores_only_your_creature_at_sorcery_speed() {
+        let (mut s, compass) = crafted("Lodestone Needle", 0, "2U", "Guidestone Compass", &[]);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        crate::support::game::pin_library_top(&mut s, 0, &["Craw Wurm"]);
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, compass, 0);
+        assert!(!s.choose_target(Target::Permanent(theirs)));
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, wurm, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, theirs, CounterKind::PlusOnePlusOne), 0);
+        s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "1");
+        assert!(!offers_ability(&mut s, compass, 0));
+    }
+
+    #[test]
+    fn guidestone_compass_explore_puts_a_land_in_hand() {
+        let (mut s, compass) = crafted("Lodestone Needle", 0, "2U", "Guidestone Compass", &[]);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let top = crate::support::game::pin_library_top(&mut s, 0, &["Island"])[0];
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, compass, 0);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, wurm, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Hand));
+    }
+
+    /// Equip the Blunderbuss to your Craw Wurm (9/4) and attack with a spare
+    /// Sol Ring; `accept` answers the "you may sacrifice" prompt.
+    fn blunderbuss_attack(accept: bool) -> (Scenario, PermanentId, PermanentId) {
+        use managym::agent::action::ActionSpaceKind;
+        let (mut s, gun) = crafted("Dire Flail", 1, "3RR", "Dire Blunderbuss", &[]);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let spare = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        equip_with(&mut s, gun, 0, "1", wurm);
+        crate::support::game::clear_summoning_sickness(&mut s, wurm);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, wurm);
+        let spare_card = object(&s, spare);
+        for _ in 0..30 {
+            match s.action_space().kind {
+                ActionSpaceKind::LookAndSelect if accept => select_object(&mut s, spare_card),
+                ActionSpaceKind::LookAndSelect => {
+                    crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }))
+                }
+                ActionSpaceKind::Modal => {
+                    crate::support::play::choose_mode(&mut s, usize::from(!accept))
+                }
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Permanent(theirs)))
+                }
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => break,
+                _ => s.pass_priority(),
+            }
+        }
+        (s, spare, theirs)
+    }
+
+    /// Sacrificing another artifact deals damage equal to the attacker's
+    /// power (9) to target creature; the Blunderbuss is never the sacrifice.
+    #[test]
+    fn dire_blunderbuss_attack_sacrifices_an_artifact_to_deal_power_damage() {
+        let (s, spare, theirs) = blunderbuss_attack(true);
+        assert!(
+            s.game().state.permanents[spare].is_none(),
+            "Sol Ring sacrificed"
+        );
+        assert!(!s
+            .battlefield_permanents_named(0, "Dire Blunderbuss")
+            .is_empty());
+        assert!(
+            s.game().state.permanents[theirs].is_none(),
+            "9 damage kills a 6/4"
+        );
+    }
+
+    #[test]
+    fn dire_blunderbuss_attack_declined_sacrifices_and_damages_nothing() {
+        let (s, spare, theirs) = blunderbuss_attack(false);
+        assert!(s.game().state.permanents[spare].is_some());
+        assert_eq!(
+            s.game().state.permanents[theirs].as_ref().unwrap().damage,
+            0
+        );
+    }
+
+    const DECK_GONDOLA: [&str; 6] = [
+        "Waterlogged Hulk",
+        "Island",
+        "Mountain",
+        "Sol Ring",
+        "Mox Jet",
+        "Craw Wurm",
+    ];
+
+    /// Descend 8: with the Gondola crewed and attacking, an opponent's
+    /// creature may block it until eight permanent cards are in your graveyard.
+    fn gondola_blockable(graveyard: usize) -> bool {
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = crate::support::game::five_color_unfunded_setup(&DECK_GONDOLA);
+        let hulk = s.force_permanent_on_battlefield(0, "Waterlogged Hulk");
+        let island = plant_in_graveyard(&mut s, 0, "Island");
+        craft(&mut s, hulk, 1, "3U", island);
+        let gondola = s.battlefield_permanents_named(0, "Watertight Gondola")[0];
+        for i in 0..graveyard {
+            plant_in_graveyard(
+                &mut s,
+                0,
+                ["Sol Ring", "Mox Jet", "Mountain", "Island"][i % 4],
+            );
+        }
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        s.force_permanent_on_battlefield(1, "Craw Wurm");
+        crate::support::game::clear_summoning_sickness(&mut s, wurm);
+        crate::support::game::clear_summoning_sickness(&mut s, gondola);
+        activate(&mut s, gondola, 0);
+        settle(&mut s);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, gondola);
+        for _ in 0..4 {
+            if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                break;
+            }
+            s.pass_priority();
+        }
+        s.action_space().kind == ActionSpaceKind::DeclareBlocker
+            && s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::DeclareBlocker { attacker: Some(attacker), .. } if *attacker == gondola)
+            })
+    }
+
+    #[test]
+    fn gondola_is_unblockable_only_from_eight_permanent_cards_in_the_graveyard() {
+        assert!(gondola_blockable(7), "seven: blockable");
+        assert!(!gondola_blockable(8), "eight: can't be blocked");
     }
 }

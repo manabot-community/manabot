@@ -4214,27 +4214,29 @@
           "scope": "This",
           "kind": "CantBeBlocked",
           "unless": {
-            "if": "Compare",
-            "left": {
-              "value": "Objects",
-              "of": {
-                "select": "Each",
-                "clause": {
-                  "zones": ["Graveyard"],
-                  "whose": {"owned_by": "You"},
-                  "card_types_any": [
-                    "Artifact",
-                    "Battle",
-                    "Creature",
-                    "Enchantment",
-                    "Land",
-                    "Planeswalker"
-                  ]
+            "Not": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_types_any": [
+                      "Artifact",
+                      "Battle",
+                      "Creature",
+                      "Enchantment",
+                      "Land",
+                      "Planeswalker"
+                    ]
+                  }
                 }
-              }
-            },
-            "op": "Ge",
-            "right": 8
+              },
+              "op": "Ge",
+              "right": 8
+            }
           }
         }
       ],
