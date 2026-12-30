@@ -2647,6 +2647,11 @@ impl Game {
                                 AttackTarget::Player(p) => p == source_controller,
                                 AttackTarget::Permanent(object) => {
                                     self.source_controller(object) == Some(source_controller)
+                                        && self
+                                            .lookup_current_permanent(object)
+                                            .map_or(true, |id| {
+                                                self.characteristics(id).types.is_planeswalker()
+                                            })
                                 }
                             };
                             attackers.iter().filter(|&&other| defending(other)).count()

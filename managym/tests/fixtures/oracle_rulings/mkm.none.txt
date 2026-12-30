@@ -52,3 +52,6 @@ mkm.harried_dronesmith
 mkm.inside_source
 mkm.jaded_analyst
 mkm.kraul_whipcracker
+mkm.melek_reforged_researcher
+mkm.tomik_wielder_of_law
+mkm.voja_jaws_of_the_conclave

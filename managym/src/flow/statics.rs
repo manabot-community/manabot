@@ -3893,7 +3893,9 @@ impl Game {
                 let at_you = |target| match target {
                     AttackTarget::Player(player) => player == controller,
                     AttackTarget::Permanent(object) => {
-                        self.source_controller(object) == Some(controller)
+                        self.source_controller(object) == Some(controller) && self
+                                        .lookup_current_permanent(object)
+                                        .map_or(true, |id| self.characteristics(id).types.is_planeswalker())
                     }
                 };
                 let count = frame
