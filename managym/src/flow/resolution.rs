@@ -1031,7 +1031,9 @@ impl ValueEnv for GameValueEnv<'_> {
             // existed (CR 608.2h): "that creature deals damage equal to its power".
             ObjectSelector::Remembered => Some(aggregate.properties(
                 self.frame?.scope().remembered.iter().filter_map(|binding| {
-                    live_or_lki(binding.object).or_else(|| property_of(binding.object))
+                    live_or_lki(binding.object)
+                        .or_else(|| property_of(binding.object))
+                        .or_else(|| game.departed_card_property(binding.object, property))
                 }),
             )),
             _ => aggregate.read(|add| {
