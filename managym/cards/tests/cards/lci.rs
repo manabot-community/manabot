@@ -5077,12 +5077,14 @@ mod the_enigma_jewel {
         let entered = now(&s, metamorph);
         crate::support::play::select_card(&mut s, entered);
         settle(&mut s);
-        let copy = crate::support::inspect::permanent_of(&s, now(&s, metamorph)).expect("Metamorph on the battlefield");
+        let copy = crate::support::inspect::permanent_of(&s, now(&s, metamorph))
+            .expect("Metamorph on the battlefield");
         activate(&mut s, copy, 1);
         pay_rest(&mut s);
         settle(&mut s);
         assert!(
-            s.battlefield_permanents_named(0, "Llanowar Elves").is_empty(),
+            s.battlefield_permanents_named(0, "Llanowar Elves")
+                .is_empty(),
             "the craft cost was paid"
         );
         assert!(locus(&s).is_none(), "no Locus of Enlightenment returns");
