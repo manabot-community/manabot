@@ -355,6 +355,7 @@
     "text_box": "This artifact enters with three net counters on it.\n{T}, Remove a net counter from this artifact: Tap another target nonland permanent. Its activated abilities can't be activated for as long as it remains tapped.\nCraft with artifact {1}{U} ({1}{U}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
     "back_face": {
       "name": "Braided Quipu",
+      "color_override": ["Blue"],
       "types": ["Artifact"],
       "activated_abilities": [
         {
@@ -582,6 +583,7 @@
     "text_box": "When this artifact enters, search your library for a basic Plains card, reveal it, put it into your hand, then shuffle. You gain 2 life.\nCraft with artifact {5}{W}{W} ({5}{W}{W}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
     "back_face": {
       "name": "Cosmium Kiln",
+      "color_override": ["White"],
       "types": ["Artifact"],
       "abilities": [
         {
@@ -955,6 +957,7 @@
     "text_box": "Equipped creature gets +2/+0.\nEquip {1}\nCraft with artifact {3}{R}{R} ({3}{R}{R}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
     "back_face": {
       "name": "Dire Blunderbuss",
+      "color_override": ["Red"],
       "types": ["Artifact"],
       "subtypes": ["Equipment"],
       "activated_abilities": [
@@ -1793,6 +1796,7 @@
     "text_box": "Flash\nWhen this artifact enters, it deals 2 damage to any target.\nCraft with artifact {2}{R} ({2}{R}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
     "back_face": {
       "name": "Sovereign's Macuahuitl",
+      "color_override": ["Red"],
       "types": ["Artifact"],
       "subtypes": ["Equipment"],
       "abilities": [
@@ -2157,6 +2161,7 @@
     "text_box": "Flash\nWhen this artifact enters, tap up to one target artifact or creature and put two stun counters on it.\nCraft with artifact {2}{U} ({2}{U}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
     "back_face": {
       "name": "Guidestone Compass",
+      "color_override": ["Blue"],
       "types": ["Artifact"],
       "activated_abilities": [
         {
@@ -2402,6 +2407,7 @@
     "text_box": "When this artifact enters, create a 4/4 white and blue Golem artifact creature token.\nCraft with artifact {4}{W}{W}{U} ({4}{W}{W}{U}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
     "back_face": {
       "name": "Master's Manufactory",
+      "color_override": ["White", "Blue"],
       "types": ["Artifact"],
       "activated_abilities": [
         {
@@ -3467,6 +3473,7 @@
     "text_box": "Flash\nWhen this artifact enters, it deals 5 damage to target tapped creature an opponent controls.\nCraft with artifact {3}{W} ({3}{W}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
     "back_face": {
       "name": "Bladewheel Chariot",
+      "color_override": ["White"],
       "types": ["Artifact"],
       "subtypes": ["Vehicle"],
       "power": 5,
@@ -4024,6 +4031,7 @@
     "text_box": "When this artifact enters, each opponent sacrifices a creature of their choice.\nCraft with creature {4}{B} ({4}{B}, Exile this artifact, Exile a creature you control or a creature card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
     "back_face": {
       "name": "Consuming Sepulcher",
+      "color_override": ["Black"],
       "types": ["Artifact"],
       "abilities": [
         {
@@ -4189,6 +4197,7 @@
     "text_box": "{T}: Mill a card.\nCraft with Island {3}{U} ({3}{U}, Exile this artifact, Exile an Island you control or an Island card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
     "back_face": {
       "name": "Watertight Gondola",
+      "color_override": ["Blue"],
       "types": ["Artifact"],
       "subtypes": ["Vehicle"],
       "power": 4,
