@@ -3428,9 +3428,11 @@ fn run(
             ("mkm-incinerator" | "mkm-incinerator-auto", "x", "step:choice") => actions(&mut probe)
                 .iter()
                 .rposition(|a| matches!(a, Action::ChooseMode { .. })),
-            ("mkm-doppelgang" | "mkm-vindicator", "x", "step:choice") => actions(&mut probe)
-                .iter()
-                .position(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size)),
+            ("mkm-doppelgang" | "mkm-vindicator" | "lci-spelunker", "x", "step:choice") => {
+                actions(&mut probe).iter().position(
+                    |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size),
+                )
+            }
             ("mkm-necropsy" | "mkm-incinerator", "evidence", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::SelectCard { .. })),

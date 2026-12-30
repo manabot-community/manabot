@@ -115,4 +115,5 @@ cohorts! {
     lci_artifacts => "lci_artifacts.rs",
     lci_spells => "lci_spells.rs",
     lci_instants => "lci_instants.rs",
+    lci_creatures => "lci_creatures.rs",
 }
