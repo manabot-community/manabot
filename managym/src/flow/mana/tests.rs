@@ -786,7 +786,14 @@ fn exile_totals_match_nonempty_subsets_before_and_after_each_pick() {
             }
             for owed in 0..=u8::MAX {
                 assert_eq!(
-                    model.can_exile_total(&candidates, owed, pick, |_| false, |_| true),
+                    model.can_exile_total(
+                        &candidates,
+                        owed,
+                        pick,
+                        |_| false,
+                        &std::sync::OnceLock::new(),
+                        |_, _| true
+                    ),
                     expected[usize::from(owed)],
                     "{values:?} after {pick:?}, owing {owed}"
                 );

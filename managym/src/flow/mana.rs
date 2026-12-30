@@ -2604,15 +2604,18 @@ impl PaymentModel<'_> {
         owed: u8,
         pick: Option<PermanentId>,
         competes: impl Fn(PermanentId) -> bool,
-        payable: impl Fn(&Self) -> bool,
+        supply: &OnceLock<SupplyIndex>,
+        payable: impl Fn(&Self, &OnceLock<SupplyIndex>) -> bool,
     ) -> bool {
         let reserved = pick
             .filter(|&id| competes(id))
             .map(|id| self.reserving_sacrifice(id));
-        let model = reserved.as_ref().unwrap_or(self);
-        if !payable(model) {
-            return false;
-        }
+        // Only picks that leave the source projection intact share its index.
+        let model = match &reserved {
+            Some(model) if payable(model, &OnceLock::new()) => model,
+            None if payable(self, supply) => self,
+            _ => return false,
+        };
         let mut reachable = ExileTotals {
             low: u128::from(pick.is_some()),
             high: 0,
@@ -2634,7 +2637,7 @@ impl PaymentModel<'_> {
             remaining: &[(PermanentId, u8)],
             owed: u8,
             reachable: &ExileTotals,
-            payable: &impl Fn(&PaymentModel<'a>) -> bool,
+            payable: &impl Fn(&PaymentModel<'a>, &OnceLock<SupplyIndex>) -> bool,
         ) -> bool {
             reachable.contains(owed)
                 || remaining.iter().enumerate().any(|(index, &(id, value))| {
@@ -2642,7 +2645,7 @@ impl PaymentModel<'_> {
                         return false;
                     }
                     let next = model.reserving_sacrifice(id);
-                    payable(&next)
+                    payable(&next, &OnceLock::new())
                         && (value == owed
                             || choose(
                                 &next,
@@ -7026,6 +7029,7 @@ impl Game {
                 reservations,
                 selected_tap,
                 0,
+                &OnceLock::new(),
             ) && !self
                 .exile_payment_choices(player, payment, what, None)
                 .is_empty();
@@ -7040,8 +7044,17 @@ impl Game {
                 *owed,
                 None,
                 model.competing_sacrifices(),
-                |model| {
-                    self.announced_cost_payable(player, payment, model, [None; 2], selected_tap, 0)
+                &OnceLock::new(),
+                |model, supply| {
+                    self.announced_cost_payable(
+                        player,
+                        payment,
+                        model,
+                        [None; 2],
+                        selected_tap,
+                        0,
+                        supply,
+                    )
                 },
             );
         }
@@ -7059,6 +7072,7 @@ impl Game {
                 reservations,
                 selected_tap,
                 0,
+                &OnceLock::new(),
             );
         };
         for reservation in reservations.into_iter().flatten() {
@@ -7082,6 +7096,7 @@ impl Game {
                     [None; 2],
                     selected_tap,
                     arrivals,
+                    &OnceLock::new(),
                 )
             },
         )
@@ -7150,6 +7165,7 @@ impl Game {
         reservations: [Option<SourceReservation>; 2],
         selected_tap: Option<PermanentId>,
         arrivals: usize,
+        supply: &OnceLock<SupplyIndex>,
     ) -> bool {
         let pool = self.pooled_mana(player);
         let obligations =
@@ -7166,7 +7182,7 @@ impl Game {
             let [first, second] =
                 reservations.map(|r| r.filter(|r| r.taps()).map(SourceReservation::permanent));
             let answer = model
-                .supply(SourcePolicy::All, &OnceLock::new())
+                .supply(SourcePolicy::All, supply)
                 .counted_taps_suffice(
                     self.tap_component_candidate_iter(player, &payment.operation, cost, toward),
                     cost.count,
@@ -7207,7 +7223,7 @@ impl Game {
         model
             .problem(&pool, &obligations)
             .reserving(reservations, counted)
-            .is_feasible()
+            .feasible_with_supply(supply)
     }
 
     /// Hold the source and grantor costs before considering which other
@@ -7298,6 +7314,7 @@ impl Game {
                     [None; 2],
                     None,
                     0,
+                    &OnceLock::new(),
                 )
             };
             if let Some(ExileMana::Shared { sources, path }) = &mut mana {
@@ -7349,6 +7366,7 @@ impl Game {
             return Vec::new();
         };
         let candidates = self.exile_total_candidates(player, payment);
+        let supply = OnceLock::new();
         candidates
             .iter()
             .filter_map(|&(id, value)| {
@@ -7357,9 +7375,18 @@ impl Game {
                     return None;
                 }
                 model
-                    .can_exile_total(&candidates, *owed - value, Some(id), &competes, |model| {
-                        self.announced_cost_payable(player, payment, model, [None; 2], None, 0)
-                    })
+                    .can_exile_total(
+                        &candidates,
+                        *owed - value,
+                        Some(id),
+                        &competes,
+                        &supply,
+                        |model, supply| {
+                            self.announced_cost_payable(
+                                player, payment, model, [None; 2], None, 0, supply,
+                            )
+                        },
+                    )
                     .then_some(object)
             })
             .collect()
@@ -7436,6 +7463,7 @@ impl Game {
                         [None; 2],
                         None,
                         fed + arrivals,
+                        &OnceLock::new(),
                     )
                 };
                 if cost.count == 1 {

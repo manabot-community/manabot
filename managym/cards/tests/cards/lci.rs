@@ -4637,6 +4637,42 @@ fn fabrication_foundry_reserves_a_treasure_needed_for_its_mana() {
     );
 }
 
+/// Buried Treasure must supply {W}. Bloodthorn Flail could reach five only with
+/// both two-drops, so even picking the Flail first would strand the payment.
+#[test]
+fn fabrication_foundry_keeps_its_white_source_in_either_exile_order() {
+    for reverse in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Fabrication Foundry",
+            "Myr Retriever",
+            "Bloodthorn Flail",
+            "Buried Treasure",
+            "Tinker's Tote",
+            "Chromatic Sphere",
+        ]);
+        let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+        let treasure = s.force_permanent_on_battlefield(0, "Buried Treasure");
+        s.force_permanent_on_battlefield(0, "Bloodthorn Flail");
+        let myr = s.force_permanent_on_battlefield(0, "Myr Retriever");
+        let tote = s.force_permanent_on_battlefield(0, "Tinker's Tote");
+        let [myr, treasure, tote] = [myr, treasure, tote].map(|id| card_of(&s, id));
+        let target = plant_in_graveyard(&mut s, 0, "Chromatic Sphere");
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, foundry, 1);
+        choose_mode(&mut s, 5);
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        assert_eq!(offered_cards(&s), [myr, tote]);
+        let [first, second] = if reverse { [tote, myr] } else { [myr, tote] };
+        select_card(&mut s, first);
+        assert_eq!(offered_cards(&s), [second]);
+        select_card(&mut s, second);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, treasure)), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, now(&s, target)), Some(ZoneType::Battlefield));
+    }
+}
+
 /// Stress shape: a board past any subset-search bound still checks the mana
 /// first (CR 601.2g-h).
 #[test]
