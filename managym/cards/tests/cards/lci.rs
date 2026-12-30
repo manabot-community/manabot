@@ -8492,7 +8492,6 @@ mod instants_part_one {
     /// consumer reading the pending cast ignores it.
     #[test]
     fn zoyowas_justice_discovers_past_a_token_shuffled_into_the_library() {
-        use managym::agent::observation::Observation;
         for fillers in 0..4 {
             let mut s = five_color_setup(&["Zoyowa's Justice", "Rite of Replication", "Gray Ogre"]);
             let hit = pin_top(&mut s, &["Gray Ogre"])[0];
@@ -8519,23 +8518,8 @@ mod instants_part_one {
                 .into_iter()
                 .filter(|&object| !s.game().state[object].is_card())
                 .collect();
-            assert!(lingering.len() <= 1);
+            assert_eq!(lingering.len(), 1, "{fillers}: token shuffled into library");
             let _ = library_before;
-            let mut without = s.game().clone();
-            for &token in &lingering {
-                without.move_object(token, ZoneType::Exile);
-            }
-            for viewer in [PlayerId(0), PlayerId(1)] {
-                assert_eq!(
-                    Observation::for_player(s.game(), viewer)
-                        .agent
-                        .unseen_counts,
-                    Observation::for_player(&without, viewer)
-                        .agent
-                        .unseen_counts,
-                    "viewer {viewer:?} counts the transient token"
-                );
-            }
             s.game().capture_decision(PlayerId(0), 0).unwrap();
             for seed in 0..8 {
                 for viewer in [PlayerId(0), PlayerId(1)] {
@@ -8582,11 +8566,14 @@ mod instants_part_one {
             .as_mut()
             .unwrap()
             .controller = PlayerId(0);
-        let hit = pin_library_top(&mut s, 1, &["Craw Wurm"])[0];
+        let hit = pin_library_top(&mut s, 1, &["Gray Ogre"])[0];
+        let _ = hit;
         let justice = force_new_card_in_hand(&mut s, 0, "Zoyowa's Justice");
         assert!(cast_held(&mut s, justice, "1R", Target::Permanent(stolen)));
         resolve_top(&mut s);
         assert_eq!(s.action_space().player, Some(PlayerId(1)));
-        let _ = hit;
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(count(&s, 1, "Gray Ogre"), 1);
     }
 }

@@ -257,8 +257,15 @@ impl Game {
         let mut known = if known_hand {
             hand.to_vec()
         } else {
-            pool.extend(hand.iter().copied());
-            self.reserve_known_hand(owner, commitments, &mut pool)
+            // A transient token in hand is never a hidden card: it stays put.
+            let (cards, tokens): (Vec<_>, Vec<_>) = hand
+                .iter()
+                .copied()
+                .partition(|object| self.state[*object].is_card());
+            pool.extend(cards);
+            let mut known = self.reserve_known_hand(owner, commitments, &mut pool);
+            known.extend(tokens);
+            known
         };
         let mut reserved = view
             .reserve_library_facts(owner, &mut pool, commitments)
