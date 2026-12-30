@@ -16021,6 +16021,33 @@ mod creatures_part_four {
             );
         }
     }
+
+    /// A tapped creature stays unable to block: the block requirement
+    /// yields to the restriction (CR 509.1c), so no block is offered.
+    #[test]
+    fn tolsimir_block_requirement_yields_to_a_block_restriction() {
+        let (mut s, tolsimir, voja, _, giant) = tolsimir_board(false);
+        s.game_mut().state.permanents[giant]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[tolsimir, voja]);
+        for _ in 0..60 {
+            match s.action_space().kind {
+                ActionSpaceKind::DeclareBlocker => panic!("a tapped creature was offered a block"),
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Permanent(giant)));
+                }
+                ActionSpaceKind::Priority => s.pass_priority(),
+                _ => s.step_action(0),
+            }
+            if s.life(1) < 20 {
+                break;
+            }
+        }
+        assert!(s.life(1) < 20, "both attackers connected");
+    }
 }
 
 mod yarus_and_vannifar {
@@ -16272,6 +16299,31 @@ mod yarus_and_vannifar {
         assert_eq!(counters_of(&s, face_down, CounterKind::PlusOnePlusOne), 1);
         assert_eq!(counters_of(&s, vannifar, CounterKind::PlusOnePlusOne), 0);
         assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// While Vannifar's controller picks the card to cloak, the waiting seat
+    /// cannot see the hand, and forks of the pending choice reach the same
+    /// cloak without disturbing the original.
+    #[test]
+    fn vannifar_cloak_choice_is_private_and_forks_replay() {
+        let mut s = board(&["Vannifar, Evolved Enigma", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Vannifar, Evolved Enigma");
+        let giant = move_to_hand(&mut s, "Hill Giant");
+        reach_vannifar_mode(&mut s, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let waiting = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
+        assert!(
+            !waiting.contains("Hill Giant"),
+            "waiting seat sees the hand"
+        );
+        let root = s.game().state.deterministic_hash();
+        let mut fork =
+            crate::support::play::fork_choosing(&s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut fork);
+        let cloaked = crate::support::inspect::now(&fork, giant);
+        assert!(fork.game().state[cloaked].is_face_down());
+        assert_eq!(s.game().state.deterministic_hash(), root);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
     }
 
     /// Ruling bb7ab3076a14: Tin Street Gossip's mana can't cast a spell that
