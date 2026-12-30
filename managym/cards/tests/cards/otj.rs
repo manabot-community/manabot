@@ -11407,6 +11407,31 @@ fn prairie_dog_grows_only_without_a_spell_cast_from_hand() {
     }
 }
 
+/// Prairie Dog still grows when the only spell this turn was cast from exile (plotted), not from hand.
+#[test]
+fn prairie_dog_grows_after_a_plotted_spell_cast_from_exile() {
+    let mut s = five_color_unfunded_setup(&["Prairie Dog", "Outcaster Trailblazer"]);
+    let dog = s.force_permanent_on_battlefield(0, "Prairie Dog");
+    let card = in_hand(&mut s, 0, "Outcaster Trailblazer");
+    s.set_player_mana_pool(0, "2G");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::choose(
+        &mut s,
+        |a| matches!(a, Action::Plot { object, .. } if *object == card),
+    );
+    // Plotting is a special action, not a cast: the plot turn's end step grows the Dog.
+    next_main(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, dog, CounterKind::PlusOnePlusOne), 1);
+    cast_card(&mut s, card);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    s.advance_to_active_step(0, StepKind::End);
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, dog, CounterKind::PlusOnePlusOne), 2);
+}
+
 /// Prairie Dog's end-step condition is rechecked on resolution: a spell cast from hand in response fizzles the counter.
 #[test]
 fn prairie_dog_rechecks_no_spell_cast_when_its_trigger_resolves() {
