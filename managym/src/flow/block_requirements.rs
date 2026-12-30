@@ -98,16 +98,14 @@ impl Game {
     ) -> Vec<Option<PermanentId>> {
         let board = self.layer_board();
         let combat = self.state.combat.as_ref().expect("declaring blockers");
-        let attackers: Vec<_> = combat.attackers().collect();
         // CR 509.1c: no requirement compels paying a cost to block, so a block
         // tax excuses every blocking requirement; restrictions still bind, and
         // the payable budget keeps a Menace group from starting unfinishable.
-        let budget = self
-            .block_budget(self.declared_blocker_count() + 1 + remaining.len())
-            .map(|paid| paid.saturating_sub(self.declared_blocker_count()));
+        let budget = self.block_budget(1 + remaining.len());
         if budget == Some(0) {
             return vec![None];
         }
+        let attackers: Vec<_> = combat.attackers().collect();
         let mut rules: Vec<_> = attackers
             .iter()
             .map(|&id| self.block_requirements(&board, id))

@@ -644,17 +644,19 @@ impl Game {
         }
     }
 
-    /// CR 508.1h: once every creature has answered, the active player pays
-    /// the declaration's total attack tax through the resolution payment.
-    /// Each declaration was offered only while the total stayed payable, so
-    /// the payment can't be declined.
-    pub(crate) fn charge_attack_tax(&mut self, active: PlayerId) -> bool {
-        let Some(owed) = self.declared_attack_tax() else {
+    /// CR 508.1h, 509.1d: each declaration was offered only while payable.
+    /// Commit the total once, before suspending for mana choices.
+    pub(super) fn charge_declaration_tax(&mut self, kind: DeclarationKind) -> bool {
+        let (player, owed) = match kind {
+            DeclarationKind::Attackers => (self.active_player(), self.declared_attack_tax()),
+            DeclarationKind::Blockers => (self.non_active_player(), self.declared_block_tax()),
+        };
+        let Some(owed) = owed else {
             return false;
         };
-        self.state.mark_attack_tax_charged();
+        self.state.mark_tax_charged(kind);
         let mut payment = crate::flow::payment::PaymentProgress::new(
-            active,
+            player,
             vec![crate::flow::payment::CostComponent::mana(owed)],
             Vec::new(),
             Vec::new(),
@@ -664,16 +666,9 @@ impl Game {
         true
     }
 
-    /// Whether a permanent's static may tax blocks.
-    pub(crate) fn may_have_block_tax(&self) -> bool {
-        self.may_have_board_feature(BoardFeature::BlockTax)
-    }
-
-    /// The mana one creature must pay to block: the sum of every functioning
-    /// block tax (CR 509.1c). Taxes the defending player's creatures only;
-    /// the source's controller is the attacker.
-    pub(crate) fn block_tax(&self) -> Option<ManaCost> {
-        if !self.may_have_block_tax() {
+    /// Sum of all functioning taxes on one blocker (CR 509.1c).
+    fn block_tax(&self) -> Option<ManaCost> {
+        if !self.may_have_board_feature(BoardFeature::BlockTax) {
             return None;
         }
         let mut total: Option<ManaCost> = None;
@@ -702,7 +697,7 @@ impl Game {
 
     /// The blockers declared so far this step, each counted once however many
     /// attackers it blocks (CR 509.1d).
-    pub(super) fn declared_blocker_count(&self) -> usize {
+    fn declared_blocker_count(&self) -> usize {
         let Some(combat) = self.state.combat.as_ref() else {
             return 0;
         };
@@ -717,49 +712,29 @@ impl Game {
 
     /// The total block tax owed by the creatures declared so far, `None`
     /// when blocking is free.
-    pub(crate) fn declared_block_tax(&self) -> Option<ManaCost> {
+    fn declared_block_tax(&self) -> Option<ManaCost> {
         let per = self.block_tax()?;
         let count = self.declared_blocker_count();
         (count > 0).then(|| (1..count).fold(per.clone(), |total, _| total.plus(&per)))
     }
 
-    /// How many more creatures the defending player could still pay to block,
-    /// counting those already declared. Blockers don't tap, so a blocking mana
-    /// creature can pay its own tax. `None` when blocking is untaxed; the count
-    /// never exceeds `cap`.
-    pub(crate) fn block_budget(&self, cap: usize) -> Option<usize> {
+    /// Additional affordable blockers, or None when blocking is free.
+    /// A blocking mana creature can pay its own tax.
+    pub(super) fn block_budget(&self, remaining: usize) -> Option<usize> {
         let per = self.block_tax()?;
+        let declared = self.declared_blocker_count();
         let defender = self.non_active_player();
         let pool = self.pooled_mana(defender);
         let permissions =
             crate::flow::payment::CostPermissionContext::from_help(Default::default());
-        let mut owed = per.clone();
-        let mut count = 0;
-        // `cap` is the most creatures that could block; each probe is one payability check.
-        while count < cap && self.payable_with_help(defender, &pool, &owed, permissions) {
-            count += 1;
+        let mut owed = (0..declared).fold(per.clone(), |total, _| total.plus(&per));
+        for additional in 0..remaining {
+            if !self.payable_with_help(defender, &pool, &owed, permissions) {
+                return Some(additional);
+            }
             owed = owed.plus(&per);
         }
-        Some(count)
-    }
-
-    /// CR 509.1d: once every creature has answered, the defending player pays
-    /// the declaration's total block tax through the resolution payment. Each
-    /// block was offered only while the total stayed payable.
-    pub(crate) fn charge_block_tax(&mut self, defending: PlayerId) -> bool {
-        let Some(owed) = self.declared_block_tax() else {
-            return false;
-        };
-        self.state.mark_block_tax_charged();
-        let mut payment = crate::flow::payment::PaymentProgress::new(
-            defending,
-            vec![crate::flow::payment::CostComponent::mana(owed)],
-            Vec::new(),
-            Vec::new(),
-        );
-        payment.committed = true;
-        self.suspend_rule_decision(payment.decision());
-        true
+        Some(remaining)
     }
 
     /// CR 702.154a, 508.1g: once every attacker is declared, the active

@@ -632,7 +632,7 @@ impl Game {
                 }
                 if self.state.combat.as_ref().is_some_and(|combat| {
                     combat.attackers_to_declare.is_empty() && !combat.attack_tax_charged
-                }) && self.charge_attack_tax(active)
+                }) && self.charge_declaration_tax(DeclarationKind::Attackers)
                 {
                     return Ok(self.suspended_decision_action_space());
                 }
@@ -714,7 +714,7 @@ impl Game {
                 let defending = self.non_active_player();
                 if self.state.combat.as_ref().is_some_and(|combat| {
                     combat.blockers_to_declare.is_empty() && !combat.block_tax_charged
-                }) && self.charge_block_tax(defending)
+                }) && self.charge_declaration_tax(DeclarationKind::Blockers)
                 {
                     return Ok(self.suspended_decision_action_space());
                 }
