@@ -1124,6 +1124,7 @@ effect_variants! {
     Move,
     Prepare,
     Unprepare,
+    LinkExiled,
     RingTemptsYou,
     Enlist,
     ChooseRingBearer,
@@ -1283,6 +1284,10 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Unprepare {
             what: ObjectSelector::Attached,
+        },
+        Effect::LinkExiled {
+            what: ObjectSelector::Selected,
+            to: ObjectSelector::Moved,
         },
         Effect::RingTemptsYou,
         Effect::Enlist,

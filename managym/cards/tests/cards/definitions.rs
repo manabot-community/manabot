@@ -1298,6 +1298,7 @@ impl TargetAudit {
                 | Effect::Tap { .. }
                 | Effect::Prepare { .. }
                 | Effect::Unprepare { .. }
+                | Effect::LinkExiled { .. }
                 | Effect::Unattach { .. }
                 | Effect::SetClassLevel(_)
                 | Effect::ChooseRingBearer { .. }
