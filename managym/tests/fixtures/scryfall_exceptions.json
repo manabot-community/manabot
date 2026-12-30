@@ -108,5 +108,17 @@
       "scryfall": "*",
       "reason": "Creator-set X/X token: Tumbleweed Rising and Dance of the Tumbleweeds (otj) create an X/X green Elemental creature token and set its base over the 0/0 definition (CR 111.3, not a CDA); totj #12 prints */* with no CDA text."
     }
+  },
+  "f92f2858-e524-4d23-b947-d4dff20e7f59": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: The Skullspore Nexus sets its base size from the greatest power among creatures you control (CR 111.3, not a CDA); Scryfall prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: The Skullspore Nexus sets its base size from the greatest power among creatures you control (CR 111.3, not a CDA); Scryfall prints */* with no CDA text."
+    }
   }
 }
