@@ -248,7 +248,7 @@ impl Game {
         if !library_only {
             pinned = commitments.pinned_library_objects(self, owner);
             if !pinned.is_empty() {
-                pool.retain(|object| !commitments.pins(*object));
+                pool.retain(|object| !pinned.contains(object));
             }
         }
         pool.extend(slots.cards());
@@ -257,8 +257,12 @@ impl Game {
         let mut known = if known_hand {
             hand.to_vec()
         } else {
-            pool.extend(hand.iter().copied());
-            self.reserve_known_hand(owner, commitments, &mut pool)
+            // A transient token in hand is never a hidden card: it stays put.
+            let objects = hand.iter().copied();
+            pool.extend(objects.clone().filter(|&id| self.state[id].is_card()));
+            let mut known = self.reserve_known_hand(owner, commitments, &mut pool);
+            known.extend(objects.filter(|&id| !self.state[id].is_card()));
+            known
         };
         let mut reserved = view
             .reserve_library_facts(owner, &mut pool, commitments)

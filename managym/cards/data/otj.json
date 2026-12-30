@@ -6614,6 +6614,94 @@
     "text_box": "Creatures you control get +2/+0 until end of turn. If you control an outlaw, exile the top card of your library. Until the end of your next turn, you may play that card. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.)"
   },
   {
+    "key": "otj.overzealous_muscle",
+    "scryfall_id": "ce57d977-e9c5-4ed1-915f-cdc90a54f8f8",
+    "name": "Overzealous Muscle",
+    "mana_cost": "{4}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Ogre", "Mercenary"],
+    "power": 5,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": "YourTurn",
+            "condition": {"when": "CommitsCrime", "who": "You"}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["indestructible"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you commit a crime during your turn, this creature gains indestructible until end of turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime. Damage and effects that say \"destroy\" don't destroy a creature with indestructible.)"
+  },
+  {
+    "key": "otj.patient_naturalist",
+    "scryfall_id": "1dd17cea-9e8c-4dba-b6ab-a6b9de87a306",
+    "name": "Patient Naturalist",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "SelectCards",
+              "from": "CardsThisWay",
+              "predicate": {"card_type": "Land"},
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}],
+              "if_declined": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, mill three cards. Put a land card from among the milled cards into your hand. If you can't, create a Treasure token. (To mill three cards, put the top three cards of your library into your graveyard.)"
+  },
+  {
+    "key": "otj.peerless_ropemaster",
+    "scryfall_id": "ae044509-2f31-4506-a124-0e445b7181a2",
+    "name": "Peerless Ropemaster",
+    "mana_cost": "{4}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "tapped": true, "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, return up to one target tapped creature to its owner's hand."
+  },
+  {
     "key": "otj.phantom_interference",
     "scryfall_id": "00bf4dd1-5468-4594-9c7b-0737610f19d4",
     "name": "Phantom Interference",
@@ -6722,6 +6810,109 @@
     "text_box": "Surveil 3 if you have no cards in hand. Then draw three cards. (To surveil 3, look at the top three cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nPlot {3}{U} (You may pay {3}{U} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
   },
   {
+    "key": "otj.prairie_dog",
+    "scryfall_id": "37302b5d-e528-4baa-947a-c859e4ddcff9",
+    "name": "Prairie Dog",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Squirrel"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "SpellsCastFromHand"},
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}{W}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "You"},
+            "modification": {
+              "Replacement": {
+                "replace": "ModifyCounters",
+                "kind": "plus_one_plus_one",
+                "predicate": {"card_type": "Creature"},
+                "multiplier": 1,
+                "additional": 1,
+                "who": "You"
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Lifelink\nAt the beginning of your end step, if you haven't cast a spell from your hand this turn, put a +1/+1 counter on this creature.\n{4}{W}: Until end of turn, if you would put one or more +1/+1 counters on a creature you control, put that many plus one +1/+1 counters on it instead."
+  },
+  {
+    "key": "otj.prickly_pair",
+    "scryfall_id": "e70f2278-8857-46e4-aa2b-fff5589b750f",
+    "name": "Prickly Pair",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Plant", "Mercenary"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.mercenary_1_1_r", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create a 1/1 red Mercenary creature token with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\""
+  },
+  {
+    "key": "otj.prosperity_tycoon",
+    "scryfall_id": "f87824f3-aa9f-4d3d-99f7-0fbca43d8a51",
+    "name": "Prosperity Tycoon",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Noble"],
+    "power": 4,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.mercenary_1_1_r", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"token": true}}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          },
+          {"effect": "Tap", "what": "This"}
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, create a 1/1 red Mercenary creature token with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\"\n{2}, Sacrifice a token: This creature gains indestructible until end of turn. Tap it. (Damage and effects that say \"destroy\" don't destroy it.)"
+  },
+  {
     "key": "otj.quick_draw",
     "scryfall_id": "56399cd0-1214-42b6-be38-f2cbd770915f",
     "name": "Quick Draw",
@@ -6770,6 +6961,99 @@
       }
     ],
     "text_box": "Target creature you control gets +1/+1 and gains first strike until end of turn. Creatures target opponent controls lose first strike and double strike until end of turn."
+  },
+  {
+    "key": "otj.quilled_charger",
+    "scryfall_id": "56e326c4-39f1-41ee-9e47-ebe468c51718",
+    "name": "Quilled Charger",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Porcupine", "Mount"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": "SourceSaddled",
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 2}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["menace"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 2, "toward": "Saddle"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "Saddled",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever this creature attacks while saddled, it gets +1/+2 and gains menace until end of turn. (It can't be blocked except by two or more creatures.)\nSaddle 2 (Tap any number of other creatures you control with total power 2 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)"
+  },
+  {
+    "key": "otj.railway_brawler",
+    "scryfall_id": "9ec1f76f-f21d-4f06-8c02-be6745183348",
+    "name": "Railway Brawler",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Rhino", "Warrior"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["reach", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": "Triggering",
+              "kind": "plus_one_plus_one",
+              "amount": {"value": "Property", "of": "Triggering", "property": "Power"}
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Plot": "{3}{G}"}],
+    "text_box": "Reach, trample\nWhenever another creature you control enters, put X +1/+1 counters on it, where X is its power.\nPlot {3}{G} (You may pay {3}{G} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
   },
   {
     "key": "otj.rakdos_joins_up",
@@ -6936,6 +7220,221 @@
     "text_box": "When this enchantment enters, create a 1/1 red Mercenary creature token with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\"\nWhenever an outlaw you control dies, each opponent loses 1 life and you gain 1 life. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.)"
   },
   {
+    "key": "otj.rambling_possum",
+    "scryfall_id": "19d1e75f-0fee-4e07-9420-df771b696e85",
+    "name": "Rambling Possum",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Possum", "Mount"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": "SourceSaddled",
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 2}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "card_type": "Creature",
+                  "saddled_source_this_turn": true
+                }
+              },
+              "max": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "card_type": "Creature",
+                    "saddled_source_this_turn": true
+                  }
+                }
+              },
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 1, "toward": "Saddle"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "Saddled",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever this creature attacks while saddled, it gets +1/+2 until end of turn. Then you may return any number of creatures that saddled it this turn to their owner's hand.\nSaddle 1 (Tap any number of other creatures you control with total power 1 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)"
+  },
+  {
+    "key": "otj.rattleback_apothecary",
+    "scryfall_id": "9a88e233-f09c-49e7-b1e3-386fba851fdf",
+    "name": "Rattleback Apothecary",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Gorgon", "Warlock"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "CommitsCrime", "who": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["menace"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ],
+                    [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["lifelink"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever you commit a crime, target creature you control gains your choice of menace or lifelink until end of turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
+  },
+  {
+    "key": "otj.raucous_entertainer",
+    "scryfall_id": "8dc3cbfe-410f-40e3-8021-647a2efb50bf",
+    "name": "Raucous Entertainer",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Plant", "Bard"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "entered_this_turn": true,
+                "card_type": "Creature"
+              }
+            },
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}: Put a +1/+1 counter on each creature you control that entered this turn."
+  },
+  {
+    "key": "otj.raven_of_fell_omens",
+    "scryfall_id": "e2df3cb4-1658-450a-912a-df336706acdc",
+    "name": "Raven of Fell Omens",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Bird"],
+    "power": 1,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {"when": "CommitsCrime", "who": "You"}
+          },
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever you commit a crime, each opponent loses 1 life and you gain 1 life. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
+  },
+  {
+    "key": "otj.razzle_dazzler",
+    "scryfall_id": "f7d08008-9272-405e-82ef-566e6d42bb17",
+    "name": "Razzle-Dazzler",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"Restriction": "CantBeBlocked"},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast your second spell each turn, put a +1/+1 counter on this creature. It can't be blocked this turn."
+  },
+  {
     "key": "otj.reach_for_the_sky",
     "scryfall_id": "eb871985-a11b-4dfe-b0e3-898888c86277",
     "name": "Reach for the Sky",
@@ -6966,6 +7465,53 @@
       }
     ],
     "text_box": "Flash\nEnchant creature\nEnchanted creature gets +3/+2 and has reach.\nWhen this Aura is put into a graveyard from the battlefield, draw a card."
+  },
+  {
+    "key": "otj.reckless_lackey",
+    "scryfall_id": "912fcd14-5e81-418c-997b-771f2f38f63d",
+    "name": "Reckless Lackey",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Pirate"],
+    "power": 1,
+    "toughness": 2,
+    "keywords": ["haste", "first_strike"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{2}{R}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "First strike, haste\n{2}{R}, Sacrifice this creature: Draw a card and create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "otj.redrock_sentinel",
+    "scryfall_id": "8eb98381-8418-4dfd-b7d1-4353570e611b",
+    "name": "Redrock Sentinel",
+    "mana_cost": "{3}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["defender"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Land"}}
+        ],
+        "mana_cost": "{2}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "Defender\n{2}, {T}, Sacrifice a land: Draw a card and create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
     "key": "otj.requisition_raid",
@@ -7025,6 +7571,34 @@
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Destroy target artifact.\n+ {1} — Destroy target enchantment.\n+ {1} — Put a +1/+1 counter on each creature target player controls."
   },
   {
+    "key": "otj.resilient_roadrunner",
+    "scryfall_id": "e07d3ee9-d3c4-4f07-839e-ec81c2587ae0",
+    "name": "Resilient Roadrunner",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Bird"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {
+              "BlockRestriction": {"CantBeBlockedBy": {"none_of": [{"keyword": "haste"}]}}
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [{"Protection": {"Subtype": "Coyote"}}],
+    "text_box": "Haste, protection from Coyotes\n{3}: This creature can't be blocked this turn except by creatures with haste."
+  },
+  {
     "key": "otj.return_the_favor",
     "scryfall_id": "a9cc02d1-799d-42aa-9bc2-4c05452b63b4",
     "name": "Return the Favor",
@@ -7066,6 +7640,32 @@
       }
     },
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Copy target instant spell, sorcery spell, activated ability, or triggered ability. You may choose new targets for the copy.\n+ {1} — Change the target of target spell or ability with a single target."
+  },
+  {
+    "key": "otj.rictus_robber",
+    "scryfall_id": "252def94-2d89-48f7-8ff7-9c8682ca3ec6",
+    "name": "Rictus Robber",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Rogue"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "EachPlayer", "count": "CreaturesDied"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [{"effect": "CreateToken", "token": "token.zombie_rogue_2_2_ub", "count": 1}]
+        }
+      }
+    ],
+    "statics": [{"Plot": "{2}{B}"}],
+    "text_box": "When this creature enters, if a creature died this turn, create a 2/2 blue and black Zombie Rogue creature token.\nPlot {2}{B} (You may pay {2}{B} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
   },
   {
     "key": "otj.riku_of_many_paths",
@@ -7137,6 +7737,94 @@
     ],
     "statics": [{"Plot": "{2}{G}"}],
     "text_box": "Create X 2/1 green Varmint creature tokens, where X is the number of creature cards in your graveyard.\nPlot {2}{G} (You may pay {2}{G} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
+    "key": "otj.rodeo_pyromancers",
+    "scryfall_id": "df877a29-06e1-474d-8600-410bbec674ae",
+    "name": "Rodeo Pyromancers",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Mercenary"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 1},
+          "program": [{"effect": "AddMana", "mana": "{R}{R}"}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast your first spell each turn, add {R}{R}."
+  },
+  {
+    "key": "otj.rooftop_assassin",
+    "scryfall_id": "e4e4311a-8583-4cf0-8126-508dbfbcddb6",
+    "name": "Rooftop Assassin",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Assassin"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying", "flash", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature",
+                  "dealt_damage_this_turn": true
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nFlying, lifelink\nWhen this creature enters, destroy target creature an opponent controls that was dealt damage this turn."
+  },
+  {
+    "key": "otj.roxanne_starfall_savant",
+    "scryfall_id": "11fbe52f-febd-49fc-8391-28d3efe9c3eb",
+    "name": "Roxanne, Starfall Savant",
+    "mana_cost": "{3}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Druid"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.meteorite", "count": 1, "tapped": true}
+          ]
+        }
+      }
+    ],
+    "triggered_mana_abilities": [
+      {
+        "who": "You",
+        "predicate": {"token": true, "card_type": "Artifact"},
+        "output": "OneProducedType"
+      }
+    ],
+    "text_box": "Whenever Roxanne enters or attacks, create a tapped colorless artifact token named Meteorite with \"When this token enters, it deals 2 damage to any target\" and \"{T}: Add one mana of any color.\"\nWhenever you tap an artifact token for mana, add one mana of any type that artifact token produced."
   },
   {
     "key": "otj.rush_of_dread",
@@ -7286,6 +7974,50 @@
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Untap all creatures target player controls.\n+ {1} — Target creature gains double strike until end of turn."
   },
   {
+    "key": "otj.ruthless_lawbringer",
+    "scryfall_id": "927b5498-23f1-47c0-b441-7daaeb54f9b8",
+    "name": "Ruthless Lawbringer",
+    "mana_cost": "{1}{W}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Assassin"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {
+                "cost": "Sacrifice",
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              },
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                        "min": 1,
+                        "max": 1
+                      },
+                      "effects": [{"effect": "Destroy", "what": "Target"}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may sacrifice another creature. When you do, destroy target nonland permanent."
+  },
+  {
     "key": "otj.sandstorm_verge",
     "scryfall_id": "3ab4e0a4-2faf-456b-99e3-ee06c008538c",
     "name": "Sandstorm Verge",
@@ -7359,6 +8091,47 @@
     "text_box": "Menace\nWhenever Satoru and/or one or more other nontoken creatures you control enter, if none of them were cast or no mana was spent to cast them, draw a card."
   },
   {
+    "key": "otj.scalestorm_summoner",
+    "scryfall_id": "d603c00f-048a-4a05-9df9-52844819d523",
+    "name": "Scalestorm Summoner",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "min_power": 4,
+                      "card_type": "Creature"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 1
+              },
+              "then": [{"effect": "CreateToken", "token": "token.dinosaur_3_1_r", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, create a 3/1 red Dinosaur creature token if you control a creature with power 4 or greater."
+  },
+  {
     "key": "otj.scorching_shot",
     "scryfall_id": "f93d8357-83bd-4157-a389-68e4aa4985c8",
     "name": "Scorching Shot",
@@ -7394,6 +8167,290 @@
       }
     ],
     "text_box": "This spell costs {1} less to cast if you've committed a crime this turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\nDraw two cards."
+  },
+  {
+    "key": "otj.selvala_eager_trailblazer",
+    "scryfall_id": "7d2e167f-7cb2-4f15-a1db-7ee56b7ba523",
+    "name": "Selvala, Eager Trailblazer",
+    "mana_cost": "{2}{W}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Scout"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Creature"}},
+          "program": [{"effect": "CreateToken", "token": "token.mercenary_1_1_r", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddOneColorManaValue",
+            "amount": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "property": "Power",
+              "aggregate": "Distinct"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Vigilance\nWhenever you cast a creature spell, create a 1/1 red Mercenary creature token with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\"\n{T}: Choose a color. Add one mana of that color for each different power among creatures you control."
+  },
+  {
+    "key": "otj.seraphic_steed",
+    "scryfall_id": "7ada7ab4-0dee-4ff3-9817-1e61ca3f2ccf",
+    "name": "Seraphic Steed",
+    "mana_cost": "{W}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Unicorn", "Mount"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["first_strike", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": "SourceSaddled",
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.angel_3_3_w_flying", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 4, "toward": "Saddle"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "Saddled",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "First strike, lifelink\nWhenever this creature attacks while saddled, create a 3/3 white Angel creature token with flying.\nSaddle 4 (Tap any number of other creatures you control with total power 4 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)"
+  },
+  {
+    "key": "otj.servant_of_the_stinger",
+    "scryfall_id": "b5c98650-b195-4071-8e02-4df35fddddc7",
+    "name": "Servant of the Stinger",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "CrimesCommitted"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "Sacrifice", "what": "This"},
+                {
+                  "effect": "If",
+                  "condition": "Moved",
+                  "then": [
+                    {
+                      "effect": "SelectCards",
+                      "from": {"Zone": "Library"},
+                      "min": 1,
+                      "max": 1,
+                      "effects": [
+                        {"effect": "Move", "what": "Selected", "to": "Hand"},
+                        "ShuffleLibrary"
+                      ],
+                      "if_declined": ["ShuffleLibrary"]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever this creature deals combat damage to a player, if you've committed a crime this turn, you may sacrifice this creature. If you do, search your library for a card, put it into your hand, then shuffle. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
+  },
+  {
+    "key": "otj.shackle_slinger",
+    "scryfall_id": "e6cfe383-e483-47e7-99d1-991a06b089bc",
+    "name": "Shackle Slinger",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"tapped": true}},
+                  "then": [{"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}],
+                  "otherwise": [{"effect": "Tap", "what": "Target"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast your second spell each turn, choose target creature an opponent controls. If it's tapped, put a stun counter on it. Otherwise, tap it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
+  },
+  {
+    "key": "otj.shepherd_of_the_clouds",
+    "scryfall_id": "c2245f36-2138-4f01-9b70-151137a5ac59",
+    "name": "Shepherd of the Clouds",
+    "mana_cost": "{4}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Pegasus"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["flying", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                },
+                "min": 1,
+                "max": 1,
+                "max_mana_value": 3
+              },
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "subtype": "Mount"
+                        }
+                      }
+                    },
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [{"effect": "Move", "what": "Target", "to": "Battlefield"}],
+                  "otherwise": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, vigilance\nWhen this creature enters, return target permanent card with mana value 3 or less from your graveyard to your hand. Return that card to the battlefield instead if you control a Mount."
+  },
+  {
+    "key": "otj.sheriff_of_safe_passage",
+    "scryfall_id": "c38a845d-f25d-45ab-9154-3fa5291b0ba0",
+    "name": "Sheriff of Safe Passage",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 0,
+    "toughness": 0,
+    "statics": [{"Plot": "{1}{W}"}],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "plus_one_plus_one",
+        "count": {
+          "value": "Arithmetic",
+          "op": "Add",
+          "left": 1,
+          "right": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "except": "This"
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "This creature enters with a +1/+1 counter on it plus an additional +1/+1 counter on it for each other creature you control.\nPlot {1}{W} (You may pay {1}{W} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
   },
   {
     "key": "otj.shifting_grift",

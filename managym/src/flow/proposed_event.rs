@@ -973,6 +973,18 @@ pub(crate) struct ReplacementId {
     pub(crate) copy_definition: Option<CardDefId>,
 }
 
+impl ReplacementId {
+    fn continuous(source: ObjectId, record: &ContinuousEffect) -> Self {
+        Self {
+            source,
+            definition_index: 0,
+            static_ability: false,
+            effect: Some(record.timestamp),
+            copy_definition: None,
+        }
+    }
+}
+
 /// What a [`ReplacementCandidate`] does when applied.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum CandidateEffect {
@@ -1130,13 +1142,7 @@ impl ReplacementCandidate {
         effect: ReplacementEffect,
     ) -> Self {
         Self {
-            identity: ReplacementId {
-                source: object,
-                definition_index: 0,
-                static_ability: false,
-                effect: Some(record.timestamp),
-                copy_definition: None,
-            },
+            identity: ReplacementId::continuous(object, record),
             effect: CandidateEffect::Declared(effect),
             printed: false,
             source_definition: record.source,
@@ -5648,6 +5654,7 @@ impl Game {
         out.extend(self.replacements_with_players(
             self.functioning_replacements(None),
             [PlayerId(0), PlayerId(1)],
+            &[],
             self.graveyard_replacement_matcher(object, true),
         ));
         if let Some(DiscardCause::Effect {
@@ -5835,7 +5842,12 @@ impl Game {
                 }
             }
         }
-        out.extend(self.replacements_with_players(sources(), [PlayerId(0), PlayerId(1)], applies));
+        out.extend(self.replacements_with_players(
+            sources(),
+            [PlayerId(0), PlayerId(1)],
+            &[],
+            applies,
+        ));
         out
     }
 
@@ -5996,13 +6008,20 @@ impl Game {
         &'a self,
         sources: impl Iterator<Item = ReplacementSource<'a>> + 'a,
         players: [PlayerId; N],
+        applied: &'a [ReplacementId],
         applies: impl Fn(ObjectId, PlayerId, &ReplacementEffect) -> bool + Copy + 'a,
     ) -> impl Iterator<Item = ReplacementCandidate> + 'a {
         let records = self.state.effects.has_replacement().then(|| {
             players.into_iter().flat_map(move |player| {
                 matching_records(
                     self.player_effects(player),
-                    move |record| Some((record.source_object?, player)),
+                    move |record| {
+                        // CR 614.5: skip spent effects before matching and cloning.
+                        // Multiple activations of one source have distinct timestamps.
+                        let source = record.source_object?;
+                        (!applied.contains(&ReplacementId::continuous(source, record)))
+                            .then_some((source, player))
+                    },
                     applies,
                 )
             })
@@ -6014,6 +6033,7 @@ impl Game {
         self.replacements_with_players(
             self.functioning_replacements(None),
             [PlayerId(0), PlayerId(1)],
+            &[],
             |_, you, effect| next.skipped_by(you, effect),
         )
         .collect()
@@ -6084,6 +6104,7 @@ impl Game {
                 self.replacements_with_players(
                     self.functioning_replacements(None),
                     [*controller],
+                    &[],
                     applies,
                 )
                 .collect()
@@ -6120,6 +6141,7 @@ impl Game {
                     controller,
                     provenance.is_effect(),
                     *by,
+                    applied.unwrap_or_default(),
                     |source, affected, predicate| {
                         affected.is_none_or(|k| k == *kind)
                             && self.permanent_matches_predicate(
@@ -6144,7 +6166,7 @@ impl Game {
                             && affected.is_none_or(|k| k == kind)
                             && (who.is_any() || by.is_some_and(|by| who.includes(you, by))))
                 };
-                self.replacements_with_players(self.functioning_replacements(None), [player], matches)
+                self.replacements_with_players(self.functioning_replacements(None), [player], &[], matches)
                     .collect()
             }
             ProposedEvent::Draw { player, .. } => self.draw_replacements(*player).collect(),
@@ -6270,6 +6292,7 @@ impl Game {
                 self.entry_controller(object, entry),
                 true,
                 Some(self.entry_controller(object, entry)),
+                &[],
                 |source, affected, predicate| {
                     entry
                         .counters
@@ -6289,6 +6312,7 @@ impl Game {
         controller: PlayerId,
         from_effect: bool,
         by: Option<PlayerId>,
+        applied: &'a [ReplacementId],
         applies: impl Fn(ObjectId, Option<CounterKind>, &crate::state::predicate::CardPredicate) -> bool
             + Copy
             + 'a,
@@ -6300,7 +6324,12 @@ impl Game {
                     && (who.is_any() || by.is_some_and(|by| who.includes(you, by)))
                     && applies(source, *kind, predicate))
         };
-        self.replacements_with_players(self.functioning_replacements(None), [controller], matches)
+        self.replacements_with_players(
+            self.functioning_replacements(None),
+            [controller],
+            applied,
+            matches,
+        )
     }
 
     /// Replacement and prevention effects for one damage event. While
@@ -10568,6 +10597,87 @@ mod tests {
                 outcomes.iter().copied().collect(),
                 "{cause:?} {effects:?}"
             );
+        }
+    }
+
+    #[test]
+    fn counter_activations_are_spent_per_timestamp_and_event() {
+        use crate::state::effect::{Affected, EffectDuration, Modification};
+
+        let (mut game, batch) = counter_fixture(EventCause::Effect, &[(true, 2, 0)]);
+        let event = &batch.events[0].event;
+        let ProposedEvent::CounterChange { target, .. } = *event else {
+            unreachable!()
+        };
+        let you = PlayerId(0);
+        for _ in 0..2 {
+            game.apply_continuous(
+                Some(target),
+                you,
+                [Affected::Player(you)],
+                Modification::replacement(ReplacementEffect::ModifyCounters {
+                    controlled_by: Actor::You,
+                    effects_only: false,
+                    kind: Some(CounterKind::Loyalty),
+                    predicate: Default::default(),
+                    multiplier: 1,
+                    additional: 1,
+                    who: Actor::You,
+                    divisor: 1,
+                    players: false,
+                }),
+                EffectDuration::EndOfTurn,
+            );
+        }
+        let raw = game.collect_replacements(event, None, None);
+        assert_eq!(raw.len(), 3);
+        for (spent, remaining) in [(1, 2), (2, 1)] {
+            let live = game.collect_replacements(event, None, Some(&[raw[spent].identity]));
+            assert_eq!(live.as_slice(), &[raw[0].clone(), raw[remaining].clone()]);
+        }
+        let (outcomes, offered) = explored_outcomes(&game, &batch, &|_, event| match event {
+            ProposedEvent::CounterChange { delta, .. } => *delta,
+            _ => unreachable!(),
+        });
+        assert_eq!(offered, 2);
+        assert_eq!(outcomes, BTreeSet::from([6, 7, 8]));
+
+        let other = game
+            .scenario_force_battlefield(you, "Gray Ogre", true)
+            .unwrap();
+        let other = game.permanent_object(other).unwrap();
+        for (kind, by, expected) in [
+            (CounterKind::Loyalty, you, 6),
+            (CounterKind::PlusOnePlusOne, you, 4),
+            (CounterKind::Loyalty, PlayerId(1), 4),
+        ] {
+            let mut branch = game.clone();
+            let events = [target, other].map(|target| ProposedEvent::CounterChange {
+                target,
+                kind,
+                by: Some(by),
+                delta: 2,
+                provenance: CounterProvenance::new(EventCause::Effect),
+            });
+            let mut batch = branch.event_batch(EventBinding::None, events);
+            // Apply the printed doubler first on each recipient.
+            for index in 0..2 {
+                batch.cursor = index;
+                if let Some(question) =
+                    branch.member_question::<false>(index, &mut batch, None, |_, _| true)
+                {
+                    let Decision::OrderReplacement { candidates, .. } = question.decision else {
+                        unreachable!()
+                    };
+                    branch.choose_replacement(&mut batch, &candidates[0]);
+                    assert!(branch
+                        .member_question::<false>(index, &mut batch, None, |_, _| true)
+                        .is_none());
+                }
+                assert!(
+                    matches!(batch.events[index].event, ProposedEvent::CounterChange { delta, .. } if delta == expected)
+                );
+            }
         }
     }
 
