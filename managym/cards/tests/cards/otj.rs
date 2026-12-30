@@ -13,7 +13,7 @@ use crate::support::{
     },
     play::{
         activate, attack_with, cast, cast_card, cast_profile, cast_profiles, castable,
-        castable_with_pool, choose, choose_mode, enter_and_settle, enter_until_target, pass_until,
+        castable_with_pool, choose, enter_and_settle, enter_until_target, pass_until,
         pay_committed, pay_rest, resolve_everything, resolve_top, select_card, select_cost_cards,
         settle, settle_answering_may, spend_colorless, tap, tap_for_mana, target_opponent,
     },
@@ -13422,6 +13422,23 @@ fn stingerback_terror_shrinks_with_each_card_in_hand() {
     assert_eq!(power_toughness(&s, terror), (5, 5));
 }
 
+/// Ruling b7d773e47da9: toughness may reach 0 in the middle of resolution as
+/// long as it is 1 or more by the time SBAs are checked (CR 704.3).
+#[test]
+fn stingerback_terror_survives_a_draw_then_discard_that_dips_to_zero_toughness() {
+    let mut s = five_color_setup(&["Stingerback Terror", "Bear Cub", "Gray Ogre", "Faithless Looting"]);
+    let terror = s.force_permanent_on_battlefield(0, "Stingerback Terror");
+    clear_hand(&mut s, 0);
+    for name in ["Bear Cub", "Bear Cub", "Bear Cub", "Gray Ogre", "Gray Ogre"] {
+        force_new_card_in_hand(&mut s, 0, name);
+    }
+    cast(&mut s, "Faithless Looting");
+    assert_eq!(power_toughness(&s, terror), (2, 2), "five cards left in hand");
+    let _ = terror;
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Stingerback Terror").len(), 1);
+}
+
 /// Ruling dfd13ebabf80: damage marked earlier becomes lethal when later draws
 /// shrink toughness to the marked amount (CR 704.5g).
 #[test]
@@ -13962,26 +13979,70 @@ fn taii_wakeen_ignores_damage_already_marked_on_the_creature() {
     );
 }
 
-/// Ruling c951ab6b02ca: when every point is prevented, Taii's effect no longer
-/// applies, so nothing is drawn for the zero damage dealt.
+/// Activate Taii's `{X}, {T}` with X = 1 and resolve it (the +X locks in).
+fn activate_taii_with_x_one(s: &mut Scenario, taii: PermanentId) {
+    clear_summoning_sickness(s, taii);
+    s.set_player_mana_pool(0, "R");
+    activate(s, taii, 0);
+    choose(s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    spend_colorless(s);
+    settle(s);
+}
+
+/// Ruling 8491b63760ca: the extra X damage is dealt by the original source, so
+/// that source's lifelink counts all of it (3 = Shock's 2 + X of 1).
 #[test]
-fn taii_wakeen_does_not_draw_when_all_damage_is_prevented() {
-    let mut s = five_color_setup(&["Taii Wakeen, Perfect Shot", "Gray Ogre", "Shock", "Bandage"]);
-    s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    s.set_player_mana_pool(0, "W");
-    cast(&mut s, "Bandage");
-    target(&mut s, &[Target::Permanent(ogre)]);
-    spend_colorless(&mut s);
-    settle(&mut s);
+fn taii_wakeen_extra_damage_keeps_the_original_source_for_lifelink() {
+    let mut s = five_color_unfunded_setup(&[
+        "Taii Wakeen, Perfect Shot",
+        "Heartflame Duelist",
+        "Hill Giant",
+        "Shock",
+    ]);
+    let taii = s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
+    s.force_permanent_on_battlefield(0, "Heartflame Duelist");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    activate_taii_with_x_one(&mut s, taii);
     s.set_player_mana_pool(0, "R");
     cast(&mut s, "Shock");
-    let before = hand(&s, 0).len();
-    target(&mut s, &[Target::Permanent(ogre)]);
+    target(&mut s, &[Target::Permanent(giant)]);
     spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(hand(&s, 0).len(), before);
+    assert_eq!(s.life(0), 23, "lifelink from Shock gains 2 + X");
+}
+
+/// Ruling c951ab6b02ca: with Taii's +X locked in, preventing all of the spell's
+/// damage leaves nothing dealt and nothing drawn.
+#[test]
+fn taii_wakeen_does_not_draw_when_all_damage_is_prevented() {
+    let mut s = five_color_unfunded_setup(&[
+        "Taii Wakeen, Perfect Shot",
+        "Gray Ogre",
+        "Shock",
+        "Dromoka's Command",
+    ]);
+    let taii = s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate_taii_with_x_one(&mut s, taii);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Shock");
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    let shock = s.game().state.stack_objects.last().unwrap().as_target();
+    s.set_player_mana_pool(0, "GW");
+    let before = hand(&s, 0).len();
+    let command = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    cast_card(&mut s, command);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(shock));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before, "no damage dealt, no draw");
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(damage_on(&s, ogre), 0);
 }
 
 /// Ruling ae0a4ce0fc06: Gitrog puts lands onto the battlefield without using
