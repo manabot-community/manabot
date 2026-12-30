@@ -8,3 +8,8 @@
    - Avoids widening scope or altering `Molt Tender`'s existing action spaces/replays while still preventing double-spending between `Cryptex` and `Molt Tender` via `reserved_graveyard_exiles()` and `CoupledSearch::reserved_model`.
 4. **In `ManaPayment::Auto`, once a player selects enough graveyard cards to reach `evidence_value >= min_value`, `Auto` auto-clicks `PayCost` (matching `Decision::Payment(CostComponent::CollectEvidence)`), while `Manual` mode continues offering both extra graveyard `SelectCard`s and `PayCost`.**
    - Reversible in a 2-line order change in `Game::automatic_payment_action` if interactive `Auto` mode should instead pause for optional overshoot.
+5. **Evidence is chosen after the mana fee, not with the tap/sacrifice choices before it (concept review).**
+   - Keeps every legal pick (a card a fee-funding mana ability just put in the graveyard) at the price of re-suspending `Decision::ManaUpfront` after `SpendCompletion::Upfront`. Changing the order later only reshapes replays of fee-bearing collect-evidence mana abilities, which no printed card has (Cryptex's fee is zero unless a cost modifier adds one).
+6. **`ManaUpfrontActivation` gains exactly one serialized key, `collect_evidence` (concept review).**
+   - The running total is derived from the receipt and no "finished" flag is stored. A key shipped on `0.4.x` stays until `0.5.0`, so the smaller shape is the one to freeze; adding a stored total later is an append, removing one is not.
+
