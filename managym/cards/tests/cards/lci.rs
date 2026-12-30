@@ -8230,6 +8230,42 @@ mod instants_and_sorceries_two {
         assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
         assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Graveyard));
         assert_eq!(zone_of(&s, now(&s, top[2])), Some(ZoneType::Graveyard));
+        use managym::agent::observation::Observation;
+        let view = Observation::for_player(s.game(), managym::state::game_object::PlayerId(1));
+        assert!(
+            view.opponent_cards.iter().all(|c| c.zone != ZoneType::Hand),
+            "the opponent never sees the card kept in hand"
+        );
+        let graveyard_names: Vec<_> = view
+            .opponent_cards
+            .iter()
+            .filter(|c| c.zone == ZoneType::Graveyard)
+            .collect();
+        assert!(graveyard_names.len() >= 10, "8 planted + 2 milled");
+    }
+
+    /// Ruling d3abc91de618 (CR 608.2b): when the only target is illegal the
+    /// whole spell fizzles, so the untargeted look-at-three mode never runs.
+    #[test]
+    fn wail_of_the_forgotten_fizzles_when_every_target_is_illegal() {
+        let mut s = crate::support::game::five_color_setup_counts(&[
+            ("Wail of the Forgotten", 1),
+            ("Gray Ogre", 10),
+        ]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let object = card_of(&s, ogre);
+        for _ in 0..8 {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        }
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Wail of the Forgotten");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 2);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        move_card(&mut s, object, ZoneType::Exile);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Library));
     }
 
     #[test]
@@ -8507,7 +8543,9 @@ mod instants_and_sorceries_two {
     /// still discovers; the remaining target still can't block.
     #[test]
     fn daring_discovery_with_one_target_gone_still_discovers() {
-        let mut s = five_color_setup(&["Daring Discovery", "Gray Ogre", "Bear Cub"]);
+        let mut s = five_color_setup(&["Daring Discovery", "Gray Ogre", "Bear Cub", "Craw Wurm"]);
+        let attacker = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        clear_summoning_sickness(&mut s, attacker);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
         let cub_card = card_of(&s, cub);
@@ -8515,12 +8553,17 @@ mod instants_and_sorceries_two {
         cast(&mut s, "Daring Discovery");
         assert!(s.choose_target(Target::Permanent(ogre)));
         assert!(s.choose_target(Target::Permanent(cub)));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         spend_colorless(&mut s);
         move_card(&mut s, cub_card, ZoneType::Graveyard);
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         settle(&mut s);
         assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, attacker);
+        // The ogre can't block and the Cub is gone: no blocker is offered.
+        assert_ne!(s.action_space().kind, ActionSpaceKind::DeclareBlocker);
     }
 
     /// Ruling 2023-11-10: with no target chosen, Walk with the Ancestors
@@ -8592,20 +8635,26 @@ mod instants_and_sorceries_two {
     #[test]
     fn cosmium_confluence_destroys_a_target_enchantment() {
         let mut s = five_color_setup(&["Cosmium Confluence", "Anointed Procession"]);
-        let ench = s.force_permanent_on_battlefield(1, "Anointed Procession");
-        let object = card_of(&s, ench);
+        let enchantments: Vec<_> = (0..3)
+            .map(|_| s.force_permanent_on_battlefield(1, "Anointed Procession"))
+            .collect();
+        let objects: Vec<_> = enchantments.iter().map(|&e| card_of(&s, e)).collect();
         cast(&mut s, "Cosmium Confluence");
         for _ in 0..3 {
             choose_mode(&mut s, 2);
         }
-        assert!(s.choose_target(Target::Permanent(ench)));
+        for &ench in &enchantments {
+            assert!(s.choose_target(Target::Permanent(ench)));
+        }
         spend_colorless(&mut s);
         resolve_everything(&mut s);
-        assert_eq!(zone_of(&s, now(&s, object)), Some(ZoneType::Graveyard));
+        for object in objects {
+            assert_eq!(zone_of(&s, now(&s, object)), Some(ZoneType::Graveyard));
+        }
     }
 
-    /// CR 608.2b: with its only target gone, the destroy mode does nothing
-    /// and the other modes still resolve.
+    /// CR 608.2b: every chosen mode targets the one enchantment, so with it
+    /// gone the whole spell fizzles and the enchantment stays exiled.
     #[test]
     fn cosmium_confluence_destroy_fizzles_when_the_enchantment_is_gone() {
         let mut s = five_color_setup(&["Cosmium Confluence", "Anointed Procession"]);
