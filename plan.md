@@ -342,3 +342,6 @@ Done: Lilah Rest in Peace CR 616.1 witness (`lilah_and_rest_in_peace_are_ordered
 
 ## Pass 16
 Done: Kambal counters witness `kambal_copy_ignores_counters_on_the_original_token` (passes). Still owed: Kambal Lingering Souls batch; Kaervek (Adventure from exile, token copy, 0 targets); Jasper (3); Kellan (2); then handoff checks + extension rebuild under ## Handoff results. Tip: Outlaw Stitcher needs two resolve_top (spell, ETB) before the Kambal trigger is on the stack.
+
+## Pass 17
+Done: Kambal Lingering Souls batch witness (`kambal_copies_a_batch_of_opponent_tokens_and_drains_once`, 4 kambal tests pass). Still owed: Kaervek (Adventure from exile, token copy CR 111.12, 0 targets); Jasper (Mercenary 7034546a4cbe, off-color exile cast, exiled land unplayable); Kellan (cast-from-hand negative, decline permanent -> land); then handoff checks + extension rebuild under ## Handoff results.
