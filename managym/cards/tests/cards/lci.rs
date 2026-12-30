@@ -8239,20 +8239,6 @@ fn dauntless_dismantler_taps_opposing_artifacts_as_they_enter() {
     assert!(tapped(&s, g));
 }
 
-/// Mills two on entry when the library has at least two cards.
-#[test]
-fn deathcap_marionette_mills_two() {
-    let mut s = five_color_setup(&["Deathcap Marionette"]);
-    let before = s.zone_size(0, ZoneType::Graveyard);
-    enter_and_settle(&mut s, "Deathcap Marionette");
-    drain_to_priority(&mut s);
-    let after = s.zone_size(0, ZoneType::Graveyard);
-    assert!(
-        after == before || after == before + 2,
-        "{before} -> {after}"
-    );
-}
-
 /// "If an opponent would lose life during your turn, they lose twice that
 /// much life instead": damage and drain on your turn double, damage on the
 /// other player's turn does not.
@@ -8745,5 +8731,92 @@ mod slice4_rulings {
         settle(&mut s);
         assert!(tapped(&s, c));
         assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+    }
+}
+
+/// Review-fix witnesses: concrete choices in place of smoke assertions.
+mod review_fixes {
+    use super::*;
+    use crate::support::{
+        game::move_card,
+        inspect::library_card,
+        play::{choose, settle_answering_may},
+    };
+
+    /// Moves the card onto the battlefield and passes once so its entry
+    /// trigger resolves up to the first decision.
+    fn enter_to_decision(s: &mut Scenario, name: &str) {
+        let id = library_card(s, 0, name);
+        move_card(s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..4 {
+            if s.action_space().kind != ActionSpaceKind::Priority
+                || (s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty())
+            {
+                break;
+            }
+            s.pass_priority();
+        }
+    }
+
+    /// Accepting the optional mill puts two cards in the graveyard; declining puts none.
+    #[test]
+    fn deathcap_marionette_mills_two_only_when_accepted() {
+        for accept in [true, false] {
+            let mut s = five_color_setup(&["Deathcap Marionette"]);
+            let before = s.zone_size(0, ZoneType::Graveyard);
+            enter_to_decision(&mut s, "Deathcap Marionette");
+            settle_answering_may(&mut s, accept);
+            let milled = s.zone_size(0, ZoneType::Graveyard) - before;
+            assert_eq!(milled, if accept { 2 } else { 0 });
+        }
+    }
+
+    /// CR 101.4: the active player chooses first and the non-active player
+    /// chooses while the active player's creatures are still on the battlefield.
+    #[test]
+    fn gorestalker_choices_are_made_in_apnap_order_before_any_sacrifice() {
+        let mut s = five_color_setup(&["Abyssal Gorestalker", "Gray Ogre"]);
+        for p in 0..2 {
+            for _ in 0..3 {
+                s.force_permanent_on_battlefield(p, "Gray Ogre");
+            }
+        }
+        enter_to_decision(&mut s, "Abyssal Gorestalker");
+        let mut choosers: Vec<Option<managym::state::game_object::PlayerId>> = Vec::new();
+        for _ in 0..30 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            let chooser = s.action_space().player;
+            if choosers.last() != Some(&chooser) {
+                choosers.push(chooser);
+                if chooser.is_some_and(|p| p.0 != 0) {
+                    assert_eq!(
+                        s.battlefield_permanents_named(0, "Gray Ogre").len(),
+                        3,
+                        "the active player's picks are not sacrificed yet"
+                    );
+                }
+            }
+            s.step_action(0);
+        }
+        assert_eq!(choosers.first().copied().flatten().map(|p| p.0), Some(0));
+        assert!(choosers.iter().flatten().any(|p| p.0 == 1));
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
+
+    /// Revealing a Dinosaur from hand gains 3 even with no other Dinosaur in play.
+    #[test]
+    fn armored_kincaller_gains_three_when_revealing_a_dinosaur_from_hand() {
+        let mut s = five_color_setup(&["Armored Kincaller"]);
+        force_new_card_in_hand(&mut s, 0, "Armored Kincaller");
+        let before = s.life(0);
+        enter_to_decision(&mut s, "Armored Kincaller");
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        drain_to_priority(&mut s);
+        assert_eq!(s.life(0), before + 3);
     }
 }
