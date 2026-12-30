@@ -431,3 +431,6 @@ Added Song (library<2) and Zoetic Glyph (already-creature 5/4) witnesses in `rul
 
 ## Slice 5 pass 18
 Added poetic_ingenuity_resolves_before_the_spell_that_caused_it; mapped Brass's discard-zero to existing enchantments_and_flips test. Census 41 missing. Next: Volatile Fault, Calendar, Skullspore, Tarrian's Journal, Everflowing Well, Spelunking, Enigma Jewel, Zoetic Glyph, Growing Rites (xln.rs). Full h_l/oracle_rulings/state_edit/mechanic_rulings/cr_citations checks still not run.
+
+## Slice 5 pass 19
+Added zoetic_glyph_fizzles_when_its_artifact_is_destroyed_in_response (respond with Disenchant via `cast_card` as same player; Target::Permanent) + ledger row. Only 1 witness this pass; ~40 rulings left. Same response pattern fits Volatile Fault fizzle, Calendar countered trigger. Checks (h_l full, oracle_rulings, state_edit, mechanic_rulings, cr_citations) still not run.
