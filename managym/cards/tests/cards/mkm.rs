@@ -1933,7 +1933,7 @@ fn a_cloaked_creature_turns_face_up_for_its_mana_cost_even_without_abilities() {
             settle(&mut s);
             assert!(s.game().characteristics(id).abilities_lost);
         }
-        s.set_player_mana_pool(0, "2R");
+        s.set_player_mana_pool(0, "RRR");
         s.game_mut().scenario_refresh_priority().unwrap();
         choose(
             &mut s,
@@ -2202,7 +2202,7 @@ fn cryptic_coat_stays_attached_when_its_cloak_turns_up_after_ward_payment() {
     let mut s = five_color_unfunded_setup(&["Serra Angel", "Cryptic Coat", "Lightning Bolt"]);
     s.game_mut().mana_payment = [ManaPayment::Auto; 2];
     let angel = pin_top(&mut s, &["Serra Angel"])[0];
-    s.set_player_mana_pool(0, "2U");
+    s.set_player_mana_pool(0, "UUU");
     cast(&mut s, "Cryptic Coat");
     settle(&mut s);
     let creature = permanent_of(&s, angel).unwrap();
@@ -7393,7 +7393,7 @@ fn behind_the_mask_animates_leyline_axe_to_attack_on_turn_one_as_a_plain_four_th
 /// Cast J. Jonah Jameson at `target` (suspecting it), then return Jonah to hand.
 fn jonah_suspects(s: &mut Scenario, target: PermanentId) {
     use crate::support::play::{cast, pay_rest};
-    s.set_player_mana_pool(0, "2R");
+    s.set_player_mana_pool(0, "RRR");
     cast(s, "J. Jonah Jameson");
     pay_rest(s);
     pass_until(s, ActionSpaceKind::ChooseTarget);
@@ -8836,7 +8836,7 @@ mod karlov_creatures_evidence_and_case_events {
         tap(&mut s, giant);
         let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
         let fodder = plant_in_graveyard(&mut s, 0, "Hill Giant");
-        s.set_player_mana_pool(0, "2U");
+        s.set_player_mana_pool(0, "UUU");
         let spell = force_new_card_in_hand(&mut s, 0, "Crimestopper Sprite");
         cast_card(&mut s, spell);
         choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
@@ -8886,7 +8886,7 @@ mod karlov_creatures_evidence_and_case_events {
             .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
             .collect();
         let looting = plant_in_graveyard(&mut s, 0, "Faithless Looting");
-        s.set_player_mana_pool(0, "2R");
+        s.set_player_mana_pool(0, "RRR");
         cast_card(&mut s, looting);
         let asked = s
             .game()
@@ -10182,7 +10182,7 @@ mod murders_part_two {
         let spell = force_new_card_in_hand(&mut s, 0, "Fuss // Bother");
         s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
         attack_with(&mut s, attacker);
-        s.set_player_mana_pool(0, "2R");
+        s.set_player_mana_pool(0, "RRR");
         cast_profile(&mut s, spell, SpellProfile::SplitLeft);
         resolve_top(&mut s);
         assert_eq!(counters(&s, attacker), 1);
@@ -13643,7 +13643,7 @@ mod face_down_spell_discount {
         let mut s = five_color_setup(&[MASKMAKER, "Hill Giant"]);
         attack_with_maskmakers(&mut s, 1);
         let giant = move_to_hand(&mut s, "Hill Giant");
-        s.set_player_mana_pool(0, "2R");
+        s.set_player_mana_pool(0, "RRR");
         assert!(!cast_profiles(&mut s, giant).contains(&SpellProfile::Front));
         s.set_player_mana_pool(0, "3R");
         assert!(cast_profiles(&mut s, giant).contains(&SpellProfile::Front));
@@ -14633,4 +14633,54 @@ fn voja_counters_each_creature_by_elves_and_draws_per_wolf() {
         }
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     }
+}
+
+/// Casting a creature first leaves Melek's discount for the first instant or
+/// sorcery; an instant cast before Melek entered already used it up.
+#[test]
+fn melek_discount_survives_a_creature_but_not_an_earlier_instant() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        play::{cast_card, castable_with_pool},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Melek, Reforged Researcher",
+        "Divination",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    s.force_permanent_on_battlefield(0, "Melek, Reforged Researcher");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.set_player_mana_pool(0, "RRR");
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    assert!(castable_with_pool(&mut s, "U", divination));
+
+    let mut s = five_color_unfunded_setup(&["Melek, Reforged Researcher", "Divination"]);
+    let first = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.set_player_mana_pool(0, "UUU");
+    cast_card(&mut s, first);
+    settle(&mut s);
+    s.force_permanent_on_battlefield(0, "Melek, Reforged Researcher");
+    let second = force_new_card_in_hand(&mut s, 0, "Divination");
+    assert!(!castable_with_pool(&mut s, "U", second));
+}
+
+/// Changeling is every creature type, so Voja counts it as an Elf and a Wolf.
+#[test]
+fn voja_counts_a_changeling_as_both_elf_and_wolf() {
+    use crate::support::play::attack_with;
+    let mut s = five_color_setup(&["Voja, Jaws of the Conclave", "Changeling Wayfinder"]);
+    let voja = s.force_permanent_on_battlefield(0, "Voja, Jaws of the Conclave");
+    crate::support::game::clear_summoning_sickness(&mut s, voja);
+    let changeling = s.force_permanent_on_battlefield(0, "Changeling Wayfinder");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, voja);
+    settle(&mut s);
+    assert_eq!(counters(&s, voja), 1);
+    assert_eq!(counters(&s, changeling), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
 }
