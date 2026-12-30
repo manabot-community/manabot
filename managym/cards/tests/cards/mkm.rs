@@ -16292,3 +16292,63 @@ mod yarus_and_vannifar {
         assert!(!castable(&mut s, vannifar));
     }
 }
+
+mod crocodelf_and_maverick_witnesses {
+    use super::board;
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        inspect::counters_of,
+        play::{activate_card, attack_with_group, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    /// Undercover Crocodelf investigates when it deals combat damage to a
+    /// player (CR 510.2); face down it has no abilities, so it does not.
+    #[test]
+    fn undercover_crocodelf_investigates_on_combat_damage_to_a_player() {
+        let mut s = board(&["Undercover Crocodelf"]);
+        let crocodelf = s.force_permanent_on_battlefield(0, "Undercover Crocodelf");
+        clear_summoning_sickness(&mut s, crocodelf);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[crocodelf]);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.life(1), 15);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    /// Rubblebelt Maverick's graveyard ability puts a +1/+1 counter on a
+    /// target creature, exiles itself as a cost, and is sorcery-speed only.
+    #[test]
+    fn rubblebelt_maverick_exiles_itself_from_the_graveyard_for_a_counter() {
+        for (step, offered) in [(StepKind::DeclareAttackers, false), (StepKind::Main, true)] {
+            let mut s = board(&["Rubblebelt Maverick", "Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let card = crate::support::inspect::library_card(&s, 0, "Rubblebelt Maverick");
+            let card = move_card(&mut s, card, ZoneType::Graveyard);
+            s.advance_to_active_step(0, step);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let listed = s.action_space().actions.iter().any(
+                |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+            );
+            assert_eq!(listed, offered, "{step:?}");
+            if !offered {
+                continue;
+            }
+            activate_card(&mut s, card, 0);
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(Target::Permanent(ogre)));
+            }
+            settle(&mut s);
+            assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+            assert_eq!(
+                crate::support::inspect::zone_of(&s, crate::support::inspect::now(&s, card)),
+                Some(ZoneType::Exile)
+            );
+        }
+    }
+}
