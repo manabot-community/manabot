@@ -4782,4 +4782,95 @@ mod ruling_witnesses {
             .battlefield_permanents_named(0, "Treasure Token")
             .is_empty());
     }
+
+    /// A counterspell may target a spell that can't be countered; the spell survives.
+    #[test]
+    fn chimil_makes_its_controllers_spells_survive_a_counterspell() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            inspect::{now, top_spell, zone_of},
+            play::{cast_card, resolve_everything, spend_colorless},
+        };
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let mut s = five_color_setup(&["Chimil, the Inner Sun", "Sol Ring", "Counterspell"]);
+        s.force_permanent_on_battlefield(0, "Chimil, the Inner Sun");
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        cast_card(&mut s, ring);
+        spend_colorless(&mut s);
+        let spell = top_spell(&s).object;
+        let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
+        cast_card(&mut s, counter);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, now(&s, counter)), Some(ZoneType::Graveyard));
+    }
+
+    /// Two declared attackers means no creature attacked alone: no dread counter.
+    #[test]
+    fn grasping_shadows_gets_no_dread_counter_when_two_creatures_attack() {
+        let mut s = five_color_setup(&["Grasping Shadows", "Gray Ogre"]);
+        let shadows = s.force_permanent_on_battlefield(0, "Grasping Shadows");
+        set_counters(&mut s, shadows, CounterKind::Dread, 1);
+        let ogres: Vec<_> = (0..2)
+            .map(|_| {
+                let id = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+                clear_summoning_sickness(&mut s, id);
+                id
+            })
+            .collect();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &ogres);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, shadows, CounterKind::Dread), 1);
+    }
+
+    /// CR 613.4c: counters apply on top of the 5/4 base set by Zoetic Glyph.
+    #[test]
+    fn zoetic_glyph_keeps_counters_on_top_of_the_new_base_power_and_toughness() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            play::{cast_card, pay_rest, resolve_everything},
+        };
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Zoetic Glyph", "Juggernaut"]);
+        let jugg = put_onto_battlefield(&mut s, 0, "Juggernaut");
+        set_counters(&mut s, jugg, CounterKind::PlusOnePlusOne, 2);
+        let glyph = force_new_card_in_hand(&mut s, 0, "Zoetic Glyph");
+        cast_card(&mut s, glyph);
+        assert!(s.choose_target(Target::Permanent(jugg)));
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.game().characteristics(jugg).pt(), (7, 6));
+    }
+
+    /// An Equipment that becomes a creature stops being attached to its host.
+    #[test]
+    fn zoetic_glyph_unattaches_an_equipment_that_becomes_a_creature() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            play::{cast_card, pay_rest, resolve_everything},
+        };
+        use managym::state::game_object::{AttachmentTarget, Target};
+        let mut s = five_color_setup(&["Zoetic Glyph", "Bonesplitter", "Gray Ogre"]);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let host = crate::support::inspect::card_of(&s, ogre);
+        let gear = s.force_permanent_on_battlefield(0, "Bonesplitter");
+        s.game_mut().state.permanents[gear]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(host));
+        let glyph = force_new_card_in_hand(&mut s, 0, "Zoetic Glyph");
+        cast_card(&mut s, glyph);
+        assert!(s.choose_target(Target::Permanent(gear)));
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.game().state.permanents[gear]
+            .as_ref()
+            .unwrap()
+            .attached_to
+            .is_none());
+    }
 }

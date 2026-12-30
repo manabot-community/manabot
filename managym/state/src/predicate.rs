@@ -418,16 +418,16 @@ macro_rules! flags {
         pub enum FastFlag { $($flag),* }
         impl FastFlag {
             const ALL: &[Self] = &[$(Self::$flag),*];
-            fn pack(w: &WirePredicate, domain: &mut PredicateDomain) -> u32 {
+            fn pack(w: &WirePredicate, domain: &mut PredicateDomain) -> u64 {
                 let mut bits = 0;
                 $(if w.$field {
-                    bits |= 1 << Self::$flag as u32;
+                    bits |= 1u64 << Self::$flag as u32;
                     $(domain.0 |= PredicateDomain::$read.0;)+
                 })*
                 bits
             }
-            fn unpack(bits: u32, w: &mut WirePredicate) {
-                $(w.$field = bits & (1 << Self::$flag as u32) != 0;)*
+            fn unpack(bits: u64, w: &mut WirePredicate) {
+                $(w.$field = bits & (1u64 << Self::$flag as u32) != 0;)*
             }
         }
     }
@@ -470,7 +470,7 @@ flags! {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FastLeafMask {
-    flags: u32,
+    flags: u64,
     pub card_type: Option<CardType>,
     pub types_any: CardTypeSet,
     pub colors: u8,
@@ -644,7 +644,7 @@ impl PredicateNode {
 
 impl FastLeafMask {
     pub fn has(&self, flag: FastFlag) -> bool {
-        self.flags & (1 << flag as u32) != 0
+        self.flags & (1u64 << flag as u32) != 0
     }
 
     #[inline]
