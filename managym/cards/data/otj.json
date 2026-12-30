@@ -5506,7 +5506,7 @@
         "Triggered": {
           "condition": {
             "when": "Casts",
-            "who": "You",
+            "who": "AnyPlayer",
             "predicate": {"none_of": [{"card_type": "Creature"}]}
           },
           "program": [
@@ -5514,27 +5514,7 @@
               "effect": "DealDamage",
               "amount": {
                 "value": "SpellsCastThisTurn",
-                "who": "You",
-                "predicate": {"none_of": [{"card_type": "Creature"}]}
-              },
-              "what": {"Players": "TriggeringPlayer"}
-            }
-          ]
-        }
-      },
-      {
-        "Triggered": {
-          "condition": {
-            "when": "Casts",
-            "who": "Opponent",
-            "predicate": {"none_of": [{"card_type": "Creature"}]}
-          },
-          "program": [
-            {
-              "effect": "DealDamage",
-              "amount": {
-                "value": "SpellsCastThisTurn",
-                "who": "Opponent",
+                "who": "TriggeringPlayer",
                 "predicate": {"none_of": [{"card_type": "Creature"}]}
               },
               "what": {"Players": "TriggeringPlayer"}

@@ -2840,16 +2840,14 @@ impl Game {
 
     pub(super) fn spells_cast_this_turn(
         &self,
-        controller: PlayerId,
-        who: Actor,
+        seats: &[PlayerId],
         predicate: &CardPredicate,
         excluded: Option<ObjectId>,
         asker: Asker<'_>,
     ) -> usize {
-        [PlayerId(0), PlayerId(1)]
-            .into_iter()
-            .filter(|&seat| who.includes(controller, seat))
-            .map(|seat| {
+        seats
+            .iter()
+            .map(|&seat| {
                 let (unidentified, recorded) =
                     self.matching_casts_this_turn(seat, predicate, excluded, asker);
                 let count = if excluded.is_none() && predicate.is_default() {
@@ -4917,7 +4915,7 @@ mod cache_tests {
             (seat, CardPredicate::instant_or_sorcery(), Some(object), 0),
         ] {
             assert_eq!(
-                game.spells_cast_this_turn(seat, Actor::You, &predicate, excluded, Asker::Rules),
+                game.spells_cast_this_turn(&[seat], &predicate, excluded, Asker::Rules),
                 expected
             );
             assert_eq!(

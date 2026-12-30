@@ -3516,9 +3516,10 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             if *another { "other " } else { "" },
             predicate_description(predicate, "spells"),
             match who {
-                Actor::You => " you",
-                Actor::Opponent => " your opponents",
-                Actor::AnyPlayer => "",
+                PlayerSelector::You => " you".to_string(),
+                PlayerSelector::EachOpponent => " your opponents".to_string(),
+                PlayerSelector::EachPlayer => String::new(),
+                who => format!(" {}", player_description(triggering, who)),
             }
         ),
         EffectValue::CreaturesDiedThisTurn { predicate, who } => format!(

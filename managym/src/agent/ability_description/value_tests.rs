@@ -85,7 +85,7 @@ pub(crate) fn effect_value_witnesses(
             who: crate::state::ability::PlayerSelector::You,
         }, "the number of sources controlled by you that dealt damage this turn";
         SpellsCastThisTurn { .. } => SpellsCastThisTurn {
-            who: Actor::You,
+            who: crate::state::ability::PlayerSelector::You,
             predicate: Box::new(CardPredicate::creature()),
             another: false,
         }, "the number of creature spells you cast this turn";
@@ -318,7 +318,7 @@ fn describes_batch_etb_and_second_main_phase() {
 #[test]
 fn another_spells_cast_this_turn_renders_other() {
     let value = EffectValue::SpellsCastThisTurn {
-        who: Actor::You,
+        who: crate::state::ability::PlayerSelector::You,
         predicate: Box::default(),
         another: true,
     };

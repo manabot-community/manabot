@@ -3931,7 +3931,7 @@ pub enum EffectValue {
     /// Matching spells `who` cast this turn, read as cast (CR 601.2i); copies
     /// are never cast (CR 707.10).
     SpellsCastThisTurn {
-        who: Actor,
+        who: PlayerSelector,
         #[author(default = Box::<CardPredicate>::default())]
         predicate: Box<CardPredicate>,
         /// "other spells": the ability's source spell is not counted
@@ -10789,6 +10789,7 @@ impl EffectValue {
             | Self::TurnHistory { who, .. }
             | Self::DamageDealtThisTurn { who, .. }
             | Self::DamageSourcesThisTurn { who }
+            | Self::SpellsCastThisTurn { who, .. }
             | Self::Devotion { who, .. } => who.context_reads(),
             Self::Arithmetic { left, right, .. } => left.context_reads() | right.context_reads(),
             Self::Objects { of, .. } => of.context_reads(),
@@ -10808,7 +10809,6 @@ impl EffectValue {
             | Self::MostPermanentsSharingName(_)
             | Self::AttackedThisTurn(_)
             | Self::AttackedThisTurnBy { .. }
-            | Self::SpellsCastThisTurn { .. }
             | Self::CreaturesDiedThisTurn { .. } => ContextMask::NONE,
         }
     }
@@ -10840,9 +10840,11 @@ impl EffectValue {
                 }
             }
             Self::SpellsCastThisTurn {
-                predicate, another, ..
+                who,
+                predicate,
+                another,
             } => {
-                let needs = Needs::predicate(predicate);
+                let needs = Needs::predicate(predicate).union(who.needs());
                 if *another {
                     needs.union(Needs::SOURCE)
                 } else {
