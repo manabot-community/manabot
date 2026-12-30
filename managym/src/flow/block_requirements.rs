@@ -252,13 +252,15 @@ impl Game {
                 .map(needs_partner)
                 .collect(),
         });
-        let pair_requirements = paired.then(|| PairRequirements {
-            remaining: active_remaining
-                .iter()
-                .map(|&b| self.pair_requirements(&attackers, b))
-                .collect(),
-            current: self.pair_requirements(&attackers, blocker),
-        });
+        let pair_requirements = paired
+            .then(|| PairRequirements {
+                remaining: active_remaining
+                    .iter()
+                    .map(|&b| self.pair_requirements(&attackers, b))
+                    .collect(),
+                current: self.pair_requirements(&attackers, blocker),
+            })
+            .filter(|p| !p.current.is_empty() || p.remaining.iter().any(|row| !row.is_empty()));
         let general = || {
             let reward = |id| {
                 if required {
@@ -281,7 +283,8 @@ impl Game {
             )
         };
         let budgeted = budget.is_some() && rules.iter().any(|r| r.min_blockers > 0);
-        let mut chosen = if required || paired || company.is_some() || budgeted {
+        let mut chosen = if required || pair_requirements.is_some() || company.is_some() || budgeted
+        {
             general()
         } else if rules.iter().all(|r| r.min_blockers == 0) {
             let fast = no_minimum_best_choices(
@@ -427,6 +430,10 @@ fn general_best_choices(
     let mut counts = counts.to_vec();
     let committed = counts.iter().sum::<usize>();
     let mut blocked = vec![None; rules.len()];
+    let remaining_pairs = pairs
+        .map(|p| p.remaining.as_slice())
+        .filter(|rows| rows.iter().any(|row| !row.is_empty()));
+    let mut unrestricted = None;
     let mut remaining = |choice: Option<usize>| {
         let choice_edges = match choice {
             Some(i) => {
@@ -443,7 +450,7 @@ fn general_best_choices(
                 &counts,
                 &mut blocked,
                 rewards,
-                pairs.map(|p| p.remaining.as_slice()),
+                remaining_pairs,
                 minimum,
                 budget,
             )
@@ -456,8 +463,17 @@ fn general_best_choices(
             if minimum == 0 || company.committed || (choice.is_some() && company.current) {
                 together
             } else {
-                let unrestricted = exclude_blockers(choice_edges, &company.remaining);
-                together.max(solve(&unrestricted, 0))
+                // Only declining can suppress interchangeable blockers.
+                let alone = if choice.is_none() && decline_edges.is_some() {
+                    solve(&exclude_blockers(choice_edges, &company.remaining), 0)
+                } else {
+                    solve(
+                        unrestricted
+                            .get_or_insert_with(|| exclude_blockers(edges, &company.remaining)),
+                        0,
+                    )
+                };
+                together.max(alone)
             }
         } else {
             solve(choice_edges, 0)
@@ -472,8 +488,8 @@ fn general_best_choices(
     // changes neither slots nor score. Only the current pair gain can differ.
     let mut shared_bound = None;
     maximizing_block_choices(options, |choice| {
-        let bound = match (choice, pairs) {
-            (Some(i), Some(_)) if rules[i] == BlockRequirements::default() => {
+        let bound = match choice {
+            Some(i) if rules[i] == BlockRequirements::default() => {
                 *shared_bound.get_or_insert_with(|| remaining(choice))
             }
             _ => remaining(choice),
@@ -744,8 +760,7 @@ fn block_requirement_bound(
         return None;
     }
     let rewards_blockers = rewards.iter().any(|&reward| reward > 0);
-    let valued =
-        rewards_blockers || pairs.is_some_and(|rows| rows.iter().any(|row| !row.is_empty()));
+    let valued = rewards_blockers || pairs.is_some();
     let (scale, mut score, mut slot_groups) =
         requirement_slots(rules, edges, counts, blocked, valued, min_matched)?;
     if slot_groups.is_empty() {
@@ -754,6 +769,7 @@ fn block_requirement_bound(
     let mut total = counts.to_vec();
     if let Some(pairs) = pairs {
         score += pair_requirement_bound(
+            rules,
             edges,
             rewards,
             pairs,
@@ -874,6 +890,7 @@ const REQUIRED_SLOT: i64 = 1 << 40;
 /// for every number of blockers, and its gains only shrink, so stopping when
 /// the next gain is not positive (and the minimum is met) is optimal.
 fn pair_requirement_bound(
+    rules: &[BlockRequirements],
     edges: &[Vec<usize>],
     rewards: &[usize],
     pairs: &[Vec<(usize, usize)>],
@@ -885,13 +902,36 @@ fn pair_requirement_bound(
 ) -> Option<usize> {
     let blockers = rewards.len();
     let (source, sink) = (0, 1 + blockers + edges.len());
-    let mut flow = MaxGainFlow::new(sink + 1);
+    // With no minimum, an unrewarded block on a default attacker can
+    // always be dropped. Reserve only for potential scoring edges there.
+    let optional = |i: usize| min_matched == 0 && rules[i] == BlockRequirements::default();
+    let rewarded = rewards.iter().filter(|&&r| r > 0).count();
+    let edge_bound = edges
+        .iter()
+        .enumerate()
+        .map(|(i, list)| {
+            if optional(i) {
+                list.len().min(rewarded)
+            } else {
+                list.len()
+            }
+        })
+        .sum::<usize>()
+        + if min_matched == 0 {
+            pairs.iter().map(Vec::len).sum()
+        } else {
+            0
+        };
+    let mut flow = MaxGainFlow::new(sink + 1, blockers + edge_bound + slot_groups.len());
     for blocker in 0..blockers {
         flow.arc(source, 1 + blocker, 1, 0);
     }
     for (attacker, list) in edges.iter().enumerate() {
         for &blocker in list {
             let gain = scale * (rewards[blocker] + pair_count(&pairs[blocker], attacker));
+            if gain == 0 && optional(attacker) {
+                continue;
+            }
             flow.arc(1 + blocker, 1 + blockers + attacker, 1, gain as i64);
         }
     }
@@ -910,13 +950,13 @@ fn pair_requirement_bound(
     let mut matched = 0;
     let mut total = 0i64;
     while matched < limit {
-        let Some((gain, path)) = flow.best_path(source, sink) else {
+        let Some(gain) = flow.best_path(source, sink) else {
             break;
         };
         if gain <= 0 && matched >= min_matched {
             break;
         }
-        flow.push(&path);
+        flow.push(source, sink);
         matched += 1;
         total += gain;
     }
@@ -939,73 +979,91 @@ fn pair_requirement_bound(
 /// Max-gain augmenting paths on a unit-capacity source (SPFA; the residual
 /// graph of successive best paths has no positive cycle).
 struct MaxGainFlow {
-    out: Vec<Vec<usize>>,
-    to: Vec<usize>,
-    capacity: Vec<usize>,
-    gain: Vec<i64>,
+    head: Vec<usize>,
+    arcs: Vec<FlowArc>,
+    best: Vec<i64>,
+    via: Vec<usize>,
+    queued: Vec<bool>,
+    queue: std::collections::VecDeque<usize>,
+}
+
+struct FlowArc {
+    next: usize,
+    to: usize,
+    capacity: usize,
+    gain: i64,
 }
 
 impl MaxGainFlow {
-    fn new(nodes: usize) -> Self {
+    const END: usize = usize::MAX;
+
+    fn new(nodes: usize, arcs: usize) -> Self {
         Self {
-            out: vec![Vec::new(); nodes],
-            to: Vec::new(),
-            capacity: Vec::new(),
-            gain: Vec::new(),
+            head: vec![Self::END; nodes],
+            arcs: Vec::with_capacity(2 * arcs),
+            best: vec![i64::MIN; nodes],
+            via: vec![Self::END; nodes],
+            queued: vec![false; nodes],
+            queue: std::collections::VecDeque::with_capacity(nodes),
         }
     }
 
     /// Add an arc and its residual twin; returns the arc id.
     fn arc(&mut self, from: usize, to: usize, capacity: usize, gain: i64) -> usize {
-        let id = self.to.len();
-        self.out[from].push(id);
-        self.out[to].push(id + 1);
-        self.to.extend([to, from]);
-        self.capacity.extend([capacity, 0]);
-        self.gain.extend([gain, -gain]);
+        let id = self.arcs.len();
+        self.arcs.push(FlowArc {
+            next: self.head[from],
+            to,
+            capacity,
+            gain,
+        });
+        self.head[from] = id;
+        self.arcs.push(FlowArc {
+            next: self.head[to],
+            to: from,
+            capacity: 0,
+            gain: -gain,
+        });
+        self.head[to] = id + 1;
         id
     }
 
     /// Units pushed through arc `id`.
     fn flow(&self, id: usize) -> usize {
-        self.capacity[id ^ 1]
+        self.arcs[id ^ 1].capacity
     }
 
-    fn best_path(&self, source: usize, sink: usize) -> Option<(i64, Vec<usize>)> {
-        let mut best = vec![i64::MIN; self.out.len()];
-        let mut via = vec![usize::MAX; self.out.len()];
-        let mut queued = vec![false; self.out.len()];
-        let mut queue = std::collections::VecDeque::from([source]);
-        best[source] = 0;
-        while let Some(node) = queue.pop_front() {
-            queued[node] = false;
-            for &arc in &self.out[node] {
-                let next = self.to[arc];
-                if self.capacity[arc] > 0 && best[node] + self.gain[arc] > best[next] {
-                    best[next] = best[node] + self.gain[arc];
-                    via[next] = arc;
-                    if !std::mem::replace(&mut queued[next], true) {
-                        queue.push_back(next);
+    fn best_path(&mut self, source: usize, sink: usize) -> Option<i64> {
+        // Each search drains the queue and overwrites via for all reached nodes.
+        self.best.fill(i64::MIN);
+        self.best[source] = 0;
+        self.queue.push_back(source);
+        self.queued[source] = true;
+        while let Some(node) = self.queue.pop_front() {
+            self.queued[node] = false;
+            let mut id = self.head[node];
+            while id != Self::END {
+                let arc = &self.arcs[id];
+                let next = arc.to;
+                if arc.capacity > 0 && self.best[node] + arc.gain > self.best[next] {
+                    self.best[next] = self.best[node] + arc.gain;
+                    self.via[next] = id;
+                    if !std::mem::replace(&mut self.queued[next], true) {
+                        self.queue.push_back(next);
                     }
                 }
+                id = arc.next;
             }
         }
-        if best[sink] == i64::MIN {
-            return None;
-        }
-        let mut path = Vec::new();
-        let mut node = sink;
-        while node != source {
-            path.push(via[node]);
-            node = self.to[via[node] ^ 1];
-        }
-        Some((best[sink], path))
+        (self.best[sink] != i64::MIN).then_some(self.best[sink])
     }
 
-    fn push(&mut self, path: &[usize]) {
-        for &arc in path {
-            self.capacity[arc] -= 1;
-            self.capacity[arc ^ 1] += 1;
+    fn push(&mut self, source: usize, mut node: usize) {
+        while node != source {
+            let id = self.via[node];
+            self.arcs[id].capacity -= 1;
+            self.arcs[id ^ 1].capacity += 1;
+            node = self.arcs[id ^ 1].to;
         }
     }
 }
@@ -1603,7 +1661,8 @@ mod tests {
                 ..Default::default()
             },
         ];
-        let pair_sets: [[Vec<(usize, usize)>; 3]; 4] = [
+        let pair_sets: [[Vec<(usize, usize)>; 3]; 5] = [
+            [vec![], vec![], vec![]],
             [vec![(0, 1)], vec![(1, 1)], vec![]],
             [vec![(0, 1)], vec![(0, 2)], vec![(1, 1)]],
             [vec![(1, 1)], vec![(1, 1)], vec![(0, 1), (1, 1)]],
