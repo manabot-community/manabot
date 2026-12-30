@@ -67,11 +67,7 @@ impl PaymentModel<'_> {
     /// those taps cannot alter the board that prices or produces mana.
     pub(super) fn exact_tap_model(&self) -> Option<Self> {
         let coupled = self.coupled.as_ref()?;
-        if coupled.hand.is_some()
-            || coupled.ordered_taps
-            || coupled.graveyard.is_some()
-            || coupled.tapped_return.is_some()
-        {
+        if coupled.ordered_taps || coupled.has_auxiliary_costs_or_sources() {
             return None;
         }
         Some(Self {
@@ -523,9 +519,7 @@ impl<'a> CoupledPayment<'a> {
         if choice.remaining != 1
             || !matches!(choice.how, How::Sacrificed | How::Tapped)
             || fee.mana_value != 0
-            || self.hand.is_some()
-            || self.graveyard.is_some()
-            || self.tapped_return.is_some()
+            || self.has_auxiliary_costs_or_sources()
         {
             return false;
         }

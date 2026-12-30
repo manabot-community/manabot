@@ -889,6 +889,16 @@ impl Obligation {
         }
     }
 
+    fn mana_only(obligations: &[Self]) -> Option<&ManaCost> {
+        match obligations {
+            [Self::Pay {
+                cost,
+                taps: Taps::None,
+            }] => Some(cost),
+            _ => None,
+        }
+    }
+
     fn mana_and_life(cost: &ManaCost, life: LifeCost) -> Vec<Self> {
         let mut obligations = vec![Self::mana(cost.clone())];
         obligations.extend(Self::life(life));
@@ -2166,13 +2176,7 @@ impl CachedPayment {
             return Some(self.path.clone());
         }
         if self.sources.len() != sources.len()
-            || !matches!(
-                self.obligations.as_slice(),
-                [Obligation::Pay {
-                    taps: Taps::None,
-                    ..
-                }]
-            )
+            || Obligation::mana_only(&self.obligations).is_none()
             || !sources.iter().any(|s| s.owed)
         {
             return None;
@@ -7135,11 +7139,7 @@ impl Game {
             return false;
         }
         let obligations = self.announced_obligations(player, payment, model.coupled.is_some(), 0);
-        let [Obligation::Pay {
-            cost,
-            taps: Taps::None,
-        }] = obligations.as_slice()
-        else {
+        let Some(cost) = Obligation::mana_only(&obligations) else {
             return false;
         };
         let exact = model.exact_tap_model();
@@ -8465,15 +8465,7 @@ impl Game {
             // Floating all the units must not saturate a pool color.
             u8::try_from(units).ok()?;
             let owed = self.announced_obligations(player, payment, true, 0);
-            if !matches!(
-                owed.as_slice(),
-                [Obligation::Pay {
-                    taps: Taps::None,
-                    ..
-                }]
-            ) {
-                return None;
-            }
+            Obligation::mana_only(&owed)?;
             let demand = Demand::new(model.life, &owed, SourcePolicy::ManaOnly, 0)?;
             if !index.payable(&supply, &demand, [None; 3], None)? {
                 return None;
@@ -9443,15 +9435,6 @@ impl Game {
         let model = model.exact_tap_model().unwrap_or(model);
         let pool = self.state.players[player.0].mana_pool.mana();
         let life = self.payment_life_owed(player);
-        let fixed_prefix = |path: &[PaymentStep]| {
-            path.iter()
-                .take_while(|step| !matches!(step, PaymentStep::Spend))
-                .map(|step| match step {
-                    PaymentStep::Fixed(source) => Ok(AutomaticTap::fixed(*source)),
-                    _ => Err(AgentError("unexpected step in fixed mana witness".into())),
-                })
-                .collect()
-        };
         // CR 601.2g–h, 602.2b. With no other obligation and no
         // coupled effects, a funded pool spends before any fixed tap.
         // There is no source choice for the autotapper to improve.
@@ -9467,38 +9450,12 @@ impl Game {
             );
             #[cfg(feature = "benchmark")]
             crate::benchmark_payments::record_witness(&path);
-            return fixed_prefix(&path);
+            return Ok(Vec::new());
         }
-        let path = model
+        model
             .problem(pool, &Obligation::mana_and_life(cost, life))
             .with_policy(SourcePolicy::FixedOnly)
-            .witness();
-        if model.coupled.is_some() {
-            // A later source may depend on an earlier tap. Execute the witness in order.
-            let path = path.ok_or_else(|| AgentError("not enough exact automatic mana".into()))?;
-            return fixed_prefix(&path);
-        }
-        let Some(path) = path else {
-            return self
-                .automatic_choice_taps(player, cost, &model)
-                .ok_or_else(|| AgentError("not enough automatic mana".into()));
-        };
-        // The witness proved the cost payable; the choice selects
-        // which fixed sources pay it. Only the payer's own hand and
-        // permanents are read.
-        let choice = model.choose_taps(
-            pool,
-            cost,
-            &self.saved_obligations(player),
-            &path,
-            || self.source_reluctance(&model),
-            || self.payment_followups(player, cost, &model),
-        );
-        Ok(choice
-            .taps
-            .into_iter()
-            .map(|index| AutomaticTap::fixed(model.sources[index].permanent))
-            .collect())
+            .choose_auto_taps(self, player, cost)
     }
 
     /// If fixed sources cannot fund a payment, let the existing witness
