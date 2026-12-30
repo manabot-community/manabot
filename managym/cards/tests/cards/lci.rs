@@ -4301,14 +4301,26 @@ fn bloodthorn_flail_is_offered_when_only_a_mana_branch_is_affordable() {
     use crate::support::play::{enter_and_settle, offers_ability};
     use managym::state::zone::ZoneType;
     // {3} unreduced needs three lands; a Mauler's reduction leaves {1}.
-    for (mauler, lands, offered) in [(false, 3, true), (false, 2, false), (true, 1, true), (true, 0, false)] {
+    for (mauler, lands, offered) in [
+        (false, 3, true),
+        (false, 2, false),
+        (true, 1, true),
+        (true, 0, false),
+    ] {
         let mut s = crate::support::game::five_color_unfunded_setup(&[
             "Bloodthorn Flail",
             "Dwarven Mauler",
             "Plains",
             "Craw Wurm",
         ]);
-        s.force_permanent_on_battlefield(0, if mauler { "Dwarven Mauler" } else { "Craw Wurm" });
+        s.force_permanent_on_battlefield(
+            0,
+            if mauler {
+                "Dwarven Mauler"
+            } else {
+                "Craw Wurm"
+            },
+        );
         for _ in 0..lands {
             let land = s.force_permanent_on_battlefield(0, "Plains");
             crate::support::game::clear_summoning_sickness(&mut s, land);
