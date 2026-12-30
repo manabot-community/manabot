@@ -1130,7 +1130,7 @@ fn ordinary_casts_and_draws_skip_battlefield_move_listeners() {
             &movement(Stack, Graveyard, false),
             &sources,
             |_| true,
-            &mut None
+            &mut TriggerMatches::default()
         )
         .len(),
         1

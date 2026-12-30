@@ -2320,7 +2320,7 @@ impl Game {
         &mut self,
         event: &GameEvent,
         sources: &[TriggerSourceSnapshot],
-        before_move: Option<Lookback<'_>>,
+        before_move: Option<Lookback<'_, '_>>,
         graveyard_arrivals: &[ObjectId],
         matches: &mut TriggerMatches,
     ) {
