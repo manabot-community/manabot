@@ -8674,6 +8674,65 @@ mod lci_explore_triggers {
         assert_eq!(counters_of(&s, axejaw, CounterKind::PlusOnePlusOne), 1);
     }
 
+    /// CR 701.44b: with no card to reveal the creature still explores, so
+    /// Cave-Diver triggers; Nicanzil needs a revealed card and stays quiet.
+    #[test]
+    fn an_empty_library_explore_triggers_the_diver_but_not_nicanzil() {
+        use managym::state::game_object::PlayerId;
+        let mut s = five_color_setup(&[
+            "Pathfinding Axejaw",
+            "Merfolk Cave-Diver",
+            "Nicanzil, Current Conductor",
+        ]);
+        let diver = s.force_permanent_on_battlefield(0, "Merfolk Cave-Diver");
+        let nicanzil = s.force_permanent_on_battlefield(0, "Nicanzil, Current Conductor");
+        let card = library_card(&s, 0, "Pathfinding Axejaw");
+        let rest: Vec<_> = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .iter()
+            .copied()
+            .filter(|&id| id != card)
+            .collect();
+        for id in rest {
+            s.game_mut()
+                .state
+                .place_object(id, PlayerId(0), ZoneType::Graveyard);
+        }
+        move_card(&mut s, card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::resolve_everything(&mut s);
+        let axejaw = permanent_of(&s, now(&s, card)).unwrap();
+        assert_eq!(power(&s, diver), 3);
+        assert_eq!(counters_of(&s, axejaw, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, nicanzil, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// Cave-Diver and Nicanzil watch creatures their controller controls: an
+    /// opponent's creature exploring triggers neither.
+    #[test]
+    fn an_opponents_explore_triggers_neither_watcher() {
+        use crate::support::game::pin_library_top;
+        let mut s = five_color_setup(&[
+            "Pathfinding Axejaw",
+            "Merfolk Cave-Diver",
+            "Nicanzil, Current Conductor",
+            "Gray Ogre",
+        ]);
+        let diver = s.force_permanent_on_battlefield(0, "Merfolk Cave-Diver");
+        let nicanzil = s.force_permanent_on_battlefield(0, "Nicanzil, Current Conductor");
+        pin_library_top(&mut s, 1, &["Gray Ogre"]);
+        let card = library_card(&s, 1, "Pathfinding Axejaw");
+        move_card(&mut s, card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        answer_explore(&mut s, true);
+        settle(&mut s);
+        assert_eq!(power(&s, diver), 2);
+        assert_eq!(counters_of(&s, nicanzil, CounterKind::PlusOnePlusOne), 0);
+    }
+
     /// CR 701.44a: a creature that left the battlefield before its explore
     /// still explores, and Cave-Diver and Nicanzil still trigger.
     #[test]
@@ -9994,6 +10053,34 @@ mod lci_temple_transform_gates {
         set_counters(&mut s, temple, CounterKind::Time, 0);
         s.set_player_mana_pool(0, "2U");
         assert!(offers_ability(&mut s, temple, 1), "no time counters");
+    }
+
+    /// CR 508.4: Gnomes put onto the battlefield attacking never "attacked",
+    /// so two declared attackers plus Anim Pakal's tokens do not enable the
+    /// Temple of Civilization.
+    #[test]
+    fn temple_of_civilization_ignores_tokens_put_onto_the_battlefield_attacking() {
+        let mut s = five_color_setup(&[
+            "Ojer Taq, Deepest Foundation",
+            "Anim Pakal, Thousandth Moon",
+            "Gray Ogre",
+        ]);
+        let temple = flipped(&mut s, "Ojer Taq, Deepest Foundation");
+        let pakal = s.force_permanent_on_battlefield(0, "Anim Pakal, Thousandth Moon");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        for id in [pakal, ogre] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[pakal, ogre]);
+        settle(&mut s);
+        assert!(
+            !s.battlefield_permanents_named(0, "Gnome Token").is_empty(),
+            "Pakal's trigger made attacking Gnomes"
+        );
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.set_player_mana_pool(0, "2W");
+        assert!(!offers_ability(&mut s, temple, 0), "two attackers declared");
     }
 
     /// Temple of Civilization: attacked with three or more creatures this turn.
