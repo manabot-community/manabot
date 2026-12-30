@@ -1,0 +1,19 @@
+at: c86e122dc27ce1e3abfb145e0cc474fb500c326e
+first:
+  - path: docs/engine.md
+    why: Rules and behavior of collect-evidence mana abilities
+  - path: managym/state/src/card.rs
+    why: Ability model for collect-evidence mana costs
+  - path: managym/src/flow/mana.rs
+    why: Upfront evidence phase in mana activation
+  - path: managym/src/flow/mana/coupled.rs
+    why: Payment solver branching over evidence
+  - path: managym/src/flow/decision.rs
+    why: Decision flow and action selection
+  - path: managym/cards/tests/cards/mkm.rs
+    why: Cryptex end-to-end tests
+hide:
+  - path: managym/cards/data/mkm.json
+    why: Card data
+  - path: managym/tests/fixtures/
+    why: Fixture snapshots
