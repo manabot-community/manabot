@@ -1,0 +1,12 @@
+at: 85489a4eb79b7bc81ba5288e7473d6d837854aff
+first:
+  - path: docs/development.md
+    why: Documents the sentinel gate
+  - path: managym/perf/stress_states.json
+    why: Sentinel list lives here
+  - path: scripts/stress_states.py
+    why: --sentinels runner
+  - path: .github/workflows/ci.yml
+    why: New stress-states job
+  - path: .github/ci/select-tests.sh
+    why: Routes engine diffs to the job
