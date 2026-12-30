@@ -11473,6 +11473,27 @@ fn prairie_dog_activation_expires_at_end_of_turn() {
     assert_eq!(counters_of(&s, sheriff, CounterKind::PlusOnePlusOne), 2);
 }
 
+/// Prairie Dog's activation and Doubling Season both modify the same counter placement; the controller orders them.
+#[test]
+#[ignore = "otj-8: moving Sheriff of Safe Passage onto the battlefield with Prairie Dog's activation and Doubling Season both applying leaves it in the library with only PassPriority offered; no replacement-order decision is surfaced"]
+fn prairie_dog_activation_composes_with_doubling_season() {
+    let mut s = five_color_unfunded_setup(&[
+        "Prairie Dog",
+        "Sheriff of Safe Passage",
+        "Doubling Season",
+    ]);
+    let dog = s.force_permanent_on_battlefield(0, "Prairie Dog");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.set_player_mana_pool(0, "4W");
+    activate(&mut s, dog, 0);
+    settle(&mut s);
+    let sheriff = enter_and_settle(&mut s, "Sheriff of Safe Passage");
+    let sheriff = permanent_of(&s, sheriff).expect("on the battlefield");
+    // Base 2 (own + one other creature): (2+1)*2 = 6 or 2*2+1 = 5 by replacement order.
+    let n = counters_of(&s, sheriff, CounterKind::PlusOnePlusOne);
+    assert!(n == 5 || n == 6, "got {n}");
+}
+
 /// Prickly Pair makes a 1/1 Mercenary token.
 #[test]
 fn prickly_pair_makes_a_mercenary() {
