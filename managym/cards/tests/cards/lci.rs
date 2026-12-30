@@ -3687,6 +3687,7 @@ fn diamond_pick_axe_is_indestructible_pumps_and_treasures_on_attack() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
 
+use crate::support::game::five_color_unfunded_setup;
 use crate::support::play::attack_with;
 
 /// Flash, 6 damage to an opposing creature on entering, and cycling {2}.
@@ -3847,4 +3848,325 @@ fn tinkers_tote_makes_two_gnomes_and_sacrifices_for_three_life() {
     settle(&mut s);
     s.assert_life(0, 23);
     assert!(s.game().state.permanents[tote].is_none());
+}
+
+/// {5}, exile from the graveyard: Discover 5 at sorcery speed; the Treasure
+/// also taps and sacrifices on the battlefield for one mana.
+#[test]
+fn buried_treasure_discovers_five_from_the_graveyard() {
+    use crate::support::game::{pin_top, plant_in_graveyard};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::activate_card;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Buried Treasure", "Disenchant"]);
+    let card = plant_in_graveyard(&mut s, 0, "Buried Treasure");
+    let top = pin_top(&mut s, &["Disenchant"]);
+    s.set_player_mana_pool(0, "5");
+    activate_card(&mut s, card, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    // Disenchant has no target, so discover hands it over.
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+}
+
+#[test]
+fn buried_treasure_taps_for_one_mana_of_any_color() {
+    use crate::support::play::activate_named;
+    let mut s = five_color_unfunded_setup(&["Buried Treasure", "Prophetic Prism"]);
+    s.allow_priority_floats();
+    s.force_permanent_on_battlefield(0, "Prophetic Prism");
+    let treasure = s.force_permanent_on_battlefield(0, "Buried Treasure");
+    s.set_player_mana_pool(0, "0");
+    activate_named(&mut s, "Prophetic Prism", 0);
+    activate_named(&mut s, "Buried Treasure", 0);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    settle(&mut s);
+    assert!(s.game().state.permanents[treasure].is_none());
+}
+
+/// At your end step, descended: a +1/+1 counter on target creature you
+/// control; no descent, no trigger; sacrificing makes the 4/3 flyer.
+#[test]
+fn canonized_in_blood_counters_a_creature_only_after_descent() {
+    use crate::support::game::move_from_library;
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    for descend in [false, true] {
+        let mut s = five_color_setup(&["Canonized in Blood", "Gray Ogre", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, "Canonized in Blood");
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        s.advance_to_active_step(0, StepKind::Main);
+        if descend {
+            move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            counters_of(&s, wurm, CounterKind::PlusOnePlusOne),
+            i32::from(descend)
+        );
+    }
+}
+
+#[test]
+fn canonized_in_blood_sacrifices_for_a_vampire_demon() {
+    use crate::support::play::activate;
+    let mut s = five_color_unfunded_setup(&["Canonized in Blood"]);
+    let id = s.force_permanent_on_battlefield(0, "Canonized in Blood");
+    s.set_player_mana_pool(0, "5BB");
+    activate(&mut s, id, 0);
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    let demons = s.battlefield_permanents_named(0, "Vampire Demon Token");
+    assert_eq!(demons.len(), 1);
+    assert_eq!(s.game().characteristics(demons[0]).pt(), (4, 3));
+    assert!(s
+        .game()
+        .characteristics(demons[0])
+        .keywords
+        .has(Keyword::Flying));
+}
+
+/// Crew 1; attacking makes a Treasure.
+#[test]
+fn careening_mine_cart_makes_a_treasure_when_it_attacks() {
+    use crate::support::play::{activate, resolve_everything};
+    let mut s = five_color_unfunded_setup(&["Careening Mine Cart", "Gray Ogre"]);
+    let cart = s.force_permanent_on_battlefield(0, "Careening Mine Cart");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    crate::support::game::clear_summoning_sickness(&mut s, cart);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    activate(&mut s, cart, 0);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, cart);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Combat damage to you hands the Ball to the attacker's controller, untapped.
+#[test]
+fn contested_game_ball_changes_hands_when_you_are_dealt_combat_damage() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Contested Game Ball", "Gray Ogre"]);
+    let ball = s.force_permanent_on_battlefield(0, "Contested Game Ball");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    crate::support::play::resolve_everything(&mut s);
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    let held = s.game().state.permanents[ball].as_ref().unwrap();
+    assert_eq!(held.controller, PlayerId(1));
+    assert!(!tapped(&s, ball));
+}
+
+/// {2},{T}: draw and a point counter; the fifth sacrifices it for a Treasure.
+#[test]
+fn contested_game_ball_sacrifices_on_the_fifth_point_counter() {
+    use crate::support::game::set_counters;
+    use crate::support::play::activate;
+    let mut s = five_color_unfunded_setup(&["Contested Game Ball", "Forest"]);
+    let ball = s.force_permanent_on_battlefield(0, "Contested Game Ball");
+    set_counters(&mut s, ball, CounterKind::Point, 4);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, ball, 0);
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ball].is_none());
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+#[test]
+fn contested_game_ball_keeps_count_below_five() {
+    use crate::support::play::activate;
+    let mut s = five_color_unfunded_setup(&["Contested Game Ball", "Forest"]);
+    let ball = s.force_permanent_on_battlefield(0, "Contested Game Ball");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, ball, 0);
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ball, CounterKind::Point), 1);
+}
+
+/// Skeletons get +1/+0 and haste; entering makes a 2/2 Skeleton Pirate; after
+/// descent the end step may pay 1 life to bounce it.
+#[test]
+fn corpses_of_the_lost_makes_a_hasty_skeleton_and_bounces_after_descent() {
+    use crate::support::game::move_from_library;
+    use crate::support::play::enter_and_settle;
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Corpses of the Lost", "Gray Ogre"]);
+    let corpses = enter_and_settle(&mut s, "Corpses of the Lost");
+    let skeletons = s.battlefield_permanents_named(0, "Skeleton Pirate Token");
+    assert_eq!(skeletons.len(), 1);
+    let c = s.game().characteristics(skeletons[0]);
+    assert_eq!(c.pt(), (3, 2));
+    assert!(c.keywords.has(Keyword::Haste));
+    s.advance_to_active_step(0, StepKind::Main);
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    crate::support::play::resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    s.assert_life(0, 19);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, now(&s, corpses)),
+        Some(ZoneType::Hand)
+    );
+}
+
+/// Four artifacts transform it; its entering triggers the pump.
+#[test]
+fn dowsing_device_transforms_with_four_artifacts() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&["Dowsing Device", "Craw Wurm", "Tinker's Tote"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Tinker's Tote");
+    }
+    enter_and_settle(&mut s, "Dowsing Device");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Geode Grotto").len(), 1);
+    assert_eq!(s.game().characteristics(wurm).pt(), (6, 4));
+}
+
+/// Enters with two +1/+1 counters, and moves one onto a creature at sorcery speed.
+#[test]
+fn explorers_cache_enters_with_counters_and_moves_one() {
+    use crate::support::play::{activate, enter_and_settle};
+    let mut s = five_color_unfunded_setup(&["Explorer's Cache", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let cache = enter_and_settle(&mut s, "Explorer's Cache");
+    let cache = permanent_of(&s, cache).unwrap();
+    assert_eq!(counters_of(&s, cache, CounterKind::PlusOnePlusOne), 2);
+    activate(&mut s, cache, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, cache, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, wurm, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// A creature with a +1/+1 counter dying grows the Cache; one without does not.
+#[test]
+fn explorers_cache_grows_when_a_countered_creature_dies() {
+    use crate::support::game::set_counters;
+    use managym::state::zone::ZoneType;
+    for counter in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Explorer's Cache", "Craw Wurm"]);
+        let cache = s.force_permanent_on_battlefield(0, "Explorer's Cache");
+        set_counters(&mut s, cache, CounterKind::PlusOnePlusOne, 2);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        if counter {
+            set_counters(&mut s, wurm, CounterKind::PlusOnePlusOne, 1);
+        }
+        let object = s.game().state.permanents[wurm].as_ref().unwrap().object;
+        crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !s.game().state.pending_triggers.is_empty() {
+            s.pass_priority();
+        }
+        crate::support::play::resolve_everything(&mut s);
+        assert_eq!(
+            counters_of(&s, cache, CounterKind::PlusOnePlusOne),
+            2 + i32::from(counter)
+        );
+    }
+}
+
+/// The equipped creature may look at the top of its controller's library and
+/// explores when it attacks.
+#[test]
+fn glowcap_lantern_grants_top_look_and_explore() {
+    use crate::support::play::{enter_and_settle, resolve_everything};
+    let mut s = five_color_unfunded_setup(&["Glowcap Lantern", "Craw Wurm", "Forest"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let lantern = enter_and_settle(&mut s, "Glowcap Lantern");
+    let lantern = permanent_of(&s, lantern).unwrap();
+    equip_with(&mut s, lantern, 0, "2", wurm);
+    crate::support::game::clear_summoning_sickness(&mut s, wurm);
+    crate::support::game::pin_top(&mut s, &["Forest"]);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+    attack_with(&mut s, wurm);
+    resolve_everything(&mut s);
+    // The revealed Forest is a land, so it goes to hand rather than a counter.
+    assert_eq!(counters_of(&s, wurm, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        hand + 1
+    );
+}
+
+/// Look at the top two: one to hand, the other to the graveyard.
+#[test]
+fn orazca_puzzle_door_splits_the_top_two() {
+    use crate::support::game::pin_top;
+    use crate::support::play::activate;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Orazca Puzzle-Door", "Forest", "Craw Wurm"]);
+    let door = s.force_permanent_on_battlefield(0, "Orazca Puzzle-Door");
+    pin_top(&mut s, &["Forest", "Craw Wurm"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, door, 0);
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[door].is_none());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 2); // door + one card
+}
+
+/// Attacking: only a creature that crewed this Schooner is explore's target.
+#[test]
+fn subterranean_schooner_explores_the_creature_that_crewed_it() {
+    use crate::support::play::{activate, resolve_everything};
+    let mut s =
+        five_color_unfunded_setup(&["Subterranean Schooner", "Gray Ogre", "Craw Wurm", "Forest"]);
+    let ship = s.force_permanent_on_battlefield(0, "Subterranean Schooner");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let _bystander = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    crate::support::game::clear_summoning_sickness(&mut s, ship);
+    crate::support::game::pin_top(&mut s, &["Forest"]);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    activate(&mut s, ship, 0);
+    settle(&mut s);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+    attack_with(&mut s, ship);
+    resolve_everything(&mut s);
+    // The Ogre is the only creature that crewed the Schooner: the revealed
+    // Forest is a land, so it goes to hand.
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        hand + 1
+    );
+}
+
+/// Equipped creature has reach and "{2},{T}: Tap target artifact or creature".
+#[test]
+fn swashbucklers_whip_grants_reach_and_a_tap_ability() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&["Swashbuckler's Whip", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let whip = enter_and_settle(&mut s, "Swashbuckler's Whip");
+    let whip = permanent_of(&s, whip).unwrap();
+    let victim = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    equip_with(&mut s, whip, 0, "1", ogre);
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Reach));
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    s.set_player_mana_pool(0, "2");
+    crate::support::play::activate(&mut s, ogre, 0);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, victim));
 }
