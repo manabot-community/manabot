@@ -879,6 +879,7 @@ pub struct TurnState {
     /// turn, sorted and deduplicated. Paying the cost saddles the Mount even
     /// if the ability is countered (CR 702.171c), and a new appearance of
     /// either has no saddle history (CR 400.7).
+    /// Saddle participation is tracked separately from crew participation.
     #[serde(
         skip_serializing_if = "EcoVec::is_empty",
         serialize_with = "crate::state::game_object::exact::<[_], _>"

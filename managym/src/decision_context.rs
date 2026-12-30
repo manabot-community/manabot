@@ -997,6 +997,10 @@ impl Game {
                     "additional_cost",
                     "Choose cards in your graveyard to exile as a cost, one at a time. Once the chosen cards hold the required number of card types you may finish paying or choose more. Chosen cards are reserved and exiled together, in one event, as the payment completes.",
                 ),
+                CostComponent::Craft { .. } => (
+                    "additional_cost",
+                    "Choose permanents you control or cards in your graveyard to exile as craft materials, one at a time. Once you have chosen the required number you may finish paying or choose more. Chosen cards are reserved and exiled together as the payment completes.",
+                ),
                 CostComponent::RemoveCounters {
                     choosing_from: None,
                     ..
@@ -1021,10 +1025,13 @@ impl Game {
                 | CostComponent::GetCounters(..)
                 | CostComponent::Loyalty(_)
                 | CostComponent::Source(_)
-                | CostComponent::ExileGrantor(_)
-                | CostComponent::TapGrantor(_) => {
+                | CostComponent::Grantor(..) => {
                     unreachable!("paid as the payment completes, after its mana")
                 }
+                CostComponent::ExileTotalManaValue { .. } => (
+                    "additional_cost",
+                    "Choose one or more permanents with total mana value X. They go into exile together when payment completes.",
+                ),
                 CostComponent::SacrificePower { .. } => (
                     "additional_cost",
                     "Choose creatures to sacrifice. When their total power is enough, you can finish or choose more. They are sacrificed together when you finish.",

@@ -558,8 +558,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         UntilSourceCastFromExile, ControllersNextUntapStep, YourNextUntapStep,
         ControllersNextTurn,
         WhileSourceOnBattlefield, WhileSourceTapped, WhileAffectedHasCounter(counter),
+        WhileAffectedTapped,
         WhileAffectedHasDesignation(Designation::Suspected),
-        EndOfCombat, WhileYouControlAffected, WhileAttached, UntilNextEndStep,
+        EndOfCombat, WhileYouControlAffected, WhileAttached, WhileRememberedAttached, UntilNextEndStep,
     );
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
     witnesses!(out, CastAlternative; PayCountersManaValue(counter), Discard, Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
@@ -572,7 +573,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
-        Harmonize, BeamMeUp, Ninjutsu, Emerge, HandExile, LinkedGraveyardExile,
+        Harmonize, BeamMeUp, Ninjutsu, Emerge, HandExile, LinkedGraveyardExile, Craft,
     );
     register_rules(
         out,
@@ -799,6 +800,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ThisWay,
         Surveil,
         Connive,
+        Explore,
         Countered { by: None, exiled: Vec::new() },
         Destroyed,
         OwnSacrifices,
@@ -846,6 +848,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, CostComponent;
         TapPower { power: 4, toward, selected: vec![] },
         SacrificePower { power: 12 },
+        ExileTotalManaValue { predicate: Box::new(creature()), another: true, owed: 3 },
         Tap(tap(), toward),
         Discard,
         AnyOf(vec![vec![CostComponent::Life(1)]]),
@@ -873,6 +876,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         CollectEvidence { min_value: 6, value: 2, linked: false },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4, types: Default::default() },
+        Craft { predicate: creature(), min: 1, chosen: 1 },
         Mana { cost: ManaCost::parse("{1}"), help },
         RemoveCounters {
             from: this.clone(),
@@ -886,7 +890,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Source(How::Tapped),
         // Announced payment renders its own projection and joins.
         ; omit ExileFromHand, TapPays, RemoveSourceCounters, Loyalty,
-            ExileGrantor, TapGrantor, LifeForMana,
+            Grantor, LifeForMana,
     );
     witnesses!(out, PaymentCost;
         Mana(ManaCost::parse("{1}{B/P}")),
@@ -940,7 +944,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CollectEvidenceLinked(6),
         CollectEvidenceValue(Box::new(EffectValue::Fixed(1))),
         CollectEvidenceX,
+        ExileTotalManaValueX { predicate: creature(), another: true },
+        ExileTotalManaValue { predicate: creature(), another: true, total: 3 },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
+        Craft { predicate: creature(), min: 1 },
         GenericMana(Box::new(EffectValue::Fixed(1))),
     );
     register_rules(
@@ -1060,6 +1067,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
         ConniveInstead { whose, predicate: creature(), effects: vec![] },
+        ExploreInstead { whose, predicate: creature(), effects: vec![] },
         ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
         ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
         ModifyDraw { who: Actor::You, additional: 1 },
@@ -1083,7 +1091,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         EntersWithCounters {
             tapped_if: None,
             on: EntryScope::This, kind: counter, count: EffectValue::Fixed(1), condition: Some(Condition::YourTurn),
-        },
+         extra_counters: Vec::new(), },
         UnspentManaBecomesRed,
         MultiplyTappedMana { who: Actor::You, predicate: creature(), multiplier: 3 },
         AsTransforms(TransformAction::CreateEmblem { emblem: "emblem.sephiroth".into() }),
@@ -1295,6 +1303,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &Condition::Always);
     register_rules(out, &Condition::DuringMainPhase);
     register_rules(out, &Condition::DuringEndStep);
+    register_rules(out, &Condition::DuringUntapStep);
     register_rules(out, &ObjectSelector::NextSpellYouCast);
     register_rules(out, &ObjectSelector::NextSpellOfType(CardType::Creature));
     register_rules(
@@ -1327,6 +1336,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         out,
         &TriggerCondition::BecomesAttached {
             subject: TriggerSubject::This,
+            host_whose: Whose::controlled_by(Actor::Opponent),
+            host: CardPredicate::nonland(),
+            host_mana_value_at_most_attachment: true,
         },
     );
     register_rules(

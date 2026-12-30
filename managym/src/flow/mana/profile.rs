@@ -374,6 +374,7 @@ impl PaymentProfileBuilder {
             | Fading(_)
             | Reconfigure
             | LookAtLibraryTop
+            | PlotLibraryTop
             | RevealLibraryTop
             | Restriction(_)
             | CreatureRule { .. }
@@ -641,6 +642,7 @@ impl PaymentProfileBuilder {
             | ReplacementEffect::ModifyMill { .. }
             | ReplacementEffect::ModifyDraw { .. }
             | ReplacementEffect::ConniveInstead { .. }
+            | ReplacementEffect::ExploreInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::EntersTapped { .. }
             | ReplacementEffect::EntersAttacking { .. }

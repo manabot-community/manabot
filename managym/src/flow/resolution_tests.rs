@@ -3315,6 +3315,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
             condition: Some(Condition::SourceMatches(CardPredicate::card_type(
                 CardType::Land,
             ))),
+            extra_counters: Vec::new(),
         }];
         game.state[enemy].replacement_effects = vec![ReplacementEffect::EntersTapped {
             on: EntryScope::opponents_control(CardPredicate::creature()),
@@ -5794,6 +5795,7 @@ fn exiled_counter_entry(game: &mut Game, player: PlayerId) -> ObjectId {
         count: 1.into(),
         condition: None,
         kind: CounterKind::PlusOnePlusOne,
+        extra_counters: Vec::new(),
     }];
     object
 }
@@ -7212,6 +7214,7 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
         count: 1.into(),
         condition: None,
         kind: CounterKind::PlusOnePlusOne,
+        extra_counters: Vec::new(),
     }];
     for multiplier in [2, 3] {
         let id = game
@@ -12724,6 +12727,7 @@ fn cast_target_exclusion_survives_redirecting_the_spell() {
             },
             owner: Default::default(),
             nth: None,
+            min_nth: None,
             cast_from: None,
             cast_outside_hand: false,
             card_only: false,

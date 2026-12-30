@@ -483,6 +483,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
                 kind: CounterKind::PlusOnePlusOne,
                 count: 1.into(),
                 condition: None,
+                extra_counters: Vec::new(),
             },
         )),
     ];
@@ -1129,6 +1130,7 @@ effect_variants! {
     Move,
     Prepare,
     Unprepare,
+    LinkExiled,
     RingTemptsYou,
     Enlist,
     ChooseRingBearer,
@@ -1288,6 +1290,10 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Unprepare {
             what: ObjectSelector::Attached,
+        },
+        Effect::LinkExiled {
+            what: ObjectSelector::Selected,
+            to: ObjectSelector::Moved,
         },
         Effect::RingTemptsYou,
         Effect::Enlist,
@@ -1989,7 +1995,12 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: this(),
             by: Default::default(),
         },
-        TriggerCondition::BecomesAttached { subject: this() },
+        TriggerCondition::BecomesAttached {
+            subject: this(),
+            host_whose: Default::default(),
+            host: Default::default(),
+            host_mana_value_at_most_attachment: false,
+        },
         TriggerCondition::Transforms {
             subject: this(),
             into: Some(
@@ -2033,6 +2044,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::Opponent,
             predicate: CardPredicate::creature(),
             nth: Some(2),
+            min_nth: Some(2),
             targets: SpellTargetFilter::Any,
             cast_from: None,
             cast_outside_hand: false,
@@ -2045,6 +2057,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::You,
             predicate: CardPredicate::default(),
             nth: None,
+            min_nth: None,
             targets: SpellTargetFilter::Matches {
                 quantifier: SpellTargetQuantifier::Any,
                 player: None,
@@ -2077,6 +2090,8 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             source: CardPredicate::creature(),
             exhaust_only: true,
             nonmana_only: false,
+            targets: SpellTargetFilter::Any,
+            any_zone: false,
         },
         TriggerCondition::Dies {
             subject: TriggerSubject::another(CardPredicate::creature()),
@@ -2195,11 +2210,15 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: TriggerSubject::This,
             kind: DamageKind::Any,
             min_amount: None,
+            excess_only: false,
+            per: Per::Object,
         },
         TriggerCondition::IsDealtDamage {
             subject: TriggerSubject::you_control(CardPredicate::permanent()),
             kind: DamageKind::Combat,
             min_amount: Some(3),
+            excess_only: false,
+            per: Per::Object,
         },
         TriggerCondition::Sacrificed {
             subject: TriggerSubject::another_you_control(CardPredicate::creature()),
@@ -2257,6 +2276,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::BecomesUntapped {
             subject: TriggerSubject::Attached,
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::BecomesClassLevel(2),
         TriggerCondition::BecomesMonstrous {
@@ -2367,6 +2387,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::BeforeCombatDamage => "Condition::BeforeCombatDamage",
         Condition::DuringMainPhase => "Condition::DuringMainPhase",
         Condition::DuringEndStep => "Condition::DuringEndStep",
+        Condition::DuringUntapStep => "Condition::DuringUntapStep",
         Condition::FirstOfTurn(_) => "Condition::FirstOfTurn",
         Condition::Always => "Condition::Always",
         Condition::AnyGraveyardAtLeast { .. } => "Condition::AnyGraveyardAtLeast",
@@ -2451,6 +2472,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::BeforeCombatDamage,
         Condition::DuringMainPhase,
         Condition::DuringEndStep,
+        Condition::DuringUntapStep,
         Condition::FirstOfTurn(TurnOccurrence::EndStep),
         Condition::Always,
         Condition::AnyGraveyardAtLeast { count: 20 },
@@ -2884,6 +2906,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Hakoda, Selfless Commander",
             "tla",
             "hakoda_reveals_the_top_card_to_you_and_casts_allies_from_it",
+        ),
+        StaticAbility::PlotLibraryTop => witnessed(
+            "StaticAbility::PlotLibraryTop",
+            Seen::Actions("the top card of the library is offered as Action::Plot"),
+            "Fblthp, Lost on the Range",
+            "otj",
+            "fblthp_offers_plot_for_the_top_card_at_its_mana_cost",
         ),
         StaticAbility::AttachedHas(_) => witnessed(
             "StaticAbility::AttachedHas",
@@ -3329,11 +3358,13 @@ fn static_witnesses() -> Vec<StaticAbility> {
             source: InheritedAbilitySource::ExiledWithSource,
             predicate: creature(),
             scope: StaticScope::This,
+            once_each_turn: false,
         },
         StaticAbility::HasActivatedAbilitiesOf {
             source: InheritedAbilitySource::Graveyard(Actor::You),
             predicate: CardPredicate::subtype("Elf"),
             scope: StaticScope::This,
+            once_each_turn: false,
         },
         StaticAbility::BlockRestriction(StaticBlockRestriction {
             scope: StaticScope::Attached,
@@ -3388,6 +3419,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Morph(ManaCost::parse("{B}")),
         StaticAbility::Disguise(ManaCost::parse("{2}{R}")),
         StaticAbility::LookAtLibraryTop,
+        StaticAbility::PlotLibraryTop,
         StaticAbility::RevealLibraryTop,
         StaticAbility::ActivateAbilitiesAsThoughHaste(CardPredicate::creature()),
         StaticAbility::AttachedHas(ActivatedAbilityDefinition::default()),
@@ -3835,6 +3867,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         who: Actor::You,
         predicate: CardPredicate::default(),
         nth: None,
+        min_nth: None,
         targets: SpellTargetFilter::Matches {
             quantifier: SpellTargetQuantifier::Any,
             player: Some(Actor::Opponent),
@@ -4584,6 +4617,7 @@ fn object_replacements_project_whose_in_printed_programs() {
         ),
         ("The Darkness Crystal", "ExileIfWouldDie", "Actor::Opponent"),
         ("Leader, Super-Genius", "ConniveInstead", "Actor::You"),
+        ("Twists and Turns", "ExploreInstead", "Actor::You"),
     ] {
         let card = card_definition(name);
         assert_control_scope(&card, &format!("ReplacementEffect::{variant}"), actor);
@@ -4593,7 +4627,8 @@ fn object_replacements_project_whose_in_printed_programs() {
         let mut effect = effect.clone();
         match &mut effect {
             ReplacementEffect::ExileIfWouldDie { whose, .. }
-            | ReplacementEffect::ConniveInstead { whose, .. } => *whose = Whose::ANY,
+            | ReplacementEffect::ConniveInstead { whose, .. }
+            | ReplacementEffect::ExploreInstead { whose, .. } => *whose = Whose::ANY,
             _ => panic!("unexpected replacement on {name}"),
         }
         let program = serde_json::to_value(effect).unwrap();

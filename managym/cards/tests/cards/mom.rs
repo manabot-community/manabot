@@ -404,6 +404,7 @@ fn ozolith_entering_with_counters_does_not_add_to_itself() {
             count: 1.into(),
             condition: None,
             kind: CounterKind::PlusOnePlusOne,
+            extra_counters: Vec::new(),
         });
     cast_card(&mut s, card);
     pay_rest(&mut s);

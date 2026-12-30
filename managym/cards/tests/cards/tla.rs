@@ -21911,6 +21911,8 @@ fn hog_monkey_activation_trigger_goes_above_the_exhaust_ability() {
                 source: CardPredicate::subtype("Monkey"),
                 exhaust_only: false,
                 nonmana_only: false,
+                targets: managym_state::ability::SpellTargetFilter::Any,
+                any_zone: false,
             },
             intervening_if: None,
             program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),

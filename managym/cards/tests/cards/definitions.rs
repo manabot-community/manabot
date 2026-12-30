@@ -1300,6 +1300,7 @@ impl TargetAudit {
                 | Effect::Tap { .. }
                 | Effect::Prepare { .. }
                 | Effect::Unprepare { .. }
+                | Effect::LinkExiled { .. }
                 | Effect::Unattach { .. }
                 | Effect::SetClassLevel(_)
                 | Effect::ChooseRingBearer { .. }
@@ -3349,6 +3350,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Flitterwing Nuisance",
             "Flitterwing Nuisance",
             "Forth Eorlingas!",
+            "Fortune, Loyal Steed",
             "Full Throttle",
             "Garruk, Curse Breaker",
             "Geist of Saint Traft",

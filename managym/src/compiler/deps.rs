@@ -329,7 +329,10 @@ impl Visitor for Analysis<'_> {
                     }
                 }
                 TriggerCondition::Draws { nth: Some(_), .. } => Player::CardsDrawn.bit(ThisTurn),
-                TriggerCondition::Casts { nth: Some(_), .. } => Player::SpellsCast.bit(ThisTurn),
+                TriggerCondition::Casts { nth: Some(_), .. }
+                | TriggerCondition::Casts {
+                    min_nth: Some(_), ..
+                } => Player::SpellsCast.bit(ThisTurn),
                 TriggerCondition::GainsLife { nth: Some(_), .. } => Player::LifeGains.bit(ThisTurn),
                 TriggerCondition::BeginningOf {
                     step: TurnStep::SecondMain,
@@ -343,9 +346,19 @@ impl Visitor for Analysis<'_> {
                 return;
             }
             match value {
-                EffectValue::ManaSpentToCast { color } => {
-                    self.spent.get_or_insert_default().colors |= color.is_some();
-                    HistoryMask::MANA_SPENT
+                EffectValue::ManaSpentToCast { color, from } => {
+                    let spent = self.spent.get_or_insert_default();
+                    spent.colors |= color.is_some();
+                    match from {
+                        Some(p) => {
+                            spent.sources = true;
+                            if let Some(catalog) = &mut self.catalog {
+                                include(&mut catalog.mana_sources, p);
+                            }
+                            HistoryMask::MANA_SPENT.union(HistoryMask::MANA_SOURCES)
+                        }
+                        None => HistoryMask::MANA_SPENT,
+                    }
                 }
                 EffectValue::ColorsSpentToCast => {
                     self.spent.get_or_insert_default().colors = true;

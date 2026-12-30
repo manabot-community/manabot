@@ -62,7 +62,7 @@ pub(crate) fn effect_value_witnesses(
             "the number of differently named lands you control";
         MostPermanentsSharingName(..) => MostPermanentsSharingName(Box::new(CardPredicate::land())),
             "the greatest number of lands you control with the same name";
-        PermanentsEnteredThisTurn { .. } => PermanentsEnteredThisTurn { predicate: Box::new(CardPredicate::land()), another: false },
+        PermanentsEnteredThisTurn { .. } => PermanentsEnteredThisTurn { predicate: Box::new(CardPredicate::land()), another: false, except_triggering: false },
             "the number of lands that entered the battlefield under your control this turn";
         AttackedThisTurn(..) => AttackedThisTurn(Box::new(CardPredicate::creature())),
             "the number of creatures you attacked with this turn";
@@ -104,7 +104,7 @@ pub(crate) fn effect_value_witnesses(
         CountersMovedThisWay => CountersMovedThisWay, "the number of counters moved this way";
         CoinsHeads => CoinsHeads, "the number of coins that came up heads";
         DieResult => DieResult, "the result";
-        ManaSpentToCast { .. } => ManaSpentToCast { color: None }, "the amount of mana spent to cast it";
+        ManaSpentToCast { .. } => ManaSpentToCast { color: None, from: None }, "the amount of mana spent to cast it";
         StationAmount => StationAmount, "the tapped creature’s contribution to station";
         TurnHistory { .. } => EffectValue::this_turn_count(PlayerSelector::EachPlayer, TurnCount::CreaturesDied),
             "the number of creatures that died this turn";
@@ -185,6 +185,7 @@ fn every_object_property_reaches_tokens_and_description() {
         ColorCombination => ColorCombination, "color combinations";
         BasicLandTypes => BasicLandTypes, "number of basic land types";
         CardTypes => CardTypes, "number of card types";
+        PermanentTypes => PermanentTypes, "number of permanent types";
         Subtypes(..) => Subtypes(SubtypeCategory::Creature), "number of creature types";
         Keywords(..) => Keywords(None), "number of keywords";
         Counters(..) => Counters(CounterKind::PlusOnePlusOne), "number of +1/+1 counters";
@@ -246,6 +247,7 @@ fn every_player_quantity_reaches_tokens_and_description() {
         Counters(..) => Counters(CounterKind::PlusOnePlusOne), "the number of +1/+1 counters on each opponent";
         PartySize => PartySize, "the number of creatures in each opponent's party";
         Speed => Speed, "each opponent's speed";
+        Count => Count, "the number of each opponent";
         RingTemptations => RingTemptations, "the number of times the Ring has tempted each opponent";
     }) {
         let value = EffectValue::player(PlayerSelector::EachOpponent, quantity);

@@ -1348,6 +1348,10 @@ pub enum EffectDuration {
     /// for good once the affected object has none, even if it gets another
     /// later (CR 611.2b).
     WhileAffectedHasCounter(crate::permanent::CounterKind),
+    /// "For as long as it remains tapped": never starts on an affected
+    /// permanent that isn't tapped, and ends for good once it untaps, leaves
+    /// the battlefield or phases out (CR 611.2b).
+    WhileAffectedTapped,
     /// "Until end of combat": ends as the end of combat step ends, or in the
     /// cleanup step if combat never ended (CR 511.3, 514.2).
     EndOfCombat,
@@ -1358,6 +1362,12 @@ pub enum EffectDuration {
     /// attachment is unattached or leaves the battlefield (CR 611.2b), even if
     /// the ability that started it is gone.
     WhileAttached,
+    /// "For as long as that Aura is attached to it" (CR 611.2b): like
+    /// `WhileAttached`, bound to the attachment the trigger remembered
+    /// (`remembered[0]`) rather than to the ability's source, so the effect
+    /// outlives its source. It never starts if that attachment is no longer
+    /// attached to the affected permanent.
+    WhileRememberedAttached,
     /// "Until the next end step" (CR 611.2a, 513.1a): ends as the next end
     /// step begins, before its "at the beginning of the end step" triggers
     /// look. Made during an end step, it survives that turn's cleanup (CR
@@ -1374,6 +1384,7 @@ impl EffectDuration {
             | Self::WhileSourceTapped
             | Self::WhileAttached
             | Self::UntilSourceCastFromExile => super::ability::ContextMask::SOURCE_OBJECT,
+            Self::WhileRememberedAttached => super::ability::ContextMask::REMEMBERED,
             Self::WhileYouControlAffected
             | Self::EndOfTurn
             | Self::EndOfCombat
@@ -1385,6 +1396,7 @@ impl EffectDuration {
             | Self::ControllersNextTurn
             | Self::YourNextUntapStep
             | Self::WhileAffectedHasCounter(_)
+            | Self::WhileAffectedTapped
             | Self::WhileAffectedHasDesignation(_) => super::ability::ContextMask::NONE,
         }
     }
@@ -1549,6 +1561,7 @@ struct EffectRecordsInner {
     player_effect_bits: [u8; 2],
     spell_cost_bits: [u8; 2],
     has_additional_trigger: bool,
+    has_added_subtypes: bool,
     has_copy: bool,
     has_attack_requirement: bool,
     has_attack_tax: bool,
@@ -1592,6 +1605,7 @@ impl EffectRecordsInner {
         }
         match record.modification {
             Modification::TriggersAdditionalTime => self.has_additional_trigger = true,
+            Modification::AddSubtypes(_) => self.has_added_subtypes = true,
             Modification::AttackRequirement(_) | Modification::CreaturesAttackEachCombat => {
                 self.has_attack_requirement = true
             }
@@ -1649,6 +1663,7 @@ impl EffectRecordsInner {
         self.player_effect_bits = [0; 2];
         self.spell_cost_bits = [0; 2];
         self.has_additional_trigger = false;
+        self.has_added_subtypes = false;
         self.has_copy = false;
         self.has_attack_requirement = false;
         self.has_attack_tax = false;
@@ -1822,6 +1837,13 @@ impl EffectRecords {
                 Modification::Copy(values) => Some((values.as_ref(), record.timestamp)),
                 _ => None,
             })
+    }
+
+    #[inline]
+    pub fn has_added_subtypes(&self) -> bool {
+        self.inner
+            .as_deref()
+            .is_some_and(|inner| inner.has_added_subtypes)
     }
 
     pub fn has_card_ability(&self) -> bool {
@@ -2113,6 +2135,28 @@ mod effect_records_tests {
             duration,
             source_object: None,
         }
+    }
+
+    #[test]
+    fn added_subtypes_follow_the_spell_until_its_grant_ends() {
+        let player = PlayerId(0);
+        let spell = ObjectId::in_slot(1, 0);
+        let other = ObjectId::in_slot(2, 0);
+        let mut effects = EffectRecords::default();
+        effects.push(record(Affected::Object(other), EffectDuration::Indefinite));
+        assert!(!effects.has_added_subtypes());
+
+        effects.push(ContinuousEffect {
+            modification: Modification::AddSubtypes(vec!["Vampire".into()]),
+            ..record(Affected::NextSpell(player), EffectDuration::EndOfTurn)
+        });
+        assert!(effects.has_added_subtypes());
+        effects.bind_next_spell(player, spell, Default::default());
+        assert!(effects.has_added_subtypes());
+
+        effects.retain(|effect| !effect.affects_object(spell));
+        assert_eq!(effects.on_count(other), 1);
+        assert!(!effects.has_added_subtypes());
     }
 
     #[test]

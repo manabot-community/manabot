@@ -5547,6 +5547,7 @@ impl Game {
                     kind,
                     count: managym_state::ability::EffectValue::Fixed(1),
                     condition: None,
+                    extra_counters: Vec::new(),
                 }),
             );
         }
@@ -5705,8 +5706,8 @@ impl Game {
         if ability.taps_source() && !self.permanent_can_pay_tap_cost(permanent_id) {
             return Err(AgentError("source cannot tap".into()));
         }
-        if !self.can_tap_grantor(ability) {
-            return Err(AgentError("grantor cannot tap".into()));
+        if !self.can_pay_grantor(player, ability) {
+            return Err(AgentError("grantor cost cannot be paid".into()));
         }
         if inline {
             if !self.has_priority(player)
@@ -5771,6 +5772,7 @@ impl Game {
                         ability_index,
                         ability,
                         0,
+                        &mut None,
                     ))
             {
                 return Err(AgentError("exhaust activation cannot be completed".into()));
@@ -5971,6 +5973,13 @@ impl Game {
                 })
                 .map(|(index, _)| self.permanent_mana_value(PermanentId(index)))
                 .max()?
+        } else if let Some((predicate, another)) = ability.exile_total_mana_value_x() {
+            self.cost_candidates(player, How::Exiled, predicate, Asker::Source(source.object))
+                .filter(|&id| !another || id != permanent)
+                .filter_map(|id| self.permanent_object(id))
+                .map(|object| self.object_mana_value(object))
+                .fold(0u8, u8::saturating_add)
+                .into()
         } else if ability.discards_x() {
             self.state.zones.zone_objects(ZoneType::Hand, player).len() as i32
         } else if let Some(predicate) = ability.exile_from_graveyard_x() {
@@ -6018,7 +6027,20 @@ impl Game {
             });
         let has_targets = ability.effects.modes().is_some() || ability.has_target_requirements();
         let board = (range.is_some() && ability.mana_cost.x > 0).then(|| self.layer_board());
-        let gaps = ability.sacrifices_mana_value_x();
+        let exile = ability.exile_total_mana_value_x().is_some();
+        let gaps = ability.sacrifices_mana_value_x() || exile;
+        let totals = range
+            .as_ref()
+            .filter(|r| exile && r.start() != r.end())
+            .and_then(|r| {
+                self.exile_activation_totals(
+                    player,
+                    source,
+                    ability_index,
+                    ability,
+                    u8::try_from(*r.end()).ok()?,
+                )
+            });
         range
             .into_iter()
             .flatten()
@@ -6028,13 +6050,16 @@ impl Game {
                     let Some(counted) = counted else {
                         return Some((x, Cow::Borrowed(ability)));
                     };
-                    let payable = self.activation_payable(
-                        player,
-                        source,
-                        ability_index,
-                        &counted,
-                        u8::try_from(x).unwrap_or(u8::MAX),
-                    );
+                    let value = u8::try_from(x).unwrap_or(u8::MAX);
+                    let check =
+                        || self.activation_payable(player, source, ability_index, &counted, value);
+                    let payable = if let Some(totals) = &totals {
+                        let answer = totals(value);
+                        debug_assert_eq!(answer, check(), "shared exile payment differs for X={x}");
+                        answer
+                    } else {
+                        check()
+                    };
                     return payable.then_some((x, Cow::Owned(counted)));
                 };
                 let mut announced = counted.unwrap_or_else(|| ability.clone());
@@ -6062,6 +6087,7 @@ impl Game {
                         ability_index,
                         announced,
                         *x,
+                        &mut None,
                     )
             })
     }
@@ -6524,7 +6550,9 @@ impl Game {
             {
                 return false;
             }
-            self.activation_selection_available(player, source, index, &subtotal, x, &next)
+            self.activation_selection_available(
+                player, source, index, &subtotal, x, &next, &mut None,
+            )
         });
         // Counting individually affordable bullets cannot prove a joint payment.
         // Check only prefixes that still require another pick, after the shared

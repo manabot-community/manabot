@@ -460,6 +460,12 @@ impl Projection<'_> {
                 self.replacement_object(*conniver),
                 frame.source(),
             ),
+            ProposedEvent::Explore { explorer, .. } => (
+                EventWord::Explore,
+                program(&())?,
+                self.replacement_object(*explorer),
+                frame.source(),
+            ),
             ProposedEvent::Destroy { target, cause, .. } => (
                 EventWord::Destroy,
                 program(cause)?,

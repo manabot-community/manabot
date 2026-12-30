@@ -492,6 +492,7 @@ fn clone_copy_survives_suspended_entry_and_keeps_its_printed_base() {
             condition: None,
             kind: CounterKind::PlusOnePlusOne,
             count: 2.into(),
+            extra_counters: Vec::new(),
         },
     ];
     let clone = crate::support::game::move_to_hand(&mut s, "Clone");

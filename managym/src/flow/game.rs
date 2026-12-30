@@ -2650,7 +2650,7 @@ impl TrackedState {
         self.state.turn.record_crew(crewer, vehicle);
     }
 
-    /// `saddler` was tapped to saddle `mount` this turn.
+    /// `saddler` was tapped to saddle `mount` this turn (CR 702.171c).
     pub(crate) fn record_saddle(&mut self, saddler: ObjectId, mount: ObjectId) {
         self.note_turn_or_stack_write();
         self.log_history(HistoryWrite::object(HistoryMask::SADDLED));

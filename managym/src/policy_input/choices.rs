@@ -140,6 +140,12 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             power: (*power).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
             toward: *toward,
         }),
+        CostComponent::ExileTotalManaValue {
+            predicate, another, ..
+        } => Ok(PaymentCost::ExileTotalManaValueX {
+            predicate: (**predicate).clone(),
+            another: *another,
+        }),
         CostComponent::SacrificePower { power } => Ok(PaymentCost::SacrificePower {
             power: (*power).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
         }),
@@ -186,6 +192,10 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             predicate: predicate.clone(),
             min_types: *min_types,
         }),
+        CostComponent::Craft { predicate, min, .. } => Ok(PaymentCost::Craft {
+            predicate: predicate.clone(),
+            min: *min,
+        }),
         CostComponent::Forage { .. } => Ok(PaymentCost::Forage),
         CostComponent::Behold {
             predicate,
@@ -231,13 +241,9 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             what: ObjectSelector::This,
             how: *how,
         }),
-        CostComponent::ExileGrantor(_) => Ok(PaymentCost::Object {
+        CostComponent::Grantor(_, how) => Ok(PaymentCost::Object {
             what: ObjectSelector::Grantor,
-            how: How::Exiled,
-        }),
-        CostComponent::TapGrantor(_) => Ok(PaymentCost::Object {
-            what: ObjectSelector::Grantor,
-            how: How::Tapped,
+            how: *how,
         }),
         CostComponent::AnyOf(branches) => {
             let options = branches
@@ -671,6 +677,14 @@ impl<'game> Projection<'game> {
             }
         };
         self.cost_objects(node, &payment.receipt)?;
+        if matches!(
+            payment.owed.first(),
+            Some(CostComponent::ExileTotalManaValue { .. })
+        ) {
+            for object in payment.receipt.paid_as(How::Exiled) {
+                self.object_edge(node, object, answer(AnswerLabel::Selected));
+            }
+        }
         for object in payment.receipt.paid_as(How::Sacrificed) {
             self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
         }
@@ -823,9 +837,25 @@ impl<'game> Projection<'game> {
                 types: Default::default(),
             })?;
             self.remaining = Some(i32::from(min_types.saturating_sub(types.len() as u8)));
+        } else if let CostComponent::Craft {
+            predicate,
+            min,
+            chosen,
+        } = component
+        {
+            self.ask_text = program(&CostComponent::Craft {
+                predicate: predicate.clone(),
+                min: *min,
+                chosen: 0,
+            })?;
+            self.remaining = Some(i32::from(min.saturating_sub(*chosen)));
         } else if let CostComponent::ExileFromHand { remaining, .. } = component {
             self.remaining = (*remaining > 1).then_some(i32::from(*remaining));
             self.ask_term = Some(AskTerm::ExileFromHand);
+        } else if let CostComponent::ExileTotalManaValue { owed, .. } = component {
+            // The running total is state, not ask text: it goes in `remaining`.
+            self.ask_text = program(&resolution_cost(component)?)?;
+            self.remaining = Some(i32::from(*owed));
         } else if matches!(component, CostComponent::Unattach(_)) {
             self.ask_term = Some(AskTerm::Unattach);
         } else {
@@ -871,6 +901,7 @@ impl<'game> Projection<'game> {
                     CostComponent::ExileFromGraveyardSymbols { .. }
                         | CostComponent::CollectEvidence { .. }
                         | CostComponent::ExileFromGraveyardCardTypes { .. }
+                        | CostComponent::Craft { .. }
                         | CostComponent::SacrificePower { .. }
                 ) =>
             {
@@ -2725,8 +2756,10 @@ impl<'game> Projection<'game> {
                     | CostComponent::ExileFromGraveyardSymbols { .. }
                     | CostComponent::CollectEvidence { .. }
                     | CostComponent::ExileFromGraveyardCardTypes { .. }
+                    | CostComponent::Craft { .. }
                     | CostComponent::Unattach(_)
                     | CostComponent::SacrificePower { .. }
+                    | CostComponent::ExileTotalManaValue { .. }
                     | CostComponent::RemoveCounters { .. }) => {
                         self.payment_subject(*player, payment)?;
                         return self.component_offers(component, actions);
@@ -2742,8 +2775,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::DiscardHand
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
-                    | CostComponent::ExileGrantor(_)
-                    | CostComponent::TapGrantor(_) => {
+                    | CostComponent::Grantor(..) => {
                         return Err(PolicyInputError::projection(
                             "automatic cost published a decision",
                         ));
@@ -2934,8 +2966,14 @@ impl<'game> Projection<'game> {
                             Some(view.card(*object)?),
                         ))
                     }
-                    Action::Plot { player, object } => {
-                        let cost = game.plot_cost(*player, *object).ok_or_else(|| unsupported(a))?;
+                    Action::Plot {
+                        player,
+                        object,
+                        granted,
+                    } => {
+                        let cost = game
+                            .plot_cost(*player, *object, *granted)
+                            .ok_or_else(|| unsupported(a))?;
                         Ok((literal(Some(TextTerm::Plot.word()), pips(&cost)?), Some(view.card(*object)?)))
                     }
                     Action::Suspend { object, .. } => {
