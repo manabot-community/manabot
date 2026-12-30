@@ -5547,6 +5547,7 @@ impl Game {
                     kind,
                     count: managym_state::ability::EffectValue::Fixed(1),
                     condition: None,
+                    extra_counters: Vec::new(),
                 }),
             );
         }

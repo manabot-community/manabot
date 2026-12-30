@@ -7856,11 +7856,22 @@ fn dust_animus_enters_with_counters_only_with_five_untapped_lands() {
                 s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
             }
         }
+        s.game_mut().skip_trivial = false;
         let card = in_hand(&mut s, 0, "Dust Animus");
         s.set_player_mana_pool(0, "1W");
         cast_card(&mut s, card);
         pay_rest(&mut s);
         resolve_top(&mut s);
+        // One CR 614.1c replacement: no ordering choice even when trivial
+        // choices are offered.
+        assert!(!matches!(
+            s.game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|d| &d.decision),
+            Some(managym::flow::decision::Decision::OrderReplacement { .. })
+        ));
         settle(&mut s);
         let animus = s.battlefield_permanents_named(0, "Dust Animus")[0];
         let counted = lands == 5 && tapped_lands == 0;

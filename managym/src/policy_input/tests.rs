@@ -1184,6 +1184,56 @@ fn input_names_escape_on_the_graveyard_cast_offer() {
         .any(|part| part == escape));
 }
 
+/// Fblthp offers the top card's printed and granted Plot prices as two
+/// library-top offers under either card-frame layout.
+#[test]
+fn input_projects_library_top_plot_offers_at_each_price() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Fblthp, Lost on the Range", "Djinn of Fool's Fall"]);
+    game.scenario_force_battlefield(player, "Fblthp, Lost on the Range", true)
+        .unwrap();
+    let djinn = hand_card(&mut game, player, "Djinn of Fool's Fall");
+    let djinn = game.move_object(djinn, ZoneType::Library);
+    assert_eq!(game.state.zones.top(ZoneType::Library, player), Some(djinn));
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("4U"), None);
+    game.scenario_refresh_priority().unwrap();
+    let actions = game.action_space().unwrap().actions.clone();
+    let plots: Vec<_> = actions
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, action)| match action {
+            Action::Plot {
+                object, granted, ..
+            } if *object == djinn => Some((slot, *granted)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        plots
+            .iter()
+            .map(|(_, granted)| *granted)
+            .collect::<Vec<_>>(),
+        [false, true]
+    );
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let projected: Vec<_> = offers(&input)
+            .filter(|offer| {
+                offer
+                    .offered
+                    .is_some_and(|slot| plots.iter().any(|(plot, _)| *plot == slot))
+            })
+            .collect();
+        assert_eq!(projected.len(), 2, "frames={card_frames}");
+        assert_ne!(
+            projected[0].literal, projected[1].literal,
+            "printed and granted prices read differently, frames={card_frames}"
+        );
+    }
+}
+
 #[test]
 fn input_reads_lone_flashback_offers_and_the_announced_spell() {
     for (name, mana, iroh, role) in [

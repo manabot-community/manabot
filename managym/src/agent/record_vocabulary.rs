@@ -1083,7 +1083,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         EntersWithCounters {
             tapped_if: None,
             on: EntryScope::This, kind: counter, count: EffectValue::Fixed(1), condition: Some(Condition::YourTurn),
-        },
+         extra_counters: Vec::new(), },
         UnspentManaBecomesRed,
         MultiplyTappedMana { who: Actor::You, predicate: creature(), multiplier: 3 },
         AsTransforms(TransformAction::CreateEmblem { emblem: "emblem.sephiroth".into() }),

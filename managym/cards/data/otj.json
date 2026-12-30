@@ -1317,30 +1317,8 @@
           },
           "op": "Ge",
           "right": 5
-        }
-      },
-      {
-        "replace": "EntersWithCounters",
-        "on": "This",
-        "kind": "lifelink",
-        "count": 1,
-        "condition": {
-          "if": "Compare",
-          "left": {
-            "value": "Objects",
-            "of": {
-              "select": "Each",
-              "clause": {
-                "zones": ["Battlefield"],
-                "whose": {"controlled_by": "You"},
-                "untapped": true,
-                "card_type": "Land"
-              }
-            }
-          },
-          "op": "Ge",
-          "right": 5
-        }
+        },
+        "extra_counters": [["lifelink", 1]]
       }
     ],
     "text_box": "Flying\nIf you control five or more untapped lands, this creature enters with two +1/+1 counters and a lifelink counter on it.\nPlot {1}{W} (You may pay {1}{W} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
@@ -1511,7 +1489,6 @@
           "condition": {
             "when": "ActivatesAbility",
             "who": "You",
-            "source": {"card_type": "Creature"},
             "targets": {
               "Matches": {
                 "quantifier": "Any",

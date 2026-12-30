@@ -5664,14 +5664,13 @@ impl Game {
                 who.includes(source_controller, *player)
                     && (*exhaust || !exhaust_only)
                     && (stack_ability.is_some() || !nonmana_only)
-                    && (*any_zone
-                        || match self.object_lki(*activated) {
-                            Some(lki) => self.lki_matches_predicate(lki, source, asker),
-                            None => {
-                                self.state.permanent_of(*activated).is_some()
-                                    && self.object_matches_predicate(*activated, source, asker)
-                            }
-                        })
+                    && match self.object_lki(*activated) {
+                        Some(lki) => self.lki_matches_predicate(lki, source, asker),
+                        None => {
+                            (*any_zone || self.state.permanent_of(*activated).is_some())
+                                && self.object_matches_predicate(*activated, source, asker)
+                        }
+                    }
                     && self.activation_targets_match(
                         targets,
                         *stack_ability,

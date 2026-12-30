@@ -1122,6 +1122,8 @@ pub enum TriggerCondition {
     /// player is "that player".
     ActivatesAbility {
         who: Actor,
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
         source: CardPredicate,
         /// "an exhaust ability" (CR 702.177a): only exhaust activations.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1136,8 +1138,9 @@ pub enum TriggerCondition {
         #[author(default = SpellTargetFilter::Any)]
         #[serde(skip_serializing_if = "SpellTargetFilter::is_any")]
         targets: SpellTargetFilter,
-        /// "an ability" of any source, a card in a hand, graveyard or
-        /// exile included (CR 602.2b); `source` is ignored.
+        /// "an ability" of a source in any zone, a card in a hand, graveyard
+        /// or exile included (CR 602.2b); lifts only the battlefield
+        /// requirement, `source` still filters.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         any_zone: bool,
     },

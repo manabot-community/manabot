@@ -3821,18 +3821,13 @@ impl Game {
         &self,
         frame: &Frame,
         duration: EffectDuration,
-    ) -> (Option<ObjectId>, EffectDuration) {
+    ) -> Option<(Option<ObjectId>, EffectDuration)> {
         if duration != EffectDuration::WhileRememberedAttached {
-            return (frame.source_ref(), duration);
+            return Some((frame.source_ref(), duration));
         }
-        (
-            frame
-                .scope()
-                .remembered
-                .first()
-                .map(|binding| binding.object),
-            EffectDuration::WhileAttached,
-        )
+        // No remembered Aura: the effect never began, so it must not bind to the source.
+        let aura = frame.scope().remembered.first()?.object;
+        Some((Some(aura), EffectDuration::WhileAttached))
     }
 
     fn apply_continuous_in_frame(
@@ -3842,7 +3837,10 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
-        let (source_object, duration) = self.attachment_bound_duration(frame, duration);
+        let Some((source_object, duration)) = self.attachment_bound_duration(frame, duration)
+        else {
+            return;
+        };
         let mut source_object = source_object;
         if duration == EffectDuration::UntilSourceCastFromExile {
             source_object = source_object
@@ -5890,7 +5888,11 @@ impl Game {
                         frame.results_mut().moved.push(permanent.object);
                     }
                 }
-                let (source_object, duration) = self.attachment_bound_duration(frame, *duration);
+                let Some((source_object, duration)) =
+                    self.attachment_bound_duration(frame, *duration)
+                else {
+                    return None;
+                };
                 self.record_continuous(
                     frame.source(),
                     source_object,

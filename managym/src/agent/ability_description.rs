@@ -890,12 +890,15 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 (false, true) => "an ability that isn't a mana ability",
                 (false, false) => "an ability",
             },
-            if *any_zone {
+            if *any_zone && source.is_default() {
                 String::new()
             } else {
                 format!(
                     " of {}",
-                    with_indefinite_article(&predicate_description(source, "permanent"))
+                    with_indefinite_article(&predicate_description(
+                        source,
+                        if *any_zone { "source" } else { "permanent" }
+                    ))
                 )
             },
             spell_targets_suffix(targets)
@@ -6742,10 +6745,13 @@ fn continuous_replacement_description(
             "Damage that would be dealt to {player} or a permanent {control} is increased by {}{until}",
             value_description(triggering, amount)
         ),
-        ReplacementEffect::EntersWithCounters { kind, count, tapped_if, .. } => format!(
-            "{subject} enters with additional {} counters: {}{}",
+        ReplacementEffect::EntersWithCounters { kind, count, tapped_if, extra_counters, .. } => format!(
+            "{subject} enters with additional {} counters: {}{}{}",
             kind.name(),
             value_description(triggering, count),
+            extra_counters.iter().map(|(kind, count)| {
+                format!(", {} {} counters", value_description(triggering, count), kind.name())
+            }).collect::<String>(),
             tapped_if.as_deref().map_or_else(String::new, |condition| {
                 format!(" and enters tapped if {}", condition_text_in(triggering, condition))
             })

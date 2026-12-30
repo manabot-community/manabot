@@ -878,6 +878,10 @@ pub struct TurnState {
     /// (saddler, Mount) pairs that paid a saddle cost this turn, as exact
     /// appearances (CR 702.171c). Kept apart from `crewed_this_turn`: a Mount
     /// Vehicle crewed by one creature and saddled by another stay distinct.
+    #[serde(
+        skip_serializing_if = "EcoVec::is_empty",
+        serialize_with = "crate::state::game_object::exact::<[_], _>"
+    )]
     pub saddled_this_turn: EcoVec<(ObjectId, ObjectId)>,
     /// Exact battlefield appearances each player put a lore counter on this
     /// `(permanent_object, by_player, kind)` for counters put on permanents this

@@ -483,6 +483,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
                 kind: CounterKind::PlusOnePlusOne,
                 count: 1.into(),
                 condition: None,
+                extra_counters: Vec::new(),
             },
         )),
     ];

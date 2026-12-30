@@ -10518,6 +10518,7 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
                 kind: CounterKind::Charge,
                 count: 2.into(),
                 condition: None,
+                extra_counters: Vec::new(),
             });
         fixture.abilities = vec![TriggeredAbility::enters(vec![Effect::draw_cards(1.into())])];
         s.set_player_mana_pool(0, "4G");
