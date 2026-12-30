@@ -89,6 +89,10 @@ pub struct ManaUpfrontActivation {
     /// Cards of the controller's graveyard exiled with the other costs.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub(crate) graveyard_exile: u8,
+    /// CR 701.59a: total mana value of graveyard cards the activation exiles
+    /// as its collect-evidence cost, chosen before the other costs.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub(crate) collect_evidence: u16,
     /// The permanents chosen for counted taps and sacrifices, owed until completion.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub(crate) chosen: PaymentReceipt,
@@ -117,6 +121,7 @@ impl ManaUpfrontActivation {
             sacrifice: raw.sacrifice().cloned(),
             exile: raw.mana_exile().cloned().map(Box::new),
             graveyard_exile: raw.mana_graveyard_exile().unwrap_or(0),
+            collect_evidence: raw.mana_collect_evidence().unwrap_or(0),
             chosen: PaymentReceipt::default(),
             output: output.clone(),
             suffix: suffix.to_vec(),
