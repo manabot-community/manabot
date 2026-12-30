@@ -32,3 +32,9 @@ otj.raucous_entertainer
 otj.reckless_lackey
 otj.redrock_sentinel
 otj.rooftop_assassin
+otj.jolene_plundering_pugilist
+otj.miriam_herd_whisperer
+otj.nezumi_linkbreaker
+otj.oasis_gardener
+otj.outcaster_greenblade
+otj.outlaw_medic

@@ -392,6 +392,63 @@ fn cast_from_objects_projects_each_live_zone() {
     }
 }
 
+/// "If you do" instructions of a resolution cast window ride the cast offer
+/// (CR 608.2g), not the decline offer, under both card-frame layouts.
+#[test]
+fn cast_window_after_cast_projects_onto_the_cast_offer_only() {
+    use crate::{
+        flow::decision::Frame,
+        state::ability::{CastFrom, CastWindow, PlayerSelector},
+    };
+
+    let player = PlayerId(0);
+    let literals = |after_cast: Vec<Effect>, card_frames: bool| {
+        let mut game = priority_fixture(&["Lightning Bolt"]);
+        let bolt = hand_card(&mut game, player, "Lightning Bolt");
+        let mut frame = Frame::new(
+            player,
+            vec![Effect::MayCast(Box::new(CastWindow {
+                after_cast,
+                ..CastWindow::new(CastFrom::Objects(ObjectSelector::Selected)).free()
+            }))],
+        );
+        frame
+            .scope_mut()
+            .selected
+            .push(game.move_object(bolt, ZoneType::Exile));
+        game.run_execution(frame).unwrap();
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        let input = project_with_offer_limit(&game, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        let actions = &game.action_space().unwrap().actions;
+        let literal = |want: fn(&Action) -> bool| {
+            offers(&input)
+                .find(|edge| want(&actions[edge.offered.unwrap()]))
+                .unwrap()
+                .literal
+                .clone()
+        };
+        (
+            literal(|a| matches!(a, Action::SelectCard { .. } | Action::CastSpell { .. })),
+            literal(|a| matches!(a, Action::Decline { .. })),
+        )
+    };
+    let lose_two = || {
+        vec![Effect::LoseLife {
+            player: PlayerSelector::You,
+            amount: 2.into(),
+        }]
+    };
+    for card_frames in [false, true] {
+        let (plain_cast, plain_decline) = literals(Vec::new(), card_frames);
+        let (cast, decline) = literals(lose_two(), card_frames);
+        assert_ne!(cast, plain_cast, "frames={card_frames}");
+        assert_eq!(decline, plain_decline, "frames={card_frames}");
+    }
+}
+
 #[test]
 fn baleful_mastery_exposes_the_chosen_cost_to_both_viewers() {
     let mut root = priority_fixture(&["Baleful Mastery", "Gray Ogre"]);

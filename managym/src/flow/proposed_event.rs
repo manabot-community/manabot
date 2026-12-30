@@ -121,6 +121,9 @@ pub(crate) struct ZoneEntry {
         skip_serializing_if = "Option::is_none"
     )]
     pub exile_return: Option<ObjectId>,
+    /// The resolved spell becomes plotted as it is exiled (CR 702.170a).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exile_plotted: bool,
     /// Rebound (CR 702.88a) progress of the spell's own move.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rebound: Option<Rebound>,
@@ -455,6 +458,7 @@ impl ZoneEntry {
                 adventure_player: self.adventure_player,
                 rebound: self.rebound,
                 exile_return: self.exile_return,
+                exile_plotted: self.exile_plotted,
                 face_down: self.face_down,
                 counters: self.counters.clone(),
                 ..Self::default()
@@ -1203,6 +1207,9 @@ impl ReplacementCandidate {
                 counter: Some(counter),
                 ..
             } => format!("Exile with a {} counter", counter_description(*counter)),
+            ReplacementEffect::ExileOnResolve { plotted: true, .. } => {
+                "Exile and plot instead".into()
+            }
             ReplacementEffect::ExileOnResolve { returns: true, .. } => {
                 "Exile, then return to hand at end step".into()
             }
@@ -7200,7 +7207,10 @@ impl Game {
             (
                 ProposedEvent::ZoneMove { to, entry, .. },
                 ReplacementEffect::ExileOnResolve {
-                    counter, returns, ..
+                    counter,
+                    returns,
+                    plotted,
+                    ..
                 },
             ) => {
                 *to = ZoneType::Exile;
@@ -7209,6 +7219,7 @@ impl Game {
                     entry.counters.change(*counter, 1);
                 }
                 entry.exile_return = returns.then_some(identity.source);
+                entry.exile_plotted = *plotted;
             }
             (
                 ProposedEvent::ZoneMove { to, entry, .. },
