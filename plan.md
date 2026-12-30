@@ -458,3 +458,6 @@ Added `the_skullspore_nexus_costs_less_by_the_greatest_power_you_control` (passe
 
 ### Slice 5 pass 27
 Added Myriad Pools copy witnesses (enters-trigger not gained, counters kept) + 2 ledger rows. Remaining Everflowing Well (3: 4238ff384c21 trigger-before-spell, d04e239c0cd2 casting choices, ffcfa791c0fd X=0), Skullspore timing (2), Belligerent, Millennium Calendar, The Core, Grasping Shadows, Growing Rites (3, xln.rs), Enigma Jewel (13). Handoff checks deferred.
+
+### Slice 5 pass 28
+Added Myriad Pools trigger-before-spell and printed-card witnesses + 2 ledger rows (4238ff384c21, d04e239c0cd2). Left: ffcfa791c0fd (X=0; needs X-spell fixture, e.g. Stonecoil Serpent; X-choice helper not found), Enigma Jewel (13), Skullspore (2), Belligerent, Millennium Calendar, The Core, Grasping Shadows, Growing Rites (3, xln.rs). Handoff checks deferred.
