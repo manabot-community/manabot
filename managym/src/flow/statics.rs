@@ -1690,7 +1690,7 @@ impl Game {
     #[inline]
     pub(crate) fn has_off_battlefield_creature_types(&self) -> bool {
         self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes)
-            || (!self.state.effects.is_empty()
+            || (self.state.effects.has_added_subtypes()
                 && !self.state.stack_objects.is_empty()
                 && self.stack_spell_has_added_subtypes())
     }
@@ -1705,9 +1705,12 @@ impl Game {
     }
 
     fn object_added_subtypes(&self, object: ObjectId) -> impl Iterator<Item = &SubtypeId> {
-        self.state
-            .effects
-            .on(object)
+        let effects = &self.state.effects;
+        effects
+            .has_added_subtypes()
+            .then(|| effects.on(object))
+            .into_iter()
+            .flatten()
             .filter_map(|effect| match &effect.modification {
                 Modification::AddSubtypes(types) => Some(types),
                 _ => None,
@@ -2490,7 +2493,8 @@ impl Game {
         let reads_warped = predicate.reads(PredicateDomain::WARPED);
         let reads_subtypes = predicate.reads(PredicateDomain::SUBTYPES);
         let global_types = reads_subtypes && creature_types.iter().any(|types| !types.is_empty());
-        let check_types = global_types || (reads_subtypes && !self.state.effects.is_empty());
+        let check_types =
+            reads_subtypes && (global_types || self.state.effects.has_added_subtypes());
         move |id| {
             let object = &self.state[id];
             let hidden = self.is_face_down_in_exile(id);
@@ -5144,6 +5148,7 @@ mod cache_tests {
         let has = |game: &Game, spell, subtype: &str| {
             game.object_matches_predicate(spell, &CardPredicate::subtype(subtype), Asker::Rules)
         };
+        game.push_object_effect(other, caster, Modification::AddColors([Color::Blue].into()));
         assert!(!game.has_off_battlefield_creature_types());
         assert!(has(&game, tomb, "Ogre"));
         // The Tomb of Aclazotz binds its grant to this spell (CR 400.7a).
@@ -5177,6 +5182,8 @@ mod cache_tests {
         game.phase_out([holder]);
         assert!(game.has_off_battlefield_creature_types());
         game.move_object(tomb, ZoneType::Graveyard);
+        assert!(!game.state.effects.is_empty());
+        assert!(!game.state.effects.has_added_subtypes());
         assert!(!game.has_off_battlefield_creature_types());
         assert!(!has(&game, other, "Vampire"));
     }
