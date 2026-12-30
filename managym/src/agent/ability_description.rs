@@ -3516,9 +3516,10 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             if *another { "other " } else { "" },
             predicate_description(predicate, "spells"),
             match who {
-                Actor::You => " you",
-                Actor::Opponent => " your opponents",
-                Actor::AnyPlayer => "",
+                PlayerSelector::You => " you".to_string(),
+                PlayerSelector::EachOpponent => " your opponents".to_string(),
+                PlayerSelector::EachPlayer => String::new(),
+                who => format!(" {}", player_description(triggering, who)),
             }
         ),
         EffectValue::CreaturesDiedThisTurn { predicate, who } => format!(
@@ -4848,6 +4849,12 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
         text += &format!(
             ". If you don't, {}",
             effects_description_in(triggering, &window.if_none_cast)
+        );
+    }
+    if !window.after_cast.is_empty() {
+        text += &format!(
+            ". If you do, {}",
+            effects_description_in(triggering, &window.after_cast)
         );
     }
     match window.from {
@@ -6817,18 +6824,20 @@ fn continuous_replacement_description(
         ReplacementEffect::Riot { .. } => format!(
             "{subject} enters with your choice of a +1/+1 counter or haste"
         ),
-        ReplacementEffect::ExileOnResolve { counter, yours, returns } => {
+        ReplacementEffect::ExileOnResolve { counter, yours, returns, plotted } => {
             let with = counter
                 .map(|counter| format!(" with a {} counter on it", counter.name()))
                 .unwrap_or_default();
             let whose = if *yours { "your" } else { "its owner's" };
-            let back = if *returns {
+            let follow_up = if *plotted {
+                ". If you do, it becomes plotted"
+            } else if *returns {
                 ". If you do, return it to your hand at the beginning of the next end step"
             } else {
                 ""
             };
             format!(
-                "As {} resolves, exile it{with} instead of putting it into {whose} graveyard{back}",
+                "As {} resolves, exile it{with} instead of putting it into {whose} graveyard{follow_up}",
                 subject.to_lowercase(),
             )
         }

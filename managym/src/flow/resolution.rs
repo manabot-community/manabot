@@ -1184,10 +1184,9 @@ impl ValueEnv for GameValueEnv<'_> {
             .count()
     }
 
-    fn spells_cast(&self, predicate: &CardPredicate, who: Actor, another: bool) -> usize {
+    fn spells_cast(&self, predicate: &CardPredicate, seat: PlayerId, another: bool) -> usize {
         self.game.spells_cast_this_turn(
-            self.controller,
-            who,
+            seat,
             predicate,
             self.source.filter(|_| another),
             self.asker,
@@ -8421,6 +8420,7 @@ impl Game {
             cost: window.cost.clone(),
             leave_stack: window.leave_stack,
             if_none_cast: window.if_none_cast.clone(),
+            after_cast: window.after_cast.clone(),
             leftover,
             spending: window.spending,
             play_lands: window.play_lands,
