@@ -8328,7 +8328,9 @@ mod slice4_rulings {
         enter_and_settle(&mut s, "Abyssal Gorestalker");
         drain_to_priority(&mut s);
         assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
-        assert!(s.battlefield_permanents_named(0, "Abyssal Gorestalker").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Abyssal Gorestalker")
+            .is_empty());
     }
 
     /// The ability changes only the damage a creature assigns, never its power.
@@ -8463,5 +8465,285 @@ mod slice4_rulings {
         enter_and_settle(&mut s, "Bringer of the Last Gift");
         drain_to_priority(&mut s);
         assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
+
+    /// The exiled card returns at the next end step even if Abuelo is gone.
+    #[test]
+    fn abuelo_ancestral_echo_returns_the_card_after_abuelo_leaves() {
+        use crate::support::game::move_card;
+        let mut s = five_color_setup(&["Abuelo, Ancestral Echo", "Gray Ogre"]);
+        let a = s.force_permanent_on_battlefield(0, "Abuelo, Ancestral Echo");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "1WU");
+        activate(&mut s, a, 0);
+        s.choose_target_named("Gray Ogre");
+        settle(&mut s);
+        let card = crate::support::inspect::card_of(&s, a);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    /// A token sent to exile ceases to exist and never returns.
+    #[test]
+    fn abuelo_ancestral_echo_loses_an_exiled_token_for_good() {
+        let mut s = five_color_setup(&["Abuelo, Ancestral Echo", "Cartographer's Companion"]);
+        let a = s.force_permanent_on_battlefield(0, "Abuelo, Ancestral Echo");
+        enter_and_settle(&mut s, "Cartographer's Companion");
+        drain_to_priority(&mut s);
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "1WU");
+        activate(&mut s, a, 0);
+        s.choose_target_named("Map Token");
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Map Token").is_empty());
+    }
+
+    /// An Equipment that Awakening made a creature stays unattached.
+    #[test]
+    fn abuelos_awakening_equipment_creature_cannot_be_attached() {
+        use crate::support::{
+            game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+            inspect::permanent_of,
+            play::{cast_card, choose_mode, pay_rest, resolve_top},
+        };
+        let mut s = five_color_setup(&["Abuelo's Awakening", "Diamond Pick-Axe", "Gray Ogre"]);
+        let gear = plant_in_graveyard(&mut s, 0, "Diamond Pick-Axe");
+        let wurm = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Abuelo's Awakening");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::GraveyardCard(gear)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        let axe = permanent_of(&s, gear).unwrap();
+        if crate::support::inspect::can_activate(&s, axe) {
+            equip_with(&mut s, axe, 0, "2", wurm);
+        }
+        assert_eq!(s.game().characteristics(wurm).pt(), (2, 2));
+    }
+
+    /// A later Dinosaur's power overwrites the earlier one.
+    #[test]
+    fn belligerent_yearling_overwrites_its_earlier_power() {
+        let mut s = five_color_setup(&[
+            "Belligerent Yearling",
+            "Cavern Stomper",
+            "Armored Kincaller",
+        ]);
+        let y = s.force_permanent_on_battlefield(0, "Belligerent Yearling");
+        enter_and_settle(&mut s, "Cavern Stomper");
+        drain_to_priority(&mut s);
+        assert_eq!(s.game().characteristics(y).power, 7);
+        enter_and_settle(&mut s, "Armored Kincaller");
+        drain_to_priority(&mut s);
+        let k = s.battlefield_permanents_named(0, "Armored Kincaller")[0];
+        assert_eq!(
+            s.game().characteristics(y).power,
+            s.game().characteristics(k).power
+        );
+    }
+
+    /// Bloodletter doubles only the opponent's loss; lifelink gains stay put.
+    #[test]
+    fn bloodletter_of_aclazotz_does_not_double_lifelink_gain() {
+        let mut s = five_color_setup(&["Bloodletter of Aclazotz", "Aclazotz, Deepest Betrayal"]);
+        s.force_permanent_on_battlefield(0, "Bloodletter of Aclazotz");
+        let a = s.force_permanent_on_battlefield(0, "Aclazotz, Deepest Betrayal");
+        clear_summoning_sickness(&mut s, a);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, a);
+        drain_to_priority(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        assert_eq!((s.life(0), s.life(1)), (24, 12));
+    }
+
+    /// Only artifacts with mana value exactly X are destroyed.
+    #[test]
+    fn dauntless_dismantler_destroys_only_artifacts_with_mana_value_x() {
+        use crate::support::play::choose_mode;
+        let mut s =
+            five_color_unfunded_setup(&["Dauntless Dismantler", "Sol Ring", "Adaptive Gemguard"]);
+        let d = s.force_permanent_on_battlefield(0, "Dauntless Dismantler");
+        s.force_permanent_on_battlefield(1, "Sol Ring");
+        s.force_permanent_on_battlefield(1, "Adaptive Gemguard");
+        s.set_player_mana_pool(0, "11W");
+        s.allow_priority_floats();
+        activate(&mut s, d, 0);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Adaptive Gemguard").len(),
+            1
+        );
+    }
+
+    /// Blockers are fixed at declaration: Stomper's ability afterwards undoes nothing.
+    #[test]
+    fn cavern_stomper_stays_blocked_by_a_small_creature_after_activation() {
+        let mut s = stomper_blocked_by("Gray Ogre");
+        s.set_player_mana_pool(0, "3G");
+        let stomper = s.battlefield_permanents_named(0, "Cavern Stomper")[0];
+        activate(&mut s, stomper, 0);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        assert_eq!(s.life(1), 20);
+    }
+
+    /// Shrinking a blocker after blocks does not unblock the Stomper.
+    #[test]
+    fn cavern_stomper_stays_blocked_when_the_blocker_shrinks() {
+        use managym::state::effect::Modification;
+        let mut s = stomper_blocked_by("Gray Ogre");
+        let blocker = s.battlefield_permanents_named(1, "Gray Ogre")[0];
+        crate::support::game::until_end_of_turn(&mut s, blocker, Modification::pump(-1, 0));
+        s.advance_to_active_step(0, StepKind::End);
+        assert_eq!(s.life(1), 20);
+    }
+
+    fn stomper_blocked_by(blocker: &str) -> Scenario {
+        let mut s = five_color_unfunded_setup(&["Cavern Stomper", blocker]);
+        let st = s.force_permanent_on_battlefield(0, "Cavern Stomper");
+        clear_summoning_sickness(&mut s, st);
+        s.force_permanent_on_battlefield(1, blocker);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, st);
+        drain_blocks(&mut s);
+        s
+    }
+
+    fn drain_blocks(s: &mut Scenario) {
+        for _ in 0..10 {
+            if s.current_step() == StepKind::DeclareBlockers {
+                break;
+            }
+            s.step_action(0);
+        }
+        s.declare_block();
+    }
+
+    /// A non-transforming copy of Aclazotz stays dead.
+    #[test]
+    fn aclazotz_deepest_betrayal_copy_does_not_return_when_it_dies() {
+        use crate::support::play::{bolt, cast_clone_as};
+        let mut s = five_color_setup(&["Aclazotz, Deepest Betrayal", "Clone", "Lightning Bolt"]);
+        let a = s.force_permanent_on_battlefield(1, "Aclazotz, Deepest Betrayal");
+        cast_clone_as(&mut s, a);
+        let copy = s.battlefield_permanents_named(0, "Aclazotz, Deepest Betrayal");
+        assert_eq!(copy.len(), 1);
+        let clone = copy[0];
+        bolt(&mut s, clone);
+        bolt(&mut s, clone);
+        drain_to_priority(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Aclazotz, Deepest Betrayal")
+            .is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Temple of the Dead")
+            .is_empty());
+    }
+
+    /// A land exiled by Breeches' attack trigger can't be played in combat.
+    #[test]
+    fn breeches_eager_pillager_exiled_land_waits_for_a_main_phase() {
+        use crate::support::{
+            game::pin_top,
+            inspect::{can_play_land, now},
+        };
+        let mut s = five_color_setup(&["Breeches, Eager Pillager", "Mountain"]);
+        let b = s.force_permanent_on_battlefield(0, "Breeches, Eager Pillager");
+        clear_summoning_sickness(&mut s, b);
+        let top = pin_top(&mut s, &["Mountain"]);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, b);
+        choose_mode(&mut s, 2);
+        drain_to_priority(&mut s);
+        assert!(!can_play_land(&s, now(&s, top[0])));
+    }
+
+    /// Cards that return simultaneously with the Dismantler are not tapped by it.
+    #[test]
+    fn dauntless_dismantler_does_not_tap_an_artifact_entering_with_it() {
+        let mut s = five_color_setup(&[
+            "Bringer of the Last Gift",
+            "Dauntless Dismantler",
+            "Adaptive Gemguard",
+        ]);
+        plant_in_graveyard(&mut s, 0, "Dauntless Dismantler");
+        plant_in_graveyard(&mut s, 1, "Adaptive Gemguard");
+        cast(&mut s, "Bringer of the Last Gift");
+        resolve_everything(&mut s);
+        drain_to_priority(&mut s);
+        let g = s.battlefield_permanents_named(1, "Adaptive Gemguard")[0];
+        assert!(!tapped(&s, g));
+    }
+
+    /// The transform ability's hand-size condition is checked only on activation.
+    #[test]
+    fn temple_of_the_dead_still_transforms_when_the_hand_fills_before_resolution() {
+        use crate::support::{
+            game::{clear_hand, force_new_card_in_hand},
+            play::bolt,
+        };
+        let mut s =
+            five_color_setup(&["Aclazotz, Deepest Betrayal", "Lightning Bolt", "Gray Ogre"]);
+        let a = s.force_permanent_on_battlefield(0, "Aclazotz, Deepest Betrayal");
+        bolt(&mut s, a);
+        bolt(&mut s, a);
+        drain_to_priority(&mut s);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        let temple = s.battlefield_permanents_named(0, "Temple of the Dead")[0];
+        clear_hand(&mut s, 0);
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "2B");
+        activate(&mut s, temple, 1);
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        settle(&mut s);
+        drain_to_priority(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Aclazotz, Deepest Betrayal")
+                .len(),
+            1
+        );
+    }
+
+    /// An untapped Caparocti (vigilance) may tap itself for its own ability.
+    #[test]
+    fn caparocti_sunborn_may_tap_itself_when_it_has_vigilance() {
+        use crate::support::{
+            game::pin_top,
+            inspect::{tapped, zone_of},
+            play::{choose, pass_until, resolve_top},
+        };
+        use managym::state::{
+            card::{Keyword, Keywords},
+            effect::Modification,
+        };
+        let mut s = five_color_setup(&["Caparocti Sunborn", "Gray Ogre", "Disenchant"]);
+        let c = s.force_permanent_on_battlefield(0, "Caparocti Sunborn");
+        clear_summoning_sickness(&mut s, c);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            c,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+        );
+        let top = pin_top(&mut s, &["Disenchant"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, c);
+        resolve_top(&mut s);
+        for _ in 0..2 {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        }
+        settle(&mut s);
+        assert!(tapped(&s, c));
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
     }
 }
