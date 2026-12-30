@@ -2425,6 +2425,7 @@ impl Game {
             )));
         let barred = self.has_activation_bars(board, player);
         let mut counts = DisguiseCounts::default();
+        let mut last_target = None;
         for permanent_id in controlled_sources.chain(shared) {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
@@ -2467,7 +2468,7 @@ impl Game {
                 }
                 // Target availability prices every candidate host, so it runs
                 // after the constant-time timing, usage and non-mana cost gates.
-                let targets_available = || {
+                let mut targets_available = || {
                     ability.announces_x()
                         || self.activation_targets_available(
                             player,
@@ -2475,6 +2476,7 @@ impl Game {
                             ability_index,
                             ability,
                             i32::from(ability.x_min),
+                            &mut last_target,
                         )
                 };
                 if self
@@ -2581,8 +2583,14 @@ impl Game {
                     .next()
                     .is_some()
             } else {
-                self.activation_targets_available(player, source, ability_index, ability, 0)
-                    && self.activation_payable(player, source, ability_index, ability, 0)
+                self.activation_targets_available(
+                    player,
+                    source,
+                    ability_index,
+                    ability,
+                    0,
+                    &mut None,
+                ) && self.activation_payable(player, source, ability_index, ability, 0)
             };
             if announceable {
                 actions.push(Action::ActivateCardAbility {

@@ -5772,6 +5772,7 @@ impl Game {
                         ability_index,
                         ability,
                         0,
+                        &mut None,
                     ))
             {
                 return Err(AgentError("exhaust activation cannot be completed".into()));
@@ -6063,6 +6064,7 @@ impl Game {
                         ability_index,
                         announced,
                         *x,
+                        &mut None,
                     )
             })
     }
@@ -6525,7 +6527,9 @@ impl Game {
             {
                 return false;
             }
-            self.activation_selection_available(player, source, index, &subtotal, x, &next)
+            self.activation_selection_available(
+                player, source, index, &subtotal, x, &next, &mut None,
+            )
         });
         // Counting individually affordable bullets cannot prove a joint payment.
         // Check only prefixes that still require another pick, after the shared

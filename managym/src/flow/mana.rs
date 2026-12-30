@@ -7326,6 +7326,7 @@ impl Game {
                         ability_index,
                         &announced,
                         i32::from(x),
+                        &mut None,
                     )
                 {
                     return None;
