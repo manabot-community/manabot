@@ -4,15 +4,7 @@ Task `224df1`: Implement 33 Standard-legal paper cards from *The Lost Caverns of
 
 ## Engine-measure at `1bd0d85ec0`
 
-One slice for `engine-implement`. Keep the card-perf base `933554deaa` fixed. The candidate adds the stress recipes and mana follow-up to `b6c340e53b` with no further engine changes.
-
-### Slice 1 — Skip subtype work when no grant can apply
-
-**Hypothesis.** The Tomb added per-spell subtypes to `managym/src/flow/statics.rs`. On the curated decks, spell pricing still asks about every spell on the stack, and layer predicates look up controllers and merge empty type lists for individual cards. Both paths show up in the uninstrumented search profile.
-
-**Remove the unnecessary work.** Short-circuit the stack scan at the caller when `state.effects.is_empty()` or the stack is empty. Preserve the independent global board feature. In `off_battlefield_matcher`, decide once per scan if either global vector has entries and if effects exist. With neither, borrow the empty slice and skip `spell_controller`, its departed-spell lookup and the per-object merge. Only a global addition needs the controller. Keep object-specific additions when global lists are empty, and combine both without duplicate subtypes when both apply. Use the existing effect table and the caller's layer context. No extra cache, persisted flags, new layer reads or changes to visibility.
-
-**Focused checks.** In debug, run `the_tomb_of_aclazotz` in `managym-cards --test h_l`, `leyline_of_transformation` in `--test d_g` and the matching `managym-engine` policy tests for a foreign caster and both layouts. Cover a Tomb spell with a simultaneous global type addition, its printed types, the unrelated spell beside it, and removal from the stack. Retain face-down exile and departed spell behavior. Re-run both ordinary release benchmarks and the seven recipes below. Require identical ordered actions, scores, work and digests, with `skip_trivial`, observations and debug assertions intact. Compare retired instructions against this head and the fixed base. Revert if search does not improve reproducibly, steps regress materially or behavior shifts.
+Engine-implement complete at `17021afaf8` — skipped unnecessary subtype scans and controller lookups, 17 focused debug tests passed. Two opposite-order Mac pairs vs the pre-change binaries averaged −0.341% search and +0.225% steps retired instructions (vs saved `933554deaa` base +0.116% and −0.339% respectively). All ordinary non-timing fields and 486 constructed rows matched, including the digest below. Keep the change. Logs in `.lf/scratch/engine-implement/comparison.log`. No further profiled slice.
 
 ### Measurements
 
