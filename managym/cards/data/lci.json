@@ -567,6 +567,45 @@
     "text_box": "{T}, Sacrifice this artifact: Add one mana of any color.\n{5}, Exile this card from your graveyard: Discover 5. Activate only as a sorcery. (Exile cards from the top of your library until you exile a nonland card with mana value 5 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
   },
   {
+    "key": "lci.calamitous_cave_in",
+    "scryfall_id": "558135b3-babc-40b6-9d9d-57ab0965ee3d",
+    "name": "Calamitous Cave-In",
+    "mana_cost": "{3}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {
+          "value": "Arithmetic",
+          "op": "Add",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Cave"
+              }
+            }
+          },
+          "right": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "subtype": "Cave"}
+            }
+          }
+        },
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]}
+        }
+      }
+    ],
+    "text_box": "Calamitous Cave-In deals X damage to each creature and each planeswalker, where X is the number of Caves you control plus the number of Cave cards in your graveyard."
+  },
+  {
     "key": "lci.canonized_in_blood",
     "scryfall_id": "384b6892-5dfc-4607-b511-cf83544a9357",
     "name": "Canonized in Blood",
@@ -1143,6 +1182,28 @@
       }
     ],
     "text_box": "Whenever one or more nontoken Merfolk you control become tapped, create a 1/1 blue Merfolk creature token with hexproof."
+  },
+  {
+    "key": "lci.defossilize",
+    "scryfall_id": "d620de15-8141-4877-9330-8328a3fa85e1",
+    "name": "Defossilize",
+    "mana_cost": "{4}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature"
+        },
+        "to": "Battlefield"
+      },
+      {"effect": "Explore", "what": "Moved"},
+      {"effect": "Explore", "what": "Moved"}
+    ],
+    "text_box": "Return target creature card from your graveyard to the battlefield. That creature explores, then it explores again. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on that creature, then put the card back or put it into your graveyard. Then repeat this process.)"
   },
   {
     "key": "lci.diamond_pick_axe",
@@ -1891,6 +1952,46 @@
       }
     ],
     "text_box": "Destroy target creature, enchantment, or planeswalker. Its controller creates two Map tokens. (They're artifacts with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
+  },
+  {
+    "key": "lci.glimpse_the_core",
+    "scryfall_id": "fa44fa48-d270-4f0f-b672-d63e1c1942ce",
+    "name": "Glimpse the Core",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"supertype": "basic", "subtype": "Forest"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "subtype": "Cave"
+              },
+              "to": "Battlefield",
+              "tapped": true
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Search your library for a basic Forest card, put that card onto the battlefield tapped, then shuffle.\n• Return target Cave card from your graveyard to the battlefield tapped."
   },
   {
     "key": "lci.glowcap_lantern",
@@ -2972,6 +3073,51 @@
     "text_box": "When this Vehicle enters, it deals 5 damage to target creature an opponent controls.\nWhenever one or more creatures your opponents control are dealt excess noncombat damage, create a Treasure token.\nCrew 2"
   },
   {
+    "key": "lci.malamet_battle_glyph",
+    "scryfall_id": "483a0caa-e912-41e9-aaa3-bcea9369ec06",
+    "name": "Malamet Battle Glyph",
+    "mana_cost": "{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "PutCounters",
+        "on": {
+          "select": "Matching",
+          "of": {"ClauseTarget": 0},
+          "predicate": {"entered_this_turn": true}
+        },
+        "kind": "plus_one_plus_one",
+        "amount": 1
+      },
+      {"effect": "Fight", "first": {"ClauseTarget": 0}, "second": {"ClauseTarget": 1}}
+    ],
+    "text_box": "Choose target creature you control and target creature you don't control. If the creature you control entered this turn, put a +1/+1 counter on it. Then those creatures fight each other."
+  },
+  {
     "key": "lci.malamet_scythe",
     "scryfall_id": "df6776a4-cc01-46a3-90df-04e1e3ba513c",
     "name": "Malamet Scythe",
@@ -3426,6 +3572,46 @@
     "text_box": "{1}, {T}, Sacrifice this artifact: Look at the top two cards of your library. Put one of those cards into your hand and the other into your graveyard."
   },
   {
+    "key": "lci.over_the_edge",
+    "scryfall_id": "26b441b9-fdfb-43e2-bc02-b358653eadf4",
+    "name": "Over the Edge",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Artifact", "Enchantment"]
+              }
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              }
+            },
+            {"effect": "Explore", "what": "Target"},
+            {"effect": "Explore", "what": "Target"}
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Destroy target artifact or enchantment.\n• Target creature you control explores, then it explores again. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on that creature, then put the card back or put it into your graveyard. Then repeat this process.)"
+  },
+  {
     "key": "lci.petrify",
     "scryfall_id": "bbc5f28f-6361-455f-ac82-260a70e59316",
     "name": "Petrify",
@@ -3816,6 +4002,30 @@
     "text_box": "Whenever you cast a spell from exile, Quintorius Kand deals 2 damage to each opponent and you gain 2 life.\n+1: Create a 3/2 red and white Spirit creature token.\n−3: Discover 4.\n−6: Exile any number of target cards from your graveyard. Add {R} for each card exiled this way. You may play those cards this turn."
   },
   {
+    "key": "lci.ray_of_ruin",
+    "scryfall_id": "e36b78ed-4e3e-406d-85b3-fe0deb493418",
+    "name": "Ray of Ruin",
+    "mana_cost": "{4}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "any_of": [
+            {"card_type": "Creature"},
+            {"subtype": "Vehicle"},
+            {"none_of": [{"supertype": "basic"}], "card_type": "Land"}
+          ]
+        },
+        "to": "Exile"
+      },
+      {"effect": "Scry", "count": 1}
+    ],
+    "text_box": "Exile target creature, Vehicle, or nonbasic land. Scry 1. (Look at the top card of your library. You may put that card on the bottom.)"
+  },
+  {
     "key": "lci.restless_anchorage",
     "scryfall_id": "e3cab352-734e-454b-8b58-733165f4b3b3",
     "name": "Restless Anchorage",
@@ -4204,6 +4414,31 @@
     ],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
     "text_box": "Ward {2}\nAs this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nIf a triggered ability of another creature you control of the chosen type triggers, it triggers an additional time."
+  },
+  {
+    "key": "lci.rumbling_rockslide",
+    "scryfall_id": "0909cbce-b4a0-42bb-8a97-47eeb99606c0",
+    "name": "Rumbling Rockslide",
+    "mana_cost": "{3}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Land"
+            }
+          }
+        },
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "Rumbling Rockslide deals damage to target creature equal to the number of lands you control."
   },
   {
     "key": "lci.runaway_boulder",
@@ -5072,6 +5307,101 @@
     "text_box": "Equipped creature has vigilance.\nWhenever another artifact or creature is put into a graveyard from the battlefield, put a +1/+1 counter on equipped creature.\nEquip {2}"
   },
   {
+    "key": "lci.tectonic_hazard",
+    "scryfall_id": "9097243a-39fa-4e18-8316-c0e57699c783",
+    "name": "Tectonic Hazard",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 1,
+        "what": {
+          "Union": [
+            {"Players": "EachOpponent"},
+            {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Tectonic Hazard deals 1 damage to each opponent and each creature they control."
+  },
+  {
+    "key": "lci.terror_tide",
+    "scryfall_id": "12be58f4-1c12-4bca-8069-1f049cd8a90c",
+    "name": "Terror Tide",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+        },
+        "modification": {
+          "ModifyPt": {
+            "power": {
+              "value": "Arithmetic",
+              "op": "Sub",
+              "left": 0,
+              "right": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_types_any": [
+                      "Artifact",
+                      "Battle",
+                      "Creature",
+                      "Enchantment",
+                      "Land",
+                      "Planeswalker"
+                    ]
+                  }
+                }
+              }
+            },
+            "toughness": {
+              "value": "Arithmetic",
+              "op": "Sub",
+              "left": 0,
+              "right": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_types_any": [
+                      "Artifact",
+                      "Battle",
+                      "Creature",
+                      "Enchantment",
+                      "Land",
+                      "Planeswalker"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Fathomless descent — All creatures get -X/-X until end of turn, where X is the number of permanent cards in your graveyard."
+  },
+  {
     "key": "lci.the_belligerent",
     "scryfall_id": "1454af8c-bce9-47d3-890f-283e2fea2cf2",
     "name": "The Belligerent",
@@ -5649,6 +5979,38 @@
       ],
       "text_box": "At the beginning of your upkeep, each opponent loses 1 life and you gain 1 life."
     }
+  },
+  {
+    "key": "lci.triumphant_chomp",
+    "scryfall_id": "d417f574-38a4-405c-83bb-49c5cf542648",
+    "name": "Triumphant Chomp",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {
+          "value": "Arithmetic",
+          "op": "Max",
+          "left": 2,
+          "right": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Dinosaur"
+              }
+            },
+            "property": "Power",
+            "aggregate": "Max"
+          }
+        },
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "Triumphant Chomp deals damage to target creature equal to 2 or the greatest power among Dinosaurs you control, whichever is greater."
   },
   {
     "key": "lci.trumpeting_carnosaur",
