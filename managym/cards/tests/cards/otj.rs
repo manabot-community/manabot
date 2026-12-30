@@ -10899,7 +10899,13 @@ fn overzealous_muscle_gains_indestructible_on_a_crime_during_your_turn() {
             s.set_player_mana_pool(0, "R");
             cast(&mut s, "Lightning Bolt");
             choose(&mut s, |a| {
-                matches!(a, Action::ChooseTarget { target: Target::Player(PlayerId(0)), .. })
+                matches!(
+                    a,
+                    Action::ChooseTarget {
+                        target: Target::Player(PlayerId(0)),
+                        ..
+                    }
+                )
             });
             spend_colorless(&mut s);
             crate::support::play::resolve_everything(&mut s);
@@ -10922,7 +10928,10 @@ fn quilled_charger_pumps_and_gains_menace_when_it_attacks_saddled() {
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with(&mut s, charger);
         resolve_everything(&mut s);
-        assert_eq!(mana_value_of(&s, charger), if saddled { (5, 5) } else { (4, 3) });
+        assert_eq!(
+            mana_value_of(&s, charger),
+            if saddled { (5, 5) } else { (4, 3) }
+        );
         assert_eq!(keywords(&s, charger).has(Keyword::Menace), saddled);
     }
 }
@@ -11003,18 +11012,25 @@ fn rodeo_pyromancers_adds_mana_for_the_first_spell_only() {
 fn rictus_robber_needs_a_creature_to_have_died_this_turn() {
     let mut s = five_color_unfunded_setup(&["Rictus Robber", "Hill Giant", "Lightning Bolt"]);
     enter_and_settle(&mut s, "Rictus Robber");
-    assert!(s.battlefield_permanents_named(0, "Zombie Rogue Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Zombie Rogue Token")
+        .is_empty());
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     s.set_player_mana_pool(0, "R");
     cast(&mut s, "Lightning Bolt");
-    choose(&mut s, |a| {
-        matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant)
-    });
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
+    );
     spend_colorless(&mut s);
     crate::support::play::resolve_everything(&mut s);
     assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
     enter_and_settle(&mut s, "Rictus Robber");
-    assert_eq!(s.battlefield_permanents_named(0, "Zombie Rogue Token").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Zombie Rogue Token")
+            .len(),
+        1
+    );
 }
 
 /// Sheriff of Safe Passage enters with one counter plus one per other creature you control.
@@ -11055,9 +11071,10 @@ fn rattleback_apothecary_grants_the_chosen_keyword_on_resolution() {
         target_opponent(&mut s);
         spend_colorless(&mut s);
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-        choose(&mut s, |a| {
-            matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == apothecary)
-        });
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == apothecary),
+        );
         // The choice is made as the trigger resolves, not as it is put on the stack.
         assert!(!keywords(&s, apothecary).has(Keyword::Menace));
         assert!(!keywords(&s, apothecary).has(Keyword::Lifelink));
@@ -11077,7 +11094,10 @@ fn shackle_slinger_taps_or_stuns_on_the_second_spell() {
         s.force_permanent_on_battlefield(0, "Shackle Slinger");
         let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
         if already_tapped {
-            s.game_mut().state.permanents[giant].as_mut().unwrap().tapped = true;
+            s.game_mut().state.permanents[giant]
+                .as_mut()
+                .unwrap()
+                .tapped = true;
         }
         bolt_face(&mut s);
         s.set_player_mana_pool(0, "R");
@@ -11085,12 +11105,16 @@ fn shackle_slinger_taps_or_stuns_on_the_second_spell() {
         target_opponent(&mut s);
         spend_colorless(&mut s);
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-        choose(&mut s, |a| {
-            matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant)
-        });
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
+        );
         resolve_everything(&mut s);
         assert!(tapped(&s, giant));
-        assert_eq!(counters_of(&s, giant, CounterKind::Stun), i32::from(already_tapped));
+        assert_eq!(
+            counters_of(&s, giant, CounterKind::Stun),
+            i32::from(already_tapped)
+        );
     }
 }
 
@@ -11098,7 +11122,8 @@ fn shackle_slinger_taps_or_stuns_on_the_second_spell() {
 #[test]
 fn shepherd_of_the_clouds_returns_to_the_battlefield_with_a_mount() {
     for mount in [false, true] {
-        let mut s = five_color_unfunded_setup(&["Shepherd of the Clouds", "Sol Ring", "Bridled Bighorn"]);
+        let mut s =
+            five_color_unfunded_setup(&["Shepherd of the Clouds", "Sol Ring", "Bridled Bighorn"]);
         if mount {
             s.force_permanent_on_battlefield(0, "Bridled Bighorn");
         }
@@ -11108,7 +11133,98 @@ fn shepherd_of_the_clouds_returns_to_the_battlefield_with_a_mount() {
         settle(&mut s);
         assert_eq!(
             zone_of(&s, now(&s, ring)),
-            Some(if mount { ZoneType::Battlefield } else { ZoneType::Hand })
+            Some(if mount {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Hand
+            })
         );
     }
+}
+
+/// Rambling Possum bounces the creatures that saddled it, only when it attacks saddled.
+#[test]
+fn rambling_possum_returns_its_saddlers_when_it_attacks_saddled() {
+    use crate::support::play::{pass_until, resolve_everything, select_cost_cards};
+    for saddled in [false, true] {
+        let mut s = five_color_setup(&["Rambling Possum", "Hill Giant"]);
+        let possum = s.force_permanent_on_battlefield(0, "Rambling Possum");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, possum);
+        clear_summoning_sickness(&mut s, giant);
+        let saddler = card_of(&s, giant);
+        if saddled {
+            activate(&mut s, possum, 0);
+            select_cost_cards(&mut s);
+            resolve_everything(&mut s);
+            assert!(tapped(&s, giant));
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, possum);
+        if saddled {
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            select_card(&mut s, saddler);
+        }
+        resolve_everything(&mut s);
+        assert_eq!(
+            mana_value_of(&s, possum),
+            if saddled { (4, 5) } else { (3, 3) }
+        );
+        assert_eq!(
+            zone_of(&s, now(&s, saddler)),
+            Some(if saddled {
+                ZoneType::Hand
+            } else {
+                ZoneType::Battlefield
+            })
+        );
+    }
+}
+
+/// Servant of the Stinger may sacrifice itself after combat damage to a player only once a crime was committed.
+#[test]
+fn servant_of_the_stinger_tutors_after_a_crime_and_combat_damage() {
+    use crate::support::play::resolve_everything;
+    for crime in [false, true] {
+        let mut s =
+            five_color_unfunded_setup(&["Servant of the Stinger", "Lightning Bolt", "Sol Ring"]);
+        let servant = s.force_permanent_on_battlefield(0, "Servant of the Stinger");
+        clear_summoning_sickness(&mut s, servant);
+        if crime {
+            bolt_face(&mut s);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, servant);
+        s.advance_to_active_step(0, StepKind::CombatDamage);
+        for _ in 0..40 {
+            match s.action_space().kind {
+                ActionSpaceKind::Modal => choose_mode_first(&mut s),
+                ActionSpaceKind::LookAndSelect => {
+                    let ring = crate::support::inspect::library_card(&s, 0, "Sol Ring");
+                    select_card(&mut s, ring);
+                }
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break
+                }
+                _ => s.pass_priority(),
+            }
+        }
+        resolve_everything(&mut s);
+        let in_hand = hand(&s, 0)
+            .iter()
+            .any(|c| s.game().state[*c].name == "Sol Ring");
+        assert_eq!(in_hand, crime);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Servant of the Stinger")
+                .len(),
+            usize::from(!crime)
+        );
+    }
+}
+
+fn choose_mode_first(s: &mut Scenario) {
+    crate::support::play::choose_mode(s, 0);
 }
