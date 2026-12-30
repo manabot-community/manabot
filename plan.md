@@ -437,3 +437,6 @@ Added zoetic_glyph_fizzles_when_its_artifact_is_destroyed_in_response (respond w
 
 ## Slice 5 pass 20
 Added volatile_fault_makes_no_treasure_when_its_target_is_destroyed_in_response (activate fault, target, pay_rest, then activate Strip Mine in response) + ledger row. Indestructible-land ruling needs opponent priority (Heroic Intervention by seat 1) — not done. ~39 rulings left; full h_l/oracle_rulings/state_edit/mechanic_rulings/cr_citations not run.
+
+### Slice 5 pass 21
+No commit. Tried The Core mana-ability witness via `activate(door, 0)`: mana abilities are not offered at priority (`missing action ... PassPriority only`), so the witness must be payment-driven (cast a spell funded only by The Core; assert no stack object for the ability) or use a Whir-of-Invention-style pattern (`cards::aer::whir_of_invention_mana_ability_taps_artifact_before_improvise`). Remaining unwritten: Millennium Calendar countered trigger, Skullspore Nexus (3), Tarrian's Journal (4), Everflowing Well (5), Spelunking (2), Enigma Jewel (13 copy rulings; consider batching by shared witness), Belligerent, Grasping Shadows attack-alone (2; two-attacker no-trigger is simplest), Growing Rites (3 in xln.rs), Brass's Tunnel-Grinder X (1), Chimil uncounterable (1), Zoetic Glyph (2), Volatile Fault indestructible (1). Census: 39 missing, 0 stale.
