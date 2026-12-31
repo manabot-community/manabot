@@ -266,20 +266,22 @@ Boards that can grow copies, choices, or solver work (for `card-perf`):
 
 ---
 
-## Review targets (card-review pass 2 — scoped to Melek, Tomik, Voja per Dec 30 operator split; must all hold before `advance`)
+## Review targets (card-review pass 2 on `10c5293ca` — scoped to Melek, Tomik, Voja per Dec 30 operator split; must all hold before `advance`)
 
-Prior Pass 1 targets 1 & 2 (`Cryptex` and `A Killer Among Us`) were explicitly split by operator decision into `f6d22a7b-c0c6-829e-b06e-08b56c667700` and `34552343-2751-8e1f-867d-55fe6c667700` (both verified open, removed from `.lf/scratch/batch.tsv`, and Cryptex scaffolding reverted). Target 3 (`Game::attack_target_is_player_or_planeswalker` helper) and Target 5 (rebuilt `.so`, printings/Scryfall refresh, `coverage.py` 3/3 Ready, `rulings_census.py`, `judge_qa_census.py`, `public_api.py`, `printings::`, `catalog`, `observability`, `conformance_tests`, `rules_tests`, `state_edit`, `check_scryfall.py`) are **MET** on `68def2736`.
+Pass 1 targets met on `10c5293ca`:
+- **MET:** 7 accidental collateral mana-pool edits in unrelated `mkm.rs` tests cleanly reverted (`git diff 8b459777..HEAD -- managym/cards/tests/cards/mkm.rs` now contains only the Melek/Tomik/Voja hunk; 99/99 targeted tests pass).
+- **MET:** `remove_from_combat` recheck failure added to `tomik_rechecks_attackers_when_the_trigger_resolves` (`mkm.rs:14595–14603`).
+- **MET:** `fmt`, `coverage.py report --batch .lf/scratch/batch.tsv` (3/3 Ready), `rulings_census.py --set mkm` (0 missing/stale), `judge_qa_census.py check` (0 missing/stale), `public_api.py check`, and `check_scryfall.py` (7488/0) all pass.
 
-Remaining concrete targets (test-only edits in `managym/cards/tests/cards/mkm.rs`; no `.so` rebuild or printings refresh needed):
+Remaining concrete targets (2 surgical fixes):
 
-1. **Revert the 7 accidental collateral mana-pool edits in unrelated tests in `managym/cards/tests/cards/mkm.rs`:**
-   - Commit `689be0693` accidentally replaced `s.set_player_mana_pool(0, "2R");` -> `"RRR"` and `"2U"` -> `"UUU"` across 7 unrelated existing tests in `mkm.rs` (lines 1937, 2206, 7397, 8840, 8890, 10186, 13647 — e.g. `a_cloaked_creature_turns_face_up_for_its_mana_cost_even_without_abilities`, `cryptic_coat_stays_attached_when_its_cloak_turns_up_after_ward_payment`, `jonah_suspects`, `karlov_creatures_evidence_and_case_events`, `murders_part_two`, and `goblin_maskmaker_does_not_discount_the_face_up_cast` where `"2R"` sat directly above `"3R"`). Restore those 7 lines to their `origin/main` values while keeping `"RRR"` / `"UUU"` in `melek_discount_survives_a_creature_but_not_an_earlier_instant`.
-2. **Add the missing Tomik Battle-protector exclusion and `remove_from_combat` test assertions in `managym/cards/tests/cards/mkm.rs`:**
-   - In `tomik_rechecks_attackers_when_the_trigger_resolves` (`mkm.rs:14582`), add the `combat.remove_from_combat` recheck failure case already claimed in its doc comment (matching `m21::mangara_draws_nothing_when_an_attacker_is_removed_from_combat`).
-   - Add a directed Tomik test where the opponent attacks with 1 creature at player 0 and 1 creature at a Battle protected by player 0 (`Invasion of Gobakhan`, controlled by player 1 per `combat_actions.rs:254`) and assert Tomik does not trigger (exercising the PR's sole engine change in `Game::attack_target_is_player_or_planeswalker`).
-3. **Re-verify the touched test targets and formatting:**
-   - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
-   - Under shared locks + `alarm 290`: `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test m -- mkm::melek_ mkm::tomik_ mkm::voja_ m21::mangara_ mkm::a_cloaked_creature_turns_face_up mkm::cryptic_coat_stays_attached mkm::behind_the_mask_animates mkm::karlov_creatures_evidence_and_case_events mkm::murders_part_two mkm::face_down_spell_discount --test-threads 2`
+1. **Fix vacuous Battle-protector test `tomik_ignores_attackers_at_a_battle_you_protect` (`managym/cards/tests/cards/mkm.rs:14608–14641`):**
+   - `s.force_permanent_on_battlefield(1, "Invasion of Gobakhan")` places the Siege with **0 defense counters** (`managym/tests/support/game.rs:220`), so `s.advance_to_active_step(1, StepKind::DeclareAttackers)` kills it via `PresentationRule::ZeroDefense` (`managym/src/flow/sba.rs:326`) before `DeclareAttackers` begins. The loop then fails to find `AttackTarget::Permanent(siege_object)` and calls `s.decline_attack()` for `ogres[1]`, passing vacuously with only 1 attacker!
+   - Call `set_counters(&mut s, siege, CounterKind::Defense, 3);` right after `force_permanent_on_battlefield` (matching `woe.rs:6910–6917` and `tomik_attack`'s `Loyalty` setup), and assert `s.game().state.combat.as_ref().unwrap().defender(ogres[0]) == Some(AttackTarget::Player(PlayerId(0)))` and `defender(ogres[1]) == Some(AttackTarget::Permanent(siege_object))` before `settle(&mut s)` so the test provably exercises a 2-attacker combat against player 0 + the Siege protected by player 0.
+2. **Fix the wrong CR citation on `Game::attack_target_is_player_or_planeswalker` (`managym/src/flow/combat_actions.rs:1246`):**
+   - Change `(CR 506.4c)` to `(CR 506.2)` (matching `combat_actions.rs:229`, `combat_actions.rs:407`, and `mkm.rs:14606`). CR 506.4c is about an attacked planeswalker/battle leaving combat, not distinguishing players/planeswalkers from battles.
+3. **Sync and re-verify touched gates:**
+   - Sync `origin/main` (note `6015fac80` landed `Cryptex` on `origin/main` — resolve any `mkm.json`/`mkm.tsv`/`mkm.jsonl`/`mkm.rs` merge cleanly, rebuild `managym/_managym*.so` under shared locks if `mkm.json`/engine changed during sync, and re-run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`, targeted `cargo test -p managym-cards --test m -- mkm::melek_ mkm::tomik_ mkm::voja_ m21::mangara_ --test-threads 2`, `coverage.py report --batch .lf/scratch/batch.tsv`, `rulings_census.py --set mkm`, `judge_qa_census.py check`, `public_api.py check`, and `check_scryfall.py`).
 
 ## Deferred findings (for `ship-review`)
 

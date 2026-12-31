@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept &amp; Card Review — MKM Closure Batch (cf0ff1)</title>
+<title>Concept &amp; Card Review (Pass 2) — MKM Closure Batch (cf0ff1)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1151,7 +1151,7 @@ button.lf-mark-number {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept &amp; Card Review — MKM Closure Batch (<code>cf0ff1</code>)</h1>
+<h1>Concept &amp; Card Review (Pass 2) — MKM Closure Batch (<code>cf0ff1</code>)</h1>
 
 <p>
   <strong>Area &amp; setup:</strong> 3 Murders at Karlov Manor (MKM) Standard-legal cards
@@ -1159,62 +1159,72 @@ button.lf-mark-number {
   <code>Voja, Jaws of the Conclave</code>) across <code>managym/cards/</code> and
   <code>managym/src/flow/</code>, serving local two-seat play, replay, and coverage gates on
   <code>mini-heart</code> (macOS, <code>uv run</code>, <code>sccache</code>, serialized native
-  builds via <code>lockf</code>). Per the Dec 30 operator decision, <code>Cryptex</code>
-  (<code data-no-check>f6d22a7b-c0c6-829e-b06e-08b56c667700</code>) and <code>A Killer Among Us</code>
-  (<code data-no-check>34552343-2751-8e1f-867d-55fe6c667700</code>) were split into dedicated <code>code</code>-graph
-  Works and their partial scaffolding was cleanly reverted.
+  builds via <code>lockf</code>). Per the Dec 30 operator split, <code>Cryptex</code>
+  (<code data-no-check>f6d22a7b-c0c6-829e-b06e-08b56c667700</code>, now landed on <code>origin/main</code> as <code>6015fac80</code>)
+  and <code>A Killer Among Us</code> (<code data-no-check>34552343-2751-8e1f-867d-55fe6c667700</code>)
+  are tracked in dedicated <code>code</code>-graph Works.
 </p>
 
-<h2>Verdict: <code>iterate</code> (Pass 1 after split — 2 surgical test-only fixes in <code>mkm.rs</code>)</h2>
+<h2>Verdict: <code>iterate</code> (Pass 2 — 1 vacuous Battle test + 1 inaccurate CR citation)</h2>
 <p>
-  The 3 card definitions, the unified planeswalker-defender helper
-  (<code>Game::attack_target_is_player_or_planeswalker</code>), printings, Scryfall snapshot,
-  rulings/judge-QA ledgers, public API, and every runnable Rust and Python handoff check pass on
-  <code>68def2736</code>. Two small test-only defects in <code>managym/cards/tests/cards/mkm.rs</code>
-  remain before landing:
+  Commit <code>10c5293ca</code> cleanly reverted all 7 accidental collateral mana-pool edits in
+  <code>managym/cards/tests/cards/mkm.rs</code> and added the <code>remove_from_combat</code>
+  recheck assertion to <code>tomik_rechecks_attackers_when_the_trigger_resolves</code>. All 99
+  targeted Rust tests plus <code>fmt</code>, <code>coverage.py --batch</code> (3/3 Ready),
+  <code>rulings_census.py --set mkm</code>, <code>judge_qa_census.py check</code>,
+  <code>public_api.py check</code>, and <code>check_scryfall.py</code> (7488/0) pass. Two
+  surgical defects remain before advancing:
 </p>
 <ul>
-  <li><strong>7 accidental collateral edits in unrelated <code>mkm.rs</code> tests:</strong>
-    Commit <code>689be0693</code> ran an unanchored replace of <code>set_player_mana_pool(0, "2R")</code>
-    &rarr; <code>"RRR"</code> and <code>"2U"</code> &rarr; <code>"UUU"</code> across 7 unrelated existing
-    tests (lines 1937, 2206, 7397, 8840, 8890, 10186, 13647), altering unrelated test fixtures
-    (notably <code>goblin_maskmaker_does_not_discount_the_face_up_cast</code> where <code>"2R"</code>
-    sat directly above <code>"3R"</code>).</li>
-  <li><strong>Sole engine change lacks Battle test coverage &amp; stale doc comment:</strong>
-    <code>tomik_rechecks_attackers_when_the_trigger_resolves</code> claims in its doc comment to test
-    <code>remove_from_combat</code> failure without asserting it, and no test verifies Tomik ignores an
-    attacker aimed at a Battle you protect (<code>Invasion of Gobakhan</code>).</li>
+  <li><strong>Vacuous Battle-protector test (<code>mkm.rs:14608–14641</code>):</strong>
+    <code>tomik_ignores_attackers_at_a_battle_you_protect</code> injects
+    <code>Invasion of Gobakhan</code> via <code>force_permanent_on_battlefield</code> without
+    calling <code>set_counters(..., CounterKind::Defense, 3)</code>. Because forced battles start
+    at 0 defense counters, SBAs (<code>sba.rs:326</code>, <code>PresentationRule::ZeroDefense</code>)
+    destroy the Siege during <code>advance_to_active_step(1, StepKind::DeclareAttackers)</code>
+    before attackers are declared; the loop then declines <code>ogres[1]</code> and passes vacuously
+    with a single attacker.</li>
+  <li><strong>Inaccurate CR citation (<code>combat_actions.rs:1246</code>):</strong>
+    <code>Game::attack_target_is_player_or_planeswalker</code> cites <code>CR 506.4c</code>
+    (removing an attacked planeswalker/battle from combat) instead of <code>CR 506.2</code>
+    (attacking players, planeswalkers, and battles — matching <code>combat_actions.rs:229</code>,
+    <code>407</code>, and <code>mkm.rs:14606</code>).</li>
 </ul>
 
-<h2>Review Targets Status (from Pass 1 + Dec 30 Operator Split)</h2>
+<h2>Review Targets Status (Pass 1 &rarr; Pass 2 on <code>10c5293ca</code>)</h2>
 <table>
   <thead>
     <tr>
       <th>Target</th>
       <th>Status</th>
-      <th>Evidence on <code>68def2736</code></th>
+      <th>Evidence on <code>10c5293ca</code></th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td>Split <code>Cryptex</code> &amp; <code>A Killer Among Us</code></td>
+      <td>Revert 7 accidental mana-pool edits in unrelated <code>mkm.rs</code> tests</td>
       <td><strong>MET</strong></td>
-      <td>Both dedicated <code>code</code> Works verified open (<code data-no-check>f6d22a7b</code>, <code data-no-check>34552343</code>); removed from <code>.lf/scratch/batch.tsv</code>; Cryptex commits cleanly reverted (0 remnants in <code>git diff origin/main...HEAD</code>).</td>
+      <td>All 7 lines restored to <code>"2R"</code> / <code>"2U"</code> in <code>10c5293ca</code>; <code>git diff 8b459777..HEAD -- managym/cards/tests/cards/mkm.rs</code> contains only the single Melek/Tomik/Voja insertion hunk; 99/99 targeted tests pass.</td>
     </tr>
     <tr>
-      <td>Unify planeswalker-defender predicate</td>
+      <td>Add <code>remove_from_combat</code> check to Tomik recheck test</td>
       <td><strong>MET</strong></td>
-      <td>Single owner <code>Game::attack_target_is_player_or_planeswalker</code> in <code>combat_actions.rs:1247</code> using <code>.is_ok_and(|id| ...is_planeswalker())</code>, called from both <code>triggers.rs:2648</code> and <code>statics.rs:3886</code>.</td>
+      <td><code>tomik_rechecks_attackers_when_the_trigger_resolves</code> (<code>mkm.rs:14595–14603</code>) calls <code>combat.remove_from_combat(ogres[0])</code> and asserts hand size stays unchanged.</td>
     </tr>
     <tr>
-      <td>Handoff checks &amp; printings/fixtures</td>
-      <td><strong>MET</strong></td>
-      <td><code>fmt</code>, <code>printings::</code> (4/4), <code>catalog</code> (68/68), <code>observability</code> (123/123), <code>conformance_tests</code> (6/6), <code>rules_tests</code> (6/6), <code>state_edit</code> (29/29), <code>check_scryfall.py</code> (7488/0), <code>coverage.py --batch</code> (3/3 Ready), <code>rulings_census.py --set mkm</code> (0 missing/stale), <code>judge_qa_census.py check</code> (0 missing/stale), and <code>public_api.py check</code> all pass.</td>
-    </tr>
-    <tr>
-      <td>Clean directed test diff in <code>mkm.rs</code></td>
+      <td>Add non-vacuous Tomik Battle-protector exclusion test</td>
       <td><strong>UNMET</strong></td>
-      <td>7 unrelated tests accidentally edited by global replace in <code>689be0693</code>; Tomik Battle-protector exclusion and <code>remove_from_combat</code> recheck assertion still missing.</td>
+      <td><code>tomik_ignores_attackers_at_a_battle_you_protect</code> omits <code>set_counters(siege, Defense, 3)</code>; the Siege dies to ZeroDefense SBAs before <code>DeclareAttackers</code> and <code>ogres[1]</code> never attacks it.</td>
+    </tr>
+    <tr>
+      <td>Accurate CR citation on <code>attack_target_is_player_or_planeswalker</code></td>
+      <td><strong>UNMET</strong></td>
+      <td><code>combat_actions.rs:1246</code> cites <code>CR 506.4c</code> instead of <code>CR 506.2</code>.</td>
+    </tr>
+    <tr>
+      <td>Handoff &amp; cross-consumer checks</td>
+      <td><strong>MET</strong> (re-run after sync)</td>
+      <td><code>fmt</code>, <code>coverage.py --batch</code> (3/3 Ready), <code>rulings_census.py --set mkm</code> (0 missing/stale), <code>judge_qa_census.py check</code> (0 missing/stale), <code>public_api.py check</code>, <code>check_scryfall.py</code> (7488/0), and 99/99 targeted <code>--test m</code> tests pass on <code>10c5293ca</code>.</td>
     </tr>
   </tbody>
 </table>
@@ -1232,17 +1242,17 @@ button.lf-mark-number {
     <tr>
       <td><strong>CR 604.3 / 601.2f:</strong> Melek graveyard instant/sorcery CDA &amp; first instant/sorcery generic discount</td>
       <td><code>mkm.melek_reforged_researcher</code> in <code>mkm.json</code> uses <code>Continuous { characteristic_defining: true, SetBasePt }</code> and <code>CostModification</code> with <code>Not(CastThisTurn)</code></td>
-      <td><strong>Aligned:</strong> Zero new engine or state variants; matches existing CDA and once-per-turn discount cards.</td>
+      <td><strong>Aligned:</strong> Zero new engine/state variants; verified against Scryfall (7488/0) and directed tests.</td>
     </tr>
     <tr>
-      <td><strong>CR 702.41 / 506.4c / 603.4:</strong> Tomik Affinity for planeswalkers &amp; 2+ attackers at you and/or planeswalkers you control</td>
-      <td><code>mkm.tomik_wielder_of_law</code> + unified <code>Game::attack_target_is_player_or_planeswalker</code> in <code>combat_actions.rs</code></td>
-      <td><strong>Aligned in engine, under-tested:</strong> Helper matches <code>AttackedKind::PlayerOrPlaneswalker</code> (<code>triggers.rs:2513</code>); add Battle-protector and <code>remove_from_combat</code> assertions in <code>mkm.rs</code>.</td>
+      <td><strong>CR 702.41 / 506.2 / 603.4:</strong> Tomik Affinity for planeswalkers &amp; 2+ attackers at you and/or planeswalkers you control</td>
+      <td><code>mkm.tomik_wielder_of_law</code> + unified <code>Game::attack_target_is_player_or_planeswalker</code> in <code>combat_actions.rs:1247</code></td>
+      <td><strong>Engine aligned; citation &amp; Battle test misaligned:</strong> Doc comment cites <code>CR 506.4c</code> instead of <code>CR 506.2</code>, and the Battle test lets <code>Invasion of Gobakhan</code> die to ZeroDefense SBAs before combat.</td>
     </tr>
     <tr>
       <td><strong>CR 702.21a:</strong> Voja attack trigger (Elves &rarr; +1/+1 counters on each creature; Wolves &rarr; draw) &amp; Ward <code>{3}</code></td>
       <td><code>mkm.voja_jaws_of_the_conclave</code> in <code>mkm.json</code></td>
-      <td><strong>Aligned:</strong> Counts all Elf/Wolf permanents (not just creatures); covers XMage's <code>test_NoElves</code>, <code>test_2_Elves</code>, plus Changeling and Ward <code>{3}</code>.</td>
+      <td><strong>Aligned:</strong> Counts all Elf/Wolf permanents (incl. Changelings), covers XMage's <code>test_NoElves</code> &amp; <code>test_2_Elves</code> plus Ward <code>{3}</code>.</td>
     </tr>
   </tbody>
 </table>
@@ -1250,44 +1260,75 @@ button.lf-mark-number {
 <h2>Biggest Mismatch &amp; Recommendation</h2>
 
 <p>
-  <strong>Accidental 7-hunk collateral edit in <code>managym/cards/tests/cards/mkm.rs</code></strong>
-  from commit <code>689be0693</code>: replacing <code>"2R"</code> &rarr; <code>"RRR"</code> and
-  <code>"2U"</code> &rarr; <code>"UUU"</code> mutated 7 unrelated existing MKM tests, including
-  <code>goblin_maskmaker_does_not_discount_the_face_up_cast</code> directly above its <code>"3R"</code>
-  assertion. Restore those 7 lines from <code>origin/main</code> and close the Tomik Battle +
-  <code>remove_from_combat</code> test gap in one quick pass.
+  <strong><code>tomik_ignores_attackers_at_a_battle_you_protect</code> never attacks the Battle:</strong>
+  <code>force_permanent_on_battlefield</code> skips entry counters (just like planeswalkers), so
+  <code>Invasion of Gobakhan</code> dies to <code>ZeroDefense</code> SBAs (<code>sba.rs:326</code>)
+  during <code>advance_to_active_step</code>. Because the loop falls back to
+  <code>None =&gt; s.decline_attack()</code> without asserting that both creatures declared attacks,
+  the test passes with only 1 attacker.
 </p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>Accidental collateral diff in <code>mkm.rs</code> (example of 7 hunks)</h4>
-    <div class="lf-codeblock" data-path="managym/cards/tests/cards/mkm.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/mkm.rs</span><span class="lf-codeblock-range">:13640-13652</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -13644,7 +13644,7 @@ mod face_down_spell_discount {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="13644" data-line="13644"><td class="lf-ln lf-ln-old">13644</td><td class="lf-ln lf-ln-new">13644</td><td class="lf-sign"> </td><td>        let mut s = five_color_setup(&amp;[MASKMAKER, &quot;Hill Giant&quot;]);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="13645" data-line="13645"><td class="lf-ln lf-ln-old">13645</td><td class="lf-ln lf-ln-new">13645</td><td class="lf-sign"> </td><td>        attack_with_maskmakers(&amp;mut s, 1);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="13646" data-line="13646"><td class="lf-ln lf-ln-old">13646</td><td class="lf-ln lf-ln-new">13646</td><td class="lf-sign"> </td><td>        let giant = move_to_hand(&amp;mut s, &quot;Hill Giant&quot;);</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="13647"><td class="lf-ln lf-ln-old">13647</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        s.set_player_mana_pool(0, &quot;2R&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="13647"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">13647</td><td class="lf-sign">+</td><td>        s.set_player_mana_pool(0, &quot;RRR&quot;);</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Unrelated <code>face_down_spell_discount</code> test changed from <code>"2R"</code> to <code>"RRR"</code> right above <code>"3R"</code> by an unanchored replace in <code>689be0693</code>.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="13648" data-line="13648"><td class="lf-ln lf-ln-old">13648</td><td class="lf-ln lf-ln-new">13648</td><td class="lf-sign"> </td><td>        assert!(!cast_profiles(&amp;mut s, giant).contains(&amp;SpellProfile::Front));</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="13649" data-line="13649"><td class="lf-ln lf-ln-old">13649</td><td class="lf-ln lf-ln-new">13649</td><td class="lf-sign"> </td><td>        s.set_player_mana_pool(0, &quot;3R&quot;);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="13650" data-line="13650"><td class="lf-ln lf-ln-old">13650</td><td class="lf-ln lf-ln-new">13650</td><td class="lf-sign"> </td><td>        assert!(cast_profiles(&amp;mut s, giant).contains(&amp;SpellProfile::Front));</td></tr>
+    <h4>Current vacuous test (<code>mkm.rs:14608–14641</code>)</h4>
+    <div class="lf-codeblock" data-path="managym/cards/tests/cards/mkm.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/mkm.rs</span><span class="lf-codeblock-range">:14608-14641</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="14608"><td class="lf-ln lf-ln-single">14608</td><td>#[test]</td></tr>
+<tr class="lf-code-row" data-line="14609"><td class="lf-ln lf-ln-single">14609</td><td>fn tomik_ignores_attackers_at_a_battle_you_protect() {</td></tr>
+<tr class="lf-code-row" data-line="14610"><td class="lf-ln lf-ln-single">14610</td><td>    use managym::state::game_object::AttackTarget;</td></tr>
+<tr class="lf-code-row" data-line="14611"><td class="lf-ln lf-ln-single">14611</td><td>    let mut s = five_color_setup(&amp;[&quot;Tomik, Wielder of Law&quot;, &quot;Gray Ogre&quot;, &quot;Invasion of Gobakhan&quot;]);</td></tr>
+<tr class="lf-code-row" data-line="14612"><td class="lf-ln lf-ln-single">14612</td><td>    s.force_permanent_on_battlefield(0, &quot;Tomik, Wielder of Law&quot;);</td></tr>
+<tr class="lf-code-row" data-line="14613"><td class="lf-ln lf-ln-single">14613</td><td>    let siege = s.force_permanent_on_battlefield(1, &quot;Invasion of Gobakhan&quot;);</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2"><code>force_permanent_on_battlefield</code> puts 0 defense counters on the Siege; it dies to SBAs before <code>DeclareAttackers</code>.</td></tr>
+<tr class="lf-code-row" data-line="14614"><td class="lf-ln lf-ln-single">14614</td><td>    let siege_object = s.game().permanent_object(siege).unwrap();</td></tr>
+<tr class="lf-code-row" data-line="14615"><td class="lf-ln lf-ln-single">14615</td><td>    let ogres: Vec&lt;_&gt; = (0..2)</td></tr>
+<tr class="lf-code-row" data-line="14616"><td class="lf-ln lf-ln-single">14616</td><td>        .map(|_| {</td></tr>
+<tr class="lf-code-row" data-line="14617"><td class="lf-ln lf-ln-single">14617</td><td>            let ogre = s.force_permanent_on_battlefield(1, &quot;Gray Ogre&quot;);</td></tr>
+<tr class="lf-code-row" data-line="14618"><td class="lf-ln lf-ln-single">14618</td><td>            crate::support::game::clear_summoning_sickness(&amp;mut s, ogre);</td></tr>
+<tr class="lf-code-row" data-line="14619"><td class="lf-ln lf-ln-single">14619</td><td>            ogre</td></tr>
+<tr class="lf-code-row" data-line="14620"><td class="lf-ln lf-ln-single">14620</td><td>        })</td></tr>
+<tr class="lf-code-row" data-line="14621"><td class="lf-ln lf-ln-single">14621</td><td>        .collect();</td></tr>
+<tr class="lf-code-row" data-line="14622"><td class="lf-ln lf-ln-single">14622</td><td>    s.advance_to_active_step(1, StepKind::DeclareAttackers);</td></tr>
+<tr class="lf-code-row" data-line="14623"><td class="lf-ln lf-ln-single">14623</td><td>    let hand = s.zone_size(0, ZoneType::Hand);</td></tr>
+<tr class="lf-code-row" data-line="14624"><td class="lf-ln lf-ln-single">14624</td><td>    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {</td></tr>
+<tr class="lf-code-row" data-line="14625"><td class="lf-ln lf-ln-single">14625</td><td>        let index = s.action_space().actions.iter().position(|action| {</td></tr>
+<tr class="lf-code-row" data-line="14626"><td class="lf-ln lf-ln-single">14626</td><td>            matches!(action, Action::DeclareAttacker { permanent, attack: Some(attack), .. }</td></tr>
+<tr class="lf-code-row" data-line="14627"><td class="lf-ln lf-ln-single">14627</td><td>            if ogres.contains(permanent)</td></tr>
+<tr class="lf-code-row" data-line="14628"><td class="lf-ln lf-ln-single">14628</td><td>                &amp;&amp; *attack == if *permanent == ogres[0] {</td></tr>
+<tr class="lf-code-row" data-line="14629"><td class="lf-ln lf-ln-single">14629</td><td>                    AttackTarget::Player(PlayerId(0))</td></tr>
+<tr class="lf-code-row" data-line="14630"><td class="lf-ln lf-ln-single">14630</td><td>                } else {</td></tr>
+<tr class="lf-code-row" data-line="14631"><td class="lf-ln lf-ln-single">14631</td><td>                    AttackTarget::Permanent(siege_object)</td></tr>
+<tr class="lf-code-row" data-line="14632"><td class="lf-ln lf-ln-single">14632</td><td>                })</td></tr>
+<tr class="lf-code-row" data-line="14633"><td class="lf-ln lf-ln-single">14633</td><td>        });</td></tr>
+<tr class="lf-code-row" data-line="14634"><td class="lf-ln lf-ln-single">14634</td><td>        match index {</td></tr>
+<tr class="lf-code-row" data-line="14635"><td class="lf-ln lf-ln-single">14635</td><td>            Some(index) =&gt; s.step_action(index),</td></tr>
+<tr class="lf-code-row" data-line="14636"><td class="lf-ln lf-ln-single">14636</td><td>            None =&gt; s.decline_attack(),</td></tr>
+<tr class="lf-code-row" data-line="14637"><td class="lf-ln lf-ln-single">14637</td><td>        }</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2"><code>ogres[1]</code> never sees <code>AttackTarget::Permanent(siege_object)</code> and silently declines to attack.</td></tr>
+<tr class="lf-code-row" data-line="14638"><td class="lf-ln lf-ln-single">14638</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="14639"><td class="lf-ln lf-ln-single">14639</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="14640"><td class="lf-ln lf-ln-single">14640</td><td>    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);</td></tr>
+<tr class="lf-code-row" data-line="14641"><td class="lf-ln lf-ln-single">14641</td><td>}</td></tr>
 </tbody></table></div></div>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Clean diff</h4>
-    <pre><code>// Restore original "2R" / "2U" on lines 1937, 2206, 7397, 8840, 8890, 10186, 13647.
-// Keep "RRR" / "UUU" only in melek_discount_survives_a_creature_but_not_an_earlier_instant.</code></pre>
+    <h4>Fix: give the Siege defense counters and assert both declared attackers</h4>
+    <pre><code>let siege = s.force_permanent_on_battlefield(1, "Invasion of Gobakhan");
+set_counters(&amp;mut s, siege, CounterKind::Defense, 3);
+let siege_object = s.game().permanent_object(siege).unwrap();
+// ... after the DeclareAttacker loop, before settle(&amp;mut s):
+let combat = s.game().state.combat.as_ref().unwrap();
+assert_eq!(combat.defender(ogres[0]), Some(AttackTarget::Player(PlayerId(0))));
+assert_eq!(combat.defender(ogres[1]), Some(AttackTarget::Permanent(siege_object)));
+settle(&amp;mut s);
+assert_eq!(s.zone_size(0, ZoneType::Hand), hand);</code></pre>
     <p>
-      Also add <code>combat.remove_from_combat</code> to
-      <code>tomik_rechecks_attackers_when_the_trigger_resolves</code> and add a Tomik test
-      attacking player 0 + an <code>Invasion of Gobakhan</code> protected by player 0 (asserting
-      Tomik does not trigger).
+      Also update the doc comment on <code>Game::attack_target_is_player_or_planeswalker</code>
+      (<code>combat_actions.rs:1246</code>) from <code>CR 506.4c</code> to <code>CR 506.2</code>.
     </p>
   
   </div>
@@ -1298,17 +1339,18 @@ button.lf-mark-number {
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Revert 7 accidental mana-pool edits in unrelated mkm.rs tests</span>
+    <span class="lf-decision-title">Give Invasion of Gobakhan defense counters and assert both attackers in Tomik Battle test</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
   <p>
-    <strong>Scope:</strong> <em>This work</em> (test-only cleanup in <code>managym/cards/tests/cards/mkm.rs</code>).
-    Restore lines 1937, 2206, 7397, 8840, 8890, 10186, and 13647 to their <code>origin/main</code>
-    <code>"2R"</code> / <code>"2U"</code> values so the PR diff touches only Melek, Tomik, and Voja tests.
+    <strong>Scope:</strong> <em>This work</em> (<code>managym/cards/tests/cards/mkm.rs:14613–14640</code>).
+    Call <code>set_counters(&amp;mut s, siege, CounterKind::Defense, 3)</code> (matching
+    <code>woe.rs:6910–6917</code>) and assert <code>combat.defender(ogres[1]) == Some(AttackTarget::Permanent(siege_object))</code>
+    before <code>settle(&amp;mut s)</code>.
   </p>
 </div>
-  <div data-choice="f1" data-label="Revert 7 accidental mana-pool edits in unrelated mkm.rs tests">
+  <div data-choice="f1" data-label="Give Invasion of Gobakhan defense counters and assert both attackers in Tomik Battle test">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1318,17 +1360,16 @@ button.lf-mark-number {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Add Tomik Battle-protector exclusion and remove_from_combat test assertions</span>
+    <span class="lf-decision-title">Fix CR citation on attack_target_is_player_or_planeswalker</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
   <p>
-    <strong>Scope:</strong> <em>This work</em> (test-only addition in <code>managym/cards/tests/cards/mkm.rs</code>).
-    Exercise <code>Game::attack_target_is_player_or_planeswalker</code> against <code>Invasion of Gobakhan</code>
-    and make <code>tomik_rechecks_attackers_when_the_trigger_resolves</code> match its doc comment.
+    <strong>Scope:</strong> <em>This work</em> (<code>managym/src/flow/combat_actions.rs:1246</code>).
+    Replace <code>(CR 506.4c)</code> with <code>(CR 506.2)</code>.
   </p>
 </div>
-  <div data-choice="f2" data-label="Add Tomik Battle-protector exclusion and remove_from_combat test assertions">
+  <div data-choice="f2" data-label="Fix CR citation on attack_target_is_player_or_planeswalker">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1338,18 +1379,18 @@ button.lf-mark-number {
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Track Cryptex and A Killer Among Us in dedicated code-graph Works</span>
-    <span class="lf-decision-rec">Recommended: Tracked</span>
+    <span class="lf-decision-title">Sync origin/main (Cryptex 6015fac80) before advancing</span>
+    <span class="lf-decision-rec">Recommended: Handled by sync step</span>
   </div>
   <div class="lf-decision-body">
   <p>
-    <strong>Scope:</strong> <em>Separate outcomes</em> (already filed per Dec 30 operator decision):
-    <code>Cryptex</code> (<code data-no-check>f6d22a7b-c0c6-829e-b06e-08b56c667700</code>) and
-    <code>A Killer Among Us</code> (<code data-no-check>34552343-2751-8e1f-867d-55fe6c667700</code>).
-    Reference both Work IDs in the PR body.
+    <strong>Scope:</strong> <em>This work</em> (next loop starts at <code>sync</code>).
+    <code>origin/main</code> advanced to <code>6015fac80</code> (<code>Cryptex</code>). After
+    resolving any <code>mkm.*</code> merge hunk cleanly, rebuild <code>managym/_managym*.so</code>
+    under the shared locks and re-verify the batch handoff checks.
   </p>
 </div>
-  <div data-choice="f3" data-label="Track Cryptex and A Killer Among Us in dedicated code-graph Works">
+  <div data-choice="f3" data-label="Sync origin/main (Cryptex 6015fac80) before advancing">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1365,9 +1406,7 @@ button.lf-mark-number {
   <div class="lf-decision-body">
   <p>
     <strong>Scope:</strong> <em>Separate outcome</em> (cost: small, pre-existing Mangara note, speculative).
-    If 2+ creatures attack you/your planeswalkers and a 3rd attacks a Battle, <code>Per::Batch</code>
-    remembers all 3; if the Battle-attacker later dies while a player-attacker is removed from combat,
-    <code>None =&gt; true</code> in <code>RememberedAttackersAtYou</code> could over-count it.
+    Carried in <code>## Deferred findings</code> for <code>ship-review</code>.
   </p>
 </div>
   <div data-choice="f4" data-label="Filter Battle-attackers out of remembered batch in AtLeastAtPlayerAndPlaneswalkers">
@@ -1377,7 +1416,7 @@ button.lf-mark-number {
   </div>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"cf0ff1"},"steer":{"kind":"work","work_id":"cf0ff1f7-1f29-81dd-91da-621e6c667700"},"operations":[],"images":[],"base":"8b45977743ce2a4f30ca496dc3d7b7543c8f6bc7","head":"68def2736","path":".lf/scratch/concept-review.html","build_id":"e40a7a017cb06830","controls":[{"kind":"choice","id":"f1","label":"Revert 7 accidental mana-pool edits in unrelated mkm.rs tests","reference":"`.lf/scratch/concept-review.html` § Revert 7 accidental mana-pool edits in unrelated mkm.rs tests: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Add Tomik Battle-protector exclusion and remove_from_combat test assertions","reference":"`.lf/scratch/concept-review.html` § Add Tomik Battle-protector exclusion and remove_from_combat test assertions: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Track Cryptex and A Killer Among Us in dedicated code-graph Works","reference":"`.lf/scratch/concept-review.html` § Track Cryptex and A Killer Among Us in dedicated code-graph Works: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"Filter Battle-attackers out of remembered batch in AtLeastAtPlayerAndPlaneswalkers","reference":"`.lf/scratch/concept-review.html` § Filter Battle-attackers out of remembered batch in AtLeastAtPlayerAndPlaneswalkers: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":64,"min_revision":64}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"cf0ff1"},"steer":{"kind":"work","work_id":"cf0ff1f7-1f29-81dd-91da-621e6c667700"},"operations":[],"images":[],"base":"8b45977743ce2a4f30ca496dc3d7b7543c8f6bc7","head":"10c5293ca","path":".lf/scratch/concept-review.html","build_id":"6f5c5edb4850ca9a","controls":[{"kind":"choice","id":"f1","label":"Give Invasion of Gobakhan defense counters and assert both attackers in Tomik Battle test","reference":"`.lf/scratch/concept-review.html` § Give Invasion of Gobakhan defense counters and assert both attackers in Tomik Battle test: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Fix CR citation on attack_target_is_player_or_planeswalker","reference":"`.lf/scratch/concept-review.html` § Fix CR citation on attack_target_is_player_or_planeswalker: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Sync origin/main (Cryptex 6015fac80) before advancing","reference":"`.lf/scratch/concept-review.html` § Sync origin/main (Cryptex 6015fac80) before advancing: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"Filter Battle-attackers out of remembered batch in AtLeastAtPlayerAndPlaneswalkers","reference":"`.lf/scratch/concept-review.html` § Filter Battle-attackers out of remembered batch in AtLeastAtPlayerAndPlaneswalkers: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":64,"min_revision":64}}</script>
 <script>
 (function () {
   "use strict";
