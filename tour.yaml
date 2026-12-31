@@ -1,17 +1,43 @@
-at: 15980925c4eb708ce9ba3d03fc0c7a5ac88cfe24
+at: 6fb9c63e27a87c74e02b7a9779755156f5f70937
 first:
   - path: managym/state/src/ability.rs
-    why: Ability data model changes
+    why: Five new engine primitives and 0.4.x fields
+  - path: managym/src/flow/turn.rs
+    why: Attacked player or planeswalker turn history bit
   - path: managym/src/flow/payment.rs
-    why: Craft payment and slot matching
+    why: Slotted Craft feasibility and lookahead offers
   - path: managym/src/flow/decision.rs
-    why: Decision offers for new choices
+    why: Shared open-slot matcher, surveil top count, power cap
   - path: managym/src/flow/resolution.rs
-    why: Resolution logic
+    why: Per-recipient PutCounters and BasePower property
+  - path: managym/src/flow/mana.rs
+    why: Linked-exile per-color mana production
+  - path: managym/src/flow/mana/profile.rs
+    why: Shared ManaTypeSource departure-read dispatch
+  - path: managym/src/compiler/facts.rs
+  - path: managym/src/flow/combat_actions.rs
+    why: Player-scoped attack ban and battle exclusion
+  - path: managym/src/flow/tick.rs
+  - path: managym/src/policy_input/
+    why: Dual card-frame projection and tests
+  - path: managym/experience.py
+    why: Python, text observation, and Academy projections
+  - path: managym/experience_projection.py
+  - path: manabot/semantic/text_observation.py
+  - path: academy/ui/src/lib/types.ts
+  - path: managym/cards/data/lci.json
+    why: 33 LCI cards and Fungus token definitions
+  - path: managym/cards/data/tokens.json
+  - path: managym/cards/tests/cards/lci.rs
+    why: Directed card and Oracle ruling witnesses
+  - path: managym/examples/bench_states/lci_creatures_4.rs
+    why: Scaling stress recipes for this batch
 hide:
-  - path: managym/tests/fixtures/
-    why: Scryfall and oracle fixtures
+  - path: managym/tests/fixtures/scryfall_cards/
+    why: Regenerated Scryfall card snapshots
+  - path: managym/cards/src/printings/
+    why: Regenerated Scryfall printing tables
   - path: protocol/experience-v1.schema.json
-    why: Generated schema
+    why: Generated protocol schema
   - path: tests/public_api.json
-    why: Generated API snapshot
+    why: Generated public API snapshot
