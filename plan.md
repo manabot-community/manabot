@@ -205,7 +205,7 @@ Focused Cargo test command (under locks + `alarm 290`):
 (cd managym && cargo test -p managym-cards --test h_l lci::synapse_necromage lci::the_mycotyrant lci::thousand_moons_infantry lci::threefold_thunderhulk lci::uchbenbak lci::vanguard_of_the_rose lci::vitos_inquisitor lci::vito_fanatic lci::volatile_wanderglyph lci::waterwind_scout lci::waylaying_pirates lci::zoyowa_lava_tongue)
 ```
 
-### `slice-3` — Per-recipient `PutCounters` + `ObjectProperty::BasePower` (1 card)
+### `slice-3` — Per-recipient `PutCounters` + `ObjectProperty::BasePower` (1 card) — DONE (this commit; h_l sovereign_okinec 3/3, catalog 68/68, value_tests ok; definitions lint treats `PutCounters` amount over `Each` as Affected-bound)
 
 Engine edits:
 - `managym/state/src/ability.rs`: append `ObjectProperty::BasePower`.
