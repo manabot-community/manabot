@@ -11,6 +11,7 @@ use smallvec::SmallVec;
 use std::{
     borrow::{Borrow, Cow},
     collections::BTreeMap,
+    sync::Arc,
 };
 
 use crate::{
@@ -43,7 +44,7 @@ use crate::{
         mana::{Color, ManaCost, SpendingContext},
         payment::{How, PaymentReceipt, Toward},
         permanent::{CounterKind, Counters},
-        permission::PlayCost,
+        permission::{PlayCost, StaticPlay},
         predicate::CardPredicate,
         stack_object::TargetAnswers,
         zone::ZoneType,
@@ -99,6 +100,10 @@ pub enum Operation<A = Box<EffectiveActivation>> {
         /// One-shot cost records that matched when this spell's cost was fixed.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         next_spell_costs: Vec<Timestamp>,
+        /// CR 601.2a–i. Keep the chosen ability if its source leaves during payment.
+        /// The serialized route already identifies the source and slot.
+        #[serde(skip)]
+        latched_static: Option<Arc<StaticPlay>>,
     },
     Activation {
         #[serde(

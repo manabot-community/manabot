@@ -3235,6 +3235,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         object,
         cast,
         next_spell_costs: Vec::new(),
+        latched_static: None,
     };
     let payment = Payment {
         stage: Default::default(),
@@ -3322,6 +3323,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         object,
         cast,
         next_spell_costs: Vec::new(),
+        latched_static: None,
     };
     let pay = Payment {
         stage: Default::default(),
@@ -3418,6 +3420,7 @@ fn indexed_filter_fees_and_useful_tap_offers_preserve_exact_semantics() {
         object,
         cast,
         next_spell_costs: Vec::new(),
+        latched_static: None,
     };
     let payment = Payment {
         stage: Default::default(),

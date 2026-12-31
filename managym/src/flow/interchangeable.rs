@@ -1541,6 +1541,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 object,
                 cast,
                 next_spell_costs: _,
+                latched_static: _,
             } => {
                 self.mark_object(*object);
                 self.walk_cast_choices(cast);

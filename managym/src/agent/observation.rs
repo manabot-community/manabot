@@ -3042,11 +3042,10 @@ impl Observation {
         // A cast still being announced has no receipt yet, but its route
         // already names the keyword it is cast with.
         let cast_with = match stack_object {
-            StackObject::Spell(spell) => spell.spent.cast_keyword().or_else(|| {
-                game.pending_spell_cast()
-                    .filter(|(object, _)| *object == spell.object)
-                    .and_then(|(object, cast)| game.cast_keyword(object, cast))
-            }),
+            StackObject::Spell(spell) => spell
+                .spent
+                .cast_keyword()
+                .or_else(|| game.pending_spell_cast_keyword(spell.object)),
             _ => None,
         };
         let harmonizing = cast_with == Some(PlayKeyword::Harmonize);

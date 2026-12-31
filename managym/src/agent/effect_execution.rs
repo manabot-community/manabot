@@ -4403,6 +4403,7 @@ mod tests {
                     object,
                     cast,
                     next_spell_costs: Vec::new(),
+                    latched_static: None,
                 },
                 owed: vec![CostComponent::Mana {
                     cost: ManaCost::parse("{1}"),

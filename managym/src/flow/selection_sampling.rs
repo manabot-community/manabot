@@ -610,7 +610,8 @@ impl Game {
     /// or a miracle trigger.
     /// Every viewer's projection and both samplers
     /// read this one rule; neither sampler may exchange them.
-    pub(crate) fn pending_public_objects(&self) -> Vec<ObjectId> {
+    /// Candidates can repeat or have departed. Check liveness or zone membership.
+    pub(super) fn pending_public_object_iter(&self) -> impl Iterator<Item = ObjectId> + '_ {
         let entries = self.pending_batches().flat_map(EventBatch::public_entries);
         let revealed = self
             .state
@@ -636,13 +637,15 @@ impl Game {
                     .map(|trigger| &trigger.occurrence),
             )
             .filter_map(|trigger| self.miracle_source(trigger));
-        self.live_sorted(
-            entries
-                .chain(revealed)
-                .chain(opening_reveals)
-                .chain(self.stack_revealed_hand_objects())
-                .chain(miracles),
-        )
+        entries
+            .chain(revealed)
+            .chain(opening_reveals)
+            .chain(self.stack_revealed_hand_objects())
+            .chain(miracles)
+    }
+
+    pub(crate) fn pending_public_objects(&self) -> Vec<ObjectId> {
+        self.live_sorted(self.pending_public_object_iter())
     }
 
     /// Hand cards revealed for behold, splice, or a reveal cost. A card revealed
