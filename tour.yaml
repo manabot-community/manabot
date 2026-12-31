@@ -1,0 +1,17 @@
+at: 79cb7a01562f020c2c32dc7268451d98471b3c99
+first:
+  - path: managym/state/src/cost_modification.rs
+    why: Melek spell-pricing cost modification
+  - path: managym/src/flow/triggers.rs
+    why: Shared attack-declaration trigger matching for Tomik, Mangara
+  - path: managym/src/flow/combat_actions.rs
+  - path: managym/src/flow/statics.rs
+  - path: managym/cards/data/mkm.json
+    why: Melek, Tomik, Voja definitions
+  - path: managym/cards/tests/cards/mkm.rs
+    why: Behavior tests for the three cards
+hide:
+  - path: managym/tests/fixtures/
+    why: regenerated Scryfall and ruling fixtures
+  - path: managym/cards/src/printings/mkm.tsv
+    why: regenerated printings
