@@ -1230,6 +1230,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 combat: _,
                 only_target: _,
                 excess: _,
+                recipient_toughness: _,
             } => {
                 self.mark_opt_object(*source);
                 match target {
@@ -1305,6 +1306,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | GameEvent::CountersPut { permanent, .. }
             | GameEvent::ClassLevelGained { permanent, .. }
             | GameEvent::BecameMonstrous { permanent, .. }
+            | GameEvent::PermanentSaddled { permanent }
             | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::CreatureEnlisted { attacker, enlisted } => {
                 self.mark_permanent(*attacker);
@@ -2023,6 +2025,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             adventure_player: _,
             rebound: _,
             exile_return,
+            exile_plotted: _,
             profile: _,
             prepared: _,
             shuffle_library: _,
@@ -2427,6 +2430,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                         cost: _,
                         leave_stack: _,
                         if_none_cast: _,
+                        after_cast: _,
                         leftover,
                         spending: _,
                         play_lands: _,

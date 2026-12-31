@@ -23,3 +23,17 @@ lci.bat_colony
 lci.bloodthorn_flail
 lci.careening_mine_cart
 lci.diamond_pick_axe
+lci.calamitous_cave_in
+lci.glimpse_the_core
+lci.ray_of_ruin
+lci.rumbling_rockslide
+lci.tectonic_hazard
+lci.acrobatic_leap
+lci.ancestral_reminiscence
+lci.cosmium_blast
+lci.disturbed_slumber
+lci.family_reunion
+lci.huatlis_final_strike
+lci.out_of_air
+lci.quicksand_whirlpool
+lci.staggering_size

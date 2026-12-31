@@ -392,6 +392,63 @@ fn cast_from_objects_projects_each_live_zone() {
     }
 }
 
+/// "If you do" instructions of a resolution cast window ride the cast offer
+/// (CR 608.2g), not the decline offer, under both card-frame layouts.
+#[test]
+fn cast_window_after_cast_projects_onto_the_cast_offer_only() {
+    use crate::{
+        flow::decision::Frame,
+        state::ability::{CastFrom, CastWindow, PlayerSelector},
+    };
+
+    let player = PlayerId(0);
+    let literals = |after_cast: Vec<Effect>, card_frames: bool| {
+        let mut game = priority_fixture(&["Lightning Bolt"]);
+        let bolt = hand_card(&mut game, player, "Lightning Bolt");
+        let mut frame = Frame::new(
+            player,
+            vec![Effect::MayCast(Box::new(CastWindow {
+                after_cast,
+                ..CastWindow::new(CastFrom::Objects(ObjectSelector::Selected)).free()
+            }))],
+        );
+        frame
+            .scope_mut()
+            .selected
+            .push(game.move_object(bolt, ZoneType::Exile));
+        game.run_execution(frame).unwrap();
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        let input = project_with_offer_limit(&game, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        let actions = &game.action_space().unwrap().actions;
+        let literal = |want: fn(&Action) -> bool| {
+            offers(&input)
+                .find(|edge| want(&actions[edge.offered.unwrap()]))
+                .unwrap()
+                .literal
+                .clone()
+        };
+        (
+            literal(|a| matches!(a, Action::SelectCard { .. } | Action::CastSpell { .. })),
+            literal(|a| matches!(a, Action::Decline { .. })),
+        )
+    };
+    let lose_two = || {
+        vec![Effect::LoseLife {
+            player: PlayerSelector::You,
+            amount: 2.into(),
+        }]
+    };
+    for card_frames in [false, true] {
+        let (plain_cast, plain_decline) = literals(Vec::new(), card_frames);
+        let (cast, decline) = literals(lose_two(), card_frames);
+        assert_ne!(cast, plain_cast, "frames={card_frames}");
+        assert_eq!(decline, plain_decline, "frames={card_frames}");
+    }
+}
+
 #[test]
 fn baleful_mastery_exposes_the_chosen_cost_to_both_viewers() {
     let mut root = priority_fixture(&["Baleful Mastery", "Gray Ogre"]);
@@ -2354,6 +2411,55 @@ fn green_mana_tap() -> crate::state::card::ActivatedAbilityDefinition {
         )],
         effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
         ..Default::default()
+    }
+}
+
+#[test]
+fn repeated_mana_grants_keep_each_program_and_description_in_order() {
+    use crate::agent::ability_description::activated_ability_description;
+    use crate::state::effect::{Affected, Modification};
+
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let ogre = game
+        .scenario_force_battlefield(owner, "Gray Ogre", true)
+        .unwrap();
+    let target = Affected::Object(game.permanent_object(ogre).unwrap());
+    let mut blue = green_mana_tap();
+    blue.effects = vec![Effect::add_mana(Mana::parse("U"))].into();
+    let grants = [green_mana_tap(), blue, green_mana_tap()];
+    for grant in &grants {
+        game.apply_continuous(
+            None,
+            owner,
+            [target],
+            Modification::GrantActivated(Box::new(grant.clone())),
+            EffectDuration::EndOfTurn,
+        );
+    }
+    game.refresh_priority_actions(owner);
+    let expected = grants
+        .each_ref()
+        .map(crate::cards::tokens::public_activation);
+    let observation = Observation::for_player(&game, owner);
+    let row = observation
+        .agent_permanents
+        .iter()
+        .find(|row| row.id == game.state.permanents[ogre].as_ref().unwrap().id.0 as i32)
+        .unwrap();
+    assert_eq!(row.granted_mana_activations, expected);
+    assert_eq!(
+        row.granted_mana_abilities,
+        expected.each_ref().map(activated_ability_description)
+    );
+    let programs = expected.each_ref().map(|ability| program(ability).unwrap());
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert!(input
+            .nodes
+            .iter()
+            .any(|node| matches!(&node.data, NodeData::Object(_))
+                && node.programs.windows(3).any(|window| window == programs)));
     }
 }
 
@@ -15946,4 +16052,80 @@ fn tolsimir_required_block_projects_a_blocks_edge_until_the_attacker_departs() {
             "departed attacker keeps no edge, frames={card_frames}"
         );
     }
+}
+
+/// CR 111.7, 400.7: a token lingering in a hand is no hidden card. Neither
+/// card-frame layout counts a phantom printing in the unseen pool, resampling
+/// and exact hand materialization leave it in place, including under player control.
+#[test]
+fn a_token_in_hand_is_not_a_hidden_card() {
+    use crate::possible_worlds::HiddenHandConstraints;
+
+    fn pool_total(game: &Game, card_frames: bool) -> f32 {
+        let input = admitted_input(game, card_frames);
+        input
+            .nodes
+            .iter()
+            .filter(|node| matches!(&node.data, NodeData::Object(data) if data.zone == nodes::POOL_ZONE))
+            .map(|node| node.count)
+            .sum()
+    }
+    fn tokens(game: &Game) -> [Vec<ObjectId>; 2] {
+        [PlayerId(0), PlayerId(1)].map(|owner| {
+            game.state
+                .zones
+                .zone_objects(ZoneType::Hand, owner)
+                .iter()
+                .filter(|&&object| !game.state[object].is_card())
+                .copied()
+                .collect()
+        })
+    }
+
+    let mut game = priority_fixture_with_decklists(&["Gray Ogre"], DecklistMode::Open);
+    let viewer = PlayerId(0);
+    hand_card(&mut game, viewer, "Gray Ogre");
+    game.scenario_refresh_priority().unwrap();
+    let before = [false, true].map(|frames| pool_total(&game, frames));
+    let control = HiddenHandConstraints::for_viewer(&game, viewer);
+    control
+        .materialize_hand(&game, &control.known_hand, 3)
+        .expect("control without tokens");
+    for owner in [PlayerId(0), PlayerId(1)] {
+        let permanent = game.create_token("token.treasure", owner).unwrap();
+        let object = game.permanent_object(permanent).unwrap();
+        game.move_object(object, ZoneType::Hand);
+    }
+    let placed = tokens(&game);
+    assert!(placed.iter().all(|owned| owned.len() == 1));
+    assert_eq!(
+        [false, true].map(|frames| pool_total(&game, frames)),
+        before
+    );
+    for perspective in [PlayerId(0), PlayerId(1)] {
+        for seed in 0..6 {
+            let mut world = game.clone();
+            world.determinize(perspective, seed).unwrap();
+            assert_eq!(tokens(&world), placed, "{perspective:?} {seed}");
+        }
+    }
+    let constraints = HiddenHandConstraints::for_viewer(&game, viewer);
+    let branch = constraints
+        .materialize_hand(&game, &constraints.known_hand, 3)
+        .unwrap();
+    assert_eq!(tokens(&branch), placed);
+    use crate::{flow::turn::PlayerControl, state::ability::PlayerControlDuration};
+    hand_card(&mut game, PlayerId(1), "Gray Ogre");
+    game.state.push_player_control(PlayerControl {
+        player: PlayerId(1),
+        controller: viewer,
+        duration: PlayerControlDuration::NextTurn,
+        active: true,
+        extra_turn_after: false,
+    });
+    let shared = HiddenHandConstraints::for_viewer(&game, viewer);
+    assert_eq!(
+        shared.known_hand,
+        BTreeMap::from([("Gray Ogre".to_owned(), 1)])
+    );
 }

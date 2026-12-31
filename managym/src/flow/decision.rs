@@ -1211,6 +1211,9 @@ pub struct CastOffer {
     /// cast clears them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub if_none_cast: Vec<Effect>,
+    /// Instructions that run if the window closes after a cast (CR 608.2g).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub after_cast: Vec<Effect>,
     /// Where offered exiled cards not cast go when the window closes.
     #[serde(skip_serializing_if = "Leftover::is_stay")]
     pub leftover: Leftover,
@@ -1258,7 +1261,7 @@ pub enum Leftover {
 }
 
 impl CastOffer {
-    fn record_play(&mut self, object: ObjectId) {
+    fn record_play(&mut self, object: ObjectId, frame: &mut Frame) {
         if let OfferedCards::Objects(objects) | OfferedCards::Library(objects) = &mut self.cards {
             objects.retain(|offered| *offered != object);
         }
@@ -1266,6 +1269,8 @@ impl CastOffer {
             *remaining -= 1;
         }
         self.if_none_cast.clear();
+        // The caller resumes only when the window closes. Queue the branch once.
+        frame.prepend_effects(self.after_cast.drain(..));
     }
 
     /// One spell from `cards`, paying its costs, with no further bound.
@@ -1279,6 +1284,7 @@ impl CastOffer {
             cost: PlayCost::Normal,
             leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
+            after_cast: Vec::new(),
             leftover: Leftover::Stay,
             spending: None,
             play_lands: false,
@@ -2141,6 +2147,9 @@ impl Decision {
                     _ => return None,
                 },
                 (Self::CastDuringResolution { offer, .. }, 0) => (Declined, &offer.if_none_cast),
+                (Self::CastDuringResolution { offer, .. }, 1) if !offer.after_cast.is_empty() => {
+                    (Accepted, &offer.after_cast)
+                }
                 (Self::ChooseOption { options, .. }, index) => (Mode(index), options.get(index)?),
                 _ => return None,
             };
@@ -6295,7 +6304,7 @@ impl Game {
                             .map_or(0, |mana| mana.mana_value),
                     );
                 }
-                offer.record_play(object_id);
+                offer.record_play(object_id, &mut suspended.execution);
                 *self.state.cast_caller_mut() = Some(Box::new(suspended));
                 self.begin_cast(player, object_id, cast)
             }
@@ -6356,7 +6365,7 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("not a playable offered land".into()));
                 }
-                offer.record_play(*object_id);
+                offer.record_play(*object_id, &mut suspended.execution);
                 *self.state.cast_caller_mut() = Some(Box::new(suspended));
                 self.commit_land_play(player, *object_id, *profile, false, Vec::new())?;
                 Ok(())

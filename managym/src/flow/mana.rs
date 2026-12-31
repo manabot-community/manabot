@@ -593,14 +593,14 @@ impl<'a, V: Copy, K: Copy + Eq> SourceClassCache<'a, V, K> {
     /// Cached value for an equivalent representative, or `None` if
     /// `source_index` starts a new equivalence class.
     fn get(&mut self, source_index: usize, key: K) -> Option<V> {
-        self.get_matching(source_index, key, |_, _| true)
+        self.get_matching(source_index, key, |_, _, _| true)
     }
 
     fn get_matching(
         &mut self,
         source_index: usize,
         key: K,
-        interchangeable: impl Fn(&ManaSource, &ManaSource) -> bool,
+        interchangeable: impl Fn(usize, &ManaSource, &ManaSource) -> bool,
     ) -> Option<V> {
         let source = &self.model.sources[source_index];
         self.classes
@@ -623,7 +623,7 @@ impl<'a, V: Copy, K: Copy + Eq> SourceClassCache<'a, V, K> {
                         source,
                         &self.candidates,
                     )
-                    && interchangeable(rep, source)
+                    && interchangeable(*rep_index, rep, source)
             })
             .map(|(_, _, value)| *value)
     }
@@ -4712,7 +4712,7 @@ impl Game {
                     .map(|(position, &(id, power))| {
                         let index = model.sources.iter().position(|s| s.permanent == id)?;
                         let rep =
-                            classes.get_matching(index, power, ManaSource::same_payment_profile);
+                            classes.get_matching(index, power, |_, a, b| a.same_payment_profile(b));
                         if rep.is_none() {
                             classes.insert(index, power, position);
                         }
@@ -5751,6 +5751,11 @@ impl Game {
                     .problem(&pool, &pending_obligations)
                     .activation_is_legal(source_index, pos)
         };
+        // Only run the reference census if two menu entries match on payment
+        // facts. Even when every source is named, one pass covers this menu.
+        let transition_reps = LazyCell::new(|| {
+            self.interchangeable_permanent_reps(base.sources.iter().map(|s| Some(s.permanent)))
+        });
         let mut cache = dedup.then(|| SourceClassCache::new(base, &pending_obligations, &[]));
         let mut actions = Vec::new();
         for (source_index, source) in base.sources.iter().enumerate() {
@@ -5796,7 +5801,10 @@ impl Game {
                     .map(|reps| reps[source_index].unwrap_or(source_index)),
             );
             let cached = if transitions {
-                cache.transition(self, source_index, key)
+                cache.get_matching(source_index, key, |i, other, source| {
+                    let class = |k: usize| transition_reps.as_ref().and_then(|r| r[k]).unwrap_or(k);
+                    source.same_transition_state(self, other) && class(i) == class(source_index)
+                })
             } else {
                 cache.get(source_index, key)
             };
@@ -8029,6 +8037,8 @@ impl Game {
                     })
                     .collect()
             }
+        } else if let Some(payment) = &model.coupled {
+            payment.choice_modes(&model, choices)
         } else {
             (0..choices.len())
                 .filter(|&mode| self.mana_choice_payable(player, &model, choices, mode))

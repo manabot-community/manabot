@@ -544,6 +544,9 @@ impl<'a> GameValueEnv<'a> {
                 visit(lki.object, Some(lki));
             }
         }
+        if *super::value::selector_base(of) == ObjectSelector::Departed {
+            return Some(());
+        }
         for object in frame
             .results()
             .moved
@@ -897,7 +900,10 @@ impl ValueEnv for GameValueEnv<'_> {
                     .or_else(|| game.card_property(object, property))
             }
         };
-        if *super::value::selector_base(of) == ObjectSelector::Moved {
+        if matches!(
+            super::value::selector_base(of),
+            ObjectSelector::Moved | ObjectSelector::Departed
+        ) {
             return aggregate.read(|add| {
                 self.for_each_moved(of, |object, lki| {
                     let value = lki.map_or_else(
@@ -1025,7 +1031,9 @@ impl ValueEnv for GameValueEnv<'_> {
             // existed (CR 608.2h): "that creature deals damage equal to its power".
             ObjectSelector::Remembered => Some(aggregate.properties(
                 self.frame?.scope().remembered.iter().filter_map(|binding| {
-                    live_or_lki(binding.object).or_else(|| property_of(binding.object))
+                    live_or_lki(binding.object)
+                        .or_else(|| property_of(binding.object))
+                        .or_else(|| game.departed_card_property(binding.object, property))
                 }),
             )),
             _ => aggregate.read(|add| {
@@ -1068,7 +1076,12 @@ impl ValueEnv for GameValueEnv<'_> {
         if matches!(of, ObjectSelector::Moved) && zone.is_none() {
             return Some(self.frame?.results().moved.len() as i32);
         }
-        if zone.is_none() && *super::value::selector_base(of) == ObjectSelector::Moved {
+        if zone.is_none()
+            && matches!(
+                super::value::selector_base(of),
+                ObjectSelector::Moved | ObjectSelector::Departed
+            )
+        {
             let mut count = 0;
             self.for_each_moved(of, |_, _| count += 1)?;
             return Some(count);
@@ -1184,10 +1197,9 @@ impl ValueEnv for GameValueEnv<'_> {
             .count()
     }
 
-    fn spells_cast(&self, predicate: &CardPredicate, who: Actor, another: bool) -> usize {
+    fn spells_cast(&self, predicate: &CardPredicate, seat: PlayerId, another: bool) -> usize {
         self.game.spells_cast_this_turn(
-            self.controller,
-            who,
+            seat,
             predicate,
             self.source.filter(|_| another),
             self.asker,
@@ -3798,6 +3810,14 @@ impl Game {
                         .into_iter()
                         .find(|(offered, _)| *offered == chosen)?;
                     *source = DamageSource::Exact(pinned);
+                }
+                if let DamageTransform::Add(value) | DamageTransform::AtLeast(value) = transform {
+                    // CR 608.2h: a value only the resolving frame can read
+                    // (announced X) locks now; the damage event reads the rest.
+                    if !value.needs().fits(ValueNeeds::SOURCE) {
+                        let locked = self.effect_value(value, frame);
+                        *value = Box::new(EffectValue::Fixed(locked));
+                    }
                 }
                 if let DamageTransform::RedirectNext {
                     to: to @ RedirectTarget::Selected,
@@ -8421,6 +8441,7 @@ impl Game {
             cost: window.cost.clone(),
             leave_stack: window.leave_stack,
             if_none_cast: window.if_none_cast.clone(),
+            after_cast: window.after_cast.clone(),
             leftover,
             spending: window.spending,
             play_lands: window.play_lands,
@@ -8500,18 +8521,24 @@ impl Game {
         mut hit: impl FnMut(&Self, ObjectId) -> bool,
     ) -> (Vec<ObjectId>, Option<ObjectId>) {
         let mut exiled = Vec::new();
-        while let Some(&top) = self
-            .state
-            .zones
-            .zone_objects(ZoneType::Library, player)
-            .last()
-        {
-            let Some(moved) = self
-                .latest_appearance(top)
-                .and_then(|appearance| self.move_library_top(appearance, ZoneType::Exile))
-            else {
+        // A token that left the battlefield lingers in the library until
+        // state-based actions run (CR 111.7, 111.8); it is not a card (CR 111.6),
+        // so "exile cards until" passes over it (CR 701.57a).
+        loop {
+            let found = self
+                .library_from_top(player)
+                .enumerate()
+                .find(|&(_, object)| self.state[object].is_card());
+            let Some((depth, top)) = found else { break };
+            let Some(appearance) = self.latest_appearance(top) else {
                 break;
             };
+            let moved = if depth == 0 {
+                self.move_library_top(appearance, ZoneType::Exile)
+            } else {
+                self.move_appearance(appearance, ZoneType::Exile)
+            };
+            let Some(moved) = moved else { break };
             let top = moved.arrival.into_id();
             exiled.push(top);
             if hit(self, top) {
@@ -8866,6 +8893,14 @@ impl Game {
                             }))
                         && self.matches_selection_predicate(of, frame, *object, predicate)
                 })
+                .collect(),
+            // CR 608.2h, 400.7: the departed battlefield objects, which no
+            // longer exist, so there is no liveness filter.
+            ObjectSelector::Departed => frame
+                .results()
+                .moved_from
+                .iter()
+                .map(|departure| departure.object)
                 .collect(),
             ObjectSelector::Moved
             | ObjectSelector::CountersPutThisWay

@@ -181,6 +181,10 @@ pub enum GameEvent {
         /// (CR 120.4a); zero for a player and for a noncreature permanent.
         #[serde(skip)]
         excess: u32,
+        /// A creature recipient's toughness as the damage was dealt
+        /// (CR 120.3); `None` for a player or a noncreature permanent.
+        #[serde(skip)]
+        recipient_toughness: Option<i32>,
     },
     LifeChanged {
         player: PlayerId,
@@ -635,6 +639,10 @@ pub enum GameEvent {
         permanent: PermanentId,
         amount: i32,
     },
+    /// A Mount that was not saddled became saddled (CR 702.171b).
+    PermanentSaddled {
+        permanent: PermanentId,
+    },
     RingTempted {
         player: PlayerId,
         bearer: Option<ObjectId>,
@@ -717,6 +725,7 @@ pub enum EventKind {
     BecameMonstrous,
     CreatureEnlisted,
     GaveGift,
+    PermanentSaddled,
 
     // The explicit discriminant makes Rust reject indexed kinds that reach bit 60.
     CardRevealed = FIRST_RESERVED_TRIGGER_BIT as isize,
@@ -802,6 +811,7 @@ impl GameEvent {
             GameEvent::LastCounterRemoved { .. } => EventKind::LastCounterRemoved,
             GameEvent::ClassLevelGained { .. } => EventKind::ClassLevelGained,
             GameEvent::BecameMonstrous { .. } => EventKind::BecameMonstrous,
+            GameEvent::PermanentSaddled { .. } => EventKind::PermanentSaddled,
             GameEvent::CreatureEnlisted { .. } => EventKind::CreatureEnlisted,
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,

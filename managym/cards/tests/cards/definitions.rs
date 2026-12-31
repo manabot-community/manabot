@@ -263,6 +263,9 @@ fn walk_values(
                     (_, "EntersWithCounters" | "EntersTappedUnless" | "AsEntersMove") => {
                         Needs::RESOLUTION
                     }
+                    // `bind_modification` locks frame-bound damage values when
+                    // the effect resolves (CR 608.2h).
+                    (_, "ModifyDamage") if path.contains("/ApplyContinuous/") => bindings,
                     (_, "ModifyDamage" | "TurnedFaceUpWithCounters")
                     | ("CreatureRule", "condition") => Needs::SOURCE,
                     // A static hand size is read while its source functions (CR 604.2).
@@ -1258,7 +1261,10 @@ impl TargetAudit {
                     }
                 }
                 Effect::OwnerPutsIntoLibrary { if_top, .. } => children("if_top", if_top),
-                Effect::MayCast(window) => children("if_none_cast", &window.if_none_cast),
+                Effect::MayCast(window) => {
+                    children("if_none_cast", &window.if_none_cast);
+                    children("after_cast", &window.after_cast);
+                }
                 Effect::OptionalManaPaymentX { if_paid, .. } => children("if_paid", if_paid),
                 Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
                     children("effect", std::slice::from_ref(effect));

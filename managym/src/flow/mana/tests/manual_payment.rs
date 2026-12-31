@@ -1248,6 +1248,136 @@ fn fixed_taps_follow_printed_and_temporary_activation_restrictions() {
 }
 
 #[test]
+fn feasibility_keeps_conditional_production_and_restricted_alternatives() {
+    use crate::flow::mana::coupled::feasibility_mana_outputs;
+    use crate::state::{card::TriggeredManaOutput, mana::ManaRestriction};
+
+    let player = PlayerId(0);
+    let mut game = payment_game(490, [("Forest", 39), ("Heartbeat of Spring", 1)]);
+    game.keep_opening_hands();
+    let land = game
+        .scenario_force_battlefield(player, "Forest", true)
+        .unwrap();
+    let heartbeat = game
+        .scenario_force_battlefield(player, "Heartbeat of Spring", true)
+        .unwrap();
+    let object = game.permanent_object(heartbeat).unwrap();
+    let modes = |game: &Game, pool: &str, choices: &[Mana]| {
+        feasibility_mana_outputs(
+            game,
+            player,
+            choices,
+            &Mana::parse(pool),
+            &[Obligation::mana(ManaCost::parse("2R"))],
+            &ManaProduction::Output {
+                source: game.permanent_object(land),
+                tapped: Some(game.tapped_for_mana(player, land)),
+                then: Vec::new(),
+            },
+        )
+    };
+    let choices = ["W", "U", "R"].map(Mana::parse);
+    assert_eq!(modes(&game, "", &choices), [2]);
+    assert_eq!(modes(&game, "RR", &choices), [0]);
+    let restricted = Mana::restricted_to(ManaRestriction::CannotPayGeneric, Mana::parse("R").mana);
+    assert_eq!(modes(&game, "", &[Mana::parse("W"), restricted]), [1, 0]);
+    assert_eq!(
+        modes(&game, "", &[Mana::parse("WW"), Mana::parse("R")]),
+        [1, 0]
+    );
+
+    game.state[object].triggered_mana_abilities[0].output = TriggeredManaOutput::FixedIfProduced {
+        produced: Color::Blue,
+        mana: Mana::parse("GG"),
+    };
+    assert_eq!(modes(&game, "", &choices), [2, 1]);
+}
+
+#[test]
+fn pool_credit_keeps_restricted_red_that_frees_pooled_red() {
+    use crate::flow::mana::coupled::feasibility_mana_outputs;
+    use crate::state::mana::{ManaRestriction, SpendingContext};
+
+    let mut game = payment_game(491, [("Forest", 40)]);
+    game.keep_opening_hands();
+    let modes = |restriction: ManaRestriction, obligations: &[Obligation]| {
+        let choices = ["W", "R"]
+            .map(|color| Mana::restricted_to(restriction.clone(), Mana::parse(color).mana));
+        feasibility_mana_outputs(
+            &game,
+            PlayerId(0),
+            &choices,
+            &Mana::parse("R"),
+            obligations,
+            &ManaProduction::Output {
+                source: None,
+                tapped: None,
+                then: Vec::new(),
+            },
+        )
+    };
+    assert_eq!(
+        modes(
+            ManaRestriction::CannotPayGeneric,
+            &[Obligation::mana(ManaCost::parse("1R"))],
+        ),
+        [0, 1]
+    );
+
+    let mut creature = ManaCost::parse("R");
+    creature.purpose = SpendingContext::cast(["Goblin"], [CardType::Creature]);
+    let mut instant = ManaCost::parse("1");
+    instant.purpose = SpendingContext::cast([], [CardType::Instant]);
+    assert_eq!(
+        modes(
+            ManaRestriction::spell(["Goblin"]),
+            &[Obligation::mana(creature), Obligation::mana(instant)],
+        ),
+        [0, 1]
+    );
+}
+
+#[test]
+fn pool_credit_requires_no_variable_or_modified_mana_fees() {
+    use crate::flow::mana::coupled::feasibility_mana_outputs;
+
+    let player = PlayerId(0);
+    let mut game = payment_game(492, [("Forest", 39), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    let source = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::add_mana(Mana::parse("GG"))].into(),
+        ..Default::default()
+    }];
+    let modes = |game: &Game| {
+        feasibility_mana_outputs(
+            game,
+            player,
+            &["W", "R"].map(Mana::parse),
+            &Mana::parse("R"),
+            &[Obligation::mana(ManaCost::parse("1R"))],
+            &ManaProduction::Output {
+                source: None,
+                tapped: None,
+                then: Vec::new(),
+            },
+        )
+    };
+    assert_eq!(modes(&game), [0]);
+    game.state[object].activated_abilities[0].mana_cost = ManaCost::parse("X");
+    assert_eq!(modes(&game), [1]);
+    let ability = &mut game.state[object].activated_abilities[0];
+    ability.mana_cost = ManaCost::default();
+    ability.cost_modifications =
+        vec![CostModification::increase(CostSubject::This, 1)].into_boxed_slice();
+    assert_eq!(modes(&game), [1]);
+}
+
+#[test]
 fn fixed_bonuses_check_original_production_and_merge_saturated_choices() {
     use crate::state::card::TriggeredManaOutput::{Fixed, FixedIfProduced, OneProducedType};
 

@@ -1063,7 +1063,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile, counter: None, linked: false },
         ExileInstead,
         EnterZoneInstead { on: EntryScope::This, unless_cast: true, to: ZoneType::Exile },
-        ExileOnResolve { counter: Some(CounterKind::Dream), yours: false, returns: false },
+        ExileOnResolve { counter: Some(CounterKind::Dream), yours: false, returns: false, plotted: true },
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile, yours: false, optional: false },
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
