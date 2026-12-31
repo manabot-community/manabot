@@ -24,6 +24,10 @@ Recorded by `card-review` pass 2 (at `17769eb7a`; see `.lf/scratch/concept-revie
    - Add a test in `managym/src/policy_input/tests.rs` looping `for card_frames in [false, true]` that projects (a) live combat `attacked_player_or_planeswalker` (present after attacking player/PW, absent after attacking only a battle) and (b) an active player-level `CantAttackYouOrPlaneswalkers` `ContinuousEffect` (`Affected::Player`).
    - Rebuild the native extension after the Rust edits in `facts.rs` / `profile.rs`, run `cargo fmt --check`, `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets`, and the affected Rust + Python card-batch handoff checks under the mandatory locks, recording matched counts and the tested commit in this plan.
 
+## Pass 3 (built at 06da06f95)
+
+Closed review targets 1-3: shared `ManaTypeSource` dispatch (facts.rs, profile.rs); Sunbird Effigy real-cost witness + ruling d3bc30920f6a repoint; Glyphbridge, Mycotyrant (changeling, CDA off-battlefield), Grim Captain (different defender), Osseosaur (no settle, control), Shipwreck repoint, Starving Revenant + Rest in Peace, Okinec base-power setter; dual card_frames PolicyInput attack-fact/restriction test. Checks: fmt clean, clippy workspace all-targets builds, extension rebuilt, 627 LCI Rust tests, batch coverage 0 problems, rulings ledger 1/1, judge_qa_census 0 missing/stale, 11 mana profile/facts lib tests.
+
 ## Host, lock, and build discipline (carry into every pass)
 
 - **Native locks (mandatory order):** wrap every native build, measurement, test, and extension rebuild with:
