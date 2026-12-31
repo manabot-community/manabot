@@ -176,6 +176,7 @@ fn every_object_property_reaches_tokens_and_description() {
     for (property, token, noun) in witnesses!(ObjectProperty {
         Power => Power, "power";
         Toughness => Toughness, "toughness";
+        BasePower => BasePower, "base power";
         ManaValue => ManaValue, "mana value";
         AnnouncedX => AnnouncedX, "announced X";
         ManaSpent => ManaSpent, "mana spent to cast";

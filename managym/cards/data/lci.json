@@ -7135,6 +7135,47 @@
     "text_box": "As an additional cost to cast this spell, discard a card or sacrifice a permanent.\nFathomless descent — Souls of the Lost's power is equal to the number of permanent cards in your graveyard and its toughness is equal to that number plus 1."
   },
   {
+    "key": "lci.sovereign_okinec_ahau",
+    "scryfall_id": "70c75aa7-e2f9-4a69-8086-c982019ca714",
+    "name": "Sovereign Okinec Ahau",
+    "mana_cost": "{2}{W}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Noble"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature",
+                  "power_greater_than_base_power": true
+                }
+              },
+              "kind": "plus_one_plus_one",
+              "amount": {
+                "value": "Arithmetic",
+                "op": "Sub",
+                "left": {"value": "Property", "of": "Affected", "property": "Power"},
+                "right": {"value": "Property", "of": "Affected", "property": "BasePower"}
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "Ward {2}\nWhenever Sovereign Okinec Ahau attacks, for each creature you control with power greater than that creature's base power, put a number of +1/+1 counters on that creature equal to the difference."
+  },
+  {
     "key": "lci.spelunking",
     "scryfall_id": "d3be4257-2316-4a2e-b347-f71c0368a947",
     "name": "Spelunking",

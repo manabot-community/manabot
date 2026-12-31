@@ -366,7 +366,7 @@ impl StateReads {
 
     fn property(&mut self, property: ObjectProperty, changes_on_delve: bool) {
         let fields = match property {
-            ObjectProperty::Power | ObjectProperty::Toughness => POWER,
+            ObjectProperty::Power | ObjectProperty::Toughness | ObjectProperty::BasePower => POWER,
             ObjectProperty::Colors | ObjectProperty::ColorCombination => COLORS,
             ObjectProperty::BasicLandTypes | ObjectProperty::Subtypes(_) => SUBTYPES,
             ObjectProperty::CardTypes | ObjectProperty::PermanentTypes => CARD_TYPES,

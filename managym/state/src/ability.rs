@@ -3413,6 +3413,10 @@ pub enum ObjectProperty {
     /// Its card types that are permanent types (CR 205.2a), as one set:
     /// instant, sorcery and kindred never count.
     PermanentTypes,
+    /// Its power before layer 7c modifiers and counters: the result of
+    /// characteristic-defining abilities and base-setting effects (CR 613.4a,
+    /// 613.4b). A card or object off the battlefield reads its printed power.
+    BasePower,
 }
 
 #[derive(

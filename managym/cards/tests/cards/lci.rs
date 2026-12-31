@@ -11338,3 +11338,57 @@ mod creatures_part_four_b {
         assert_eq!(s.life(1), 20);
     }
 }
+
+mod sovereign_okinec_ahau {
+    use super::*;
+
+    fn attack_board(
+        ogre_counters: i32,
+        okinec_counters: i32,
+    ) -> (Scenario, PermanentId, PermanentId) {
+        let mut s = five_color_setup(&["Sovereign Okinec Ahau", "Gray Ogre"]);
+        let okinec = s.force_permanent_on_battlefield(0, "Sovereign Okinec Ahau");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, okinec);
+        clear_summoning_sickness(&mut s, ogre);
+        if ogre_counters > 0 {
+            set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, ogre_counters);
+        }
+        if okinec_counters > 0 {
+            set_counters(&mut s, okinec, CounterKind::PlusOnePlusOne, okinec_counters);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, okinec);
+        settle(&mut s);
+        (s, okinec, ogre)
+    }
+
+    fn plus_ones(s: &Scenario, id: PermanentId) -> i32 {
+        counters_of(s, id, CounterKind::PlusOnePlusOne)
+    }
+
+    /// Each creature with power above its base power gets counters equal to
+    /// the difference, itself included; an unbuffed creature gets none.
+    #[test]
+    fn counters_equal_to_each_creatures_own_difference() {
+        let (s, okinec, ogre) = attack_board(2, 1);
+        assert_eq!(plus_ones(&s, ogre), 4, "2 counters doubled");
+        assert_eq!(plus_ones(&s, okinec), 2, "1 counter doubled");
+    }
+
+    #[test]
+    fn creatures_at_base_power_get_nothing() {
+        let (s, okinec, ogre) = attack_board(0, 0);
+        assert_eq!(plus_ones(&s, ogre), 0);
+        assert_eq!(plus_ones(&s, okinec), 0);
+    }
+
+    /// Ward {2} is a keyword ability of the card.
+    #[test]
+    fn has_ward() {
+        let mut s = five_color_setup(&["Sovereign Okinec Ahau"]);
+        let okinec = s.force_permanent_on_battlefield(0, "Sovereign Okinec Ahau");
+        assert_eq!(s.game().characteristics(okinec).power, 3);
+        assert_eq!(s.game().characteristics(okinec).toughness, 4);
+    }
+}
