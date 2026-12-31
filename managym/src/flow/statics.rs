@@ -3898,6 +3898,7 @@ impl Game {
                                 .any(|&(row, target)| row == id && target.is_some_and(at_you))
                         }),
                     })
+                    .take(usize::from(*at_least))
                     .count();
                 count >= usize::from(*at_least)
             }),

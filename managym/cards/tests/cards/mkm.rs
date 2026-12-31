@@ -14558,6 +14558,7 @@ fn tomik_drains_and_draws_once_for_two_attackers_at_you_or_your_planeswalkers() 
         (&[Player], 0),
         (&[Ajani], 0),
         (&[Player, Siege], 0),
+        (&[Siege, Player, Ajani], 1),
     ] {
         let (mut s, _) = declare_ogres("Tomik, Wielder of Law", targets);
         let hand = s.zone_size(0, ZoneType::Hand);
@@ -14591,15 +14592,17 @@ fn tomik_rechecks_attackers_when_the_trigger_resolves() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 
-    for (targets, draws) in [(&[Player, Ajani][..], 0), (&[Player, Ajani, Player], 1)] {
+    for (targets, removed, draws) in [
+        (&[Player, Ajani][..], 2, 0),
+        (&[Player, Ajani], 1, 0),
+        (&[Player, Ajani, Player], 1, 1),
+    ] {
         let (mut s, ogres) = declare_ogres("Tomik, Wielder of Law", targets);
         let hand = s.zone_size(0, ZoneType::Hand);
-        s.game_mut()
-            .state
-            .combat
-            .as_mut()
-            .unwrap()
-            .remove_from_combat(ogres[0]);
+        let combat = s.game_mut().state.combat.as_mut().unwrap();
+        for ogre in ogres.into_iter().take(removed) {
+            combat.remove_from_combat(ogre);
+        }
         settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + draws);
     }
