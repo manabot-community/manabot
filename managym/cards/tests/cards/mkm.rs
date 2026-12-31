@@ -14591,16 +14591,42 @@ fn tomik_rechecks_attackers_when_the_trigger_resolves() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 
-    let (mut s, ogres) = declare_ogres("Tomik, Wielder of Law", &[Player, Ajani]);
+    for (targets, draws) in [(&[Player, Ajani][..], 0), (&[Player, Ajani, Player], 1)] {
+        let (mut s, ogres) = declare_ogres("Tomik, Wielder of Law", targets);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.game_mut()
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .remove_from_combat(ogres[0]);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + draws);
+    }
+}
+
+#[test]
+fn tomik_rechecks_the_attacked_planeswalkers_controller() {
+    use crate::support::cards::{declare_ogres, OgreTarget::*};
+    use managym::state::effect::EffectDuration;
+
+    let (mut s, _) = declare_ogres("Tomik, Wielder of Law", &[Player, Ajani]);
     let hand = s.zone_size(0, ZoneType::Hand);
-    s.game_mut()
-        .state
-        .combat
-        .as_mut()
-        .unwrap()
-        .remove_from_combat(ogres[0]);
+    let ajani = crate::support::inspect::permanent_named(&s, "Ajani, Caller of the Pride");
+    let affected = s.game().affected_permanent(ajani).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [affected],
+        Modification::Control,
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(
+        crate::support::inspect::permanent(&s, ajani).controller,
+        PlayerId(1)
+    );
     settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "removed from combat");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
 
 /// Affinity for planeswalkers reduces only generic mana.

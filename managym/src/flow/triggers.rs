@@ -2623,6 +2623,18 @@ impl Game {
                         .iter()
                         .filter(|&&id| matches_subject(subject, id))
                         .count(),
+                    // Only the threshold can stop early. Remember every matching
+                    // attacker for the intervening-if check at resolution.
+                    AttackSize::AtLeastAtPlayerAndPlaneswalkers(n) => attackers
+                        .iter()
+                        .filter(|&&id| {
+                            self.attack_target_is_player_or_planeswalker(
+                                destination(id),
+                                source_controller,
+                            )
+                        })
+                        .take(usize::from(n))
+                        .count(),
                     _ => 0,
                 };
                 let matching = candidates.iter().copied().filter(|&id| {
@@ -2631,7 +2643,10 @@ impl Game {
                         AttackSize::Any => true,
                         AttackSize::Alone => attackers.len() == 1,
                         AttackSize::AtLeast(n) => attackers.len() >= usize::from(n),
-                        AttackSize::MatchingAtLeast(n) => matching_attackers >= usize::from(n),
+                        AttackSize::MatchingAtLeast(n)
+                        | AttackSize::AtLeastAtPlayerAndPlaneswalkers(n) => {
+                            matching_attackers >= usize::from(n)
+                        }
                         AttackSize::Exact(n) => attackers.len() == usize::from(n),
                         AttackSize::AloneAtDefender => !attackers
                             .iter()
@@ -2641,16 +2656,6 @@ impl Game {
                                 .iter()
                                 .filter(|&&other| destination(other) == target)
                                 .count()
-                                >= usize::from(n)
-                        }
-                        AttackSize::AtLeastAtPlayerAndPlaneswalkers(n) => {
-                            let defending = |id| {
-                                self.attack_target_is_player_or_planeswalker(
-                                    destination(id),
-                                    source_controller,
-                                )
-                            };
-                            attackers.iter().filter(|&&other| defending(other)).count()
                                 >= usize::from(n)
                         }
                         AttackSize::WithGreaterPower => matches

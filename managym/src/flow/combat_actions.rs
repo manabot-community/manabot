@@ -1252,10 +1252,10 @@ impl Game {
         match target {
             AttackTarget::Player(player) => player == controller,
             AttackTarget::Permanent(object) => {
-                self.source_controller(object) == Some(controller)
-                    && self
-                        .lookup_current_permanent(object)
-                        .is_ok_and(|id| self.characteristics(id).types.is_planeswalker())
+                self.lookup_current_permanent(object).is_ok_and(|id| {
+                    self.live_permanent(id).controller == controller
+                        && self.characteristics(id).types.is_planeswalker()
+                })
             }
         }
     }
