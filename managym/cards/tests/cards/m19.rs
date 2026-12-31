@@ -900,3 +900,65 @@ fn nicol_bolas_the_ravager_transformed_in_place_has_no_loyalty_and_dies() {
     s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
     assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
 }
+
+/// Resplendent Angel's end-step trigger needs five life gained this turn:
+/// lifelink from its own pump supplies exactly five.
+#[test]
+fn resplendent_angel_makes_an_angel_after_gaining_five_life() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::{activate, attack_with, resolve_everything},
+    };
+    for pump in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Resplendent Angel"]);
+        let angel = s.force_permanent_on_battlefield(0, "Resplendent Angel");
+        clear_summoning_sickness(&mut s, angel);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, angel);
+        if pump {
+            s.set_player_mana_pool(0, "3WWW");
+            activate(&mut s, angel, 0);
+            resolve_everything(&mut s);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        let tokens = s.battlefield_permanents_named(0, "Angel Token").len();
+        assert_eq!(tokens, usize::from(pump), "pump={pump}");
+        s.assert_life(0, if pump { 25 } else { 20 });
+    }
+}
+
+/// Resplendent Angel counts life gained across several events, whether or
+/// not it was on the battlefield, and makes only one Angel.
+#[test]
+fn resplendent_angel_sums_separate_life_gains_and_makes_one_angel() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate_first, enter_and_settle, resolve_everything, settle, spend_colorless},
+    };
+    for angel_first in [true, false] {
+        let mut s = five_color_setup(&["Resplendent Angel", "Cat Collector"]);
+        if angel_first {
+            s.force_permanent_on_battlefield(0, "Resplendent Angel");
+        }
+        for _ in 0..2 {
+            enter_and_settle(&mut s, "Cat Collector");
+        }
+        for food in s.battlefield_permanents_named(0, "Food Token") {
+            activate_first(&mut s, food);
+            spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        s.assert_life(0, 26);
+        if !angel_first {
+            s.force_permanent_on_battlefield(0, "Resplendent Angel");
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Angel Token").len(),
+            1,
+            "angel_first={angel_first}"
+        );
+    }
+}

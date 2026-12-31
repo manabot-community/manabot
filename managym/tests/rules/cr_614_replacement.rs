@@ -328,6 +328,7 @@ fn cr_614_1c_enters_tapped_and_with_counters_before_card_moved_commits() {
         face_down: false,
         discarded: false,
         madness_fallback: false,
+        craft_material: false,
         public_source: true,
         visible: true,
     }));

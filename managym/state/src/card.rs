@@ -2205,6 +2205,11 @@ pub enum ReplacementEffect {
         #[author(default = Actor::You)]
         #[serde(skip_serializing_if = "Actor::is_you")]
         controlled_by: Actor,
+        /// Only matching tokens are multiplied ("creature tokens"); default
+        /// is every token.
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
+        predicate: CardPredicate,
         multiplier: i32,
     },
     /// "If one or more tokens that are creatures would be created under your
@@ -2344,6 +2349,11 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
         | Effect::WhenYouDo { .. }
         | Effect::PutCounters {
             on: ObjectSelector::This,
+            ..
+        }
+        // CR 605.1a, 605.3b: Temple of Cyclical Time removes its own time counter inline.
+        | Effect::RemoveCounters {
+            from: ObjectSelector::This,
             ..
         }
         // CR 605.3b: the suffix runs inline, so a land that sacrifices itself
@@ -2746,6 +2756,16 @@ pub fn mana_output_min_spell_mana_value(effect: &Effect) -> u8 {
 }
 
 impl ActivatedAbilityDefinition {
+    /// CR 702.167a: this is a craft ability, whether marked or paying
+    /// `Craft` materials.
+    pub fn is_craft(&self) -> bool {
+        self.craft
+            || self
+                .costs
+                .iter()
+                .any(|cost| matches!(cost, PaymentCost::Craft { .. }))
+    }
+
     /// CR 601.2f prices the total only after all additional mode costs are known.
     pub fn has_mode_costs(&self) -> bool {
         self.effects
@@ -3753,6 +3773,10 @@ pub struct ActivatedAbilityDefinition {
     /// attacking the same defender.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ninjutsu: bool,
+    /// This activation is a craft ability (CR 702.167a): the permanents its
+    /// exile costs name besides the source are its materials.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub craft: bool,
     /// This activation is an equip ability (CR 702.6a), which effects such as
     /// "equip abilities you activate cost less" read. Other abilities that
     /// attach their source are not.

@@ -153,6 +153,10 @@ pub enum GameEvent {
         /// such as Mayhem find this graveyard arrival).
         #[serde(skip)]
         madness_fallback: bool,
+        /// Exiled during its controller's craft activation, including by a
+        /// mana ability used to pay for it (CR 702.167a, 605.3a).
+        #[serde(skip)]
+        craft_material: bool,
         /// The card arrived face down: its identity is not public.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
@@ -656,12 +660,20 @@ pub enum GameEvent {
     GaveGift {
         player: PlayerId,
     },
+    /// `explorer` finished exploring (CR 701.44a) under `controller`'s last
+    /// known control (CR 701.44c). `revealed` is the card that explore
+    /// revealed, if any (CR 701.44d).
+    Explored {
+        explorer: ObjectId,
+        controller: PlayerId,
+        revealed: Option<ObjectId>,
+    },
 }
 
 const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
 
-/// The trigger index reserves bits 60–63 for entry and state triggers.
-pub(super) const FIRST_RESERVED_TRIGGER_BIT: u64 = 60;
+/// The trigger index reserves the next four bits for entry and state triggers.
+pub(super) const FIRST_RESERVED_TRIGGER_BIT: u64 = 62;
 
 /// Only kinds used by trigger conditions occupy trigger index bits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -726,8 +738,9 @@ pub enum EventKind {
     CreatureEnlisted,
     GaveGift,
     PermanentSaddled,
+    Explored,
 
-    // The explicit discriminant makes Rust reject indexed kinds that reach bit 60.
+    // The explicit discriminant prevents indexed kinds from using reserved bits.
     CardRevealed = FIRST_RESERVED_TRIGGER_BIT as isize,
     SpellResolved,
     SpellCountered,
@@ -813,6 +826,7 @@ impl GameEvent {
             GameEvent::BecameMonstrous { .. } => EventKind::BecameMonstrous,
             GameEvent::PermanentSaddled { .. } => EventKind::PermanentSaddled,
             GameEvent::CreatureEnlisted { .. } => EventKind::CreatureEnlisted,
+            GameEvent::Explored { .. } => EventKind::Explored,
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,

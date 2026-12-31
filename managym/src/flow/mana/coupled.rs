@@ -284,6 +284,81 @@ impl<'a> CoupledPayment<'a> {
             })
     }
 
+    /// Each remaining producer has one fixed output and consumes only
+    /// its own tap. Any one can go first, including a tap for surplus mana.
+    /// Keep native search for witnesses, nested costs and counter debts.
+    pub(super) fn time_taps_payable(
+        &self,
+        model: &PaymentModel,
+        pool: &Mana,
+        obligations: &[Obligation],
+        candidate: Option<&PaymentCandidate>,
+    ) -> Option<bool> {
+        if !model.scan?.independent_time_taps
+            || self.ordered_taps
+            || self.mana_abilities_closed
+            || self.has_auxiliary_costs_or_sources()
+            || self.game.life_to_mana_permission(self.player).is_some()
+            || self.reservations.iter().any(|r| !r.taps())
+        {
+            return None;
+        }
+        let cost = match obligations {
+            [] => None,
+            [Obligation::Pay {
+                cost,
+                taps: Taps::None,
+            }] if !cost.has_phyrexian() && model.life_colors == 0 => Some(cost),
+            _ => return None,
+        };
+        let mut decisions = self
+            .game
+            .state
+            .suspended_decision
+            .iter()
+            .flat_map(|s| s.decisions());
+        let mut total = pool.clone();
+        // The tap and its counter removal have already happened. Only a
+        // plain output can be credited without another native transition.
+        let mut found = match candidate {
+            Some(PaymentCandidate::Mode(mode)) => {
+                let Decision::ManaChoice {
+                    choices,
+                    production,
+                    ..
+                } = decisions.next_back()?
+                else {
+                    return None;
+                };
+                if !production.is_plain_output() {
+                    return None;
+                }
+                total.add(choices.get(*mode)?);
+                true
+            }
+            Some(PaymentCandidate::Produce(..)) => false,
+            None => true,
+            _ => return None,
+        };
+        if !matches!(decisions.next_back(), None | Some(Decision::Payment(_)))
+            || decisions.next_back().is_some()
+        {
+            return None;
+        }
+        for source in model.sources.iter() {
+            let (kind, mana) = match (&source.fixed, source.abilities.as_slice()) {
+                (Some(mana), []) => (ManaActivationKind::FixedTap, mana),
+                (None, [ability]) => (ability.kind, &ability.outputs[0]),
+                (None, []) => continue,
+                _ => return None,
+            };
+            found |= matches!(candidate, Some(PaymentCandidate::Produce(id, k))
+                if *id == source.permanent && *k == kind);
+            total.add(mana);
+        }
+        found.then(|| cost.is_none_or(|cost| total.can_pay(cost)))
+    }
+
     pub(super) fn payment_shortfall(
         &self,
         sources: &[ManaSource],

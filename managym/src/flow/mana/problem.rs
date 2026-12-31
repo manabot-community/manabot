@@ -482,6 +482,28 @@ impl<'a> PaymentProblem<'a> {
         }
         let solve = |model: &PaymentModel| {
             if let Some(coupled) = &model.coupled {
+                if mode == SearchMode::Feasibility
+                    && self.policy == SourcePolicy::All
+                    && self.counted.is_none()
+                {
+                    if let Some(payable) =
+                        coupled.time_taps_payable(model, self.pool, self.obligations, step.as_ref())
+                    {
+                        debug_assert_eq!(
+                            payable,
+                            coupled
+                                .search(
+                                    self.pool.clone(),
+                                    self.obligations.to_vec(),
+                                    self.policy,
+                                    step.clone(),
+                                    mode
+                                )
+                                .is_some()
+                        );
+                        return payable.then(Vec::new);
+                    }
+                }
                 if step.is_none()
                     && coupled.payment_shortfall(&model.sources, self.pool, self.obligations)
                 {
