@@ -381,3 +381,33 @@ Recipes committed in 2e24d1b55. cargo fmt --all -- --check and git diff --check 
 - Tomik. Substituting Mangara, the Diplomat on both revisions gives the same batch condition. At N=16/32/64 the last attack on Ajani cost 27.42/46.62/140.33 µs on base and 28.12/52.42/169.04 µs on head. Focus on the added planeswalker classification in combat_actions.rs and its repetition in triggers.rs. The batch threshold is invariant across candidates. Compute it once per relevant trigger, short-circuit at the threshold and retain every matching attacker in the batch. source_controller already looks up the current permanent before the helper looks it up again. Measure a single lookup checking controller and current planeswalker type. Preserve Battles, player attacks, changes of control and the separate intervening-if recheck. No CR type compression proposed.
 - Pre-existing searches through permanent_defenders and remembered attack_targets are filed separately as Engine-performance Work 07711f4b-6eda-8a5a-9d98-09066c667700 (unstarted, saved locally). Linear sync retry blocked by the MTG team claim for loopflowstudio/manabot instead of manabot-community/manabot.
 - Melek. On head with graveyard fixed at eight Opts, N=16/32/64 priority took 50.62/106.75/253.42 µs versus 55.71/135.92/410.00 with 2N Opts. After the first cast those series were 49.96/107.38/245.37 versus 57.79/133.04/352.62. Base control with Gray Ogre, 2N Opts and 4UU to retain two full-price casts took 4.46/10.62/26.08 µs before the cast. Isolate how often pricing each offered spell re-evaluates Melek's graveyard-dependent characteristics, including after the discount is spent. Check for repeated layer reads or rebuilds before changing code. Keep first-spell eligibility, CDA updates on zone changes and every legal cast. General priority enumeration already has Work 716851.
+
+## Engine-measure — two slices for 2e24d1b55
+
+Use these slices in place of the hypotheses above. Reused the card-perf pair and both large-board sweeps above. Only bench_states sources changed since 165e806cb. Rechecked the saved action counts, score hashes and digests against a fresh workspace-default release run at HEAD on mini-heart (both locks, sccache, CARGO_BUILD_JOBS=2). All match. Use the original unsampled instruction counts for comparison. The new runs used sample PID 4 1, so their elapsed times are excluded. Search sampling covers the opening seconds only.
+
+In .lf/scratch/steps.sample, permanent_data accounts for 198 leaf samples and priority_actions 53. In search.sample, priority_actions has 72 and evaluate_board 54. Existing engine-performance Works acb5d1, 716851 and da4582 cover these paths. No global changes here. Voja resolution grew 1.83× for 2× the creatures at 32 → 64. No slice.
+
+For attribution, .lf/scratch/probe.sh temporarily compiled the same recipes into a release example without the benchmark feature. Each trial forks the N=64 checkpoint and takes one ordinary Env::step with observations and trivial skipping enabled. The counts below are inclusive within the step, excluding fixture setup and the outer fork. The temporary example source was removed. Use bench_states for timings and digest comparisons.
+
+### Engine-implement — advance
+
+- d53253fe7 Melek skips speculative announcements for type-only CastThisTurn. No payable_announced_cost in the new 6,000-trial sample (301 Env::step samples), with the same step digest.
+- c9a028d03 Tomik checks the threshold once and retains the ordered batch. Both large for_each_attack_match stacks combined now have 74 samples in the 12,000-trial sample, down from over 1,196, with the same step digest. General indexing stays in 07711f.
+
+Debug reads_cast_move 3/3, mkm::melek_, mkm::tomik_, m21::mangara_ 12/12 and tdm::harmonize_reads_power_after_the_spell_leaves_the_graveyard 1/1 passed. cargo fmt --all -- --check and git diff --check passed. A first controller test directly changed Ajani and broke the controlled_sources debug assertion. The committed fixture uses apply_continuous and verifies the new controller before resolution. Existing mixed departed-attacker issue is still separate.
+
+Same mini-heart and lock order, sccache, one debug job and two for release. opt-states.jsonl matches states-final.jsonl in every field except ms across all six sizes, including the digest and 66/67 actions. Median µs at 16/32/64:
+
+| Checkpoint | Before | After |
+| --- | --- | --- |
+| Melek priority | 55.71/135.92/410.00 | 7.42/15.92/37.00 |
+| Melek resolution | 81.79/163.88/396.46 | 29.12/43.12/74.17 |
+| Melek after | 57.79/133.04/352.62 | 6.58/15.00/35.04 |
+| Tomik last attack | 28.75/53.08/173.54 | 24.08/33.25/53.08 |
+| Tomik resolution | 18.88/23.25/34.50 | 18.00/22.42/32.00 |
+| Mangara last attack | 28.12/52.42/169.04 | 25.08/34.21/55.08 |
+
+The first Mangara-only comparison mistakenly selected states-tomik.jsonl (Tomik), so the digest differed. Reproduced the actual states-control.jsonl pair with fixed eight Opts and Mangara in opt-pair.jsonl. All non-timing fields and digest match. Mangara resolution 18.46/22.63/32.58 µs. Temporary sources restored.
+
+Uninstrumented release bench_steps 26,369,955,899 instructions, 3.085 s, bench_search 286,762,304,367 instructions, 36.553 s total and 0.873 s worst. Counts within 0.2% of both prior runs. Compared parsed JSON against base and head excluding timing fields (initial diff included total_overall_s). All action counts, score hashes, digests, steps and caps identical. No general speedup claimed. CI owns paired Linux timing.

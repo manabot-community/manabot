@@ -1,0 +1,7 @@
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cf0ff1-mkm-closure-remaining/managym)
+    Finished `release` profile [optimized] target(s) in 22.86s
+     Running `managym/target/release/examples/bench_states mkm-tomik --sizes 4,8,16,32,64 --layers 'actions,step:attack,step:cast,step:resolve,characteristics'`
+31c31
+< {"digest":"109c70a4fb3d9283ce1e85b47bac2a54c3896603d66a7044ae7faba0a138e0dc"}
+---
+> {"digest":"f165fd131a85426ac8620b6afd0ea6c684540affbee02e0e401a2e0f1bd93964"}

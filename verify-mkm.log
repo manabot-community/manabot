@@ -1,0 +1,106 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (target/debug/deps/managym_state-60228644548f3859)
+
+running 3 tests
+test cost_modification::tests::reads_cast_move_distinguishes_recorded_types_from_live_zone_counts ... ok
+test cost_modification::tests::reads_cast_move_checks_power_and_toughness_but_not_vivid_colors ... ok
+test cost_modification::tests::reads_cast_move_reads_only_the_moved_from_zone_size_and_not_speed ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 99 filtered out; finished in 0.00s
+
+   Compiling managym-state v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cf0ff1-mkm-closure-remaining/managym/state)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cf0ff1-mkm-closure-remaining/managym/cards)
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cf0ff1-mkm-closure-remaining/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cf0ff1-mkm-closure-remaining/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cf0ff1-mkm-closure-remaining/managym/tests/support)
+warning: unused import: `force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:2198:43
+     |
+2198 |         game::{five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+     |                                           ^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:2906:13
+     |
+2906 |             game::force_new_card_in_hand,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:8601:13
+     |
+8601 |             game::force_new_card_in_hand,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:8653:30
+     |
+8653 |         use crate::support::{game::force_new_card_in_hand, play::cast_card};
+     |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `managym-cards` (test "m") generated 4 warnings (run `cargo fix --test "m" -p managym-cards` to apply 4 suggestions)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2m 45s
+  Executable tests/m.rs (target/debug/deps/m-27732990c331867b)
+  Executable tests/tdm.rs (target/debug/deps/tdm-51cbb232c8dbd0e0)
+warning: unused import: `force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:2198:43
+     |
+2198 |         game::{five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+     |                                           ^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:2906:13
+     |
+2906 |             game::force_new_card_in_hand,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:8601:13
+     |
+8601 |             game::force_new_card_in_hand,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:8653:30
+     |
+8653 |         use crate::support::{game::force_new_card_in_hand, play::cast_card};
+     |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `managym-cards` (test "m") generated 4 warnings (run `cargo fix --test "m" -p managym-cards` to apply 4 suggestions)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.11s
+     Running tests/m.rs (target/debug/deps/m-27732990c331867b)
+
+running 12 tests
+test m21::mangara_draws_for_each_opponents_second_spell_only ... ok
+test m21::mangara_draws_nothing_when_an_attacker_is_removed_from_combat ... ok
+test m21::mangara_resolves_and_passes_priority_before_the_triggering_spell ... ok
+test m21::mangara_still_draws_when_the_attackers_leave_with_the_trigger_on_the_stack ... ok
+test m21::mangara_draws_once_for_two_attackers_at_you_and_your_planeswalkers ... ok
+test mkm::melek_counts_twice_your_instants_and_sorceries_and_discounts_the_first ... ok
+test mkm::melek_discount_survives_a_creature_but_not_an_earlier_sorcery ... ok
+test mkm::melek_discounts_only_the_first_instant_or_sorcery_each_turn ... ok
+test mkm::tomik_costs_one_less_per_planeswalker_without_reducing_colors ... ok
+test mkm::tomik_rechecks_attackers_when_the_trigger_resolves ... ok
+test mkm::tomik_rechecks_the_attacked_planeswalkers_controller ... FAILED
+test mkm::tomik_drains_and_draws_once_for_two_attackers_at_you_or_your_planeswalkers ... ok
+
+failures:
+
+---- mkm::tomik_rechecks_the_attacked_planeswalkers_controller stdout ----
+
+thread 'mkm::tomik_rechecks_the_attacked_planeswalkers_controller' (171938466) panicked at src/flow/action.rs:2437:9:
+assertion failed: controlled_sources.clone().eq(self.iter_battlefield_permanents(player).filter(|&id|
+            self.state[self.live_permanent(id).object].is_face_down() ||
+                !board.view(id).activated_abilities.is_empty()))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    mkm::tomik_rechecks_the_attacked_planeswalkers_controller
+
+test result: FAILED. 11 passed; 1 failed; 0 ignored; 0 measured; 2404 filtered out; finished in 0.10s
+
+error: test failed, to rerun pass `-p managym-cards --test m`

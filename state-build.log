@@ -1,0 +1,11 @@
+   Compiling libc v0.2.186
+   Compiling getrandom v0.2.17
+   Compiling serde_core v1.0.228
+   Compiling rand_core v0.6.4
+   Compiling serde_json v1.0.150
+   Compiling serde v1.0.228
+   Compiling rand_chacha v0.3.1
+   Compiling rand v0.8.7
+   Compiling managym-state v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cf0ff1-mkm-closure-remaining/managym/state)
+    Finished `test` profile [optimized + debuginfo] target(s) in 14.45s
+  Executable unittests src/lib.rs (target/debug/deps/managym_state-60228644548f3859)
