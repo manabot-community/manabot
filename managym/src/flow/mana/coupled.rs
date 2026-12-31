@@ -17,8 +17,7 @@ pub(super) struct CoupledPayment<'a> {
     pub(super) reservations: Vec<SourceReservation>,
     help: HelpSource<'a>,
     pub(super) hand: Option<HandMana>,
-    /// Graveyard cards the cost exiles after its mana that the mana
-    /// abilities must put there first (CR 601.2g-h).
+    /// Graveyard cost that must remain payable after mana abilities (CR 601.2g-h).
     pub(super) graveyard: Option<GraveyardExile>,
     tapped_return: Option<TappedReturn>,
 }
@@ -54,6 +53,9 @@ pub(super) enum PaymentCandidate {
     ActivateCard(ObjectId, usize),
     /// A permanent selected for a tap or sacrifice cost.
     Chosen(PermanentId),
+    ManaExile(ObjectId),
+    EvidenceCard(ObjectId),
+    PayEvidence,
     HelpTap(PermanentId, TapPayment),
     DelveExile(ObjectId),
     PayLife(LifePayment),
@@ -540,7 +542,8 @@ impl<'a> CoupledPayment<'a> {
         else {
             return false;
         };
-        if activation.tap_source
+        if activation.collect_evidence.is_some()
+            || activation.tap_source
             || activation.life.amount != 0
             || !activation.suffix.is_empty()
             || activation.source_departure.is_some()
@@ -566,6 +569,25 @@ impl<'a> CoupledPayment<'a> {
             }
             _ => false,
         }
+    }
+
+    pub(super) fn evidence_by_value(&self, game: &Game) -> bool {
+        !game
+            .layer_board()
+            .arithmetic
+            .reads
+            .facts
+            .has(FactMask::GRAVEYARD)
+            && self.graveyard.as_ref().is_none_or(|cost| {
+                !cost.excluded.is_some_and(|id| {
+                    game.state
+                        .zones
+                        .contains(id, ZoneType::Graveyard, self.player)
+                }) && match &cost.need {
+                    GraveyardExileNeed::Count { predicate, .. } => predicate.is_default(),
+                    GraveyardExileNeed::Evidence { .. } => true,
+                }
+            })
     }
 
     pub(super) fn search(
@@ -609,7 +631,12 @@ impl<'a> CoupledPayment<'a> {
                     | Decision::OrderReplacement { .. }
                     | Decision::ManaSpend { .. }
             )
-        ) {
+        ) && !fork
+            .state
+            .suspended_decision
+            .as_ref()
+            .is_some_and(SuspendedResolution::selecting_mana_exile)
+        {
             *fork.state.suspended_decision_mut() = None;
         }
         if pool != fork.pooled_mana(self.player) {
@@ -676,6 +703,7 @@ fn upfront_mutates(
         sacrifices: departs || activation.sacrifice.is_some(),
         announces_x: activation.needs_x() || activation.announced_x.is_some(),
         chosen_exile: activation.exile.is_some(),
+        collect_evidence: activation.collect_evidence.is_some(),
         // A chosen sacrifice may take any candidate's rules with it.
         rule_source: activation.sacrifice.is_some()
             || departs && game.supplies_payment_rules(source.object, &game.layer_view(*permanent)),
@@ -902,6 +930,17 @@ impl CoupledSearch<'_, '_> {
             }
             PaymentCandidate::Produce(permanent, ManaActivationKind::FixedTap) => {
                 game.produce_fixed_tap(player, permanent).ok()?;
+            }
+            PaymentCandidate::ManaExile(object) => {
+                let caller = game.state.suspended_decision_mut().take()?;
+                game.apply_card_selection(caller, object).ok()?;
+            }
+            PaymentCandidate::EvidenceCard(object) => game
+                .apply_mana_evidence(&Action::SelectCard { player, object })
+                .ok()?,
+            PaymentCandidate::PayEvidence => {
+                upfront_payable(&game, game.state.suspended_decision.as_ref()?)?;
+                game.apply_mana_evidence(&Action::PayCost { player }).ok()?;
             }
             PaymentCandidate::Chosen(permanent) => {
                 game.apply_mana_cost_choice(permanent);
@@ -1266,6 +1305,22 @@ impl CoupledSearch<'_, '_> {
                 return None;
             }
             match &suspended.decision {
+                decision @ Decision::SelectObjects { .. } if suspended.selecting_mana_exile() => {
+                    let mut seen = FastHashSet::default();
+                    let by_value = self.payment.evidence_by_value(game);
+                    return game.available_selections(decision).find_map(|object| {
+                        if self.reserved_graveyard.contains(&object)
+                            || by_value && !seen.insert(game.object_mana_value(object))
+                        {
+                            return None;
+                        }
+                        self.after(
+                            fork_for_payment(game),
+                            obligations,
+                            PaymentCandidate::ManaExile(object),
+                        )
+                    });
+                }
                 Decision::ManaChoice {
                     choices,
                     production,
@@ -1355,6 +1410,9 @@ impl CoupledSearch<'_, '_> {
                     if let Some(choice) = choice {
                         let (model, _) = self.reserved_model(game, obligations, help);
                         return self.choose_object(game, obligations, &model, &choice);
+                    }
+                    if let Some(min) = suspended.decision.mana_evidence_threshold() {
+                        return self.collect_evidence(game, obligations, activation, min);
                     }
                     if self.policy.allows_life() && self.prefix_taps.is_none() {
                         for payment in game.life_budget(player).substitutions(
@@ -1470,6 +1528,11 @@ impl CoupledSearch<'_, '_> {
             })
             .flat_map(|cost| cost.candidates.iter().copied())
             .collect();
+        // A sacrifice may supply the only card for a later evidence activation,
+        // even when none of its mana can pay the outer cost.
+        let needs_evidence = model
+            .scan
+            .is_some_and(|scan| scan.activation_facts.collect_evidence);
         let roles: Vec<_> = model
             .sources
             .iter()
@@ -1497,7 +1560,7 @@ impl CoupledSearch<'_, '_> {
                             profile,
                             help,
                             loses_rules,
-                            self.payment.graveyard.is_some(),
+                            self.payment.graveyard.is_some() || needs_evidence,
                             a,
                         );
                         if awaiting_return && role == PaymentCoupling::Invariant {
@@ -1570,7 +1633,8 @@ impl CoupledSearch<'_, '_> {
                 }
                 _ => false,
             };
-        let inert_board = !funding
+        let inert_board = !needs_evidence
+            && !funding
             && profile.inert_for_unused_mana()
             && self.payment.graveyard.is_none()
             && self.payment.tapped_return.is_none()
@@ -2058,6 +2122,74 @@ impl CoupledSearch<'_, '_> {
             })
     }
 
+    fn collect_evidence(
+        &mut self,
+        game: &Game,
+        obligations: &[Obligation],
+        activation: &ManaUpfrontActivation,
+        min: u16,
+    ) -> Option<Vec<PaymentStep>> {
+        if self.prefix_taps.is_some() {
+            return None;
+        }
+        let player = self.payment.player;
+        let value = game.mana_evidence_value(activation);
+        let remaining = min.saturating_sub(value);
+        let reads = game
+            .layer_board()
+            .arithmetic
+            .reads
+            .facts
+            .has(FactMask::GRAVEYARD);
+        if remaining == 0 {
+            let path = self.after(
+                fork_for_payment(game),
+                obligations,
+                PaymentCandidate::PayEvidence,
+            );
+            if path.is_some() || !reads {
+                return path;
+            }
+        }
+        let cards = || {
+            game.available_evidence(player, activation)
+                .filter(|id| !self.reserved_graveyard.contains(id))
+        };
+        if !game.has_evidence(cards(), min, value) {
+            return None;
+        }
+        let by_value = self.payment.evidence_by_value(game);
+        let mut choices = Vec::new();
+        let mut seen = FastHashSet::default();
+        let mut finish = None;
+        for object in cards() {
+            let mv = u16::from(game.object_mana_value(object));
+            if mv == 0 && !reads {
+                continue;
+            }
+            // A smaller finishing card leaves at least as much for every
+            // later threshold. Smaller partial payments can pack differently.
+            if by_value && mv >= remaining {
+                if finish.is_none_or(|(best, _)| mv < best) {
+                    finish = Some((mv, object));
+                }
+            } else if !by_value || seen.insert(mv) {
+                choices.push(object);
+            }
+        }
+        finish
+            .into_iter()
+            .map(|(_, id)| id)
+            .chain(choices)
+            .find_map(|id| {
+                self.after(
+                    fork_for_payment(game),
+                    obligations,
+                    PaymentCandidate::EvidenceCard(id),
+                )
+            })
+    }
+
     fn fund_upfront(
         &mut self,
         input: &mut Option<Game>,
@@ -2402,7 +2534,7 @@ fn upfront_payable(game: &Game, caller: &SuspendedResolution) -> Option<()> {
 
 fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> {
     upfront_payable(game, &caller)?;
-    game.complete_mana_upfront(caller).ok()
+    game.finish_mana_fee(caller).ok()
 }
 
 fn fork_for_payment(game: &Game) -> Game {

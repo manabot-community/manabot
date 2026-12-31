@@ -1763,3 +1763,63 @@ mod growing_rites {
         );
     }
 }
+
+mod gishath {
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_top},
+        inspect::{library, now, offered_cards, zone_of},
+        play::{attack_with, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    /// CR 510.2: reveals as many cards as combat damage dealt; chosen
+    /// Dinosaur creature cards enter, the rest go to the library's bottom.
+    #[test]
+    fn gishath_reveals_one_card_per_damage_and_puts_dinosaurs_onto_the_battlefield() {
+        let mut s = five_color_setup(&[
+            "Gishath, Sun's Avatar",
+            "Hulking Raptor",
+            "Gray Ogre",
+            "Forest",
+        ]);
+        let gishath = s.force_permanent_on_battlefield(0, "Gishath, Sun's Avatar");
+        let ids = pin_top(&mut s, &["Hulking Raptor", "Gray Ogre", "Forest"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, gishath);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&ids[0]), "the Dinosaur is offered");
+        assert!(
+            !offered.contains(&ids[1]) && !offered.contains(&ids[2]),
+            "non-Dinosaurs are not offered"
+        );
+        select_card(&mut s, ids[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Battlefield));
+        for id in &ids[1..] {
+            assert_eq!(zone_of(&s, now(&s, *id)), Some(ZoneType::Library));
+        }
+    }
+
+    #[test]
+    fn gishath_with_a_short_library_reveals_what_remains_and_does_not_lose() {
+        let mut s = five_color_setup(&["Gishath, Sun's Avatar", "Hulking Raptor", "Gray Ogre"]);
+        let gishath = s.force_permanent_on_battlefield(0, "Gishath, Sun's Avatar");
+        let ids = pin_top(&mut s, &["Gray Ogre", "Hulking Raptor"]);
+        for card in library(&s, 0) {
+            if !ids.contains(&card) {
+                move_card(&mut s, card, ZoneType::Graveyard);
+            }
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, gishath);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(offered_cards(&s), [ids[1]]);
+        select_card(&mut s, ids[1]);
+        settle(&mut s);
+        assert_eq!(s.life(1), 13);
+        assert!(!s.game().is_game_over());
+        assert_eq!(s.zone_size(0, ZoneType::Library), 1);
+        assert_eq!(zone_of(&s, now(&s, ids[1])), Some(ZoneType::Battlefield));
+    }
+}

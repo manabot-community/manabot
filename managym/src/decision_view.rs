@@ -797,7 +797,9 @@ impl View<'_> {
                     *departure_remaining
                 };
                 suspended.count = (remaining > 0).then_some(remaining);
-                suspended.cost = Some(activation.mana_cost.clone());
+                if decision.mana_evidence_threshold().is_none() {
+                    suspended.cost = Some(activation.mana_cost.clone());
+                }
             }
             Decision::ManaSpend { player, cost, .. } => {
                 suspended.player = *player;

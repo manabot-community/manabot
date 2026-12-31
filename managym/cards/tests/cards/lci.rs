@@ -13,7 +13,7 @@ use crate::support::{
     },
 };
 use crate::support::{
-    game::{force_new_card_in_hand, plant_in_graveyard, Scenario},
+    game::{enter_battlefield, force_new_card_in_hand, plant_in_graveyard, Scenario},
     inspect::{counters_of, now, permanent_of, tapped},
     play::{choose, hand_gain_after_attack},
 };
@@ -7723,6 +7723,1278 @@ mod ruling_witnesses {
         enchant_with(&mut s, "Petrify", "1W", vehicle);
         assert!(!can_activate(&s, gear), "Equip is shut off");
         assert!(!can_activate(&s, vehicle), "Crew is shut off");
+    }
+}
+
+mod intrepid_paleontologist {
+    use super::*;
+    use crate::support::inspect::can_cast;
+    use crate::support::play::{cast_card, castable_with_pool};
+
+    const DECK: [&str; 2] = ["Intrepid Paleontologist", "Giant Cindermaw"];
+
+    /// Exile `card` from a graveyard with the Paleontologist's second ability.
+    fn exile_with(s: &mut Scenario, paleontologist: PermanentId, card: ObjectId) -> ObjectId {
+        s.set_player_mana_pool(0, "2");
+        activate(s, paleontologist, 1);
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        resolve_everything(s);
+        now(s, card)
+    }
+
+    fn exiled_dinosaur() -> (Scenario, PermanentId, ObjectId) {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let source = s.force_permanent_on_battlefield(0, "Intrepid Paleontologist");
+        let dinosaur = plant_in_graveyard(&mut s, 0, "Giant Cindermaw");
+        let exiled = exile_with(&mut s, source, dinosaur);
+        (s, source, exiled)
+    }
+
+    #[test]
+    fn casts_only_your_own_exiled_dinosaurs() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let paleontologist = s.force_permanent_on_battlefield(0, "Intrepid Paleontologist");
+        let mine = plant_in_graveyard(&mut s, 0, "Giant Cindermaw");
+        let theirs = plant_in_graveyard(&mut s, 1, "Giant Cindermaw");
+        let mine = exile_with(&mut s, paleontologist, mine);
+        let theirs = exile_with(&mut s, paleontologist, theirs);
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
+        assert!(castable_with_pool(&mut s, "RRR", mine));
+        assert!(!can_cast(&s, theirs));
+    }
+
+    #[test]
+    fn paleontologist_exiled_dinosaurs_still_cast_only_at_sorcery_speed() {
+        let (mut s, _, dinosaur) = exiled_dinosaur();
+        assert!(!castable_with_pool(&mut s, "RR", dinosaur));
+        assert!(castable_with_pool(&mut s, "RRR", dinosaur));
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        assert!(!castable_with_pool(&mut s, "RRR", dinosaur));
+    }
+
+    /// CR 601.2a, 601.2g: the permission is checked at announcement, so
+    /// sacrificing the Paleontologist to Phyrexian Tower while paying leaves
+    /// the finality counter (ruling db58dc3f9ee6).
+    #[test]
+    fn the_finality_counter_survives_the_source_leaving_during_payment() {
+        use managym::state::player::ManaPayment;
+        let mut s = five_color_unfunded_setup(&[
+            "Intrepid Paleontologist",
+            "Giant Cindermaw",
+            "Phyrexian Tower",
+        ]);
+        let paleontologist = s.force_permanent_on_battlefield(0, "Intrepid Paleontologist");
+        let dinosaur = plant_in_graveyard(&mut s, 0, "Giant Cindermaw");
+        let dinosaur = exile_with(&mut s, paleontologist, dinosaur);
+        let tower = s.force_permanent_on_battlefield(0, "Phyrexian Tower");
+        s.game_mut().mana_payment[0] = ManaPayment::Manual;
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, dinosaur);
+        let source = card_of(&s, paleontologist);
+        activate(&mut s, tower, 0);
+        select_card(&mut s, source);
+        assert_eq!(zone_of(&s, now(&s, source)), Some(ZoneType::Graveyard));
+        s.assert_exact_restore(|s| {
+            pay_rest(s);
+            resolve_everything(s);
+            let cast = s.battlefield_permanents_named(0, "Giant Cindermaw")[0];
+            assert_eq!(counters_of(s, cast, CounterKind::Finality), 1);
+        });
+    }
+
+    /// CR 400.7: a Dinosaur bounced to hand and cast from there is a new
+    /// object with no permission, so it enters without a finality counter.
+    #[test]
+    fn a_bounced_and_recast_dinosaur_enters_without_a_finality_counter() {
+        let (mut s, _, dinosaur) = exiled_dinosaur();
+        s.set_player_mana_pool(0, "RRR");
+        cast_card(&mut s, dinosaur);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let cast = s.battlefield_permanents_named(0, "Giant Cindermaw")[0];
+        assert_eq!(counters_of(&s, cast, CounterKind::Finality), 1);
+        let object = s.game().permanent_object(cast).unwrap();
+        let hand = s.game_mut().move_object(object, ZoneType::Hand);
+        s.set_player_mana_pool(0, "RRR");
+        cast_card(&mut s, hand);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let recast = s.battlefield_permanents_named(0, "Giant Cindermaw")[0];
+        assert_eq!(counters_of(&s, recast, CounterKind::Finality), 0);
+    }
+
+    /// CR 400.7: a flickered Paleontologist is a new object, so it no longer
+    /// governs the card the old one exiled.
+    #[test]
+    fn a_flickered_paleontologist_loses_its_exiled_card() {
+        let (mut s, paleontologist, dinosaur) = exiled_dinosaur();
+        assert!(castable_with_pool(&mut s, "RRR", dinosaur));
+        let card = card_of(&s, paleontologist);
+        let exiled = move_card(&mut s, card, ZoneType::Exile);
+        s.game_mut().move_object(exiled, ZoneType::Battlefield);
+        assert!(
+            !castable_with_pool(&mut s, "RRR", dinosaur),
+            "the link is broken"
+        );
+    }
+
+    #[test]
+    fn the_finality_counter_survives_the_source_leaving_after_the_cast() {
+        let (mut s, paleontologist, dinosaur) = exiled_dinosaur();
+        s.set_player_mana_pool(0, "RRR");
+        cast_card(&mut s, dinosaur);
+        spend_colorless(&mut s);
+        let card = card_of(&s, paleontologist);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        let cast = s.battlefield_permanents_named(0, "Giant Cindermaw")[0];
+        assert_eq!(counters_of(&s, cast, CounterKind::Finality), 1);
+    }
+}
+
+mod graveyard_and_discover {
+    use super::*;
+    use crate::support::{
+        inspect::{library, offered_targets},
+        play::{cast_card, castable_with_pool, pay_or_decline, target_opponent},
+    };
+
+    /// CR 601.2f: the reduction counts Caves you control and Cave cards in
+    /// your graveyard, never an opponent's.
+    #[test]
+    fn gargantuan_leech_costs_one_less_per_cave_you_control_or_have_in_your_graveyard() {
+        // (your graveyard, your battlefield, their graveyard) -> mana owed
+        for (yours, controlled, theirs, owed) in [
+            (0, 0, 1, 8),
+            (1, 0, 0, 7),
+            (0, 1, 0, 7),
+            (2, 0, 0, 6),
+            (0, 2, 0, 6),
+            (1, 1, 0, 6),
+            (1, 1, 1, 6),
+        ] {
+            let mut s = five_color_unfunded_setup(&["Gargantuan Leech", "Hidden Volcano"]);
+            let leech = force_new_card_in_hand(&mut s, 0, "Gargantuan Leech");
+            for _ in 0..controlled {
+                let volcano = s.force_permanent_on_battlefield(0, "Hidden Volcano");
+                crate::support::play::tap(&mut s, volcano);
+            }
+            for _ in 0..yours {
+                plant_in_graveyard(&mut s, 0, "Hidden Volcano");
+            }
+            for _ in 0..theirs {
+                plant_in_graveyard(&mut s, 1, "Hidden Volcano");
+            }
+            let pool = |n: usize| "B".repeat(n);
+            assert!(
+                !castable_with_pool(&mut s, &pool(owed - 1), leech),
+                "{owed} {yours}{controlled}{theirs}"
+            );
+            assert!(
+                castable_with_pool(&mut s, &pool(owed), leech),
+                "{owed} {yours}{controlled}{theirs}"
+            );
+        }
+    }
+
+    /// Only an opponent's graveyard card may be exiled.
+    #[test]
+    fn disruptor_wanderglyph_exiles_a_card_from_an_opponents_graveyard() {
+        let mut s = five_color_setup(&["Disruptor Wanderglyph", "Gray Ogre", "Hill Giant"]);
+        let glyph = s.force_permanent_on_battlefield(0, "Disruptor Wanderglyph");
+        clear_summoning_sickness(&mut s, glyph);
+        let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let giant = plant_in_graveyard(&mut s, 1, "Hill Giant");
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, glyph);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::GraveyardCard(ogre)));
+        assert!(offered.contains(&Target::GraveyardCard(giant)));
+        assert!(!offered.contains(&Target::GraveyardCard(mine)));
+        assert!(s.choose_target(Target::GraveyardCard(giant)));
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, giant)), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+    }
+
+    /// CR 400.3: a card goes to its owner's library, from any graveyard.
+    #[test]
+    fn hoverstone_pilgrim_puts_a_card_on_the_bottom_of_its_owners_library() {
+        let mut s = five_color_setup(&["Hoverstone Pilgrim", "Gray Ogre", "Hill Giant"]);
+        let pilgrim = s.force_permanent_on_battlefield(0, "Hoverstone Pilgrim");
+        let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        activate(&mut s, pilgrim, 0);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(theirs)));
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        let theirs = now(&s, theirs);
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Library));
+        assert_eq!(library(&s, 1).first(), Some(&theirs));
+    }
+
+    /// "If you cast it": a creature put onto the battlefield does not discover.
+    #[test]
+    fn geological_appraiser_discovers_three_only_when_cast() {
+        let mut s = five_color_setup(&["Geological Appraiser", "Disenchant"]);
+        let ids = pin_top(&mut s, &["Disenchant"]);
+        enter_and_settle(&mut s, "Geological Appraiser");
+        assert_eq!(zone_of(&s, ids[0]), Some(ZoneType::Library));
+        let appraiser = force_new_card_in_hand(&mut s, 0, "Geological Appraiser");
+        s.set_player_mana_pool(0, "RRRR");
+        cast_card(&mut s, appraiser);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        // Disenchant has no legal target, so discover puts it into hand.
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Hand));
+    }
+
+    /// The dies trigger fires even when the Conservator did not sacrifice itself.
+    #[test]
+    fn digsite_conservator_discovers_four_when_it_dies_and_you_pay() {
+        for (pay, destination) in [(true, ZoneType::Hand), (false, ZoneType::Library)] {
+            let mut s = five_color_setup(&["Digsite Conservator", "Disenchant"]);
+            let ids = pin_top(&mut s, &["Disenchant"]);
+            let conservator = s.force_permanent_on_battlefield(0, "Digsite Conservator");
+            let card = card_of(&s, conservator);
+            move_card(&mut s, card, ZoneType::Graveyard);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            pass_until(&mut s, ActionSpaceKind::PayOrNot);
+            pay_or_decline(&mut s, pay);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, now(&s, ids[0])), Some(destination));
+        }
+    }
+
+    /// Sacrificing exiles up to four cards from a single graveyard.
+    #[test]
+    fn digsite_conservator_sacrifices_to_exile_cards_from_one_graveyard() {
+        let mut s = five_color_setup(&["Digsite Conservator", "Gray Ogre", "Hill Giant"]);
+        let conservator = s.force_permanent_on_battlefield(0, "Digsite Conservator");
+        let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let also_mine = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        activate(&mut s, conservator, 0);
+        assert!(s.choose_target(Target::GraveyardCard(mine)));
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::GraveyardCard(also_mine)));
+        assert!(
+            !offered.contains(&Target::GraveyardCard(theirs)),
+            "one graveyard"
+        );
+        assert!(s.choose_target(Target::GraveyardCard(also_mine)));
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, mine)), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, now(&s, also_mine)), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, now(&s, theirs)), Some(ZoneType::Graveyard));
+    }
+
+    fn flanker_mode(s: &mut Scenario, mode: usize) {
+        enter_battlefield(s, "Kutzil's Flanker");
+        pass_until(s, ActionSpaceKind::Modal);
+        choose_mode(s, mode);
+    }
+
+    /// Only creatures that left under your control this turn count.
+    #[test]
+    fn kutzils_flanker_counts_creatures_that_left_under_your_control() {
+        let mut s = five_color_setup(&["Kutzil's Flanker", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        for permanent in [mine, theirs] {
+            let card = card_of(&s, permanent);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        flanker_mode(&mut s, 0);
+        resolve_everything(&mut s);
+        let flanker = s.battlefield_permanents_named(0, "Kutzil's Flanker")[0];
+        assert_eq!(counters_of(&s, flanker, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
+    fn kutzils_flanker_gains_two_and_scries_two() {
+        let mut s = five_color_setup(&["Kutzil's Flanker"]);
+        let before = s.game().state.players[0].life;
+        flanker_mode(&mut s, 1);
+        resolve_everything(&mut s);
+        assert_eq!(s.game().state.players[0].life, before + 2);
+    }
+
+    #[test]
+    fn kutzils_flanker_exiles_a_players_whole_graveyard() {
+        let mut s = five_color_setup(&["Kutzil's Flanker", "Gray Ogre", "Hill Giant"]);
+        let a = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let b = plant_in_graveyard(&mut s, 1, "Hill Giant");
+        let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        flanker_mode(&mut s, 2);
+        target_opponent(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, a)), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, now(&s, b)), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, now(&s, mine)), Some(ZoneType::Graveyard));
+    }
+}
+
+mod craft_artifacts_and_adventure {
+    use super::*;
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::counters,
+        play::{cast_profile, cast_profiles},
+    };
+    use managym::state::card::SpellProfile;
+
+    fn craft_with(s: &mut Scenario, source: PermanentId, pool: &str, material: ObjectId) {
+        s.set_player_mana_pool(0, pool);
+        activate(s, source, 0);
+        select_card(s, material);
+        settle(s);
+    }
+
+    /// ETB: mill a card, then draw a card.
+    #[test]
+    fn inverted_iceberg_mills_then_draws() {
+        let mut s = five_color_setup(&["Inverted Iceberg", "Gray Ogre", "Hill Giant"]);
+        let ids = pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+        enter_and_settle(&mut s, "Inverted Iceberg");
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, now(&s, ids[1])), Some(ZoneType::Hand));
+    }
+
+    /// CR 702.167a: it cannot be its own material, and an artifact card in
+    /// the graveyard is enough; Iceberg Titan returns as a 6/6.
+    #[test]
+    fn inverted_iceberg_crafts_with_a_graveyard_artifact() {
+        let mut s = five_color_unfunded_setup(&["Inverted Iceberg", "Sol Ring"]);
+        let iceberg = s.force_permanent_on_battlefield(0, "Inverted Iceberg");
+        assert!(!offers_ability(&mut s, iceberg, 0), "no other artifact");
+        let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+        craft_with(&mut s, iceberg, "4UU", ring);
+        assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Exile));
+        let titan = s.battlefield_permanents_named(0, "Iceberg Titan");
+        assert_eq!(titan.len(), 1);
+        assert_eq!(s.game().characteristics(titan[0]).power, 6);
+    }
+
+    /// Iceberg Titan: whenever it attacks, tap or untap target artifact or
+    /// creature (the "may" is the first choice; mode 0 taps).
+    #[test]
+    fn iceberg_titan_taps_a_target_when_it_attacks() {
+        let mut s = five_color_unfunded_setup(&["Iceberg Titan", "Gray Ogre"]);
+        let titan = s.force_permanent_on_battlefield(0, "Iceberg Titan");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, titan);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, titan);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        crate::support::play::resolve_top(&mut s);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert!(tapped(&s, ogre));
+    }
+
+    /// ETB: a creature you control gets all three counters when it is the
+    /// only target (CR 601.2d: at least one counter per target).
+    #[test]
+    fn jade_seedstones_puts_three_counters_on_a_lone_target() {
+        let mut s = five_color_setup(&["Jade Seedstones", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_until_target(&mut s, "Jade Seedstones");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(counters(&s, ogre), 3);
+    }
+
+    /// CR 601.2d. Each target gets at least one counter. The division
+    /// survives even if a target becomes illegal before resolution.
+    #[test]
+    fn jade_seedstones_divides_counters_over_two_or_three_targets() {
+        let mut s = five_color_setup(&["Jade Seedstones", "Gray Ogre"]);
+        let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_until_target(&mut s, "Jade Seedstones");
+        assert!(s.choose_target(Target::Permanent(first)));
+        assert!(s.choose_target(Target::Permanent(second)));
+        assert_eq!(s.action_space().actions.len(), 2, "1 or 2 for the first");
+        choose_mode(&mut s, 1);
+
+        let mut removed = s.clone();
+        let card = card_of(&removed, first);
+        move_card(&mut removed, card, ZoneType::Graveyard);
+        settle(&mut removed);
+        assert_eq!(
+            counters(&removed, second),
+            2,
+            "the first target's share is lost"
+        );
+        settle(&mut s);
+        assert_eq!((counters(&s, first), counters(&s, second)), (1, 2));
+
+        let mut s = five_color_setup(&["Jade Seedstones", "Gray Ogre"]);
+        let ogres = [(); 3].map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"));
+        enter_until_target(&mut s, "Jade Seedstones");
+        for ogre in ogres {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        settle(&mut s);
+        assert_eq!(ogres.map(|id| counters(&s, id)), [1, 1, 1]);
+    }
+
+    #[test]
+    fn jade_seedstones_crafts_into_an_attendant_that_gains_life() {
+        let mut s = five_color_unfunded_setup(&["Jade Seedstones", "Hill Giant"]);
+        let stones = s.force_permanent_on_battlefield(0, "Jade Seedstones");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let before = s.game().state.players[0].life;
+        craft_with(&mut s, stones, "5GG", giant);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Jadeheart Attendant")
+                .len(),
+            1
+        );
+        assert_eq!(s.game().state.players[0].life, before + 4);
+    }
+
+    /// Ruling 8652a90047e7: Mirrorform makes Jade Seedstones a copy of the
+    /// opponent's The Enigma Jewel, whose craft takes four materials. The
+    /// copy effect ends as it leaves; Jadeheart Attendant returns and gains
+    /// life equal to all four materials' total mana value.
+    #[test]
+    fn jade_seedstones_copying_a_four_material_craft_counts_every_exiled_card() {
+        use crate::support::play::cast_card;
+        let mut s = five_color_unfunded_setup(&[
+            "Jade Seedstones",
+            "The Enigma Jewel",
+            "Mirrorform",
+            "Llanowar Elves",
+        ]);
+        let stones = s.force_permanent_on_battlefield(0, "Jade Seedstones");
+        let jewel = s.force_permanent_on_battlefield(1, "The Enigma Jewel");
+        let mirror = move_to_hand(&mut s, "Mirrorform");
+        let materials: Vec<_> = (0..4)
+            .map(|_| plant_in_graveyard(&mut s, 0, "Llanowar Elves"))
+            .collect();
+        s.set_player_mana_pool(0, "4UU");
+        cast_card(&mut s, mirror);
+        assert!(s.choose_target(Target::Permanent(jewel)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(stones).name, "The Enigma Jewel");
+        let before = s.game().state.players[0].life;
+        s.set_player_mana_pool(0, "8U");
+        activate(&mut s, stones, 1);
+        for &material in &materials {
+            select_card(&mut s, material);
+        }
+        pay_rest(&mut s);
+        settle(&mut s);
+        for material in materials {
+            assert_eq!(zone_of(&s, now(&s, material)), Some(ZoneType::Exile));
+        }
+        let attendant = s.battlefield_permanents_named(0, "Jadeheart Attendant");
+        assert_eq!(attendant.len(), 1, "the copy effect ended with the craft");
+        assert_eq!(s.game().state.players[0].life, before + 4);
+    }
+
+    /// ETB: you may put a land from the top six onto the battlefield tapped;
+    /// the rest go to the bottom.
+    #[test]
+    fn kaslems_stonetree_puts_a_land_from_the_top_six_onto_the_battlefield_tapped() {
+        let mut s = five_color_setup(&["Kaslem's Stonetree", "Gray Ogre", "Island"]);
+        let ids = pin_top(&mut s, &["Gray Ogre", "Island"]);
+        enter_battlefield(&mut s, "Kaslem's Stonetree");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, ids[1]);
+        settle(&mut s);
+        let island = permanent_of(&s, now(&s, ids[1])).expect("Island entered");
+        assert!(tapped(&s, island));
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Library));
+    }
+
+    /// CR 702.167a: a Cave card in the graveyard crafts it into the Strider.
+    #[test]
+    fn kaslems_stonetree_crafts_with_a_cave_into_a_5_5() {
+        let mut s =
+            five_color_unfunded_setup(&["Kaslem's Stonetree", "Hidden Volcano", "Gray Ogre"]);
+        let tree = s.force_permanent_on_battlefield(0, "Kaslem's Stonetree");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let cave = plant_in_graveyard(&mut s, 0, "Hidden Volcano");
+        s.set_player_mana_pool(0, "5G");
+        activate(&mut s, tree, 0);
+        let offered = offered_cards(&s);
+        assert_eq!(offered, vec![cave], "only the Cave is a material");
+        select_card(&mut s, cave);
+        settle(&mut s);
+        let strider = s.battlefield_permanents_named(0, "Kaslem's Strider");
+        assert_eq!(strider.len(), 1);
+        assert_eq!(s.game().characteristics(strider[0]).toughness, 5);
+    }
+
+    fn attack_with_kellan(s: &mut Scenario) {
+        let kellan = s.force_permanent_on_battlefield(0, "Kellan, Daring Traveler");
+        clear_summoning_sickness(s, kellan);
+        pass_until(s, ActionSpaceKind::DeclareAttacker);
+        attack_with(s, kellan);
+    }
+
+    /// A creature card with mana value 3 or less goes to hand, no choice.
+    #[test]
+    fn kellan_puts_a_cheap_creature_into_your_hand() {
+        let mut s = five_color_setup(&["Kellan, Daring Traveler", "Gray Ogre"]);
+        let ids = pin_top(&mut s, &["Gray Ogre"]);
+        attack_with_kellan(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Hand));
+    }
+
+    /// A costlier creature may go to the graveyard or stay on top.
+    #[test]
+    fn kellan_may_bin_an_expensive_creature_or_leave_it_on_top() {
+        for bin in [true, false] {
+            let mut s = five_color_setup(&["Kellan, Daring Traveler", "Craw Wurm"]);
+            let ids = pin_top(&mut s, &["Craw Wurm"]);
+            attack_with_kellan(&mut s);
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            choose_mode(&mut s, if bin { 0 } else { 1 });
+            settle(&mut s);
+            let expected = if bin {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Library
+            };
+            assert_eq!(zone_of(&s, now(&s, ids[0])), Some(expected), "bin={bin}");
+        }
+    }
+
+    /// With no card to reveal, nothing is "put into the graveyard this way",
+    /// so there is no optional choice to make.
+    #[test]
+    fn kellan_attacking_with_an_empty_library_offers_no_choice() {
+        let mut s = five_color_setup(&["Kellan, Daring Traveler"]);
+        crate::support::game::shorten_library(&mut s, 0, 0);
+        attack_with_kellan(&mut s);
+        resolve_everything(&mut s);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    }
+
+    /// An adventurer card in the graveyard is a permanent card, so it counts
+    /// toward descend.
+    #[test]
+    fn an_adventurer_card_in_the_graveyard_counts_as_a_permanent_card_for_descend() {
+        let mut s =
+            five_color_setup(&["Frilled Cave-Wurm", "Kellan, Daring Traveler", "Gray Ogre"]);
+        let wurm = s.force_permanent_on_battlefield(0, "Frilled Cave-Wurm");
+        plant_in_graveyard(&mut s, 0, "Kellan, Daring Traveler");
+        for _ in 0..3 {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(s.game().characteristics(wurm).power, 4);
+    }
+
+    /// Edgewall Innkeeper draws when Kellan is cast as a creature, because
+    /// Kellan has an Adventure, even though Journey On was never cast
+    /// (ruling 130e7324a97d).
+    #[test]
+    fn edgewall_innkeeper_draws_for_kellan_cast_as_a_creature() {
+        use crate::support::game::response_priority_setup;
+        let mut s = response_priority_setup(&["Edgewall Innkeeper", "Kellan, Daring Traveler"]);
+        s.force_permanent_on_battlefield(0, "Edgewall Innkeeper");
+        s.set_player_mana_pool(0, "1W");
+        let kellan = move_to_hand(&mut s, "Kellan, Daring Traveler");
+        let before = s.zone_size(0, ZoneType::Hand);
+        cast_profile(&mut s, kellan, SpellProfile::Front);
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            before,
+            "Kellan left, one card drawn"
+        );
+    }
+
+    /// Johann lets you cast an instant or sorcery from the library's top: the
+    /// adventurer card qualifies only as its Adventure sorcery, never as the
+    /// creature.
+    #[test]
+    fn johann_casts_an_adventurer_from_the_library_only_as_its_adventure() {
+        let mut s =
+            five_color_unfunded_setup(&["Johann, Apprentice Sorcerer", "Kellan, Daring Traveler"]);
+        s.force_permanent_on_battlefield(0, "Johann, Apprentice Sorcerer");
+        let top = pin_top(&mut s, &["Kellan, Daring Traveler"]);
+        let kellan = now(&s, top[0]);
+        s.set_player_mana_pool(0, "G");
+        assert_eq!(cast_profiles(&mut s, kellan), [SpellProfile::Adventure]);
+        cast_profile(&mut s, kellan, SpellProfile::Adventure);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+        assert_eq!(zone_of(&s, now(&s, kellan)), Some(ZoneType::Exile));
+    }
+
+    /// Journey On makes one Map, or two if an opponent controls an artifact.
+    #[test]
+    fn journey_on_counts_opponents_who_control_an_artifact() {
+        for (artifacts, maps) in [(0, 1), (1, 2), (3, 2)] {
+            let mut s = five_color_unfunded_setup(&["Kellan, Daring Traveler", "Sol Ring"]);
+            for _ in 0..artifacts {
+                s.force_permanent_on_battlefield(1, "Sol Ring");
+            }
+            let kellan = move_to_hand(&mut s, "Kellan, Daring Traveler");
+            s.set_player_mana_pool(0, "G");
+            cast_profile(&mut s, kellan, SpellProfile::Adventure);
+            pay_rest(&mut s);
+            settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), maps);
+            assert_eq!(zone_of(&s, now(&s, kellan)), Some(ZoneType::Exile));
+        }
+    }
+}
+
+mod explore_and_dinosaurs {
+    use super::*;
+    use crate::support::{
+        cards::answer_explore, game::move_to_hand, inspect::counters, play::cast_card,
+    };
+
+    /// ETB: explores once. A land goes to hand with no counter; a nonland
+    /// gives a counter and may be binned (CR 701.44a).
+    #[test]
+    fn kinjallis_dawnrunner_explores_on_entering() {
+        let mut s = five_color_setup(&["Kinjalli's Dawnrunner", "Forest", "Craw Wurm"]);
+        let ids = pin_top(&mut s, &["Forest"]);
+        let runner = enter_and_settle(&mut s, "Kinjalli's Dawnrunner");
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Hand));
+        assert_eq!(counters(&s, permanent_of(&s, runner).unwrap()), 0);
+
+        let mut s = five_color_setup(&["Kinjalli's Dawnrunner", "Forest", "Craw Wurm"]);
+        let ids = pin_top(&mut s, &["Craw Wurm"]);
+        let runner = enter_battlefield(&mut s, "Kinjalli's Dawnrunner");
+        answer_explore(&mut s, true);
+        settle(&mut s);
+        assert_eq!(counters(&s, runner), 1);
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Graveyard));
+    }
+
+    /// X = 3 explores three times in sequence; a kept nonland is revealed
+    /// again, so the same card gives a counter each time.
+    #[test]
+    fn jadelight_spelunker_explores_x_times() {
+        let mut s = five_color_unfunded_setup(&["Jadelight Spelunker", "Craw Wurm", "Forest"]);
+        let ids = pin_top(&mut s, &["Craw Wurm", "Forest"]);
+        let card = move_to_hand(&mut s, "Jadelight Spelunker");
+        s.set_player_mana_pool(0, "3G");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 3);
+        pay_rest(&mut s);
+        answer_explore(&mut s, false);
+        answer_explore(&mut s, true);
+        settle(&mut s);
+        let spelunker = s.battlefield_permanents_named(0, "Jadelight Spelunker")[0];
+        assert_eq!(counters(&s, spelunker), 2);
+        assert_eq!(zone_of(&s, now(&s, ids[1])), Some(ZoneType::Hand));
+    }
+
+    /// CR 107.3m + CR 608.2h: the X of the cast spell still counts when the
+    /// Spelunker leaves before its enters trigger resolves; the explores use
+    /// last-known information, so each land still reaches the hand.
+    #[test]
+    fn jadelight_spelunker_removed_before_its_trigger_resolves_still_explores_x_times() {
+        let mut s = five_color_unfunded_setup(&["Jadelight Spelunker", "Forest"]);
+        let ids = pin_top(&mut s, &["Forest", "Forest"]);
+        let card = move_to_hand(&mut s, "Jadelight Spelunker");
+        s.set_player_mana_pool(0, "2G");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 2);
+        pay_rest(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Jadelight Spelunker")
+                .len(),
+            1
+        );
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            1,
+            "enters trigger waits"
+        );
+        let id = now(&s, card);
+        s.game_mut().move_object(id, ZoneType::Graveyard);
+        settle(&mut s);
+        for id in ids {
+            assert_eq!(zone_of(&s, now(&s, id)), Some(ZoneType::Hand));
+        }
+    }
+
+    /// X = 0 (put onto the battlefield, not cast) explores zero times.
+    #[test]
+    fn jadelight_spelunker_put_onto_the_battlefield_explores_zero_times() {
+        let mut s = five_color_setup(&["Jadelight Spelunker", "Forest"]);
+        let ids = pin_top(&mut s, &["Forest"]);
+        enter_and_settle(&mut s, "Jadelight Spelunker");
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Library));
+    }
+
+    /// Draws for each *other* Dinosaur you control, not opponents' and not
+    /// itself.
+    #[test]
+    fn earthshaker_dreadmaw_draws_for_each_other_dinosaur_you_control() {
+        let mut s = five_color_setup(&["Earthshaker Dreadmaw", "Hulking Raptor", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Hulking Raptor");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Hulking Raptor");
+        let before = s.zone_size(0, ZoneType::Hand);
+        enter_and_settle(&mut s, "Earthshaker Dreadmaw");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
+    /// The mana comes in the first main phase, never the second.
+    #[test]
+    fn hulking_raptor_adds_gg_only_in_the_first_main_phase() {
+        let mut s = five_color_unfunded_setup(&["Hulking Raptor"]);
+        s.force_permanent_on_battlefield(0, "Hulking Raptor");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    /// The Lorekeeper's mana pays only for Dinosaur spells: with it and two
+    /// Forests a 4-mana Dinosaur is out of reach (3 lands needed) while
+    /// three Forests and it cast Hulking Raptor, and the same mana never
+    /// helps a non-Dinosaur spell.
+    #[test]
+    fn ixallis_lorekeeper_mana_pays_only_for_dinosaur_spells() {
+        use crate::support::play::castable;
+        for (forests, spell, expected) in [
+            (3, "Hulking Raptor", true),
+            (2, "Hulking Raptor", false),
+            (1, "Runeclaw Bear", false),
+            (2, "Runeclaw Bear", true),
+        ] {
+            let mut s = five_color_unfunded_setup(&["Ixalli's Lorekeeper", spell, "Forest"]);
+            let keeper = s.force_permanent_on_battlefield(0, "Ixalli's Lorekeeper");
+            clear_summoning_sickness(&mut s, keeper);
+            for _ in 0..forests {
+                s.force_permanent_on_battlefield(0, "Forest");
+            }
+            let card = move_to_hand(&mut s, spell);
+            assert_eq!(
+                castable(&mut s, card),
+                expected,
+                "{forests} Forests, {spell}"
+            );
+        }
+    }
+
+    /// Ruling ae459ef21da6: a Dinosaur source is a Dinosaur in any zone, so
+    /// the Lorekeeper's mana pays for Trumpeting Carnosaur's hand ability
+    /// ({2}{R}, discard); two Forests alone cannot.
+    #[test]
+    fn ixallis_lorekeeper_mana_pays_for_a_dinosaur_cards_ability_in_hand() {
+        for keeper in [true, false] {
+            let mut s = five_color_unfunded_setup(&[
+                "Ixalli's Lorekeeper",
+                "Trumpeting Carnosaur",
+                "Forest",
+                "Gray Ogre",
+            ]);
+            if keeper {
+                let k = s.force_permanent_on_battlefield(0, "Ixalli's Lorekeeper");
+                clear_summoning_sickness(&mut s, k);
+            }
+            s.force_permanent_on_battlefield(0, "Forest");
+            s.force_permanent_on_battlefield(0, "Forest");
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let carnosaur = move_to_hand(&mut s, "Trumpeting Carnosaur");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let offered = s.action_space().actions.iter().any(
+                |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == carnosaur),
+            );
+            assert_eq!(offered, keeper);
+        }
+    }
+
+    /// Rulings e94551fe4e5e, d94fd71b7451: as a copy it has only the donor's
+    /// abilities, so Echo's own explore trigger is gone; the donor's tapped
+    /// status and +1/+1 counters are not copied.
+    #[test]
+    fn deepfathom_echo_as_a_copy_loses_its_trigger_and_ignores_the_donors_state() {
+        let mut s = five_color_setup(&["Deepfathom Echo", "Gray Ogre", "Craw Wurm"]);
+        let echo = s.force_permanent_on_battlefield(0, "Deepfathom Echo");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+        assert!(!s
+            .game()
+            .characteristics(echo)
+            .triggered_abilities
+            .is_empty());
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        pin_top(&mut s, &["Craw Wurm"]);
+        answer_explore(&mut s, false);
+        crate::support::play::tap(&mut s, ogre);
+        let ogre_card = card_of(&s, ogre);
+        select_card(&mut s, ogre_card);
+        settle(&mut s);
+        let copy = s.game().characteristics(echo);
+        assert_eq!(copy.name, "Gray Ogre");
+        assert!(copy.triggered_abilities.is_empty(), "own trigger is gone");
+        assert!(!tapped(&s, echo), "the donor's tapped status isn't copied");
+        assert_eq!(counters(&s, echo), 1, "only its own explore counter");
+        assert_eq!((copy.power, copy.toughness), (3, 3));
+        assert_eq!(counters(&s, ogre), 2);
+        s.advance_to_active_step(1, StepKind::Main);
+        assert_eq!(s.game().characteristics(echo).name, "Deepfathom Echo");
+    }
+
+    /// Ruling 38d33becdc74: copying a creature that is itself a copy yields
+    /// what that creature copied. Two Echoes trigger together; the second
+    /// copies the first after it became a Gray Ogre.
+    #[test]
+    fn deepfathom_echo_copying_a_copy_yields_what_the_donor_copied() {
+        let mut s = five_color_setup(&["Deepfathom Echo", "Gray Ogre", "Craw Wurm"]);
+        let first = s.force_permanent_on_battlefield(0, "Deepfathom Echo");
+        let second = s.force_permanent_on_battlefield(0, "Deepfathom Echo");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        pin_top(&mut s, &["Craw Wurm"]);
+        answer_explore(&mut s, false);
+        let ogre_card = card_of(&s, ogre);
+        select_card(&mut s, ogre_card);
+        answer_explore(&mut s, false);
+        let copied_echo = [first, second]
+            .into_iter()
+            .find(|id| s.game().characteristics(*id).name == "Gray Ogre")
+            .expect("one Echo copied the Ogre");
+        let other = if copied_echo == first { second } else { first };
+        let donor_card = card_of(&s, copied_echo);
+        select_card(&mut s, donor_card);
+        settle(&mut s);
+        let copy = s.game().characteristics(other);
+        assert_eq!(copy.name, "Gray Ogre", "copies what the donor copied");
+        let own = counters(&s, other);
+        assert_eq!(
+            (copy.power, copy.toughness),
+            (2 + own as i32, 2 + own as i32),
+            "{own} counters"
+        );
+        assert_eq!(counters(&s, copied_echo), 1);
+    }
+
+    /// Ruling a865db4d9af5: copying a creature token copies its original
+    /// characteristics but the Echo does not become a token.
+    #[test]
+    fn deepfathom_echo_copying_a_token_does_not_become_a_token() {
+        let mut s = five_color_setup(&["Deepfathom Echo", "Craw Wurm"]);
+        let echo = s.force_permanent_on_battlefield(0, "Deepfathom Echo");
+        s.advance_to_active_step(1, StepKind::Main);
+        let token = s
+            .game_mut()
+            .create_token("token.ally", PlayerId(0))
+            .unwrap();
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        pin_top(&mut s, &["Craw Wurm"]);
+        answer_explore(&mut s, false);
+        let token_card = card_of(&s, token);
+        select_card(&mut s, token_card);
+        settle(&mut s);
+        let copy = s.game().characteristics(echo);
+        assert_eq!(copy.name, "Ally Token");
+        assert_eq!((copy.power, copy.toughness), (2, 2));
+        let echo_card = card_of(&s, echo);
+        move_card(&mut s, echo_card, ZoneType::Graveyard);
+        assert_eq!(
+            zone_of(&s, now(&s, echo_card)),
+            Some(ZoneType::Graveyard),
+            "still a card, not a token that ceases to exist"
+        );
+    }
+
+    /// With no other creature there is nothing to copy and no prompt.
+    #[test]
+    fn deepfathom_echo_alone_offers_no_copy() {
+        let mut s = five_color_setup(&["Deepfathom Echo", "Forest"]);
+        let echo = s.force_permanent_on_battlefield(0, "Deepfathom Echo");
+        pin_top(&mut s, &["Forest"]);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(echo).name, "Deepfathom Echo");
+    }
+
+    /// Any number of creature cards enter together; noncreature cards are
+    /// never offered and unchosen cards stay in hand.
+    #[test]
+    fn ghalta_puts_chosen_creature_cards_from_hand_onto_the_battlefield() {
+        let mut s = five_color_unfunded_setup(&[
+            "Ghalta, Stampede Tyrant",
+            "Hulking Raptor",
+            "Gray Ogre",
+            "Lightning Bolt",
+        ]);
+        crate::support::game::clear_hand(&mut s, 0);
+        let raptor = force_new_card_in_hand(&mut s, 0, "Hulking Raptor");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        enter_battlefield(&mut s, "Ghalta, Stampede Tyrant");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let mut offered = offered_cards(&s);
+        offered.sort();
+        let mut creatures = vec![raptor, ogre];
+        creatures.sort();
+        assert_eq!(offered, creatures, "Bolt is not offered");
+        select_card(&mut s, raptor);
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, raptor)), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Hand));
+    }
+
+    /// CR 603.6a: cards put onto the battlefield together see each other, so
+    /// Earthshaker Dreadmaw counts the Raptor entering beside it (plus Ghalta).
+    #[test]
+    fn ghalta_simultaneous_entry_lets_dreadmaw_count_the_other_dinosaur() {
+        let mut s = five_color_unfunded_setup(&[
+            "Ghalta, Stampede Tyrant",
+            "Earthshaker Dreadmaw",
+            "Hulking Raptor",
+            "Forest",
+        ]);
+        crate::support::game::clear_hand(&mut s, 0);
+        let dreadmaw = force_new_card_in_hand(&mut s, 0, "Earthshaker Dreadmaw");
+        let raptor = force_new_card_in_hand(&mut s, 0, "Hulking Raptor");
+        enter_battlefield(&mut s, "Ghalta, Stampede Tyrant");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, dreadmaw);
+        select_card(&mut s, raptor);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, dreadmaw)), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, now(&s, raptor)), Some(ZoneType::Battlefield));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 2, "Ghalta + Raptor");
+    }
+}
+
+mod reflexive_and_tap_costs {
+    use super::*;
+    use crate::support::{
+        game::{force_lands, move_to_hand},
+        inspect::{counters, offered_targets},
+        play::{castable, pay_or_decline, settle_answering_may},
+    };
+
+    /// CR 603.12. Only the reflexive trigger has targets.
+    #[test]
+    fn itzquinth_chooses_distinct_targets_as_the_reflexive_trigger_goes_on_the_stack() {
+        let mut s = five_color_setup(&["Itzquinth, Firstborn of Gishath", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "2");
+        let itzquinth = enter_battlefield(&mut s, "Itzquinth, Firstborn of Gishath");
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        pay_or_decline(&mut s, true);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert_eq!(offered_targets(&s), vec![Target::Permanent(itzquinth)]);
+        assert!(s.choose_target(Target::Permanent(itzquinth)));
+        assert_eq!(offered_targets(&s), [Target::Permanent(ogre)]);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(
+            !s.game().state.stack_objects.is_empty(),
+            "the reflexive trigger waits on the stack"
+        );
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Itzquinth, Firstborn of Gishath"),
+            [itzquinth]
+        );
+    }
+
+    #[test]
+    fn itzquinth_declining_the_payment_deals_no_damage() {
+        let mut s = five_color_setup(&["Itzquinth, Firstborn of Gishath", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "2");
+        enter_battlefield(&mut s, "Itzquinth, Firstborn of Gishath");
+        settle_answering_may(&mut s, false);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
+
+    /// CR 603.12. The sacrificed creature is gone before targets are chosen.
+    #[test]
+    fn glorifier_of_suffering_excludes_itself_and_targets_after_the_sacrifice() {
+        let mut s = five_color_setup(&["Glorifier of Suffering", "Gray Ogre", "Runeclaw Bear"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let glorifier = enter_battlefield(&mut s, "Glorifier of Suffering");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let sacrifice = card_of(&s, ogre);
+        assert!(!offered_cards(&s).contains(&card_of(&s, glorifier)));
+        select_card(&mut s, sacrifice);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert_eq!(zone_of(&s, now(&s, sacrifice)), Some(ZoneType::Graveyard));
+        assert_eq!(offered_targets(&s).len(), 2);
+        assert!(s.choose_target(Target::Permanent(bear)));
+        assert!(s.choose_target(Target::Permanent(glorifier)));
+        settle(&mut s);
+        assert_eq!(counters(&s, bear), 1);
+        assert_eq!(counters(&s, glorifier), 1);
+    }
+
+    /// Guardian of the Great Door's additional cost taps summoning-sick
+    /// creatures too.
+    #[test]
+    fn guardian_of_the_great_door_taps_summoning_sick_creatures() {
+        let mut s = five_color_unfunded_setup(&["Guardian of the Great Door", "Gray Ogre"]);
+        for _ in 0..4 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        s.set_player_mana_pool(0, "WW");
+        let card = move_to_hand(&mut s, "Guardian of the Great Door");
+        assert!(castable(&mut s, card));
+    }
+
+    /// The four tapped permanents must be distinct from any mana sources used.
+    #[test]
+    fn guardian_of_the_great_door_cost_and_mana_need_distinct_lands() {
+        for (plains, pool) in [(0, "WW"), (2, "")] {
+            let mut s =
+                five_color_unfunded_setup(&["Guardian of the Great Door", "Plains", "Forest"]);
+            force_lands(&mut s, 0, "Plains", plains);
+            force_lands(&mut s, 0, "Forest", 3);
+            s.set_player_mana_pool(0, pool);
+            let card = move_to_hand(&mut s, "Guardian of the Great Door");
+            assert!(!castable(&mut s, card));
+            s.force_permanent_on_battlefield(0, "Forest");
+            assert!(castable(&mut s, card));
+        }
+    }
+
+    /// CR 302.6. The tap cost can use both the Strider itself and another
+    /// creature even if both just entered.
+    #[test]
+    fn goldfury_strider_taps_summoning_sick_creatures_for_its_cost() {
+        let mut s = five_color_setup(&["Goldfury Strider", "Gray Ogre"]);
+        let strider = s.force_permanent_on_battlefield(0, "Goldfury Strider");
+        assert!(!offers_ability(&mut s, strider, 0));
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        activate(&mut s, strider, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(tapped(&s, strider) && tapped(&s, ogre));
+        assert_eq!(s.game().characteristics(ogre).power, 4);
+    }
+}
+
+mod descend_and_stat_basics {
+    use super::*;
+    use crate::support::{game::move_from_library, inspect::counters};
+
+    /// ETB: Didact Echo draws a card.
+    #[test]
+    fn didact_echo_draws_a_card_on_entering() {
+        let mut s = five_color_setup(&["Didact Echo", "Forest"]);
+        let before = s.zone_size(0, ZoneType::Hand);
+        enter_and_settle(&mut s, "Didact Echo");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
+    /// CR 700.11 / Descend 4: the bonus applies exactly while four or more
+    /// permanent cards are in your graveyard.
+    #[test]
+    fn descend_four_statics_turn_on_at_four_permanent_cards() {
+        for (cards, on) in [(3, false), (4, true)] {
+            let mut s = five_color_setup(&[
+                "Frilled Cave-Wurm",
+                "Echo of Dusk",
+                "Didact Echo",
+                "Gray Ogre",
+            ]);
+            let wurm = s.force_permanent_on_battlefield(0, "Frilled Cave-Wurm");
+            let dusk = s.force_permanent_on_battlefield(0, "Echo of Dusk");
+            let didact = s.force_permanent_on_battlefield(0, "Didact Echo");
+            for _ in 0..cards {
+                plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            }
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let wurm = s.game().characteristics(wurm);
+            assert_eq!(wurm.power, if on { 4 } else { 2 }, "{cards} cards");
+            let dusk = s.game().characteristics(dusk);
+            assert_eq!(
+                (dusk.power, dusk.toughness),
+                if on { (3, 3) } else { (2, 2) }
+            );
+            assert_eq!(dusk.keywords.has(Keyword::Lifelink), on);
+            assert_eq!(
+                s.game()
+                    .characteristics(didact)
+                    .keywords
+                    .has(Keyword::Flying),
+                on
+            );
+        }
+    }
+
+    /// Only permanent cards count: an instant in the graveyard is not enough.
+    #[test]
+    fn descend_four_ignores_nonpermanent_cards() {
+        let mut s = five_color_setup(&["Frilled Cave-Wurm", "Gray Ogre", "Lightning Bolt"]);
+        let wurm = s.force_permanent_on_battlefield(0, "Frilled Cave-Wurm");
+        for _ in 0..3 {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        }
+        plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(s.game().characteristics(wurm).power, 2);
+    }
+
+    fn end_step(name: &str, milled: &str) -> (Scenario, PermanentId) {
+        let mut s = five_color_setup(&[name, milled]);
+        let creature = s.force_permanent_on_battlefield(0, name);
+        s.advance_to_active_step(0, StepKind::Main);
+        move_from_library(&mut s, 0, milled, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        (s, creature)
+    }
+
+    #[test]
+    fn deep_goblin_skulltaker_grows_only_after_a_descent() {
+        let (s, g) = end_step("Deep Goblin Skulltaker", "Gray Ogre");
+        assert_eq!(counters_of(&s, g, CounterKind::PlusOnePlusOne), 1);
+        let (s, g) = end_step("Deep Goblin Skulltaker", "Lightning Bolt");
+        assert_eq!(counters_of(&s, g, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    #[test]
+    fn enterprising_scallywag_makes_a_treasure_only_after_a_descent() {
+        let (s, _) = end_step("Enterprising Scallywag", "Gray Ogre");
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+        let (s, _) = end_step("Enterprising Scallywag", "Lightning Bolt");
+        assert!(s
+            .battlefield_permanents_named(0, "Treasure Token")
+            .is_empty());
+    }
+
+    #[test]
+    fn a_permanent_dying_from_the_battlefield_is_a_descent() {
+        let mut s = five_color_setup(&[
+            "Deep Goblin Skulltaker",
+            "Enterprising Scallywag",
+            "Gray Ogre",
+        ]);
+        let goblin = s.force_permanent_on_battlefield(0, "Deep Goblin Skulltaker");
+        s.force_permanent_on_battlefield(0, "Enterprising Scallywag");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(counters(&s, goblin), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    }
+
+    #[test]
+    fn goblin_tomb_raider_needs_an_artifact_you_control() {
+        for (owner, on) in [(Some(0), true), (Some(1), false), (None, false)] {
+            let mut s = five_color_setup(&["Goblin Tomb Raider", "Hoverstone Pilgrim"]);
+            let raider = s.force_permanent_on_battlefield(0, "Goblin Tomb Raider");
+            if let Some(owner) = owner {
+                s.force_permanent_on_battlefield(owner, "Hoverstone Pilgrim");
+            }
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let view = s.game().characteristics(raider);
+            assert_eq!(view.power, if on { 2 } else { 1 });
+            assert_eq!(view.keywords.has(Keyword::Haste), on);
+        }
+    }
+
+    /// Ruling 39631336709b: once declared as an attacker, losing haste (its
+    /// controller's last artifact leaving) doesn't remove it from combat.
+    #[test]
+    fn goblin_tomb_raider_keeps_attacking_after_losing_haste() {
+        let mut s = five_color_setup(&["Goblin Tomb Raider", "Hoverstone Pilgrim"]);
+        let pilgrim = enter_and_settle(&mut s, "Hoverstone Pilgrim");
+        let object = enter_and_settle(&mut s, "Goblin Tomb Raider");
+        let raider = permanent_of(&s, object).unwrap();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, raider);
+        resolve_everything(&mut s);
+        move_card(&mut s, pilgrim, ZoneType::Graveyard);
+        assert!(!s
+            .game()
+            .characteristics(raider)
+            .keywords
+            .has(Keyword::Haste));
+        assert!(crate::support::inspect::permanent(&s, raider).attacking);
+    }
+
+    #[test]
+    fn ironpaw_aspirant_puts_a_counter_on_any_creature() {
+        let mut s = five_color_setup(&["Ironpaw Aspirant", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_until_target(&mut s, "Ironpaw Aspirant");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(counters(&s, ogre), 1);
+    }
+
+    #[test]
+    fn dinotomaton_grants_menace_until_end_of_turn() {
+        let mut s = five_color_setup(&["Dinotomaton", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_until_target(&mut s, "Dinotomaton");
+        assert!(!s.game().characteristics(ogre).keywords.has(Keyword::Menace));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.game().characteristics(ogre).keywords.has(Keyword::Menace));
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!s.game().characteristics(ogre).keywords.has(Keyword::Menace));
+    }
+
+    #[test]
+    fn envoy_of_okinec_ahau_makes_a_gnome_for_five() {
+        let mut s = five_color_setup(&["Envoy of Okinec Ahau"]);
+        let envoy = s.force_permanent_on_battlefield(0, "Envoy of Okinec Ahau");
+        s.set_player_mana_pool(0, "WWWWW");
+        activate(&mut s, envoy, 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 1);
+    }
+
+    #[test]
+    fn hermitic_nautilus_pumps_power_and_shrinks_toughness() {
+        let mut s = five_color_setup(&["Hermitic Nautilus"]);
+        let n = s.force_permanent_on_battlefield(0, "Hermitic Nautilus");
+        s.set_player_mana_pool(0, "UU");
+        activate(&mut s, n, 0);
+        settle(&mut s);
+        let view = s.game().characteristics(n);
+        assert_eq!((view.power, view.toughness), (4, 1));
+    }
+
+    /// Hotfoot Gnome's target must be another creature, never itself.
+    #[test]
+    fn hotfoot_gnome_gives_another_creature_haste() {
+        let mut s = five_color_setup(&["Hotfoot Gnome", "Gray Ogre"]);
+        let gnome = s.force_permanent_on_battlefield(0, "Hotfoot Gnome");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        activate(&mut s, gnome, 0);
+        assert_eq!(
+            crate::support::inspect::offered_targets(&s),
+            vec![Target::Permanent(ogre)]
+        );
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.game().characteristics(ogre).keywords.has(Keyword::Haste));
     }
 }
 
