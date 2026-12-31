@@ -11992,6 +11992,39 @@ mod creatures_part_four_a {
         assert_eq!(s.life(0), life);
     }
 
+    /// An opponent's instant cast on the Raptor controller's turn costs that
+    /// opponent 4 life.
+    #[test]
+    fn scytheclaw_raptor_hits_an_opponent_casting_on_its_controllers_turn() {
+        let mut s = five_color_unfunded_setup(&["Scytheclaw Raptor", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Scytheclaw Raptor");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.pass_priority();
+        s.set_player_mana_pool(1, "R");
+        let life = s.life(1);
+        let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        crate::support::play::cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!(s.life(1), life - 4);
+    }
+
+    /// The controller casting on an opponent's turn takes 4 too.
+    #[test]
+    fn scytheclaw_raptor_hits_its_controller_casting_on_an_opponents_turn() {
+        let mut s = five_color_unfunded_setup(&["Scytheclaw Raptor", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Scytheclaw Raptor");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.pass_priority();
+        s.set_player_mana_pool(0, "R");
+        let life = s.life(0);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        crate::support::play::cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(s.life(0), life - 4);
+    }
+
     /// Sorcery-speed explore: a land goes to hand with no counter.
     #[test]
     fn seeker_of_sunlight_explores_a_land_into_hand_at_sorcery_speed() {
@@ -12695,10 +12728,19 @@ mod sovereign_okinec_ahau {
     /// Ward {2} is a keyword ability of the card.
     #[test]
     fn has_ward() {
+        use managym::state::card::StaticAbility;
         let mut s = five_color_setup(&["Sovereign Okinec Ahau"]);
         let okinec = s.force_permanent_on_battlefield(0, "Sovereign Okinec Ahau");
         assert_eq!(s.game().characteristics(okinec).power, 3);
         assert_eq!(s.game().characteristics(okinec).toughness, 4);
+        let chars = s.game().characteristics(okinec);
+        let wards: Vec<_> = chars
+            .static_abilities
+            .iter()
+            .filter(|a| matches!(a, StaticAbility::Ward(_)))
+            .collect();
+        assert_eq!(wards.len(), 1);
+        assert!(format!("{:?}", wards[0]).contains('2'), "{:?}", wards[0]);
     }
 
     /// A creature whose power comes from a bonus (not a base power) counts
