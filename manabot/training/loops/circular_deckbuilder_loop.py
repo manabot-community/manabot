@@ -269,6 +269,33 @@ def score_decks_with_v_deck(
 # Phase A & Phase B-1: Disjoint 5-Set Behavioral Cloning Training
 
 
+def _resolve_amp_dtype(device: str, use_bf16: bool) -> torch.dtype | None:
+    if not use_bf16:
+        return None
+    if device == "cuda" and torch.cuda.is_available():
+        major, _ = torch.cuda.get_device_capability()
+        if major < 8:
+            # SM < 8.0 (e.g. Colab T4) lacks native bf16 Flash/MemEfficient SDPA,
+            # causing jagged attention to fall back to O(L^2) math SDPA and OOM.
+            return torch.float16
+    return torch.bfloat16
+
+
+def _make_amp_and_scaler(
+    device: str, use_bf16: bool
+) -> tuple[Any, torch.amp.GradScaler]:
+    amp_dtype = _resolve_amp_dtype(device, use_bf16)
+    amp_ctx = (
+        (lambda: torch.autocast(device_type=device, dtype=amp_dtype))
+        if amp_dtype is not None
+        else nullcontext
+    )
+    scaler = torch.amp.GradScaler(
+        "cuda", enabled=(device == "cuda" and amp_dtype == torch.float16)
+    )
+    return amp_ctx, scaler
+
+
 def run_circular_bc_train(
     builder: CircularMdlmDeckBuilder,
     card_encoder: CardRulesEncoder,
@@ -299,11 +326,7 @@ def run_circular_bc_train(
     if steps <= 0 or not bc_dataset:
         return {}, 0.0
     dev = card_encoder.device
-    amp_ctx = (
-        (lambda: torch.autocast(device_type=device, dtype=torch.bfloat16))
-        if use_bf16
-        else nullcontext
-    )
+    amp_ctx, scaler = _make_amp_and_scaler(device, use_bf16)
     param_groups: list[dict[str, Any]] = [
         {
             "params": list(builder.parameters()) + card_encoder.branch_parameters(),
@@ -404,9 +427,11 @@ def run_circular_bc_train(
                 prefixes_per_deck=prefixes_per_deck,
                 kl_beta_override=kl_beta_now,
             )
-        loss.backward()
+        scaler.scale(loss).backward()
+        scaler.unscale_(opt)
         torch.nn.utils.clip_grad_norm_(all_params, max_grad_norm)
-        opt.step()
+        scaler.step(opt)
+        scaler.update()
 
         if log_every > 0 and (
             (step + 1) % log_every == 0 or step == 0 or step + 1 == steps
@@ -1350,11 +1375,7 @@ def run_circular_deckbuilder_sprint(
             )
 
     use_bf16 = config.resolved_precision == "bf16" and config.device in ("cuda", "mps")
-    amp_ctx = (
-        (lambda: torch.autocast(device_type=config.device, dtype=torch.bfloat16))
-        if use_bf16
-        else nullcontext
-    )
+    amp_ctx, scaler = _make_amp_and_scaler(config.device, use_bf16)
 
     if cycle == 0 and bc_done:
         if elite_buffer.count() == 0:
@@ -1543,9 +1564,11 @@ def run_circular_deckbuilder_sprint(
                     weights=weights,
                     prefixes_per_deck=config.distill_prefixes,
                 )
-            d_loss.backward()
+            scaler.scale(d_loss).backward()
+            scaler.unscale_(optimizer)
             torch.nn.utils.clip_grad_norm_(all_params, config.max_grad_norm)
-            optimizer.step()
+            scaler.step(optimizer)
+            scaler.update()
             distill_logs.append(d_stats)
 
         if distill_logs:
@@ -1573,9 +1596,11 @@ def run_circular_deckbuilder_sprint(
                 with amp_ctx():
                     u_vecs_s = card_encoder.encode_wubrg(wb_s, perm_id=0)
                     vl, vs = v_deck_loss(builder, u_vecs_s, packed_s, s_out, s_gids)
-                vl.backward()
+                scaler.scale(vl).backward()
+                scaler.unscale_(optimizer)
                 torch.nn.utils.clip_grad_norm_(all_params, config.max_grad_norm)
-                optimizer.step()
+                scaler.step(optimizer)
+                scaler.update()
                 v_logs.append(vs)
 
         jepa_logs: list[dict[str, float]] = []
@@ -1603,9 +1628,11 @@ def run_circular_deckbuilder_sprint(
                     j_loss, j_stats = deck_to_board_jepa_loss(
                         builder, z_all, v_ids, o_ids, t_ids, tgt_b
                     )
-                    (builder_cfg.jepa_weight * j_loss).backward()
+                scaler.scale(builder_cfg.jepa_weight * j_loss).backward()
+                scaler.unscale_(optimizer)
                 torch.nn.utils.clip_grad_norm_(all_params, config.max_grad_norm)
-                optimizer.step()
+                scaler.step(optimizer)
+                scaler.update()
                 jepa_logs.append(j_stats)
 
         learn_s = perf_counter() - learn_t0
