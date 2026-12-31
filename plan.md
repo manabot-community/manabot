@@ -416,3 +416,61 @@ Craft retains eligible offers in place and shares payment text. Both Captain tes
 - `uv run --no-sync python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv` passed 33/33, zero problems.
 - `uv run --no-project --offline python scripts/rulings_census.py --set lci` recorded 780 tested, 18 needs, 32 out of scope, zero missing or stale.
 - Changed Rust files passed rustfmt and the diff passed git diff --check.
+
+## Card performance at ad81c3e97
+
+Compared the workspace merge base `4b86afb42` (local Git archive, same as Loopflow base) with `ad81c3e97` on mini-heart, arm64 macOS, 16 GiB. Both native locks in plan order, sccache, one Cargo job per host guide, RAYON_NUM_THREADS=2, same release manifest and package selection, no benchmark feature for steps/search. Used /usr/bin/time -l on the binaries outside Cargo. Single local pair, wall times descriptive only. Linux timing belongs to CI Engine Budget.
+
+| workload | base seconds | branch seconds | base retired | branch retired | change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| bench_steps | 2.948369 | 2.945410 | 26,343,376,936 | 26,348,098,310 | +0.018% |
+| bench_search | 36.921 | 36.639 | 286,971,327,052 | 287,360,746,044 | +0.136% |
+
+512 games, 119452 steps, no caps, both digests 143573614047661880. Search seeds 1/2/3 matched on decisions, action counts, simulations, caps and full BLAKE3 score digests (integer digests 315857608085864485, 4742163620004439216, 17561986124750677614). No clear broad regression attributable to an absent mechanic. The player effect scan remains behind may_have_attack_you_restriction. Attack history adds a target test in the existing loop and a separate history write on qualifying attacks. Preserve the distinction between attacking a battle and attacking a player or planeswalker.
+
+Recipes committed in `121854322`. No engine edits. Ran with both locks and the same environment, then repeated the release binary with --allocations.
+
+```sh
+cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- thunderhulk-attack mycotyrant-end okinec-attack sunbird-craft throne-craft glyphbridge-sweep wanderglyph-attack wanderglyph-control --sizes 4,8,16,32,64 --layers actions,step,characteristics
+```
+
+Timing and allocation digest matched `468b0ad983d0aafe2fd68a2540b0a75a76a7c1d1bb97aa1cfff6d417b1b7b441`. Median µs per operation. The initial fixture could miss Okinec in declaration order or skip our first main with a landless opening at N=64. The final recipes seek the named attacker, pad large decks with basics, and tap our Craft sources to exclude mill and mana activations.
+
+| checkpoint | 4 | 8 | 16 | 32 | 64 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| thunderhulk-attack attack step:attack | 16.38 | 14.29 | 13.75 | 13.83 | 13.88 |
+| thunderhulk-attack resolution-trigger step:resolve | 22.46 | 25.21 | 33.54 | 50.5 | 84.58 |
+| thunderhulk-attack after actions | 1.92 | 2.17 | 2.67 | 4.0 | 6.25 |
+| thunderhulk-attack after characteristics | 0.83 | 1.0 | 1.33 | 1.96 | 3.12 |
+| mycotyrant-end resolution-trigger step:resolve | 19.08 | 22.5 | 30.79 | 49.21 | 87.92 |
+| mycotyrant-end after actions | 0.67 | 0.62 | 0.67 | 0.67 | 0.67 |
+| mycotyrant-end after characteristics | 1.17 | 1.46 | 2.21 | 3.5 | 6.21 |
+| okinec-attack attack step:attack | 14.21 | 14.46 | 15.88 | 18.96 | 25.62 |
+| okinec-attack resolution-trigger step:resolve | 15.67 | 18.5 | 24.75 | 37.17 | 63.21 |
+| okinec-attack after actions | 0.67 | 0.62 | 0.67 | 0.62 | 0.67 |
+| okinec-attack after characteristics | 0.92 | 1.08 | 1.75 | 2.75 | 5.08 |
+| sunbird-craft priority actions | 3.0 | 2.96 | 3.04 | 3.42 | 4.04 |
+| sunbird-craft priority step:activate | 15.5 | 16.25 | 19.79 | 25.04 | 37.21 |
+| sunbird-craft material-1 step:choice | 9.67 | 10.96 | 14.12 | 19.71 | 29.54 |
+| sunbird-craft material-2 step:choice | 9.67 | 10.79 | 14.0 | 19.54 | 29.54 |
+| sunbird-craft midpoint step:choice | 9.21 | 10.88 | 13.71 | 18.38 | 27.08 |
+| sunbird-craft resolution step:resolve | 23.17 | 22.79 | 23.54 | 26.83 | 32.46 |
+| sunbird-craft linked actions | 2.38 | 2.33 | 2.46 | 2.33 | 2.25 |
+| sunbird-craft linked step:cast | 28.79 | 27.58 | 28.62 | 30.21 | 34.42 |
+| sunbird-craft linked characteristics | 1.92 | 2.08 | 2.5 | 3.38 | 4.88 |
+| throne-craft priority actions | 2.67 | 3.29 | 4.54 | 6.71 | 10.58 |
+| throne-craft priority step:activate | 17.5 | 19.71 | 25.0 | 33.62 | 51.46 |
+| throne-craft material-1 step:choice | 11.17 | 14.04 | 20.08 | 29.17 | 47.62 |
+| throne-craft material-2 step:choice | 10.88 | 14.92 | 21.83 | 34.62 | 58.12 |
+| throne-craft resolution step:resolve | 15.46 | 15.75 | 18.12 | 22.12 | 30.29 |
+| glyphbridge-sweep resolution-trigger step:resolve | 16.67 | 18.46 | 24.12 | 36.21 | 61.0 |
+| glyphbridge-sweep first step:choice | 15.17 | 17.37 | 23.17 | 34.71 | 59.0 |
+| glyphbridge-sweep second step:choice | 22.54 | 30.46 | 49.75 | 87.42 | 173.21 |
+| wanderglyph-attack attack step:attack | 10.67 | 11.96 | 15.79 | 22.67 | 36.83 |
+| wanderglyph-attack last-attack step:attack | 14.38 | 16.21 | 21.83 | 32.25 | 54.46 |
+| wanderglyph-control attack step:attack | 9.83 | 11.17 | 14.42 | 21.83 | 35.88 |
+| wanderglyph-control last-attack step:attack | 12.54 | 14.62 | 19.17 | 28.46 | 47.21 |
+
+**Route optimize for avoidable branch cost.** No clear superlinear single decision across these sizes. These are individual decisions. Selecting N materials or declaring N attackers requires multiple decisions. Effigy linked actions held at 22 allocations and 1920 bytes. Wanderglyph allows two battles versus four defenders in the control.
+
+Scope engine-measure to `flow/payment.rs::can_pay_component` and `craft_slot_offers`. Throne priority actions allocate 23/32/49/82/147 times vs Sunbird 11/12/13/14/15. The difference is exactly 2N+4. Priority only asks whether a payment exists, yet after checking feasibility it materializes all eligible offers. Each candidate calls `flow/decision.rs::filled_selection_slots` with two fresh vectors (assigned and seen), accounting for 128 allocations at N=64 from the candidate loop alone. On actual choices, Throne second pick allocates 69/105/178/308/555 times. Measure stopping at full feasibility on empty receipts, then computing the slots left open by already chosen materials once per pick as in available_selections. Keep the full completion check, matching semantics for Changelings, exact ordered offers and both zones. No CR type compression needed. Secondary check if useful: resolution.rs collects a temporary Vec of proposed counter events before event_batch consumes them, even for a shared amount. Measure direct iteration while preserving simultaneous pre-event values. No separate global hotspot isolated. Formatting and git diff --check passed.

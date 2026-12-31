@@ -1,0 +1,8 @@
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cfb0d7-lci-8-the/managym)
+    Finished `release` profile [optimized] target(s) in 19.76s
+     Running `managym/target/release/examples/bench_states thunderhulk-attack mycotyrant-end okinec-attack sunbird-craft throne-craft glyphbridge-sweep wanderglyph-attack wanderglyph-control --sizes 4,8,16 --recipes`
+after attack [DeclareAttacker { player: PlayerId(0), permanent: PermanentId(4), attack: Some(Player(PlayerId(1))), exert: false }, DeclareAttacker { player: PlayerId(0), permanent: PermanentId(4), attack: None, exert: false }] [DeclareAttacker { player: PlayerId(0), permanent: PermanentId(3), attack: Some(Player(PlayerId(1))), exert: false }, DeclareAttacker { player: PlayerId(0), permanent: PermanentId(3), attack: None, exert: false }] DeclareAttackers
+
+thread 'main' (172717789) panicked at examples/bench_states.rs:2395:9:
+game ended before trigger
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
