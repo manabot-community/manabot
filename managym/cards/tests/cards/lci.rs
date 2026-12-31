@@ -12812,11 +12812,19 @@ mod sovereign_okinec_ahau {
         assert!(s.choose_target(Target::Permanent(wurm)));
         spend_colorless(&mut s);
         resolve_everything(&mut s);
-        assert_eq!(s.game().characteristics(wurm).power, 3, "base 1 plus two counters");
+        assert_eq!(
+            s.game().characteristics(wurm).power,
+            3,
+            "base 1 plus two counters"
+        );
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with(&mut s, okinec);
         settle(&mut s);
-        assert_eq!(plus_ones(&s, wurm), 4, "2 counters plus power 3 minus base 1");
+        assert_eq!(
+            plus_ones(&s, wurm),
+            4,
+            "2 counters plus power 3 minus base 1"
+        );
     }
 
     /// A creature whose power comes from a bonus (not a base power) counts
@@ -13007,10 +13015,17 @@ mod sunbird_effigy {
         s.allow_priority_floats();
         s.set_player_mana_pool(0, "");
         s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
-        assert!(castable(&mut s, minsc), "the Effigy alone pays {{W}}{{R}}{{G}}");
+        assert!(
+            castable(&mut s, minsc),
+            "the Effigy alone pays {{W}}{{R}}{{G}}"
+        );
         cast_card(&mut s, minsc);
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Minsc, Beloved Ranger").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Minsc, Beloved Ranger")
+                .len(),
+            1
+        );
         assert!(tapped(&s, effigy[0]), "the Effigy paid the cost");
     }
 
@@ -13310,19 +13325,32 @@ mod slot_craft {
         let jace = s.battlefield_permanents_named(1, "Jace, the Mind Sculptor")[0];
         assert!(s.choose_target(Target::Permanent(jace)));
         resolve_everything(&mut s);
-        let entrant = ["Hullbreacher", "Kitesail Corsair", "Rampaging Ceratops", "Vampire Interloper"]
-            .iter()
-            .flat_map(|name| s.battlefield_permanents_named(0, name))
-            .next()
-            .expect("an exiled creature returned");
+        let entrant = [
+            "Hullbreacher",
+            "Kitesail Corsair",
+            "Rampaging Ceratops",
+            "Vampire Interloper",
+        ]
+        .iter()
+        .flat_map(|name| s.battlefield_permanents_named(0, name))
+        .next()
+        .expect("an exiled creature returned");
         let combat = s.game().state.combat.as_ref().unwrap();
-        assert!(matches!(combat.defender(captain), Some(Defender::Player(_))));
-        assert!(matches!(combat.defender(entrant), Some(Defender::Permanent(_))));
+        assert!(matches!(
+            combat.defender(captain),
+            Some(Defender::Player(_))
+        ));
+        assert!(matches!(
+            combat.defender(entrant),
+            Some(Defender::Permanent(_))
+        ));
     }
 
     /// Every action-space kind seen while the Osseosaur's enters trigger
     /// resolves, stepping priority without declining any prompt.
-    fn kinds_while_osseosaur_trigger_resolves(library_cards: usize) -> (Scenario, Vec<ActionSpaceKind>) {
+    fn kinds_while_osseosaur_trigger_resolves(
+        library_cards: usize,
+    ) -> (Scenario, Vec<ActionSpaceKind>) {
         let (mut s, visage, cards) = visage(&["Craw Wurm"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let ogre_card = card_of(&s, ogre);
@@ -13360,9 +13388,15 @@ mod slot_craft {
     #[test]
     fn dread_osseosaur_cannot_mill_two_from_a_one_card_library() {
         let (_, kinds) = kinds_while_osseosaur_trigger_resolves(3);
-        assert!(kinds.contains(&ActionSpaceKind::Modal), "control: {kinds:?}");
+        assert!(
+            kinds.contains(&ActionSpaceKind::Modal),
+            "control: {kinds:?}"
+        );
         let (s, kinds) = kinds_while_osseosaur_trigger_resolves(1);
-        assert_eq!(s.battlefield_permanents_named(0, "Dread Osseosaur").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Dread Osseosaur").len(),
+            1
+        );
         assert!(!kinds.contains(&ActionSpaceKind::Modal), "{kinds:?}");
         assert_eq!(library(&s, 0).len(), 1);
     }
@@ -13457,11 +13491,21 @@ mod glyphbridge {
         s.set_player_mana_pool(1, "2U");
         s.game_mut().scenario_refresh_priority().unwrap();
         s.pass_priority();
-        assert_eq!(s.action_space().player, Some(PlayerId(1)), "the opponent has priority on your turn");
+        assert_eq!(
+            s.action_space().player,
+            Some(PlayerId(1)),
+            "the opponent has priority on your turn"
+        );
         cast_only(&mut s);
         resolve_everything(&mut s);
-        assert_eq!(s.battlefield_permanents_named(1, "Hullbreacher").len(), 1, "the flash cast happened");
-        assert!(!s.battlefield_permanents_named(0, "Sandswirl Wanderglyph").is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Hullbreacher").len(),
+            1,
+            "the flash cast happened"
+        );
+        assert!(!s
+            .battlefield_permanents_named(0, "Sandswirl Wanderglyph")
+            .is_empty());
         assert!(opponent_can_attack_you(&mut s));
     }
 
@@ -13531,7 +13575,9 @@ mod glyphbridge {
             .actions
             .iter()
             .filter_map(|a| match a {
-                Action::DeclareAttacker { attack: Some(t), .. } => Some(t.clone()),
+                Action::DeclareAttacker {
+                    attack: Some(t), ..
+                } => Some(t.clone()),
                 _ => None,
             })
             .collect()
@@ -13545,7 +13591,8 @@ mod glyphbridge {
     fn an_opponents_spell_on_their_turn_bars_their_attack() {
         let mut s = wanderglyph();
         let glyph = s.battlefield_permanents_named(0, "Sandswirl Wanderglyph")[0];
-        let walker = crate::support::game::planeswalker_with_loyalty(&mut s, "Jace, the Mind Sculptor", 3);
+        let walker =
+            crate::support::game::planeswalker_with_loyalty(&mut s, "Jace, the Mind Sculptor", 3);
         let battle = s.force_permanent_on_battlefield(1, "Invasion of Gobakhan");
         set_counters(&mut s, battle, CounterKind::Defense, 3);
         let battle_object = card_of(&s, battle);
@@ -13559,7 +13606,9 @@ mod glyphbridge {
         resolve_everything(&mut s);
         let glyph_card = card_of(&s, glyph);
         crate::support::game::move_card(&mut s, glyph_card, ZoneType::Graveyard);
-        assert!(s.battlefield_permanents_named(0, "Sandswirl Wanderglyph").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Sandswirl Wanderglyph")
+            .is_empty());
         let haste = s.force_permanent_on_battlefield(1, "Raging Goblin");
         s.game_mut().scenario_refresh_priority().unwrap();
         pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
@@ -13569,7 +13618,9 @@ mod glyphbridge {
             "positive control: the battle may still be attacked"
         );
         assert!(
-            targets.iter().all(|t| *t == AttackTarget::Permanent(battle_object)),
+            targets
+                .iter()
+                .all(|t| *t == AttackTarget::Permanent(battle_object)),
             "no attack at you or planeswalker {walker:?}: {targets:?}"
         );
         assert!(

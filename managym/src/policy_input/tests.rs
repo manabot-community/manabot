@@ -16305,3 +16305,108 @@ fn collect_evidence_mana_projects_only_the_payers_choices() {
         2
     );
 }
+
+/// CR 508.1a: an attack on a player or planeswalker (not a battle) is a
+/// history fact the roster's Sandswirl Wanderglyph reads; its player-level
+/// "can't attack you or planeswalkers you control" effect rides the same
+/// frames in both card-frame layouts.
+#[test]
+fn input_projects_attacks_on_players_and_planeswalkers_apart_from_battles() {
+    use crate::{agent::action::ActionSpaceKind, state::game_object::AttackTarget};
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Defender {
+        Player,
+        Planeswalker,
+        Battle,
+    }
+    let attacker = PlayerId(0);
+    let fact = field("attacked_player_or_planeswalker");
+    for defender in [Defender::Player, Defender::Planeswalker, Defender::Battle] {
+        let mut game = priority_fixture_with_decklists(
+            &[
+                "Gray Ogre",
+                "Unstable Glyphbridge",
+                "The Theorist, Jace Beleren",
+                "Invasion of Gobakhan",
+            ],
+            DecklistMode::Open,
+        );
+        let ogre = game
+            .scenario_force_battlefield(attacker, "Gray Ogre", true)
+            .unwrap();
+        let walker = game
+            .scenario_force_battlefield(PlayerId(1), "The Theorist, Jace Beleren", false)
+            .unwrap();
+        game.state.permanents[walker]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::Loyalty, 3);
+        let battle = game
+            .scenario_force_battlefield(PlayerId(0), "Invasion of Gobakhan", false)
+            .unwrap();
+        game.state.permanents[battle]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::Defense, 3);
+        let (walker, battle) = (
+            game.permanent_object(walker).unwrap(),
+            game.permanent_object(battle).unwrap(),
+        );
+        game.scenario_refresh_priority().unwrap();
+        for card_frames in [false, true] {
+            let before = admitted_input(&game, card_frames);
+            assert!(
+                !before
+                    .nodes
+                    .iter()
+                    .any(|n| n.programs.contains(&vec![fact])),
+                "no attack yet, frames={card_frames}"
+            );
+        }
+        while game.action_space().unwrap().kind != ActionSpaceKind::DeclareAttacker {
+            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+        let wanted = match defender {
+            Defender::Player => AttackTarget::Player(PlayerId(1)),
+            Defender::Planeswalker => AttackTarget::Permanent(walker),
+            Defender::Battle => AttackTarget::Permanent(battle),
+        };
+        step_offer(&mut game, |a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: Some(t), .. }
+                if *permanent == ogre && *t == wanted)
+        });
+        while game.action_space().unwrap().kind == ActionSpaceKind::DeclareAttacker {
+            step_offer(&mut game, |a| {
+                matches!(a, Action::DeclareAttacker { attack: None, .. })
+            });
+        }
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            let projected = input.nodes.iter().any(|n| n.programs.contains(&vec![fact]));
+            assert_eq!(
+                projected,
+                defender != Defender::Battle,
+                "attack on a battle alone leaves no fact, frames={card_frames}"
+            );
+        }
+    }
+
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    game.apply_continuous(
+        None,
+        attacker,
+        [Affected::Player(PlayerId(1))],
+        Modification::Restriction(Restriction::CantAttackYouOrPlaneswalkers),
+        EffectDuration::EndOfTurn,
+    );
+    game.scenario_refresh_priority().unwrap();
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let bar = effect_target(&input, variant("Restriction::CantAttackYouOrPlaneswalkers"));
+        assert!(
+            matches!(&input.nodes[bar.target].data, NodeData::Player(p) if p.is_viewer == 0),
+            "the bar attaches to the barred opponent, frames={card_frames}"
+        );
+    }
+}
