@@ -1529,14 +1529,13 @@ def run_representation_check(
 
 def report() -> Report:
     return Report(
-        title="Stage 2.3: Circular Plan <-> Spells <-> Live Mana & Bitter-Lesson MDLM Deckbuilder Ladder",
+        title="Stage 2.3: Circular Plan <-> Spells <-> Live Mana MDLM Deckbuilder Ladder",
         summary=(
-            "Phase A ($0, 600 MPS steps, 96 held-out pools across TLA/FDN/unseen DFT) showed "
-            "circular live-mana feedback beats Stage 2.2's one-way mdlm-26way-plan across all "
-            "three circular rungs (+7.0-7.3 pp under tla-pure-rl-s91002); mdlm-circular-profile "
-            "won greedy outright (48.2% geo-fast / 47.1% tla-pure-rl, +6.51/+7.29 pp paired), "
-            "and mdlm-circular-latent-z discovered WUBRG colors at R^2=0.906 with zero color "
-            "labels. Phase B Colab GPU runs ($14.96 cap) deferred on Google Colab HTTP 503 ($0 spent)."
+            "Exploratory Phase A ($0, one seed, 600 frozen-trunk steps, 96 held-out TLA/FDN/unseen-DFT "
+            "pools): only mdlm-circular-profile beats the 26-way WUBRG control under both referees "
+            "(+6.90 pp [+2.47, +11.46] referee-averaged, greedy, zero search). Learned latent-z and "
+            "no-plan gain +7 pp under tla-pure-rl but ~0 under geo-fast; re-masking by BC likelihood "
+            "erases all gains. Phase B Colab runs deferred on HTTP 503 ($0 spent)."
         ),
         tier="experiment",
         verdict="deferred",
@@ -1561,14 +1560,6 @@ def report() -> Report:
             "Next mdlm-circular-latent-z iteration -> add MoG prior entropy regularization to "
             "prevent single-mode collapse (bc/z_mode_entropy=4.2e-5)",
             "PR #1267 (4aa838) lands MSH -> include MSH in held-out Limited deckbuilder evaluations",
-        ),
-        lead=Series(
-            title="Stage 2 basic-land allocation cross-entropy",
-            keys=("distill/stage2_basic_ce",),
-            caption=(
-                "Tracks Stage 2 basic-land cross-entropy across all four MDLM ladder rungs "
-                "(< 0.85 clears the fail-closed basic-allocation gate)."
-            ),
         ),
         body=markdown_file("reports/stage2_3_deckbuilder.md"),
         evals=(

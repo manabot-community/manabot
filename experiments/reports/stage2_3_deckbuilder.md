@@ -1,17 +1,57 @@
-# Stage 2.3: Circular Plan <-> Spells <-> Live Mana & Bitter-Lesson MDLM Deckbuilder Ladder
+# Stage 2.3: Circular Plan <-> Spells <-> Live Mana MDLM Deckbuilder Ladder
 
-**Verdict: Deferred (Phase A `$0` ladder complete — circular `Profile <-> Spells <-> Live Mana` wins outright; Phase B Colab deferred on Google Colab HTTP 503 with `$0.00` spent).**
+**Exploratory (Phase A, one seed, `$0`).** At 600 frozen-trunk BC steps, a revisable continuous deck profile plus live mana feedback is the only rung that beats Stage 2.2's 26-way WUBRG plan under both referees. The learned latent plan and the no-plan rung tie the control under one referee and beat it under the other. The two-seed Colab run (Phase B) is ready to go but was refused with Google Colab HTTP 503, so `$0.00` was spent.
 
-Stage 2.2 (`8746b7`) solved Stage 2.1's basic-land collapse (`ln(5) = 1.609` nats) by adding a generic `CatalogTokenConvAttn` side-branch onto frozen `geo-fast u2500` `CardRulesEncoder`, a strictly masked `Stage2BasicAllocator`, and a 26-way WUBRG `ColorPlanHead`. Stage 2.3 asks two follow-up questions on that exact `CatalogTokens`-only backbone:
+| Rung (greedy, zero search) | Both referees, averaged | `geo-fast-u2500` | `tla-pure-rl-s91002` |
+| --- | ---: | ---: | ---: |
+| `mdlm-circular-profile` | **+6.90 pp `[+2.47, +11.46]`** | +6.51 `[0.00, +13.02]` | +7.29 `[+1.82, +12.50]` |
+| `mdlm-circular-latent-z` | +3.91 `[-0.39, +8.20]` | +0.78 `[-4.95, +6.77]` | +7.03 `[+1.30, +12.76]` |
+| `mdlm-circular-no-plan` | +3.58 `[-1.30, +8.33]` | 0.00 `[-6.51, +6.26]` | +7.16 `[+1.04, +13.41]` |
 
-1. **Circularity (`Plan <-> Spells <-> Live Mana`):** Does feeding five live implied WUBRG basic-land tokens from `Stage2BasicAllocator` (plus step-wise plan revision) back into the MDLM denoiser at *every* denoising step beat Stage 2.2's one-way `Plan -> Spells -> Basics` waterfall?
-2. **Bitter-Lesson plan generality:** Can we replace Stage 2.2's hard-coded 26-class WUBRG enum with a continuous 14D macro-profile (`mdlm-circular-profile`), a purely learned 16D CVAE latent plan with zero hand-defined color/curve/type labels (`mdlm-circular-latent-z`), or no plan head at all (`mdlm-circular-no-plan`, 4 steps of 1-by-1 symmetry-breaking early unmasking + live mana)?
+*Paired win-rate change against the `mdlm-26way-plan` control. Both arms play 7-win human builds on the same 96 held-out pools (32 `TLA`, 32 `FDN`, 32 strictly unseen `DFT`; 4 seat/play-draw legs per pool). Brackets are 95% pool-bootstrap intervals. There is one training seed per rung and no missing games.*
 
-**Bottom line from Phase A (`$0`, 600 MPS steps, 96 held-out pools across `TLA`, `FDN`, and strictly unseen `DFT`, dual independent referees):**
-- **Circular feedback works across the board.** Every circular rung cleared the fail-closed Stage 2 basic-land gate (`stage2_basic_ce < 0.85`, `mana_pip_cosine > 0.90`, `on_color_basic_share >= 99.6%`, `stop@40 = 100%`), cut held-out Stage 1 nonbasic denoising cross-entropy by `0.04–0.09` nats across all three held-out sets, and gained **`+7.0` to `+7.3 pp`** paired over `mdlm-26way-plan` under the independent `tla-pure-rl-s91002` referee (all three 95% CIs strictly above `0`).
-- **`mdlm-circular-profile` is the clear Phase A winner.** At just 600 frozen-trunk MPS steps and zero search games at inference, greedy `mdlm-circular-profile` reached **`48.2%` `[43.0, 53.4]`** under `geo-fast-u2500` (**`+6.51 pp`** paired) and **`47.1%` `[42.4, 51.8]`** under `tla-pure-rl-s91002` (**`+7.29 pp [+1.82, +12.50]`**), beating 7-win human builds on both `TLA` (`51.6%`) and `FDN` (`53.1%`) and winning direct greedy head-to-head against every other rung (`51.6%–52.3%`).
-- **`mdlm-circular-latent-z` rediscovered WUBRG colors with zero color labels.** Purely from `CatalogTokens`, held-out ridge linear probes recovered 5D WUBRG color share from `z_deck ∈ R^16` at **`R² = 0.906`** (`0.910` on strictly unseen `DFT`) with `16/16` active dimensions and effective rank `4.12` (the 4 degrees of freedom of a 5-color simplex).
-- **Phase B Colab admission blocked on HTTP 503 (`$0.00` spent).** Both `colab-g4-s8` and the `colab-l4-4x-s2` fallback refused provisioning with Google Colab `HTTP 503` (no capacity) on 2026-12-30; all queued runs were cancelled cleanly with zero active rentals and `$0.00` committed. All 8 two-seed Phase B jobs remain verified and ready to launch as soon as Colab clears.
+## What we tried to learn
+
+Stage 2.2 builds a deck as a one-way waterfall: it picks one of 26 WUBRG color plans at `t=0`, then fills in nonbasics, then basics. Spells never see the mana base they will end up with, and the plan cannot change mid-build. Stage 2.3 asks two questions on the same `CatalogTokens`-only backbone, which uses no card IDs:
+
+1. **Circularity.** At every denoising step, the model gets five tokens describing the WUBRG basic-land split that `Stage2BasicAllocator` would currently choose. Does that feedback help compared with the waterfall?
+2. **How much plan do we need?** We compare three replacements for the 26-class WUBRG enum, ordered from most to least hand-designed:
+   - a revisable 14D macro-profile: color share, land count, mana-value curve and card-type mix;
+   - a learned 16D CVAE latent `z_deck` with no hand-defined labels;
+   - no plan head at all, using four 1-by-1 early unmasking steps to break the symmetry between colors.
+
+## Main results
+
+- **Profile is the one rung both referees agree on.** Greedy `mdlm-circular-profile` scores 48.2% `[43.0, 53.4]` against human builds under `geo-fast` and 47.1% `[42.4, 51.8]` under `tla-pure-rl`. The control scores 41.7% and 39.8%. That matches Stage 2.2's best autoregressive builder (`plan-bc-exit`, 47.4% under `geo-fast`), with no search at inference.
+- **The two purer rungs split by referee.** Under `tla-pure-rl`, all three circular rungs gain about +7 pp. Under `geo-fast`, latent-z and no-plan gain nothing. Averaged over both referees, their intervals touch zero, so this run cannot separate "live mana helps" from "this referee likes these decks."
+- **On strictly unseen `DFT`, the gain mostly disappears.** Under `geo-fast`, profile scores 39.8% against the control's 40.6% on `DFT`, and its whole lift comes from `TLA` and `FDN`. Under `tla-pure-rl`, profile does better on `DFT` (45.3% against 37.5%). With 32 pools per set, these per-set splits are noisy.
+- **Circular rungs model held-out decks better.** All three circular rungs lower held-out nonbasic denoising cross-entropy by 0.04–0.09 nats on all three sets. No-plan is lowest. All four rungs pass the fail-closed basic-land gate (`stage2_basic_ce < 0.85`, `stop@40 = 100%`, at least 99.8% on-color basics). Lower cross-entropy did not turn into more wins: no-plan models decks best and plays no better than profile.
+- **Re-mask refinement wipes out the gains.** Swapping cards by BC denoiser likelihood (3 rounds × 12 neighbors) brings every circular rung back to within 0–4 pp of the control. Under `tla-pure-rl`, it lowers profile from 47.1% to 43.8%.
+- **The latent plan learns color and nothing else.** With no color labels, a ridge probe recovers WUBRG share from `z_deck` at pooled R² = 0.906. Within single sets the probe is uneven (`TLA` 0.835, `FDN` 0.569, `DFT` 0.910), so part of the pooled number reflects color differences between sets. Probes for land count, curve and type mix score R² ≈ 0. The 4-mode prior collapsed onto a single mode (mixture entropy 4.2e-5).
+- **Learned encoders do not yet beat hand-crafted features on deck likelihood.** On 100 unseen `DFT` pools, the 21D hand-crafted yardstick still has the best E0 likelihood (3.905 against 3.984–4.008 nats). All `CatalogTokenConvAttn` variants classify unseen card roles much better (macro-F1 0.80–0.83 against 0.52).
+
+## How the decks changed
+
+The circular rungs play slightly more colors than the control: 2.39–2.45 spell colors against 2.28. Profile plays a little under 17 lands (16.90). Re-masking pushes all the circular rungs wider: latent-z goes to 2.78 colors, and profile goes to 16.14 lands. That is the likely reason re-masking hurts. The BC likelihood objective rewards adding plausible cards, not keeping a castable two-color deck, so refinement drifts toward greedy splashes. Profile's explicit color-share and land-count targets keep greedy decoding disciplined. The purer rungs have to infer that discipline from live mana tokens alone, which 600 steps on a frozen trunk may not be enough to teach.
+
+## Recommendation (best guess)
+
+- **Make `mdlm-circular-profile` the front-runner** for zero-search Limited deckbuilding. It is the only rung with a positive effect under both referees, it costs about 1.46× the control's training wall time (171 s against 117 s for 600 steps), and it stays internal and off `PUBLIC_MODULES`. Nothing is promoted to defaults until Phase B confirms the result on a second seed with an unfrozen trunk.
+- **Keep latent-z and no-plan in Phase B.** All four rungs × 2 seeds fill an 8-slot `colab-g4-s8` at the same VM-hour cost (`$14.96` ≤ `$15.00`). Both purer rungs lean harder on card representations that the frozen trunk could not adapt, and both beat the control 54.4% in re-masked head-to-head. Of the three, they are the most likely to improve with unfrozen training.
+- **Score re-masking with the `V_deck` win-rate critic, not BC likelihood**, and add entropy regularization to latent-z's mixture prior before its next iteration.
+
+## Strongest confounds
+
+1. **One seed, one referee disagreement.** Two of the three circular effects depend on which referee scores them. Phase B adds a second seed under both referees to resolve this.
+2. **Frozen trunk.** Phase A trained only `CatalogTokenConvAttn` and the builder. This probably handicaps the rungs that have no explicit plan target.
+3. **Weak control.** This run's `mdlm-26way-plan` (41.7% under `geo-fast`) scores below Stage 2.2's 400-step MDLM (43.2%). Part of the gap is the control's run-to-run variance, not circularity.
+4. **Compute.** Rungs are matched on steps, not wall time. Circular rungs train 35–46% slower, and no-plan runs 12 denoising steps at inference against 8 for the others.
+
+## Revisit when
+
+- Colab `colab-g4-s8` (or `colab-l4-4x-s2`) clears HTTP 503. Then launch the 8 verified Phase B runs, score BC and ExIt checkpoints under both referees, and update the verdict and ledger row.
+- Latent-z gets a non-collapsing prior, or a probe shows `z_deck` encoding curve and land count above zero.
+- PR #1267 (`4aa838`) lands `MSH`. Then add `MSH` to the held-out pools.
 
 ---
 
@@ -104,27 +144,6 @@ Scored on the identical 96 held-out pools (`32 TLA`, `32 FDN`, `32 strictly unse
 | `yardstick-21d` *(hand-crafted 21D)* | 3.9051 | 1.6818 | 5.2046 | 0.5192 | 78.4% |
 
 ---
-
-## Behavior Changes, Causes & Recommendation
-
-1. **Why circular live mana lifted every rung:** Injecting the 5 live implied WUBRG basic-land tokens from `Stage2BasicAllocator` at each denoising step lets spells react directly to the evolving mana base instead of committing blind to a frozen `t=0` color mask. All three circular rungs cut held-out `stage1_ce` across every set (`0.386 -> 0.296–0.322` on `TLA`, `0.356 -> 0.261–0.297` on `FDN`, `0.385 -> 0.315–0.351` on unseen `DFT`) and gained `+7.0–7.3 pp` vs. `mdlm-26way-plan` under `tla-pure-rl-s91002`.
-2. **Why `mdlm-circular-profile` led Phase A greedy play (`48.2%` / `47.1%`):** In 600 frozen-trunk BC steps, the revisable 14D continuous macro-profile (soft WUBRG share + land count + curve + types) gave tight discipline on both color splash count (`2.39`) and land count (`16.90`) while still pivoting mid-build alongside live mana. By contrast, `mdlm-circular-latent-z` and `mdlm-circular-no-plan` had slightly wider color splashes (`2.45` / `2.43`) under frozen-trunk BC, hurting greedy H2H vs. `26way` on `DFT` (`40.6%` / `43.0%`) even though both beat `26way` `54.4%` in re-masked H2H across all three sets.
-3. **Why BC-only denoiser re-masking hurt circular greedy scores vs. human builds:** Without a trained `V_deck` win-rate critic, scoring candidate swaps by raw BC denoiser log-likelihood pushed circular models away from disciplined builds (`profile` dropped from `16.90 -> 16.14` lands and rose to `2.51` colors; `latent-z` expanded to `2.78` colors across its collapsed MoG modes). In Phase B ExIt, re-masking is scored by the win-rate-trained `V_deck` critic (`score_mode="v_deck"`), directly fixing this objective mismatch.
-4. **Best-guess recommendation from full context:**
-   - **Carry `mdlm-circular-profile` forward as the current front-runner** for zero-search Limited deckbuilding (`48.2%` / `47.1%` vs. 7-win human builds at `$0` / 600 steps).
-   - **Keep all four rungs (`8` runs = `4` rungs × `2` seeds) packed 8/8 on one shared `colab-g4-s8` VM (`$14.96 <= $15.00`) for Phase B** once Google Colab capacity returns: packing all 4 rungs fills an 8-slot G4 at the same per-VM-hour cost and tests whether unfrozen `geo-fast` encoding + `V_deck`-scored ExIt lets the purer Bitter-Lesson rungs (`mdlm-circular-latent-z` and `mdlm-circular-no-plan`) overtake `mdlm-circular-profile`. Before a future latent-plan iteration, add entropy regularization or temperature-annealed Gumbel-Softmax on the MoG prior weights so `prior_mix` does not collapse onto one mode (`bc/z_mode_entropy = 4.2e-5`).
-
-## Strongest Confounds
-
-1. **Frozen-trunk Phase A vs. unfrozen Phase B:** Phase A froze the 6-layer `geo-fast` trunk (training only `CatalogTokenConvAttn` + builder) to keep the 4-rung screen at `$0`. Rung 2 (`z_deck`) and Rung 3 (`no-plan`) rely more heavily on card-synergy representations than explicit color/profile targets, so Phase A likely understates their unfrozen ceiling.
-2. **Pilot agreement gap on Rungs 2 & 3:** Under `tla-pure-rl-s91002`, Rungs 1, 2, and 3 tied tightly (`47.1% / 46.9% / 47.0%`, all `+7 pp` over control), whereas under `geo-fast-u2500` only `mdlm-circular-profile` (`48.2%`) separated sharply from control (`41.7%`). Two-seed Phase B ExIt with dual-referee scoring will resolve whether that split reflects single-seed BC variance or genuine pilot preference.
-3. **Step-count parity on Rung 3:** Rung 3 runs 4 extra 1-by-1 early denoising steps (`12` total vs. `8` parallel steps on Rungs 0–2); reporting both greedy and re-masked scores plus direct all-pairs H2H keeps inference-step effects visible.
-
-## Revisit When
-
-- Google Colab `colab-g4-s8` (or `colab-l4-4x-s2`) clears `HTTP 503`: resume/launch the 8 verified Phase B runs (`$14.96 <= $15.00` cap, zero RunPod), score Phase-1 BC vs. Phase-2 ExIt checkpoints under both referees, and update verdict + `experiments/ledger.tsv`.
-- Tuning `mdlm-circular-latent-z` next: add MoG prior mixture-entropy regularization to prevent single-mode collapse (`bc/z_mode_entropy = 4.2e-5`) and test whether unfrozen training lifts `z_deck` linear-probe `R²` on curve/lands/types above zero.
-- PR #1267 (`4aa838`) lands `MSH`: include `MSH` in held-out Limited deckbuilder evaluations.
 
 ## Appendix: Operational Log, Receipts & Commands
 
