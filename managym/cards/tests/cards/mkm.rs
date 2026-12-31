@@ -14686,6 +14686,44 @@ fn voja_counts_a_changeling_as_both_elf_and_wolf() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
 }
 
+/// Ward {3} (CR 702.21a): an opponent's spell aimed at Voja is countered
+/// unless that player pays {3}.
+#[test]
+fn voja_ward_counters_a_spell_unless_three_is_paid() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_lands},
+        inspect::permanent,
+        play::cast_only,
+    };
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        state::game_object::PlayerId,
+    };
+    for pay in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Voja, Jaws of the Conclave", "Lightning Strike"]);
+        let voja = s.force_permanent_on_battlefield(0, "Voja, Jaws of the Conclave");
+        force_lands(&mut s, 1, "Mountain", 5);
+        clear_hand(&mut s, 0);
+        clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Lightning Strike");
+        s.advance_to_active_step(1, StepKind::Main);
+        cast_only(&mut s);
+        s.choose_target_named("Voja, Jaws of the Conclave");
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert!(s.take_action_by_type(if pay {
+            ActionType::PayCost
+        } else {
+            ActionType::DeclineChoice
+        }));
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(permanent(&s, voja).damage, if pay { 3 } else { 0 });
+    }
+}
+
 /// Creatures part 4 of 4 (slice 1): printed stats and the simplest enter,
 /// attack and death triggers.
 mod creatures_part_four {
