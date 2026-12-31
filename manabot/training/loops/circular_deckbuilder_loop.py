@@ -55,7 +55,6 @@ from manabot.backends.torch.circular_mdlm_deck_builder import (
     v_deck_loss,
 )
 from manabot.backends.torch.policy import BoardEncoder, Inference, Policy
-from manabot.backends.torch.precision import forward_precision
 from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import StrictModel
@@ -694,7 +693,8 @@ def play_crn_games(
                         capture_hits.append((r_idx, s, bucket, int(row.viewer)))
 
             prepared = on_device(pilot.prepare(rows, inference=True), dev)
-            with forward_precision(eval_prec, dev):
+            play_amp_ctx, _ = _make_amp_and_scaler(dev.type, eval_prec == "bf16")
+            with play_amp_ctx():
                 if capture_hits:
                     programs = pilot.encode_programs(prepared.programs, inference)
                     encoded = pilot.encode_batch(
@@ -1425,6 +1425,8 @@ def run_circular_deckbuilder_sprint(
         counts.learner_transitions += config.bc_steps * config.bc_batch_size
         last_stage2_ce = float(bc_stats.get("bc/stage2_basic_ce", 0.75))
         bc_done = True
+        if config.device == "cuda":
+            torch.cuda.empty_cache()
 
         sample_diag_decks: list[managym.Deck] = []
         for pop in populations:

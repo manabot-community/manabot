@@ -447,9 +447,25 @@ class CardRulesEncoder(nn.Module):
             mps_lengths = schedule.lengths if tokens.device.type == "mps" else ()
             max_len = max(schedule.lengths)
             for layer in self.transformer:
-                hidden = layer(
-                    hidden, schedule.offsets, max_len, mps_lengths, cos_a, sin_a
-                )
+                if (
+                    self.training
+                    and hidden.requires_grad
+                    and hidden.device.type == "cuda"
+                ):
+                    hidden = torch.utils.checkpoint.checkpoint(
+                        layer,
+                        hidden,
+                        schedule.offsets,
+                        max_len,
+                        mps_lengths,
+                        cos_a,
+                        sin_a,
+                        use_reentrant=False,
+                    )
+                else:
+                    hidden = layer(
+                        hidden, schedule.offsets, max_len, mps_lengths, cos_a, sin_a
+                    )
             hidden = self.program_norm(hidden).to(tokens.dtype)
             tokens = tokens.index_copy(0, schedule.gather, hidden)
 
