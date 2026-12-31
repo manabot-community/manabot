@@ -1,0 +1,14 @@
+<h1>QA: Melek, Tomik, Voja (HEAD a287c2d52)</h1>
+<h2>Worked</h2>
+<ul>
+<li>Rebuilt the native extension at HEAD. It loads from the checkout.</li>
+<li>Seeded Env games, 40 seeds in each ManaPayment mode (manual, auto), 80 games in total: all 80 terminal, 0 caps, 0 exceptions. Each deck had all three cards plus Opt, played through capture_text_decision and submit_response.</li>
+<li><code>cargo test --workspace --test m -- mkm m21</code>: 734 passed, 0 failed.</li>
+</ul>
+<h2>Not reached</h2>
+<ul>
+<li>Random play never cast Melek, Tomik or Voja (the three-colour mana base and the 70% weight on non-pass actions never lined up). Only the hand-selection and mulligan offers for them appeared, so the live-game coverage of those casts comes from the Rust card tests, not from the smoke games.</li>
+<li>Cryptex and A Killer Among Us were split into their own Works and are out of scope.</li>
+</ul>
+<h2>Still broken</h2>
+<p>Nothing found. No code was changed.</p>

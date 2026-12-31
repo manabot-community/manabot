@@ -436,3 +436,26 @@ In `opt-mkm-tomik.sample` (479 `Env::step` samples: 260 `Observation::try_new`, 
 
 ### Engine-implement pass 2 — advance
 a287c2d52 bounds threshold checks and avoids unused targets while preserving all bindings. 26 focused debug tests, fmt and git diff --check passed. See pass2-results.md for mixed timing and paired 7.0% instruction win. General indexing and mixed departed-attacker semantics remain separate.
+
+### Engine-performance-review pass 2 — `advance`
+
+**What held (verified directly against `a287c2d52` diff, benchmark logs, JSONLs, and CPU profiles):**
+- **Exact semantics and digests:** Line-by-line review of `managym/src/flow/statics.rs:3885-3904` (`.take(usize::from(*at_least))`) and `managym/src/flow/triggers.rs:2495-2705` (early `batch_matches || !attacked.includes(...)` return, lazy `destination(id)` gated on `!attacked_kind.is_any()` or per-defender `AttackSize`, `.take(usize::from(n))` on `MatchingAtLeast`/`AtLeastAtDefender`, `matches_kind` refactor in `AttacksUnblocked`) confirms behavior-identical execution. All non-timing fields match base/pre-opt/pass 1 across:
+  - Uninstrumented release `bench_steps`: `26,329,442,626` retired instructions (`−0.13%` vs base `26,363,150,461`, `−0.15%` vs pass 1 `26,369,955,899`), `2.948 s` (base `2.952 s`), exact digest `143573614047661880` (`512` games, `119,452` steps, `0` capped).
+  - Uninstrumented release `bench_search`: `286,673,657,299` retired instructions (`+0.037%` vs base `286,567,720,569`, `−0.031%` vs pass 1 `286,762,304,367`), `36.711 s` total / `0.871 s` worst (base `37.705 s` / `0.868 s`), all 3 seeds' action counts, digests, and BLAKE3 score digests identical.
+  - `bench_states`: `pass2-states.jsonl` (133 rows, digest `0b73cacb…`), `pass2-pair.jsonl` (97 rows, digest `a0d2b884…`), and `pass2-isolated.jsonl` (31 rows, digest `109c70a4…`) match pre-opt and pass 1 exactly on every non-timing field.
+  - Debug suite (`check2.sh`, `more2.sh`): 14 MKM/M21 tests (including new leading-Battle and both-attackers-removed cases), 3 `reads_cast_move`, 9 target/subject trigger tests (`Coveted Jewel`, `Trouble in Pairs`, `Yuriko`, `Spinneret`), `cargo fmt --all -- --check`, and `git diff --check`.
+- **Both pass 1 targets eliminated in CPU profile and paired instruction count:**
+  - Paired same-machine `/usr/bin/time -l` on 12,000 N=64 Tomik fork + `Env::step` trials (`pass2-cpu.log`, exact digest `d880b928…`): retired instructions `8,880,327,970 -> 8,257,841,078` (**−7.01%**), user CPU `0.71 s -> 0.65 s` (`−8.5%`).
+  - `pass2-mkm-tomik.sample` vs `opt-mkm-tomik.sample`: `collect_occurrences` dropped from `74/217` (`34.1%`) to `61/297` (`20.5%`) of `Game::step`; `condition_holds_announced` (`RememberedAttackersAtYou`) dropped from `20/217` (`9.2%`) to `2/297` (`0.7%`) (`check_intervening_if` `24/217 -> 9/297`); `FnMut::call_mut` self-time (`destination(id)`) dropped from `12/217` (`5.5%`) to `3/297` (`1.0%`); `AtLeastAtPlayerAndPlaneswalkers` threshold check is `1/297` (`0.3%`).
+- **Linear scaling across all touched large boards (combined branch total vs pre-opt):**
+  - `mkm-melek` N=64: `priority/actions` `410.00 -> 37.00–38.17 µs` (`~11×`, graveyard scaling gone), `after/actions` `352.62 -> 35.04–36.46 µs` (`~10×`), `resolution/step:resolve` `396.46 -> 74.17–77.67 µs` (`~5.2×`).
+  - `mkm-tomik` N=64: `last-attacker/step:attack` `173.54 -> 52.29 µs` isolated (`3.32×`, `64/32 = 1.55×`), `resolution/step:resolve` `34.50 -> 30.62 µs` isolated (`64/32 = 1.37×`). Mangara control N=64: `54.79 / 30.75 µs` (`2.56×` faster than base `140.33 µs`).
+  - `mkm-voja` N=64: linear (`64/32` = `1.32×` attack, `1.72×` resolve).
+
+**What didn't hold cleanly / caveats:**
+- Combined `pass2-states.jsonl` wall-clock medians shifted +4–13% slower across *all* recipes including untouched Melek (`37.00 -> 38.17 µs`) and Voja (`16.50..26.08 -> 18.67..27.67 µs`; Tomik `53.08/32.00 -> 57.75/35.46 µs`), consistent with host contention on `mini-heart`. Isolated Tomik (`52.29/30.62 µs`), Mangara pair (`54.79/30.75 µs`), paired retired instructions (`−7.01%`), and CPU samples establish the real work reduction; no general throughput gain is claimed on default workloads, and paired Linux `Engine Budget` timing remains deferred to CI.
+
+**Ruled out / no worthwhile local headroom left:**
+- Remaining `pass2-mkm-tomik.sample` costs are either necessary O(N) trigger work (`subject_matches_permanent` 22/297) or pre-existing global engine paths outside this branch's scope: `Observation::try_new` / `permanent_data` (264/566 `Env::step`, Work `acb5d1`), `priority_actions` (29/297 `Game::step`, Work `716851`), `evaluate_board` (Work `da4582`), general `permanent_defenders`/`attack_targets` indexing (Work `07711f4b`), plus pre-existing N=64 declare-attackers overhead (`perform_turn_based_actions` 78/297, `remember_decklist` 47/297, `member_remembered` 22/297, `check_state_based_actions` 26/297, none of which are top hotspots in `steps.sample`/`search.sample`).
+- Pre-existing mixed departed Battle-attacker edge case remains a separate deferred finding.
