@@ -8719,9 +8719,15 @@ impl Game {
     pub(crate) fn select(&self, what: &ObjectSelector, frame: &Frame) -> Vec<ObjectId> {
         match what {
             ObjectSelector::This => self.source_objects(frame),
-            ObjectSelector::CounteredAbilitySources => {
-                frame.results().countered_ability_sources.clone()
-            }
+            // CR 400.7: a source that has left the battlefield since its
+            // ability went on the stack is no longer "that permanent".
+            ObjectSelector::CounteredAbilitySources => frame
+                .results()
+                .countered_ability_sources
+                .iter()
+                .copied()
+                .filter(|&object| self.lookup_current_permanent(object).is_ok())
+                .collect(),
             targets @ (ObjectSelector::Target(_)
             | ObjectSelector::Targets
             | ObjectSelector::ClauseTarget(_)
