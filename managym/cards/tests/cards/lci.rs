@@ -12873,8 +12873,9 @@ mod starving_revenant {
 mod sunbird_effigy {
     use super::*;
 
-    const DECK: [&str; 8] = [
+    const DECK: [&str; 9] = [
         "Sunbird Standard",
+        "Minsc, Beloved Ranger",
         "Lightning Bolt",
         "Llanowar Elves",
         "Savannah Lions",
@@ -12920,6 +12921,39 @@ mod sunbird_effigy {
         for color in [Color::Red, Color::Green, Color::White] {
             assert_eq!(pool.mana[color as usize], 1);
         }
+    }
+
+    /// Mana abilities are solver sources (CR 605.3b): with no other mana, the
+    /// Effigy's {R}{G}{W} pays a real {W}{R}{G} spell cost, mixing materials
+    /// from the battlefield and the graveyard (XMage `CraftTest::testEffigy`).
+    #[test]
+    fn the_effigys_colors_pay_a_real_three_color_spell_cost() {
+        use crate::support::play::{cast_card, castable};
+        let mut s = five_color_unfunded_setup(&DECK);
+        let standard = s.force_permanent_on_battlefield(0, "Sunbird Standard");
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        let (elves, lions) = (card_of(&s, elves), card_of(&s, lions));
+        s.set_player_mana_pool(0, "5U");
+        let minsc = crate::support::game::move_to_hand(&mut s, "Minsc, Beloved Ranger");
+        activate(&mut s, standard, 1);
+        spend_colorless(&mut s);
+        select_card(&mut s, bolt);
+        select_card(&mut s, elves);
+        select_card(&mut s, lions);
+        pay_rest(&mut s);
+        settle(&mut s);
+        let effigy = s.battlefield_permanents_named(0, "Sunbird Effigy");
+        assert_eq!(effigy.len(), 1);
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "");
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        assert!(castable(&mut s, minsc), "the Effigy alone pays {{W}}{{R}}{{G}}");
+        cast_card(&mut s, minsc);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Minsc, Beloved Ranger").len(), 1);
+        assert!(tapped(&s, effigy[0]), "the Effigy paid the cost");
     }
 
     /// All five colors among the materials cap the size at 5/5 and the

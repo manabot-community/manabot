@@ -659,37 +659,31 @@ pub(crate) fn mana_parts_reads(
             Effect::AddManaPerColor {
                 of: None,
                 predicate,
-            }
-            | Effect::AddManaOfType {
-                of: ManaTypeSource::ColorsAmong(predicate),
             } => {
                 reads.facts.include_fields(COLORS);
                 reads.predicate(predicate);
             }
-            Effect::AddManaPerColor {
-                of: Some(ManaTypeSource::ColorsOfExiledWithSource),
-                ..
-            }
-            | Effect::AddManaOfType {
-                of: ManaTypeSource::ColorsOfExiledWithSource,
-            } => {
-                // The link rides the graveyard-and-exile revision.
-                reads.zone(ZoneType::Exile);
-            }
-            Effect::AddManaOfType {
-                of: ManaTypeSource::LastNoted,
-            } => {
-                // The source's own noted types ride its characteristics revision.
-            }
-            Effect::AddManaOfType {
-                of: ManaTypeSource::CouldProduce(predicate),
-            } => {
-                // The other permanents' own mana abilities report the state
-                // their outputs branch on or count.
-                reads
-                    .facts
-                    .include_fields(ABILITIES | SUBTYPES | CARD_TYPES);
-                reads.predicate(predicate);
+            Effect::AddManaPerColor { of: Some(of), .. } | Effect::AddManaOfType { of } => {
+                match of {
+                    ManaTypeSource::ColorsAmong(predicate) => {
+                        reads.facts.include_fields(COLORS);
+                        reads.predicate(predicate);
+                    }
+                    // The link rides the graveyard-and-exile revision.
+                    ManaTypeSource::ColorsOfExiledWithSource => {
+                        reads.zone(ZoneType::Exile);
+                    }
+                    // The source's own noted types ride its characteristics revision.
+                    ManaTypeSource::LastNoted => {}
+                    // The other permanents' own mana abilities report the state
+                    // their outputs branch on or count.
+                    ManaTypeSource::CouldProduce(predicate) => {
+                        reads
+                            .facts
+                            .include_fields(ABILITIES | SUBTYPES | CARD_TYPES);
+                        reads.predicate(predicate);
+                    }
+                }
             }
             _ => {}
         }

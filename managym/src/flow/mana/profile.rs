@@ -843,28 +843,24 @@ fn output_departure_reads<'a>(
         Effect::AddManaPerColor {
             predicate,
             of: None,
-        }
-        | Effect::AddManaOfType {
-            of: ManaTypeSource::ColorsAmong(predicate),
         } => reads.push(DepartureRead {
             predicate,
             colors_only: true,
         }),
-        Effect::AddManaOfType {
-            of: ManaTypeSource::CouldProduce(predicate),
-        } => reads.push(DepartureRead {
-            predicate,
-            colors_only: false,
-        }),
-        // Linked notes and fixed combinations do not read other permanents.
-        Effect::AddManaOfType {
-            of: ManaTypeSource::LastNoted,
-        }
-        | Effect::AddManaPerColor {
-            of: Some(ManaTypeSource::ColorsOfExiledWithSource),
-            ..
-        }
-        | Effect::AddManaCombination {
+        Effect::AddManaPerColor { of: Some(of), .. } | Effect::AddManaOfType { of } => match of {
+            ManaTypeSource::ColorsAmong(predicate) => reads.push(DepartureRead {
+                predicate,
+                colors_only: true,
+            }),
+            ManaTypeSource::CouldProduce(predicate) => reads.push(DepartureRead {
+                predicate,
+                colors_only: false,
+            }),
+            // Linked notes and exiled cards do not read other permanents.
+            ManaTypeSource::LastNoted | ManaTypeSource::ColorsOfExiledWithSource => {}
+        },
+        // Fixed combinations do not read other permanents.
+        Effect::AddManaCombination {
             amount: EffectValue::Fixed(_),
             ..
         } => {}
