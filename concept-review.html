@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Card &amp; Concept Review — LCI 8 (33 Creatures + 5 Shared Primitives)</title>
+<title>Card &amp; Concept Review (Pass 2) — LCI 8 (33 Creatures + 5 Shared Primitives)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1151,11 +1151,45 @@ button.lf-mark-number {
 </head>
 <body>
 <main class="lf-page">
-<h1>Card &amp; Concept Review — LCI 8 (33 Creatures + 5 Shared Primitives)</h1>
+<h1>Card &amp; Concept Review (Pass 2) — LCI 8 (33 Creatures + 5 Shared Primitives)</h1>
 
-<p><strong>Area &amp; setup:</strong> The Lost Caverns of Ixalan creatures part 4 of 4 (33 Standard-legal cards + <code>token.fungus_1_1_b_cant_block</code>) and its five shared engine/consumer primitives in <code>managym</code>, serving local human play (Academy) and RL/search training (<code>PolicyInput</code> in both <code>card_frames</code> layouts, <code>text_observation</code>, and deterministic replay/forks) on the shared mini-heart / CI build profile.</p>
+<p><strong>Area &amp; setup:</strong> The Lost Caverns of Ixalan creatures part 4 of 4 (33 Standard-legal cards + <code>token.fungus_1_1_b_cant_block</code>) and its five shared engine/consumer primitives in <code>managym</code>, serving local human play (Academy) and RL/search training (<code>PolicyInput</code> in both <code>card_frames</code> layouts, <code>text_observation</code>, and deterministic replay/forks) on the shared mini-heart / CI build profile. Evaluated at <code>17769eb7a</code> against base <code>4b86afb42</code> (<code>origin/main</code>) and Pass 1 (<code>5370bd559</code>).</p>
 
-<p><strong>Decision (pass 1): <code>iterate</code>.</strong> All 33 assigned Oracle IDs are admitted and tested (0 batch problems, 0 missing Oracle rulings, 0 missing judge Q&amp;A rows, 0 public API drift, protocol schema matches Rust authority), and three of the five shared mechanisms align cleanly with the CR. Four concrete items meet the <code>## Review targets</code> bar: one one-card <code>&lt;Verb&gt;&lt;Object&gt;</code> split (<code>Effect::AddManaPerExiledColor</code>), one real Craft rules bug on <code>Unstable Glyphbridge</code> plus multi-slot Craft hygiene, several false/hollow Oracle ruling witnesses and missing card/external scenarios, and missing <code>PolicyInput</code> dual-layout verification plus workspace <code>clippy</code>.</p>
+<p><strong>Decision (pass 2): <code>iterate</code>.</strong> Pass 1's biggest structural fixes landed cleanly: <code>Effect::AddManaPerExiledColor</code> is deleted and folded into <code>Effect::AddManaPerColor { of: Option&lt;ManaTypeSource&gt; }</code>, all four exact-1 LCI Craft cards (<code>Unstable Glyphbridge</code> plus the three pre-existing LCI cards) now enforce exact single-slot Craft with <code>slots.len()</code> as count authority, updated prompt text, and hoisted bipartite lookahead (sound by Mendelsohn–Dulmage), and <code>clippy --workspace --all-targets</code>, extension rebuild, and all 352 Python / 622 LCI Rust handoff checks are green. Three focused gaps remain from Pass 1's review targets before advancing: incomplete <code>ManaTypeSource</code> dispatch in <code>compiler/facts.rs</code> and <code>flow/mana/profile.rs</code> (plus Sunbird Effigy's real-cost solver test and ruling pointer), several still-hollow or tautological Oracle ruling witnesses in <code>lci.rs</code> / <code>lci.jsonl</code>, and a direct dual-<code>card_frames</code> <code>PolicyInput</code> test for <code>attacked_player_or_planeswalker</code> and player-level <code>CantAttackYouOrPlaneswalkers</code>.</p>
+
+<h2>Pass 1 Review Targets — Status at <code>17769eb7a</code></h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Target</th>
+      <th>Status</th>
+      <th>Evidence at <code>17769eb7a</code></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1. Collapse <code>Effect::AddManaPerExiledColor</code> into <code>AddManaPerColor</code> over <code>ManaTypeSource</code></td>
+      <td><strong>Partial (unmet)</strong></td>
+      <td><code>a1df68a41</code> deleted <code>AddManaPerExiledColor</code>, added 0.4.x-safe <code>of: Option&lt;ManaTypeSource&gt;</code>, updated Sunbird Effigy, and added a 5-color pool test. Still unmet: <code>compiler/facts.rs:659</code> and <code>flow/mana/profile.rs:843</code> still match only <code>of: None</code> and <code>of: Some(ColorsOfExiledWithSource)</code> (leaving <code>AddManaOfType { of: ColorsOfExiledWithSource }</code> missing in <code>profile.rs</code> and dropping other <code>AddManaPerColor { of: Some(..) }</code> arms to empty reads); <code>lci.jsonl:747</code> (<code data-no-check>d3bc30920f6a</code>) still points to the 3-color test; no battlefield+graveyard mix or real-spell-cost mana-solver test (XMage <code>testEffigy</code>/<code>testEffigyMultiple</code>).</td>
+    </tr>
+    <tr>
+      <td>2. Fix <code>Unstable Glyphbridge</code> exact-1 Craft &amp; tighten <code>PaymentCost::Craft</code> slots</td>
+      <td><strong>Met</strong></td>
+      <td><code>f6e2e08b4</code> + <code>2f0c5c47d</code> added <code>slots</code> to <code>lci.unstable_glyphbridge</code> (and the 3 pre-existing exact-1 LCI Craft cards), made <code>slots.len()</code> authoritative in <code>payment.rs</code> and <code>policy_input/choices.rs</code>, fixed <code>decision_context.rs:1000</code>, hoisted invariant full-pool matching out of <code>craft_slot_offers</code>, and added <code>craft_exiles_exactly_one_artifact</code>.</td>
+    </tr>
+    <tr>
+      <td>3. Repair hollow Oracle ruling witnesses &amp; missing external/planned card tests</td>
+      <td><strong>Partial (unmet)</strong></td>
+      <td>Met: <code>scytheclaw_raptor</code> positive damage tests (<code>6cbaa40bd</code>), <code>shipwreck_sentry</code> artifact-leaves test (<code>7c9ac3879</code>, though <code>lci.jsonl:727</code> still cites the old test), <code>the_mycotyrants_fungus_token_cannot_block</code> (<code>17769eb7a</code>), <code>visage_of_dread</code> front ETB discard (<code>6c22381fc</code>), <code>okinec</code> Ward <code>{2}</code> check. Still unmet / hollow: <code>an_opponents_spell_on_their_turn_bars_their_attack</code> (<code data-no-check>8512bf7a3701</code>) never removes Wanderglyph and omits planeswalker/haste/battle checks; <code>casting_it_on_your_own_turn_does_not_bar_the_opponent_later</code> casts no spell; <code>the_mycotyrant_counts_fungi_and_saprolings_once_each</code> (<code data-no-check>6a27d3d898c8</code>/<code data-no-check>5b188992e56c</code>) has no Fungus+Saproling creature and no off-battlefield CDA check; <code>the_grim_captain_brings_an_exiled_creature_in_attacking_without_declaring_it</code> (<code data-no-check>38ae7c38dbeb</code>) has only one defender; <code>dread_osseosaur_cannot_mill_two_from_a_one_card_library</code> (<code data-no-check>c508e38864d7</code>) asserts <code>action_space().kind != Modal</code> <em>after</em> <code>settle()</code> already declined prompts back to Priority; <code>starving_revenant</code> lacks a Rest in Peace CR 614.6 test; <code>sovereign_okinec_ahau</code> lacks a direct layer-7b base-power-setter + pump test exercising <code>ObjectProperty::BasePower</code> subtraction.</td>
+    </tr>
+    <tr>
+      <td>4. Dual-layout <code>PolicyInput</code> test + workspace <code>clippy</code> + fresh handoff checks</td>
+      <td><strong>Partial (unmet)</strong></td>
+      <td><code>clippy --workspace --all-targets</code>, extension rebuild, <code>coverage.py</code>, <code>rulings_census.py</code>, <code>judge_qa_census.py</code>, <code>public_api.py</code>, 622 LCI Rust tests, 6 conformance, 10 experience protocol, 6 rules ledger, 71 engine lib, and 352 Python tests all pass. Still unmet: no test in <code>managym/src/policy_input/tests.rs</code> projects a live combat <code>attacked_player_or_planeswalker</code> (vs. battle-only control) and player-level <code>CantAttackYouOrPlaneswalkers</code> across both <code>card_frames in [false, true]</code>.</td>
+    </tr>
+  </tbody>
+</table>
 
 <h2>Domain vs. Code Concepts</h2>
 
@@ -1172,32 +1206,32 @@ button.lf-mark-number {
     <tr>
       <td>Base power &amp; per-recipient counters (CR 208.4, 613.4a–b, 608.2c)</td>
       <td>Layer 7a/7b base power read per recipient in one simultaneous counter batch.</td>
-      <td><code>ObjectProperty::BasePower</code> reading <code>view().base_power</code>; <code>Effect::PutCounters</code> checks <code>ValueNeeds::AFFECTED</code> and builds one <code>EventBatch</code>.</td>
-      <td><strong>Aligned</strong> (LKI fallback to <code>lki.power</code> deferred; Okinec is battlefield-only).</td>
+      <td><code>ObjectProperty::BasePower</code> reads <code>view.base_power</code>; <code>Effect::PutCounters</code> evaluates per recipient when <code>ValueNeeds::AFFECTED</code> is set.</td>
+      <td><strong>Aligned</strong> (needs direct Okinec layer-7b setter + pump test for <code>Power - BasePower</code>).</td>
     </tr>
     <tr>
       <td>Surveil kept-on-top count (CR 701.25a, 614.6)</td>
       <td>Count of surveilled cards kept on top before graveyard replacements run.</td>
-      <td><code>FrameResults::surveilled_top</code> written before the graveyard move batch, copied out of <code>GameEvent::Surveilled</code>, read by <code>EffectValue::SurveilledOnTop</code>, projected via <code>SURVEILLED_ON_TOP</code>.</td>
-      <td><strong>Aligned</strong> (missing Rest in Peace CR 614.6 test witness).</td>
+      <td><code>FrameResults::surveilled_top</code> written before the graveyard move batch, copied out of <code>GameEvent::Surveilled</code>, read by <code>EffectValue::SurveilledOnTop</code>.</td>
+      <td><strong>Aligned</strong> (missing Rest in Peace CR 614.6 witness).</td>
     </tr>
     <tr>
       <td>Linked-exile per-color mana (CR 105.2, 607.2a, 702.167b)</td>
-      <td>One mana of each color among a <code>ManaTypeSource</code> (permanents matching a predicate or cards exiled with this source).</td>
-      <td>New one-card unit variant <code>Effect::AddManaPerExiledColor</code> sitting next to <code>Effect::AddManaPerColor { predicate }</code> and <code>Effect::AddManaOfType { of: ManaTypeSource }</code>.</td>
-      <td><strong>Mismatch (split):</strong> <code>&lt;Verb&gt;&lt;Object&gt;</code> variant duplicates <code>ManaTypeSource::ColorsOfExiledWithSource</code> across <code>mana.rs</code>, <code>facts.rs</code>, and <code>mana/profile.rs</code>.</td>
+      <td>One mana of each color among any <code>ManaTypeSource</code>, with one read/departure-analysis path over <code>ManaTypeSource</code>.</td>
+      <td><code>Effect::AddManaPerColor { predicate, of: Option&lt;ManaTypeSource&gt; }</code> unifies the AST, but <code>compiler/facts.rs</code> and <code>flow/mana/profile.rs</code> still hardcode individual <code>of</code> cases instead of dispatching on one shared <code>ManaTypeSource</code> match.</td>
+      <td><strong>Minor split in read/profile dispatch</strong> (15-line unification closes both files and the missing <code>AddManaOfType { of: ColorsOfExiledWithSource }</code> arm).</td>
     </tr>
     <tr>
       <td>Exact &amp; multi-slot Craft (CR 702.167a)</td>
-      <td>"Craft with one or more …" (variable count &ge; <code>min</code>) vs. "Craft with [exact materials]" (distinct objects filling each slot, no extra picks).</td>
-      <td><code>PaymentCost::Craft { predicate, min, slots }</code> handles multi-slot craft via bipartite lookahead, but <code>lci.unstable_glyphbridge</code> ("Craft with artifact") omits <code>slots</code> so it allows exiling 2+ artifacts; <code>min</code> and <code>slots.len()</code> split count authority; <code>decision_context.rs</code> still tells players they may "choose more"; <code>craft_slot_offers</code> repeats the invariant full-pool matching once per candidate.</td>
-      <td><strong>Mismatch (rules bug + dual count):</strong> fix <code>Unstable Glyphbridge</code> exact-1 Craft, unify count reads on <code>slots.len()</code>, fix prompt copy, and hoist constant matching.</td>
+      <td>Variable-count Craft (<code>slots.is_empty()</code>, &ge; <code>min</code>) vs. exact slotted Craft (<code>slots.len()</code> distinct materials, no extra picks).</td>
+      <td><code>PaymentCost::Craft { predicate, min, slots }</code>; all four exact-1 LCI Craft cards plus Throne and Visage use <code>slots</code>; <code>slots.len()</code> is sole count; <code>craft_slot_offers</code> hoists the invariant full-pool matching.</td>
+      <td><strong>Aligned.</strong></td>
     </tr>
     <tr>
       <td>Player-level attack ban &amp; attacked player/PW history (CR 508.1a, 508.1c, 508.4, 611.2c)</td>
       <td>Temporary player-scoped <code>CantAttackYouOrPlaneswalkers</code> surviving source departure; turn history bit excluding battles and put-in-attacking creatures.</td>
-      <td>Reuses <code>Modification::Restriction(CantAttackYouOrPlaneswalkers)</code> on <code>Affected::Player</code> (indexed in <code>restriction_bits</code>); <code>PlayerTurnHistory.attacked_player_or_planeswalker</code> projected to Observation, Experience, PolicyInput, text, and Academy.</td>
-      <td><strong>Aligned in engine</strong>, but ruling witness <code data-no-check>8512bf7a3701</code> never removes Wanderglyph, <code data-no-check>c9a8b8662bd2</code> tests only half the ruling, and <code>policy_input/tests.rs</code> lacks a direct test across both <code>card_frames</code> layouts.</td>
+      <td>Reuses <code>Modification::Restriction(CantAttackYouOrPlaneswalkers)</code> on <code>Affected::Player</code> (checked in O(1) via <code>state.effects.has_restriction</code>, projected in <code>policy_input/mod.rs:892</code> and <code>observation.rs:1015</code>); <code>PlayerTurnHistory.attacked_player_or_planeswalker</code> projected across all consumers.</td>
+      <td><strong>Aligned in engine</strong> (needs honest witnesses for <code data-no-check>8512bf7a3701</code>/<code data-no-check>c9a8b8662bd2</code> and dual-<code>card_frames</code> <code>PolicyInput</code> test).</td>
     </tr>
   </tbody>
 </table>
@@ -1217,8 +1251,14 @@ button.lf-mark-number {
     <tr>
       <td><code>Effect::AddManaPerExiledColor</code></td>
       <td><code>managym/state/src/ability.rs</code></td>
-      <td><strong>Delete / collapse</strong></td>
-      <td>Second spelling of <code>Effect::AddManaPerColor</code> over <code>ManaTypeSource::ColorsOfExiledWithSource</code>. Collapse via additive 0.4.x-safe <code>of: Option&lt;ManaTypeSource&gt;</code> on <code>AddManaPerColor</code>.</td>
+      <td><strong>Deleted</strong> (<code>a1df68a41</code>)</td>
+      <td>Collapsed into <code>Effect::AddManaPerColor { of: Option&lt;ManaTypeSource&gt; }</code>.</td>
+    </tr>
+    <tr>
+      <td><code>Effect::AddManaPerColor.of</code></td>
+      <td><code>managym/state/src/ability.rs</code></td>
+      <td><strong>Keep</strong></td>
+      <td>0.4.x-safe additive field over existing <code>ManaTypeSource</code>; keeps <code>big.tarnation_vista</code> / <code>eve.bloom_tender</code> tokens byte-identical until 0.5.0 fold.</td>
     </tr>
     <tr>
       <td><code>ObjectProperty::BasePower</code></td>
@@ -1235,8 +1275,8 @@ button.lf-mark-number {
     <tr>
       <td><code>PaymentCost::Craft.slots</code> / <code>CostComponent::Craft.slots</code></td>
       <td><code>ability.rs</code> / <code>payment.rs</code></td>
-      <td><strong>Keep (tighten)</strong></td>
-      <td>Distinct CR 702.167a exact bipartite material assignment. Make <code>slots.len()</code> sole count when nonempty and hoist full-pool matching.</td>
+      <td><strong>Keep</strong></td>
+      <td>Distinct CR 702.167a exact bipartite material assignment; now sole count authority when nonempty.</td>
     </tr>
     <tr>
       <td><code>PlayerTurnHistory.attacked_player_or_planeswalker</code> / <code>TurnCount</code> / <code>PlayerHistoryFact</code></td>
@@ -1253,179 +1293,171 @@ button.lf-mark-number {
   </tbody>
 </table>
 
-<h2>Biggest Mismatch &amp; Recommendation</h2>
+<h2>Biggest Remaining Mismatch &amp; Recommendation</h2>
 
-<p><strong>1. Conceptual split: <code>Effect::AddManaPerExiledColor</code></strong> embeds its object source in the verb name even though <code>ManaTypeSource::ColorsOfExiledWithSource</code> already exists right below it and is called by the implementation itself.</p>
+<p><strong>1. Half-unified <code>ManaTypeSource</code> analysis in <code>compiler/facts.rs</code> and <code>flow/mana/profile.rs</code>:</strong> both files still match individual <code>AddManaPerColor { of: Some(..) }</code> cases by hand instead of sharing one <code>ManaTypeSource</code> match with <code>AddManaOfType</code>, silently dropping <code>AddManaPerColor { of: Some(ColorsAmong | CouldProduce) }</code> in <code>facts.rs</code> and leaving <code>AddManaOfType { of: ColorsOfExiledWithSource }</code> unhandled in <code>profile.rs</code>.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>Current branch: separate one-card verb + duplicated source dispatch</h4>
-    <div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/ability.rs</span><span class="lf-codeblock-range">:6958-6977</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -6948,6 +6963,9 @@ pub enum Effect {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="6948" data-line="6963"><td class="lf-ln lf-ln-old">6948</td><td class="lf-ln lf-ln-new">6963</td><td class="lf-sign"> </td><td>    AddManaPerColor {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="6949" data-line="6964"><td class="lf-ln lf-ln-old">6949</td><td class="lf-ln lf-ln-new">6964</td><td class="lf-sign"> </td><td>        predicate: Box&lt;CardPredicate&gt;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="6950" data-line="6965"><td class="lf-ln lf-ln-old">6950</td><td class="lf-ln lf-ln-new">6965</td><td class="lf-sign"> </td><td>    },</td></tr>
-<tr class="lf-add lf-code-row" data-line="6966"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6966</td><td class="lf-sign">+</td><td>    /// Add one mana of each color among the cards exiled with this source</td></tr>
-<tr class="lf-add lf-code-row" data-line="6967"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6967</td><td class="lf-sign">+</td><td>    /// (CR 105.2, 607.2a, 702.167b): Sunbird Effigy. Colorless adds nothing.</td></tr>
-<tr class="lf-add lf-code-row" data-line="6968"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6968</td><td class="lf-sign">+</td><td>    AddManaPerExiledColor,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="6951" data-line="6969"><td class="lf-ln lf-ln-old">6951</td><td class="lf-ln lf-ln-new">6969</td><td class="lf-sign"> </td><td>    /// Add one mana whose type is read from permanents as the mana is</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="6952" data-line="6970"><td class="lf-ln lf-ln-old">6952</td><td class="lf-ln lf-ln-new">6970</td><td class="lf-sign"> </td><td>    /// produced (CR 106.1b, 605.3b): Meteor Crater, Reflecting Pool. No</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="6953" data-line="6971"><td class="lf-ln lf-ln-old">6953</td><td class="lf-ln lf-ln-new">6971</td><td class="lf-sign"> </td><td>    /// readable type adds nothing (CR 106.5).</td></tr>
+    <h4>Current branch: partial per-variant matching</h4>
+    <div class="lf-codeblock" data-path="managym/src/compiler/facts.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/compiler/facts.rs</span><span class="lf-codeblock-range">:656-688</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="656"><td class="lf-ln lf-ln-single">656</td><td>                    effect_reads(reads, effect);</td></tr>
+<tr class="lf-code-row" data-line="657"><td class="lf-ln lf-ln-single">657</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="658"><td class="lf-ln lf-ln-single">658</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="659"><td class="lf-ln lf-ln-single">659</td><td>            Effect::AddManaPerColor {</td></tr>
+<tr class="lf-code-row" data-line="660"><td class="lf-ln lf-ln-single">660</td><td>                of: None,</td></tr>
+<tr class="lf-code-row" data-line="661"><td class="lf-ln lf-ln-single">661</td><td>                predicate,</td></tr>
+<tr class="lf-code-row" data-line="662"><td class="lf-ln lf-ln-single">662</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="663"><td class="lf-ln lf-ln-single">663</td><td>            | Effect::AddManaOfType {</td></tr>
+<tr class="lf-code-row" data-line="664"><td class="lf-ln lf-ln-single">664</td><td>                of: ManaTypeSource::ColorsAmong(predicate),</td></tr>
+<tr class="lf-code-row" data-line="665"><td class="lf-ln lf-ln-single">665</td><td>            } =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="666"><td class="lf-ln lf-ln-single">666</td><td>                reads.facts.include_fields(COLORS);</td></tr>
+<tr class="lf-code-row" data-line="667"><td class="lf-ln lf-ln-single">667</td><td>                reads.predicate(predicate);</td></tr>
+<tr class="lf-code-row" data-line="668"><td class="lf-ln lf-ln-single">668</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="669"><td class="lf-ln lf-ln-single">669</td><td>            Effect::AddManaPerColor {</td></tr>
+<tr class="lf-code-row" data-line="670"><td class="lf-ln lf-ln-single">670</td><td>                of: Some(ManaTypeSource::ColorsOfExiledWithSource),</td></tr>
+<tr class="lf-code-row" data-line="671"><td class="lf-ln lf-ln-single">671</td><td>                ..</td></tr>
+<tr class="lf-code-row" data-line="672"><td class="lf-ln lf-ln-single">672</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="673"><td class="lf-ln lf-ln-single">673</td><td>            | Effect::AddManaOfType {</td></tr>
+<tr class="lf-code-row" data-line="674"><td class="lf-ln lf-ln-single">674</td><td>                of: ManaTypeSource::ColorsOfExiledWithSource,</td></tr>
+<tr class="lf-code-row" data-line="675"><td class="lf-ln lf-ln-single">675</td><td>            } =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="676"><td class="lf-ln lf-ln-single">676</td><td>                // The link rides the graveyard-and-exile revision.</td></tr>
+<tr class="lf-code-row" data-line="677"><td class="lf-ln lf-ln-single">677</td><td>                reads.zone(ZoneType::Exile);</td></tr>
+<tr class="lf-code-row" data-line="678"><td class="lf-ln lf-ln-single">678</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="679"><td class="lf-ln lf-ln-single">679</td><td>            Effect::AddManaOfType {</td></tr>
+<tr class="lf-code-row" data-line="680"><td class="lf-ln lf-ln-single">680</td><td>                of: ManaTypeSource::LastNoted,</td></tr>
+<tr class="lf-code-row" data-line="681"><td class="lf-ln lf-ln-single">681</td><td>            } =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="682"><td class="lf-ln lf-ln-single">682</td><td>                // The source&#39;s own noted types ride its characteristics revision.</td></tr>
+<tr class="lf-code-row" data-line="683"><td class="lf-ln lf-ln-single">683</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="684"><td class="lf-ln lf-ln-single">684</td><td>            Effect::AddManaOfType {</td></tr>
+<tr class="lf-code-row" data-line="685"><td class="lf-ln lf-ln-single">685</td><td>                of: ManaTypeSource::CouldProduce(predicate),</td></tr>
+<tr class="lf-code-row" data-line="686"><td class="lf-ln lf-ln-single">686</td><td>            } =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="687"><td class="lf-ln lf-ln-single">687</td><td>                // The other permanents&#39; own mana abilities report the state</td></tr>
+<tr class="lf-code-row" data-line="688"><td class="lf-ln lf-ln-single">688</td><td>                // their outputs branch on or count.</td></tr>
 </tbody></table></div></div>
-    <div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana.rs</span><span class="lf-codeblock-range">:4310-4335</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -4316,6 +4316,16 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4316" data-line="4316"><td class="lf-ln lf-ln-old">4316</td><td class="lf-ln lf-ln-new">4316</td><td class="lf-sign"> </td><td>                }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4317" data-line="4317"><td class="lf-ln lf-ln-old">4317</td><td class="lf-ln lf-ln-new">4317</td><td class="lf-sign"> </td><td>                Some(Effect::add_mana(output))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4318" data-line="4318"><td class="lf-ln lf-ln-old">4318</td><td class="lf-ln lf-ln-new">4318</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="4319"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4319</td><td class="lf-sign">+</td><td>            Effect::AddManaPerExiledColor =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4320"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4320</td><td class="lf-sign">+</td><td>                let mut output = Mana::default();</td></tr>
-<tr class="lf-add lf-code-row" data-line="4321"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4321</td><td class="lf-sign">+</td><td>                for index in self</td></tr>
-<tr class="lf-add lf-code-row" data-line="4322"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4322</td><td class="lf-sign">+</td><td>                    .mana_types(&amp;ManaTypeSource::ColorsOfExiledWithSource, frame)</td></tr>
-<tr class="lf-add lf-code-row" data-line="4323"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4323</td><td class="lf-sign">+</td><td>                    .iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="4324"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4324</td><td class="lf-sign">+</td><td>                {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4325"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4325</td><td class="lf-sign">+</td><td>                    output.mana[index] = 1;</td></tr>
-<tr class="lf-add lf-code-row" data-line="4326"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4326</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="4327"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4327</td><td class="lf-sign">+</td><td>                Some(Effect::add_mana(output))</td></tr>
-<tr class="lf-add lf-code-row" data-line="4328"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4328</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4319" data-line="4329"><td class="lf-ln lf-ln-old">4319</td><td class="lf-ln lf-ln-new">4329</td><td class="lf-sign"> </td><td>            Effect::AddManaOfType { of } =&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4320" data-line="4330"><td class="lf-ln lf-ln-old">4320</td><td class="lf-ln lf-ln-new">4330</td><td class="lf-sign"> </td><td>                let outputs: Vec&lt;Mana&gt; = self</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4321" data-line="4331"><td class="lf-ln lf-ln-old">4321</td><td class="lf-ln lf-ln-new">4331</td><td class="lf-sign"> </td><td>                    .mana_types(of, frame)</td></tr>
+    <div class="lf-codeblock" data-path="managym/src/flow/mana/profile.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana/profile.rs</span><span class="lf-codeblock-range">:840-874</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="840"><td class="lf-ln lf-ln-single">840</td><td></td></tr>
+<tr class="lf-code-row" data-line="841"><td class="lf-ln lf-ln-single">841</td><td>    let mut reads = SmallVec::new();</td></tr>
+<tr class="lf-code-row" data-line="842"><td class="lf-ln lf-ln-single">842</td><td>    match output {</td></tr>
+<tr class="lf-code-row" data-line="843"><td class="lf-ln lf-ln-single">843</td><td>        Effect::AddManaPerColor {</td></tr>
+<tr class="lf-code-row" data-line="844"><td class="lf-ln lf-ln-single">844</td><td>            predicate,</td></tr>
+<tr class="lf-code-row" data-line="845"><td class="lf-ln lf-ln-single">845</td><td>            of: None,</td></tr>
+<tr class="lf-code-row" data-line="846"><td class="lf-ln lf-ln-single">846</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="847"><td class="lf-ln lf-ln-single">847</td><td>        | Effect::AddManaOfType {</td></tr>
+<tr class="lf-code-row" data-line="848"><td class="lf-ln lf-ln-single">848</td><td>            of: ManaTypeSource::ColorsAmong(predicate),</td></tr>
+<tr class="lf-code-row" data-line="849"><td class="lf-ln lf-ln-single">849</td><td>        } =&gt; reads.push(DepartureRead {</td></tr>
+<tr class="lf-code-row" data-line="850"><td class="lf-ln lf-ln-single">850</td><td>            predicate,</td></tr>
+<tr class="lf-code-row" data-line="851"><td class="lf-ln lf-ln-single">851</td><td>            colors_only: true,</td></tr>
+<tr class="lf-code-row" data-line="852"><td class="lf-ln lf-ln-single">852</td><td>        }),</td></tr>
+<tr class="lf-code-row" data-line="853"><td class="lf-ln lf-ln-single">853</td><td>        Effect::AddManaOfType {</td></tr>
+<tr class="lf-code-row" data-line="854"><td class="lf-ln lf-ln-single">854</td><td>            of: ManaTypeSource::CouldProduce(predicate),</td></tr>
+<tr class="lf-code-row" data-line="855"><td class="lf-ln lf-ln-single">855</td><td>        } =&gt; reads.push(DepartureRead {</td></tr>
+<tr class="lf-code-row" data-line="856"><td class="lf-ln lf-ln-single">856</td><td>            predicate,</td></tr>
+<tr class="lf-code-row" data-line="857"><td class="lf-ln lf-ln-single">857</td><td>            colors_only: false,</td></tr>
+<tr class="lf-code-row" data-line="858"><td class="lf-ln lf-ln-single">858</td><td>        }),</td></tr>
+<tr class="lf-code-row" data-line="859"><td class="lf-ln lf-ln-single">859</td><td>        // Linked notes and fixed combinations do not read other permanents.</td></tr>
+<tr class="lf-code-row" data-line="860"><td class="lf-ln lf-ln-single">860</td><td>        Effect::AddManaOfType {</td></tr>
+<tr class="lf-code-row" data-line="861"><td class="lf-ln lf-ln-single">861</td><td>            of: ManaTypeSource::LastNoted,</td></tr>
+<tr class="lf-code-row" data-line="862"><td class="lf-ln lf-ln-single">862</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="863"><td class="lf-ln lf-ln-single">863</td><td>        | Effect::AddManaPerColor {</td></tr>
+<tr class="lf-code-row" data-line="864"><td class="lf-ln lf-ln-single">864</td><td>            of: Some(ManaTypeSource::ColorsOfExiledWithSource),</td></tr>
+<tr class="lf-code-row" data-line="865"><td class="lf-ln lf-ln-single">865</td><td>            ..</td></tr>
+<tr class="lf-code-row" data-line="866"><td class="lf-ln lf-ln-single">866</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="867"><td class="lf-ln lf-ln-single">867</td><td>        | Effect::AddManaCombination {</td></tr>
+<tr class="lf-code-row" data-line="868"><td class="lf-ln lf-ln-single">868</td><td>            amount: EffectValue::Fixed(_),</td></tr>
+<tr class="lf-code-row" data-line="869"><td class="lf-ln lf-ln-single">869</td><td>            ..</td></tr>
+<tr class="lf-code-row" data-line="870"><td class="lf-ln lf-ln-single">870</td><td>        } =&gt; {}</td></tr>
+<tr class="lf-code-row" data-line="871"><td class="lf-ln lf-ln-single">871</td><td>        // Food Chain reads only the mana value of its own paid cost.</td></tr>
+<tr class="lf-code-row" data-line="872"><td class="lf-ln lf-ln-single">872</td><td>        Effect::AddOneColorManaValue { amount, .. } if value_reads_only_paid_mana_value(amount) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="873"><td class="lf-ln lf-ln-single">873</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="874"><td class="lf-ln lf-ln-single">874</td><td>        _ if !is_static_mana_output(output) =&gt; return None,</td></tr>
 </tbody></table></div></div>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Proposed (0.4.x additive, byte-identical tokens for existing cards)</h4>
-<pre><code>// managym/state/src/ability.rs
-// compatibility: remove in 0.5.0 (fold predicate into of: ManaTypeSource)
-AddManaPerColor {
-    predicate: Box&lt;CardPredicate&gt;,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    of: Option&lt;ManaTypeSource&gt;,
-},
-
-// managym/cards/data/lci.json (Sunbird Effigy)
-"effects": [{"effect": "AddManaPerColor", "of": "ColorsOfExiledWithSource"}]
-
-// managym/src/flow/mana.rs (single path via mana_types)
-Effect::AddManaPerColor { predicate, of } =&gt; {
-    let types = match of {
-        Some(source) =&gt; self.mana_types(source, frame),
-        None =&gt; self.mana_types(&amp;ManaTypeSource::ColorsAmong(predicate.clone()), frame),
-    };
-    let mut output = Mana::default();
-    for index in types.iter() {
-        if index &lt; Color::COLORS.len() {
-            output.mana[index] = 1;
+    <h4>Proposed: one <code>ManaTypeSource</code> helper in each file</h4>
+<pre><code>// managym/src/compiler/facts.rs (inside mana_parts_reads)
+fn mana_type_source_reads(reads: &amp;mut StateReads, of: &amp;ManaTypeSource) {
+    match of {
+        ManaTypeSource::ColorsAmong(predicate) =&gt; {
+            reads.facts.include_fields(COLORS);
+            reads.predicate(predicate);
+        }
+        ManaTypeSource::ColorsOfExiledWithSource =&gt; reads.zone(ZoneType::Exile),
+        ManaTypeSource::LastNoted =&gt; {}
+        ManaTypeSource::CouldProduce(predicate) =&gt; {
+            reads.facts.include_fields(ABILITIES | SUBTYPES | CARD_TYPES);
+            reads.predicate(predicate);
         }
     }
-    Some(Effect::add_mana(output))
-}</code></pre>
-    <p>Existing callers (<code>big.tarnation_vista</code>, <code>eve.bloom_tender</code>) omit <code>of</code> and keep identical JSON and card tokens. <code>compiler/facts.rs</code> and <code>mana/profile.rs</code> also unify on <code>ManaTypeSource</code> (closing the missing <code>ColorsOfExiledWithSource</code> arm in <code>mana/profile.rs</code>).</p>
+}
+// Effect::AddManaPerColor { of: Some(of), .. } | Effect::AddManaOfType { of } =&gt; mana_type_source_reads(reads, of),
+// Effect::AddManaPerColor { of: None, predicate } =&gt; { reads.facts.include_fields(COLORS); reads.predicate(predicate); }
+
+// managym/src/flow/mana/profile.rs (inside output_departure_reads)
+// Match both AddManaOfType { of } and AddManaPerColor { of: Some(of), .. } via one exhaustive match on `of: &amp;ManaTypeSource`:
+//   ColorsAmong(predicate) =&gt; reads.push(DepartureRead { predicate, colors_only: true }),
+//   CouldProduce(predicate) =&gt; reads.push(DepartureRead { predicate, colors_only: false }),
+//   LastNoted | ColorsOfExiledWithSource =&gt; {}</code></pre>
   
   </div>
 </div>
 
 
-<p><strong>2. Craft rules bug &amp; hot-path loop:</strong> <code>lci.unstable_glyphbridge</code> omits <code>slots</code> (allowing players to exile 2+ artifacts for "Craft with artifact"), and <code>craft_slot_offers</code> recomputes the constant full-pool matching <code>chosen &cup; pool</code> on every candidate.</p>
+<p><strong>2. Tautological &amp; hollow ruling witnesses in <code>managym/cards/tests/cards/lci.rs</code>:</strong> <code>dread_osseosaur_cannot_mill_two_from_a_one_card_library</code> calls <code>settle(&amp;mut s)</code> (which declines any <code>Modal</code> prompt until back at <code>Priority</code>) before asserting <code>action_space().kind != Modal</code>, and <code>an_opponents_spell_on_their_turn_bars_their_attack</code> still never removes <code>Sandswirl Wanderglyph</code> despite being cited for ruling <code data-no-check>8512bf7a3701</code>.</p>
 
-<div class="lf-codeblock" data-path="managym/cards/data/lci.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/lci.json</span><span class="lf-codeblock-range">:10893-10912</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -9719,73 +10737,401 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="10893"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10893</td><td class="lf-sign">+</td><td>    &quot;activated_abilities&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="10894"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10894</td><td class="lf-sign">+</td><td>      {</td></tr>
-<tr class="lf-add lf-code-row" data-line="10895"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10895</td><td class="lf-sign">+</td><td>        &quot;costs&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="10896"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10896</td><td class="lf-sign">+</td><td>          {&quot;cost&quot;: &quot;Object&quot;, &quot;what&quot;: &quot;This&quot;, &quot;how&quot;: &quot;Exiled&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="10897"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10897</td><td class="lf-sign">+</td><td>          {&quot;cost&quot;: &quot;Craft&quot;, &quot;predicate&quot;: {&quot;card_type&quot;: &quot;Artifact&quot;}, &quot;min&quot;: 1}</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">With empty <code>slots</code>, <code>CostComponent::Craft</code> allows exiling 2+ artifacts ("one or more"). "Craft with artifact" is exact 1.</td></tr>
-<tr class="lf-add lf-code-row" data-line="10898"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10898</td><td class="lf-sign">+</td><td>        ],</td></tr>
-<tr class="lf-add lf-code-row" data-line="10899"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10899</td><td class="lf-sign">+</td><td>        &quot;mana_cost&quot;: &quot;{3}{W}{W}&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="10900"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10900</td><td class="lf-sign">+</td><td>        &quot;restrictions&quot;: {&quot;sorcery_timing&quot;: true},</td></tr>
-<tr class="lf-add lf-code-row" data-line="10901"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10901</td><td class="lf-sign">+</td><td>        &quot;effects&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="10902"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10902</td><td class="lf-sign">+</td><td>          {</td></tr>
-<tr class="lf-add lf-code-row" data-line="10903"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10903</td><td class="lf-sign">+</td><td>            &quot;effect&quot;: &quot;Move&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="10904"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10904</td><td class="lf-sign">+</td><td>            &quot;what&quot;: {&quot;PaidToward&quot;: &quot;Printed&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="10905"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10905</td><td class="lf-sign">+</td><td>            &quot;to&quot;: &quot;Battlefield&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="10906"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10906</td><td class="lf-sign">+</td><td>            &quot;transformed&quot;: true,</td></tr>
-<tr class="lf-add lf-code-row" data-line="10907"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10907</td><td class="lf-sign">+</td><td>            &quot;under&quot;: &quot;Owner&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="10908"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10908</td><td class="lf-sign">+</td><td>          },</td></tr>
-<tr class="lf-add lf-code-row" data-line="10909"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10909</td><td class="lf-sign">+</td><td>          {&quot;effect&quot;: &quot;LinkExiled&quot;, &quot;what&quot;: {&quot;PaidToward&quot;: &quot;Craft&quot;}, &quot;to&quot;: &quot;Moved&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="10910"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10910</td><td class="lf-sign">+</td><td>        ]</td></tr>
-<tr class="lf-add lf-code-row" data-line="10911"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10911</td><td class="lf-sign">+</td><td>      }</td></tr>
-<tr class="lf-add lf-code-row" data-line="10912"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10912</td><td class="lf-sign">+</td><td>    ],</td></tr>
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/lci.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/lci.rs</span><span class="lf-codeblock-range">:13190-13205</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="13190"><td class="lf-ln lf-ln-single">13190</td><td>        let (mut s, visage, cards) = visage(&amp;[&quot;Craw Wurm&quot;]);</td></tr>
+<tr class="lf-code-row" data-line="13191"><td class="lf-ln lf-ln-single">13191</td><td>        let ogre = s.force_permanent_on_battlefield(0, &quot;Gray Ogre&quot;);</td></tr>
+<tr class="lf-code-row" data-line="13192"><td class="lf-ln lf-ln-single">13192</td><td>        let ogre_card = card_of(&amp;s, ogre);</td></tr>
+<tr class="lf-code-row" data-line="13193"><td class="lf-ln lf-ln-single">13193</td><td>        shorten_library(&amp;mut s, 0, 1);</td></tr>
+<tr class="lf-code-row" data-line="13194"><td class="lf-ln lf-ln-single">13194</td><td>        activate(&amp;mut s, visage, 0);</td></tr>
+<tr class="lf-code-row" data-line="13195"><td class="lf-ln lf-ln-single">13195</td><td>        select_card(&amp;mut s, cards[0]);</td></tr>
+<tr class="lf-code-row" data-line="13196"><td class="lf-ln lf-ln-single">13196</td><td>        select_card(&amp;mut s, ogre_card);</td></tr>
+<tr class="lf-code-row" data-line="13197"><td class="lf-ln lf-ln-single">13197</td><td>        settle(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="13198"><td class="lf-ln lf-ln-single">13198</td><td>        assert_eq!(library(&amp;s, 0).len(), 1);</td></tr>
+<tr class="lf-code-row" data-line="13199"><td class="lf-ln lf-ln-single">13199</td><td>        assert_ne!(</td></tr>
+<tr class="lf-code-row" data-line="13200"><td class="lf-ln lf-ln-single">13200</td><td>            s.action_space().kind,</td></tr>
+<tr class="lf-code-row" data-line="13201"><td class="lf-ln lf-ln-single">13201</td><td>            ActionSpaceKind::Modal,</td></tr>
+<tr class="lf-code-row" data-line="13202"><td class="lf-ln lf-ln-single">13202</td><td>            &quot;no mill choice is offered with fewer than two cards&quot;</td></tr>
+<tr class="lf-code-row" data-line="13203"><td class="lf-ln lf-ln-single">13203</td><td>        );</td></tr>
+<tr class="lf-code-row" data-line="13204"><td class="lf-ln lf-ln-single">13204</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="13205"><td class="lf-ln lf-ln-single">13205</td><td></td></tr>
 </tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/payment.rs</span><span class="lf-codeblock-range">:5830-5860</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -5801,6 +5823,41 @@ impl Game {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5830"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5830</td><td class="lf-sign">+</td><td>    fn craft_slot_offers(</td></tr>
-<tr class="lf-add lf-code-row" data-line="5831"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5831</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5832"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5832</td><td class="lf-sign">+</td><td>        slots: &amp;[CardPredicate],</td></tr>
-<tr class="lf-add lf-code-row" data-line="5833"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5833</td><td class="lf-sign">+</td><td>        receipt: &amp;PaymentReceipt,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5834"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5834</td><td class="lf-sign">+</td><td>        pool: Vec&lt;ObjectId&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5835"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5835</td><td class="lf-sign">+</td><td>        asker: Asker&lt;&#39;_&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5836"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5836</td><td class="lf-sign">+</td><td>    ) -&gt; Vec&lt;ObjectId&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5837"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5837</td><td class="lf-sign">+</td><td>        let chosen: SmallVec&lt;[ObjectId; 8]&gt; = receipt</td></tr>
-<tr class="lf-add lf-code-row" data-line="5838"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5838</td><td class="lf-sign">+</td><td>            .contributions()</td></tr>
-<tr class="lf-add lf-code-row" data-line="5839"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5839</td><td class="lf-sign">+</td><td>            .iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="5840"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5840</td><td class="lf-sign">+</td><td>            .filter(|paid| paid.how == How::Exiled &amp;&amp; paid.toward == Toward::Craft)</td></tr>
-<tr class="lf-add lf-code-row" data-line="5841"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5841</td><td class="lf-sign">+</td><td>            .map(|paid| paid.object)</td></tr>
-<tr class="lf-add lf-code-row" data-line="5842"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5842</td><td class="lf-sign">+</td><td>            .collect();</td></tr>
-<tr class="lf-add lf-code-row" data-line="5843"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5843</td><td class="lf-sign">+</td><td>        if chosen.len() &gt;= slots.len() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5844"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5844</td><td class="lf-sign">+</td><td>            return Vec::new();</td></tr>
-<tr class="lf-add lf-code-row" data-line="5845"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5845</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="5846"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5846</td><td class="lf-sign">+</td><td>        let held = chosen.len() + 1;</td></tr>
-<tr class="lf-add lf-code-row" data-line="5847"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5847</td><td class="lf-sign">+</td><td>        pool.iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="5848"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5848</td><td class="lf-sign">+</td><td>            .copied()</td></tr>
-<tr class="lf-add lf-code-row" data-line="5849"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5849</td><td class="lf-sign">+</td><td>            .filter(|&amp;card| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5850"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5850</td><td class="lf-sign">+</td><td>                let with_card = || chosen.iter().copied().chain(std::iter::once(card));</td></tr>
-<tr class="lf-add lf-code-row" data-line="5851"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5851</td><td class="lf-sign">+</td><td>                self.filled_selection_slots(slots.iter(), with_card(), asker) == held</td></tr>
-<tr class="lf-add lf-code-row" data-line="5852"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5852</td><td class="lf-sign">+</td><td>                    &amp;&amp; self.filled_selection_slots(</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>with_card().chain(pool.filter(!= card))</code> is always the same set <code>chosen &cup; pool</code>; check it once before <code>.filter()</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="5853"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5853</td><td class="lf-sign">+</td><td>                        slots.iter(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="5854"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5854</td><td class="lf-sign">+</td><td>                        with_card().chain(pool.iter().copied().filter(|&amp;other| other != card)),</td></tr>
-<tr class="lf-add lf-code-row" data-line="5855"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5855</td><td class="lf-sign">+</td><td>                        asker,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5856"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5856</td><td class="lf-sign">+</td><td>                    ) == slots.len()</td></tr>
-<tr class="lf-add lf-code-row" data-line="5857"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5857</td><td class="lf-sign">+</td><td>            })</td></tr>
-<tr class="lf-add lf-code-row" data-line="5858"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5858</td><td class="lf-sign">+</td><td>            .collect()</td></tr>
-<tr class="lf-add lf-code-row" data-line="5859"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5859</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="5860"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5860</td><td class="lf-sign">+</td><td></td></tr>
-</tbody></table></div></div>
-
-<p><strong>3. False ruling witness example:</strong> <code>an_opponents_spell_on_their_turn_bars_their_attack</code> is cited in <code>lci.jsonl</code> for WotC ruling <code data-no-check>8512bf7a3701</code> ("even if Sandswirl Wanderglyph is no longer on the battlefield"), but never removes Sandswirl Wanderglyph from the battlefield.</p>
-
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/lci.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/lci.rs</span><span class="lf-codeblock-range">:13180-13196</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="13180"><td class="lf-ln lf-ln-single">13180</td><td>    /// The opponent&#39;s spell on their own turn bars their attacks at you for</td></tr>
-<tr class="lf-code-row" data-line="13181"><td class="lf-ln lf-ln-single">13181</td><td>    /// the turn, even though Sandswirl Wanderglyph can then leave (CR 611.2c).</td></tr>
-<tr class="lf-code-row" data-line="13182"><td class="lf-ln lf-ln-single">13182</td><td>    #[test]</td></tr>
-<tr class="lf-code-row" data-line="13183"><td class="lf-ln lf-ln-single">13183</td><td>    fn an_opponents_spell_on_their_turn_bars_their_attack() {</td></tr>
-<tr class="lf-code-row" data-line="13184"><td class="lf-ln lf-ln-single">13184</td><td>        let mut s = wanderglyph();</td></tr>
-<tr class="lf-code-row" data-line="13185"><td class="lf-ln lf-ln-single">13185</td><td>        let ogre = s.force_permanent_on_battlefield(1, &quot;Gray Ogre&quot;);</td></tr>
-<tr class="lf-code-row" data-line="13186"><td class="lf-ln lf-ln-single">13186</td><td>        clear_summoning_sickness(&amp;mut s, ogre);</td></tr>
-<tr class="lf-code-row" data-line="13187"><td class="lf-ln lf-ln-single">13187</td><td>        s.force_card_in_hand(1, &quot;Hullbreacher&quot;);</td></tr>
-<tr class="lf-code-row" data-line="13188"><td class="lf-ln lf-ln-single">13188</td><td>        s.advance_to_active_step(1, StepKind::Main);</td></tr>
-<tr class="lf-code-row" data-line="13189"><td class="lf-ln lf-ln-single">13189</td><td>        s.set_player_mana_pool(1, &quot;2U&quot;);</td></tr>
-<tr class="lf-code-row" data-line="13190"><td class="lf-ln lf-ln-single">13190</td><td>        s.game_mut().scenario_refresh_priority().unwrap();</td></tr>
-<tr class="lf-code-row" data-line="13191"><td class="lf-ln lf-ln-single">13191</td><td>        cast_only(&amp;mut s);</td></tr>
-<tr class="lf-code-row" data-line="13192"><td class="lf-ln lf-ln-single">13192</td><td>        resolve_everything(&amp;mut s);</td></tr>
-<tr class="lf-code-row" data-line="13193"><td class="lf-ln lf-ln-single">13193</td><td>        assert!(!opponent_attacks_now(&amp;mut s));</td></tr>
-<tr class="lf-code-row" data-line="13194"><td class="lf-ln lf-ln-single">13194</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="13195"><td class="lf-ln lf-ln-single">13195</td><td></td></tr>
-<tr class="lf-code-row" data-line="13196"><td class="lf-ln lf-ln-single">13196</td><td>    fn opponent_attacks_now(s: &amp;mut Scenario) -&gt; bool {</td></tr>
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/lci.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/lci.rs</span><span class="lf-codeblock-range">:13345-13360</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="13345"><td class="lf-ln lf-ln-single">13345</td><td>                    ..</td></tr>
+<tr class="lf-code-row" data-line="13346"><td class="lf-ln lf-ln-single">13346</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="13347"><td class="lf-ln lf-ln-single">13347</td><td>            )</td></tr>
+<tr class="lf-code-row" data-line="13348"><td class="lf-ln lf-ln-single">13348</td><td>        })</td></tr>
+<tr class="lf-code-row" data-line="13349"><td class="lf-ln lf-ln-single">13349</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="13350"><td class="lf-ln lf-ln-single">13350</td><td></td></tr>
+<tr class="lf-code-row" data-line="13351"><td class="lf-ln lf-ln-single">13351</td><td>    /// The opponent&#39;s spell on their own turn bars their attacks at you for</td></tr>
+<tr class="lf-code-row" data-line="13352"><td class="lf-ln lf-ln-single">13352</td><td>    /// the turn, even though Sandswirl Wanderglyph can then leave (CR 611.2c).</td></tr>
+<tr class="lf-code-row" data-line="13353"><td class="lf-ln lf-ln-single">13353</td><td>    #[test]</td></tr>
+<tr class="lf-code-row" data-line="13354"><td class="lf-ln lf-ln-single">13354</td><td>    fn an_opponents_spell_on_their_turn_bars_their_attack() {</td></tr>
+<tr class="lf-code-row" data-line="13355"><td class="lf-ln lf-ln-single">13355</td><td>        let mut s = wanderglyph();</td></tr>
+<tr class="lf-code-row" data-line="13356"><td class="lf-ln lf-ln-single">13356</td><td>        let ogre = s.force_permanent_on_battlefield(1, &quot;Gray Ogre&quot;);</td></tr>
+<tr class="lf-code-row" data-line="13357"><td class="lf-ln lf-ln-single">13357</td><td>        clear_summoning_sickness(&amp;mut s, ogre);</td></tr>
+<tr class="lf-code-row" data-line="13358"><td class="lf-ln lf-ln-single">13358</td><td>        s.force_card_in_hand(1, &quot;Hullbreacher&quot;);</td></tr>
+<tr class="lf-code-row" data-line="13359"><td class="lf-ln lf-ln-single">13359</td><td>        s.advance_to_active_step(1, StepKind::Main);</td></tr>
+<tr class="lf-code-row" data-line="13360"><td class="lf-ln lf-ln-single">13360</td><td>        s.set_player_mana_pool(1, &quot;2U&quot;);</td></tr>
 </tbody></table></div></div>
 
 <h2>Findings &amp; Open Questions</h2>
 
 <div class="lf-decision" data-decision-id="rt1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Collapse Effect::AddManaPerExiledColor into AddManaPerColor { of: Option&lt;ManaTypeSource&gt; }</span>
+    <span class="lf-decision-title">Finish ManaTypeSource unification in facts.rs / profile.rs + Sunbird Effigy solver &amp; ruling pointer</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>this work</em> (small — ~15 match arms deleted, 1 additive field on <code>AddManaPerColor</code>, Sunbird Effigy JSON + 5-color/mana-solver tests). Preserves 0.4.x card tokens and digests for <code>big.tarnation_vista</code> and <code>eve.bloom_tender</code>.</p>
+  <p><strong>Scope:</strong> <em>this work</em> (small — ~20 lines in <code>facts.rs</code> and <code>profile.rs</code>, 1 test in <code>lci.rs</code> mixing battlefield + graveyard materials and paying a real <code>{R}{G}{W}</code> spell cost via the mana solver, and repointing <code data-no-check>d3bc30920f6a</code> in <code>lci.jsonl</code> to <code>five_colors_make_a_five_five_that_taps_for_five</code>).</p>
 </div>
-  <div data-choice="rt1" data-label="Collapse Effect::AddManaPerExiledColor into AddManaPerColor { of: Option&lt;ManaTypeSource&gt; }">
+  <div data-choice="rt1" data-label="Finish ManaTypeSource unification in facts.rs / profile.rs + Sunbird Effigy solver &amp; ruling pointer">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1435,13 +1467,13 @@ Effect::AddManaPerColor { predicate, of } =&gt; {
 
 <div class="lf-decision" data-decision-id="rt2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Fix Unstable Glyphbridge exact-1 Craft cost and tighten PaymentCost::Craft slots</span>
+    <span class="lf-decision-title">Fix remaining hollow/tautological Oracle ruling witnesses and new-mechanism tests in lci.rs / lci.jsonl</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>this work</em> (small). Fix <code>lci.unstable_glyphbridge</code> to exact-1 Craft (with a 2-artifact regression test), make <code>slots.len()</code> the sole count when nonempty (<code>payment.rs</code>, <code>policy_input/choices.rs</code>, <code>definitions.rs</code>), fix the "or choose more" prompt in <code>decision_context.rs</code>, and hoist the invariant full-pool matching out of the <code>craft_slot_offers</code> loop.</p>
+  <p><strong>Scope:</strong> <em>this work</em> (small/medium — test &amp; ledger only). Fix <code data-no-check>8512bf7a3701</code> / <code data-no-check>c9a8b8662bd2</code> (remove Wanderglyph after trigger, check planeswalker + later haste entrant + attackable battle under spell ban + opponent casting an instant on your turn), <code data-no-check>6a27d3d898c8</code> / <code data-no-check>5b188992e56c</code> (add Fungus+Saproling creature and off-battlefield CDA check), <code data-no-check>38ae7c38dbeb</code> (add a planeswalker or battle defender alongside opponent), <code data-no-check>c508e38864d7</code> (step priority without <code>settle()</code> so <code>Modal</code> absence is actually checked), repoint <code data-no-check>118dfe5a50bf</code> to <code>shipwreck_sentry_still_attacks_after_the_entered_artifact_leaves</code>, add Starving Revenant + Rest in Peace CR 614.6 witness, and add a direct Sovereign Okinec Ahau layer-7b base-power setter + pump witness for <code>ObjectProperty::BasePower</code>.</p>
 </div>
-  <div data-choice="rt2" data-label="Fix Unstable Glyphbridge exact-1 Craft cost and tighten PaymentCost::Craft slots">
+  <div data-choice="rt2" data-label="Fix remaining hollow/tautological Oracle ruling witnesses and new-mechanism tests in lci.rs / lci.jsonl">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1451,29 +1483,13 @@ Effect::AddManaPerColor { predicate, of } =&gt; {
 
 <div class="lf-decision" data-decision-id="rt3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Repair hollow Oracle ruling witnesses and missing card/external test scenarios</span>
+    <span class="lf-decision-title">Add dual-card_frames PolicyInput test for attacked_player_or_planeswalker and player-level CantAttackYouOrPlaneswalkers</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>this work</em> (medium — test-only in <code>managym/cards/tests/cards/lci.rs</code>). Repair witnesses for <code data-no-check>8512bf7a3701</code> (actually remove Wanderglyph + test planeswalker &amp; later haste entrant), <code data-no-check>c9a8b8662bd2</code> (attack battle while under spell-cast ban), <code data-no-check>6a27d3d898c8</code>/<code data-no-check>5b188992e56c</code> (Mycotyrant with Fungus+Saproling creature, off-battlefield CDA, Fungus token cant-block), <code data-no-check>38ae7c38dbeb</code> (Grim Captain choosing distinct defender), <code data-no-check>118dfe5a50bf</code> (Shipwreck Sentry after artifact leaves), <code data-no-check>d3bc30920f6a</code> (Sunbird Effigy 5-color cap + mana solver), <code data-no-check>c508e38864d7</code> (assert no Modal offer on 1-card library + Visage of Dread front ETB), Starving Revenant + Rest in Peace (CR 614.6), Scytheclaw Raptor positive damage triggers, and Sovereign Okinec Ahau Ward {2} + layer-7b/CDA subtraction.</p>
+  <p><strong>Scope:</strong> <em>this work</em> (small — one test in <code>managym/src/policy_input/tests.rs</code> looping <code>for card_frames in [false, true]</code>, followed by final post-edit handoff checks and extension rebuild if Rust engine code changed).</p>
 </div>
-  <div data-choice="rt3" data-label="Repair hollow Oracle ruling witnesses and missing card/external test scenarios">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="rt4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Add PolicyInput dual-layout test for attacked_player_or_planeswalker and finish workspace clippy + handoff checks</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>this work</em> (small). Verify <code>attacked_player_or_planeswalker</code> and player-level <code>CantAttackYouOrPlaneswalkers</code> in <code>managym/src/policy_input/tests.rs</code> across both <code>card_frames</code> layouts, run <code>cargo clippy --workspace --all-targets</code>, and record fresh post-edit handoff check counts in <code>plan.md</code>.</p>
-</div>
-  <div data-choice="rt4" data-label="Add PolicyInput dual-layout test for attacked_player_or_planeswalker and finish workspace clippy + handoff checks">
+  <div data-choice="rt3" data-label="Add dual-card_frames PolicyInput test for attacked_player_or_planeswalker and player-level CantAttackYouOrPlaneswalkers">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1483,13 +1499,13 @@ Effect::AddManaPerColor { predicate, of } =&gt; {
 
 <div class="lf-decision" data-decision-id="df1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Pre-existing single-material LCI Craft cards (inverted_iceberg, jade_seedstones, kaslems_stonetree)</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
+    <span class="lf-decision-title">LastKnownInfo::base_power for departed BasePower reads &amp; 0.5.0 AddManaPerColor fold</span>
+    <span class="lf-decision-rec">Recommended: Defer</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>separate outcome</em> (small — 3 untouched cards from an earlier LCI batch share the same empty-<code>slots</code> variable-count Craft bug). Recorded under <code>## Deferred findings</code> for <code>ship-review</code>.</p>
+  <p><strong>Scope:</strong> <em>separate outcome</em> (unchanged from Pass 1; tracked under <code>## Deferred findings</code> for <code>ship-review</code>).</p>
 </div>
-  <div data-choice="df1" data-label="Pre-existing single-material LCI Craft cards (inverted_iceberg, jade_seedstones, kaslems_stonetree)">
+  <div data-choice="df1" data-label="LastKnownInfo::base_power for departed BasePower reads &amp; 0.5.0 AddManaPerColor fold">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1497,46 +1513,14 @@ Effect::AddManaPerColor { predicate, of } =&gt; {
 </div>
 
 
-<div class="lf-decision" data-decision-id="df2">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">LastKnownInfo::base_power for off-battlefield/departed BasePower reads</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>separate outcome</em> (small — <code>ObjectProperty::BasePower</code> on LKI falls back to <code>lki.power</code> matching <code>layers.rs:5580</code>). Safe for Sovereign Okinec Ahau (battlefield-only); note in <code>## Deferred findings</code>.</p>
-</div>
-  <div data-choice="df2" data-label="LastKnownInfo::base_power for off-battlefield/departed BasePower reads">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="df3">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Speculative note: walk_selection power-budget check with negative max_total_power</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Note (speculative):</strong> <code>decision.rs:2788</code> skips a pool when every object has <code>selection_power(o) &gt; limit</code>, which is exact for all nonnegative limits (every printed Magic card). Only a hypothetical negative dynamic limit with two negative-power creatures would differ.</p>
-</div>
-  <div data-choice="df3" data-label="Speculative note: walk_selection power-budget check with negative max_total_power">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h2>Cross-Consumer Verification Snapshot (at <code>5370bd559</code>)</h2>
+<h2>Cross-Consumer Verification Snapshot (verified live at <code>17769eb7a</code>)</h2>
 
 <ul>
-  <li><strong>Passed:</strong> <code>coverage.py report --batch .lf/scratch/batch.tsv</code> (33/33 ready, 0 problems), <code>rulings_census.py --set lci</code> (0 missing, 0 stale; 780 tested, 18 needs, 32 out-of-scope), <code>judge_qa_census.py check</code> (0 missing, 0 stale), <code>public_api.py check</code>, <code>cargo fmt --check</code>, <code>printings::</code> (4), <code>catalog</code> (68), <code>observability</code> (123), <code>conformance_tests</code> (6), <code>experience_protocol_tests</code> (10), <code>h_l lci::</code> (614), <code>rules_tests</code> oracle/mechanic/cr_citations (6), Python infra + public API + model + pinned pilot + text observation suites (118 + 21).</li>
-  <li><strong>Incomplete / owed after fixes:</strong> <code>cargo clippy --workspace --all-targets</code>, <code>policy_input</code> dual-layout check, and post-fix rerun of all card-batch handoff checks.</li>
+  <li><strong>Passed:</strong> <code>coverage.py report --batch .lf/scratch/batch.tsv</code> (33/33 ready, 0 problems), <code>rulings_census.py --set lci</code> (0 missing, 0 stale; 780 tested, 18 needs, 32 out-of-scope), <code>judge_qa_census.py check</code> (0 missing, 0 stale), <code>public_api.py check</code>, <code>cargo fmt --check</code>, <code>h_l lci::</code> (622 passed), <code>catalog</code> (68), <code>observability</code> (123), <code>conformance_tests</code> (6), <code>experience_protocol_tests</code> (10), <code>rules_tests</code> oracle/mechanic/cr_citations (6), <code>printings::</code> (4), <code>managym-engine --lib</code> targeted (71), Python pytest infra/semantic/model/pinned_pilot (352 passed).</li>
+  <li><strong>Note on Pass 1 deferred item closed:</strong> <code>f6e2e08b4</code> also fixed the 3 pre-existing exact-1 LCI Craft cards (<code>inverted_iceberg</code>, <code>jade_seedstones</code>, <code>kaslems_stonetree</code>) with zero impact on receipts, digests, Academy fixtures, or tactics admissions.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"cfb0d7"},"steer":{"kind":"work","work_id":"cfb0d725-14dd-89c4-9149-74c46c667700"},"operations":[],"images":[],"base":"origin/main","head":"5370bd559","path":".lf/scratch/concept-review.html","build_id":"2443b46a5ba553e0","controls":[{"kind":"choice","id":"rt1","label":"Collapse Effect::AddManaPerExiledColor into AddManaPerColor { of: Option\u003cManaTypeSource> }","reference":"`.lf/scratch/concept-review.html` § Collapse Effect::AddManaPerExiledColor into AddManaPerColor { of: Option\u003cManaTypeSource> }: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"rt2","label":"Fix Unstable Glyphbridge exact-1 Craft cost and tighten PaymentCost::Craft slots","reference":"`.lf/scratch/concept-review.html` § Fix Unstable Glyphbridge exact-1 Craft cost and tighten PaymentCost::Craft slots: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"rt3","label":"Repair hollow Oracle ruling witnesses and missing card/external test scenarios","reference":"`.lf/scratch/concept-review.html` § Repair hollow Oracle ruling witnesses and missing card/external test scenarios: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"rt4","label":"Add PolicyInput dual-layout test for attacked_player_or_planeswalker and finish workspace clippy + handoff checks","reference":"`.lf/scratch/concept-review.html` § Add PolicyInput dual-layout test for attacked_player_or_planeswalker and finish workspace clippy + handoff checks: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"df1","label":"Pre-existing single-material LCI Craft cards (inverted_iceberg, jade_seedstones, kaslems_stonetree)","reference":"`.lf/scratch/concept-review.html` § Pre-existing single-material LCI Craft cards (inverted_iceberg, jade_seedstones, kaslems_stonetree): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"df2","label":"LastKnownInfo::base_power for off-battlefield/departed BasePower reads","reference":"`.lf/scratch/concept-review.html` § LastKnownInfo::base_power for off-battlefield/departed BasePower reads: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"df3","label":"Speculative note: walk_selection power-budget check with negative max_total_power","reference":"`.lf/scratch/concept-review.html` § Speculative note: walk_selection power-budget check with negative max_total_power: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":65,"min_revision":65}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"cfb0d7"},"steer":{"kind":"work","work_id":"cfb0d725-14dd-89c4-9149-74c46c667700"},"operations":[],"images":[],"base":"4b86afb42f1df409008a127c08a92e667f15c09d","head":"17769eb7a","path":".lf/scratch/concept-review.html","build_id":"233bce2e6a12b96a","controls":[{"kind":"choice","id":"rt1","label":"Finish ManaTypeSource unification in facts.rs / profile.rs + Sunbird Effigy solver & ruling pointer","reference":"`.lf/scratch/concept-review.html` § Finish ManaTypeSource unification in facts.rs / profile.rs + Sunbird Effigy solver & ruling pointer: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"rt2","label":"Fix remaining hollow/tautological Oracle ruling witnesses and new-mechanism tests in lci.rs / lci.jsonl","reference":"`.lf/scratch/concept-review.html` § Fix remaining hollow/tautological Oracle ruling witnesses and new-mechanism tests in lci.rs / lci.jsonl: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"rt3","label":"Add dual-card_frames PolicyInput test for attacked_player_or_planeswalker and player-level CantAttackYouOrPlaneswalkers","reference":"`.lf/scratch/concept-review.html` § Add dual-card_frames PolicyInput test for attacked_player_or_planeswalker and player-level CantAttackYouOrPlaneswalkers: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"df1","label":"LastKnownInfo::base_power for departed BasePower reads & 0.5.0 AddManaPerColor fold","reference":"`.lf/scratch/concept-review.html` § LastKnownInfo::base_power for departed BasePower reads & 0.5.0 AddManaPerColor fold: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":65,"min_revision":65}}</script>
 <script>
 (function () {
   "use strict";
