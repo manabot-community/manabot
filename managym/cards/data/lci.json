@@ -6628,6 +6628,113 @@
     "text_box": "Battle cry (Whenever this creature attacks, each other attacking creature gets +1/+0 until end of turn.)\nWhen this creature enters or dies, create a 1/1 black Bat creature token with flying."
   },
   {
+    "key": "lci.screaming_phantom",
+    "scryfall_id": "bc2f3efb-1526-48c0-842a-374af63ea467",
+    "name": "Screaming Phantom",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "MillCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature attacks, mill a card. (Put the top card of your library into your graveyard.)"
+  },
+  {
+    "key": "lci.scytheclaw_raptor",
+    "scryfall_id": "467ffe37-f466-4eea-8efc-50b53e2c27da",
+    "notes": [
+      "\"if it's not their turn\": the caster is the controller (not YourTurn) or an opponent (YourTurn)."
+    ],
+    "name": "Scytheclaw Raptor",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You"},
+          "intervening_if": {"Not": "YourTurn"},
+          "program": [
+            {"effect": "DealDamage", "amount": 4, "what": {"Players": "TriggeringPlayer"}}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "Opponent"},
+          "intervening_if": "YourTurn",
+          "program": [
+            {"effect": "DealDamage", "amount": 4, "what": {"Players": "TriggeringPlayer"}}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a player casts a spell, if it's not their turn, this creature deals 4 damage to them."
+  },
+  {
+    "key": "lci.seeker_of_sunlight",
+    "scryfall_id": "ffcdb10f-4bad-4f89-8e7c-daa5c0c69230",
+    "name": "Seeker of Sunlight",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Scout"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [{"effect": "Explore", "what": "This"}]
+      }
+    ],
+    "text_box": "{2}{G}: This creature explores. Activate only as a sorcery. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on this creature, then put the card back or put it into your graveyard.)"
+  },
+  {
+    "key": "lci.seismic_monstrosaur",
+    "scryfall_id": "98aeb9dc-18f9-4120-ac3d-226c62a1dc1d",
+    "name": "Seismic Monstrosaur",
+    "mana_cost": "{4}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur"],
+    "power": 6,
+    "toughness": 5,
+    "keywords": ["trample"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Land"}}],
+        "mana_cost": "{2}{R}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Mountain"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Trample\n{2}{R}, Sacrifice a land: Draw a card.\nMountaincycling {2} ({2}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)"
+  },
+  {
     "key": "lci.self_reflection",
     "scryfall_id": "1242203d-c9b5-4ab6-802e-e222f92291e9",
     "name": "Self-Reflection",
@@ -6680,6 +6787,170 @@
       }
     ],
     "text_box": "Vigilance\nWhenever this creature enters or attacks, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
+  },
+  {
+    "key": "lci.shipwreck_sentry",
+    "scryfall_id": "814803bc-72cd-46db-b957-4322f2a7b28a",
+    "name": "Shipwreck Sentry",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pirate"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["defender"],
+    "statics": [
+      {
+        "static": "CreatureRule",
+        "scope": "This",
+        "rule": "AttacksDespiteDefender",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Artifact"}},
+          "op": "Ge",
+          "right": 1
+        }
+      }
+    ],
+    "text_box": "Defender\nAs long as an artifact entered the battlefield under your control this turn, this creature can attack as though it didn't have defender."
+  },
+  {
+    "key": "lci.sinuous_benthisaur",
+    "scryfall_id": "7a58639c-001f-4cb1-89fd-0a0967b86977",
+    "name": "Sinuous Benthisaur",
+    "mana_cost": "{5}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "LibraryTop": {
+                  "value": "Arithmetic",
+                  "op": "Add",
+                  "left": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "subtype": "Cave"
+                      }
+                    }
+                  },
+                  "right": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Graveyard"],
+                        "whose": {"owned_by": "You"},
+                        "subtype": "Cave"
+                      }
+                    }
+                  }
+                }
+              },
+              "min": 2,
+              "max": 2,
+              "effects": [
+                {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, look at the top X cards of your library, where X is the number of Caves you control plus the number of Cave cards in your graveyard. Put two of those cards into your hand and the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "lci.skullcap_snail",
+    "scryfall_id": "0d96d019-5d80-468a-b891-e3e99346372a",
+    "name": "Skullcap Snail",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Fungus", "Snail"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {
+                      "effect": "SelectCards",
+                      "from": {"Zone": "Hand"},
+                      "min": 1,
+                      "max": 1,
+                      "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, target opponent exiles a card from their hand."
+  },
+  {
+    "key": "lci.soaring_sandwing",
+    "scryfall_id": "e7833724-aec6-41a4-a7ea-2aa722467732",
+    "name": "Soaring Sandwing",
+    "mana_cost": "{4}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur"],
+    "power": 3,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 3}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Plains"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, you gain 3 life.\nPlainscycling {2} ({2}, Discard this card: Search your library for a Plains card, reveal it, put it into your hand, then shuffle.)"
   },
   {
     "key": "lci.song_of_stupefaction",
@@ -6755,6 +7026,49 @@
       }
     ],
     "text_box": "Enchant creature or Vehicle\nWhen this Aura enters, you may mill two cards. (You may put the top two cards of your library into your graveyard.)\nFathomless descent — Enchanted permanent gets -X/-0, where X is the number of permanent cards in your graveyard."
+  },
+  {
+    "key": "lci.soulcoil_viper",
+    "scryfall_id": "1125fdf2-2dbb-49a6-b76f-8cd6c3d6fab4",
+    "name": "Soulcoil Viper",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Snake"],
+    "power": 2,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "Move",
+                "what": "Target",
+                "to": "Battlefield",
+                "with_counters": [{"kind": "finality"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{B}, {T}, Sacrifice this creature: Return target creature card from your graveyard to the battlefield with a finality counter on it. Activate only as a sorcery. (If a creature with a finality counter on it would die, exile it instead.)"
   },
   {
     "key": "lci.souls_of_the_lost",
@@ -7128,6 +7442,96 @@
     "text_box": "Menace\nAt the beginning of your end step, if you descended this turn, put a +1/+1 counter on this creature. (You descended if a permanent card was put into your graveyard from anywhere.)\n{2}{B}, Sacrifice this creature: Target creature gets -X/-X until end of turn, where X is this creature's power."
   },
   {
+    "key": "lci.staunch_crewmate",
+    "scryfall_id": "143e9845-8a11-4fc4-b116-29a929985146",
+    "name": "Staunch Crewmate",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pirate"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 4},
+              "predicate": {"any_of": [{"card_type": "Artifact"}, {"subtype": "Pirate"}]},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, look at the top four cards of your library. You may reveal an artifact or Pirate card from among them and put it into your hand. Put the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "lci.stinging_cave_crawler",
+    "scryfall_id": "6a230208-84ae-4f48-afbd-a0d50596ad27",
+    "name": "Stinging Cave Crawler",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Insect", "Horror"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 4
+          },
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "LoseLife", "player": "You", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nDescend 4 — Whenever this creature attacks, if there are four or more permanent cards in your graveyard, you draw a card and you lose 1 life."
+  },
+  {
     "key": "lci.subterranean_schooner",
     "scryfall_id": "2c87307e-59f0-4747-b0d2-e8b65f4b260e",
     "name": "Subterranean Schooner",
@@ -7282,6 +7686,32 @@
       {"replace": "AsEntersChoose", "kind": "Color"}
     ],
     "text_box": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{T}: Add two mana of the chosen color. Spend this mana only to activate abilities of land sources."
+  },
+  {
+    "key": "lci.sunshot_militia",
+    "scryfall_id": "d3114f5c-21e9-43c3-abe3-3cf1da20916f",
+    "name": "Sunshot Militia",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 1,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "Tap": [
+              {"predicate": {"card_types_any": ["Artifact", "Creature"]}, "count": 2},
+              "Printed"
+            ]
+          }
+        ],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}]
+      }
+    ],
+    "text_box": "Tap two untapped artifacts and/or creatures you control: This creature deals 1 damage to each opponent. Activate only as a sorcery."
   },
   {
     "key": "lci.swashbucklers_whip",
@@ -7503,6 +7933,64 @@
     "text_box": "Tectonic Hazard deals 1 damage to each opponent and each creature they control."
   },
   {
+    "key": "lci.tendril_of_the_mycotyrant",
+    "scryfall_id": "afa464fe-978f-43de-ac35-79be4b12f0d9",
+    "name": "Tendril of the Mycotyrant",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Fungus", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "mana_cost": "{5}{G}{G}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "none_of": [{"card_type": "Creature"}],
+                "card_type": "Land"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 7},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": "BecomeCreature",
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddSubtypes": ["Fungus"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"SetBasePt": {"power": 0, "toughness": 0}},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["haste"]},
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{5}{G}{G}: Put seven +1/+1 counters on target noncreature land you control. It becomes a 0/0 Fungus creature with haste. It's still a land."
+  },
+  {
     "key": "lci.terror_tide",
     "scryfall_id": "0a281d2c-20b9-4887-a924-9be6c07b7629",
     "name": "Terror Tide",
@@ -7569,6 +8057,74 @@
       }
     ],
     "text_box": "Fathomless descent — All creatures get -X/-X until end of turn, where X is the number of permanent cards in your graveyard."
+  },
+  {
+    "key": "lci.the_ancient_one",
+    "scryfall_id": "66dd43d7-76a7-46ea-b431-097fcea417af",
+    "name": "The Ancient One",
+    "mana_cost": "{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Spirit", "God"],
+    "power": 8,
+    "toughness": 8,
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{U}{B}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "Discard"},
+          {
+            "effect": "If",
+            "condition": {"if": "CardsThisWayMatch"},
+            "then": [
+              {
+                "effect": "WhenYouDo",
+                "x": {"value": "Property", "of": "CardsThisWay", "property": "ManaValue"},
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+                    "effects": [{"effect": "MillCards", "player": "Target", "count": "X"}]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantAttackOrBlock",
+        "unless": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": [
+                  "Artifact",
+                  "Battle",
+                  "Creature",
+                  "Enchantment",
+                  "Land",
+                  "Planeswalker"
+                ]
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 8
+        }
+      }
+    ],
+    "text_box": "Descend 8 — The Ancient One can't attack or block unless there are eight or more permanent cards in your graveyard.\n{2}{U}{B}: Draw a card, then discard a card. When you discard a card this way, target player mills cards equal to its mana value."
   },
   {
     "key": "lci.the_belligerent",
@@ -7931,6 +8487,46 @@
       }
     ],
     "text_box": "This spell costs {X} less to cast, where X is the greatest power among creatures you control.\nWhenever one or more nontoken creatures you control die, create a green Fungus Dinosaur creature token with base power and toughness each equal to the total power of those creatures.\n{2}, {T}: Double target creature's power until end of turn."
+  },
+  {
+    "key": "lci.thousand_moons_crackshot",
+    "scryfall_id": "741a7439-965d-49f2-b43e-053f29196e6b",
+    "name": "Thousand Moons Crackshot",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{2}{W}"},
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                        "min": 1,
+                        "max": 1
+                      },
+                      "effects": [{"effect": "Tap", "what": "Target"}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, you may pay {2}{W}. When you do, tap target creature."
   },
   {
     "key": "lci.thousand_moons_smithy",
