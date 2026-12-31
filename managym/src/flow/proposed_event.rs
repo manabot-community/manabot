@@ -136,6 +136,11 @@ pub(crate) struct ZoneEntry {
     pub profile: SpellProfile,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub prepared: bool,
+    /// CR 702.167a: the exiled permanent is a craft material its controller
+    /// pays as they activate Craft ("exiled while you're activating a craft
+    /// ability").
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub craft_material: bool,
     /// Shuffle the owner's library after the batch, revealing this card first
     /// when requested. A replaced mill can shuffle without a zone change.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -459,6 +464,7 @@ impl ZoneEntry {
                 rebound: self.rebound,
                 exile_return: self.exile_return,
                 exile_plotted: self.exile_plotted,
+                craft_material: self.craft_material,
                 face_down: self.face_down,
                 counters: self.counters.clone(),
                 ..Self::default()
@@ -1066,6 +1072,13 @@ fn token_name(key: &str) -> &str {
 }
 
 impl ReplacementCandidate {
+    fn matches_token(&self, game: &Game, token: &TokenSource, predicate: &CardPredicate) -> bool {
+        predicate.is_default()
+            || game.with_predicate_source(Asker::Source(self.source()), predicate, |source| {
+                token.matches(predicate, source)
+            })
+    }
+
     fn controller(&self, game: &Game) -> Option<PlayerId> {
         self.effect_controller
             .or_else(|| game.source_controller(self.source()))
@@ -2535,8 +2548,12 @@ fn duplicate_fold_key(
         }),
         (
             ProposedEvent::CreateTokens { .. },
-            ReplacementEffect::MultiplyTokens { multiplier, .. },
-        ) => Some(DuplicateFoldKey::Tokens((*multiplier).max(0))),
+            ReplacementEffect::MultiplyTokens {
+                multiplier,
+                predicate,
+                ..
+            },
+        ) if predicate.is_default() => Some(DuplicateFoldKey::Tokens((*multiplier).max(0))),
         (
             event,
             ReplacementEffect::ModifyCounters {
@@ -3636,7 +3653,17 @@ impl Game {
         // Count simultaneous reveals together before any card goes hidden.
         self.remember_revealed_decklists(&revealed_departures);
         let sources = if departing.iter().any(|(lki, _)| lki.is_some()) {
-            self.snapshot_trigger_sources()
+            // CR 603.10a. A self-only listener needs LKI only when its
+            // own appearance is leaving. Index the whole simultaneous batch.
+            let objects = std::cell::LazyCell::new(|| {
+                let mut ids: smallvec::SmallVec<[_; 1]> = departing
+                    .iter()
+                    .filter_map(|(lki, _)| lki.as_ref().map(|lki| lki.object))
+                    .collect();
+                ids.sort_unstable();
+                ids
+            });
+            self.snapshot_trigger_sources(|object| objects.binary_search(&object).is_ok())
         } else {
             Vec::new()
         };
@@ -6082,26 +6109,26 @@ impl Game {
                 added,
                 ..
             } if *count > 0 => {
-                let applies = |source, you, effect: &ReplacementEffect| match effect {
-                    ReplacementEffect::MultiplyTokens { controlled_by, .. } => {
-                        controlled_by.includes(you, *controller)
-                    }
-                    _ if you != *controller => false,
-                    ReplacementEffect::ReplaceTokenCreation {
-                        with: TokenReplacement::CopyOfAttached,
-                        ..
-                    } if self.attached_host(source).is_none() => false,
-                    ReplacementEffect::AddTokens { predicate, .. }
-                    | ReplacementEffect::ReplaceTokenCreation { predicate, .. } => self
-                        .with_predicate_source(Asker::Source(source), predicate, |source| {
-                            definition.matches(predicate, source)
-                                || added
-                                    .as_deref()
-                                    .into_iter()
-                                    .flatten()
-                                    .any(|(extra, _)| extra.matches(predicate, source))
-                        }),
-                    _ => false,
+                let applies = |source, you, effect: &ReplacementEffect| {
+                    let predicate = match effect {
+                        ReplacementEffect::MultiplyTokens { controlled_by, predicate, .. }
+                            if controlled_by.includes(you, *controller) => predicate,
+                        _ if you != *controller => return false,
+                        ReplacementEffect::ReplaceTokenCreation {
+                            with: TokenReplacement::CopyOfAttached,
+                            ..
+                        } if self.attached_host(source).is_none() => return false,
+                        ReplacementEffect::AddTokens { predicate, .. }
+                        | ReplacementEffect::ReplaceTokenCreation { predicate, .. } => predicate,
+                        _ => return false,
+                    };
+                    predicate.is_default() || self.with_predicate_source(Asker::Source(source), predicate, |source| {
+                        definition.matches(predicate, source)
+                            || added.as_deref().into_iter().flatten().any(|(extra, n)| {
+                                (*n > 0 || !matches!(effect, ReplacementEffect::MultiplyTokens { .. }))
+                                    && extra.matches(predicate, source)
+                            })
+                    })
                 };
                 self.replacements_with_players(
                     self.functioning_replacements(None),
@@ -7585,10 +7612,7 @@ impl Game {
                     with, predicate, ..
                 },
             ) => {
-                let asker = Asker::Source(candidate.identity.source);
-                let matches = |source: &TokenSource| {
-                    self.with_predicate_source(asker, predicate, |p| source.matches(predicate, p))
-                };
+                let matches = |token: &TokenSource| candidate.matches_token(self, token, predicate);
                 let replacement = match with {
                     TokenReplacement::Token(key) => TokenSource::Registered {
                         key: key.clone(),
@@ -7651,12 +7675,26 @@ impl Game {
                 }
             }
             (
-                ProposedEvent::CreateTokens { count, added, .. },
-                ReplacementEffect::MultiplyTokens { multiplier, .. },
+                ProposedEvent::CreateTokens {
+                    definition,
+                    count,
+                    added,
+                    ..
+                },
+                ReplacementEffect::MultiplyTokens {
+                    multiplier,
+                    predicate,
+                    ..
+                },
             ) => {
-                *count = count.saturating_mul(*multiplier).max(0);
-                for (_, extra) in added.as_deref_mut().into_iter().flatten() {
-                    *extra = extra.saturating_mul(*multiplier).max(0);
+                let multiply = |token: &TokenSource, count: &mut i32| {
+                    if candidate.matches_token(self, token, predicate) {
+                        *count = count.saturating_mul(*multiplier).max(0);
+                    }
+                };
+                multiply(definition, count);
+                for (token, extra) in added.as_deref_mut().into_iter().flatten() {
+                    multiply(token, extra);
                 }
             }
             (
@@ -7674,12 +7712,8 @@ impl Game {
                 },
             ) => {
                 let amount = if *per_token {
-                    let asker = Asker::Source(candidate.identity.source);
-                    let matching = |source: &TokenSource| {
-                        self.with_predicate_source(asker, predicate, |p| {
-                            source.matches(predicate, p)
-                        })
-                    };
+                    let matching =
+                        |token: &TokenSource| candidate.matches_token(self, token, predicate);
                     let primary = if matching(definition) { *created } else { 0 };
                     let total = added
                         .as_deref()
@@ -10473,6 +10507,7 @@ mod tests {
                 optional: true,
             },
             ReplacementEffect::MultiplyTokens {
+                predicate: Default::default(),
                 controlled_by: Actor::You,
                 multiplier: 2,
             },
@@ -10494,6 +10529,7 @@ mod tests {
     fn token_multipliers_fold_equal_and_keep_non_commuting_adds() {
         use crate::state::predicate::CardPredicate;
         let multiply = |multiplier| ReplacementEffect::MultiplyTokens {
+            predicate: Default::default(),
             controlled_by: Actor::You,
             multiplier,
         };
@@ -10778,6 +10814,7 @@ mod tests {
         let (_, batch) = token_fixture(vec![]);
         let event = batch.events[0].event.clone();
         let multiply = || ReplacementEffect::MultiplyTokens {
+            predicate: Default::default(),
             controlled_by: Actor::You,
             multiplier: 2,
         };

@@ -574,6 +574,188 @@ fn coupled_mana_uses_haste_before_removing_its_counter() {
     finish_payment(&mut game);
 }
 
+fn time_tap() -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![
+            Effect::add_mana(Mana::parse("U")),
+            Effect::remove_counter(ObjectSelector::This, CounterKind::Time),
+        ]
+        .into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn time_taps_match_native_payment_with_and_without_counters() {
+    use crate::flow::mana::{ManaActivationKind, Obligation, PaymentCandidate, SourceReservation};
+    for counters in [0, 3] {
+        let mut game = payment_game(355, [("Forest", 39), ("Gray Ogre", 1)]);
+        game.keep_opening_hands();
+        let payer = put(&mut game, "Gray Ogre");
+        let forest = put(&mut game, "Forest");
+        let object = game.permanent_object(payer).unwrap();
+        game.state[object].activated_abilities = vec![time_tap()];
+        game.state
+            .change_counters(payer, CounterKind::Time, counters);
+        let model = PaymentModel::current(&game, PAYER, None);
+        let pool = game.pooled_mana(PAYER);
+        for (cost, payable) in [("GU", true), ("UU", false), ("2U", false)] {
+            let owed = [Obligation::mana(ManaCost::parse(cost))];
+            let problem = model.problem(&pool, &owed);
+            assert_eq!(problem.witness().is_some(), payable);
+            assert_eq!(problem.is_feasible(), payable);
+            assert!(!problem.reserving_tap(payer).is_feasible());
+            for step in [
+                PaymentCandidate::Produce(forest, ManaActivationKind::FixedTap),
+                PaymentCandidate::Produce(payer, ManaActivationKind::Activated(0)),
+            ] {
+                assert_eq!(
+                    model.coupled.as_ref().unwrap().time_taps_payable(
+                        &model,
+                        &pool,
+                        &owed,
+                        Some(&step)
+                    ),
+                    Some(payable)
+                );
+                assert_eq!(
+                    model.problem(&pool, &owed).witness_after(step).is_some(),
+                    payable
+                );
+            }
+        }
+        if counters > 0 {
+            let mut reserved = model.clone();
+            reserved.reserve(SourceReservation::Counters {
+                permanent: payer,
+                kind: CounterKind::Time,
+                amount: counters,
+            });
+            assert_eq!(
+                reserved
+                    .coupled
+                    .as_ref()
+                    .unwrap()
+                    .time_taps_payable(&reserved, &pool, &[], None),
+                None
+            );
+        }
+    }
+}
+
+#[test]
+fn time_taps_count_only_the_selected_output_during_payment() {
+    use crate::flow::mana::PaymentCandidate;
+
+    let mut game = payment_game(355, [("Forest", 37), ("Gray Ogre", 3)]);
+    game.keep_opening_hands();
+    let [first, second, choice] = std::array::from_fn(|_| put(&mut game, "Gray Ogre"));
+    for payer in [first, second] {
+        let object = game.permanent_object(payer).unwrap();
+        game.state[object].activated_abilities = vec![time_tap()];
+        game.state.change_counters(payer, CounterKind::Time, 1);
+    }
+    let object = game.permanent_object(choice).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::ChooseOne {
+            options: ["R", "G"]
+                .map(|mana| vec![Effect::add_mana(Mana::parse(mana))])
+                .into(),
+        }]
+        .into(),
+        ..Default::default()
+    }];
+    pay_during_resolution(&mut game, "GUU", 0);
+    step_action(&mut game, activate(choice, 0)).unwrap();
+    let model = PaymentModel::current(&game, PAYER, None);
+    let pool = game.pooled_mana(PAYER);
+    let owed = game.payment_obligations_for(PAYER, &model);
+    for (mode, payable) in [(0, false), (1, true)] {
+        let step = PaymentCandidate::Mode(mode);
+        assert_eq!(
+            model
+                .coupled
+                .as_ref()
+                .unwrap()
+                .time_taps_payable(&model, &pool, &owed, Some(&step)),
+            Some(payable)
+        );
+        assert_eq!(
+            model.problem(&pool, &owed).witness_after(step).is_some(),
+            payable
+        );
+        assert_eq!(
+            offer(
+                &game,
+                &Action::ChooseMode {
+                    player: PAYER,
+                    mode
+                }
+            ),
+            payable
+        );
+    }
+    choose_mana(&mut game, "G");
+    step_action(&mut game, activate(first, 0)).unwrap();
+    assert_eq!(
+        game.live_permanent(first).counter_count(CounterKind::Time),
+        0
+    );
+    assert_eq!(
+        game.live_permanent(second).counter_count(CounterKind::Time),
+        1
+    );
+    choose_mana(&mut game, "U");
+    activate_for(&mut game, second, 0, "U");
+    finish_payment(&mut game);
+    assert_eq!(
+        game.live_permanent(second).counter_count(CounterKind::Time),
+        0
+    );
+    assert_eq!(game.pooled_mana(PAYER).total(), 0);
+}
+
+#[test]
+fn time_taps_must_preserve_haste_until_the_other_creature_taps() {
+    let mut game = payment_game(355, [("Forest", 38), ("Gray Ogre", 2)]);
+    game.keep_opening_hands();
+    let payer = put(&mut game, "Gray Ogre");
+    let sick = game
+        .scenario_force_battlefield(PAYER, "Gray Ogre", false)
+        .unwrap();
+    let object = game.permanent_object(payer).unwrap();
+    let other = game.permanent_object(sick).unwrap();
+    game.state.change_counters(payer, CounterKind::Time, 1);
+    game.state[object]
+        .statics
+        .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+            scope: StaticScope::all(CardPredicate::creature()),
+            condition: Some(Condition::at_least(
+                ObjectSelector::This
+                    .property(ObjectProperty::Counters(CounterKind::Time), Aggregate::Sum),
+                1,
+            )),
+            keywords: Keywords::of(&[Keyword::Haste]),
+        }));
+    for id in [object, other] {
+        game.state[id].activated_abilities = vec![time_tap()];
+    }
+    pay_during_resolution(&mut game, "UU", 0);
+    assert!(offer(&game, &activate(sick, 0)));
+    assert!(!offer(&game, &activate(payer, 0)));
+    step_action(&mut game, activate(sick, 0)).unwrap();
+    choose_mana(&mut game, "U");
+    step_action(&mut game, activate(payer, 0)).unwrap();
+    choose_mana(&mut game, "U");
+    finish_payment(&mut game);
+    assert_eq!(
+        game.live_permanent(payer).counter_count(CounterKind::Time),
+        0
+    );
+}
+
 #[test]
 fn coupled_counted_tap_reads_counters_removed_by_mana() {
     let mut game = payment_game(355, [("Forest", 38), ("Gray Ogre", 2)]);

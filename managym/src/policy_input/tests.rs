@@ -14046,10 +14046,14 @@ fn replay_position(
     env.reset(setup).unwrap();
     env.step(0).unwrap();
     env.step(0).unwrap();
-    let mut edits = vec![
+    // Each edit can draw only from appearances present at the start of its
+    // batch. Let cleared opening-hand cards rejoin the library first.
+    env.edit_game_state([
         GameStateEdit::ClearHand { player: 0 },
         GameStateEdit::ClearHand { player: 1 },
-    ];
+    ])
+    .unwrap();
+    let mut edits = Vec::new();
     edits.extend(hand.iter().map(|name| GameStateEdit::MoveCard {
         player: 0,
         name: name.to_string(),
@@ -14093,6 +14097,112 @@ fn pass_until_offer(env: &mut crate::Env, choose: impl Fn(&Action) -> bool) -> i
 fn take_offer(env: &mut crate::Env, choose: impl Fn(&Action) -> bool) {
     let slot = pass_until_offer(env, choose);
     env.step(slot).unwrap();
+}
+
+#[test]
+fn nonland_explore_replays_both_choices_in_both_layouts() {
+    let mut env = replay_position(
+        DecklistMode::Open,
+        &["River Herald Scout"],
+        &["Island", "Island", "Merfolk Cave-Diver"],
+        "Gray Ogre",
+        0,
+    );
+    take_offer(&mut env, |a| matches!(a, Action::CastSpell { .. }));
+    pass_until_offer(&mut env, |a| matches!(a, Action::SelectCard { .. }));
+    let game = env.game.as_ref().unwrap();
+    let top = game.library_top_objects(PlayerId(0), 1)[0];
+    assert!(matches!(
+        game.action_space().unwrap().actions.as_slice(),
+        [Action::SelectCard { object, .. }, Action::Decline { .. }] if *object == top
+    ));
+    let capture = env.capture_decision(0, 0).unwrap();
+    let marker = (TokenKind::Text as u16, name_value("exploring creature"));
+    let frame = capture
+        .frames
+        .iter()
+        .find(|f| f.effect_execution.contains(&marker))
+        .unwrap();
+    assert!(frame
+        .effect_execution_description
+        .as_ref()
+        .unwrap()
+        .contains("event: explore"));
+    for name in ["River Herald Scout", "Gray Ogre"] {
+        let id = default_content_pack().definition_id(name).unwrap().0;
+        assert!(frame
+            .effect_execution_references
+            .iter()
+            .any(|r| r.definition == Some(id) && r.object.is_some()));
+        assert!(frame
+            .effect_execution_summary
+            .iter()
+            .any(|line| line.contains(name)));
+    }
+    assert!(env.capture_decision(1, 0).is_err());
+    assert!(!env
+        .observation_for_player(1)
+        .unwrap()
+        .continuation
+        .iter()
+        .any(|f| f.effect_execution.contains(&marker)));
+    let event = vec![variant("GameEvent::Explored")];
+    assert!(crate::agent::record_vocabulary::missing_program_tokens(&event).is_empty());
+    check_projections(game, |_, input| {
+        let node = input.nodes.iter().position(|n| n.programs.contains(&event));
+        if input.viewer == PlayerId(1) {
+            assert!(node.is_none());
+            assert_eq!(offers(input).count(), 0);
+            return;
+        }
+        assert_eq!(offers(input).count(), 2);
+        let source = node.unwrap();
+        let operand = |label| {
+            let edge = answers(input, label).find(|e| e.source == source).unwrap();
+            &input.nodes[edge.target]
+        };
+        assert!(matches!(&operand("player").data, NodeData::Player(p) if p.is_viewer == 1));
+        for (role, card) in [
+            ("remembered", "River Herald Scout"),
+            ("revealed", "Gray Ogre"),
+        ] {
+            assert_eq!(
+                operand(role).definition,
+                Some(default_content_pack().definition_id(card).unwrap().0)
+            );
+        }
+    });
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        check_sampled_views(game, viewer);
+    }
+    let json = env.snapshot().unwrap().to_replay_json().unwrap();
+    let replay = crate::agent::env::GameSnapshot::from_replay_json(&json).unwrap();
+    for (slot, mill) in [(0, true), (1, false)] {
+        let mut branch = env.fork().unwrap();
+        let mut restored = replay.restore(Default::default()).unwrap();
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            assert_same_view(game, restored.game.as_ref().unwrap(), viewer);
+        }
+        branch.step(slot).unwrap();
+        restored.step(slot).unwrap();
+        assert_eq!(
+            branch.state_digest().unwrap(),
+            restored.state_digest().unwrap()
+        );
+        let game = branch.game.as_ref().unwrap();
+        assert_eq!(game.library_top_objects(PlayerId(0), 1)[0] != top, mill);
+        assert_eq!(
+            game.state
+                .zones
+                .zone_objects(ZoneType::Graveyard, PlayerId(0))
+                .len(),
+            usize::from(mill)
+        );
+        assert_eq!(game.state.stack_objects.len(), 1, "Cave-Diver triggered");
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            assert_same_view(game, restored.game.as_ref().unwrap(), viewer);
+        }
+    }
 }
 
 #[test]

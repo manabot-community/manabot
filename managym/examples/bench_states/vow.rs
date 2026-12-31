@@ -356,6 +356,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 PlayerId(0),
                 [Affected::Player(PlayerId(0))],
                 Modification::replacement(ReplacementEffect::MultiplyTokens {
+                    predicate: Default::default(),
                     controlled_by: managym::state::ability::Actor::You,
                     multiplier: 2,
                 }),

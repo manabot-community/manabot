@@ -6167,11 +6167,11 @@ mod cache_tests {
 
     fn assert_cast_reuses_board(game: &mut Game) {
         let board = game.layer_board();
-        game.snapshot_trigger_sources();
+        game.snapshot_trigger_sources(|_| true);
         let triggers = game.derived.borrow().trigger_index.clone().unwrap();
         announce_from_hand(game);
         assert!(Arc::ptr_eq(&board, &game.layer_board()));
-        game.snapshot_trigger_sources();
+        game.snapshot_trigger_sources(|_| true);
         assert!(Arc::ptr_eq(
             &triggers,
             game.derived.borrow().trigger_index.as_ref().unwrap()

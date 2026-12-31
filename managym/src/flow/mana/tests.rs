@@ -2888,6 +2888,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             "Foreboding Statue",
             "Gemstone Mine",
             "Grove of the Burnwillows",
+            "Temple of Cyclical Time",
             "Rubble Rouser",
             "Strixhaven Stadium",
             "Talisman of Conviction",
