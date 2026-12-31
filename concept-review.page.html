@@ -1,69 +1,95 @@
-<h1>Concept &amp; Card Review — MKM Closure Remaining 5 Cards (<code>cf0ff1</code>)</h1>
+<h1>Concept &amp; Card Review — MKM Closure Batch (<code>cf0ff1</code>)</h1>
 
 <p>
-  <strong>Area &amp; setup:</strong> Remaining 5 Murders at Karlov Manor (MKM) Standard-legal cards
+  <strong>Area &amp; setup:</strong> 3 Murders at Karlov Manor (MKM) Standard-legal cards
   (<code>Melek, Reforged Researcher</code>, <code>Tomik, Wielder of Law</code>,
-  <code>Voja, Jaws of the Conclave</code>, <code>Cryptex</code>, <code>A Killer Among Us</code>)
-  across <code>managym/cards/</code>, <code>managym/state/</code>, <code>managym/src/flow/</code>,
-  <code>managym/src/agent/</code>, <code>managym/src/policy_input/</code>,
-  <code>manabot/semantic/text_observation.py</code>, and <code>academy/ui/</code>, serving local
-  two-seat self-play, determinized search/replay, and Academy browser play on <code>mini-heart</code>
-  (macOS, <code>uv run</code>, <code>sccache</code>, serialized native builds via <code>lockf</code>).
+  <code>Voja, Jaws of the Conclave</code>) across <code>managym/cards/</code> and
+  <code>managym/src/flow/</code>, serving local two-seat play, replay, and coverage gates on
+  <code>mini-heart</code> (macOS, <code>uv run</code>, <code>sccache</code>, serialized native
+  builds via <code>lockf</code>). Per the Dec 30 operator decision, <code>Cryptex</code>
+  (<code data-no-check>f6d22a7b-c0c6-829e-b06e-08b56c667700</code>) and <code>A Killer Among Us</code>
+  (<code data-no-check>34552343-2751-8e1f-867d-55fe6c667700</code>) were split into dedicated <code>code</code>-graph
+  Works and their partial scaffolding was cleanly reverted.
 </p>
 
-<h2>Verdict: <code>iterate</code> (Pass 1)</h2>
+<h2>Verdict: <code>iterate</code> (Pass 1 after split — 2 surgical test-only fixes in <code>mkm.rs</code>)</h2>
 <p>
-  Slice 1 (<code>68f3b74db</code>: Melek, Tomik, Voja) passes its 6 new card tests, 5 Mangara
-  regression tests, 68 <code>catalog</code> tests, <code>oracle_rulings_ledger_is_valid</code>, and
-  <code>cr_citations</code>, but the batch is incomplete and fails handoff checks:
+  The 3 card definitions, the unified planeswalker-defender helper
+  (<code>Game::attack_target_is_player_or_planeswalker</code>), printings, Scryfall snapshot,
+  rulings/judge-QA ledgers, public API, and every runnable Rust and Python handoff check pass on
+  <code>68def2736</code>. Two small test-only defects in <code>managym/cards/tests/cards/mkm.rs</code>
+  remain before landing:
 </p>
 <ul>
-  <li><strong>2 of 5 assigned cards unbuilt with unjustified <code>blocked_on</code> entries:</strong>
-    Pass 3 deferred <code>Cryptex</code> and <code>A Killer Among Us</code> in
-    <code>.lf/scratch/batch.tsv</code> without an open Task, even though both are scoped local/consumer
-    extensions already mapped in <code>plan.md</code> rather than cross-engine refactors.</li>
-  <li><strong>Handoff checks fail on <code>HEAD</code>:</strong>
-    <code>printings::tests::printing_records_cover_the_catalog_and_all_shards</code> fails (exit 101),
-    <code>scripts/rulings_census.py --set mkm</code> fails (exit 1, 3 stale zero-ruling rows because
-    <code>printings/mkm.tsv</code> lacks Melek/Tomik/Voja), and
-    <code>scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code> fails (exit 2,
-    <code>managym/_managym*.so</code> not rebuilt).</li>
-  <li><strong>Planeswalker defender check has an unsound <code>map_or(true)</code> fallback and duplicates logic</strong>
-    across <code>triggers.rs:2647</code> and <code>statics.rs:3895</code>.</li>
-  <li><strong>Slice 1 misses planned rules and upstream edge-case tests</strong>
-    (Tomik attacker-removed-from-combat &amp; Battle defender; Voja Changeling, resolution-time recount,
-    and Ward <code>{3}</code>; Melek pre-entry instant/sorcery, creature-first, opponent's turn, ability loss).</li>
+  <li><strong>7 accidental collateral edits in unrelated <code>mkm.rs</code> tests:</strong>
+    Commit <code>689be0693</code> ran an unanchored replace of <code>set_player_mana_pool(0, "2R")</code>
+    &rarr; <code>"RRR"</code> and <code>"2U"</code> &rarr; <code>"UUU"</code> across 7 unrelated existing
+    tests (lines 1937, 2206, 7397, 8840, 8890, 10186, 13647), altering unrelated test fixtures
+    (notably <code>goblin_maskmaker_does_not_discount_the_face_up_cast</code> where <code>"2R"</code>
+    sat directly above <code>"3R"</code>).</li>
+  <li><strong>Sole engine change lacks Battle test coverage &amp; stale doc comment:</strong>
+    <code>tomik_rechecks_attackers_when_the_trigger_resolves</code> claims in its doc comment to test
+    <code>remove_from_combat</code> failure without asserting it, and no test verifies Tomik ignores an
+    attacker aimed at a Battle you protect (<code>Invasion of Gobakhan</code>).</li>
 </ul>
+
+<h2>Review Targets Status (from Pass 1 + Dec 30 Operator Split)</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Target</th>
+      <th>Status</th>
+      <th>Evidence on <code>68def2736</code></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Split <code>Cryptex</code> &amp; <code>A Killer Among Us</code></td>
+      <td><strong>MET</strong></td>
+      <td>Both dedicated <code>code</code> Works verified open (<code data-no-check>f6d22a7b</code>, <code data-no-check>34552343</code>); removed from <code>.lf/scratch/batch.tsv</code>; Cryptex commits cleanly reverted (0 remnants in <code>git diff origin/main...HEAD</code>).</td>
+    </tr>
+    <tr>
+      <td>Unify planeswalker-defender predicate</td>
+      <td><strong>MET</strong></td>
+      <td>Single owner <code>Game::attack_target_is_player_or_planeswalker</code> in <code>combat_actions.rs:1247</code> using <code>.is_ok_and(|id| ...is_planeswalker())</code>, called from both <code>triggers.rs:2648</code> and <code>statics.rs:3886</code>.</td>
+    </tr>
+    <tr>
+      <td>Handoff checks &amp; printings/fixtures</td>
+      <td><strong>MET</strong></td>
+      <td><code>fmt</code>, <code>printings::</code> (4/4), <code>catalog</code> (68/68), <code>observability</code> (123/123), <code>conformance_tests</code> (6/6), <code>rules_tests</code> (6/6), <code>state_edit</code> (29/29), <code>check_scryfall.py</code> (7488/0), <code>coverage.py --batch</code> (3/3 Ready), <code>rulings_census.py --set mkm</code> (0 missing/stale), <code>judge_qa_census.py check</code> (0 missing/stale), and <code>public_api.py check</code> all pass.</td>
+    </tr>
+    <tr>
+      <td>Clean directed test diff in <code>mkm.rs</code></td>
+      <td><strong>UNMET</strong></td>
+      <td>7 unrelated tests accidentally edited by global replace in <code>689be0693</code>; Tomik Battle-protector exclusion and <code>remove_from_combat</code> recheck assertion still missing.</td>
+    </tr>
+  </tbody>
+</table>
 
 <h2>Domain vs Code Concepts</h2>
 <table>
   <thead>
     <tr>
       <th>CR / Domain Concept</th>
-      <th>Current Code / Plan State</th>
+      <th>Current Code</th>
       <th>Alignment</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td><strong>CR 508.1b / 506.4c / 603.4:</strong> Attacking you and/or planeswalkers you control (excluding Battles)</td>
-      <td><code>triggers.rs:2648</code> and <code>statics.rs:3895</code> inline duplicate closures using <code>lookup_current_permanent(object).map_or(true, |id| ...is_planeswalker())</code></td>
-      <td><strong>Mismatch:</strong> Contradicts <code>triggers.rs:2512</code> (<code>.is_ok_and(...)</code>). Under CR 506.4c (<code>combat.rs:132</code>), a departed planeswalker clears <code>target</code> to <code>None</code>; <code>map_or(true)</code> would only ever misclassify a departed Battle as a planeswalker.</td>
+      <td><strong>CR 604.3 / 601.2f:</strong> Melek graveyard instant/sorcery CDA &amp; first instant/sorcery generic discount</td>
+      <td><code>mkm.melek_reforged_researcher</code> in <code>mkm.json</code> uses <code>Continuous { characteristic_defining: true, SetBasePt }</code> and <code>CostModification</code> with <code>Not(CastThisTurn)</code></td>
+      <td><strong>Aligned:</strong> Zero new engine or state variants; matches existing CDA and once-per-turn discount cards.</td>
     </tr>
     <tr>
-      <td><strong>CR 605.3b / 701.59a:</strong> Inline mana ability with <code>Collect evidence N</code> cost (<code>Cryptex</code>)</td>
-      <td>Not built; Pass 2 note suggested <code>Effect::select_cards</code> in <code>pay_mana_upfront</code>; Pass 3 marked <code>blocked_on</code></td>
-      <td><strong>Mismatch (plan + batch):</strong> <code>Effect::select_cards</code> selects by fixed card count, not variable total MV &ge; <em>N</em> with optional extra cards, and neither emits <code>KeywordAction::CollectEvidence</code> nor respects <code>reserved_graveyard_exiles()</code>. Belongs in <code>Decision::ManaUpfront</code> + <code>EvidenceBudget</code> / <code>Obligation::CollectEvidence</code> in this Task.</td>
+      <td><strong>CR 702.41 / 506.4c / 603.4:</strong> Tomik Affinity for planeswalkers &amp; 2+ attackers at you and/or planeswalkers you control</td>
+      <td><code>mkm.tomik_wielder_of_law</code> + unified <code>Game::attack_target_is_player_or_planeswalker</code> in <code>combat_actions.rs</code></td>
+      <td><strong>Aligned in engine, under-tested:</strong> Helper matches <code>AttackedKind::PlayerOrPlaneswalker</code> (<code>triggers.rs:2513</code>); add Battle-protector and <code>remove_from_combat</code> assertions in <code>mkm.rs</code>.</td>
     </tr>
     <tr>
-      <td><strong>CR 607.2d / 701.16a / 205.3m:</strong> Secret creature-type choice &amp; reveal-chosen cost (<code>A Killer Among Us</code>)</td>
-      <td>Not built; Pass 3 marked <code>blocked_on</code></td>
-      <td><strong>Mostly aligned in plan, one simplification:</strong> <code>ActivatedAbilityOnStack</code> already owns <code>paid: PaymentReceipt</code> (<code>stack_object.rs:646</code>), so <code>StackObjectData.chosen_creature_type</code> can read <code>ability.paid.creature_type()</code> with zero new fields on <code>ActivatedAbilityOnStack</code>.</td>
-    </tr>
-    <tr>
-      <td><strong>CR 604.3 / 601.2f:</strong> Melek CDA &amp; first instant/sorcery discount; Tomik Affinity; Voja Elf/Wolf attack trigger</td>
-      <td>Authored in <code>managym/cards/data/mkm.json</code> (Slice 1)</td>
-      <td><strong>Aligned</strong> on card definitions; missing directed tests for several planned rules/XMage edge cases and missing printing/fixture refreshes.</td>
+      <td><strong>CR 702.21a:</strong> Voja attack trigger (Elves &rarr; +1/+1 counters on each creature; Wolves &rarr; draw) &amp; Ward <code>{3}</code></td>
+      <td><code>mkm.voja_jaws_of_the_conclave</code> in <code>mkm.json</code></td>
+      <td><strong>Aligned:</strong> Counts all Elf/Wolf permanents (not just creatures); covers XMage's <code>test_NoElves</code>, <code>test_2_Elves</code>, plus Changeling and Ward <code>{3}</code>.</td>
     </tr>
   </tbody>
 </table>
@@ -71,136 +97,66 @@
 <h2>Biggest Mismatch &amp; Recommendation</h2>
 
 <p>
-  <strong>1. Premature deferral of <code>Cryptex</code> &amp; <code>A Killer Among Us</code>, plus the
-  <code>Effect::select_cards</code> trap in Pass 2's recon:</strong>
-  <code>Cryptex</code> mirrors <code>ManaUpfrontActivation.graveyard_exile</code> (~20 call sites in
-  <code>mana.rs</code>, <code>decision.rs</code>, <code>card.rs</code>, <code>problem.rs</code>,
-  <code>matcher.rs</code>, <code>coupled.rs</code>), and <code>A Killer Among Us</code> uses the
-  standard omit-default runtime-projection pattern across <code>Observation</code>, <code>PolicyInput</code>,
-  <code>text_observation.py</code>, and <code>Academy</code> (zero size growth on <code>Permanent</code>,
-  reusing <code>ActivatedAbilityOnStack.paid</code>). Both belong in this Task so <code>cf0ff1</code>
-  actually delivers all 5 assigned MKM closure cards.
-</p>
-
-<p>
-  <strong>2. Duplicated planeswalker-defender predicate with unsound <code>map_or(true)</code> fallback:</strong>
+  <strong>Accidental 7-hunk collateral edit in <code>managym/cards/tests/cards/mkm.rs</code></strong>
+  from commit <code>689be0693</code>: replacing <code>"2R"</code> &rarr; <code>"RRR"</code> and
+  <code>"2U"</code> &rarr; <code>"UUU"</code> mutated 7 unrelated existing MKM tests, including
+  <code>goblin_maskmaker_does_not_discount_the_face_up_cast</code> directly above its <code>"3R"</code>
+  assertion. Restore those 7 lines from <code>origin/main</code> and close the Tomik Battle +
+  <code>remove_from_combat</code> test gap in one quick pass.
 </p>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Current diff (<code>triggers.rs</code> &amp; <code>statics.rs</code>)</h4>
-    <lf-diff path="managym/src/flow/triggers.rs" lines="2645-2658">
-      <lf-note line="2651"><code>.map_or(true, ...)</code> disagrees with <code>AttackedKind::PlayerOrPlaneswalker</code> at line 2512 (<code>.is_ok_and(...)</code>) and would treat a departed Battle as a planeswalker.</lf-note>
-    </lf-diff>
-    <lf-diff path="managym/src/flow/statics.rs" lines="3892-3902">
-      <lf-note line="3896">Duplicates the exact predicate from <code>triggers.rs</code> with 40-space indentation.</lf-note>
+    <h4>Accidental collateral diff in <code>mkm.rs</code> (example of 7 hunks)</h4>
+    <lf-diff path="managym/cards/tests/cards/mkm.rs" lines="13640-13652">
+      <lf-note line="13647">Unrelated <code>face_down_spell_discount</code> test changed from <code>"2R"</code> to <code>"RRR"</code> right above <code>"3R"</code> by an unanchored replace in <code>689be0693</code>.</lf-note>
     </lf-diff>
   </div>
   <div slot="after">
-    <h4>Recommended single owner on <code>Game</code></h4>
-    <pre><code>pub(super) fn attack_target_is_player_or_planeswalker(
-    &amp;self,
-    target: AttackTarget,
-    controller: PlayerId,
-) -&gt; bool {
-    match target {
-        AttackTarget::Player(player) =&gt; player == controller,
-        AttackTarget::Permanent(object) =&gt; {
-            self.source_controller(object) == Some(controller)
-                &amp;&amp; self
-                    .lookup_current_permanent(object)
-                    .is_ok_and(|id| self.characteristics(id).types.is_planeswalker())
-        }
-    }
-}</code></pre>
+    <h4>Clean diff</h4>
+    <pre><code>// Restore original "2R" / "2U" on lines 1937, 2206, 7397, 8840, 8890, 10186, 13647.
+// Keep "RRR" / "UUU" only in melek_discount_survives_a_creature_but_not_an_earlier_instant.</code></pre>
     <p>
-      Both <code>AttackSize::AtLeastAtPlayerAndPlaneswalkers</code> (<code>triggers.rs:2647</code>)
-      and <code>Condition::RememberedAttackersAtYou</code> (<code>statics.rs:3893</code>) call this
-      single method. Consistent with CR 506.4c and <code>triggers.rs:2512</code>.
+      Also add <code>combat.remove_from_combat</code> to
+      <code>tomik_rechecks_attackers_when_the_trigger_resolves</code> and add a Tomik test
+      attacking player 0 + an <code>Invasion of Gobakhan</code> protected by player 0 (asserting
+      Tomik does not trigger).
     </p>
   </div>
 </lf-component>
 
-<h3>Slice 1 test gap evidence</h3>
-<lf-file path="managym/cards/tests/cards/mkm.rs" lines="14580-14636"></lf-file>
-
-<h2>Verification Snapshot on <code>68f3b74db</code></h2>
-<ul>
-  <li><code>cargo fmt --manifest-path managym/Cargo.toml --all -- --check</code> — <strong>PASS</strong></li>
-  <li><code>cargo test -p managym-cards --test catalog</code> — <strong>PASS</strong> (68 passed, 0 failed)</li>
-  <li><code>cargo test -p managym-cards --test m -- mkm::melek_ mkm::tomik_ mkm::voja_ m21::mangara_</code> — <strong>PASS</strong> (11 passed, 0 failed)</li>
-  <li><code>cargo test -p managym --test rules_tests -- oracle_rulings cr_citations</code> — <strong>PASS</strong> (4 passed, 0 failed)</li>
-  <li><code>cargo test -p managym-cards --lib printings::</code> — <strong>FAIL</strong> (<code>printing_records_cover_the_catalog_and_all_shards</code>: missing Melek/Tomik/Voja in <code>printings/mkm.tsv</code>)</li>
-  <li><code>uv run --no-project python scripts/rulings_census.py --set mkm</code> — <strong>FAIL</strong> (exit 1: 3 stale zero-ruling rows)</li>
-  <li><code>uv run --no-sync python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code> — <strong>FAIL</strong> (exit 2: native extension not built)</li>
-  <li><code>uv run --no-project python scripts/judge_qa_census.py check</code> — <strong>PASS</strong> (0 missing/stale, but stale until <code>printings/mkm.tsv</code> includes the 5 cards)</li>
-  <li><code>uv run --no-sync python scripts/public_api.py check</code> — <strong>ENV ERROR</strong> (<code>ModuleNotFoundError: pydantic</code> under <code>--no-sync</code>; run in synced venv)</li>
-</ul>
-
 <h2>Findings &amp; Open Questions</h2>
 
-<lf-component name="decision" id="f1" title="Build Cryptex (Slice 2) and A Killer Among Us (Slice 3) instead of deferring via blocked_on" recommendation="Fix here">
+<lf-component name="decision" id="f1" title="Revert 7 accidental mana-pool edits in unrelated mkm.rs tests" recommendation="Fix here">
   <p>
-    <strong>Scope:</strong> <em>This work</em> (core task objective: all 5 MKM closure cards).
-    Clear <code>blocked_on</code> in <code>.lf/scratch/batch.tsv</code>, implement <code>mkm.cryptex</code>
-    via <code>Decision::ManaUpfront</code> (not <code>Effect::select_cards</code>) +
-    <code>EvidenceBudget</code> / <code>Obligation::CollectEvidence</code> + <code>CounterKind::Unlock</code>,
-    and implement <code>mkm.a_killer_among_us</code> via <code>ValueChoiceKind::CreatureTypes</code> +
-    <code>ValueChoice::Secret</code> + <code>PaymentCost::RevealChosen</code> + privacy projection across
-    <code>Observation</code> (reusing <code>ActivatedAbilityOnStack.paid</code>), <code>PolicyInput</code>,
-    <code>decision_memory</code>, <code>text_observation.py</code>, <code>Academy</code>, and
-    <code>determinize</code>/<code>possible_worlds</code>. Add all 7 Oracle ruling witnesses to
-    <code>managym/tests/fixtures/oracle_rulings/mkm.jsonl</code>.
+    <strong>Scope:</strong> <em>This work</em> (test-only cleanup in <code>managym/cards/tests/cards/mkm.rs</code>).
+    Restore lines 1937, 2206, 7397, 8840, 8890, 10186, and 13647 to their <code>origin/main</code>
+    <code>"2R"</code> / <code>"2U"</code> values so the PR diff touches only Melek, Tomik, and Voja tests.
   </p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Unify planeswalker-defender predicate and replace map_or(true) with is_ok_and" recommendation="Fix here">
+<lf-component name="decision" id="f2" title="Add Tomik Battle-protector exclusion and remove_from_combat test assertions" recommendation="Fix here">
   <p>
-    <strong>Scope:</strong> <em>This work</em> (trivial cleanup in <code>triggers.rs</code> / <code>statics.rs</code>).
-    Extract one <code>Game::attack_target_is_player_or_planeswalker</code> helper using
-    <code>.is_ok_and(|id| self.characteristics(id).types.is_planeswalker())</code>.
+    <strong>Scope:</strong> <em>This work</em> (test-only addition in <code>managym/cards/tests/cards/mkm.rs</code>).
+    Exercise <code>Game::attack_target_is_player_or_planeswalker</code> against <code>Invasion of Gobakhan</code>
+    and make <code>tomik_rechecks_attackers_when_the_trigger_resolves</code> match its doc comment.
   </p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Add missing Slice 1 edge-case and upstream tests in managym/cards/tests/cards/mkm.rs" recommendation="Fix here">
+<lf-component name="decision" id="f3" title="Track Cryptex and A Killer Among Us in dedicated code-graph Works" recommendation="Tracked">
   <p>
-    <strong>Scope:</strong> <em>This work</em>.
-    Add: (1) Tomik <code>remove_from_combat</code> recheck failure &amp; Battle-defender exclusion
-    (<code>Invasion of Gobakhan</code> / <code>Invasion of Amonkhet</code>); (2) Voja Changeling,
-    resolution-time Elf/Wolf recount, and Ward <code>{3}</code>; (3) Melek creature-first discount
-    preservation, pre-entry/countered instant-or-sorcery consuming the discount, opponent's turn
-    discount (without discounting opponent's spells), and ability-loss 0/0 CDA.
+    <strong>Scope:</strong> <em>Separate outcomes</em> (already filed per Dec 30 operator decision):
+    <code>Cryptex</code> (<code data-no-check>f6d22a7b-c0c6-829e-b06e-08b56c667700</code>) and
+    <code>A Killer Among Us</code> (<code data-no-check>34552343-2751-8e1f-867d-55fe6c667700</code>).
+    Reference both Work IDs in the PR body.
   </p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="Run full card-batch handoff checks and commit refreshed printings/fixtures" recommendation="Fix here">
+<lf-component name="decision" id="f4" title="Filter Battle-attackers out of remembered batch in AtLeastAtPlayerAndPlaneswalkers" recommendation="File Task">
   <p>
-    <strong>Scope:</strong> <em>This work</em> (required before advancing).
-    Rebuild <code>managym/_managym*.so</code>, run <code>refresh_printings.py</code> and
-    <code>refresh_card_fixture.py</code> with the local Scryfall bulk snapshot, and pass
-    <code>coverage.py report --batch .lf/scratch/batch.tsv</code>, <code>rulings_census.py --set mkm</code>,
-    <code>judge_qa_census.py check</code>, <code>printings::</code>, <code>catalog</code>,
-    <code>observability</code>, <code>conformance_tests</code>, <code>oracle_rulings</code>,
-    <code>mechanic_rulings</code>, <code>cr_citations</code>, <code>state_edit</code>,
-    <code>clippy --workspace --all-targets --all-features</code>, Python handoff pytests
-    (incl. <code>test_pinned_pilot.py</code>, <code>test_academy_drift_gates.py</code>, Academy UI
-    <code>check</code>/<code>test</code>), and changed-card <code>semantic_conformance coverage</code>.
-  </p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="Unify ValueChoiceKind::LorwynCreatureType into CreatureTypes(Vec&lt;String&gt;)" recommendation="File Task">
-  <p>
-    <strong>Scope:</strong> <em>Separate outcome</em> (cost: small, hold for <code>0.5.0</code>).
-    Preserving <code>LorwynCreatureType</code> during <code>0.4.x</code> avoids breaking serialized
-    catalog/vocabulary tokens.
-  </p>
-</lf-component>
-
-<lf-component name="decision" id="f6" title="Filter Battle-attackers out of remembered batch in AtLeastAtPlayerAndPlaneswalkers" recommendation="File Task">
-  <p>
-    <strong>Scope:</strong> <em>Separate outcome</em> (cost: small, pre-existing Mangara note).
+    <strong>Scope:</strong> <em>Separate outcome</em> (cost: small, pre-existing Mangara note, speculative).
     If 2+ creatures attack you/your planeswalkers and a 3rd attacks a Battle, <code>Per::Batch</code>
-    currently remembers all 3; if the Battle-attacker later dies while a player-attacker is removed from
-    combat, <code>None =&gt; true</code> in <code>RememberedAttackersAtYou</code> could over-count it.
+    remembers all 3; if the Battle-attacker later dies while a player-attacker is removed from combat,
+    <code>None =&gt; true</code> in <code>RememberedAttackersAtYou</code> could over-count it.
   </p>
 </lf-component>
