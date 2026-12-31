@@ -12574,6 +12574,45 @@ mod creatures_part_four_b {
         settle(&mut s);
         assert_eq!(s.life(1), 20);
     }
+
+    /// An opponent with no cards in hand and no permanents cannot choose
+    /// either cost, so the 3 damage is dealt without a choice.
+    #[test]
+    fn zoyowa_lava_tongue_cannot_make_an_empty_handed_opponent_discard() {
+        let mut s = zoyowa_end_step(true, false);
+        settle(&mut s);
+        assert_eq!(s.life(1), 17);
+    }
+
+    /// CR 701.24-style "may" costs: Infantry untaps in its controller's own
+    /// untap step as well as the opponent's.
+    #[test]
+    fn thousand_moons_infantry_still_untaps_in_its_own_untap_step() {
+        let mut s = five_color_setup(&["Thousand Moons Infantry"]);
+        let inf = s.force_permanent_on_battlefield(0, "Thousand Moons Infantry");
+        s.advance_to_active_step(1, StepKind::Main);
+        tap(&mut s, inf);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!tapped(&s, inf));
+    }
+
+    /// Leaving the battlefield with the attack trigger on the stack uses the
+    /// last-known power: three counters make three more Gnomes.
+    #[test]
+    fn threefold_thunderhulk_uses_last_known_power_when_it_leaves() {
+        let mut s = five_color_setup(&["Threefold Thunderhulk", "Lightning Bolt"]);
+        let hulk = enter_and_settle(&mut s, "Threefold Thunderhulk");
+        let hulk = permanent_of(&s, hulk).unwrap();
+        clear_summoning_sickness(&mut s, hulk);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, hulk);
+        crate::support::play::bolt(&mut s, hulk);
+        resolve_everything(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Threefold Thunderhulk")
+            .is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 6);
+    }
 }
 
 mod sovereign_okinec_ahau {
@@ -12627,6 +12666,25 @@ mod sovereign_okinec_ahau {
         let okinec = s.force_permanent_on_battlefield(0, "Sovereign Okinec Ahau");
         assert_eq!(s.game().characteristics(okinec).power, 3);
         assert_eq!(s.game().characteristics(okinec).toughness, 4);
+    }
+
+    /// A creature whose power comes from a bonus (not a base power) counts
+    /// that bonus as the difference from its 0 base power.
+    #[test]
+    fn a_zero_base_power_creature_with_a_bonus_gets_counters_for_the_bonus() {
+        let mut s = five_color_setup(&["Sovereign Okinec Ahau", "Flourishing Bloom-Kin"]);
+        let okinec = s.force_permanent_on_battlefield(0, "Sovereign Okinec Ahau");
+        let kin = s.force_permanent_on_battlefield(0, "Flourishing Bloom-Kin");
+        for _ in 0..3 {
+            enter_battlefield(&mut s, "Forest");
+        }
+        clear_summoning_sickness(&mut s, okinec);
+        let bonus = s.game().characteristics(kin).power;
+        assert!(bonus > 0, "Forests give the Bloom-Kin its power");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, okinec);
+        settle(&mut s);
+        assert_eq!(plus_ones(&s, kin), bonus);
     }
 }
 
@@ -12784,6 +12842,7 @@ mod sunbird_effigy {
 /// Dread Osseosaur: Craft with one material per slot (CR 702.167a).
 mod slot_craft {
     use super::*;
+    use crate::support::{game::shorten_library, inspect::library};
 
     const DECK: [&str; 9] = [
         "Throne of the Grim Captain",
@@ -12913,6 +12972,99 @@ mod slot_craft {
             1
         );
         assert_eq!(s.zone_size(0, ZoneType::Exile), 2);
+    }
+
+    /// A Throne craft where one Pirate Merfolk covers one slot only.
+    fn grim_captain_attacking() -> (Scenario, PermanentId) {
+        let mut s = five_color_unfunded_setup(&[
+            "Throne of the Grim Captain",
+            "Hullbreacher",
+            "Kitesail Corsair",
+            "Rampaging Ceratops",
+            "Vampire Interloper",
+            "Grasping Shadows",
+            "Gray Ogre",
+        ]);
+        let throne = s.force_permanent_on_battlefield(0, "Throne of the Grim Captain");
+        let cards: Vec<_> = [
+            "Hullbreacher",
+            "Kitesail Corsair",
+            "Rampaging Ceratops",
+            "Vampire Interloper",
+        ]
+        .iter()
+        .map(|name| plant_in_graveyard(&mut s, 0, name))
+        .collect();
+        s.set_player_mana_pool(0, "4");
+        activate(&mut s, throne, THRONE_CRAFT);
+        for card in cards {
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        s.force_permanent_on_battlefield(0, "Grasping Shadows");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let captain = s.battlefield_permanents_named(0, "The Grim Captain")[0];
+        clear_summoning_sickness(&mut s, captain);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, captain);
+        choose(&mut s, |a| matches!(a, Action::ChooseTrigger { .. }));
+        for _ in 0..8 {
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+            {
+                break;
+            }
+            s.pass_priority();
+        }
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        resolve_everything(&mut s);
+        (s, captain)
+    }
+
+    /// The creature put onto the battlefield attacks the opponent (the only
+    /// defender) tapped, and was never declared as an attacker, so "whenever a
+    /// creature you control attacks alone" does not trigger for it.
+    #[test]
+    fn the_grim_captain_brings_an_exiled_creature_in_attacking_without_declaring_it() {
+        let (s, captain) = grim_captain_attacking();
+        let entrants: Vec<_> = [
+            "Hullbreacher",
+            "Kitesail Corsair",
+            "Rampaging Ceratops",
+            "Vampire Interloper",
+        ]
+        .iter()
+        .flat_map(|name| s.battlefield_permanents_named(0, name))
+        .collect();
+        assert_eq!(entrants.len(), 1, "one exiled creature returned");
+        let entrant = entrants[0];
+        assert!(tapped(&s, entrant));
+        assert!(s
+            .game()
+            .characteristics(captain)
+            .keywords
+            .has(Keyword::Deathtouch));
+        assert!(!s
+            .game()
+            .characteristics(entrant)
+            .keywords
+            .has(Keyword::Deathtouch));
+    }
+
+    /// With fewer than two cards in the library the Osseosaur cannot mill.
+    #[test]
+    fn dread_osseosaur_cannot_mill_two_from_a_one_card_library() {
+        let (mut s, visage, cards) = visage(&["Craw Wurm"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        shorten_library(&mut s, 0, 1);
+        activate(&mut s, visage, 0);
+        select_card(&mut s, cards[0]);
+        select_card(&mut s, ogre_card);
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), 1);
     }
 }
 
@@ -13069,5 +13221,91 @@ mod glyphbridge {
         attack_with(&mut s, ogre);
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(!has_action(&s, |a| a.action_type() == ActionType::PriorityCastSpell));
+    }
+
+    /// With the Wanderglyph gone the attacker may cast spells again.
+    #[test]
+    fn the_opponent_casts_again_once_the_wanderglyph_leaves() {
+        let mut s = wanderglyph();
+        let glyph = s.battlefield_permanents_named(0, "Sandswirl Wanderglyph")[0];
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.force_card_in_hand(1, "Hullbreacher");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "2U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(opponent_can_attack_you(&mut s));
+        attack_with(&mut s, ogre);
+        s.set_player_mana_pool(1, "2U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!has_action(&s, |a| a.action_type() == ActionType::PriorityCastSpell));
+        let card = card_of(&s, glyph);
+        crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(has_action(&s, |a| a.action_type() == ActionType::PriorityCastSpell));
+    }
+}
+
+/// Oracle-ruling witnesses for part-four cards that need their own boards.
+mod part_four_rulings {
+    use super::*;
+    use crate::support::{game::move_card, play::offers_ability};
+
+    /// The target is chosen before the Viper is sacrificed, so it is never
+    /// its own legal target: with no other creature card in the graveyard
+    /// the ability is not offered.
+    #[test]
+    fn soulcoil_viper_cannot_target_itself() {
+        let mut s = five_color_setup(&["Soulcoil Viper"]);
+        let viper = s.force_permanent_on_battlefield(0, "Soulcoil Viper");
+        clear_summoning_sickness(&mut s, viper);
+        s.set_player_mana_pool(0, "B");
+        assert!(!offers_ability(&mut s, viper, 0));
+    }
+
+    /// The animation has no duration: the land is still a creature in later
+    /// turns.
+    #[test]
+    fn tendril_of_the_mycotyrant_animation_lasts_across_turns() {
+        let mut s = five_color_setup(&["Tendril of the Mycotyrant"]);
+        let tendril = s.force_permanent_on_battlefield(0, "Tendril of the Mycotyrant");
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        s.set_player_mana_pool(0, "5GG");
+        activate(&mut s, tendril, 0);
+        assert!(s.choose_target(Target::Permanent(forest)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        let c = s.game().characteristics(forest);
+        assert!(c.is_land() && c.is_creature());
+    }
+
+    /// Once it has attacked, losing the graveyard cards does not remove The
+    /// Ancient One from combat.
+    #[test]
+    fn the_ancient_one_stays_attacking_after_the_graveyard_empties() {
+        let mut s = five_color_setup(&["The Ancient One", "Gray Ogre", "Craw Wurm"]);
+        let one = s.force_permanent_on_battlefield(0, "The Ancient One");
+        clear_summoning_sickness(&mut s, one);
+        let cards: Vec<_> = (0..8)
+            .map(|i| {
+                plant_in_graveyard(
+                    &mut s,
+                    0,
+                    if i % 2 == 0 { "Gray Ogre" } else { "Craw Wurm" },
+                )
+            })
+            .collect();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, one);
+        for card in cards {
+            move_card(&mut s, card, ZoneType::Exile);
+        }
+        let life = s.life(1);
+        s.advance_to_active_step(0, StepKind::End);
+        assert!(tapped(&s, one), "still attacked and tapped");
+        assert_eq!(s.life(1), life - 8, "dealt its damage");
     }
 }
