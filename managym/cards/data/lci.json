@@ -10858,6 +10858,102 @@
     "text_box": "Target artifact or creature's owner puts it on their choice of the top or bottom of their library."
   },
   {
+    "key": "lci.unstable_glyphbridge",
+    "scryfall_id": "fcd54631-ea47-49a7-ad5f-9a9a51a815ba",
+    "name": "Unstable Glyphbridge",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "WasCast",
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              },
+              "own": true,
+              "chooser": "EachPlayer",
+              "by_you": true,
+              "min": 1,
+              "max": 1,
+              "max_total_power": 2,
+              "effects": [{"effect": "Destroy", "what": "Unselected"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Exiled"},
+          {"cost": "Craft", "predicate": {"card_type": "Artifact"}, "min": 1}
+        ],
+        "mana_cost": "{3}{W}{W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"PaidToward": "Printed"},
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          },
+          {"effect": "LinkExiled", "what": {"PaidToward": "Craft"}, "to": "Moved"}
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters, if you cast it, for each player, choose a creature with power 2 or less that player controls. Then destroy all creatures except creatures chosen this way.\nCraft with artifact {3}{W}{W} ({3}{W}{W}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
+    "back_face": {
+      "name": "Sandswirl Wanderglyph",
+      "types": ["Creature", "Artifact"],
+      "subtypes": ["Golem"],
+      "power": 5,
+      "toughness": 3,
+      "keywords": ["flying"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "Casts", "who": "Opponent"},
+            "intervening_if": {"Not": "YourTurn"},
+            "program": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": {"Players": "TriggeringPlayer"},
+                "modification": {"Restriction": "CantAttackYouOrPlaneswalkers"},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        }
+      ],
+      "statics": [
+        {
+          "static": "PlayerHas",
+          "who": "Opponent",
+          "modification": {"CantCast": {}},
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "TurnHistory",
+              "who": "EachOpponent",
+              "count": "AttackedPlayerOrPlaneswalker"
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      ],
+      "text_box": "Flying\nWhenever an opponent casts a spell during their turn, they can't attack you or planeswalkers you control this turn.\nEach opponent who attacked you or a planeswalker you control this turn can't cast spells."
+    }
+  },
+  {
     "key": "lci.vanguard_of_the_rose",
     "scryfall_id": "0200c504-9137-4bc2-9cd4-eaf0643a2855",
     "name": "Vanguard of the Rose",
