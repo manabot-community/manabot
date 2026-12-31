@@ -2,6 +2,35 @@
 
 Task `cfb0d7`. Base commit reconciled at `6015fac80891575e6833819dbb97e1c3f4081fb9` (`origin/main`).
 
+## Review targets
+
+Recorded by `card-review` pass 1 (at `5370bd559`; see `.lf/scratch/concept-review.html`). Fix all four targets before the next review pass:
+
+1. **Collapse `Effect::AddManaPerExiledColor` into `Effect::AddManaPerColor` over `ManaTypeSource` (CR 105.2, 607.2a, 702.167b).**
+   - Delete `Effect::AddManaPerExiledColor` (`managym/state/src/ability.rs`) and its extra match arms across `state/`, `src/`, and `cards/tests/`.
+   - Add an additive 0.4.x-compatible `#[serde(default, skip_serializing_if = "Option::is_none")] pub of: Option<ManaTypeSource>` field to `Effect::AddManaPerColor` (keep `predicate: Box<CardPredicate>` with `// compatibility: remove in 0.5.0 (fold predicate into of: ManaTypeSource)` so `big.tarnation_vista` and `eve.bloom_tender` keep identical JSON and card tokens). Author `lci.sunbird_standard` back face with `{"effect": "AddManaPerColor", "of": "ColorsOfExiledWithSource"}`.
+   - Unify `managym/src/flow/mana.rs::materialize_mana`, `managym/src/compiler/facts.rs::mana_parts_reads`, `managym/src/flow/mana/profile.rs::output_departure_reads` (which also closes the missing `ManaTypeSource::ColorsOfExiledWithSource` arm for `AddManaOfType`), and `managym/src/agent/ability_description.rs` on `ManaTypeSource`.
+   - Add XMage `CraftTest::testEffigy` / `testEffigyMultiple` + ruling `d3bc30920f6a` witnesses in `managym/cards/tests/cards/lci.rs`: mix battlefield + graveyard materials, pay a real `{R}{G}{W}` spell cost through the mana solver using Sunbird Effigy, and verify all 5 colors cap P/T at 5/5 and mana at `{W}{U}{B}{R}{G}` (5 mana).
+
+2. **Fix `Unstable Glyphbridge` exact-1 Craft cost & tighten `PaymentCost::Craft` slots (CR 702.167a).**
+   - **Rules bug:** `lci.unstable_glyphbridge` (`managym/cards/data/lci.json:10897`) has `"Craft with artifact {3}{W}{W}"` (exact 1 artifact), but currently uses `{"cost": "Craft", "predicate": {"card_type": "Artifact"}, "min": 1}` with empty `slots`, which lets a player illegally exile 2+ artifacts. Fix it to exact-1 Craft (e.g. `slots: [{"card_type": "Artifact"}]` or `craft: true` + `PaymentCost::Exile` matching the other 10 single-material LCI Craft cards) and add a test with 2 artifacts proving only 1 can be exiled.
+   - **Single count authority & prompt text:** when `!slots.is_empty()`, use `slots.len()` as the required count in `check_graveyard_threshold`, `can_pay_component`, and `managym/src/policy_input/choices.rs` (`self.remaining`), and validate `min == slots.len()` (or omit redundant `min`) in `definitions.rs`. Update `managym/src/decision_context.rs:1000` so slotted Craft does not claim the player may "choose more" once all slots are filled.
+   - **Hoist invariant matching in `craft_slot_offers` (`managym/src/flow/payment.rs:5847`):** check `filled_selection_slots(slots, chosen ∪ pool) == slots.len()` once before `.filter(|&card| ...)` rather than repeating the identical full-pool matching once per candidate.
+
+3. **Repair hollow Oracle ruling witnesses & missing external/planned card tests in `managym/cards/tests/cards/lci.rs`.**
+   - `lci.unstable_glyphbridge` (`8512bf7a3701`, `c9a8b8662bd2`): in `an_opponents_spell_on_their_turn_bars_their_attack`, actually remove `Sandswirl Wanderglyph` after the trigger resolves, verify a planeswalker defender is also barred and a haste creature entering afterward is barred (CR 611.2c), verify a battle you protect CAN still be attacked under the spell-cast ban (`c9a8b8662bd2` first half), and verify casting on your own turn does not trigger it.
+   - `lci.the_mycotyrant` (`6a27d3d898c8`, `5b188992e56c`): add a creature that is both a Fungus and a Saproling (e.g. a Changeling) to prove it counts once, assert off-battlefield CDA (CR 604.3), and assert the created `Fungus Token` cannot block.
+   - `lci.throne_of_the_grim_captain` (`38ae7c38dbeb`): include a planeswalker or battle alongside the opponent so the returned exiled creature chooses a different defender than The Grim Captain.
+   - `lci.starving_revenant` (CR 614.6): add the missing Rest in Peace test proving a surveilled card exiled by replacement does not increment `EffectValue::SurveilledOnTop` (0 draws, 0 life lost).
+   - `lci.shipwreck_sentry` (`118dfe5a50bf`): remove the entered artifact before combat to prove Shipwreck Sentry can still attack.
+   - `lci.scytheclaw_raptor`: add positive tests proving 4 damage is dealt both when opponent casts on your turn and when you cast on opponent's turn.
+   - `lci.visage_of_dread` (`c508e38864d7`): add a front-face ETB test (reveal opponent's hand and discard chosen artifact/creature) and assert in `dread_osseosaur_cannot_mill_two_from_a_one_card_library` that no `Modal` choice is offered (rather than letting `settle()` decline).
+   - `lci.sovereign_okinec_ahau`: make `has_ward` actually test Ward `{2}` (not just 3/4 P/T), and add a direct Okinec test with a layer-7b base-power setter + pump (or CDA + anthem) verifying `Power - BasePower`.
+
+4. **Verify `PolicyInput` dual-layout projection & complete workspace `clippy` + fresh post-edit handoff checks.**
+   - Add a test in `managym/src/policy_input/tests.rs` verifying `attacked_player_or_planeswalker` (true after attacking player/PW, false after attacking only a battle) and active player-level `CantAttackYouOrPlaneswalkers` project cleanly across both `card_frames` layouts.
+   - Run `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets` under the mandatory native locks, rebuild the native extension after the Rust/catalog edits, re-run all card-batch handoff checks (Rust + Python + `experience_protocol_tests` + `public_api.py check`), and record matched counts and the tested commit in this plan.
+
 ## Host, lock, and build discipline (carry into every pass)
 
 - **Native locks (mandatory order):** wrap every native build, measurement, test, and extension rebuild with:
@@ -379,3 +408,10 @@ Boards from this batch that can grow copies, choices, or solver/layer work:
 - pass-13 (rulings close): COMMITTED 0ec937cb5. 3 last witnesses (Infantry DoesntUntap vs opp untap, Glyphbridge battle attack then cast [deck +Invasion of Gobakhan], Vito+Ogre via Zodiark) + rows. `rulings_census.py --set lci` = 0 missing/0 stale (780 tested, 18 needs, 32 out-of-scope); `judge_qa_census.py check` clean; h_l glyphbridge 7/7, part_four_ruling_tail 2/2; `cargo test -p managym --test rules_tests oracle_rulings` ok. REMAINING: schema regen check, infra/model pytest set (`uv run python -m pytest` targeted), older witnesses: Rest in Peace, Scytheclaw Raptor / Sinuous Benthisaur X>=2, then final handoff checks.
 - pass-14: Benthisaur graveyard-Cave X=2 witness added (h_l sinuous_benthisaur 3/3); Rest in Peace witness already exists (market_gnome...craft_payment). REMAINING: schema regen + infra/model pytest, coverage report --batch, clippy, record counts.
 - pass-14b: fixed 3 back-face color_override (Grim Captain B, Osseosaur B, Wanderglyph W) caught by tests/infra/test_check_scryfall; ext rebuilt. pytest public_api+infra+pinned_pilot 710 pass; catalog 68; coverage report --batch 0 problems; fmt clean. Remaining: clippy workspace only (pre-existing warnings), then done.
+
+## Deferred findings
+
+- **Pre-existing single-material LCI Craft cards (`lci.inverted_iceberg`, `lci.jade_seedstones`, `lci.kaslems_stonetree`):** authored in an earlier LCI batch with `{"cost": "Craft", "predicate": ..., "min": 1}` and empty `slots`, which allows exiling extra materials. Untouched by this batch; track as a separate cleanup Task.
+- **`ObjectProperty::BasePower` on LKI (`managym/src/flow/resolution.rs:1882`):** falls back to `lki.power` (matching `managym/src/flow/layers.rs:5580`) because `LastKnownInfo` does not yet carry `base_power`. Safe for Sovereign Okinec Ahau (battlefield-only `Each` clause); add `lki.base_power` if a future card reads base power of a departed object.
+- **0.5.0 cleanup (`Effect::AddManaPerColor`):** once `0.5.0` opens, fold `predicate: Box<CardPredicate>` into `of: ManaTypeSource` and migrate `big.tarnation_vista` + `eve.bloom_tender` in place.
+- **Speculative note (`managym/src/flow/decision.rs:2788`):** `walk_selection` skips a pool when `pool.iter().all(|o| selection_power(o) > limit)`, which is exact for all nonnegative power caps (every printed Magic card); only a hypothetical negative dynamic limit with two negative-power creatures would differ.
