@@ -13032,7 +13032,13 @@ mod glyphbridge {
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         clear_summoning_sickness(&mut s, ogre);
         s.force_card_in_hand(1, "Hullbreacher");
+        s.advance_to_active_step(1, StepKind::Main);
         s.set_player_mana_pool(1, "2U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            has_action(&s, |a| a.action_type() == ActionType::PriorityCastSpell),
+            "positive control: Hullbreacher is castable before the attack"
+        );
         assert!(opponent_can_attack_you(&mut s));
         attack_with(&mut s, ogre);
         s.game_mut().scenario_refresh_priority().unwrap();
