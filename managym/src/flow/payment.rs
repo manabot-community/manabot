@@ -290,6 +290,7 @@ pub enum CostComponent {
     Craft {
         predicate: CardPredicate,
         min: u8,
+        slots: Vec<CardPredicate>,
         chosen: u8,
     },
     /// The mana still owed, and how its payer may pay part of it without
@@ -671,9 +672,14 @@ impl CostComponent {
                 min_types: *min_types,
                 types: CardTypeSet::default(),
             }],
-            PaymentCost::Craft { predicate, min } => vec![Self::Craft {
+            PaymentCost::Craft {
+                predicate,
+                min,
+                slots,
+            } => vec![Self::Craft {
                 predicate: predicate.clone(),
                 min: *min,
+                slots: slots.clone(),
                 chosen: 0,
             }],
             PaymentCost::CollectEvidence(min_value) => vec![Self::CollectEvidence {
@@ -2078,13 +2084,22 @@ impl Game {
                 .graveyard_exile_matches(player, source, None, predicate)
                 .filter(unreserved_exiles(receipt))
                 .collect(),
-            CostComponent::Craft { predicate, .. } => self
-                .cost_candidates(player, How::Exiled, predicate, Asker::Frame(frame))
-                .filter_map(|id| self.permanent_object(id))
-                .filter(|&object| Some(object) != source)
-                .chain(self.graveyard_exile_matches(player, source, None, predicate))
-                .filter(unreserved_exiles(receipt))
-                .collect(),
+            CostComponent::Craft {
+                predicate, slots, ..
+            } => {
+                let pool: Vec<ObjectId> = self
+                    .cost_candidates(player, How::Exiled, predicate, Asker::Frame(frame))
+                    .filter_map(|id| self.permanent_object(id))
+                    .filter(|&object| Some(object) != source)
+                    .chain(self.graveyard_exile_matches(player, source, None, predicate))
+                    .filter(unreserved_exiles(receipt))
+                    .collect();
+                if slots.is_empty() {
+                    pool
+                } else {
+                    self.craft_slot_offers(slots, receipt, pool, Asker::Frame(frame))
+                }
+            }
             CostComponent::CollectEvidence { .. } => {
                 let mut cards =
                     Vec::with_capacity(self.state.zones.size(ZoneType::Graveyard, player));
@@ -2666,6 +2681,11 @@ impl Game {
                 }
                 among.len() >= usize::from(*min_types)
             }
+            // CR 702.167a: with slots, an offer exists only while the chosen
+            // materials and the pool can still fill every slot.
+            CostComponent::Craft {
+                min, chosen, slots, ..
+            } if !slots.is_empty() => chosen >= min || !objects().is_empty(),
             CostComponent::Craft { min, chosen, .. } => {
                 objects().len() >= usize::from(min.saturating_sub(*chosen))
             }
@@ -4811,12 +4831,14 @@ impl Game {
             CostComponent::Craft {
                 predicate,
                 min,
+                slots,
                 chosen,
             } => {
                 reserve_exile(&mut payment, Toward::Craft)?;
                 payment.owed[0] = CostComponent::Craft {
                     predicate,
                     min,
+                    slots,
                     chosen: chosen.saturating_add(1),
                 };
             }
@@ -5801,6 +5823,41 @@ impl Game {
 
     /// The objects that can pay `component` of an announced spell or
     /// ability's payment.
+    /// CR 702.167a: the pool cards that keep every craft slot fillable. The
+    /// chosen materials plus the offered card must each fill a distinct slot,
+    /// and the rest of the pool must be able to fill the slots still empty,
+    /// so no offer dead-ends. Nothing is offered once every slot is chosen.
+    fn craft_slot_offers(
+        &self,
+        slots: &[CardPredicate],
+        receipt: &PaymentReceipt,
+        pool: Vec<ObjectId>,
+        asker: Asker<'_>,
+    ) -> Vec<ObjectId> {
+        let chosen: SmallVec<[ObjectId; 8]> = receipt
+            .contributions()
+            .iter()
+            .filter(|paid| paid.how == How::Exiled && paid.toward == Toward::Craft)
+            .map(|paid| paid.object)
+            .collect();
+        if chosen.len() >= slots.len() {
+            return Vec::new();
+        }
+        let held = chosen.len() + 1;
+        pool.iter()
+            .copied()
+            .filter(|&card| {
+                let with_card = || chosen.iter().copied().chain(std::iter::once(card));
+                self.filled_selection_slots(slots.iter(), with_card(), asker) == held
+                    && self.filled_selection_slots(
+                        slots.iter(),
+                        with_card().chain(pool.iter().copied().filter(|&other| other != card)),
+                        asker,
+                    ) == slots.len()
+            })
+            .collect()
+    }
+
     pub(crate) fn announced_cost_objects(
         &self,
         player: PlayerId,

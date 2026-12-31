@@ -12779,3 +12779,139 @@ mod sunbird_effigy {
             .is_empty());
     }
 }
+
+/// Throne of the Grim Captain // The Grim Captain and Visage of Dread //
+/// Dread Osseosaur: Craft with one material per slot (CR 702.167a).
+mod slot_craft {
+    use super::*;
+
+    const DECK: [&str; 9] = [
+        "Throne of the Grim Captain",
+        "Visage of Dread",
+        "Hullbreacher",
+        "Kitesail Corsair",
+        "Swab Goblin",
+        "Rampaging Ceratops",
+        "Vampire Interloper",
+        "Craw Wurm",
+        "Gray Ogre",
+    ];
+
+    /// Index of the Craft ability on Throne (after its mill ability).
+    const THRONE_CRAFT: usize = 1;
+
+    fn throne(materials: &[&str]) -> (Scenario, PermanentId, Vec<ObjectId>) {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let throne = s.force_permanent_on_battlefield(0, "Throne of the Grim Captain");
+        let cards = materials
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
+        s.set_player_mana_pool(0, "4");
+        (s, throne, cards)
+    }
+
+    /// Without a Merfolk the four slots cannot all be filled, however many
+    /// creatures there are: the Craft is not offered.
+    #[test]
+    fn three_types_cannot_craft() {
+        let (mut s, throne, _) = throne(&[
+            "Kitesail Corsair",
+            "Rampaging Ceratops",
+            "Vampire Interloper",
+            "Craw Wurm",
+        ]);
+        assert!(!offers_ability(&mut s, throne, THRONE_CRAFT));
+    }
+
+    /// CR 702.167a: a card with two of the types fills one slot; a second
+    /// Pirate has no slot left, so it is no longer offered once a Pirate
+    /// is chosen (no dead end).
+    #[test]
+    fn offers_keep_every_slot_fillable() {
+        let (mut s, throne, cards) = throne(&[
+            "Hullbreacher",
+            "Kitesail Corsair",
+            "Swab Goblin",
+            "Rampaging Ceratops",
+            "Vampire Interloper",
+        ]);
+        assert!(offers_ability(&mut s, throne, THRONE_CRAFT));
+        activate(&mut s, throne, THRONE_CRAFT);
+        let mut first = offered_cards(&s);
+        first.sort();
+        let mut all = cards.clone();
+        all.sort();
+        assert_eq!(first, all, "every material can start a full assignment");
+        select_card(&mut s, cards[2]);
+        let after = offered_cards(&s);
+        assert!(after.contains(&cards[0]), "the Merfolk Pirate stays");
+        assert!(after.contains(&cards[3]) && after.contains(&cards[4]));
+        assert!(
+            !after.contains(&cards[1]),
+            "a second Pirate-only card has no slot"
+        );
+    }
+
+    /// Four materials craft The Grim Captain, mixing a battlefield permanent
+    /// with graveyard cards (CR 702.167a); all four are exiled.
+    #[test]
+    fn four_materials_make_the_grim_captain() {
+        let (mut s, throne, cards) = throne(&[
+            "Hullbreacher",
+            "Kitesail Corsair",
+            "Rampaging Ceratops",
+            "Vampire Interloper",
+        ]);
+        let ceratops = s.force_permanent_on_battlefield(0, "Rampaging Ceratops");
+        let ceratops_card = card_of(&s, ceratops);
+        activate(&mut s, throne, THRONE_CRAFT);
+        select_card(&mut s, cards[0]);
+        select_card(&mut s, cards[1]);
+        select_card(&mut s, ceratops_card);
+        select_card(&mut s, cards[3]);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "The Grim Captain").len(),
+            1
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 4);
+        assert!(s.game().state.permanents[ceratops].is_none());
+    }
+
+    fn visage(materials: &[&str]) -> (Scenario, PermanentId, Vec<ObjectId>) {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let visage = s.force_permanent_on_battlefield(0, "Visage of Dread");
+        let cards = materials
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
+        s.set_player_mana_pool(0, "5B");
+        (s, visage, cards)
+    }
+
+    /// "Craft with two creatures": one creature is not enough, and a
+    /// noncreature card never counts.
+    #[test]
+    fn two_creatures_are_required() {
+        let (mut s, visage, _) = visage(&["Craw Wurm"]);
+        assert!(!offers_ability(&mut s, visage, 0));
+    }
+
+    #[test]
+    fn two_creatures_make_the_osseosaur() {
+        let (mut s, visage, cards) = visage(&["Craw Wurm"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        assert!(offers_ability(&mut s, visage, 0));
+        activate(&mut s, visage, 0);
+        select_card(&mut s, cards[0]);
+        select_card(&mut s, ogre_card);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Dread Osseosaur").len(),
+            1
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 2);
+    }
+}

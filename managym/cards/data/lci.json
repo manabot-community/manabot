@@ -10340,6 +10340,105 @@
     "text_box": "This creature enters with three +1/+1 counters on it.\nWhenever this creature enters or attacks, create a number of 1/1 colorless Gnome artifact creature tokens equal to its power.\n{2}, Sacrifice another artifact: Put a +1/+1 counter on this creature."
   },
   {
+    "key": "lci.throne_of_the_grim_captain",
+    "scryfall_id": "4f7a6892-5f6b-49aa-9b4f-3fcf20236306",
+    "name": "Throne of the Grim Captain",
+    "mana_cost": "{2}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "MillCards", "count": 2}]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Exiled"},
+          {
+            "cost": "Craft",
+            "min": 4,
+            "slots": [
+              {"subtype": "Dinosaur"},
+              {"subtype": "Merfolk"},
+              {"subtype": "Pirate"},
+              {"subtype": "Vampire"}
+            ]
+          }
+        ],
+        "mana_cost": "{4}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"PaidToward": "Printed"},
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          },
+          {"effect": "LinkExiled", "what": {"PaidToward": "Craft"}, "to": "Moved"}
+        ]
+      }
+    ],
+    "text_box": "{T}: Mill two cards.\nCraft with a Dinosaur, a Merfolk, a Pirate, and a Vampire {4} ({4}, Exile this artifact, Exile the four from among permanents you control and/or cards in your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
+    "back_face": {
+      "name": "The Grim Captain",
+      "supertypes": ["Legendary"],
+      "types": ["Creature"],
+      "subtypes": ["Skeleton", "Spirit", "Pirate"],
+      "power": 7,
+      "toughness": 7,
+      "keywords": ["trample", "lifelink", "menace", "hexproof"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            },
+            "program": [
+              {
+                "effect": "EachPlayerChooses",
+                "from": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "none_of": [{"card_type": "Land"}]
+                  }
+                },
+                "own": true,
+                "chooser": "EachOpponent",
+                "min": 1,
+                "max": 1,
+                "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+              },
+              {
+                "effect": "SelectCards",
+                "from": "ExiledWithSource",
+                "predicate": {"card_type": "Creature"},
+                "max": 1,
+                "effects": [
+                  {
+                    "effect": "Move",
+                    "what": "Selected",
+                    "to": "Battlefield",
+                    "tapped": true,
+                    "attacking": true,
+                    "under": {"Player": "ResolvingController"}
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "text_box": "Menace, trample, lifelink, hexproof\nWhenever The Grim Captain attacks, each opponent sacrifices a nonland permanent of their choice. Then you may put an exiled creature card used to craft The Grim Captain onto the battlefield under your control tapped and attacking."
+    }
+  },
+  {
     "key": "lci.tinkers_tote",
     "scryfall_id": "8321857e-7977-46dd-8357-d732312e5261",
     "name": "Tinker's Tote",
@@ -10789,6 +10888,75 @@
       }
     ],
     "text_box": "{1}, Sacrifice another creature or artifact: This creature gains indestructible until end of turn. Tap it."
+  },
+  {
+    "key": "lci.visage_of_dread",
+    "scryfall_id": "3d4b61c6-3e88-49f5-9e16-aa8a59653327",
+    "name": "Visage of Dread",
+    "mana_cost": "{1}{B}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "RevealHandDiscardChosen",
+              "player": {"Target": {"players": "Opponent"}},
+              "predicate": {"card_types_any": ["Artifact", "Creature"]}
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Exiled"},
+          {
+            "cost": "Craft",
+            "predicate": {"card_type": "Creature"},
+            "min": 2,
+            "slots": [{"card_type": "Creature"}, {"card_type": "Creature"}]
+          }
+        ],
+        "mana_cost": "{5}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"PaidToward": "Printed"},
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          },
+          {"effect": "LinkExiled", "what": {"PaidToward": "Craft"}, "to": "Moved"}
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters, target opponent reveals their hand. You choose an artifact or creature card from it. That player discards that card.\nCraft with two creatures {5}{B} ({5}{B}, Exile this artifact, Exile the two from among creatures you control and/or creature cards in your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
+    "back_face": {
+      "name": "Dread Osseosaur",
+      "types": ["Creature"],
+      "subtypes": ["Dinosaur", "Skeleton", "Horror"],
+      "power": 5,
+      "toughness": 4,
+      "keywords": ["menace"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "AnyOf": [
+                {"when": "EntersTheBattlefield", "subject": "This"},
+                {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+              ]
+            },
+            "program": [{"effect": "May", "effects": [{"effect": "MillCards", "count": 2}]}]
+          }
+        }
+      ],
+      "text_box": "Menace\nWhenever this creature enters or attacks, you may mill two cards. (You may put the top two cards of your library into your graveyard.)"
+    }
   },
   {
     "key": "lci.vito_fanatic_of_aclazotz",

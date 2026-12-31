@@ -876,7 +876,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         CollectEvidence { min_value: 6, value: 2, linked: false },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4, types: Default::default() },
-        Craft { predicate: creature(), min: 1, chosen: 1 },
+        Craft { predicate: creature(), min: 1, slots: vec![creature()], chosen: 1 },
         Mana { cost: ManaCost::parse("{1}"), help },
         RemoveCounters {
             from: this.clone(),
@@ -947,7 +947,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ExileTotalManaValueX { predicate: creature(), another: true },
         ExileTotalManaValue { predicate: creature(), another: true, total: 3 },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
-        Craft { predicate: creature(), min: 1 },
+        Craft { predicate: creature(), min: 1, slots: vec![creature()] },
         GenericMana(Box::new(EffectValue::Fixed(1))),
     );
     register_rules(

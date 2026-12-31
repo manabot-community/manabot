@@ -4169,7 +4169,15 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             "any number of {} exiled from your graveyard with {min_types} or more card types among them",
             predicate_description(predicate, "cards"),
         ),
-        PaymentCost::Craft { predicate, min } => format!(
+        PaymentCost::Craft { slots, .. } if !slots.is_empty() => format!(
+            "craft with {}",
+            slots
+                .iter()
+                .map(|slot| predicate_description(slot, "card"))
+                .collect::<Vec<_>>()
+                .join(", "),
+        ),
+        PaymentCost::Craft { predicate, min, .. } => format!(
             "craft with {min} or more {}",
             predicate_description(predicate, "cards"),
         ),
@@ -4467,7 +4475,15 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             "Exile any number of {} from your graveyard with {min_types} or more card types among them",
             predicate_description(predicate, "cards"),
         ),
-        PaymentCost::Craft { predicate, min } => format!(
+        PaymentCost::Craft { slots, .. } if !slots.is_empty() => format!(
+            "Craft with {}",
+            slots
+                .iter()
+                .map(|slot| predicate_description(slot, "card"))
+                .collect::<Vec<_>>()
+                .join(", "),
+        ),
+        PaymentCost::Craft { predicate, min, .. } => format!(
             "Craft with {min} or more {}",
             predicate_description(predicate, "cards"),
         ),

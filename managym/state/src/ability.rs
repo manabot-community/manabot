@@ -4186,10 +4186,14 @@ pub enum PaymentCost {
     /// Craft (CR 702.167a): exile this permanent and `min` or more other
     /// permanents you control or cards in your graveyard matching
     /// `predicate`, chosen one at a time as the cost is paid; all are exiled
-    /// together.
+    /// together. When `slots` is nonempty each material fills a distinct slot
+    /// ("Craft with a Dinosaur, a Merfolk, a Pirate, and a Vampire"); `min`
+    /// is then the slot count and exactly that many are chosen.
     Craft {
         predicate: CardPredicate,
         min: u8,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        slots: Vec<CardPredicate>,
     },
     /// CR 608.2g, 202.1: pay the named object’s mana cost, reduced by
     /// up to this much generic mana. Read the cost during resolution.
