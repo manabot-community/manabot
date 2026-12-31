@@ -1,0 +1,17 @@
+at: 15980925c4eb708ce9ba3d03fc0c7a5ac88cfe24
+first:
+  - path: managym/state/src/ability.rs
+    why: Ability data model changes
+  - path: managym/src/flow/payment.rs
+    why: Craft payment and slot matching
+  - path: managym/src/flow/decision.rs
+    why: Decision offers for new choices
+  - path: managym/src/flow/resolution.rs
+    why: Resolution logic
+hide:
+  - path: managym/tests/fixtures/
+    why: Scryfall and oracle fixtures
+  - path: protocol/experience-v1.schema.json
+    why: Generated schema
+  - path: tests/public_api.json
+    why: Generated API snapshot
