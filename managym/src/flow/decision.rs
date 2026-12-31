@@ -2785,7 +2785,10 @@ impl Game {
             // of only over-budget objects offers nothing ("choose a creature
             // with power 2 or less" from a player who controls none).
             if let Some(limit) = walk.max_total_power {
-                if pool.iter().all(|&object| self.selection_power(object) > limit) {
+                if pool
+                    .iter()
+                    .all(|&object| self.selection_power(object) > limit)
+                {
                     if !has_categories {
                         walk.unchosen.extend(pool);
                     }

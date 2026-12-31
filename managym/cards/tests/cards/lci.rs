@@ -12950,11 +12950,20 @@ mod glyphbridge {
         cast(&mut s, "Unstable Glyphbridge");
         resolve_everything(&mut s);
         settle(&mut s);
-        assert!(s.game().state.permanents[ogre].is_some(), "the Ogre is spared");
+        assert!(
+            s.game().state.permanents[ogre].is_some(),
+            "the Ogre is spared"
+        );
         assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
         assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
-        assert!(s.battlefield_permanents_named(1, "Rampaging Ceratops").is_empty());
-        assert_eq!(s.battlefield_permanents_named(0, "Unstable Glyphbridge").len(), 1);
+        assert!(s
+            .battlefield_permanents_named(1, "Rampaging Ceratops")
+            .is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Unstable Glyphbridge")
+                .len(),
+            1
+        );
     }
 
     /// CR 603.4 "if you cast it": a Glyphbridge put onto the battlefield does
@@ -12980,7 +12989,8 @@ mod glyphbridge {
         select_card(&mut s, ring);
         settle(&mut s);
         assert_eq!(
-            s.battlefield_permanents_named(0, "Sandswirl Wanderglyph").len(),
+            s.battlefield_permanents_named(0, "Sandswirl Wanderglyph")
+                .len(),
             1
         );
         s
@@ -12990,7 +13000,15 @@ mod glyphbridge {
         s.advance_to_active_step(1, StepKind::Main);
         s.game_mut().scenario_refresh_priority().unwrap();
         pass_until(s, ActionSpaceKind::DeclareAttacker);
-        has_action(s, |a| matches!(a, Action::DeclareAttacker { attack: Some(_), .. }))
+        has_action(s, |a| {
+            matches!(
+                a,
+                Action::DeclareAttacker {
+                    attack: Some(_),
+                    ..
+                }
+            )
+        })
     }
 
     /// The opponent's spell on their own turn bars their attacks at you for
@@ -13012,7 +13030,15 @@ mod glyphbridge {
     fn opponent_attacks_now(s: &mut Scenario) -> bool {
         pass_until(s, ActionSpaceKind::DeclareAttacker);
         s.action_space().kind == ActionSpaceKind::DeclareAttacker
-            && has_action(s, |a| matches!(a, Action::DeclareAttacker { attack: Some(_), .. }))
+            && has_action(s, |a| {
+                matches!(
+                    a,
+                    Action::DeclareAttacker {
+                        attack: Some(_),
+                        ..
+                    }
+                )
+            })
     }
 
     /// Without the trigger the opponent attacks freely.
