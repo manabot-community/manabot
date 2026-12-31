@@ -12095,6 +12095,19 @@ mod creatures_part_four_a {
         assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
     }
 
+    /// Two Caves (one on the battlefield, one in the graveyard) look at two
+    /// cards, and both go to hand.
+    #[test]
+    fn sinuous_benthisaur_counts_a_cave_card_in_the_graveyard() {
+        let mut s = five_color_setup(&["Sinuous Benthisaur", "Hidden Volcano", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Hidden Volcano");
+        plant_in_graveyard(&mut s, 0, "Hidden Volcano");
+        let top = pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Sinuous Benthisaur");
+        settle(&mut s);
+        assert!(top.iter().all(|c| zone_of(&s, *c) == Some(ZoneType::Hand)));
+    }
+
     /// The opponent chooses which card to exile from their hand.
     #[test]
     fn skullcap_snail_makes_the_opponent_exile_a_card_from_hand() {
