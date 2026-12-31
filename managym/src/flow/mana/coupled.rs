@@ -284,7 +284,7 @@ impl<'a> CoupledPayment<'a> {
 
     /// Each remaining producer has one fixed output and consumes only
     /// its own tap. Any one can go first, including a tap for surplus mana.
-    /// Keep native search for witnesses, nested decisions and counter debts.
+    /// Keep native search for witnesses, nested costs and counter debts.
     pub(super) fn time_taps_payable(
         &self,
         model: &PaymentModel,
@@ -298,14 +298,6 @@ impl<'a> CoupledPayment<'a> {
             || self.has_auxiliary_costs_or_sources()
             || self.game.life_to_mana_permission(self.player).is_some()
             || self.reservations.iter().any(|r| !r.taps())
-            || self
-                .game
-                .state
-                .suspended_decision
-                .as_ref()
-                .is_some_and(|s| {
-                    !matches!(s.decision, Decision::Payment(_)) || s.decisions().count() != 1
-                })
         {
             return None;
         }
@@ -317,8 +309,40 @@ impl<'a> CoupledPayment<'a> {
             }] if !cost.has_phyrexian() && model.life_colors == 0 => Some(cost),
             _ => return None,
         };
+        let mut decisions = self
+            .game
+            .state
+            .suspended_decision
+            .iter()
+            .flat_map(|s| s.decisions());
         let mut total = pool.clone();
-        let mut found = candidate.is_none();
+        // The tap and its counter removal have already happened. Only a
+        // plain output can be credited without another native transition.
+        let mut found = match candidate {
+            Some(PaymentCandidate::Mode(mode)) => {
+                let Decision::ManaChoice {
+                    choices,
+                    production,
+                    ..
+                } = decisions.next_back()?
+                else {
+                    return None;
+                };
+                if !production.is_plain_output() {
+                    return None;
+                }
+                total.add(choices.get(*mode)?);
+                true
+            }
+            Some(PaymentCandidate::Produce(..)) => false,
+            None => true,
+            _ => return None,
+        };
+        if !matches!(decisions.next_back(), None | Some(Decision::Payment(_)))
+            || decisions.next_back().is_some()
+        {
+            return None;
+        }
         for source in model.sources.iter() {
             let (kind, mana) = match (&source.fixed, source.abilities.as_slice()) {
                 (Some(mana), []) => (ManaActivationKind::FixedTap, mana),

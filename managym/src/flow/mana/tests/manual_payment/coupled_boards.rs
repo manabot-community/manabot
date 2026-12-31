@@ -645,6 +645,79 @@ fn time_taps_match_native_payment_with_and_without_counters() {
 }
 
 #[test]
+fn time_taps_count_only_the_selected_output_during_payment() {
+    use crate::flow::mana::PaymentCandidate;
+
+    let mut game = payment_game(355, [("Forest", 37), ("Gray Ogre", 3)]);
+    game.keep_opening_hands();
+    let [first, second, choice] = std::array::from_fn(|_| put(&mut game, "Gray Ogre"));
+    for payer in [first, second] {
+        let object = game.permanent_object(payer).unwrap();
+        game.state[object].activated_abilities = vec![time_tap()];
+        game.state.change_counters(payer, CounterKind::Time, 1);
+    }
+    let object = game.permanent_object(choice).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::ChooseOne {
+            options: ["R", "G"]
+                .map(|mana| vec![Effect::add_mana(Mana::parse(mana))])
+                .into(),
+        }]
+        .into(),
+        ..Default::default()
+    }];
+    pay_during_resolution(&mut game, "GUU", 0);
+    step_action(&mut game, activate(choice, 0)).unwrap();
+    let model = PaymentModel::current(&game, PAYER, None);
+    let pool = game.pooled_mana(PAYER);
+    let owed = game.payment_obligations_for(PAYER, &model);
+    for (mode, payable) in [(0, false), (1, true)] {
+        let step = PaymentCandidate::Mode(mode);
+        assert_eq!(
+            model
+                .coupled
+                .as_ref()
+                .unwrap()
+                .time_taps_payable(&model, &pool, &owed, Some(&step)),
+            Some(payable)
+        );
+        assert_eq!(
+            model.problem(&pool, &owed).witness_after(step).is_some(),
+            payable
+        );
+        assert_eq!(
+            offer(
+                &game,
+                &Action::ChooseMode {
+                    player: PAYER,
+                    mode
+                }
+            ),
+            payable
+        );
+    }
+    choose_mana(&mut game, "G");
+    step_action(&mut game, activate(first, 0)).unwrap();
+    assert_eq!(
+        game.live_permanent(first).counter_count(CounterKind::Time),
+        0
+    );
+    assert_eq!(
+        game.live_permanent(second).counter_count(CounterKind::Time),
+        1
+    );
+    choose_mana(&mut game, "U");
+    activate_for(&mut game, second, 0, "U");
+    finish_payment(&mut game);
+    assert_eq!(
+        game.live_permanent(second).counter_count(CounterKind::Time),
+        0
+    );
+    assert_eq!(game.pooled_mana(PAYER).total(), 0);
+}
+
+#[test]
 fn time_taps_must_preserve_haste_until_the_other_creature_taps() {
     let mut game = payment_game(355, [("Forest", 38), ("Gray Ogre", 2)]);
     game.keep_opening_hands();

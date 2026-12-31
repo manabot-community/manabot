@@ -94,6 +94,13 @@ use crate::{
     },
 };
 
+impl ManaProduction {
+    fn is_plain_output(&self) -> bool {
+        matches!(self, Self::Output { then, tapped, .. }
+            if then.is_empty() && tapped.as_ref().is_none_or(|tap| tap.matched.is_empty()))
+    }
+}
+
 /// The types present in `mana`, restricted or not (CR 106.1b).
 fn mana_types_of(mana: &Mana) -> ManaTypeSet {
     let mut types = ManaTypeSet::EMPTY;
@@ -8043,9 +8050,7 @@ impl Game {
         model.coupled.is_none()
             && matches!(
                 self.state.suspended_decision.as_ref().map(|s| &s.decision),
-                Some(Decision::ManaChoice {
-                    production: ManaProduction::Output { then, tapped, .. }, ..
-                }) if then.is_empty() && tapped.as_ref().is_none_or(|tap| tap.matched.is_empty())
+                Some(Decision::ManaChoice { production, .. }) if production.is_plain_output()
             )
     }
 
