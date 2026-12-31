@@ -8670,7 +8670,6 @@ impl Game {
             || activation.sacrifice.is_some()
             || activation.exile.is_some()
             || activation.graveyard_exile != 0
-            || activation.collect_evidence != 0
             || !activation.suffix.is_empty()
             || self.life_to_mana_permission(player).is_some()
         {
@@ -9157,7 +9156,6 @@ impl Game {
             && activation.source_departure.is_none()
             && events.is_empty()
             && activation.graveyard_exile == 0
-            && activation.collect_evidence == 0
             && activation.exile.is_none()
         {
             return self.complete_mana_output(output, caller.execution);
