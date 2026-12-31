@@ -14500,203 +14500,25 @@ fn melek_counts_twice_your_instants_and_sorceries_and_discounts_the_first() {
 #[test]
 fn melek_discounts_only_the_first_instant_or_sorcery_each_turn() {
     use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
         play::{cast_card, castable_with_pool},
     };
-    let mut s = five_color_unfunded_setup(&["Melek, Reforged Researcher", "Divination"]);
-    s.force_permanent_on_battlefield(0, "Melek, Reforged Researcher");
+    let mut s =
+        five_color_unfunded_setup(&["Melek, Reforged Researcher", "Divination", "Lightning Bolt"]);
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let melek = s.force_permanent_on_battlefield(0, "Melek, Reforged Researcher");
     let first = force_new_card_in_hand(&mut s, 0, "Divination");
     let second = force_new_card_in_hand(&mut s, 0, "Divination");
     s.set_player_mana_pool(0, "U");
     cast_card(&mut s, first);
     settle(&mut s);
+    assert_eq!(s.game().characteristics(melek).pt(), (4, 4));
     assert!(!castable_with_pool(&mut s, "U", second));
     assert!(castable_with_pool(&mut s, "2U", second));
 }
 
-fn tomik_attack(
-    at_planeswalker: &[Option<bool>],
-    declare_only: bool,
-) -> (Scenario, Vec<PermanentId>, usize, usize) {
-    use managym::state::game_object::AttackTarget;
-    let mut s = five_color_setup(&[
-        "Tomik, Wielder of Law",
-        "Gray Ogre",
-        "Ajani, Caller of the Pride",
-    ]);
-    s.force_permanent_on_battlefield(0, "Tomik, Wielder of Law");
-    let ajani = s.force_permanent_on_battlefield(0, "Ajani, Caller of the Pride");
-    set_counters(&mut s, ajani, CounterKind::Loyalty, 4);
-    let ajani_object = s.game().permanent_object(ajani).unwrap();
-    let ogres: Vec<_> = at_planeswalker
-        .iter()
-        .map(|_| {
-            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-            crate::support::game::clear_summoning_sickness(&mut s, ogre);
-            ogre
-        })
-        .collect();
-    s.advance_to_active_step(1, StepKind::DeclareAttackers);
-    let hand = s.zone_size(0, ZoneType::Hand);
-    let life = s.game().state.players[1].life as usize;
-    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
-        let index = s.action_space().actions.iter().position(|action| {
-            matches!(action, Action::DeclareAttacker { permanent, attack: Some(attack), .. }
-            if ogres.iter().position(|o| o == permanent).is_some_and(|i| {
-                *attack == match at_planeswalker[i] {
-                    Some(true) => AttackTarget::Permanent(ajani_object),
-                    _ => AttackTarget::Player(PlayerId(0)),
-                }
-            }))
-        });
-        match index {
-            Some(index) => s.step_action(index),
-            None => s.decline_attack(),
-        }
-    }
-    if !declare_only {
-        settle(&mut s);
-    }
-    (s, ogres, hand, life)
-}
-
-/// Two attackers at you and/or your planeswalkers: once, lose 3 and draw 1.
 #[test]
-fn tomik_drains_and_draws_once_for_two_attackers_at_you_or_your_planeswalkers() {
-    for (targets, fired) in [
-        (vec![Some(false), Some(true)], true),
-        (vec![Some(true), Some(true)], true),
-        (vec![Some(false), Some(false), Some(true)], true),
-        (vec![Some(false)], false),
-        (vec![Some(true)], false),
-    ] {
-        let (s, _, hand, life) = tomik_attack(&targets, false);
-        let (hand_after, life_after) = (
-            s.zone_size(0, ZoneType::Hand),
-            s.game().state.players[1].life as usize,
-        );
-        assert_eq!(hand_after, hand + usize::from(fired), "{targets:?}");
-        assert_eq!(life_after, life - 3 * usize::from(fired), "{targets:?}");
-    }
-}
-
-/// CR 603.4: attackers that die with the trigger on the stack still count,
-/// but one removed from combat while still on the battlefield does not.
-#[test]
-fn tomik_rechecks_attackers_when_the_trigger_resolves() {
-    let (mut s, ogres, hand, _) = tomik_attack(&[Some(false), Some(true)], true);
-    for ogre in ogres {
-        let card = card_of(&s, ogre);
-        move_card(&mut s, card, ZoneType::Graveyard);
-    }
-    settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
-
-    let (mut s, ogres, hand, _) = tomik_attack(&[Some(false), Some(true)], true);
-    s.game_mut()
-        .state
-        .combat
-        .as_mut()
-        .unwrap()
-        .remove_from_combat(ogres[0]);
-    settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "removed from combat");
-}
-
-/// CR 506.2: a battle is not a player or planeswalker, so an attacker at a
-/// Siege protected by you does not count toward Tomik's two attackers.
-#[test]
-fn tomik_ignores_attackers_at_a_battle_you_protect() {
-    use managym::state::game_object::AttackTarget;
-    let mut s = five_color_setup(&["Tomik, Wielder of Law", "Gray Ogre", "Invasion of Gobakhan"]);
-    s.force_permanent_on_battlefield(0, "Tomik, Wielder of Law");
-    let siege = s.force_permanent_on_battlefield(1, "Invasion of Gobakhan");
-    set_counters(&mut s, siege, CounterKind::Defense, 3);
-    let siege_object = s.game().permanent_object(siege).unwrap();
-    let ogres: Vec<_> = (0..2)
-        .map(|_| {
-            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-            crate::support::game::clear_summoning_sickness(&mut s, ogre);
-            ogre
-        })
-        .collect();
-    s.advance_to_active_step(1, StepKind::DeclareAttackers);
-    let hand = s.zone_size(0, ZoneType::Hand);
-    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
-        let index = s.action_space().actions.iter().position(|action| {
-            matches!(action, Action::DeclareAttacker { permanent, attack: Some(attack), .. }
-            if ogres.contains(permanent)
-                && *attack == if *permanent == ogres[0] {
-                    AttackTarget::Player(PlayerId(0))
-                } else {
-                    AttackTarget::Permanent(siege_object)
-                })
-        });
-        match index {
-            Some(index) => s.step_action(index),
-            None => s.decline_attack(),
-        }
-    }
-    let combat = s.game().state.combat.as_ref().unwrap();
-    assert_eq!(
-        combat.defender(ogres[0]),
-        Some(AttackTarget::Player(PlayerId(0)))
-    );
-    assert_eq!(
-        combat.defender(ogres[1]),
-        Some(AttackTarget::Permanent(siege_object))
-    );
-    settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
-}
-
-/// Affinity for planeswalkers reduces only generic mana.
-#[test]
-fn tomik_costs_one_less_per_planeswalker_without_reducing_colors() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
-        play::castable_with_pool,
-    };
-    let mut s = five_color_unfunded_setup(&["Tomik, Wielder of Law", "Ajani, Caller of the Pride"]);
-    let tomik = force_new_card_in_hand(&mut s, 0, "Tomik, Wielder of Law");
-    assert!(!castable_with_pool(&mut s, "WB", tomik));
-    s.force_permanent_on_battlefield(0, "Ajani, Caller of the Pride");
-    assert!(castable_with_pool(&mut s, "WB", tomik));
-    assert!(!castable_with_pool(&mut s, "W", tomik));
-}
-
-/// Voja puts X +1/+1 counters on each creature you control (X = your Elves)
-/// and draws a card per Wolf, counting Voja itself.
-#[test]
-fn voja_counters_each_creature_by_elves_and_draws_per_wolf() {
-    use crate::support::play::attack_with;
-    for elves in [0, 2] {
-        let mut s = five_color_setup(&[
-            "Voja, Jaws of the Conclave",
-            "Druid of the Cowl",
-            "Gray Ogre",
-        ]);
-        let voja = s.force_permanent_on_battlefield(0, "Voja, Jaws of the Conclave");
-        crate::support::game::clear_summoning_sickness(&mut s, voja);
-        let elf_ids: Vec<_> = (0..elves)
-            .map(|_| s.force_permanent_on_battlefield(0, "Druid of the Cowl"))
-            .collect();
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let hand = s.zone_size(0, ZoneType::Hand);
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        attack_with(&mut s, voja);
-        settle(&mut s);
-        for id in std::iter::once(voja).chain(elf_ids).chain([ogre]) {
-            assert_eq!(counters(&s, id), elves, "{elves} Elves");
-        }
-        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
-    }
-}
-
-/// Casting a creature first leaves Melek's discount for the first instant or
-/// sorcery; an instant cast before Melek entered already used it up.
-#[test]
-fn melek_discount_survives_a_creature_but_not_an_earlier_instant() {
+fn melek_discount_survives_a_creature_but_not_an_earlier_sorcery() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
         play::{cast_card, castable_with_pool},
@@ -14726,21 +14548,114 @@ fn melek_discount_survives_a_creature_but_not_an_earlier_instant() {
     assert!(!castable_with_pool(&mut s, "U", second));
 }
 
-/// Changeling is every creature type, so Voja counts it as an Elf and a Wolf.
 #[test]
-fn voja_counts_a_changeling_as_both_elf_and_wolf() {
-    use crate::support::play::attack_with;
-    let mut s = five_color_setup(&["Voja, Jaws of the Conclave", "Changeling Wayfinder"]);
-    let voja = s.force_permanent_on_battlefield(0, "Voja, Jaws of the Conclave");
-    crate::support::game::clear_summoning_sickness(&mut s, voja);
-    let changeling = s.force_permanent_on_battlefield(0, "Changeling Wayfinder");
+fn tomik_drains_and_draws_once_for_two_attackers_at_you_or_your_planeswalkers() {
+    use crate::support::cards::{declare_ogres, OgreTarget::*};
+    for (targets, triggers) in [
+        (&[Player, Ajani][..], 1),
+        (&[Ajani, Ajani], 1),
+        (&[Player, Player, Ajani], 1),
+        (&[Player], 0),
+        (&[Ajani], 0),
+        (&[Player, Siege], 0),
+    ] {
+        let (mut s, _) = declare_ogres("Tomik, Wielder of Law", targets);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let life = s.game().state.players[1].life;
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + triggers,
+            "{targets:?}"
+        );
+        assert_eq!(
+            s.game().state.players[1].life,
+            life - 3 * triggers as i32,
+            "{targets:?}"
+        );
+    }
+}
+
+/// CR 603.4: attackers that die with the trigger on the stack still count,
+/// but one removed from combat while still on the battlefield does not.
+#[test]
+fn tomik_rechecks_attackers_when_the_trigger_resolves() {
+    use crate::support::cards::{declare_ogres, OgreTarget::*};
+
+    let (mut s, ogres) = declare_ogres("Tomik, Wielder of Law", &[Player, Ajani]);
     let hand = s.zone_size(0, ZoneType::Hand);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, voja);
+    for ogre in ogres {
+        let card = card_of(&s, ogre);
+        move_card(&mut s, card, ZoneType::Graveyard);
+    }
     settle(&mut s);
-    assert_eq!(counters(&s, voja), 1);
-    assert_eq!(counters(&s, changeling), 1);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+
+    let (mut s, ogres) = declare_ogres("Tomik, Wielder of Law", &[Player, Ajani]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.game_mut()
+        .state
+        .combat
+        .as_mut()
+        .unwrap()
+        .remove_from_combat(ogres[0]);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "removed from combat");
+}
+
+/// Affinity for planeswalkers reduces only generic mana.
+#[test]
+fn tomik_costs_one_less_per_planeswalker_without_reducing_colors() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable_with_pool,
+    };
+    let mut s = five_color_unfunded_setup(&["Tomik, Wielder of Law", "Ajani, Caller of the Pride"]);
+    let tomik = force_new_card_in_hand(&mut s, 0, "Tomik, Wielder of Law");
+    assert!(!castable_with_pool(&mut s, "WB", tomik));
+    s.force_permanent_on_battlefield(0, "Ajani, Caller of the Pride");
+    assert!(castable_with_pool(&mut s, "WB", tomik));
+    assert!(!castable_with_pool(&mut s, "W", tomik));
+}
+
+/// Voja counts itself as a Wolf and a changeling as both Elf and Wolf.
+#[test]
+fn voja_counters_each_creature_by_elves_and_draws_per_wolf() {
+    use crate::support::play::attack_with;
+    for (companions, elves, wolves) in [
+        (&["Gray Ogre"][..], 0, 1),
+        (
+            &["Druid of the Cowl", "Druid of the Cowl", "Gray Ogre"],
+            2,
+            1,
+        ),
+        (&["Changeling Wayfinder"], 1, 2),
+    ] {
+        let mut s = five_color_setup(&[
+            "Voja, Jaws of the Conclave",
+            "Druid of the Cowl",
+            "Gray Ogre",
+            "Changeling Wayfinder",
+        ]);
+        let voja = s.force_permanent_on_battlefield(0, "Voja, Jaws of the Conclave");
+        crate::support::game::clear_summoning_sickness(&mut s, voja);
+        let mut creatures = vec![voja];
+        for name in companions {
+            creatures.push(s.force_permanent_on_battlefield(0, name));
+        }
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, voja);
+        settle(&mut s);
+        for id in creatures {
+            assert_eq!(counters(&s, id), elves, "{companions:?}");
+        }
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + wolves,
+            "{companions:?}"
+        );
+    }
 }
 
 /// Ward {3} (CR 702.21a): an opponent's spell aimed at Voja is countered
@@ -14752,10 +14667,7 @@ fn voja_ward_counters_a_spell_unless_three_is_paid() {
         inspect::permanent,
         play::cast_only,
     };
-    use managym::{
-        agent::action::{ActionSpaceKind, ActionType},
-        state::game_object::PlayerId,
-    };
+    use managym::agent::action::ActionType;
     for pay in [false, true] {
         let mut s = five_color_unfunded_setup(&["Voja, Jaws of the Conclave", "Lightning Strike"]);
         let voja = s.force_permanent_on_battlefield(0, "Voja, Jaws of the Conclave");
@@ -14766,8 +14678,7 @@ fn voja_ward_counters_a_spell_unless_three_is_paid() {
         s.advance_to_active_step(1, StepKind::Main);
         cast_only(&mut s);
         s.choose_target_named("Voja, Jaws of the Conclave");
-        s.pass_priority();
-        s.pass_priority();
+        resolve_top(&mut s);
         assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
         assert_eq!(s.action_space().player, Some(PlayerId(1)));
         assert!(s.take_action_by_type(if pay {
@@ -14775,8 +14686,7 @@ fn voja_ward_counters_a_spell_unless_three_is_paid() {
         } else {
             ActionType::DeclineChoice
         }));
-        s.pass_priority();
-        s.pass_priority();
+        resolve_top(&mut s);
         assert_eq!(permanent(&s, voja).damage, if pay { 3 } else { 0 });
     }
 }
