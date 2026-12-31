@@ -512,11 +512,24 @@ impl Game {
             }
         };
         let board = self.layer_board();
+        // A player-scoped record (a resolved ability's "can't attack you or
+        // planeswalkers you control this turn") outlives its source and also
+        // reaches creatures that enter later (CR 611.2c).
+        let player_bars = self
+            .player_effects(self.live_permanent(attacker).controller)
+            .any(|record| {
+                record.controller == defender
+                    && record.modification
+                        == crate::state::effect::Modification::Restriction(
+                            Restriction::CantAttackYouOrPlaneswalkers,
+                        )
+            });
         let bars = |restriction| {
             self.restriction_sources(&board, attacker, restriction)
                 .any(|source| self.live_permanent(source).controller == defender)
         };
-        !(bars(Restriction::CantAttackYouOrPlaneswalkers)
+        !(player_bars
+            || bars(Restriction::CantAttackYouOrPlaneswalkers)
             || !planeswalker && bars(Restriction::CantAttackYou))
     }
 
