@@ -700,6 +700,20 @@ impl BoardArithmeticProfile {
         reads
     }
 
+    pub(super) fn independent_counter_taps(self) -> bool {
+        !self.stateful_tap()
+            && !self.sensitive_tap()
+            && !self
+                .flags
+                .has(PaymentMask::STATEFUL_ABILITIES | PaymentMask::DYNAMIC_ACTIVATIONS)
+            && !self.counter_change_matters()
+    }
+
+    fn counter_change_matters(self) -> bool {
+        self.reads.facts.has(FactMask::COUNTERS)
+            || self.flags.has(PaymentMask::COUNTER_OR_ZONE_REPLACEMENTS)
+    }
+
     pub(super) fn activation_mutates(self, facts: ActivationFacts, help: Help) -> bool {
         let reads = self.reads;
         facts.collect_evidence
@@ -708,9 +722,7 @@ impl BoardArithmeticProfile {
             || facts.exhaust_closes_reuse
             || facts.funded_tap_cost
             || facts.counters
-            || facts.counter_tap
-                && (reads.facts.has(FactMask::COUNTERS)
-                    || self.flags.has(PaymentMask::COUNTER_OR_ZONE_REPLACEMENTS))
+            || facts.counter_tap && self.counter_change_matters()
             || facts.discards_hand
             || facts.unverified_suffix
             || facts.life

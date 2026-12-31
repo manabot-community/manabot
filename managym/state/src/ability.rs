@@ -878,6 +878,10 @@ pub enum TriggerCondition {
         #[author(default = Per::Object)]
         #[serde(default, skip_serializing_if = "Per::is_object")]
         per: Per,
+        /// Includes exiles by mana abilities during craft payment (CR 702.167a, 605.3a).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        while_activating_craft: bool,
     },
     /// "Whenever [subject] attacks" (CR 508.1, after the declare-attackers
     /// turn-based action). `per` says whether it triggers once for each
@@ -1392,6 +1396,15 @@ pub enum TriggerCondition {
     /// puts it on the stack at most once (CR 400.7). A trigger that an
     /// intervening "if" (CR 603.4) keeps off the stack does not spend it.
     Once { condition: Box<TriggerCondition> },
+    /// "Whenever [subject] explores" (CR 701.44a), after the explore finishes,
+    /// even if the explorer left the battlefield (CR 701.44c). `revealed`
+    /// restricts the card revealed by that explore (CR 701.44d); an explore
+    /// that revealed nothing matches no `revealed` restriction.
+    Explores {
+        subject: TriggerSubject,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revealed: Option<CardPredicate>,
+    },
 }
 
 /// The one vocabulary for "if ..." and "as long as ...": a question asked
@@ -11411,6 +11424,7 @@ impl TriggerCondition {
             | Self::BecomesMonstrous { .. }
             | Self::BecomesSaddled { .. }
             | Self::Enlists { .. }
+            | Self::Explores { .. }
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
             | Self::TappedForMana { .. }

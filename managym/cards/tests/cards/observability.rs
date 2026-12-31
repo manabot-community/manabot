@@ -450,6 +450,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (
             true,
             Modification::replacement(ReplacementEffect::MultiplyTokens {
+                predicate: Default::default(),
                 multiplier: 2,
                 controlled_by: Actor::You,
             }),
@@ -1954,6 +1955,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::BecomesMonstrous { .. } => "TriggerCondition::BecomesMonstrous",
         TriggerCondition::BecomesSaddled { .. } => "TriggerCondition::BecomesSaddled",
         TriggerCondition::Enlists { .. } => "TriggerCondition::Enlists",
+        TriggerCondition::Explores { .. } => "TriggerCondition::Explores",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
         TriggerCondition::BecomesTargeted { .. } => "TriggerCondition::BecomesTargeted",
@@ -2314,6 +2316,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::Enlists {
             subject: TriggerSubject::This,
         },
+        TriggerCondition::Explores {
+            subject: TriggerSubject::This,
+            revealed: Some(CardPredicate::land()),
+        },
         TriggerCondition::TappedForMana { subject: this() },
         TriggerCondition::UnlocksDoor {
             door: managym_state::permanent::RoomDoor::Left,
@@ -2350,6 +2356,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             to: None,
             except_to: None,
             per: managym::state::ability::Per::Object,
+            while_activating_craft: false,
         },
         TriggerCondition::While {
             holds: Condition::YourTurn,

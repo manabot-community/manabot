@@ -44,7 +44,7 @@ use crate::{
         ability::{ContextMask, Effect, EffectValue},
         card::CardDefId,
         effect::CopyException,
-        game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, Target},
+        game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
         stack_object::{
@@ -910,35 +910,39 @@ impl<'a, 'game> Projection<'a, 'game> {
                 );
                 self.effects(field::REMAINING_INSTRUCTIONS, &output.suffix);
             }
-            ReturnAction::Event(event) => {
-                self.summary(|| {
-                    format!(
-                        "Complete the {} after these choices.",
-                        completion_event_words(event)
-                    )
-                });
-                self.text_field(field::RETURN, field::COMMIT_COMPLETION_EVENT);
-                // These are precisely the operation events retained by
-                // complete_with_event, not arbitrary serialized game events.
-                match event {
-                    GameEvent::Scried { player }
-                    | GameEvent::Proliferated { player }
-                    | GameEvent::Surveilled { player }
-                    | GameEvent::ManifestedDread { player, .. }
-                    | GameEvent::Connived { player }
-                    | GameEvent::Investigated { player }
-                    | GameEvent::GaveGift { player }
-                    | GameEvent::LibrarySearched { player } => {
-                        self.field_with_note(field::EVENT, event, || {
-                            format!("{} by {}", completion_event_words(event), player.note())
-                        });
-                    }
-                    _ => unreachable!("only operation completion events are retained"),
-                }
-            }
+            ReturnAction::Event(event) => self.completion_event(event)?,
             ReturnAction::DiscardDuringResolution(_) => {
                 self.text_field(field::RETURN, field::RESUME_DISCARD_PAYMENT)
             }
+        }
+        Ok(())
+    }
+
+    fn completion_event(&mut self, event: &GameEvent) -> Result<(), AgentError> {
+        self.text_field(field::RETURN, field::COMMIT_COMPLETION_EVENT);
+        let (operation, _, player) = completion_terms(event)?;
+        if let GameEvent::Explored {
+            explorer, revealed, ..
+        } = event
+        {
+            // CR 701.44d uses the revealed appearance. Join it through the
+            // viewer's references, never serialize the two object IDs.
+            self.text_field(field::EVENT, field::EXPLORE);
+            self.field(field::CONTROLLER, &player);
+            self.object(field::EXPLORING_CREATURE, *explorer);
+            let visible = self.visible;
+            self.summary(|| {
+                format!(
+                    "Finish exploring with {} after this choice.",
+                    Self::label(visible.reference(*explorer))
+                )
+            });
+            self.object_ids(field::REVEALED_CARDS, revealed.as_slice());
+        } else {
+            self.summary(|| format!("Complete the {operation} after these choices."));
+            self.field_with_note(field::EVENT, event, || {
+                format!("{operation} by {}", player.note())
+            });
         }
         Ok(())
     }
@@ -3447,19 +3451,31 @@ fn pending_tokens_description(
     text
 }
 
-/// The operation events a suspended instruction completes with.
-fn completion_event_words(event: &GameEvent) -> &'static str {
-    match event {
-        GameEvent::Scried { .. } => "scry",
-        GameEvent::Proliferated { .. } => "proliferate",
-        GameEvent::Surveilled { .. } => "surveil",
-        GameEvent::ManifestedDread { .. } => "manifest dread",
-        GameEvent::Connived { .. } => "connive",
-        GameEvent::Investigated { .. } => "investigate",
-        GameEvent::LibrarySearched { .. } => "library search",
-        GameEvent::GaveGift { .. } => "gift",
-        _ => unreachable!("only operation completion events are retained"),
-    }
+/// Text, policy word and player for the events retained by complete_with_event.
+pub(crate) fn completion_terms(
+    event: &GameEvent,
+) -> Result<(&'static str, &'static str, PlayerId), AgentError> {
+    Ok(match *event {
+        GameEvent::Explored { controller, .. } => ("explore", "GameEvent::Explored", controller),
+        GameEvent::Scried { player } => ("scry", "GameEvent::Scried", player),
+        GameEvent::Proliferated { player } => ("proliferate", "GameEvent::Proliferated", player),
+        GameEvent::Surveilled { player } => ("surveil", "GameEvent::Surveilled", player),
+        GameEvent::ManifestedDread { player, .. } => {
+            ("manifest dread", "GameEvent::ManifestedDread", player)
+        }
+        GameEvent::Connived { player } => ("connive", "GameEvent::Connived", player),
+        GameEvent::Investigated { player } => ("investigate", "GameEvent::Investigated", player),
+        GameEvent::LibrarySearched { player } => {
+            ("library search", "GameEvent::LibrarySearched", player)
+        }
+        GameEvent::GaveGift { player } => ("gift", "GameEvent::GaveGift", player),
+        _ => {
+            return Err(AgentError(format!(
+                "unsupported operation completion {:?}",
+                event.kind()
+            )))
+        }
+    })
 }
 
 #[cfg(test)]
@@ -4086,6 +4102,7 @@ mod tests {
             let id = game.permanent_object(land).unwrap();
             game.state[id].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
                 controlled_by: Actor::You,
+                predicate: CardPredicate::default(),
                 multiplier,
             }];
         }

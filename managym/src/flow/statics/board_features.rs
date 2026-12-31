@@ -7,10 +7,10 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{
         event::EventKind,
-        triggers::{indexed_condition_kinds, EventMask},
+        triggers::{exact_move_subject, indexed_condition_kinds, EventMask},
     },
     state::{
-        ability::{PlayerSelector, TriggeredAbility},
+        ability::{PlayerSelector, TriggerSubject, TriggeredAbility},
         card::{
             CardType, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
             StaticScope,
@@ -198,6 +198,7 @@ impl BoardFeatures {
     const ADDS_CREATURE_TYPE: u32 = 1 << BoardFeature::COUNT;
     const REMOVES_CREATURE_TYPE: u32 = 1 << (BoardFeature::COUNT + 1);
     const PRINTED_REPLACEMENTS: u32 = 1 << (BoardFeature::COUNT + 2);
+    const MOVE_OBSERVER: u32 = 1 << (BoardFeature::COUNT + 3);
 
     fn include_printing(&mut self, mut other: Self, on_battlefield: bool) {
         // Command replacements are visited independently (CR 114.4).
@@ -254,7 +255,16 @@ impl BoardFeatures {
     }
 
     fn include_trigger(&mut self, ability: &TriggeredAbility) {
-        self.triggers = self.triggers | indexed_condition_kinds(&ability.condition);
+        let events = indexed_condition_kinds(&ability.condition);
+        self.triggers = self.triggers | events;
+        if events.contains(EventKind::CardMoved)
+            && !matches!(
+                exact_move_subject(&ability.condition),
+                Some(TriggerSubject::This)
+            )
+        {
+            self.mechanics |= Self::MOVE_OBSERVER;
+        }
     }
 
     fn include_static(&mut self, ability: &StaticAbility) {
@@ -372,6 +382,12 @@ impl Game {
     // The layer board filters battlefield sources for ability loss (CR 613.1f).
     pub(in crate::flow) fn may_have_printed_replacements(&self) -> bool {
         self.board_features().mechanics & BoardFeatures::PRINTED_REPLACEMENTS != 0
+    }
+
+    // A departure can restore a suppressed listener. Read the possible
+    // rules on the completed board, including inactive grants and copies.
+    pub(in crate::flow) fn may_observe_other_moves(&self) -> bool {
+        self.board_features().mechanics & BoardFeatures::MOVE_OBSERVER != 0
     }
 
     pub(in crate::flow) fn possible_trigger_kinds(&self) -> EventMask {

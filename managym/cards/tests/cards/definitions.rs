@@ -3252,6 +3252,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Roll-Roll-Roll-Roll",
             "Rotting Rats",
             "S.H.I.E.L.D. Flying Car",
+            "Saheeli, the Sun's Brilliance",
             "Salt Road Skirmish",
             "Salvation Swan",
             "Satya, Aetherflux Genius",

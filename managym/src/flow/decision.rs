@@ -4015,7 +4015,17 @@ impl Game {
                 };
                 if let Some(instead) = pending.extras.and_then(|extras| extras.instead) {
                     frame.push(*instead, ReturnAction::Return);
-                } else {
+                } else if let ProposedEvent::Explore {
+                    explorer,
+                    controller,
+                } = pending.event
+                {
+                    // CR 701.44d: save the library appearance before the reveal moves it.
+                    frame.complete_with_event(GameEvent::Explored {
+                        explorer,
+                        controller,
+                        revealed: self.state.zones.top(ZoneType::Library, controller),
+                    });
                     // The child scope already binds this explorer and its controller.
                     let top = || ObjectSelector::LibraryTop(Box::new(1.into()));
                     frame.program = vec![

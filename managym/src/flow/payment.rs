@@ -1326,6 +1326,12 @@ static NO_MANA: ManaCost = ManaCost {
     any_mana: 0,
 };
 
+impl Payment {
+    fn is_craft(&self) -> bool {
+        matches!(&self.operation, Operation::Activation { ability, .. } if ability.ability.is_craft())
+    }
+}
+
 impl<A> Payment<A> {
     pub(super) fn exile_total_complete(&self) -> bool {
         matches!(
@@ -4321,6 +4327,23 @@ impl Game {
         }
     }
 
+    /// A mana ability can exile a permanent while the enclosing craft
+    /// payment is suspended (CR 702.167a, 605.3a).
+    pub(super) fn activating_craft_player(&self) -> Option<PlayerId> {
+        if let Some((player, payment, _)) = self.paying() {
+            if payment.is_craft() {
+                return Some(player);
+            }
+        }
+        self.state.suspended_decision.as_ref()?.decisions().rev().find_map(|decision| {
+            let Decision::ManaSpend { player, completion, .. } = decision else {
+                return None;
+            };
+            matches!(completion.as_ref(), SpendCompletion::Announced(payment) if payment.is_craft())
+                .then_some(*player)
+        })
+    }
+
     /// Objects chosen and resources paid toward the innermost pending cost.
     /// While a decision is suspended it is the receipt of the innermost
     /// payment in that decision's caller chain; a spend choice adds the
@@ -4696,10 +4719,13 @@ impl Game {
                 // Like a sacrifice, a permanent chosen for exile leaves only
                 // once mana abilities are done, so it may tap for this cost
                 // first (CR 601.2g-h).
-                if let (CostComponent::Exile { linked, .. }, Some(_)) = (&component, permanent) {
-                    payment
-                        .receipt
-                        .contribute(object, How::Exiled, exile_toward(*linked));
+                if let (CostComponent::Exile { what, linked }, Some(_)) = (&component, permanent) {
+                    let toward = if !matches!(what, ObjectSelector::This) && payment.is_craft() {
+                        Toward::Craft
+                    } else {
+                        exile_toward(*linked)
+                    };
+                    payment.receipt.contribute(object, How::Exiled, toward);
                     payment.owed.remove(0);
                 } else if self.pay_cost_object(
                     player,
@@ -5221,7 +5247,11 @@ impl Game {
             }
             let object = paid.object;
             if self.state.permanent_of(object).is_some() {
-                events.push(self.zone_move_proposal(object, ZoneType::Exile, Default::default()));
+                let entry = ZoneEntry {
+                    craft_material: paid.toward == Toward::Craft,
+                    ..Default::default()
+                };
+                events.push(self.zone_move_proposal(object, ZoneType::Exile, entry));
             } else if self.object_lki(object).is_some() {
                 // A card exiled from a graveyard moved when chosen; only a
                 // permanent with last-known information left after choice.

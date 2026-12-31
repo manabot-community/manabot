@@ -834,6 +834,16 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         TriggerCondition::BecomesMonstrous { subject } => {
             format!("When {} becomes monstrous", subject_description(subject, attached))
         }
+        TriggerCondition::Explores { subject, revealed } => {
+            let subject = subject_description(subject, attached);
+            match revealed {
+                None => format!("Whenever {subject} explores"),
+                Some(predicate) => format!(
+                    "Whenever {subject} explores and reveals {}",
+                    with_indefinite_article(&predicate_description(predicate, "card"))
+                ),
+            }
+        }
         TriggerCondition::BecomesSaddled { subject } => {
             format!("Whenever {} becomes saddled", subject_description(subject, attached))
         }
@@ -848,12 +858,15 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         ),
         TriggerCondition::NthCounter { kind, nth } => format!("When the number of {} counters on this reaches {}", kind.name(), nth),
         TriggerCondition::Chapter { chapter } => format!("Chapter {}", roman(*chapter)),
-        TriggerCondition::LeavesTheBattlefield { subject, to, except_to, per } => {
+        TriggerCondition::LeavesTheBattlefield { subject, to, except_to, per, while_activating_craft } => {
             let mut suffix = to.map_or_else(String::new, |zone| format!(" and is put into {}", zone_phrase(zone)));
             if except_to == &Some(ZoneType::Graveyard) {
                 suffix.push_str(" without dying");
             } else if let Some(zone) = except_to {
                 suffix.push_str(&format!(" without being put into {}", zone_phrase(*zone)));
+            }
+            if *while_activating_craft {
+                suffix.push_str(" while you're activating a craft ability");
             }
             match per {
                 Per::Object => format!(
@@ -5986,6 +5999,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         cycling,
         scavenge,
         ninjutsu,
+        craft,
         equip,
         mana_cost,
         waterbend,
@@ -6015,6 +6029,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         (*equip, "Equip — "),
         (*cycling, "Cycling — "),
         (*ninjutsu, "Ninjutsu — "),
+        (*craft, "Craft — "),
         (*scavenge, "Scavenge — "),
     ]
     .into_iter()
@@ -6959,6 +6974,7 @@ fn continuous_replacement_description(
         ReplacementEffect::MultiplyTokens {
             multiplier,
             controlled_by,
+            predicate,
         } => {
             let times = match multiplier {
                 2 => "twice".to_string(),
@@ -6969,7 +6985,8 @@ fn continuous_replacement_description(
                 ObjectSelector::Players(PlayerSelector::You) => "your".to_string(),
                 _ => format!("{subject}'s"),
             };
-            during(format!("if one or more tokens would be created under {whose} control, {times} that many of those tokens are created instead"))
+            let tokens = predicate_description(predicate, "tokens");
+            during(format!("if one or more {tokens} would be created under {whose} control, {times} that many of those tokens are created instead"))
         }
         _ => format!("{subject} has {}{until}", replacement.name()),
     }

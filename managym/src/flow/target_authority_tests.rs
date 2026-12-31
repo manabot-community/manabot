@@ -2259,7 +2259,7 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
         program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
     });
     let source = game
-        .snapshot_trigger_sources()
+        .snapshot_trigger_sources(|_| true)
         .into_iter()
         .find(|source| source.object == object)
         .unwrap();

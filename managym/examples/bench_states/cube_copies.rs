@@ -64,7 +64,7 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut rows = vec![("priority".into(), root.fork().unwrap())];
     let mut e = root.fork().unwrap();
     match r.state.as_str() {
-        "kiki-conscripts" | "balloon-conscripts" => {
+        "kiki-conscripts" | "balloon-conscripts" | "saheeli-copies" => {
             let mut ids = e
                 .fixture_game_mut()
                 .state
@@ -79,6 +79,10 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             let mut conscripts = ids.next().unwrap();
             for i in 0..r.size {
                 e = follow(&e, &[("activate", 0)]);
+                if i == 0 && r.state == "saheeli-copies" {
+                    assert_eq!(e.action_count().unwrap(), r.size);
+                    rows.push(("targets".into(), e.fork().unwrap()));
+                }
                 if e.action_space_kind() == Some(Kind::ChooseTarget) {
                     choose(
                         &mut e,
