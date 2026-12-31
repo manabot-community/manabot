@@ -1,17 +1,27 @@
 at: 79cb7a01562f020c2c32dc7268451d98471b3c99
 first:
-  - path: managym/state/src/cost_modification.rs
-    why: Melek spell-pricing cost modification
-  - path: managym/src/flow/triggers.rs
-    why: Shared attack-declaration trigger matching for Tomik, Mangara
-  - path: managym/src/flow/combat_actions.rs
-  - path: managym/src/flow/statics.rs
   - path: managym/cards/data/mkm.json
-    why: Melek, Tomik, Voja definitions
+    why: Melek, Tomik, and Voja card definitions
+  - path: managym/src/flow/combat_actions.rs
+    why: Shared player-or-planeswalker attack target helper (CR 506.2)
+  - path: managym/src/flow/triggers.rs
+    why: Early-exit attack thresholds and lazy defender lookups
+  - path: managym/src/flow/statics.rs
+    why: Short-circuited RememberedAttackersAtYou intervening-if check
+  - path: managym/state/src/cost_modification.rs
+    why: Type-only CastThisTurn skips speculative zone-move forks
   - path: managym/cards/tests/cards/mkm.rs
-    why: Behavior tests for the three cards
+    why: Directed behavior and regression tests for Melek, Tomik, Voja
+  - path: managym/tests/support/cards.rs
+    why: Shared declare_ogres helper for Tomik and Mangara tests
+  - path: managym/cards/tests/cards/m21.rs
+    why: Mangara tests migrated to shared declare_ogres helper
+  - path: managym/examples/bench_states/mkm.rs
+    why: Bounded scaling recipes for Voja, Melek, and Tomik
+  - path: managym/examples/bench_states.rs
+    why: Hook mkm-tomik last-attacker action selector
 hide:
   - path: managym/tests/fixtures/
-    why: regenerated Scryfall and ruling fixtures
+    why: regenerated Scryfall and zero-ruling fixtures
   - path: managym/cards/src/printings/mkm.tsv
-    why: regenerated printings
+    why: regenerated printing index rows

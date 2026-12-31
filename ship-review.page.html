@@ -1,0 +1,426 @@
+<h1>Ship Review — MKM Batch: Melek, Tomik, and Voja (<code data-no-check>cf0ff1</code>)</h1>
+
+<p>
+  <strong>What ships:</strong> Three <em>Murders at Karlov Manor</em> (MKM) Standard-legal cards —
+  <strong>Melek, Reforged Researcher</strong>, <strong>Tomik, Wielder of Law</strong>, and
+  <strong>Voja, Jaws of the Conclave</strong> — along with three shared engine improvements in
+  <code>managym/</code>: a unified player-or-planeswalker attack target check (CR 506.2), early-exit
+  attack threshold scans with lazy defender lookups, and a fast path that stops type-only
+  <code>CastThisTurn</code> cost modifiers from forking the game per offer.
+</p>
+<p>
+  <strong>Split scope (not in this PR):</strong> Per the Dec 30 split decision,
+  <strong>Cryptex</strong> (<code data-no-check>f6d22a7b-c0c6-829e-b06e-08b56c667700</code>,
+  already landed on <code>origin/main</code> at <code>6015fac80</code>) and
+  <strong>A Killer Among Us</strong> (<code data-no-check>34552343-2751-8e1f-867d-55fe6c667700</code>,
+  open <code>code</code>-graph Work) are tracked separately because they need cross-engine
+  mana-solver and hidden-information work. MKM Limited closure is not claimed here (31 other MKM
+  cards live in sibling Task <code data-no-check>c037ddbf</code>).
+</p>
+
+<h2>What changes for the person</h2>
+<ul>
+  <li>
+    <strong>Melek, Reforged Researcher</strong> (<code>mkm.melek_reforged_researcher</code>):
+    characteristic-defining ability (<strong>CDA</strong> — CR 604.3, sets power and toughness in
+    every zone) equal to twice the instants and sorceries in your graveyard, plus a <code>{3}</code>
+    generic discount on the first instant or sorcery you cast each turn.
+  </li>
+  <li>
+    <strong>Tomik, Wielder of Law</strong> (<code>mkm.tomik_wielder_of_law</code>): affinity for
+    planeswalkers, flying, vigilance, and an attack trigger with an <strong>intervening-if</strong>
+    (CR 603.4 condition checked both at trigger time and again on resolution) when two or more
+    opposing creatures attack you and/or planeswalkers you control. Attackers aimed at Battles you
+    protect (such as <em>Invasion of Gobakhan</em>) or another player's planeswalker no longer
+    mis-count, for both Tomik and <em>Mangara, the Diplomat</em>.
+  </li>
+  <li>
+    <strong>Voja, Jaws of the Conclave</strong> (<code>mkm.voja_jaws_of_the_conclave</code>):
+    vigilance, trample, ward <code>{3}</code>, and an attack trigger putting +1/+1 counters on each
+    creature you control equal to your Elves (including Changelings) and drawing a card per Wolf.
+  </li>
+  <li>
+    <strong>Large-board speedups without changing default workloads:</strong> At 64 offers/attackers,
+    Melek's priority pricing dropped ~11&times; (<code>410.00 &rarr; 37.00 &micro;s</code>,
+    eliminating graveyard-size scaling) and Tomik's last-attacker step dropped ~3.3&times;
+    (<code>173.54 &rarr; 52.29 &micro;s</code> isolated; Mangara control <code>169.04 &rarr; 54.79 &micro;s</code>).
+  </li>
+</ul>
+
+<p><strong>Try it locally:</strong></p>
+<pre><code>/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
+  env CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test m \
+  -- mkm::melek_ mkm::tomik_ mkm::voja_ m21::mangara_ --test-threads 2</code></pre>
+<p>
+  <strong>Observed QA output (HEAD <code>a287c2d52</code>, merged cleanly with <code>origin/main</code> at <code>79cb7a015</code>):</strong>
+  80/80 seeded <code>Env</code> games (40 manual + 40 auto mana payment) ran to terminal state with
+  0 caps and 0 exceptions; <code>cargo test --workspace --test m -- mkm m21</code> passed 734/734.
+  Because random 3-color play did not assemble the mana to cast these three cards, live-game cast
+  and trigger semantics rely on the directed Rust scenarios in
+  <code>managym/cards/tests/cards/mkm.rs</code>.
+</p>
+
+<h2>How it works</h2>
+
+<div class="lf-split">
+  <div class="lf-sticky">
+    <lf-map group="sub">
+      <lf-node key="cards" title="MKM Card Definitions" kicker="managym/cards/" delta="+3 cards" diff="added">
+        Melek, Tomik, Voja JSON + printings + Scryfall &amp; zero-ruling fixtures
+      </lf-node>
+      <lf-node key="combat" title="Attack Target &amp; Thresholds" kicker="managym/src/flow/" delta="3 files" diff="changed">
+        Unified CR 506.2 planeswalker guard, early-exit counts, lazy defender lookups
+      </lf-node>
+      <lf-node key="pricing" title="Cast-History Pricing" kicker="managym/state/" delta="1 file" diff="changed">
+        Type-only CastThisTurn skips speculative zone-move forks (CR 601.2i)
+      </lf-node>
+      <lf-node key="bench" title="Stress Recipes &amp; Test Helper" kicker="examples/ + tests/" delta="4 files" diff="changed">
+        mkm-voja/melek/tomik scaling recipes and shared declare_ogres helper
+      </lf-node>
+      <lf-tier label="Definitions">cards</lf-tier>
+      <lf-tier label="Engine Hot Paths">combat pricing</lf-tier>
+      <lf-tier label="Verification">bench</lf-tier>
+      <lf-edge from="cards" to="combat" diff="changed"/>
+      <lf-edge from="cards" to="pricing" diff="changed"/>
+      <lf-edge from="combat" to="bench" diff="changed"/>
+      <lf-edge from="pricing" to="bench" diff="changed"/>
+    </lf-map>
+  </div>
+
+  <div>
+    <section data-panel="sub:cards">
+      <h3>Card definitions &amp; catalog surface</h3>
+      <p>
+        All three cards compose from existing AST primitives in
+        <code>managym/cards/data/mkm.json</code> with zero new enum variants, zero new snapshot or
+        observation fields, and an unchanged <code>MATCH_STATE_HASH_VERSION</code>
+        (<code>0.4.x</code> patch-clean; <code>scripts/public_api.py check</code> matches).
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Card</th>
+            <th>Key</th>
+            <th>Shared primitives exercised</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Melek, Reforged Researcher</td>
+            <td><code>mkm.melek_reforged_researcher</code></td>
+            <td><code>Continuous { characteristic_defining: true, SetBasePt }</code>, <code>CostModification</code> + <code>Not(CastThisTurn)</code></td>
+          </tr>
+          <tr>
+            <td>Tomik, Wielder of Law</td>
+            <td><code>mkm.tomik_wielder_of_law</code></td>
+            <td><code>CostModification(This)</code> affinity, <code>Attacks { per: Batch, AtLeastAtPlayerAndPlaneswalkers(2) }</code>, <code>RememberedAttackersAtYou(2)</code></td>
+          </tr>
+          <tr>
+            <td>Voja, Jaws of the Conclave</td>
+            <td><code>mkm.voja_jaws_of_the_conclave</code></td>
+            <td><code>Ward</code> <code>{3}</code>, <code>PutCounters</code> over <code>Each</code> creature you control by Elf count, <code>DrawCards</code> by Wolf count</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section data-panel="sub:combat">
+      <h3>Unified planeswalker guard &amp; early-exit attack thresholds</h3>
+      <p>
+        <code>Game::attack_target_is_player_or_planeswalker</code> fuses the permanent lookup,
+        controller check, and planeswalker type check into one helper shared by trigger detection
+        and the intervening-if check. Battles and opponent-controlled planeswalkers return
+        <code>false</code>.
+      </p>
+      <lf-diff path="managym/src/flow/combat_actions.rs" lines="1242-1265">
+        <lf-note line="1247">Fuses <code>lookup_current_permanent</code>, <code>live_permanent(id).controller</code>, and <code>is_planeswalker()</code> so Battles and stolen planeswalkers are excluded in one lookup.</lf-note>
+      </lf-diff>
+
+      <p>
+        In <code>triggers.rs</code>, batch-level size thresholds evaluate once per trigger with
+        <code>.take(usize::from(n))</code> instead of re-scanning all attackers per candidate, and
+        <code>destination(id)</code> is only scanned when the trigger actually inspects defenders.
+      </p>
+      <lf-diff path="managym/src/flow/triggers.rs" lines="2633-2719">
+        <lf-note line="2650"><code>AtLeastAtPlayerAndPlaneswalkers(n)</code> stops counting once <code>n</code> qualifying attackers are found and exits early before candidate iteration if unmet.</lf-note>
+        <lf-note line="2693">Skips the O(N) <code>destination(id)</code> scan when <code>attacked_kind.is_any()</code> and the size rule is not per-defender.</lf-note>
+      </lf-diff>
+
+      <p>
+        In <code>statics.rs</code>, <code>Condition::RememberedAttackersAtYou</code> delegates to
+        the same helper and short-circuits with <code>.take(usize::from(*at_least))</code>.
+      </p>
+      <lf-diff path="managym/src/flow/statics.rs" lines="3883-3905">
+        <lf-note line="3886">Shares <code>attack_target_is_player_or_planeswalker</code> with <code>triggers.rs</code>, rechecking the attacked planeswalker's controller at resolution.</lf-note>
+        <lf-note line="3901">Short-circuits the intervening-if scan at <code>*at_least</code> instead of counting all N remembered attackers.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="sub:pricing">
+      <h3>Type-only cast history skips speculative pricing forks</h3>
+      <p>
+        Pricing a spell offer normally forks the game if a cost-modification condition claims to
+        read zones (so moving the spell from hand/graveyard to the stack is reflected). Because
+        <code>record_cast</code> runs only after cost payment (CR 601.2i) and
+        <code>spell.only_card_types()</code> excludes live zone/color/subtype/PT predicates, a
+        type-only <code>CastThisTurn</code> condition cannot change during announcement.
+      </p>
+      <lf-diff path="managym/state/src/cost_modification.rs" lines="227-235">
+        <lf-note line="232">Sound exemption: skips speculative game forks on Melek's first-instant-or-sorcery discount without affecting variable or non-type-only conditions.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="sub:bench">
+      <h3>Bounded stress recipes &amp; shared test helper</h3>
+      <ul>
+        <li>
+          <strong><code>managym/examples/bench_states/mkm.rs</code>:</strong> Adds
+          <code>mkm-voja</code> (Voja + Doubling Season + N Elves/Wolves),
+          <code>mkm-melek</code> (Melek + N Divinations + 2N graveyard Opts before/after first cast),
+          and <code>mkm-tomik</code> (N Gray Ogres attacking Ajani while Tomik watches).
+        </li>
+        <li>
+          <strong><code>managym/tests/support/cards.rs</code>:</strong> Extracts
+          <code>declare_ogres</code> (shared by Tomik in <code>mkm.rs</code> and Mangara in
+          <code>m21.rs</code>), giving <em>Invasion of Gobakhan</em> 3 defense counters and asserting
+          every declared <code>AttackTarget</code> before resolution so Battle tests cannot pass
+          vacuously.
+        </li>
+      </ul>
+    </section>
+  </div>
+</div>
+
+<h2>Performance &amp; Engine Budget Status</h2>
+
+<p>
+  <strong>CI status (PR #1345 at <code>79cb7a015</code>):</strong> GitHub Actions CI — including
+  paired Linux <code>Engine Budget</code>, <code>Rust Tests</code>, <code>Python Unit Tests</code>,
+  <code>Stress States Sentinel</code>, <code>Semantic Kernel Conformance</code>,
+  <code>Academy Integration</code>, and <code>Release packages</code> — was queued right before this
+  step and is currently in progress (2/23 done, 21 pending). Local paired measurements below come
+  from uninstrumented release builds on <code>mini-heart</code> (macOS); paired Linux
+  <code>Engine Budget</code> owns final timing before merge.
+</p>
+
+<h3>Default workloads (uninstrumented release, base <code>36c428939</code> &rarr; branch <code>a287c2d52</code>)</h3>
+<p>
+  <strong>Retired instructions</strong> (hardware count of completed CPU instructions, insensitive to
+  clock jitter) and deterministic state/score <strong>digests</strong> confirm default workloads are
+  unchanged:
+</p>
+<table>
+  <thead>
+    <tr>
+      <th>Workload</th>
+      <th>Retired instructions</th>
+      <th>Local elapsed / throughput</th>
+      <th>Digest &amp; behavior</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>bench_steps</code> (512 games, 119,452 steps, 0 caps)</td>
+      <td>26,363,150,461 &rarr; 26,329,442,626 (<strong>&minus;0.13%</strong>)</td>
+      <td>2.952 s &rarr; 2.948 s (40,461 &rarr; 40,521 steps/s)</td>
+      <td>Exact digest <code data-no-check>143573614047661880</code></td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> (3 seeds, 120 decisions)</td>
+      <td>286,567,720,569 &rarr; 286,673,657,299 (<strong>+0.037%</strong>)</td>
+      <td>Total 37.705 &rarr; 36.711 s; worst 0.868 &rarr; 0.871 s</td>
+      <td>All 3 seed digests &amp; BLAKE3 score digests identical</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Large-board stress scaling (<code>bench_states</code> median &micro;s at N=16 / 32 / 64)</h3>
+<table>
+  <thead>
+    <tr>
+      <th>Checkpoint</th>
+      <th>Pre-opt (<code>2e24d1b55</code>)</th>
+      <th>After pass 1 (<code>c9a028d03</code>)</th>
+      <th>After pass 2 (<code>a287c2d52</code>)</th>
+      <th>Effect at N=64</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>mkm-melek</code> priority actions (128 graveyard Opts)</td>
+      <td>55.71 / 135.92 / 410.00</td>
+      <td>7.42 / 15.92 / 37.00</td>
+      <td>38.17 (combined)</td>
+      <td><strong>~11&times; faster</strong>; graveyard scaling gone (37.00 &micro;s at 128 Opts vs 37.50 &micro;s at 8 Opts)</td>
+    </tr>
+    <tr>
+      <td><code>mkm-melek</code> resolution</td>
+      <td>81.79 / 163.88 / 396.46</td>
+      <td>29.12 / 43.12 / 74.17</td>
+      <td>77.67 (combined)</td>
+      <td><strong>~5.2&times; faster</strong></td>
+    </tr>
+    <tr>
+      <td><code>mkm-tomik</code> last attacker at Ajani</td>
+      <td>28.75 / 53.08 / 173.54</td>
+      <td>24.08 / 33.25 / 53.08</td>
+      <td><strong>52.29</strong> isolated (57.75 combined)</td>
+      <td><strong>3.32&times; faster</strong>; linear 64/32 ratio 1.55&times;</td>
+    </tr>
+    <tr>
+      <td><code>mkm-tomik</code> resolution</td>
+      <td>18.88 / 23.25 / 34.50</td>
+      <td>18.00 / 22.42 / 32.00</td>
+      <td><strong>30.62</strong> isolated (35.46 combined)</td>
+      <td><strong>&minus;11%</strong>; linear 64/32 ratio 1.37&times;</td>
+    </tr>
+    <tr>
+      <td>Mangara control (last attacker / resolution)</td>
+      <td>28.12 / 52.42 / 169.04 (base 140.33)</td>
+      <td>55.08 / 32.58</td>
+      <td><strong>54.79 / 30.75</strong></td>
+      <td><strong>2.56&times; faster than base</strong></td>
+    </tr>
+    <tr>
+      <td><code>mkm-voja</code> attack / resolution</td>
+      <td>16.62 / 19.29 / 26.29 &amp; 43.00 / 67.92 / 124.04</td>
+      <td>linear (unchanged)</td>
+      <td>linear (64/32 = 1.32&times; / 1.72&times;)</td>
+      <td>Already linear; no hot-path edit needed</td>
+    </tr>
+  </tbody>
+</table>
+<p>
+  <strong>Why pass 2's combined wall time was noisy:</strong> Combined <code>pass2-states.jsonl</code>
+  wall-clock medians shifted +4–13% across <em>all</em> recipes including untouched Melek and Voja,
+  consistent with host contention on <code>mini-heart</code>. A paired same-machine
+  <code>/usr/bin/time -l</code> run on 12,000 N=64 Tomik fork+step trials (exact digest
+  <code data-no-check>d880b9282203813a</code>) confirmed pass 2 cut retired instructions by
+  <strong>&minus;7.01%</strong> (<code>8,880,327,970 &rarr; 8,257,841,078</code>, user CPU
+  <code>0.71 s &rarr; 0.65 s</code>), and CPU samples dropped <code>collect_occurrences</code> from
+  74/217 (34.1%) to 61/297 (20.5%) of <code>Game::step</code>,
+  <code>RememberedAttackersAtYou</code> from 20/217 (9.2%) to 2/297 (0.7%), and
+  <code>destination(id)</code> from 12/217 (5.5%) to 3/297 (1.0%).
+</p>
+
+<h2>Trade-offs &amp; security</h2>
+<ul>
+  <li>
+    <strong>Conservative <code>CastThisTurn</code> exemption (settled):</strong> Only predicates
+    satisfying <code>spell.only_card_types()</code> skip speculative announcement forks. Color,
+    subtype, power/toughness, or source-relation predicates keep the existing speculative path so no
+    live-zone dependency can be missed.
+  </li>
+  <li>
+    <strong>Keep <code>Per::Batch</code> remembering all matching attackers (settled for this PR):</strong>
+    Preserves existing <em>Mangara, the Diplomat</em> semantics without altering trigger-member
+    binding shapes; the rare simultaneous Battle + dual-departure edge case is surfaced below as
+    Finding <code>f1</code>.
+  </li>
+  <li>
+    <strong>Deferred general indexing &amp; priority enumeration (settled):</strong> Indexing
+    <code>permanent_defenders</code> / <code>attack_targets</code> for triggers that genuinely
+    inspect every defender lives in Work <code data-no-check>07711f4b</code>; general priority
+    pricing/enumeration lives in Work <code data-no-check>716851</code>;
+    <code>Observation::try_new</code> lives in Work <code data-no-check>acb5d1</code>.
+  </li>
+  <li>
+    <strong>Security &amp; public contract surface:</strong> No new hidden-information rules,
+    network boundaries, serialized schema fields, or public API additions (<code>0.4.x</code>
+    patch-clean; <code>public_api.py check</code> and 123/123 observability tests pass). Neither
+    <code>lf security-review</code> nor <code>lf tech-review</code> is needed here.
+  </li>
+</ul>
+
+<h2>Fixed here</h2>
+<ul>
+  <li>
+    Corrected three factual errors in PR #1345's description: changed host label from Linux to
+    <code>mini-heart</code> (macOS), replaced the stale claim that Melek's offer pricing was still
+    unoptimized with the measured <code>d53253fe7</code> results (~11&times; faster, graveyard
+    scaling gone), fixed the inverted Walkthrough example (attacking <em>Ajani</em> triggers Tomik;
+    attacking a Battle like <em>Invasion of Gobakhan</em> does not), and noted that split Work
+    <em>Cryptex</em> already landed on <code>main</code> at <code>6015fac80</code>.
+  </li>
+  <li>
+    Refreshed <code>.lf/scratch/tour.yaml</code> at <code>79cb7a015</code> to lead with card
+    definitions, then engine logic, tests, and stress recipes.
+  </li>
+</ul>
+
+<h2>Outside findings</h2>
+
+<lf-component name="decision" id="f1" title="Filter Battle-attackers out of remembered attackers for Tomik and Mangara" recommendation="File Task">
+  <p>
+    <strong>What happens today (pre-existing):</strong> When an opponent attacks you and/or your
+    planeswalkers with 2+ creatures <em>and</em> simultaneously attacks a Battle with a 3rd creature,
+    <code>triggers.rs:2633–2705</code> remembers all 3 opposing attackers in the batch. If the
+    Battle-attacker leaves the battlefield before resolution while one of the player/planeswalker
+    attackers is removed from combat, <code>None =&gt; true</code> in
+    <code>RememberedAttackersAtYou</code> (<code>statics.rs:3893</code>, using last known
+    information / <strong>LKI</strong>) over-counts the departed Battle-attacker and resolves the
+    trigger anyway.
+  </p>
+  <p>
+    <strong>Practical cost &amp; effect:</strong> Small (~15 lines in <code>triggers.rs</code> to
+    filter remembered attackers by <code>attack_target_is_player_or_planeswalker</code> for
+    <code>AtLeastAtPlayerAndPlaneswalkers</code> + 1 regression test for Tomik/Mangara). Zero
+    impact on common games; closes a genuine CR 603.4 / 506.2 corner case when Battles share combat
+    with player/planeswalker attacks.
+  </p>
+  <p>
+    <button data-lf='{"kind":"work.create","title":"Filter Battle attackers out of RememberedAttackersAtYou batch for Tomik and Mangara"}'>File Task</button>
+  </p>
+</lf-component>
+
+<h3>Already tracked elsewhere (do not duplicate)</h3>
+<table>
+  <thead>
+    <tr>
+      <th>Area / Card</th>
+      <th>Destination</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Cryptex</strong> (collect-evidence mana ability)</td>
+      <td>Work <code data-no-check>f6d22a7b-c0c6-829e-b06e-08b56c667700</code></td>
+      <td>Already landed on <code>origin/main</code> at <code>6015fac80</code></td>
+    </tr>
+    <tr>
+      <td><strong>A Killer Among Us</strong> (secret choice + reveal-chosen cost)</td>
+      <td>Work <code data-no-check>34552343-2751-8e1f-867d-55fe6c667700</code></td>
+      <td>Open <code>code</code>-graph Work</td>
+    </tr>
+    <tr>
+      <td>Remaining 31 MKM Standard-legal cards</td>
+      <td>Sibling Task <code data-no-check>c037ddbf</code> (MKM 8)</td>
+      <td>Tracks remaining MKM cards before closure</td>
+    </tr>
+    <tr>
+      <td>General <code>permanent_defenders</code> / <code>attack_targets</code> indexing</td>
+      <td>Work <code data-no-check>07711f4b-6eda-8a5a-9d98-09066c667700</code></td>
+      <td>Filed Engine-performance Work (unstarted)</td>
+    </tr>
+    <tr>
+      <td>General priority enumeration, <code>Observation::try_new</code>, <code>evaluate_board</code></td>
+      <td>Works <code data-no-check>716851</code>, <code data-no-check>acb5d1</code>, <code data-no-check>da4582</code></td>
+      <td>Existing Engine-performance Works</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Clear drops</h3>
+<ul>
+  <li><strong>Extra edge tests (Voja resolution-time Elf/Wolf recount; Melek opponent-turn discount / ability-loss 0/0 CDA):</strong> Dropped — shared primitives (<code>Objects(Each)</code>, <code>CastThisTurn</code>, layer-6 CDA loss) already have catalog/engine coverage.</li>
+  <li><strong>Further micro-optimization on <code>mkm-voja</code> or remaining <code>mkm-melek</code> priority (+170 ns/spell over Gray Ogre):</strong> Dropped — both already scale linearly; general priority pricing belongs to Work <code data-no-check>716851</code>.</li>
+  <li><strong>Unused-import warnings in <code>managym/cards/tests/cards/mkm.rs</code>:</strong> Dropped — pre-existing outside this branch's diff.</li>
+</ul>
+
+<h2>Open questions</h2>
+<div data-choice="q1" data-label="1. Battle-attacker over-count in RememberedAttackersAtYou (f1)">
+  <p><strong>1.</strong> How should we handle the pre-existing simultaneous Battle-attacker + dual-departure over-count in <code>RememberedAttackersAtYou</code> (<code>f1</code>)?</p>
+  <button data-value="1a">1a. File a small follow-up Task (Recommended)</button>
+  <button data-value="1b">1b. Drop — too rare to track separately</button>
+</div>
