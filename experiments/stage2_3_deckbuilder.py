@@ -30,8 +30,7 @@ Offline CPU Smoke & Etude Declaration Check:
 Phase B (Colab ONLY, <= $15.00 cap, ZERO RunPod):
     doppler run -p manabot -c prd -- uv run etude limit set stage2_3_deckbuilder --max-usd 15
     doppler run -p manabot -c prd -- uv run etude launch \
-        experiments/stage2_3_deckbuilder.py --revision COMMIT \
-        --rent colab-g4-s8 --source r2://manabot/jobs --quote
+        experiments/stage2_3_deckbuilder.py --rent colab-g4-s8 --quote
 """
 
 from __future__ import annotations
@@ -641,6 +640,7 @@ def run_phase_a_ladder_gate(
 
     pilot_path = geo_fast_path
     if pilot_path is None:
+        (out_dir / "cache").mkdir(parents=True, exist_ok=True)
         pilot_path = fetch_etude_checkpoint(
             GEO_FAST_U2500.artifact,
             out_dir / "cache" / "geo_fast_u2500.safetensors",
@@ -1531,15 +1531,15 @@ def report() -> Report:
     return Report(
         title="Stage 2.3: Circular Plan <-> Spells <-> Live Mana & Bitter-Lesson MDLM Deckbuilder Ladder",
         summary=(
-            "Tests whether making MDLM deckbuilding circular (injecting live implied WUBRG "
-            "basic-land tokens from Stage2BasicAllocator at every denoising step) and replacing "
-            "Stage 2.2's hard-coded 26-way WUBRG plan head with a revisable 14D macro-profile, "
-            "a learned 16D CVAE latent plan z_deck (zero hand-defined plan labels), or no plan "
-            "head at all (1-by-1 early symmetry breaking) improves Limited deck strength across "
-            "TLA, FDN, and strictly unseen DFT."
+            "Phase A ($0, 600 MPS steps, 96 held-out pools across TLA/FDN/unseen DFT) showed "
+            "circular live-mana feedback beats Stage 2.2's one-way mdlm-26way-plan across all "
+            "three circular rungs (+7.0-7.3 pp under tla-pure-rl-s91002); mdlm-circular-profile "
+            "won greedy outright (48.2% geo-fast / 47.1% tla-pure-rl, +6.51/+7.29 pp paired), "
+            "and mdlm-circular-latent-z discovered WUBRG colors at R^2=0.906 with zero color "
+            "labels. Phase B Colab GPU runs ($14.96 cap) deferred on Google Colab HTTP 503 ($0 spent)."
         ),
         tier="experiment",
-        verdict="inconclusive",
+        verdict="deferred",
         baseline="mdlm-26way-plan",
         clock="training_seconds",
         score=Score(table="plays", value="score", reference=0.5, range=(0, 1)),
@@ -1556,9 +1556,10 @@ def report() -> Report:
             "dft",
         ),
         revisit=(
-            "Phase A ($0 4-rung 600-step M4 Max ladder + dual-referee eval on 96 pools) "
-            "completes -> record ladder results, z_deck probe R^2, and select Phase B Colab arms",
-            "Phase B Colab GPU runs (<= $15 cap) complete -> update full finding verdict and ledger rows",
+            "Google Colab colab-g4-s8 or colab-l4-4x-s2 clears HTTP 503 -> resume the 8 verified "
+            "Phase B runs ($14.96 cap, zero RunPod) and update full two-seed finding verdict",
+            "Next mdlm-circular-latent-z iteration -> add MoG prior entropy regularization to "
+            "prevent single-mode collapse (bc/z_mode_entropy=4.2e-5)",
             "PR #1267 (4aa838) lands MSH -> include MSH in held-out Limited deckbuilder evaluations",
         ),
         lead=Series(
@@ -1889,12 +1890,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         geo_path = args.geo_fast
         if geo_path is None:
+            (args.out / "cache").mkdir(parents=True, exist_ok=True)
             geo_path = fetch_etude_checkpoint(
                 GEO_FAST_U2500.artifact,
                 args.out / "cache" / "geo_fast_u2500.safetensors",
             )
         tla_path = args.tla_pure_rl
         if tla_path is None:
+            (args.out / "cache").mkdir(parents=True, exist_ok=True)
             tla_path = fetch_etude_checkpoint(
                 TLA_PURE_RL_S91002.artifact,
                 args.out / "cache" / "tla_pure_rl_s91002.safetensors",
@@ -1935,6 +1938,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     encoders[f"{rung}@phase-a"] = enc
         geo_path = args.geo_fast
         if geo_path is None:
+            (args.out / "cache").mkdir(parents=True, exist_ok=True)
             geo_path = fetch_etude_checkpoint(
                 GEO_FAST_U2500.artifact,
                 args.out / "cache" / "geo_fast_u2500.safetensors",
