@@ -2781,6 +2781,17 @@ impl Game {
             };
             let min = bound(&walk.min);
             let max = walk.max.as_ref().map(&mut bound).unwrap_or(pool.len());
+            // The first pick must fit the power budget by itself, so a pool
+            // of only over-budget objects offers nothing ("choose a creature
+            // with power 2 or less" from a player who controls none).
+            if let Some(limit) = walk.max_total_power {
+                if pool.iter().all(|&object| self.selection_power(object) > limit) {
+                    if !has_categories {
+                        walk.unchosen.extend(pool);
+                    }
+                    continue;
+                }
+            }
             if pool.len() > min && max > 0 {
                 // A power budget is checked per pick against the signed remaining
                 // total (`available_selections`), so the whole pool stays offered:

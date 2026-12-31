@@ -12915,3 +12915,127 @@ mod slot_craft {
         assert_eq!(s.zone_size(0, ZoneType::Exile), 2);
     }
 }
+
+/// Unstable Glyphbridge // Sandswirl Wanderglyph: a was-cast sweep that spares
+/// one small creature per player, and a back face whose attack and casting
+/// prohibitions follow the opponent's turn history (CR 508.1a, 611.2c).
+mod glyphbridge {
+    use super::*;
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::has_action,
+        play::{cast_only, resolve_everything},
+    };
+    use managym::agent::action::ActionType;
+
+    const DECK: [&str; 6] = [
+        "Unstable Glyphbridge",
+        "Sol Ring",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Hullbreacher",
+        "Rampaging Ceratops",
+    ];
+
+    /// For each player a creature with power 2 or less survives; every other
+    /// creature is destroyed at once.
+    #[test]
+    fn cast_etb_spares_one_small_creature_per_player_and_destroys_the_rest() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Craw Wurm");
+        s.force_permanent_on_battlefield(1, "Craw Wurm");
+        s.force_permanent_on_battlefield(1, "Rampaging Ceratops");
+        s.set_player_mana_pool(0, "3WW");
+        cast(&mut s, "Unstable Glyphbridge");
+        resolve_everything(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.permanents[ogre].is_some(), "the Ogre is spared");
+        assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Rampaging Ceratops").is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Unstable Glyphbridge").len(), 1);
+    }
+
+    /// CR 603.4 "if you cast it": a Glyphbridge put onto the battlefield does
+    /// nothing.
+    #[test]
+    fn put_onto_the_battlefield_it_destroys_nothing() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        s.force_permanent_on_battlefield(1, "Craw Wurm");
+        enter_and_settle(&mut s, "Unstable Glyphbridge");
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+    }
+
+    /// Craft with an artifact: Sol Ring from the graveyard transforms it.
+    fn wanderglyph() -> Scenario {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let front = s.force_permanent_on_battlefield(0, "Unstable Glyphbridge");
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        s.set_player_mana_pool(0, "3WW");
+        // The front face has only the Craft ability, so it is index 0.
+        activate(&mut s, front, 0);
+        let ring = offered_cards(&s)[0];
+        select_card(&mut s, ring);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Sandswirl Wanderglyph").len(),
+            1
+        );
+        s
+    }
+
+    fn opponent_can_attack_you(s: &mut Scenario) -> bool {
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(s, ActionSpaceKind::DeclareAttacker);
+        has_action(s, |a| matches!(a, Action::DeclareAttacker { attack: Some(_), .. }))
+    }
+
+    /// The opponent's spell on their own turn bars their attacks at you for
+    /// the turn, even though Sandswirl Wanderglyph can then leave (CR 611.2c).
+    #[test]
+    fn an_opponents_spell_on_their_turn_bars_their_attack() {
+        let mut s = wanderglyph();
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.force_card_in_hand(1, "Hullbreacher");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "2U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_only(&mut s);
+        resolve_everything(&mut s);
+        assert!(!opponent_attacks_now(&mut s));
+    }
+
+    fn opponent_attacks_now(s: &mut Scenario) -> bool {
+        pass_until(s, ActionSpaceKind::DeclareAttacker);
+        s.action_space().kind == ActionSpaceKind::DeclareAttacker
+            && has_action(s, |a| matches!(a, Action::DeclareAttacker { attack: Some(_), .. }))
+    }
+
+    /// Without the trigger the opponent attacks freely.
+    #[test]
+    fn an_opponent_that_cast_nothing_can_attack() {
+        let mut s = wanderglyph();
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        assert!(opponent_can_attack_you(&mut s));
+    }
+
+    /// An opponent who attacked you can't cast spells for the rest of the
+    /// turn (even a Wanderglyph that arrived after combat would bar them).
+    #[test]
+    fn attacking_you_locks_the_opponent_out_of_casting() {
+        let mut s = wanderglyph();
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.force_card_in_hand(1, "Hullbreacher");
+        s.set_player_mana_pool(1, "2U");
+        assert!(opponent_can_attack_you(&mut s));
+        attack_with(&mut s, ogre);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!has_action(&s, |a| a.action_type() == ActionType::PriorityCastSpell));
+    }
+}
