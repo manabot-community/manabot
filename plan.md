@@ -6,7 +6,7 @@ Task `cfb0d7`. Base commit reconciled at `6015fac80891575e6833819dbb97e1c3f4081f
 
 Recorded by `card-review` pass 1 (at `5370bd559`; see `.lf/scratch/concept-review.html`). Fix all four targets before the next review pass:
 
-1. **Collapse `Effect::AddManaPerExiledColor` into `Effect::AddManaPerColor` over `ManaTypeSource` (CR 105.2, 607.2a, 702.167b).**
+1. **DONE (pass 15, a1df68a41; five-color pool test added, no real-spell-cost solver test yet).** **Collapse `Effect::AddManaPerExiledColor` into `Effect::AddManaPerColor` over `ManaTypeSource` (CR 105.2, 607.2a, 702.167b).**
    - Delete `Effect::AddManaPerExiledColor` (`managym/state/src/ability.rs`) and its extra match arms across `state/`, `src/`, and `cards/tests/`.
    - Add an additive 0.4.x-compatible `#[serde(default, skip_serializing_if = "Option::is_none")] pub of: Option<ManaTypeSource>` field to `Effect::AddManaPerColor` (keep `predicate: Box<CardPredicate>` with `// compatibility: remove in 0.5.0 (fold predicate into of: ManaTypeSource)` so `big.tarnation_vista` and `eve.bloom_tender` keep identical JSON and card tokens). Author `lci.sunbird_standard` back face with `{"effect": "AddManaPerColor", "of": "ColorsOfExiledWithSource"}`.
    - Unify `managym/src/flow/mana.rs::materialize_mana`, `managym/src/compiler/facts.rs::mana_parts_reads`, `managym/src/flow/mana/profile.rs::output_departure_reads` (which also closes the missing `ManaTypeSource::ColorsOfExiledWithSource` arm for `AddManaOfType`), and `managym/src/agent/ability_description.rs` on `ManaTypeSource`.
