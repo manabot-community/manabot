@@ -1421,7 +1421,6 @@ impl TargetAudit {
                 | Effect::ShuffleIntoLibrary { .. }
                 | Effect::RemoveCounters { .. }
                 | Effect::AddManaPerColor { .. }
-                | Effect::AddManaPerExiledColor
                 | Effect::AddManaOfType { .. }
                 | Effect::AddSpellEntryCounters { .. }
                 | Effect::MoveCounters { .. }

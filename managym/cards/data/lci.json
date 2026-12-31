@@ -9154,7 +9154,7 @@
         {
           "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
           "mana_cost": "{0}",
-          "effects": ["AddManaPerExiledColor"]
+          "effects": [{"effect": "AddManaPerColor", "of": "ColorsOfExiledWithSource"}]
         }
       ],
       "statics": [

@@ -1221,7 +1221,6 @@ effect_variants! {
     AddOneColorManaValue,
     AddManaCombination,
     AddManaPerColor,
-    AddManaPerExiledColor,
     AddManaOfType,
     Fight,
     RemoveCounters,
@@ -1914,8 +1913,12 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::AddManaPerColor {
             predicate: Box::new(creature()),
+            of: None,
         },
-        Effect::AddManaPerExiledColor,
+        Effect::AddManaPerColor {
+            predicate: Box::default(),
+            of: Some(ManaTypeSource::ColorsOfExiledWithSource),
+        },
         Effect::AddManaOfType {
             of: ManaTypeSource::ColorsAmong(Box::new(creature())),
         },

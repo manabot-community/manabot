@@ -640,7 +640,6 @@ impl Effects {
                 Effect::AddMana { mana, .. } => self.mana |= mana_bits(mana),
                 Effect::AddOneColorManaValue { .. }
                 | Effect::AddManaPerColor { .. }
-                | Effect::AddManaPerExiledColor
                 | Effect::AddManaOfType { .. } => self.mana |= 0b01_1111,
                 Effect::AddManaCombination { colors, .. } => {
                     for color in colors {

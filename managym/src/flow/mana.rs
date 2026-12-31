@@ -4307,22 +4307,18 @@ impl Game {
                 colors,
                 restriction.as_ref(),
             )),
-            Effect::AddManaPerColor { predicate } => {
-                let colors =
-                    self.colors_among_permanents(frame.actor, predicate, Asker::Frame(frame));
+            Effect::AddManaPerColor { predicate, of } => {
                 let mut output = Mana::default();
-                for color in Color::COLORS {
-                    output.mana[color as usize] = u8::from(colors & color.bit() != 0);
-                }
-                Some(Effect::add_mana(output))
-            }
-            Effect::AddManaPerExiledColor => {
-                let mut output = Mana::default();
-                for index in self
-                    .mana_types(&ManaTypeSource::ColorsOfExiledWithSource, frame)
-                    .iter()
-                {
-                    output.mana[index] = 1;
+                if let Some(of) = of {
+                    for index in self.mana_types(of, frame).iter() {
+                        output.mana[index] = 1;
+                    }
+                } else {
+                    let colors =
+                        self.colors_among_permanents(frame.actor, predicate, Asker::Frame(frame));
+                    for color in Color::COLORS {
+                        output.mana[color as usize] = u8::from(colors & color.bit() != 0);
+                    }
                 }
                 Some(Effect::add_mana(output))
             }

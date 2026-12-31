@@ -12780,13 +12780,15 @@ mod starving_revenant {
 mod sunbird_effigy {
     use super::*;
 
-    const DECK: [&str; 6] = [
+    const DECK: [&str; 8] = [
         "Sunbird Standard",
         "Lightning Bolt",
         "Llanowar Elves",
         "Savannah Lions",
         "Sol Ring",
         "Island",
+        "Hullbreacher",
+        "Vampire Interloper",
     ];
 
     fn effigy_from(materials: &[&str]) -> (Scenario, PermanentId) {
@@ -12824,6 +12826,29 @@ mod sunbird_effigy {
         assert_eq!(pool.total(), before + 3);
         for color in [Color::Red, Color::Green, Color::White] {
             assert_eq!(pool.mana[color as usize], 1);
+        }
+    }
+
+    /// All five colors among the materials cap the size at 5/5 and the
+    /// mana at one of each color (CR 105.2); a repeated color adds none.
+    #[test]
+    fn five_colors_make_a_five_five_that_taps_for_five() {
+        let (mut s, effigy) = effigy_from(&[
+            "Lightning Bolt",
+            "Llanowar Elves",
+            "Savannah Lions",
+            "Hullbreacher",
+            "Vampire Interloper",
+        ]);
+        let c = s.game().characteristics(effigy);
+        assert_eq!((c.power, c.toughness), (5, 5));
+        let before = s.game().state.players[0].mana_pool.total();
+        activate(&mut s, effigy, 0);
+        settle(&mut s);
+        let pool = &s.game().state.players[0].mana_pool;
+        assert_eq!(pool.total(), before + 5);
+        for color in Color::COLORS {
+            assert!(pool.mana[color as usize] >= 1);
         }
     }
 

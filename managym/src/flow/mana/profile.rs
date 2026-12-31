@@ -840,7 +840,10 @@ fn output_departure_reads<'a>(
 
     let mut reads = SmallVec::new();
     match output {
-        Effect::AddManaPerColor { predicate }
+        Effect::AddManaPerColor {
+            predicate,
+            of: None,
+        }
         | Effect::AddManaOfType {
             of: ManaTypeSource::ColorsAmong(predicate),
         } => reads.push(DepartureRead {
@@ -857,7 +860,10 @@ fn output_departure_reads<'a>(
         Effect::AddManaOfType {
             of: ManaTypeSource::LastNoted,
         }
-        | Effect::AddManaPerExiledColor
+        | Effect::AddManaPerColor {
+            of: Some(ManaTypeSource::ColorsOfExiledWithSource),
+            ..
+        }
         | Effect::AddManaCombination {
             amount: EffectValue::Fixed(_),
             ..
@@ -1013,6 +1019,7 @@ fn dynamic_activation_prices_are_separate_from_conditional_mana_availability() {
 
     ability.effects = vec![Effect::AddManaPerColor {
         predicate: Box::new(CardPredicate::creature()),
+        of: None,
     }]
     .into();
     profile.add_activation(&ability);

@@ -4248,6 +4248,7 @@ fn coupled_delve_colors_can_open_after_a_tap() {
                         costs: vec![PaymentCost::source(How::Tapped)],
                         effects: vec![Effect::AddManaPerColor {
                             predicate: Box::default(),
+                            of: None,
                         }]
                         .into(),
                         ..Default::default()

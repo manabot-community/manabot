@@ -656,14 +656,20 @@ pub(crate) fn mana_parts_reads(
                     effect_reads(reads, effect);
                 }
             }
-            Effect::AddManaPerColor { predicate }
+            Effect::AddManaPerColor {
+                of: None,
+                predicate,
+            }
             | Effect::AddManaOfType {
                 of: ManaTypeSource::ColorsAmong(predicate),
             } => {
                 reads.facts.include_fields(COLORS);
                 reads.predicate(predicate);
             }
-            Effect::AddManaPerExiledColor
+            Effect::AddManaPerColor {
+                of: Some(ManaTypeSource::ColorsOfExiledWithSource),
+                ..
+            }
             | Effect::AddManaOfType {
                 of: ManaTypeSource::ColorsOfExiledWithSource,
             } => {
