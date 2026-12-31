@@ -317,3 +317,6 @@ Boards that can grow copies, choices, or solver work (for `card-perf`):
 ## Pass 10 (card-implement) — replan
 - Plan assumption "no cross-engine refactors" broke. Both remaining cards need them: Cryptex (collect-evidence payment inside mana-ability upfront payment + k-card count in solver problem.rs/matcher.rs/coupled.rs; started edits: none, 78f747f28 only carries the cost) and A Killer Among Us (secret `ValueChoice::Secret`, `RevealChosen` cost, Observation/PolicyInput/text_observation/Academy/determinize/possible_worlds privacy). Marked `blocked_on` in batch.tsv for routing to `code`.
 - Done: Melek, Tomik, Voja (Slice 1). Deferred handoff for them: Slice 1 test gaps (Changeling, ward), refresh_printings/refresh_card_fixture, rulings census, `.so` rebuild, `coverage.py report --batch`.
+
+## Pass 11 (card-implement) — final
+- Reverted Cryptex scaffolding (Unlock counter, collect_evidence); Cryptex f6d22a7b and A Killer Among Us 34552343 are dedicated code Works. batch.tsv = Melek/Tomik/Voja. Added Voja ward test; refreshed mkm printings (cn2/eoe snapshot drift discarded). Passed: mkm voja/melek/tomik, printings, rules_tests rulings/cr_citations, coverage report 3/3, rulings_census mkm, judge_qa_census, public_api, fmt. Deferred to CI: clippy workspace, pytest handoff suites.
