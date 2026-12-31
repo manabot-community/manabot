@@ -663,7 +663,8 @@ pub(crate) fn mana_parts_reads(
                 reads.facts.include_fields(COLORS);
                 reads.predicate(predicate);
             }
-            Effect::AddManaOfType {
+            Effect::AddManaPerExiledColor
+            | Effect::AddManaOfType {
                 of: ManaTypeSource::ColorsOfExiledWithSource,
             } => {
                 // The link rides the graveyard-and-exile revision.

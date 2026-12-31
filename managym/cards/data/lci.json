@@ -7684,6 +7684,86 @@
     "text_box": "Whenever this Vehicle attacks, target creature that crewed it this turn explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on that creature, then put the card back or put it into your graveyard.)\nCrew 1"
   },
   {
+    "key": "lci.sunbird_standard",
+    "scryfall_id": "e0b6d40a-fded-4625-b03c-765c88d75766",
+    "name": "Sunbird Standard",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}, {"cost": "Craft", "min": 1}],
+        "mana_cost": "{5}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"PaidToward": "Printed"},
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          },
+          {"effect": "LinkExiled", "what": {"PaidToward": "Craft"}, "to": "Moved"}
+        ]
+      }
+    ],
+    "text_box": "{T}: Add one mana of any color.\nCraft with one or more {5} ({5}, Exile this artifact, Exile one or more other permanents you control and/or cards from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
+    "back_face": {
+      "name": "Sunbird Effigy",
+      "types": ["Creature", "Artifact"],
+      "subtypes": ["Bird", "Construct"],
+      "keywords": ["flying", "haste", "vigilance"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{0}",
+          "effects": ["AddManaPerExiledColor"]
+        }
+      ],
+      "statics": [
+        {
+          "static": "Continuous",
+          "scope": "This",
+          "characteristic_defining": true,
+          "modifications": [
+            {
+              "SetBasePt": {
+                "power": {
+                  "value": "Property",
+                  "of": "ExiledWithSource",
+                  "property": "Colors",
+                  "aggregate": "Distinct"
+                },
+                "toughness": {
+                  "value": "Property",
+                  "of": "ExiledWithSource",
+                  "property": "Colors",
+                  "aggregate": "Distinct"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "text_box": "Flying, vigilance, haste\nSunbird Effigy's power and toughness are each equal to the number of colors among the exiled cards used to craft it.\n{T}: For each color among the exiled cards used to craft this creature, add one mana of that color."
+    }
+  },
+  {
     "key": "lci.sunfire_torch",
     "scryfall_id": "bb040fc7-f728-4482-92af-9a320c03bb54",
     "name": "Sunfire Torch",

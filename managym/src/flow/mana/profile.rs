@@ -845,6 +845,7 @@ fn output_departure_reads<'a>(
         Effect::AddManaOfType {
             of: ManaTypeSource::LastNoted,
         }
+        | Effect::AddManaPerExiledColor
         | Effect::AddManaCombination {
             amount: EffectValue::Fixed(_),
             ..

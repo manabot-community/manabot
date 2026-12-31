@@ -11465,3 +11465,80 @@ mod starving_revenant {
         assert_eq!(enter_and_surveil(&mut s, 0, &top[..1]), (1, 3));
     }
 }
+
+/// Sunbird Standard // Sunbird Effigy: Craft with one or more; the Effigy's
+/// size and mana come from the colors among its exiled materials
+/// (CR 702.167b, 105.2).
+mod sunbird_effigy {
+    use super::*;
+
+    const DECK: [&str; 6] = [
+        "Sunbird Standard",
+        "Lightning Bolt",
+        "Llanowar Elves",
+        "Savannah Lions",
+        "Sol Ring",
+        "Island",
+    ];
+
+    fn effigy_from(materials: &[&str]) -> (Scenario, PermanentId) {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let standard = s.force_permanent_on_battlefield(0, "Sunbird Standard");
+        let cards: Vec<_> = materials
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
+        s.set_player_mana_pool(0, "5U");
+        activate(&mut s, standard, 1);
+        spend_colorless(&mut s);
+        for card in cards {
+            select_card(&mut s, card);
+        }
+        pay_rest(&mut s);
+        settle(&mut s);
+        let effigy = s.battlefield_permanents_named(0, "Sunbird Effigy");
+        assert_eq!(effigy.len(), 1);
+        s.allow_priority_floats();
+        (s, effigy[0])
+    }
+
+    /// One mana per distinct color among all materials: Bolt (R), Elves (G)
+    /// and Lions (W) make a 3/3 that taps for {R}{G}{W}.
+    #[test]
+    fn size_and_mana_follow_the_colors_among_materials() {
+        let (mut s, effigy) = effigy_from(&["Lightning Bolt", "Llanowar Elves", "Savannah Lions"]);
+        let c = s.game().characteristics(effigy);
+        assert_eq!((c.power, c.toughness), (3, 3));
+        let before = s.game().state.players[0].mana_pool.total();
+        activate(&mut s, effigy, 0);
+        settle(&mut s);
+        let pool = &s.game().state.players[0].mana_pool;
+        assert_eq!(pool.total(), before + 3);
+        for color in [Color::Red, Color::Green, Color::White] {
+            assert_eq!(pool.mana[color as usize], 1);
+        }
+    }
+
+    /// Colorless materials add no color: the Effigy is 0/0 and dies, and
+    /// a repeated color counts once.
+    #[test]
+    fn repeated_colors_count_once() {
+        let (s, effigy) = effigy_from(&["Lightning Bolt", "Lightning Bolt"]);
+        let c = s.game().characteristics(effigy);
+        assert_eq!((c.power, c.toughness), (1, 1));
+    }
+
+    #[test]
+    fn colorless_materials_leave_a_dead_effigy() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let standard = s.force_permanent_on_battlefield(0, "Sunbird Standard");
+        let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+        s.set_player_mana_pool(0, "5");
+        activate(&mut s, standard, 1);
+        select_card(&mut s, ring);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Sunbird Effigy")
+            .is_empty());
+    }
+}

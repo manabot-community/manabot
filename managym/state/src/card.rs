@@ -2700,6 +2700,7 @@ pub fn is_mana_output(effect: &Effect) -> bool {
         Effect::AddOneColorManaValue { .. }
         | Effect::AddManaCombination { .. }
         | Effect::AddManaPerColor { .. }
+        | Effect::AddManaPerExiledColor
         | Effect::AddManaOfType { .. } => true,
         Effect::If {
             then, otherwise, ..

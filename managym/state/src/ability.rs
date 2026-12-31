@@ -6942,6 +6942,9 @@ pub enum Effect {
     AddManaPerColor {
         predicate: Box<CardPredicate>,
     },
+    /// Add one mana of each color among the cards exiled with this source
+    /// (CR 105.2, 607.2a, 702.167b): Sunbird Effigy. Colorless adds nothing.
+    AddManaPerExiledColor,
     /// Add one mana whose type is read from permanents as the mana is
     /// produced (CR 106.1b, 605.3b): Meteor Crater, Reflecting Pool. No
     /// readable type adds nothing (CR 106.5).
@@ -8746,6 +8749,7 @@ impl Effect {
             | Self::Simultaneously { .. }
             | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaPerExiledColor
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
             | Self::MoveCounters { .. }
@@ -8942,6 +8946,7 @@ impl Effect {
             | Self::Simultaneously { .. }
             | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaPerExiledColor
             | Self::AddManaOfType { .. }
             | Self::DiscardCards { .. }
             | Self::May { .. }
@@ -9161,6 +9166,7 @@ impl Effect {
             | Self::ShuffleIntoLibrary { .. }
             | Self::RemoveCounters { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaPerExiledColor
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
             | Self::MoveCounters { .. }
@@ -9363,6 +9369,7 @@ impl Effect {
             | Self::Simultaneously { .. }
             | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaPerExiledColor
             | Self::AddManaOfType { .. }
             | Self::Discard { .. } => None,
         }
@@ -9555,6 +9562,7 @@ impl Effect {
             | Self::Simultaneously { .. }
             | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaPerExiledColor
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
             | Self::MoveCounters { .. }
@@ -9700,6 +9708,7 @@ impl Effect {
                 | Self::AddOneColorManaValue { .. }
                 | Self::AddManaCombination { .. }
                 | Self::AddManaPerColor { .. }
+                | Self::AddManaPerExiledColor
                 | Self::AddManaOfType { .. }
         ) || self
             .find_child_effect(|effect| effect.could_add_mana().then_some(()))
@@ -9884,6 +9893,7 @@ impl Effect {
             | Self::Simultaneously { .. }
             | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaPerExiledColor
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
             | Self::MoveCounters { .. }

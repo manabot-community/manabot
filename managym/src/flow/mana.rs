@@ -4307,6 +4307,16 @@ impl Game {
                 }
                 Some(Effect::add_mana(output))
             }
+            Effect::AddManaPerExiledColor => {
+                let mut output = Mana::default();
+                for index in self
+                    .mana_types(&ManaTypeSource::ColorsOfExiledWithSource, frame)
+                    .iter()
+                {
+                    output.mana[index] = 1;
+                }
+                Some(Effect::add_mana(output))
+            }
             Effect::AddManaOfType { of } => {
                 let outputs: Vec<Mana> = self
                     .mana_types(of, frame)

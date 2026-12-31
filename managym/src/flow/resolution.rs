@@ -8242,6 +8242,7 @@ impl Game {
             .advance(frame),
             Effect::AddOneColorManaValue { .. }
             | Effect::AddManaPerColor { .. }
+            | Effect::AddManaPerExiledColor
             | Effect::AddManaOfType { .. } => {
                 let output = self.current_mana_output(
                     effect,
