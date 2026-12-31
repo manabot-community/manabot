@@ -1,0 +1,12 @@
+<h1>QA: LCI 8 creatures part 4 (33 cards)</h1>
+<h2>Scenarios</h2>
+<ul>
+<li><b>Rebuilt extension at HEAD</b> (<code>scripts/build_managym_extension.py</code>, one Cargo job). The checkout's <code>.so</code> loads.</li>
+<li><b>Seeded random games through the real text-decision path</b> (<code>capture_text_decision</code> / <code>submit_response</code>): 40-card decks, 6 batch cards x3 each, 11 decks x 2 seeds x both <code>ManaPayment</code> modes. 44 of 44 games reached a terminal state. There were no exceptions and no cap hits. All 33 cards were chosen at least once.</li>
+</ul>
+<h2>Fixed</h2>
+<p>Nothing needed fixing. My first run raised exceptions because I passed double-faced cards by full name. Deck keys use the front face (<code>Sunbird Standard</code>), so that was a harness error and not an engine bug.</p>
+<h2>Not reached</h2>
+<p>Craft, descend, Rest in Peace and other card branches are only reached by chance in random play. They are covered by the directed Rust witnesses recorded in the plan. The Academy browser was not driven: this change adds cards and no Academy UI.</p>
+<h2>Still broken</h2>
+<p>None found.</p>
