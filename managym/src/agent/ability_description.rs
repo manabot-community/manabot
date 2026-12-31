@@ -1601,6 +1601,9 @@ fn turn_history_at_least_text(
         TurnCount::CrimesCommitted => {
             format!("{subject} committed {}", amount("a crime", "crimes"))
         }
+        TurnCount::AttackedPlayerOrPlaneswalker => {
+            format!("{subject} attacked a player or planeswalker")
+        }
         TurnCount::Descended => format!(
             "{} put into {} graveyard from anywhere",
             amount("a permanent card was", "permanent cards were"),
@@ -3639,6 +3642,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             }
             let noun = match property {
                 ObjectProperty::Power => "power".into(),
+                ObjectProperty::BasePower => "base power".into(),
                 ObjectProperty::Toughness => "toughness".into(),
                 ObjectProperty::ManaValue => "mana value".into(),
                 ObjectProperty::AnnouncedX => "announced X".into(),
@@ -3778,6 +3782,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         }
         EffectValue::CardsDrawnThisWay => "the number of cards drawn this way".into(),
         EffectValue::CountersRemovedThisWay => "the number of counters removed this way".into(),
+        EffectValue::SurveilledOnTop => {
+            "the number of cards put back on top of your library".into()
+        }
         EffectValue::CountersMovedThisWay => "the number of counters moved this way".into(),
         EffectValue::CoinsHeads => "the number of coins that came up heads".into(),
         EffectValue::DieResult => "the result".into(),
@@ -3934,6 +3941,9 @@ fn turn_history_description(
             by_player("the number of creature cards put into a graveyard from anywhere")
         }
         TurnCount::CrimesCommitted => by_player("the number of crimes committed"),
+        TurnCount::AttackedPlayerOrPlaneswalker => {
+            by_player("whether a player or planeswalker was attacked")
+        }
         TurnCount::Descended => {
             by_player("the number of permanent cards put into a graveyard from anywhere")
         }
@@ -4165,7 +4175,15 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             "any number of {} exiled from your graveyard with {min_types} or more card types among them",
             predicate_description(predicate, "cards"),
         ),
-        PaymentCost::Craft { predicate, min } => format!(
+        PaymentCost::Craft { slots, .. } if !slots.is_empty() => format!(
+            "craft with {}",
+            slots
+                .iter()
+                .map(|slot| predicate_description(slot, "card"))
+                .collect::<Vec<_>>()
+                .join(", "),
+        ),
+        PaymentCost::Craft { predicate, min, .. } => format!(
             "craft with {min} or more {}",
             predicate_description(predicate, "cards"),
         ),
@@ -4463,10 +4481,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             "Exile any number of {} from your graveyard with {min_types} or more card types among them",
             predicate_description(predicate, "cards"),
         ),
-        PaymentCost::Craft { predicate, min } => format!(
-            "Craft with {min} or more {}",
-            predicate_description(predicate, "cards"),
-        ),
+        PaymentCost::Craft { .. } => capitalized(payment_description(cost)),
         PaymentCost::Behold {
             predicate,
             count,
@@ -5660,9 +5675,15 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             description
         },
         AddManaCombination { amount, colors, restriction } => format!("Add X mana in any combination of {}, where X is {}{}", colors.iter().map(|color| format!("{{{}}}", color.symbol())).collect::<Vec<_>>().join(" and/or "), value_description(triggering, amount), restriction.as_ref().map_or_else(String::new, |r| format!(". Spend this mana only on {}", r.describe()))),
-        AddManaPerColor { predicate } => format!("Add one mana of each color among {} you control", predicate_description(predicate, "permanents")),
+        AddManaPerColor { of: None, predicate } => format!("Add one mana of each color among {} you control", predicate_description(predicate, "permanents")),
         AddManaOfType { of: ManaTypeSource::ColorsAmong(predicate) } => format!("Add one mana of any color among {} you control", predicate_description(predicate, "permanents")),
         AddManaOfType { of: ManaTypeSource::LastNoted } => "Add one mana of the last type noted for this permanent".to_string(),
+        AddManaPerColor { of: Some(of), .. } => match of {
+            ManaTypeSource::ColorsOfExiledWithSource => "Add one mana of each color among the exiled cards used to craft this".to_string(),
+            ManaTypeSource::ColorsAmong(predicate) => format!("Add one mana of each color among {} you control", predicate_description(predicate, "permanents")),
+            ManaTypeSource::CouldProduce(predicate) => format!("Add one mana of each type that a {} you control could produce", predicate_description(predicate, "permanent")),
+            ManaTypeSource::LastNoted => "Add one mana of each type last noted for this permanent".to_string(),
+        },
         AddManaOfType { of: ManaTypeSource::ColorsOfExiledWithSource } => "Add one mana of any of the exiled cards' colors".to_string(),
         AddManaOfType { of: ManaTypeSource::CouldProduce(predicate) } => format!("Add one mana of any type that a {} you control could produce", predicate_description(predicate, "permanent")),
         AddMana { mana, amount: EffectValue::Fixed(1), until_end_of_combat } => format!("Add {}{}",mana_description(mana),if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
@@ -5961,6 +5982,7 @@ fn target_unit_description(property: ObjectProperty) -> String {
         ObjectProperty::Colors => "color of".into(),
         ObjectProperty::ColorCombination => "color combination of".into(),
         ObjectProperty::Power => "point of power of".into(),
+        ObjectProperty::BasePower => "point of base power of".into(),
         ObjectProperty::Toughness => "point of toughness of".into(),
         ObjectProperty::ManaValue => "point of mana value of".into(),
         ObjectProperty::BasicLandTypes => "basic land type of".into(),

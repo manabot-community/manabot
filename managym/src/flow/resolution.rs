@@ -1269,6 +1269,7 @@ impl ValueEnv for GameValueEnv<'_> {
             EffectValue::CardsDrawnThisWay => frame.results().cards_drawn,
             EffectValue::CountersRemovedThisWay => frame.results().counters_removed,
             EffectValue::CountersMovedThisWay => frame.results().counters_moved,
+            EffectValue::SurveilledOnTop => frame.results().surveilled_top,
             EffectValue::CoinsHeads => frame.results().heads,
             EffectValue::DieResult => frame.results().die_result,
             EffectValue::CounteredThisWay => frame.results().countered,
@@ -1784,6 +1785,7 @@ impl Game {
     ) -> PropertyValue {
         match property {
             ObjectProperty::Power => PropertyValue::Number(view().power),
+            ObjectProperty::BasePower => PropertyValue::Number(view().base_power),
             ObjectProperty::Toughness => PropertyValue::Number(view().toughness),
             ObjectProperty::ManaValue => PropertyValue::Number(self.permanent_mana_value(id)),
             ObjectProperty::DamageDealtThisTurn => PropertyValue::Number(
@@ -1877,6 +1879,7 @@ impl Game {
                 PropertyValue::Number(self.state.turn.crewers_of(lki.object) as i32)
             }
             ObjectProperty::Power => PropertyValue::Number(lki.power),
+            ObjectProperty::BasePower => PropertyValue::Number(lki.power),
             ObjectProperty::Toughness => PropertyValue::Number(lki.toughness),
             ObjectProperty::ManaValue => {
                 PropertyValue::Number(i32::from(lki.battlefield.mana_value))
@@ -2015,7 +2018,7 @@ impl Game {
             ObjectProperty::Subtypes(category) => {
                 PropertyValue::subtypes(category, &card.subtypes, card.has_all_creature_types())
             }
-            ObjectProperty::Power => PropertyValue::Number(pt().0),
+            ObjectProperty::Power | ObjectProperty::BasePower => PropertyValue::Number(pt().0),
             ObjectProperty::Toughness => PropertyValue::Number(pt().1),
             ObjectProperty::Counters(_)
             | ObjectProperty::TotalCounters
@@ -4247,13 +4250,32 @@ impl Game {
                         }),
                     )
                 } else {
-                    let count = self.effect_value(amount, frame);
-                    self.event_batch(
-                        EventBinding::CountersPut,
-                        self.resolve_affected(on, frame)
-                            .into_iter()
-                            .filter_map(|recipient| put(recipient, count)),
-                    )
+                    // CR 608.2c: an amount that reads the recipient is evaluated
+                    // for each one before any counter lands.
+                    let per_recipient = ValueNeeds::AFFECTED.fits(amount.needs());
+                    let shared = (!per_recipient).then(|| self.effect_value(amount, frame));
+                    let recipients = self.resolve_affected(on, frame);
+                    let events: Vec<_> = recipients
+                        .into_iter()
+                        .filter_map(|recipient| {
+                            let count = shared.unwrap_or_else(|| {
+                                let env = GameValueEnv {
+                                    affected_object: match recipient {
+                                        Affected::Object(object) => Some(object),
+                                        _ => None,
+                                    },
+                                    affected_player: match recipient {
+                                        Affected::Player(player) => Some(player),
+                                        _ => None,
+                                    },
+                                    ..GameValueEnv::resolving(self, frame)
+                                };
+                                evaluate_value(&env, amount)
+                            });
+                            put(recipient, count)
+                        })
+                        .collect();
+                    self.event_batch(EventBinding::CountersPut, events)
                 };
                 frame.batch = Some(batch);
                 None
@@ -8080,6 +8102,7 @@ impl Game {
             }
             Effect::Surveil { count } => {
                 frame.results_mut().this_way.clear();
+                frame.results_mut().surveilled_top = 0;
                 let count = self.effect_value(count, frame).max(0) as usize;
                 if count > 0 {
                     frame.complete_with_event(GameEvent::Surveilled {

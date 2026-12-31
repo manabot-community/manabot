@@ -192,9 +192,15 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             predicate: predicate.clone(),
             min_types: *min_types,
         }),
-        CostComponent::Craft { predicate, min, .. } => Ok(PaymentCost::Craft {
+        CostComponent::Craft {
+            predicate,
+            min,
+            slots,
+            ..
+        } => Ok(PaymentCost::Craft {
             predicate: predicate.clone(),
             min: *min,
+            slots: slots.clone(),
         }),
         CostComponent::Forage { .. } => Ok(PaymentCost::Forage),
         CostComponent::Behold {
@@ -849,15 +855,22 @@ impl<'game> Projection<'game> {
         } else if let CostComponent::Craft {
             predicate,
             min,
+            slots,
             chosen,
         } = component
         {
             self.ask_text = program(&CostComponent::Craft {
                 predicate: predicate.clone(),
                 min: *min,
+                slots: slots.clone(),
                 chosen: 0,
             })?;
-            self.remaining = Some(i32::from(min.saturating_sub(*chosen)));
+            let required = if slots.is_empty() {
+                usize::from(*min)
+            } else {
+                slots.len()
+            };
+            self.remaining = Some(required.saturating_sub(usize::from(*chosen)) as i32);
         } else if let CostComponent::ExileFromHand { remaining, .. } = component {
             self.remaining = (*remaining > 1).then_some(i32::from(*remaining));
             self.ask_term = Some(AskTerm::ExileFromHand);

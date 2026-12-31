@@ -288,6 +288,13 @@ fn walk_values(
                             bindings.union(Needs::AFFECTED)
                         }
                     }
+                    // Each recipient of an `Each` selection reads its own counter
+                    // count (CR 608.2c).
+                    ("PutCounters", "amount")
+                        if fields.get("on").is_some_and(|on| on.get("Each").is_some()) =>
+                    {
+                        bindings.union(Needs::AFFECTED)
+                    }
                     // Each recipient player reads its own amount (CR 608.2c).
                     ("DealDamage", "amount")
                         if fields.get("by").is_some_and(|by| !by.is_null())
