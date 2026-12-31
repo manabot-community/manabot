@@ -12066,6 +12066,26 @@ mod creatures_part_four_a {
         assert!(offers_attack(&mut s, sentry));
     }
 
+    /// Ruling 118dfe5a50bf: the artifact need only have entered this turn;
+    /// removing it before combat does not restore the defender restriction.
+    #[test]
+    fn shipwreck_sentry_still_attacks_after_the_entered_artifact_leaves() {
+        use crate::support::{
+            game::move_card,
+            inspect::{card_of, permanent_named},
+        };
+        let mut s = five_color_setup(&["Shipwreck Sentry", "Dowsing Device"]);
+        let sentry = s.force_permanent_on_battlefield(0, "Shipwreck Sentry");
+        clear_summoning_sickness(&mut s, sentry);
+        s.advance_to_active_step(0, StepKind::Main);
+        enter_and_settle(&mut s, "Dowsing Device");
+        let device = card_of(&s, permanent_named(&s, "Dowsing Device"));
+        move_card(&mut s, device, ZoneType::Graveyard);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert!(offers_attack(&mut s, sentry));
+    }
+
     #[test]
     fn shipwreck_sentry_cannot_attack_without_an_artifact() {
         let mut s = five_color_setup(&["Shipwreck Sentry"]);
