@@ -346,7 +346,7 @@ class CatalogTokenConvAttn(nn.Module):
         scores = torch.einsum(
             "nld,qd->nql", h.float(), self.pool_queries.float()
         ) / sqrt(float(self.branch_dim))
-        scores = scores.masked_fill(~valid[:, None, :], -1e9)
+        scores = scores.float().masked_fill(~valid[:, None, :], -1e9)
         attn = torch.softmax(scores, dim=-1) * valid[:, None, :].float()
         q_pooled = torch.einsum("nql,nld->nqd", attn, h.float()).reshape(
             n_prog, self.num_queries * self.branch_dim
