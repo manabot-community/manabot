@@ -13080,13 +13080,14 @@ mod glyphbridge {
     };
     use managym::agent::action::ActionType;
 
-    const DECK: [&str; 6] = [
+    const DECK: [&str; 7] = [
         "Unstable Glyphbridge",
         "Sol Ring",
         "Gray Ogre",
         "Craw Wurm",
         "Hullbreacher",
         "Rampaging Ceratops",
+        "Invasion of Gobakhan",
     ];
 
     /// For each player a creature with power 2 or less survives; every other
@@ -13244,6 +13245,33 @@ mod glyphbridge {
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(has_action(&s, |a| a.action_type() == ActionType::PriorityCastSpell));
     }
+
+    /// Attacking a battle you protect is no attack on you: the opponent keeps
+    /// casting spells (ruling c9a8b8662bd2).
+    #[test]
+    fn attacking_a_battle_you_protect_does_not_lock_the_opponent_out_of_casting() {
+        let mut s = wanderglyph();
+        let battle = s.force_permanent_on_battlefield(1, "Invasion of Gobakhan");
+        set_counters(&mut s, battle, CounterKind::Defense, 3);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.force_card_in_hand(1, "Hullbreacher");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "2U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        let battle_object = card_of(&s, battle);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(managym::state::game_object::AttackTarget::Permanent(o)), .. } if *permanent == ogre && *o == battle_object),
+        );
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            s.decline_attack();
+        }
+        s.set_player_mana_pool(1, "2U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(has_action(&s, |a| a.action_type() == ActionType::PriorityCastSpell));
+    }
 }
 
 /// Oracle-ruling witnesses for part-four cards that need their own boards.
@@ -13307,5 +13335,70 @@ mod part_four_rulings {
         s.advance_to_active_step(0, StepKind::End);
         assert!(tapped(&s, one), "still attacked and tapped");
         assert_eq!(s.life(1), life - 8, "dealt its damage");
+    }
+}
+
+/// Remaining Oracle-ruling witnesses for part-four cards.
+mod part_four_ruling_tail {
+    use super::*;
+    use crate::support::play::tap;
+    use managym::state::{
+        card::Restriction,
+        effect::{EffectDuration, Modification},
+    };
+
+    /// An effect that stops the Infantry untapping "during your untap step"
+    /// leaves the opponent's untap step alone (ruling b34f781f431e).
+    #[test]
+    fn thousand_moons_infantry_still_untaps_for_the_opponent_when_its_own_untap_is_stopped() {
+        let mut s = five_color_unfunded_setup(&["Thousand Moons Infantry"]);
+        let inf = s.force_permanent_on_battlefield(0, "Thousand Moons Infantry");
+        s.advance_to_active_step(0, StepKind::Main);
+        tap(&mut s, inf);
+        let affected = s.game().affected_permanent(inf).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            Modification::Restriction(Restriction::DoesntUntap),
+            EffectDuration::Indefinite,
+        );
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(
+            !tapped(&s, inf),
+            "the opponent's untap step still untaps it"
+        );
+        tap(&mut s, inf);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(tapped(&s, inf), "its own untap step is stopped");
+    }
+
+    /// Sacrificed together with another permanent, Vito still sees the other
+    /// one go (CR 603.10a; ruling e5f9281672c1).
+    #[test]
+    fn vito_sacrificed_alongside_another_permanent_triggers_for_it() {
+        let mut s = five_color_setup(&[
+            "Zodiark, Umbral God",
+            "Vito, Fanatic of Aclazotz",
+            "Gray Ogre",
+            "Hill Giant",
+            "Craw Wurm",
+        ]);
+        let vito = s.force_permanent_on_battlefield(0, "Vito, Fanatic of Aclazotz");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.force_permanent_on_battlefield(0, "Craw Wurm");
+        s.set_player_mana_pool(0, "BBBBB");
+        cast(&mut s, "Zodiark, Umbral God");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        for permanent in [vito, ogre] {
+            let object = card_of(&s, permanent);
+            select_card(&mut s, object);
+        }
+        let life = s.life(0);
+        settle(&mut s);
+        assert!(s.game().state.permanents[vito].is_none());
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(s.life(0), life + 2, "one trigger, for the Ogre");
     }
 }
