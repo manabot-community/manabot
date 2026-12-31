@@ -374,6 +374,7 @@ execution_fields! {
     CAST_WITH, "cast with", 156_978_266;
     CONSPIRE_GRANTOR, "conspire grantor", 1_083_936_172;
     CASUALTY_GRANTOR, "casualty grantor", 1_425_093_643;
+    SURVEILLED_ON_TOP, "surveilled on top", 1_022_550_419;
 
     // Keep these existing emissions outside the catalog and subject to the
     // same registration assertion until the vocabulary changes.
@@ -384,7 +385,6 @@ execution_fields! {
     CANT_BE_REGENERATED, "can't be regenerated", 1_440_999_723;
     LINKED_CHAMPION, "linked champion", 399_775_843;
     COUNTERS_MOVED_THIS_WAY, "counters moved this way", 783_780_741;
-    SURVEILLED_ON_TOP, "surveilled on top", 1_022_550_419;
 }
 
 /// The text products of a walk: every fact in `name: value` form for the LLM
