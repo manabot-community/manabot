@@ -171,7 +171,9 @@ Focused Cargo test command (under both locks + `perl -e 'alarm 290; exec @ARGV' 
 (cd managym && cargo test -p managym-cards --test h_l lci::screaming_phantom lci::scytheclaw_raptor lci::seeker_of_sunlight lci::seismic_monstrosaur lci::shipwreck_sentry lci::sinuous_benthisaur lci::skullcap_snail lci::soaring_sandwing lci::soulcoil_viper lci::staunch_crewmate lci::stinging_cave_crawler lci::sunshot_militia lci::tendril_of_the_mycotyrant lci::the_ancient_one lci::thousand_moons_crackshot)
 ```
 
-### `slice-2` — Composing creatures part 2 + Fungus token (12 cards + 1 token)
+### `slice-2` — DONE (675ef7181; 18 tests in `creatures_part_four_b`; catalog 68/68). Ruling witnesses (Mycotyrant CDA-in-all-zones, Vito simultaneous sacrifice, Infantry untap rulings) still owed.
+
+### `slice-2` (original spec) — Composing creatures part 2 + Fungus token (12 cards + 1 token)
 
 New token in `managym/cards/data/tokens.json`:
 - `token.fungus_1_1_b_cant_block` (Scryfall ID `73ff66e3-ea24-4542-887f-c41abb1759e6`, 1/1 black Fungus creature token with `StaticAbility::restriction(This, CantBlock)`).
