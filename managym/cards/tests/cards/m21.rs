@@ -833,83 +833,22 @@ fn fiery_emancipation_and_prevention_apply_in_the_chosen_order() {
     assert_eq!(outcomes, [false, true]);
 }
 
-/// The opponent attacks with one Gray Ogre per entry of `at_planeswalker`:
-/// `true` aims it at the planeswalker `Ajani` that player 0 controls, `false`
-/// at player 0. Returns the ogres and player 0's hand size before the attack.
-fn mangara_attack(
-    at_planeswalker: &[bool],
-) -> (crate::support::game::Scenario, Vec<PermanentId>, usize) {
-    let (mut s, ogres, hand) = mangara_declared(at_planeswalker);
-    settle(&mut s);
-    (s, ogres, hand)
-}
-
-/// As [`mangara_attack`], stopping with Mangara's trigger still on the stack.
-fn mangara_declared(
-    at_planeswalker: &[bool],
-) -> (crate::support::game::Scenario, Vec<PermanentId>, usize) {
-    use managym::agent::action::{Action, ActionSpaceKind};
-    use managym::flow::turn::StepKind;
-    use managym::state::game_object::AttackTarget;
-    let mut s = five_color_setup(&[
-        "Mangara, the Diplomat",
-        "Gray Ogre",
-        "Ajani, Caller of the Pride",
-    ]);
-    s.force_permanent_on_battlefield(0, "Mangara, the Diplomat");
-    let ajani = s.force_permanent_on_battlefield(0, "Ajani, Caller of the Pride");
-    crate::support::game::set_counters(
-        &mut s,
-        ajani,
-        managym::state::permanent::CounterKind::Loyalty,
-        4,
-    );
-    let ajani_object = s.game().permanent_object(ajani).unwrap();
-    let ogres: Vec<_> = at_planeswalker
-        .iter()
-        .map(|_| {
-            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-            crate::support::game::clear_summoning_sickness(&mut s, ogre);
-            ogre
-        })
-        .collect();
-    s.advance_to_active_step(1, StepKind::DeclareAttackers);
-    let hand = s.zone_size(0, ZoneType::Hand);
-    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
-        let index = s.action_space().actions.iter().position(|action| {
-            matches!(action, Action::DeclareAttacker { permanent, attack: Some(attack), .. }
-            if ogres.iter().position(|o| o == permanent).is_some_and(|i| {
-                *attack == if at_planeswalker[i] {
-                    AttackTarget::Permanent(ajani_object)
-                } else {
-                    AttackTarget::Player(PlayerId(0))
-                }
-            }))
-        });
-        match index {
-            Some(index) => s.step_action(index),
-            None => s.decline_attack(),
-        }
-    }
-    (s, ogres, hand)
-}
-
 #[test]
 fn mangara_draws_once_for_two_attackers_at_you_and_your_planeswalkers() {
-    for (at_planeswalker, drawn) in [
-        (vec![false, true], 1),
-        (vec![true, true], 1),
-        (vec![false, false], 1),
-        (vec![false, false, true], 1),
-        (vec![false], 0),
-        (vec![true], 0),
+    use crate::support::cards::{declare_ogres, OgreTarget::*};
+    for (targets, drawn) in [
+        (&[Player, Ajani][..], 1),
+        (&[Ajani, Ajani], 1),
+        (&[Player, Player], 1),
+        (&[Player, Player, Ajani], 1),
+        (&[Player], 0),
+        (&[Ajani], 0),
+        (&[Player, Siege], 0),
     ] {
-        let (s, _, hand) = mangara_attack(&at_planeswalker);
-        assert_eq!(
-            s.zone_size(0, ZoneType::Hand),
-            hand + drawn,
-            "{at_planeswalker:?}"
-        );
+        let (mut s, _) = declare_ogres("Mangara, the Diplomat", targets);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + drawn, "{targets:?}");
     }
 }
 
@@ -934,8 +873,10 @@ fn mangara_draws_for_each_opponents_second_spell_only() {
 /// stack are still judged by who they were attacking, so you still draw.
 #[test]
 fn mangara_still_draws_when_the_attackers_leave_with_the_trigger_on_the_stack() {
-    for (at_planeswalker, drawn) in [(vec![false, true], 1), (vec![false, false], 1)] {
-        let (mut s, ogres, hand) = mangara_declared(&at_planeswalker);
+    use crate::support::cards::{declare_ogres, OgreTarget::*};
+    for targets in [[Player, Ajani], [Player, Player]] {
+        let (mut s, ogres) = declare_ogres("Mangara, the Diplomat", &targets);
+        let hand = s.zone_size(0, ZoneType::Hand);
         assert!(
             !s.game().state.stack_objects.is_empty(),
             "trigger is on the stack"
@@ -945,11 +886,7 @@ fn mangara_still_draws_when_the_attackers_leave_with_the_trigger_on_the_stack() 
             move_card(&mut s, card, ZoneType::Graveyard);
         }
         settle(&mut s);
-        assert_eq!(
-            s.zone_size(0, ZoneType::Hand),
-            hand + drawn,
-            "{at_planeswalker:?}"
-        );
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "{targets:?}");
     }
 }
 
@@ -958,8 +895,10 @@ fn mangara_still_draws_when_the_attackers_leave_with_the_trigger_on_the_stack() 
 /// attacker at you and the recheck fails; a departed one still counts.
 #[test]
 fn mangara_draws_nothing_when_an_attacker_is_removed_from_combat() {
+    use crate::support::cards::{declare_ogres, OgreTarget::Player};
     for (removed, left, drawn) in [(1, 0, 0), (0, 1, 1), (1, 1, 0)] {
-        let (mut s, ogres, hand) = mangara_declared(&[false, false]);
+        let (mut s, ogres) = declare_ogres("Mangara, the Diplomat", &[Player, Player]);
+        let hand = s.zone_size(0, ZoneType::Hand);
         let (first, second) = (ogres[0], ogres[1]);
         if removed == 1 {
             s.game_mut()
