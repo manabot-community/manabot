@@ -322,7 +322,7 @@ class CatalogTokenConvAttn(nn.Module):
         scores = torch.einsum(
             "nld,qd->nql", h.float(), self.pool_queries.float()
         ) / sqrt(float(self.branch_dim))
-        scores = scores.masked_fill(~valid[:, None, :], -1e9)
+        scores = scores.float().masked_fill(~valid[:, None, :], -1e9)
         attn = torch.softmax(scores, dim=-1) * valid[:, None, :].float()
         q_pooled = torch.einsum("nql,nld->nqd", attn, h.float()).reshape(
             n_prog, self.num_queries * self.branch_dim
@@ -426,9 +426,25 @@ class CardRulesEncoder(nn.Module):
             mps_lengths = schedule.lengths if tokens.device.type == "mps" else ()
             max_len = max(schedule.lengths)
             for layer in self.transformer:
-                hidden = layer(
-                    hidden, schedule.offsets, max_len, mps_lengths, cos_a, sin_a
-                )
+                if (
+                    self.training
+                    and hidden.requires_grad
+                    and hidden.device.type == "cuda"
+                ):
+                    hidden = torch.utils.checkpoint.checkpoint(
+                        layer,
+                        hidden,
+                        schedule.offsets,
+                        max_len,
+                        mps_lengths,
+                        cos_a,
+                        sin_a,
+                        use_reentrant=False,
+                    )
+                else:
+                    hidden = layer(
+                        hidden, schedule.offsets, max_len, mps_lengths, cos_a, sin_a
+                    )
             hidden = self.program_norm(hidden).to(tokens.dtype)
             tokens = tokens.index_copy(0, schedule.gather, hidden)
 
@@ -885,7 +901,7 @@ class TwoStageCardSetModel(nn.Module):
         )
         deck_h, card_h = self._run_trunk(cls_tok, c_tok, nb_valid)
         raw_card_logits = self.card_logit(card_h).squeeze(-1).float() + card_plan_bias
-        masked_card_logits = raw_card_logits.masked_fill(~card_mask, -1e9)
+        masked_card_logits = raw_card_logits.float().masked_fill(~card_mask, -1e9)
 
         in_w = (in_deck_nb > 0).float() * nb_valid.float()
         in_mean = (card_h.float() * in_w.unsqueeze(-1)).sum(dim=1) / (
@@ -1407,7 +1423,7 @@ def rollout_two_stage_builds(
             )
             temp = max(temperature, 1e-4)
             scaled_cards = card_logits if temp == 1.0 else (card_logits / temp)
-            scaled_cards = scaled_cards.masked_fill(~mask_t, -1e9)
+            scaled_cards = scaled_cards.float().masked_fill(~mask_t, -1e9)
             scaled_stop = stop_logit if temp == 1.0 else (stop_logit / temp)
 
             if greedy:

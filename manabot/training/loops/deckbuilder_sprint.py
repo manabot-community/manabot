@@ -42,7 +42,6 @@ from manabot.backends.torch import runtime
 from manabot.backends.torch.arrays import from_numpy, on_device, to_numpy
 from manabot.backends.torch.checkpoint import load_policy, seed as seed_torch
 from manabot.backends.torch.policy import BoardEncoder, Inference, Policy
-from manabot.backends.torch.precision import forward_precision
 from manabot.backends.torch.two_stage_deck_builder import (
     JEPA_TURNS,
     CardRulesEncoder,
@@ -443,7 +442,8 @@ def play_crn_games(
                         capture_hits.append((r_idx, s, bucket, int(row.viewer)))
 
             prepared = on_device(pilot.prepare(rows, inference=True), dev)
-            with forward_precision(eval_prec, dev):
+            play_amp_ctx, _ = _make_amp_and_scaler(dev.type, eval_prec == "bf16")
+            with play_amp_ctx():
                 if capture_hits:
                     programs = pilot.encode_programs(prepared.programs, inference)
                     encoded = pilot.encode_batch(
@@ -1054,6 +1054,31 @@ def _run_evolutionary_search_cycle(
 # Phase 1 BC Kickstart (Arms 1 & 2, strictly disjoint 5 sets, unpermuted default)
 
 
+def _resolve_amp_dtype(device: str, use_bf16: bool) -> torch.dtype | None:
+    if not use_bf16:
+        return None
+    if device == "cuda" and torch.cuda.is_available():
+        major, _ = torch.cuda.get_device_capability()
+        if major < 8:
+            return torch.float16
+    return torch.bfloat16
+
+
+def _make_amp_and_scaler(
+    device: str, use_bf16: bool
+) -> tuple[Any, torch.amp.GradScaler]:
+    amp_dtype = _resolve_amp_dtype(device, use_bf16)
+    amp_ctx = (
+        (lambda: torch.autocast(device_type=device, dtype=amp_dtype))
+        if amp_dtype is not None
+        else nullcontext
+    )
+    scaler = torch.amp.GradScaler(
+        "cuda", enabled=(device == "cuda" and amp_dtype == torch.float16)
+    )
+    return amp_ctx, scaler
+
+
 def run_bc_kickstart(
     builder: TwoStageCardSetModel,
     card_encoder: CardRulesEncoder,
@@ -1078,11 +1103,7 @@ def run_bc_kickstart(
     if steps <= 0 or not bc_dataset:
         return {}, 0.0
     dev = card_encoder.device
-    amp_ctx = (
-        (lambda: torch.autocast(device_type=device, dtype=torch.bfloat16))
-        if use_bf16
-        else nullcontext
-    )
+    amp_ctx, scaler = _make_amp_and_scaler(device, use_bf16)
     param_groups: list[dict[str, Any]] = [
         {
             "params": list(builder.parameters()) + card_encoder.branch_parameters(),
@@ -1183,9 +1204,11 @@ def run_bc_kickstart(
                 rng=rng,
                 prefixes_per_deck=prefixes_per_deck,
             )
-        loss.backward()
+        scaler.scale(loss).backward()
+        scaler.unscale_(opt)
         torch.nn.utils.clip_grad_norm_(all_params, max_grad_norm)
-        opt.step()
+        scaler.step(opt)
+        scaler.update()
         if log_every > 0 and ((step + 1) % log_every == 0 or step == 0 or step + 1 == steps):
             print(
                 f"  [bc {builder.config.decoder_mode}] step {step + 1}/{steps} "
@@ -1479,11 +1502,7 @@ def run_deckbuilder_sprint(
             )
 
     use_bf16 = config.resolved_precision == "bf16" and config.device in ("cuda", "mps")
-    amp_ctx = (
-        (lambda: torch.autocast(device_type=config.device, dtype=torch.bfloat16))
-        if use_bf16
-        else nullcontext
-    )
+    amp_ctx, scaler = _make_amp_and_scaler(config.device, use_bf16)
 
     if cycle == 0 and bc_done:
         # Arm 3 (zero-human): seed EliteDeckBuffer with coherent 2-color-core exploratory decks!
@@ -1534,6 +1553,8 @@ def run_deckbuilder_sprint(
         counts.learner_transitions += config.bc_steps * config.bc_batch_size
         last_stage2_ce = float(bc_stats.get("bc/stage2_basic_ce", 0.75))
         bc_done = True
+        if config.device == "cuda":
+            torch.cuda.empty_cache()
 
         # Seed EliteDeckBuffer with greedy BC builds (zero human decks in arena!)
         sample_diag_decks: list[managym.Deck] = []
@@ -1676,9 +1697,11 @@ def run_deckbuilder_sprint(
                     weights=weights,
                     prefixes_per_deck=config.distill_prefixes,
                 )
-            d_loss.backward()
+            scaler.scale(d_loss).backward()
+            scaler.unscale_(optimizer)
             torch.nn.utils.clip_grad_norm_(all_params, config.max_grad_norm)
-            optimizer.step()
+            scaler.step(optimizer)
+            scaler.update()
             distill_logs.append(d_stats)
 
         if distill_logs:
@@ -1711,9 +1734,11 @@ def run_deckbuilder_sprint(
                 with amp_ctx():
                     u_vecs_s = card_encoder.encode_wubrg(wb_s, perm_id=perm_id)
                     vl, vs = v_deck_loss(builder, u_vecs_s, packed_s, s_out, s_gids)
-                vl.backward()
+                scaler.scale(vl).backward()
+                scaler.unscale_(optimizer)
                 torch.nn.utils.clip_grad_norm_(all_params, config.max_grad_norm)
-                optimizer.step()
+                scaler.step(optimizer)
+                scaler.update()
                 v_logs.append(vs)
 
         jepa_logs: list[dict[str, float]] = []
@@ -1746,9 +1771,11 @@ def run_deckbuilder_sprint(
                     j_loss, j_stats = deck_to_board_jepa_loss(
                         builder, z_all, v_ids, o_ids, t_ids, tgt_b
                     )
-                    (builder_cfg.jepa_weight * j_loss).backward()
+                scaler.scale(builder_cfg.jepa_weight * j_loss).backward()
+                scaler.unscale_(optimizer)
                 torch.nn.utils.clip_grad_norm_(all_params, config.max_grad_norm)
-                optimizer.step()
+                scaler.step(optimizer)
+                scaler.update()
                 jepa_logs.append(j_stats)
 
         learn_s = perf_counter() - learn_t0
