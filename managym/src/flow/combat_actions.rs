@@ -1243,7 +1243,7 @@ impl Game {
     }
 
     /// Whether an attack at `target` is at `controller` or a planeswalker they
-    /// control; a Battle or another player's planeswalker is not (CR 506.4c).
+    /// control; a Battle or another player's planeswalker is not (CR 506.2).
     pub(crate) fn attack_target_is_player_or_planeswalker(
         &self,
         target: AttackTarget,

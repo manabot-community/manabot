@@ -14611,6 +14611,7 @@ fn tomik_ignores_attackers_at_a_battle_you_protect() {
     let mut s = five_color_setup(&["Tomik, Wielder of Law", "Gray Ogre", "Invasion of Gobakhan"]);
     s.force_permanent_on_battlefield(0, "Tomik, Wielder of Law");
     let siege = s.force_permanent_on_battlefield(1, "Invasion of Gobakhan");
+    set_counters(&mut s, siege, CounterKind::Defense, 3);
     let siege_object = s.game().permanent_object(siege).unwrap();
     let ogres: Vec<_> = (0..2)
         .map(|_| {
@@ -14636,6 +14637,15 @@ fn tomik_ignores_attackers_at_a_battle_you_protect() {
             None => s.decline_attack(),
         }
     }
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert_eq!(
+        combat.defender(ogres[0]),
+        Some(AttackTarget::Player(PlayerId(0)))
+    );
+    assert_eq!(
+        combat.defender(ogres[1]),
+        Some(AttackTarget::Permanent(siege_object))
+    );
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
