@@ -1730,6 +1730,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             cards_drawn: _,
             counters_removed: _,
             counters_moved: _,
+            surveilled_top: _,
             countered: _,
             countered_abilities: _,
             countered_ability_sources,

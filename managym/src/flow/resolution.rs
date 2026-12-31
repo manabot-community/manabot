@@ -1269,6 +1269,7 @@ impl ValueEnv for GameValueEnv<'_> {
             EffectValue::CardsDrawnThisWay => frame.results().cards_drawn,
             EffectValue::CountersRemovedThisWay => frame.results().counters_removed,
             EffectValue::CountersMovedThisWay => frame.results().counters_moved,
+            EffectValue::SurveilledOnTop => frame.results().surveilled_top,
             EffectValue::CoinsHeads => frame.results().heads,
             EffectValue::DieResult => frame.results().die_result,
             EffectValue::CounteredThisWay => frame.results().countered,
@@ -8101,6 +8102,7 @@ impl Game {
             }
             Effect::Surveil { count } => {
                 frame.results_mut().this_way.clear();
+                frame.results_mut().surveilled_top = 0;
                 let count = self.effect_value(count, frame).max(0) as usize;
                 if count > 0 {
                     frame.complete_with_event(GameEvent::Surveilled {

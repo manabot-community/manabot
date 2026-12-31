@@ -102,6 +102,7 @@ pub(crate) fn effect_value_witnesses(
         CardsDrawnThisWay => CardsDrawnThisWay, "the number of cards drawn this way";
         CountersRemovedThisWay => CountersRemovedThisWay, "the number of counters removed this way";
         CountersMovedThisWay => CountersMovedThisWay, "the number of counters moved this way";
+        SurveilledOnTop => SurveilledOnTop, "the number of cards put back on top of your library";
         CoinsHeads => CoinsHeads, "the number of coins that came up heads";
         DieResult => DieResult, "the result";
         ManaSpentToCast { .. } => ManaSpentToCast { color: None, from: None }, "the amount of mana spent to cast it";

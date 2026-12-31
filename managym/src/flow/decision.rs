@@ -669,6 +669,9 @@ pub struct FrameResults {
     pub counters_removed: i32,
     /// Counters the scope's latest `MoveCounters` actually moved (CR 122.5).
     pub counters_moved: i32,
+    /// Cards the scope's latest surveil kept on top of the library (CR 701.25a),
+    /// counted before any graveyard replacement can move a chosen card.
+    pub surveilled_top: i32,
     /// Spells and abilities the scope's latest `Counter` actually countered.
     pub countered: i32,
     /// Controllers of the abilities the scope's `Counter` removed from the
@@ -3226,8 +3229,10 @@ impl Game {
                         (parent.moved, parent.moved_from) = (results.moved, results.moved_from);
                     }
                 } else if matches!(event, GameEvent::Surveilled { .. }) {
-                    frame.results_mut().this_way =
-                        child.results.map(|r| r.this_way).unwrap_or_default();
+                    let results = child.results.map(|r| *r).unwrap_or_default();
+                    let parent = frame.results_mut();
+                    parent.this_way = results.this_way;
+                    parent.surveilled_top = results.surveilled_top;
                 } else if matches!(event, GameEvent::Investigated { .. }) {
                     frame.scope_mut().created = child.scope.map(|s| s.created).unwrap_or_default();
                 }
@@ -7542,6 +7547,7 @@ impl Game {
         let batch = self.event_batch(EventBinding::Surveil, events);
         self.stage_public_surveil(*player, looked.len() as u32, graveyard.len() as u32);
         looked.retain(|object| !graveyard.contains(object));
+        suspended.execution.results_mut().surveilled_top = looked.len() as i32;
         // A single kept card is already in order. The batch shifts its known
         // position when the selected cards actually leave the library.
         let next = (looked.len() > 1).then(|| Decision::OrderLibrary {

@@ -11392,3 +11392,76 @@ mod sovereign_okinec_ahau {
         assert_eq!(s.game().characteristics(okinec).toughness, 4);
     }
 }
+
+mod starving_revenant {
+    use super::*;
+    use crate::support::game::pin_library_top;
+
+    /// Surveil 2 over two pinned cards, sending `bin` of them to the graveyard,
+    /// then settle. Returns (cards drawn, life lost).
+    fn enter_and_surveil(s: &mut Scenario, bin: usize, top: &[ObjectId]) -> (usize, i32) {
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_battlefield(s, "Starving Revenant");
+        pass_until(s, ActionSpaceKind::LookAndSelect);
+        for card in &top[..bin] {
+            select_card(s, *card);
+        }
+        if bin < top.len() {
+            choose(s, |a| matches!(a, Action::Decline { .. }));
+        }
+        // Two kept cards ask for an order; any order will do here.
+        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            choose(s, |_| true);
+        }
+        settle(s);
+        (s.zone_size(0, ZoneType::Hand) - hand, 20 - s.life(0))
+    }
+
+    /// XMage StarvingRevenantTest: each card put back on top draws a card and
+    /// costs 3 life; cards put into the graveyard do neither.
+    #[test]
+    fn each_card_kept_on_top_draws_and_loses_three() {
+        for (bin, drawn, lost) in [(2, 0, 0), (1, 1, 3), (0, 2, 6)] {
+            let mut s = five_color_setup(&["Starving Revenant", "Gray Ogre", "Forest"]);
+            let top = pin_library_top(&mut s, 0, &["Gray Ogre", "Forest", "Forest"]);
+            let result = enter_and_surveil(&mut s, bin, &top[..2]);
+            assert_eq!(result, (drawn, lost), "bin={bin}");
+        }
+    }
+
+    /// Descend 8 triggers on the draw once eight permanent cards are in the
+    /// graveyard, even when the surveil itself reached eight.
+    #[test]
+    fn descend_eight_drains_on_a_draw_after_surveil_fills_the_graveyard() {
+        let yard = ["Gray Ogre", "Craw Wurm", "Island", "Swamp"];
+        let mut s = five_color_setup(&[
+            "Starving Revenant",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Island",
+            "Swamp",
+            "Forest",
+        ]);
+        for name in yard.iter().chain(&yard[..3]) {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        let top = pin_library_top(&mut s, 0, &["Gray Ogre", "Forest", "Forest"]);
+        let (drawn, lost) = enter_and_surveil(&mut s, 1, &top[..2]);
+        assert_eq!((drawn, lost), (1, 2), "3 lost, 1 regained from Descend 8");
+        assert_eq!(s.life(1), 19, "target opponent lost 1 on the draw");
+        assert_eq!(s.life(0), 20 - 3 + 1);
+    }
+
+    /// A one-card library keeps one card at most: draw one, lose three.
+    #[test]
+    fn a_short_library_counts_only_the_cards_it_had() {
+        let mut s = five_color_setup(&["Starving Revenant"]);
+        let top = pin_library_top(&mut s, 0, &["Forest", "Starving Revenant"]);
+        for object in crate::support::inspect::library(&s, 0) {
+            if !top.contains(&object) {
+                s.game_mut().move_object(object, ZoneType::Exile);
+            }
+        }
+        assert_eq!(enter_and_surveil(&mut s, 0, &top[..1]), (1, 3));
+    }
+}

@@ -384,6 +384,7 @@ execution_fields! {
     CANT_BE_REGENERATED, "can't be regenerated", 1_440_999_723;
     LINKED_CHAMPION, "linked champion", 399_775_843;
     COUNTERS_MOVED_THIS_WAY, "counters moved this way", 783_780_741;
+    SURVEILLED_ON_TOP, "surveilled on top", 1_022_550_419;
 }
 
 /// The text products of a walk: every fact in `name: value` form for the LLM
@@ -2647,6 +2648,9 @@ fn project_frame(
     }
     if results.counters_moved != 0 {
         out.field(field::COUNTERS_MOVED_THIS_WAY, &results.counters_moved);
+    }
+    if results.surveilled_top != 0 {
+        out.field(field::SURVEILLED_ON_TOP, &results.surveilled_top);
     }
     if results.countered != 0 {
         out.field(field::COUNTERED_THIS_WAY, &results.countered);
