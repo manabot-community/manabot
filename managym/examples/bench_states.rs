@@ -3429,9 +3429,11 @@ fn run(
             ("mkm-incinerator" | "mkm-incinerator-auto", "x", "step:choice") => actions(&mut probe)
                 .iter()
                 .rposition(|a| matches!(a, Action::ChooseMode { .. })),
-            ("mkm-doppelgang" | "mkm-vindicator", "x", "step:choice") => actions(&mut probe)
-                .iter()
-                .position(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size)),
+            ("mkm-doppelgang" | "mkm-vindicator" | "lci-spelunker", "x", "step:choice") => {
+                actions(&mut probe).iter().position(
+                    |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size),
+                )
+            }
             ("mkm-necropsy" | "mkm-incinerator", "evidence", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::SelectCard { .. })),
@@ -3601,6 +3603,8 @@ fn run(
                     path.push(next as i64);
                 }
                 path
+            } else if recipe.state == "otj-vraska-treasures" {
+                otj_creatures::treasure_path(&mut probe, recipe.size, |_| {})
             } else if recipe.state == "mindskinner-order" {
                 // Choose the first replacement for each attacking source.
                 let mut path = vec![index.unwrap() as i64];

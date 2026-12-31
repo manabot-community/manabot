@@ -3140,6 +3140,7 @@ mod tests {
             object: hand_object,
             cast: CastChoices::default(),
             next_spell_costs: Vec::new(),
+            latched_static: None,
         };
         let cost_err = game.cost_components(player, &operation).unwrap_err();
         assert_eq!(cost_err.0, expected);

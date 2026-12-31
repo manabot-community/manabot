@@ -71,6 +71,7 @@ fn recipient_damage_keeps_first_matches_in_damage_then_ability_order() {
         combat,
         only_target: false,
         excess: 1,
+        recipient_toughness: None,
     };
     let events = [
         hit(mine, 3, false),
@@ -920,6 +921,7 @@ fn coarse_filter_admits_trigger_occurrences() {
                 per,
                 min_amount: None,
                 max_amount: None,
+                equal_to_recipient_toughness: false,
             },
             event(E::DamageDealt {
                 source: Some(object),
@@ -928,6 +930,7 @@ fn coarse_filter_admits_trigger_occurrences() {
                 combat: false,
                 only_target: false,
                 excess: 0,
+                recipient_toughness: None,
             }),
         );
     }

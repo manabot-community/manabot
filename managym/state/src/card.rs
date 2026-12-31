@@ -3086,7 +3086,7 @@ impl ActivatedAbilityDefinition {
     /// payment engine. Each activation consumes a resource even if it adds
     /// no usable mana. A counter-only activation cannot replenish counters.
     /// The payment engine pays one unrestricted "exile N cards from your
-    /// graveyard" cost by count, but not other graveyard-exile costs or a
+    /// graveyard" cost or one fixed collect evidence cost, but not a
     /// chosen tap together with a chosen departure, so those activations
     /// go on the stack.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
@@ -3101,6 +3101,7 @@ impl ActivatedAbilityDefinition {
             || self.tap_cost().is_some()
                 && (self.sacrifice().is_some() || self.mana_exile().is_some())
             || self.sacrifice().is_some() && self.mana_exile().is_some()
+            || self.has_collect_evidence_cost() && self.mana_collect_evidence().is_none()
             || self.has_graveyard_exile_cost() && self.mana_graveyard_exile().is_none()
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
@@ -3145,31 +3146,54 @@ impl ActivatedAbilityDefinition {
             .any(|cost| matches!(cost, PaymentCost::ExileFromGraveyard { count, .. } if *count > 0))
     }
 
-    /// The count of cards a mana ability exiles from its controller's
-    /// graveyard: its only graveyard cost, with any card eligible.
+    pub fn has_collect_evidence_cost(&self) -> bool {
+        self.costs.iter().any(|cost| {
+            matches!(
+                cost,
+                PaymentCost::CollectEvidence(_)
+                    | PaymentCost::CollectEvidenceLinked(_)
+                    | PaymentCost::CollectEvidenceValue(_)
+                    | PaymentCost::CollectEvidenceX
+            )
+        })
+    }
+
+    fn sole_graveyard_cost(&self) -> Option<&PaymentCost> {
+        let mut costs = self.costs.iter().filter(|cost| {
+            matches!(
+                cost,
+                PaymentCost::ExileFromGraveyard { count: 1.., .. }
+                    | PaymentCost::ExileFromGraveyardSymbols { .. }
+                    | PaymentCost::ExileFromGraveyardCardTypes { .. }
+                    | PaymentCost::Craft { .. }
+                    | PaymentCost::CollectEvidence(_)
+                    | PaymentCost::CollectEvidenceLinked(_)
+                    | PaymentCost::CollectEvidenceValue(_)
+                    | PaymentCost::CollectEvidenceX
+            )
+        });
+        let cost = costs.next()?;
+        costs.next().is_none().then_some(cost)
+    }
+
+    /// A single unrestricted count of cards to exile.
     pub fn mana_graveyard_exile(&self) -> Option<u8> {
-        let mut exiles = self.costs.iter().filter_map(|cost| match cost {
-            PaymentCost::ExileFromGraveyard { predicate, count } if *count > 0 => {
-                Some((predicate, *count))
+        match self.sole_graveyard_cost()? {
+            PaymentCost::ExileFromGraveyard { predicate, count }
+                if *predicate == CardPredicate::default() =>
+            {
+                Some(*count)
             }
             _ => None,
-        });
-        let (predicate, count) = exiles.next()?;
-        (exiles.next().is_none()
-            && !self.costs.iter().any(|cost| {
-                matches!(
-                    cost,
-                    PaymentCost::ExileFromGraveyardSymbols { .. }
-                        | PaymentCost::ExileFromGraveyardCardTypes { .. }
-                        | PaymentCost::Craft { .. }
-                        | PaymentCost::CollectEvidence(_)
-                        | PaymentCost::CollectEvidenceLinked(_)
-                        | PaymentCost::CollectEvidenceValue(_)
-                        | PaymentCost::CollectEvidenceX
-                )
-            })
-            && *predicate == CardPredicate::default())
-        .then_some(count)
+        }
+    }
+
+    /// CR 701.59a. Inline activations support one fixed, unlinked threshold.
+    pub fn mana_collect_evidence(&self) -> Option<u16> {
+        match self.sole_graveyard_cost()? {
+            PaymentCost::CollectEvidence(value) => Some(*value),
+            _ => None,
+        }
     }
 
     /// Whether the payment engine runs this activation inline, adding its
@@ -3507,7 +3531,8 @@ impl ActivatedAbilityDefinition {
     }
 
     fn mana_cost_has_side_effects(&self) -> bool {
-        self.life_cost() > 0
+        self.has_collect_evidence_cost()
+            || self.life_cost() > 0
             || self.remove_counters().is_some()
             || self.add_counters().is_some()
             || self.source_leaves()
@@ -7189,4 +7214,37 @@ mod source_quality_seat_tests {
             SourceQuality::Player(PlayerId(2)).wire_label(|seat| seat.0)
         );
     }
+}
+
+#[test]
+fn collect_evidence_mana_requires_one_fixed_graveyard_cost() {
+    let mut ability = ActivatedAbilityDefinition {
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::CollectEvidence(3),
+        ],
+        effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
+        ..Default::default()
+    };
+    assert_eq!(ability.mana_collect_evidence(), Some(3));
+    assert!(ability.pays_inline());
+    assert!(ability.mana_tap_needs_decision());
+    assert!(ability.mana_activation_has_side_effects());
+    for cost in [
+        PaymentCost::CollectEvidenceX,
+        PaymentCost::CollectEvidenceValue(Box::new(EffectValue::Fixed(3))),
+        PaymentCost::CollectEvidenceLinked(3),
+        PaymentCost::ExileFromGraveyard {
+            predicate: CardPredicate::default(),
+            count: 1,
+        },
+        PaymentCost::CollectEvidence(3),
+    ] {
+        ability.costs.push(cost);
+        assert!(!ability.pays_inline());
+        assert_eq!(ability.mana_collect_evidence(), None);
+        ability.costs.pop();
+    }
+    ability.costs[1] = PaymentCost::CollectEvidenceX;
+    assert!(!ability.pays_inline());
 }

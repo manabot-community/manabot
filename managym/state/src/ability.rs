@@ -938,6 +938,10 @@ pub enum TriggerCondition {
     /// "Whenever [subject] becomes monstrous" (CR 701.37); the trigger's X is
     /// the monstrosity amount (CR 701.37c).
     BecomesMonstrous { subject: TriggerSubject },
+    /// "Whenever [subject] becomes saddled" (CR 702.171b): a Mount that was
+    /// not saddled becomes so. One already saddled does not become saddled
+    /// again, so "for the first time each turn" is this same event.
+    BecomesSaddled { subject: TriggerSubject },
     /// "Whenever [subject] enlists a creature" (CR 702.154c): the attacker
     /// tapped a nonattacking creature to pay its enlist cost.
     Enlists { subject: TriggerSubject },
@@ -1279,6 +1283,12 @@ pub enum TriggerCondition {
         /// exceed this.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max_amount: Option<u32>,
+        /// "deals damage to a creature equal to that creature's toughness"
+        /// (CR 120.3): the damage amount must equal the recipient's
+        /// toughness as the damage was dealt.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        equal_to_recipient_toughness: bool,
     },
     /// "Whenever [subject] is dealt [kind] damage" (CR 120.3): once for each
     /// matching permanent dealt damage in one simultaneous damage event,
@@ -4746,6 +4756,11 @@ pub enum ObjectSelector {
     /// The objects the resolution's latest `Move` or `Sacrifice` moved, as
     /// they now exist ("then return it to the battlefield").
     Moved,
+    /// The battlefield objects the resolution's latest `Move` or `Sacrifice`
+    /// moved, as they last existed there (CR 608.2h, 400.7): "the sacrificed
+    /// creature's power". Unlike `Moved` it never names the arrivals, so
+    /// later draws cannot widen it.
+    Departed,
     /// Cards moved by the latest mill, surveil or discard in this scope. Milled
     /// cards are tracked only to a public zone (CR 701.17c). Later moves do not
     /// replace this distinct instruction result.
@@ -5169,6 +5184,7 @@ impl ObjectSelector {
             | Self::ExiledWithSource
             | Self::Grantor
             | Self::Moved
+            | Self::Departed
             | Self::CountersPutThisWay
             | Self::CardsThisWay
             | Self::DamagedThisWay
@@ -8058,6 +8074,7 @@ impl ObjectSelector {
             | Self::Amassed
             | Self::Grantor
             | Self::Moved
+            | Self::Departed
             | Self::CardsThisWay
             | Self::Selected
             | Self::Unselected
@@ -8129,6 +8146,7 @@ impl ObjectSelector {
             | Self::Amassed
             | Self::Grantor
             | Self::Moved
+            | Self::Departed
             | Self::CountersPutThisWay
             | Self::CardsThisWay
             | Self::DamagedThisWay
@@ -11385,6 +11403,7 @@ impl TriggerCondition {
             | Self::Blocks { .. }
             | Self::BecomesBlocked { .. }
             | Self::BecomesMonstrous { .. }
+            | Self::BecomesSaddled { .. }
             | Self::Enlists { .. }
             | Self::Explores { .. }
             | Self::BecomesTapped { .. }

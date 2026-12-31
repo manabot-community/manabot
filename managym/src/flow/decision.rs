@@ -89,7 +89,9 @@ pub struct ManaUpfrontActivation {
     /// Cards of the controller's graveyard exiled with the other costs.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub(crate) graveyard_exile: u8,
-    /// The permanents chosen for counted taps and sacrifices, owed until completion.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) collect_evidence: Option<u16>,
+    /// Objects chosen for costs, owed until completion.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub(crate) chosen: PaymentReceipt,
     pub(crate) output: Effect,
@@ -117,10 +119,15 @@ impl ManaUpfrontActivation {
             sacrifice: raw.sacrifice().cloned(),
             exile: raw.mana_exile().cloned().map(Box::new),
             graveyard_exile: raw.mana_graveyard_exile().unwrap_or(0),
+            collect_evidence: raw.mana_collect_evidence(),
             chosen: PaymentReceipt::default(),
             output: output.clone(),
             suffix: suffix.to_vec(),
         }
+    }
+
+    pub(crate) fn evidence_cards(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        self.chosen.contributed(How::Exiled, Toward::GraveyardExile)
     }
 
     pub(super) fn departure_how(&self) -> How {
@@ -2069,6 +2076,20 @@ fn order_next(cards: &mut [ObjectId], next: &mut usize, object: ObjectId) -> boo
 }
 
 impl Decision {
+    pub(crate) fn mana_evidence_threshold(&self) -> Option<u16> {
+        match self {
+            Self::ManaUpfront {
+                activation,
+                tap_remaining: 0,
+                departure_remaining: 0,
+                ..
+            } if !activation.needs_x() && activation.mana_cost.mana_value == 0 => {
+                activation.collect_evidence
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn select_one(
         player: PlayerId,
         candidates: Vec<ObjectId>,
@@ -2421,6 +2442,11 @@ pub(crate) enum ResolutionRef<'a> {
 }
 
 impl SuspendedResolution {
+    pub(super) fn selecting_mana_exile(&self) -> bool {
+        matches!(self.decision, Decision::SelectObjects { .. })
+            && matches!(self.execution.return_to, ReturnAction::ManaOutput(_))
+    }
+
     pub(crate) fn mana_split(&self) -> Option<&super::resolution::ManaSplit> {
         match &self.decision {
             Decision::ManaChoice {
@@ -4230,6 +4256,11 @@ impl Game {
                         ActionSpaceKind::LookAndSelect,
                         self.mana_chosen_cost_actions(*player, None),
                     )
+                } else if suspended.decision.mana_evidence_threshold().is_some() {
+                    (
+                        ActionSpaceKind::LookAndSelect,
+                        self.mana_evidence_actions(*player, activation, None),
+                    )
                 } else {
                     (
                         ActionSpaceKind::PayOrNot,
@@ -4604,7 +4635,10 @@ impl Game {
                 may,
                 ..
             } => {
-                let object_ids: Vec<_> = self.available_selections(decision).collect();
+                let mut object_ids: Vec<_> = self.available_selections(decision).collect();
+                if suspended.selecting_mana_exile() {
+                    object_ids.retain(self.mana_exile_payable(*player));
+                }
                 ActionSpace {
                     player: Some(*player),
                     kind: ActionSpaceKind::LookAndSelect,
@@ -5064,6 +5098,20 @@ impl Game {
                 return self.advance_mana_upfront();
             }
             (
+                decision @ Decision::ManaUpfront {
+                    player, activation, ..
+                },
+                action,
+            ) if decision.mana_evidence_threshold().is_some() => {
+                if !self
+                    .mana_evidence_actions(*player, activation, Some(action))
+                    .contains(action)
+                {
+                    return Err(AgentError("invalid mana evidence payment".into()));
+                }
+                return self.apply_mana_evidence(action);
+            }
+            (
                 Decision::ManaUpfront {
                     player,
                     tap_remaining: 0,
@@ -5119,19 +5167,21 @@ impl Game {
         {
             return self.advance_mana_spend(Some(*mode));
         }
-        let mut suspended = self.state.suspended_decision_mut().take().unwrap();
-        if let (Decision::SelectObjects { selected, max, .. }, Action::SelectCard { object, .. }) =
-            (&suspended.decision, action)
+        if let (
+            Decision::SelectObjects { selected, max, .. },
+            Action::SelectCard { player, object },
+        ) = (&suspended.decision, action)
         {
             if selected.len() >= *max
                 || !self
                     .available_selections(&suspended.decision)
                     .any(|id| id == *object)
+                || (suspended.selecting_mana_exile() && !self.mana_exile_payable(*player)(object))
             {
-                *self.state.suspended_decision_mut() = Some(suspended);
                 return Err(AgentError("not an available selection candidate".into()));
             }
         }
+        let mut suspended = self.state.suspended_decision_mut().take().unwrap();
         let searcher = suspended.decision.own_library_searcher();
         match (&mut suspended.decision, action) {
             (Decision::EnterAttacking { defenders, .. }, Action::ChooseTarget { target, .. })
@@ -6577,30 +6627,8 @@ impl Game {
             (Decision::Surveil { .. }, Action::Decline { .. }) => {
                 self.finish_surveil_selection(suspended)
             }
-            (
-                Decision::SelectObjects {
-                    selected, min, max, ..
-                },
-                Action::SelectCard {
-                    object: object_id, ..
-                },
-            ) => {
-                selected.push(*object_id);
-                let (at_max, enough) = (selected.len() == *max, selected.len() >= *min);
-                // Read again after the pick: a name or total-power limit can
-                // rule out what remains.
-                if at_max
-                    || self
-                        .available_selections(&suspended.decision)
-                        .next()
-                        .is_none()
-                {
-                    debug_assert!(enough);
-                    self.finish_card_selection(suspended)?;
-                } else {
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                }
-                Ok(())
+            (Decision::SelectObjects { .. }, Action::SelectCard { object, .. }) => {
+                self.apply_card_selection(suspended, *object)
             }
             (
                 Decision::SelectObjects {
@@ -6910,7 +6938,7 @@ impl Game {
             .count()
     }
 
-    fn available_selections<'a>(
+    pub(super) fn available_selections<'a>(
         &'a self,
         decision: &'a Decision,
     ) -> impl Iterator<Item = ObjectId> + 'a {
@@ -7356,6 +7384,35 @@ impl Game {
         };
         let grant = self.bind_play_grant(exiled, player, PlayDuration::WhileInZone, terms);
         self.state.cast_permissions_mut().grant(grant);
+    }
+
+    pub(super) fn apply_card_selection(
+        &mut self,
+        mut suspended: SuspendedResolution,
+        object: ObjectId,
+    ) -> Result<(), AgentError> {
+        let Decision::SelectObjects {
+            selected, min, max, ..
+        } = &mut suspended.decision
+        else {
+            return Err(AgentError("expected card selection".into()));
+        };
+        selected.push(object);
+        let (at_max, enough) = (selected.len() == *max, selected.len() >= *min);
+        // Read again after the pick: a name or total-power limit can
+        // rule out what remains.
+        if at_max
+            || self
+                .available_selections(&suspended.decision)
+                .next()
+                .is_none()
+        {
+            debug_assert!(enough);
+            self.finish_card_selection(suspended)?;
+        } else {
+            *self.state.suspended_decision_mut() = Some(suspended);
+        }
+        Ok(())
     }
 
     fn finish_card_selection(&mut self, suspended: SuspendedResolution) -> Result<(), AgentError> {

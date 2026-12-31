@@ -220,6 +220,13 @@ impl Game {
         {
             return opening.action_description(self, action);
         }
+        let choosing_evidence = || {
+            self.state
+                .suspended_decision
+                .as_ref()
+                .and_then(|s| s.decision.mana_evidence_threshold())
+                .is_some()
+        };
         match action {
             Action::ActivateCardAbility {
                 object,
@@ -722,6 +729,9 @@ impl Game {
             Action::ChooseMode { mode, .. } => self.mode_description(*mode),
             // CR 702.94a. Neither offer names the card: a declined reveal
             // leaves no label an opponent could read it from.
+            Action::PayCost { .. } if choosing_evidence() => {
+                Some("Finish exiling cards".into())
+            }
             Action::PayCost { .. } if self.pending_miracle_cost().is_some() => {
                 Some("Reveal for miracle".into())
             }
@@ -867,6 +877,9 @@ impl Game {
                 object: object_id, ..
             } => {
                 let name = &self.state.entry_object(*object_id).name;
+                if choosing_evidence() {
+                    return Some(format!("Exile {name} to pay"));
+                }
                 if matches!(self.pending_choice, Some(PendingChoice::Splice { .. })) {
                     return Some(format!("Splice {name}"));
                 }

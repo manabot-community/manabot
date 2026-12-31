@@ -533,6 +533,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Remembered => "ObjectSelector::Remembered",
         ObjectSelector::Grantor => "ObjectSelector::Grantor",
         ObjectSelector::Moved => "ObjectSelector::Moved",
+        ObjectSelector::Departed => "ObjectSelector::Departed",
         ObjectSelector::CountersPutThisWay => "ObjectSelector::CountersPutThisWay",
         ObjectSelector::CardsThisWay => "ObjectSelector::CardsThisWay",
         ObjectSelector::DamagedThisWay => "ObjectSelector::DamagedThisWay",
@@ -590,6 +591,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::ExiledWithSource,
         ObjectSelector::Grantor,
         ObjectSelector::Moved,
+        ObjectSelector::Departed,
         ObjectSelector::CountersPutThisWay,
         ObjectSelector::CardsThisWay,
         ObjectSelector::DamagedThisWay,
@@ -1949,6 +1951,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::BecomesTapped { .. } => "TriggerCondition::BecomesTapped",
         TriggerCondition::BecomesClassLevel(_) => "TriggerCondition::BecomesClassLevel",
         TriggerCondition::BecomesMonstrous { .. } => "TriggerCondition::BecomesMonstrous",
+        TriggerCondition::BecomesSaddled { .. } => "TriggerCondition::BecomesSaddled",
         TriggerCondition::Enlists { .. } => "TriggerCondition::Enlists",
         TriggerCondition::Explores { .. } => "TriggerCondition::Explores",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
@@ -2178,6 +2181,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             per: managym_state::ability::Per::Object,
             min_amount: None,
             max_amount: None,
+            equal_to_recipient_toughness: false,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Combat,
@@ -2186,6 +2190,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             per: managym_state::ability::Per::Object,
             min_amount: None,
             max_amount: None,
+            equal_to_recipient_toughness: false,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Combat,
@@ -2194,6 +2199,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             per: managym_state::ability::Per::Object,
             min_amount: None,
             max_amount: None,
+            equal_to_recipient_toughness: false,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Any,
@@ -2204,6 +2210,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             per: managym_state::ability::Per::Object,
             min_amount: Some(4),
             max_amount: None,
+            equal_to_recipient_toughness: false,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Noncombat,
@@ -2214,6 +2221,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             per: managym_state::ability::Per::Object,
             min_amount: None,
             max_amount: None,
+            equal_to_recipient_toughness: true,
         },
         TriggerCondition::PlaysExiledWithThis { who: Actor::You },
         TriggerCondition::plays_land(
@@ -2298,6 +2306,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::BecomesClassLevel(2),
         TriggerCondition::BecomesMonstrous {
+            subject: TriggerSubject::This,
+        },
+        TriggerCondition::BecomesSaddled {
             subject: TriggerSubject::This,
         },
         TriggerCondition::Enlists {

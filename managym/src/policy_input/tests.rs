@@ -2415,6 +2415,55 @@ fn green_mana_tap() -> crate::state::card::ActivatedAbilityDefinition {
 }
 
 #[test]
+fn repeated_mana_grants_keep_each_program_and_description_in_order() {
+    use crate::agent::ability_description::activated_ability_description;
+    use crate::state::effect::{Affected, Modification};
+
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let ogre = game
+        .scenario_force_battlefield(owner, "Gray Ogre", true)
+        .unwrap();
+    let target = Affected::Object(game.permanent_object(ogre).unwrap());
+    let mut blue = green_mana_tap();
+    blue.effects = vec![Effect::add_mana(Mana::parse("U"))].into();
+    let grants = [green_mana_tap(), blue, green_mana_tap()];
+    for grant in &grants {
+        game.apply_continuous(
+            None,
+            owner,
+            [target],
+            Modification::GrantActivated(Box::new(grant.clone())),
+            EffectDuration::EndOfTurn,
+        );
+    }
+    game.refresh_priority_actions(owner);
+    let expected = grants
+        .each_ref()
+        .map(crate::cards::tokens::public_activation);
+    let observation = Observation::for_player(&game, owner);
+    let row = observation
+        .agent_permanents
+        .iter()
+        .find(|row| row.id == game.state.permanents[ogre].as_ref().unwrap().id.0 as i32)
+        .unwrap();
+    assert_eq!(row.granted_mana_activations, expected);
+    assert_eq!(
+        row.granted_mana_abilities,
+        expected.each_ref().map(activated_ability_description)
+    );
+    let programs = expected.each_ref().map(|ability| program(ability).unwrap());
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert!(input
+            .nodes
+            .iter()
+            .any(|node| matches!(&node.data, NodeData::Object(_))
+                && node.programs.windows(3).any(|window| window == programs)));
+    }
+}
+
+#[test]
 fn exposed_back_face_in_temporary_copies_and_pending_token_creation() {
     use crate::flow::{
         decision::{Decision, Frame, SuspendedResolution},
@@ -16188,5 +16237,71 @@ fn a_token_in_hand_is_not_a_hidden_card() {
     assert_eq!(
         shared.known_hand,
         BTreeMap::from([("Gray Ogre".to_owned(), 1)])
+    );
+}
+
+#[test]
+fn collect_evidence_mana_projects_only_the_payers_choices() {
+    use crate::flow::decision::Decision;
+    use crate::state::ability::PaymentCost;
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre", "Bear Cub", "Hill Giant", "Savannah Lions"]);
+    game.mana_floats[0] = crate::state::player::ManaFloats::All;
+    game.mana_payment[0] = ManaPayment::Manual;
+    let source = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let id = game.permanent_object(source).unwrap();
+    let mut ability = green_mana_tap();
+    ability.costs.push(PaymentCost::CollectEvidence(3));
+    game.state[id].activated_abilities = vec![ability];
+    let [cub, giant, _] = ["Bear Cub", "Hill Giant", "Savannah Lions"].map(|name| {
+        let card = hand_card(&mut game, player, name);
+        game.move_object(card, ZoneType::Graveyard)
+    });
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility {permanent,..} if *permanent == source),
+    );
+    let pick = |object| Action::SelectCard { player, object };
+    step_offer(&mut game, |a| *a == pick(cub));
+    let receipt = |game: &Game| {
+        let Decision::ManaUpfront { activation, .. } =
+            &game.state.suspended_decision.as_ref().unwrap().decision
+        else {
+            panic!()
+        };
+        serde_json::to_value(activation).unwrap()
+    };
+    let before = receipt(&game);
+    assert_eq!(before["collect_evidence"], 3);
+    assert!(before.get("chosen").is_some());
+    assert!(before.get("evidence_value").is_none());
+    for action in [pick(cub), pick(id), Action::PayCost { player }] {
+        assert!(game.execute_decision_action(&action).is_err());
+        assert_eq!(receipt(&game), before);
+    }
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert_eq!(input.ask.remaining, Some(1));
+        assert_eq!(offers(&input).count(), 2);
+        let waiting = project_for_player(&game, PlayerId(1), 64, frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        assert_eq!(offers(&waiting).count(), 0);
+        assert_eq!(waiting.ask.remaining, None);
+    }
+    step_offer(&mut game, |a| *a == pick(giant));
+    let pay = Action::PayCost { player };
+    assert_eq!(
+        game.action_description(&pay).as_deref(),
+        Some("Finish exiling cards")
+    );
+    step_offer(&mut game, |a| *a == pay);
+    assert_eq!(
+        game.state.zones.zone_objects(ZoneType::Exile, player).len(),
+        2
     );
 }

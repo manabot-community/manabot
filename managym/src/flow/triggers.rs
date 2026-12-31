@@ -517,15 +517,15 @@ impl From<PermanentLki> for TriggerSourceSnapshot {
 /// One bit per indexed event kind, with separate index bits for per-object entries
 /// and state triggers (CR 603.8).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct EventMask(u64);
+pub(super) struct EventMask(u128);
 
 impl EventMask {
     pub(super) const NONE: Self = Self(0);
-    pub(super) const ALL: Self = Self(u64::MAX);
-    const STATE_TRIGGER: Self = Self(1 << 63);
-    const ENTERS: Self = Self(1 << 62);
-    const SELF_ENTERS: Self = Self(1 << 61);
+    pub(super) const ALL: Self = Self(u128::MAX);
     const LAND_ENTERS: Self = Self(1 << super::event::FIRST_RESERVED_TRIGGER_BIT);
+    const SELF_ENTERS: Self = Self(Self::LAND_ENTERS.0 << 1);
+    const ENTERS: Self = Self(Self::LAND_ENTERS.0 << 2);
+    const STATE_TRIGGER: Self = Self(Self::LAND_ENTERS.0 << 3);
 
     pub(super) fn of(kind: EventKind) -> Self {
         let kinds = Self::for_event(kind);
@@ -757,6 +757,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventMask {
         }
         TriggerCondition::BecomesClassLevel(_) => EventMask::of(EventKind::ClassLevelGained),
         TriggerCondition::BecomesMonstrous { .. } => EventMask::of(EventKind::BecameMonstrous),
+        TriggerCondition::BecomesSaddled { .. } => EventMask::of(EventKind::PermanentSaddled),
         TriggerCondition::Enlists { .. } => EventMask::of(EventKind::CreatureEnlisted),
         TriggerCondition::Explores { .. } => EventMask::of(EventKind::Explored),
         TriggerCondition::LastCounterRemoved { .. } => EventMask::of(EventKind::LastCounterRemoved),
@@ -5647,6 +5648,10 @@ impl Game {
                     }
             }
             (
+                TriggerCondition::BecomesSaddled { subject },
+                GameEvent::PermanentSaddled { permanent },
+            ) => self.subject_matches_permanent(subject, owner, *permanent),
+            (
                 TriggerCondition::Enlists { subject },
                 GameEvent::CreatureEnlisted { attacker, .. },
             ) => self.subject_matches_permanent(subject, owner, *attacker),
@@ -5827,6 +5832,7 @@ impl Game {
                     per,
                     min_amount,
                     max_amount,
+                    equal_to_recipient_toughness,
                 },
                 GameEvent::DamageDealt {
                     source: Some(damage_source),
@@ -5834,6 +5840,7 @@ impl Game {
                     combat,
                     amount,
                     only_target,
+                    recipient_toughness,
                     ..
                 },
             ) => {
@@ -5842,6 +5849,8 @@ impl Game {
                     && (*per == Per::Batch
                         || (min_amount.is_none_or(|min| *amount as u32 >= min)
                             && max_amount.is_none_or(|max| *amount as u32 <= max)))
+                    && (!*equal_to_recipient_toughness
+                        || recipient_toughness.is_some_and(|t| *amount as i32 == t))
                     && match (to, target) {
                         (DamageRecipientFilter::Any, _) => true,
                         (
