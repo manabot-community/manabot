@@ -11025,3 +11025,316 @@ mod creatures_part_four_a {
         assert!(tapped(&s, ogre));
     }
 }
+
+mod creatures_part_four_b {
+    use super::*;
+    use crate::support::inspect::keywords;
+    use crate::support::play::tap;
+
+    fn power(s: &Scenario, id: PermanentId) -> i32 {
+        s.game().characteristics(id).power
+    }
+
+    fn fungus_tokens(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Fungus Token").len()
+    }
+
+    /// Dying leaves two Fungus tokens.
+    #[test]
+    fn synapse_necromage_leaves_two_fungus_tokens() {
+        let mut s = five_color_setup(&["Synapse Necromage", "Lightning Bolt"]);
+        let mage = s.force_permanent_on_battlefield(0, "Synapse Necromage");
+        crate::support::play::bolt(&mut s, mage);
+        resolve_everything(&mut s);
+        assert_eq!(fungus_tokens(&s), 2);
+    }
+
+    /// The Mycotyrant counts itself and other Fungi, and each creature once.
+    #[test]
+    fn the_mycotyrant_counts_fungi_and_saprolings_once_each() {
+        let mut s = five_color_setup(&["The Mycotyrant", "Synapse Necromage", "Gray Ogre"]);
+        let tyrant = s.force_permanent_on_battlefield(0, "The Mycotyrant");
+        assert_eq!(power(&s, tyrant), 1, "counts itself");
+        s.force_permanent_on_battlefield(0, "Synapse Necromage");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert_eq!(power(&s, tyrant), 2, "Fungus only");
+    }
+
+    /// Each descent this turn makes a token at the end step.
+    #[test]
+    fn the_mycotyrant_makes_a_fungus_per_descent_at_end_step() {
+        use crate::support::game::move_from_library;
+        let mut s = five_color_setup(&["The Mycotyrant", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "The Mycotyrant");
+        s.advance_to_active_step(0, StepKind::Main);
+        move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(fungus_tokens(&s), 2);
+    }
+
+    #[test]
+    fn the_mycotyrant_makes_nothing_without_a_descent() {
+        let mut s = five_color_setup(&["The Mycotyrant"]);
+        s.force_permanent_on_battlefield(0, "The Mycotyrant");
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(fungus_tokens(&s), 0);
+    }
+
+    /// CR 502.3 (as printed): untaps during the opponent's untap step too.
+    #[test]
+    fn thousand_moons_infantry_untaps_in_the_opponents_untap_step() {
+        let mut s = five_color_setup(&["Thousand Moons Infantry"]);
+        let inf = s.force_permanent_on_battlefield(0, "Thousand Moons Infantry");
+        s.advance_to_active_step(0, StepKind::Main);
+        tap(&mut s, inf);
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!tapped(&s, inf));
+    }
+
+    /// Entering with three counters makes three Gnomes; attacking makes more.
+    #[test]
+    fn threefold_thunderhulk_makes_gnomes_equal_to_power() {
+        let mut s = five_color_setup(&["Threefold Thunderhulk"]);
+        let hulk = enter_and_settle(&mut s, "Threefold Thunderhulk");
+        let hulk = permanent_of(&s, hulk).unwrap();
+        assert_eq!(counters_of(&s, hulk, CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 3);
+        clear_summoning_sickness(&mut s, hulk);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, hulk);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 6);
+    }
+
+    /// Sacrificing another artifact grows it.
+    #[test]
+    fn threefold_thunderhulk_sacrifices_another_artifact_for_a_counter() {
+        let mut s = five_color_unfunded_setup(&["Threefold Thunderhulk", "Dowsing Device"]);
+        let hulk = s.force_permanent_on_battlefield(0, "Threefold Thunderhulk");
+        s.force_permanent_on_battlefield(0, "Dowsing Device");
+        crate::support::game::set_counters(&mut s, hulk, CounterKind::PlusOnePlusOne, 3);
+        s.set_player_mana_pool(0, "RR");
+        activate(&mut s, hulk, 0);
+        select_cost_cards(&mut s);
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(counters_of(&s, hulk, CounterKind::PlusOnePlusOne), 4);
+        assert!(s
+            .battlefield_permanents_named(0, "Dowsing Device")
+            .is_empty());
+    }
+
+    fn select_cost_cards(s: &mut Scenario) {
+        crate::support::play::select_cost_cards(s);
+    }
+
+    /// Needs eight permanent cards in the graveyard.
+    #[test]
+    fn uchbenbak_returns_with_finality_only_with_descend_eight() {
+        let fodder = [
+            "Gray Ogre",
+            "Hill Giant",
+            "Forest",
+            "Island",
+            "Mountain",
+            "Plains",
+            "Swamp",
+        ];
+        let mut names = vec!["Uchbenbak, the Great Mistake"];
+        names.extend(fodder);
+        let mut s = five_color_setup(&names);
+        let card = plant_in_graveyard(&mut s, 0, "Uchbenbak, the Great Mistake");
+        for name in &fodder[..6] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "4UB");
+        assert!(
+            !crate::support::inspect::can_activate_card(&s, card),
+            "seven cards"
+        );
+        plant_in_graveyard(&mut s, 0, fodder[6]);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::activate_card(&mut s, card, 0);
+        pay_rest(&mut s);
+        settle(&mut s);
+        let back = permanent_of(&s, card).expect("returned");
+        assert_eq!(counters_of(&s, back, CounterKind::Finality), 1);
+    }
+
+    /// Sacrificing another creature makes it indestructible, and it taps.
+    #[test]
+    fn vanguard_of_the_rose_survives_damage_after_sacrificing() {
+        let mut s = five_color_setup(&["Vanguard of the Rose", "Gray Ogre", "Lightning Bolt"]);
+        let van = s.force_permanent_on_battlefield(0, "Vanguard of the Rose");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "RR");
+        activate(&mut s, van, 0);
+        select_cost_cards(&mut s);
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert!(tapped(&s, van));
+        crate::support::play::bolt(&mut s, van);
+        resolve_everything(&mut s);
+        assert!(
+            permanent_of(&s, card_of(&s, van)).is_some(),
+            "indestructible"
+        );
+    }
+
+    /// A counter and menace until end of turn.
+    #[test]
+    fn vitos_inquisitor_grows_and_gains_menace() {
+        let mut s = five_color_unfunded_setup(&["Vito's Inquisitor", "Gray Ogre"]);
+        let inq = s.force_permanent_on_battlefield(0, "Vito's Inquisitor");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "B");
+        activate(&mut s, inq, 0);
+        select_cost_cards(&mut s);
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(counters_of(&s, inq, CounterKind::PlusOnePlusOne), 1);
+        assert!(keywords(&s, inq).has(Keyword::Menace));
+    }
+
+    /// First sacrifice gains 2, second drains 2, third makes the token,
+    /// fourth does nothing (ruling 8efa5837e7fb).
+    #[test]
+    fn vito_fanatic_of_aclazotz_escalates_per_sacrifice() {
+        let mut s = five_color_unfunded_setup(&[
+            "Vito, Fanatic of Aclazotz",
+            "Vanguard of the Rose",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Vito, Fanatic of Aclazotz");
+        let van = s.force_permanent_on_battlefield(0, "Vanguard of the Rose");
+        let ogres: Vec<_> = (0..4)
+            .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+            .collect();
+        let mut ogres = ogres.into_iter();
+        let (mine, theirs) = (s.life(0), s.life(1));
+        let mut sacrifice = |s: &mut Scenario| {
+            s.set_player_mana_pool(0, "R");
+            activate(s, van, 0);
+            let ogre = ogres.next().unwrap();
+            select_card(s, card_of(s, ogre));
+            pay_rest(s);
+            resolve_everything(s);
+        };
+        sacrifice(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (mine + 2, theirs));
+        sacrifice(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (mine + 2, theirs - 2));
+        sacrifice(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Vampire Demon Token")
+                .len(),
+            1
+        );
+        sacrifice(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (mine + 2, theirs - 2));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Vampire Demon Token")
+                .len(),
+            1
+        );
+    }
+
+    /// Becoming tapped (by attacking): optionally discard, and if you do, draw.
+    #[test]
+    fn volatile_wanderglyph_loots_when_tapped() {
+        let mut s = five_color_setup(&["Volatile Wanderglyph", "Gray Ogre"]);
+        let glyph = s.force_permanent_on_battlefield(0, "Volatile Wanderglyph");
+        crate::support::game::clear_hand(&mut s, 0);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let drawn = pin_top(&mut s, &["Gray Ogre"])[0];
+        clear_summoning_sickness(&mut s, glyph);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, glyph);
+        pass_until(&mut s, ActionSpaceKind::Discard);
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, drawn), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn waterwind_scout_creates_a_map() {
+        let mut s = five_color_setup(&["Waterwind Scout"]);
+        enter_and_settle(&mut s, "Waterwind Scout");
+        assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+    }
+
+    /// With an artifact, taps an opponent's creature and stuns it, even one
+    /// that is already tapped (ruling d7d864ec8fc9).
+    #[test]
+    fn waylaying_pirates_stuns_an_already_tapped_creature() {
+        let mut s = five_color_setup(&["Waylaying Pirates", "Dowsing Device", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Dowsing Device");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        tap(&mut s, ogre);
+        enter_until_target(&mut s, "Waylaying Pirates");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_everything(&mut s);
+        assert!(tapped(&s, ogre));
+        assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+    }
+
+    /// Intervening-if: no artifact, no trigger.
+    #[test]
+    fn waylaying_pirates_does_nothing_without_an_artifact() {
+        let mut s = five_color_setup(&["Waylaying Pirates", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_and_settle(&mut s, "Waylaying Pirates");
+        assert!(!tapped(&s, ogre));
+        assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 0);
+    }
+
+    fn zoyowa_end_step(descend: bool, hand: bool) -> Scenario {
+        use crate::support::game::{clear_hand, move_from_library};
+        let mut s = five_color_unfunded_setup(&["Zoyowa Lava-Tongue", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Zoyowa Lava-Tongue");
+        clear_hand(&mut s, 1);
+        if hand {
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        s.advance_to_active_step(0, StepKind::Main);
+        if descend {
+            move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        s
+    }
+
+    /// Declining the discard-or-sacrifice costs 3 life.
+    #[test]
+    fn zoyowa_lava_tongue_damages_an_opponent_who_declines() {
+        let mut s = zoyowa_end_step(true, true);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(s.life(1), 17);
+    }
+
+    #[test]
+    fn zoyowa_lava_tongue_spares_an_opponent_who_discards() {
+        let mut s = zoyowa_end_step(true, true);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(s.life(1), 20);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 0);
+    }
+
+    /// Intervening-if: no descent, no trigger.
+    #[test]
+    fn zoyowa_lava_tongue_needs_a_descent() {
+        let mut s = zoyowa_end_step(false, true);
+        settle(&mut s);
+        assert_eq!(s.life(1), 20);
+    }
+}

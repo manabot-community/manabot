@@ -7787,6 +7787,27 @@
     "text_box": "Equipped creature has reach, \"{2}, {T}: Tap target artifact or creature,\" and \"{8}, {T}: Discover 10.\" (Exile cards from the top of your library until you exile a nonland card with mana value 10 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)\nEquip {1}"
   },
   {
+    "key": "lci.synapse_necromage",
+    "scryfall_id": "efeb22a4-37bf-487a-9cf4-74de4cbbc0a3",
+    "name": "Synapse Necromage",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Fungus", "Wizard"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.fungus_1_1_b_cant_block", "count": 2}
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, create two 1/1 black Fungus creature tokens with \"This token can't block.\""
+  },
+  {
     "key": "lci.tarrians_journal",
     "scryfall_id": "99255a66-b868-45fc-a2a9-0c89bd851b69",
     "name": "Tarrian's Journal",
@@ -8399,6 +8420,68 @@
     "text_box": "Whenever you untap one or more permanents during your untap step, put that many time counters on The Millennium Calendar.\n{2}, {T}: Double the number of time counters on The Millennium Calendar.\nWhen there are 1,000 or more time counters on The Millennium Calendar, sacrifice it and each opponent loses 1,000 life."
   },
   {
+    "key": "lci.the_mycotyrant",
+    "scryfall_id": "b27e6494-6f64-4adf-96ca-65a17100b8fe",
+    "name": "The Mycotyrant",
+    "mana_cost": "{1}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Fungus"],
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.fungus_1_1_b_cant_block",
+              "count": {"value": "TurnHistory", "who": "You", "count": "Descended"}
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtypes_any": ["Fungus", "Saproling"],
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtypes_any": ["Fungus", "Saproling"],
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Trample\nThe Mycotyrant's power and toughness are each equal to the number of creatures you control that are Fungi and/or Saprolings.\nAt the beginning of your end step, create X 1/1 black Fungus creature tokens with \"This token can't block,\" where X is the number of times you descended this turn. (You descend each time a permanent card is put into your graveyard from anywhere.)"
+  },
+  {
     "key": "lci.the_skullspore_nexus",
     "scryfall_id": "b56a7631-5f94-468d-aab7-7e9e129c5f49",
     "name": "The Skullspore Nexus",
@@ -8529,6 +8612,18 @@
     "text_box": "Whenever this creature attacks, you may pay {2}{W}. When you do, tap target creature."
   },
   {
+    "key": "lci.thousand_moons_infantry",
+    "scryfall_id": "c1974a8c-3328-4ff5-9a00-cb79ebb8ccf6",
+    "name": "Thousand Moons Infantry",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 4,
+    "statics": ["UntapsDuringOtherUntapSteps"],
+    "text_box": "Untap this creature during each other player's untap step."
+  },
+  {
     "key": "lci.thousand_moons_smithy",
     "scryfall_id": "4a6bec46-1acd-4726-b8d9-3045ac6a2ea2",
     "name": "Thousand Moons Smithy",
@@ -8593,6 +8688,48 @@
       "mana_abilities": [{"mana": "{W}"}],
       "text_box": "{T}: Add {W}.\nWhenever you cast an artifact or creature spell using mana produced by Barracks of the Thousand, create a white Gnome Soldier artifact creature token with \"This token's power and toughness are each equal to the number of artifacts and/or creatures you control.\""
     }
+  },
+  {
+    "key": "lci.threefold_thunderhulk",
+    "scryfall_id": "180d3058-cc7d-4bb7-a312-4d2d7365ef19",
+    "name": "Threefold Thunderhulk",
+    "mana_cost": "{7}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Gnome"],
+    "power": 0,
+    "toughness": 0,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.gnome_1_1_c_artifact",
+              "count": {"value": "Property", "of": "This", "property": "Power"}
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}, "another": true}],
+        "mana_cost": "{2}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": 3}
+    ],
+    "text_box": "This creature enters with three +1/+1 counters on it.\nWhenever this creature enters or attacks, create a number of 1/1 colorless Gnome artifact creature tokens equal to its power.\n{2}, Sacrifice another artifact: Put a +1/+1 counter on this creature."
   },
   {
     "key": "lci.tinkers_tote",
@@ -8945,6 +9082,59 @@
     }
   },
   {
+    "key": "lci.uchbenbak_the_great_mistake",
+    "scryfall_id": "a062202c-f9fb-4dd6-989a-c3083644f1c0",
+    "name": "Uchbenbak, the Great Mistake",
+    "mana_cost": "{3}{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Skeleton", "Horror"],
+    "power": 6,
+    "toughness": 4,
+    "keywords": ["vigilance", "menace"],
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{4}{U}{B}",
+        "restrictions": {
+          "sorcery_timing": true,
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 8
+          }
+        },
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "with_counters": [{"kind": "finality"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Vigilance, menace\nDescend 8 — {4}{U}{B}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if there are eight or more permanent cards in your graveyard and only as a sorcery. (If a creature with a finality counter on it would die, exile it instead.)"
+  },
+  {
     "key": "lci.unlucky_drop",
     "scryfall_id": "76ebb2df-8891-434e-9cd0-f25b848cb754",
     "name": "Unlucky Drop",
@@ -8958,6 +9148,114 @@
       }
     ],
     "text_box": "Target artifact or creature's owner puts it on their choice of the top or bottom of their library."
+  },
+  {
+    "key": "lci.vanguard_of_the_rose",
+    "scryfall_id": "0200c504-9137-4bc2-9cd4-eaf0643a2855",
+    "name": "Vanguard of the Rose",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Knight"],
+    "power": 3,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "Sacrifice",
+            "predicate": {"card_types_any": ["Artifact", "Creature"]},
+            "another": true
+          }
+        ],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          },
+          {"effect": "Tap", "what": "This"}
+        ]
+      }
+    ],
+    "text_box": "{1}, Sacrifice another creature or artifact: This creature gains indestructible until end of turn. Tap it."
+  },
+  {
+    "key": "lci.vito_fanatic_of_aclazotz",
+    "scryfall_id": "8f58c496-2b70-48a9-befa-9cc7baef8597",
+    "name": "Vito, Fanatic of Aclazotz",
+    "mana_cost": "{2}{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Demon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {"Matching": {"whose": {"controlled_by": "You"}, "another": true}}
+          },
+          "program": [
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 1,
+              "then": {"effect": "GainLife", "amount": 2}
+            },
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 2,
+              "then": {"effect": "LoseLife", "player": "EachOpponent", "amount": 2}
+            },
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 3,
+              "then": {
+                "effect": "CreateToken",
+                "token": "token.vampire_demon_4_3_wb_flying",
+                "count": 1
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever you sacrifice another permanent, you gain 2 life if this is the first time this ability has resolved this turn. If it's the second time, each opponent loses 2 life. If it's the third time, create a 4/3 white and black Vampire Demon creature token with flying."
+  },
+  {
+    "key": "lci.vitos_inquisitor",
+    "scryfall_id": "9030048a-b866-4a89-8d4a-aa55411463e4",
+    "name": "Vito's Inquisitor",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Knight"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "Sacrifice",
+            "predicate": {"card_types_any": ["Artifact", "Creature"]},
+            "another": true
+          }
+        ],
+        "mana_cost": "{B}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["menace"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "{B}, Sacrifice another creature or artifact: Put a +1/+1 counter on this creature. It gains menace until end of turn."
   },
   {
     "key": "lci.volatile_fault",
@@ -9011,6 +9309,31 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{1}, {T}, Sacrifice this land: Destroy target nonbasic land an opponent controls. That player may search their library for a basic land card, put it onto the battlefield, then shuffle. You create a Treasure token."
+  },
+  {
+    "key": "lci.volatile_wanderglyph",
+    "scryfall_id": "2101921a-d26f-4a00-a0db-1b418f2e6b01",
+    "name": "Volatile Wanderglyph",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesTapped", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": "Discard",
+              "if_paid": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature becomes tapped, you may discard a card. If you do, draw a card."
   },
   {
     "key": "lci.wail_of_the_forgotten",
@@ -9286,6 +9609,78 @@
     }
   },
   {
+    "key": "lci.waterwind_scout",
+    "scryfall_id": "8a7738fb-0a1b-4010-b8c0-e1129739c765",
+    "name": "Waterwind Scout",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Scout"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.map", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
+  },
+  {
+    "key": "lci.waylaying_pirates",
+    "scryfall_id": "ded2bb06-7163-47fe-bede-9c192c9b8952",
+    "name": "Waylaying Pirates",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pirate"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Artifact"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Artifact", "Creature"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Tap", "what": "Target"},
+                {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, if you control an artifact, tap target artifact or creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
+  },
+  {
     "key": "lci.zoetic_glyph",
     "scryfall_id": "a2f498ac-179e-4055-9b83-97bcc5ab1bb9",
     "name": "Zoetic Glyph",
@@ -9340,6 +9735,47 @@
       }
     ],
     "text_box": "Enchant artifact\nEnchanted artifact is a Golem creature with base power and toughness 5/4 in addition to its other types.\nWhen this Aura is put into a graveyard from the battlefield, discover 3."
+  },
+  {
+    "key": "lci.zoyowa_lava_tongue",
+    "scryfall_id": "2cfd2cf8-95e4-4df5-a803-66e7c4eb065a",
+    "name": "Zoyowa Lava-Tongue",
+    "mana_cost": "{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warlock"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "Descended"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"AnyOf": [{"cost": "Sacrifice"}, "Discard"]},
+                  "if_declined": [
+                    {"effect": "DealDamage", "amount": 3, "what": {"Players": "You"}}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nAt the beginning of your end step, if you descended this turn, each opponent may discard a card or sacrifice a permanent of their choice. Zoyowa deals 3 damage to each opponent who didn't. (You descended if a permanent card was put into your graveyard from anywhere.)"
   },
   {
     "key": "lci.zoyowas_justice",
