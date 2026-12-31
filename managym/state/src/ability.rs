@@ -2882,6 +2882,10 @@ pub enum TurnCount {
     /// activated or put on the stack that target an opponent, something an
     /// opponent controls, or a card in an opponent's graveyard.
     CrimesCommitted,
+    /// 1 if the player declared an attacker at a player or a planeswalker
+    /// this turn, else 0 (CR 508.1a); a battle or a creature put onto the
+    /// battlefield attacking (CR 508.4) does not count.
+    AttackedPlayerOrPlaneswalker,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).

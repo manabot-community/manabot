@@ -1601,6 +1601,9 @@ fn turn_history_at_least_text(
         TurnCount::CrimesCommitted => {
             format!("{subject} committed {}", amount("a crime", "crimes"))
         }
+        TurnCount::AttackedPlayerOrPlaneswalker => {
+            format!("{subject} attacked a player or planeswalker")
+        }
         TurnCount::Descended => format!(
             "{} put into {} graveyard from anywhere",
             amount("a permanent card was", "permanent cards were"),
@@ -3938,6 +3941,9 @@ fn turn_history_description(
             by_player("the number of creature cards put into a graveyard from anywhere")
         }
         TurnCount::CrimesCommitted => by_player("the number of crimes committed"),
+        TurnCount::AttackedPlayerOrPlaneswalker => {
+            by_player("whether a player or planeswalker was attacked")
+        }
         TurnCount::Descended => {
             by_player("the number of permanent cards put into a graveyard from anywhere")
         }

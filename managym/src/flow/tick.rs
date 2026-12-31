@@ -659,8 +659,19 @@ impl Game {
                     self.state
                         .record_player(active, PlayerHistoryFact::Attacked)
                         .attacked = true;
+                    let mut attacked_player_or_planeswalker = false;
                     for (attacker, target) in declared {
                         attackers.push(attacker);
+                        // CR 508.1a: only a declared attack on a player or a
+                        // planeswalker counts; a battle does not.
+                        attacked_player_or_planeswalker |= match target {
+                            Some(super::combat::AttackTarget::Player(_)) => true,
+                            Some(super::combat::AttackTarget::Permanent(defender)) => self
+                                .state
+                                .permanent_of(defender)
+                                .is_some_and(|id| self.characteristics(id).types.is_planeswalker()),
+                            None => false,
+                        };
                         let object = self.permanent_object(attacker).expect("declared attacker");
                         self.state.record_attack(object);
                         if let Some(target @ super::combat::AttackTarget::Permanent(defender)) =
@@ -679,6 +690,11 @@ impl Game {
                         .iter()
                         .filter_map(|&permanent| self.permanent_event_ref(permanent))
                         .collect();
+                    if attacked_player_or_planeswalker {
+                        self.state
+                            .record_player(active, PlayerHistoryFact::AttackedPlayerOrPlaneswalker)
+                            .attacked_player_or_planeswalker = true;
+                    }
                     let total_power = self.with_layer_board(|board| {
                         attackers
                             .iter()

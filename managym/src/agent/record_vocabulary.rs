@@ -290,6 +290,7 @@ macro_rules! witnesses {
 
 pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     attacked: true,
+    attacked_player_or_planeswalker: true,
     speed_trigger_fired: true,
     permanents_sacrificed: 1,
     land_entered: true,
@@ -608,7 +609,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
         PermanentsReturnedToHand, CreaturesLeft, CreaturesExiled, FoodsSacrificed, ArtifactsSacrificed, Descended,
         FaceDownPermanentsEntered, PermanentsTurnedFaceUp, ArtifactsDied,
-        CreatureCardsPutIntoGraveyard, CrimesCommitted,
+        CreatureCardsPutIntoGraveyard, CrimesCommitted, AttackedPlayerOrPlaneswalker,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(

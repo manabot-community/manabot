@@ -197,6 +197,11 @@ pub struct PlayerTurnHistory {
     /// the battlefield attacking were never declared and do not count.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub attacked: bool,
+    /// Declared an attacker at a player or a planeswalker (CR 508.1a); an
+    /// attack on a battle or a creature put onto the battlefield attacking
+    /// (CR 508.4) does not count.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub attacked_player_or_planeswalker: bool,
     /// The inherent speed trigger already fired this turn (CR 702.179d "only once each turn"); a countered trigger still counts.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub speed_trigger_fired: bool,
@@ -427,6 +432,9 @@ impl PlayerTurnHistory {
                 u32::from(self.creature_cards_put_into_graveyard)
             }
             TurnCount::CrimesCommitted => u32::from(self.crimes_committed),
+            TurnCount::AttackedPlayerOrPlaneswalker => {
+                u32::from(self.attacked_player_or_planeswalker)
+            }
         })
     }
 
