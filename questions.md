@@ -1,0 +1,1 @@
+Compress assumes the two attack fixtures can share the same defended board. Every scenario asserts the actual combat targets before resolution. The approved batch remains Melek, Tomik and Voja. Keep this pass test-only and carry the mixed departed-attacker issue from review forward separately.

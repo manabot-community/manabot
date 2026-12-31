@@ -266,22 +266,30 @@ Boards that can grow copies, choices, or solver work (for `card-perf`):
 
 ---
 
-## Review targets (card-review pass 2 on `10c5293ca` — scoped to Melek, Tomik, Voja per Dec 30 operator split; must all hold before `advance`)
+## Review targets (card-review pass 3 on `d457dadf4` — ALL MET; `advance`)
 
-Pass 1 targets met on `10c5293ca`:
-- **MET:** 7 accidental collateral mana-pool edits in unrelated `mkm.rs` tests cleanly reverted (`git diff 8b459777..HEAD -- managym/cards/tests/cards/mkm.rs` now contains only the Melek/Tomik/Voja hunk; 99/99 targeted tests pass).
-- **MET:** `remove_from_combat` recheck failure added to `tomik_rechecks_attackers_when_the_trigger_resolves` (`mkm.rs:14595–14603`).
-- **MET:** `fmt`, `coverage.py report --batch .lf/scratch/batch.tsv` (3/3 Ready), `rulings_census.py --set mkm` (0 missing/stale), `judge_qa_census.py check` (0 missing/stale), `public_api.py check`, and `check_scryfall.py` (7488/0) all pass.
+No new concepts added since pass 2 (`d457dadf4` fixed the two pass 2 targets after merging `36c428939`), so the concept review page was skipped per skill rule and all cross-consumer handoff gates were re-verified cleanly:
 
-Remaining concrete targets (2 surgical fixes):
-
-1. **Fix vacuous Battle-protector test `tomik_ignores_attackers_at_a_battle_you_protect` (`managym/cards/tests/cards/mkm.rs:14608–14641`):**
-   - `s.force_permanent_on_battlefield(1, "Invasion of Gobakhan")` places the Siege with **0 defense counters** (`managym/tests/support/game.rs:220`), so `s.advance_to_active_step(1, StepKind::DeclareAttackers)` kills it via `PresentationRule::ZeroDefense` (`managym/src/flow/sba.rs:326`) before `DeclareAttackers` begins. The loop then fails to find `AttackTarget::Permanent(siege_object)` and calls `s.decline_attack()` for `ogres[1]`, passing vacuously with only 1 attacker!
-   - Call `set_counters(&mut s, siege, CounterKind::Defense, 3);` right after `force_permanent_on_battlefield` (matching `woe.rs:6910–6917` and `tomik_attack`'s `Loyalty` setup), and assert `s.game().state.combat.as_ref().unwrap().defender(ogres[0]) == Some(AttackTarget::Player(PlayerId(0)))` and `defender(ogres[1]) == Some(AttackTarget::Permanent(siege_object))` before `settle(&mut s)` so the test provably exercises a 2-attacker combat against player 0 + the Siege protected by player 0.
-2. **Fix the wrong CR citation on `Game::attack_target_is_player_or_planeswalker` (`managym/src/flow/combat_actions.rs:1246`):**
-   - Change `(CR 506.4c)` to `(CR 506.2)` (matching `combat_actions.rs:229`, `combat_actions.rs:407`, and `mkm.rs:14606`). CR 506.4c is about an attacked planeswalker/battle leaving combat, not distinguishing players/planeswalkers from battles.
-3. **Sync and re-verify touched gates:**
-   - Sync `origin/main` (note `6015fac80` landed `Cryptex` on `origin/main` — resolve any `mkm.json`/`mkm.tsv`/`mkm.jsonl`/`mkm.rs` merge cleanly, rebuild `managym/_managym*.so` under shared locks if `mkm.json`/engine changed during sync, and re-run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`, targeted `cargo test -p managym-cards --test m -- mkm::melek_ mkm::tomik_ mkm::voja_ m21::mangara_ --test-threads 2`, `coverage.py report --batch .lf/scratch/batch.tsv`, `rulings_census.py --set mkm`, `judge_qa_census.py check`, `public_api.py check`, and `check_scryfall.py`).
+- **MET (pass 1 -> pass 2 -> pass 3):** 7 accidental collateral mana-pool edits in unrelated `mkm.rs` tests cleanly reverted (`10c5293ca`); `remove_from_combat` recheck failure added to `tomik_rechecks_attackers_when_the_trigger_resolves`.
+- **MET (pass 2 -> pass 3, `d457dadf4`):** `tomik_ignores_attackers_at_a_battle_you_protect` (`managym/cards/tests/cards/mkm.rs:14608–14651`) now calls `set_counters(&mut s, siege, CounterKind::Defense, 3)` and asserts `combat.defender(ogres[0]) == Some(AttackTarget::Player(PlayerId(0)))` and `combat.defender(ogres[1]) == Some(AttackTarget::Permanent(siege_object))` before `settle(&mut s)`; passes non-vacuously.
+- **MET (pass 2 -> pass 3, `d457dadf4`):** `Game::attack_target_is_player_or_planeswalker` (`managym/src/flow/combat_actions.rs:1246`) now cites `(CR 506.2)`; `cr_citations_are_valid` passes.
+- **MET (pass 2 -> pass 3, `e765f2582` + `d457dadf4`):** Synced cleanly with `origin/main` (`36c428939`, incl. `6015fac80` Cryptex) and verified all local gates:
+  - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`: pass
+  - `cargo test -p managym-cards --test m -- mkm::melek_ mkm::tomik_ mkm::voja_ m21::mangara_ --test-threads 2`: 15/15 pass
+  - `cargo test -p managym-cards --test catalog`: 68/68 pass
+  - `cargo test -p managym-cards --lib printings::`: 4/4 pass
+  - `cargo test -p managym --test rules_tests oracle_rulings`: 1/1 pass
+  - `cargo test -p managym --test rules_tests mechanic_rulings -- --nocapture`: 2/2 pass
+  - `cargo test -p managym --test rules_tests cr_citations`: 3/3 pass
+  - `cargo test -p managym --test conformance_tests`: 6/6 pass
+  - `cargo test -p managym-cards --test observability`: 123/123 pass
+  - `cargo test -p managym-engine --lib state_edit`: 29/29 pass
+  - `scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv`: 3/3 Ready (Problems: None)
+  - `scripts/rulings_census.py --set mkm`: 0 missing rulings, 0 missing zero-ruling cards, 0 stale rows
+  - `scripts/judge_qa_census.py check`: 0 missing, 0 stale
+  - `scripts/public_api.py check`: matches `tests/public_api.json`
+  - Offline Scryfall snapshot check (`managym/cards/tests/cards/check_scryfall.py` against `managym/tests/fixtures/scryfall_cards/`): 7488/0 problems
+  - Note for next step (`card-qa` / `land`): `managym/_managym.cpython-313-darwin.so` was built before the `36c428939` merge (it already includes Melek/Tomik/Voja, which did not change, but omits merged `main` cards like `mkm.cryptex` and the 34 LCI cards); rebuild via `scripts/build_managym_extension.py` under the shared locks if `card-qa` exercises Python bindings against post-merge `main`.
 
 ## Deferred findings (for `ship-review`)
 
@@ -322,3 +330,14 @@ Remaining concrete targets (2 surgical fixes):
 
 ## Pass 11 (card-implement) — final
 - Reverted Cryptex scaffolding (Unlock counter, collect_evidence); Cryptex f6d22a7b and A Killer Among Us 34552343 are dedicated code Works. batch.tsv = Melek/Tomik/Voja. Added Voja ward test; refreshed mkm printings (cn2/eoe snapshot drift discarded). Passed: mkm voja/melek/tomik, printings, rules_tests rulings/cr_citations, coverage report 3/3, rulings_census mkm, judge_qa_census, public_api, fmt. Deferred to CI: clippy workspace, pytest handoff suites.
+
+## Compress handoff on 165e806cb
+
+Test-only cut. Shared declare_ogres asserts each player, Ajani or Siege target before resolution for Mangara and Tomik. Voja's changeling case and Tomik's Siege case are now table rows. Melek survives the first Divination and is verified at 4/4. No production code changes. The prior mixed departed battle-attacker finding remains separate.
+
+Checks on this tree (both native locks in order, sccache, one build job, bounded tests with two threads):
+- Focused m target mkm::melek_, mkm::tomik_, mkm::voja_, m21::mangara_ passed 13/13. Four pre-existing unused imports outside the diff.
+- Conformance 6, printings 4, catalog 68, observability 123, Oracle ledger 1, mechanic rulings 2, CR citations 3, state_edit 29 all passed.
+- Rebuilt the post-sync CPython 3.13 extension atomically. Temporary uv --with dependencies supplied pytest and FastAPI. Scryfall and audit 88, text labels and observed fields 20, input readings 5 all passed.
+- coverage.py report --batch .lf/scratch/batch.tsv 3/3 ready, no problems. MKM census 2026-12-30T22:00:32.781+00:00 covers 278 cards, 1071 tested / 0 ignored / 50 needs / 116 out of scope. No missing or stale rows in either census. Public API matches.
+- rustfmt on edited files and git diff --check passed. Workspace linters left to CI. Separate Works remain Cryptex f6d22a7b-c0c6-829e-b06e-08b56c667700 and A Killer Among Us 34552343-2751-8e1f-867d-55fe6c667700.
