@@ -9,6 +9,22 @@ use managym::state::{mana::Mana, player::ManaPayment};
 
 pub(super) const STATES: &[State] = &[
     State::new(
+        "otj-taii-wakeen",
+        "Taii and Torbran boost Pyroclasm to exactly kill N Dragons",
+    ),
+    State::new(
+        "otj-vraska-treasures",
+        "Vraska buys N Lions killed by Pyroclasm",
+    ),
+    State::new(
+        "otj-vial-smasher",
+        "N Rogues return together under Vial Smasher",
+    ),
+    State::new(
+        "otj-gitrog-saddlers",
+        "Gitrog chooses among N saddlers and N lands",
+    ),
+    State::new(
         "otj-roxanne-tokens",
         "Roxanne pays for Gray Ogre with N Meteorites and Treasures",
     ),
@@ -117,6 +133,30 @@ const WALKERS: [&str; 6] = [
 
 pub(super) fn seats(name: &str, n: usize, [us, them]: &mut [Seat; 2]) {
     match name {
+        "otj-taii-wakeen" => {
+            us.add("Taii Wakeen, Perfect Shot", 1);
+            us.add("Torbran, Thane of Red Fell", 1);
+            us.hand.push("Pyroclasm".into());
+            us.library_top = vec!["Forest".into(); n + 1];
+            them.add("Shivan Dragon", n);
+        }
+        "otj-vraska-treasures" => {
+            us.add("Vraska, the Silencer", 1);
+            us.hand.push("Gray Ogre".into());
+            us.hand.push("Pyroclasm".into());
+            them.add("Savannah Lions", n);
+        }
+        "otj-vial-smasher" => {
+            us.add("Vial Smasher, Gleeful Grenadier", 1);
+            us.hand.push("Rise of the Dark Realms".into());
+            us.graveyard = vec!["Ravine Raider".into(); n];
+        }
+        "otj-gitrog-saddlers" => {
+            us.add("The Gitrog, Ravenous Ride", 1);
+            us.add("Gray Ogre", n);
+            us.hand = hob::distinct_cards(n, |card| card.types.is_land());
+            us.library_top = vec!["Hill Giant".into(); n + 3];
+        }
         "otj-roxanne-tokens" => {
             us.add("Roxanne, Starfall Savant", 1);
             us.cycle(&["token.meteorite", "token.treasure"], n);
@@ -310,6 +350,8 @@ pub(super) fn prepare(r: &Recipe, e: &mut Env) {
     }
     for (i, p) in state.permanents.iter_mut().flatten().enumerate() {
         let kind = match state.objects[p.object.slot()].name.as_str() {
+            // Keep Taii above Pyroclasm plus X. Only the Dragons match.
+            "Taii Wakeen, Perfect Shot" => CounterKind::PlusOnePlusOne,
             "Gray Ogre" | "Wind Drake" | "Boggart Brute" => CounterKind::PlusOnePlusOne,
             "Zombie Token" | "Mercenary Token" | "Bear Cub" => CounterKind::PlusOnePlusOne,
             "Prophetic Prism" => CounterKind::Charge,
@@ -319,6 +361,14 @@ pub(super) fn prepare(r: &Recipe, e: &mut Env) {
         p.change_counters(kind, i as i32 + 1);
     }
     match r.state.as_str() {
+        "otj-taii-wakeen" => state.players[0].mana_pool.add(&Mana::parse("2R"), None),
+        "otj-vraska-treasures" => state.players[0]
+            .mana_pool
+            .add(&Mana::parse(&format!("{}R", r.size + 1)), None),
+        "otj-vial-smasher" => {
+            state.players[1].life = 100;
+            state.players[0].mana_pool.add(&Mana::parse("7BB"), None);
+        }
         "otj-brawler-batch" | "otj-geralf" | "otj-summons" | "otj-kambal-batch" => state.players[0]
             .mana_pool
             .add(&Mana::parse(&format!("{}BB", r.size)), None),
@@ -390,10 +440,83 @@ fn attack(root: &Env, name: &str) -> Env {
     before_resolution(e, false)
 }
 
+// The generic batch path declines optional payments. Buy every Treasure.
+pub(super) fn treasure_path(e: &mut Env, n: usize, last_payment: impl FnOnce(&Env)) -> Vec<i64> {
+    let mut path = Vec::new();
+    let mut paid = 0;
+    let mut save = Some(last_payment);
+    for _ in 0..1024 {
+        if e.action_space_kind() == Some(Kind::Priority)
+            && e.fixture_game_mut().state.stack_objects.is_empty()
+        {
+            assert_eq!(paid, n);
+            assert_eq!(hob::battlefield_named(e, 0, "Savannah Lions"), n);
+            return path;
+        }
+        let offered = actions(e);
+        let next = if e.action_space_kind() == Some(Kind::PayOrNot) {
+            paid += 1;
+            if paid == n {
+                save.take().unwrap()(e);
+            }
+            offered
+                .iter()
+                .position(|a| matches!(a, Action::PayCost { .. }))
+                .unwrap()
+        } else {
+            offered
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. }))
+                .unwrap_or(0)
+        };
+        path.push(next as i64);
+        e.step(next as i64).unwrap();
+    }
+    panic!("unresolved Treasure batch")
+}
+
 pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut points = vec![("priority".into(), root.fork().unwrap())];
     let mut record = |label: &str, e: &Env| points.push((label.into(), e.fork().unwrap()));
     match r.state.as_str() {
+        "otj-taii-wakeen" | "otj-vraska-treasures" | "otj-vial-smasher" => {
+            let mut e = root.fork().unwrap();
+            if r.state == "otj-taii-wakeen" {
+                e = follow(root, &[("activate", 0)]);
+                choose(&mut e, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+                e = settle(e);
+            }
+            cast(
+                &mut e,
+                if r.state == "otj-vial-smasher" {
+                    "Rise of the Dark Realms"
+                } else {
+                    "Pyroclasm"
+                },
+            );
+            let mut e = before_resolution(e, false);
+            record("resolution-entry", &e);
+            record("resolve-batch", &e);
+            choose(&mut e, |a| matches!(a, Action::PassPriority { .. }));
+            e = advance_to(e, Kind::Priority);
+            assert_eq!(e.fixture_game_mut().state.stack_objects.len(), r.size);
+            record("triggers", &e);
+            if r.state == "otj-vraska-treasures" {
+                treasure_path(&mut e, r.size, |e| record("payment", e));
+                let next_turn = e.fixture_game_mut().state.turn.turn_number + 2;
+                e = until(e, "untapped Treasures", |e| {
+                    let turn = &e.fixture_game_mut().state.turn;
+                    turn.turn_number == next_turn && turn.current_step_kind() == StepKind::Main
+                });
+                e.fixture_game_mut().mana_payment[0] = ManaPayment::Manual;
+                record("treasures", &e);
+                cast(&mut e, "Gray Ogre");
+                assert!(actions(&mut e)
+                    .iter()
+                    .any(|a| matches!(a, Action::TapForMana { .. })));
+                record("spend", &e);
+            }
+        }
         "otj-roxanne-tokens" | "otj-selvala-powers" => {
             let mut manual = root.fork().unwrap();
             manual.fixture_game_mut().mana_payment[0] = ManaPayment::Manual;
@@ -623,7 +746,12 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             let hand = advance_to(e, Kind::LookAndSelect);
             record("hand", &hand);
         }
-        "otj-calamity" | "otj-felidar" | "otj-possum-saddlers" | "otj-fortune" | "otj-beaver" => {
+        "otj-calamity"
+        | "otj-felidar"
+        | "otj-gitrog-saddlers"
+        | "otj-possum-saddlers"
+        | "otj-fortune"
+        | "otj-beaver" => {
             let mut e = follow(root, &[("activate", 0)]);
             record("saddle", &e);
             let calamity = r.state == "otj-calamity";
@@ -636,13 +764,15 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             let mut ready = settle(e);
             if matches!(
                 r.state.as_str(),
-                "otj-possum-saddlers" | "otj-fortune" | "otj-beaver"
+                "otj-gitrog-saddlers" | "otj-possum-saddlers" | "otj-fortune" | "otj-beaver"
             ) {
                 assert_eq!(
                     ready.fixture_game_mut().state.turn.saddled_this_turn.len(),
                     r.size
                 );
-                let name = if r.state == "otj-possum-saddlers" {
+                let name = if r.state == "otj-gitrog-saddlers" {
+                    "The Gitrog, Ravenous Ride"
+                } else if r.state == "otj-possum-saddlers" {
                     "Rambling Possum"
                 } else if r.state == "otj-fortune" {
                     "Fortune, Loyal Steed"
@@ -657,7 +787,18 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                     &mut e,
                     |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == id),
                 );
-                if r.state == "otj-possum-saddlers" {
+                if r.state == "otj-gitrog-saddlers" {
+                    e = advance_to(e, Kind::Modal);
+                    record("sacrifice", &e);
+                    e = advance_to(e, Kind::LookAndSelect);
+                    assert!(e.action_count().unwrap() >= r.size);
+                    record("saddlers", &e);
+                    pick(&mut e);
+                    e = advance_to(e, Kind::LookAndSelect);
+                    assert!(e.action_count().unwrap() >= r.size);
+                    record("lands", &e);
+                    return points;
+                } else if r.state == "otj-possum-saddlers" {
                     e = before_resolution(e, false);
                     record("resolution", &e);
                     e = advance_to(e, Kind::LookAndSelect);

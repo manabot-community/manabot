@@ -3096,6 +3096,7 @@ impl Game {
                         record.affects_player(affected),
                         identity.source,
                         controller,
+                        record.controller,
                         effect,
                     )
                 }) {
@@ -3658,6 +3659,7 @@ impl Game {
         } else {
             Vec::new()
         };
+        let first_event = self.state.pending_events.len();
         let mut results = EventResults::with_capacity(batch.events.len());
         let mut followups = Vec::new();
         let mut died = Vec::new();
@@ -4126,6 +4128,38 @@ impl Game {
                 }
             }
             results.push(result);
+        }
+        // CR 120.3d, 603.2: wither and infect damage is dealt as -1/-1
+        // counters in this same batch, so "toughness as damage was dealt"
+        // reads the creature after they landed.
+        if batch.events.iter().any(|pending| {
+            !pending.suppressed
+                && matches!(
+                    pending.event,
+                    ProposedEvent::CounterChange {
+                        kind: CounterKind::MinusOneMinusOne,
+                        ..
+                    }
+                )
+        }) {
+            for index in first_event..self.state.pending_events.len() {
+                let GameEvent::DamageDealt {
+                    target: crate::flow::event::DamageTarget::Permanent(id),
+                    recipient_toughness: Some(_),
+                    ..
+                } = self.state.pending_events[index]
+                else {
+                    continue;
+                };
+                let toughness = self.layer_view(id).toughness;
+                if let GameEvent::DamageDealt {
+                    recipient_toughness,
+                    ..
+                } = &mut self.state.pending_events_mut()[index]
+                {
+                    *recipient_toughness = Some(toughness);
+                }
+            }
         }
         // Cards put on the bottom "in a random order" are shuffled there
         // together once every arrival has been placed (CR 401.4).
@@ -5663,6 +5697,7 @@ impl Game {
             out.extend(self.replacements_with_players(
                 sources(),
                 [PlayerId(0), PlayerId(1)],
+                &[],
                 move |source, controller, effect| {
                     matches!(effect, ReplacementEffect::ExileIfWouldDie { whose, predicate, damaged_by, .. }
                     if whose.matches(controller, permanent.controller, || Some(self.state[object].owner))
@@ -6341,10 +6376,16 @@ impl Game {
         combat: bool,
         amount: i32,
         affected_controller: PlayerId,
-    ) -> impl Fn(bool, ObjectId, PlayerId, &ReplacementEffect) -> bool + '_ {
+    ) -> impl Fn(bool, ObjectId, PlayerId, PlayerId, &ReplacementEffect) -> bool + '_ {
         // A record attached to the damaged player is "this" recipient too
-        // (CR 615.7, Bandage).
-        move |attached_player: bool, source, controller, effect: &ReplacementEffect| {
+        // (CR 615.7, Bandage). `creator` is who "you" names for the damage
+        // source ("a source you control"); `controller` stays the affected
+        // player's seat for the recipient.
+        move |attached_player: bool,
+              source,
+              controller,
+              creator: PlayerId,
+              effect: &ReplacementEffect| {
             let ReplacementEffect::ModifyDamage {
                 source: dealer,
                 recipient,
@@ -6356,7 +6397,7 @@ impl Game {
             };
             kind.includes(combat)
                 && self.damage_transform_applies(transform, source, controller, target, amount)
-                && self.damage_source_matches(dealer, controller, source, damage_source)
+                && self.damage_source_matches(dealer, creator, source, damage_source)
                 && (self.damage_recipient_matches(
                     recipient,
                     controller,
@@ -6383,7 +6424,7 @@ impl Game {
         let applies_to =
             self.damage_matcher(damage_source, target, combat, amount, affected_controller);
         let applies = |source, controller, effect: &ReplacementEffect| {
-            applies_to(false, source, controller, effect)
+            applies_to(false, source, controller, controller, effect)
         };
         let mut out: Candidates = self.matching_replacements(None, &applies).collect();
         let damaged_object = match target {
@@ -6446,7 +6487,7 @@ impl Game {
                 if last_redirect.is_some_and(|last| last.modification == record.modification) {
                     continue;
                 }
-                if !applies_to(true, source, affected_controller, effect) {
+                if !applies_to(true, source, affected_controller, record.controller, effect) {
                     continue;
                 }
                 if let Some(used) = applied.filter(|_| shield) {
@@ -8795,6 +8836,7 @@ mod tests {
                             per: Per::Object,
                             min_amount: None,
                             max_amount: None,
+                            equal_to_recipient_toughness: false,
                         },
                         intervening_if: None,
                         program: vec![Effect::gain_life(1)].into(),

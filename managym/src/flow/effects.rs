@@ -213,6 +213,22 @@ impl Game {
             }
         }
         let changes_control = modification == Modification::Control;
+        // CR 702.171b: a Mount already saddled does not become saddled again.
+        let newly_saddled: Vec<PermanentId> = if modification == Modification::Saddled {
+            affected
+                .iter()
+                .filter_map(|affected| match *affected {
+                    Affected::Object(object) => self
+                        .lookup_current_permanent(object)
+                        .ok()
+                        .filter(|&id| !self.is_phased_out(id)),
+                    _ => None,
+                })
+                .filter(|&id| !self.permanent_has_modification(id, &Modification::Saddled))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let source = source.and_then(|object| self.observed_source_definition(object));
         let timestamp = self.state.id_gen_mut().next_timestamp();
         let pt_delta = self
@@ -265,6 +281,9 @@ impl Game {
         }
         if changes_control {
             self.refresh_control_with(Some(false), None);
+        }
+        for permanent in newly_saddled {
+            self.emit(super::event::GameEvent::PermanentSaddled { permanent });
         }
     }
 

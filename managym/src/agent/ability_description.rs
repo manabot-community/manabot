@@ -834,6 +834,9 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         TriggerCondition::BecomesMonstrous { subject } => {
             format!("When {} becomes monstrous", subject_description(subject, attached))
         }
+        TriggerCondition::BecomesSaddled { subject } => {
+            format!("Whenever {} becomes saddled", subject_description(subject, attached))
+        }
         TriggerCondition::Enlists { subject } => {
             format!("Whenever {} enlists a creature", subject_description(subject, attached))
         }
@@ -1139,7 +1142,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 ),
             }
         }
-        TriggerCondition::DealsDamage { kind, source, to, per, min_amount, max_amount } => {
+        TriggerCondition::DealsDamage { kind, source, to, per, min_amount, max_amount, equal_to_recipient_toughness } => {
             let kind = match kind {
                 DamageKind::Any => "",
                 DamageKind::Combat => "combat ",
@@ -1163,6 +1166,11 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                     subject_description(recipient, attached)
                 ),
             };
+            let equal = if *equal_to_recipient_toughness {
+                " equal to that creature's toughness"
+            } else {
+                ""
+            };
             let kind = match (min_amount, max_amount) {
                 (Some(n), Some(m)) if n == m => format!("exactly {n} {kind}"),
                 (Some(n), _) => format!("{n} or more {kind}"),
@@ -1174,7 +1182,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                     subject_phrase(source, ["a", "another"], "source", attached)
                 ),
                 Per::Object => format!(
-                    "Whenever {} deals {kind}damage to {to}",
+                    "Whenever {} deals {kind}damage to {to}{equal}",
                     subject_phrase(source, ["a", "another"], "source", attached)
                 ),
                 Per::Batch => format!(
@@ -3111,6 +3119,7 @@ fn describe_selector(
         ObjectSelector::Grantor => "the permanent granting this ability".into(),
         ObjectSelector::Moved if triggering.moved_plural => "them".into(),
         ObjectSelector::Moved => "it".into(),
+        ObjectSelector::Departed => "the permanent that left the battlefield".into(),
         ObjectSelector::CountersPutThisWay => "the permanents you put counters on this way".into(),
         ObjectSelector::CardsThisWay => "cards moved by the latest mill or discard".into(),
         ObjectSelector::DamagedThisWay => "each permanent dealt damage this way".into(),

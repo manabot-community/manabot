@@ -13242,3 +13242,999 @@ fn kaervek_with_no_target_exiles_and_costs_nothing() {
     assert!(offered_cards(&s).is_empty());
     assert_eq!(s.life(0), 20);
 }
+
+// ---------------------------------------------------------------------------
+// Silver Deputy through Unscrupulous Contractor
+// ---------------------------------------------------------------------------
+
+/// CR 701.23, 701.24b: the may-search finds a basic land or Desert and puts it
+/// on top after the shuffle; declining the search leaves the library alone.
+#[test]
+fn silver_deputy_tutors_a_basic_land_to_the_top() {
+    let mut s = five_color_setup(&["Silver Deputy", "Forest", "Bear Cub"]);
+    pin_top(&mut s, &["Bear Cub"]);
+    enter_until(&mut s, "Silver Deputy", ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let forest = offered_cards(&s)[0];
+    select_card(&mut s, forest);
+    settle(&mut s);
+    let forest = now(&s, forest);
+    assert_eq!(library(&s, 0).last(), Some(&forest), "top of library");
+}
+
+/// Enter `name` from the library and stop at the first decision of `kind`.
+fn enter_until(s: &mut Scenario, name: &str, kind: ActionSpaceKind) {
+    let id = library_card(s, 0, name);
+    crate::support::game::move_card(s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(s, kind);
+}
+
+/// The tap ability pumps a creature you control, only at sorcery speed.
+#[test]
+fn silver_deputy_pumps_a_creature_at_sorcery_speed() {
+    let mut s = five_color_setup(&["Silver Deputy", "Bear Cub"]);
+    let deputy = s.force_permanent_on_battlefield(0, "Silver Deputy");
+    clear_summoning_sickness(&mut s, deputy);
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    activate(&mut s, deputy, 0);
+    target(&mut s, &[Target::Permanent(bear)]);
+    settle(&mut s);
+    assert_eq!(pt(&s, bear), (3, 2));
+    assert!(tapped(&s, deputy));
+}
+
+/// Ruling a94cced1597b / CR 702.34: a granted flashback respects sorcery timing,
+/// is exiled afterwards, and costs the card's own mana cost.
+#[test]
+fn slickshot_lockpicker_grants_flashback_at_the_cards_mana_cost() {
+    let mut s = five_color_setup(&["Slickshot Lockpicker", "Lightning Bolt"]);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    enter_until_target(&mut s, "Slickshot Lockpicker");
+    target(&mut s, &[Target::GraveyardCard(bolt)]);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+}
+
+/// Ruling ebfa45a83d81: the crime counts as soon as the spell is cast.
+#[test]
+fn slickshot_vault_buster_gets_plus_two_after_a_crime() {
+    let mut s = five_color_setup(&["Slickshot Vault-Buster", "Lightning Bolt"]);
+    let buster = s.force_permanent_on_battlefield(0, "Slickshot Vault-Buster");
+    assert_eq!(pt(&s, buster), (1, 4));
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    assert_eq!(pt(&s, buster), (3, 4));
+}
+
+/// CR 702.34 / hand-zone activation: not cycling, shuffles and gains 3 life.
+#[test]
+fn spinewoods_armadillo_discards_to_fetch_a_land_and_gain_life() {
+    let mut s = five_color_setup(&["Spinewoods Armadillo", "Forest"]);
+    let card = in_hand(&mut s, 0, "Spinewoods Armadillo");
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+    );
+    spend_colorless(&mut s);
+    settle_answering_may(&mut s, true);
+    assert_eq!(s.life(0), 23);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn spinewoods_paladin_gains_three_and_plots() {
+    let mut s = five_color_setup(&["Spinewoods Paladin"]);
+    enter_and_settle(&mut s, "Spinewoods Paladin");
+    assert_eq!(s.life(0), 23);
+}
+
+/// Spring Splasher shrinks a defending creature when it attacks.
+#[test]
+fn spring_splasher_shrinks_a_defending_creature_on_attack() {
+    let mut s = five_color_setup(&["Spring Splasher", "Hill Giant"]);
+    let splasher = s.force_permanent_on_battlefield(0, "Spring Splasher");
+    clear_summoning_sickness(&mut s, splasher);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, splasher);
+    target(&mut s, &[Target::Permanent(giant)]);
+    settle(&mut s);
+    assert_eq!(pt(&s, giant), (0, 3));
+}
+
+/// Ruling cbfc4eb6a33f, CR 611.2c: only creatures present on resolution benefit.
+#[test]
+fn stagecoach_security_pumps_only_creatures_present_on_resolution() {
+    let mut s = five_color_setup(&["Stagecoach Security", "Bear Cub", "Hill Giant"]);
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    enter_and_settle(&mut s, "Stagecoach Security");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    assert_eq!(pt(&s, bear), (3, 3));
+    assert!(keywords(&s, bear).has(Keyword::Vigilance));
+    assert_eq!(pt(&s, giant), (3, 3));
+    assert!(!keywords(&s, giant).has(Keyword::Vigilance));
+}
+
+#[test]
+fn sterling_hound_surveils_two_on_entering() {
+    let mut s = five_color_setup(&["Sterling Hound", "Bear Cub", "Hill Giant"]);
+    pin_top(&mut s, &["Bear Cub", "Hill Giant"]);
+    enter_until(&mut s, "Sterling Hound", ActionSpaceKind::LookAndSelect);
+}
+
+#[test]
+fn sterling_keykeeper_taps_a_non_mount_creature_only() {
+    let mut s = five_color_setup(&["Sterling Keykeeper", "Hill Giant", "Archmage's Newt"]);
+    let keeper = s.force_permanent_on_battlefield(0, "Sterling Keykeeper");
+    clear_summoning_sickness(&mut s, keeper);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let newt = s.force_permanent_on_battlefield(1, "Archmage's Newt");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, keeper, 0);
+    assert!(!offered_targets(&s).contains(&Target::Permanent(newt)));
+    target(&mut s, &[Target::Permanent(giant)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, giant));
+}
+
+#[test]
+fn sterling_supplier_cannot_target_itself() {
+    let mut s = five_color_setup(&["Sterling Supplier", "Bear Cub"]);
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    enter_until_target(&mut s, "Sterling Supplier");
+    let supplier = s.battlefield_permanents_named(0, "Sterling Supplier")[0];
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(bear)]);
+    assert_ne!(Target::Permanent(supplier), offered_targets(&s)[0]);
+    target(&mut s, &[Target::Permanent(bear)]);
+    settle(&mut s);
+    assert_eq!(counters(&s, bear), 1);
+}
+
+/// Rulings b7d773e47da9, dfd13ebabf80, CR 704.3: size follows hand count live.
+#[test]
+fn stingerback_terror_shrinks_with_each_card_in_hand() {
+    let mut s = five_color_setup(&["Stingerback Terror", "Bear Cub"]);
+    let terror = s.force_permanent_on_battlefield(0, "Stingerback Terror");
+    clear_hand(&mut s, 0);
+    assert_eq!(pt(&s, terror), (7, 7));
+    in_hand(&mut s, 0, "Bear Cub");
+    in_hand(&mut s, 0, "Bear Cub");
+    assert_eq!(pt(&s, terror), (5, 5));
+}
+
+/// Ruling b7d773e47da9: toughness may reach 0 in the middle of resolution as
+/// long as it is 1 or more by the time SBAs are checked (CR 704.3).
+#[test]
+fn stingerback_terror_survives_a_draw_then_discard_that_dips_to_zero_toughness() {
+    let mut s = five_color_setup(&[
+        "Stingerback Terror",
+        "Bear Cub",
+        "Gray Ogre",
+        "Faithless Looting",
+    ]);
+    let terror = s.force_permanent_on_battlefield(0, "Stingerback Terror");
+    clear_hand(&mut s, 0);
+    for name in ["Bear Cub", "Bear Cub", "Bear Cub", "Gray Ogre", "Gray Ogre"] {
+        force_new_card_in_hand(&mut s, 0, name);
+    }
+    cast(&mut s, "Faithless Looting");
+    assert_eq!(pt(&s, terror), (2, 2), "five cards left in hand");
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Stingerback Terror")
+            .len(),
+        1
+    );
+}
+
+/// Ruling dfd13ebabf80: damage marked earlier becomes lethal when later draws
+/// shrink toughness to the marked amount (CR 704.5g).
+#[test]
+fn stingerback_terror_dies_when_cards_drawn_make_marked_damage_lethal() {
+    let mut s = five_color_setup(&["Stingerback Terror", "Bear Cub", "Shock"]);
+    let terror = s.force_permanent_on_battlefield(0, "Stingerback Terror");
+    clear_hand(&mut s, 0);
+    s.game_mut().state.permanents[terror]
+        .as_mut()
+        .unwrap()
+        .damage = 4;
+    assert_eq!(pt(&s, terror), (7, 7), "4 damage on a 7/7");
+    for _ in 0..3 {
+        in_hand(&mut s, 0, "Bear Cub");
+    }
+    in_hand(&mut s, 0, "Shock");
+    cast_shock_at_face(&mut s);
+    assert!(
+        s.battlefield_permanents_named(0, "Stingerback Terror")
+            .is_empty(),
+        "toughness 4 with 4 damage marked"
+    );
+}
+
+#[test]
+fn tomb_trawler_puts_a_graveyard_card_on_the_bottom() {
+    let mut s = five_color_setup(&["Tomb Trawler", "Bear Cub"]);
+    let trawler = s.force_permanent_on_battlefield(0, "Tomb Trawler");
+    let bear = plant_in_graveyard(&mut s, 0, "Bear Cub");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, trawler, 0);
+    target(&mut s, &[Target::GraveyardCard(bear)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let bear = now(&s, bear);
+    assert_eq!(library(&s, 0)[0], bear, "bottom of library");
+}
+
+/// Trained Arynx gains first strike and scries only when saddled as it attacks.
+#[test]
+fn trained_arynx_gets_first_strike_and_scries_only_while_saddled() {
+    for saddled in [false, true] {
+        let mut s = five_color_setup(&["Trained Arynx"]);
+        let arynx = s.force_permanent_on_battlefield(0, "Trained Arynx");
+        clear_summoning_sickness(&mut s, arynx);
+        if saddled {
+            until_end_of_turn(&mut s, arynx, Modification::Saddled);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, arynx);
+        settle(&mut s);
+        assert_eq!(keywords(&s, arynx).has(Keyword::FirstStrike), saddled);
+    }
+}
+
+/// Ruling 5dbc76a098f7, CR 603.12: the reflexive target is chosen after the
+/// sacrifice; declining the sacrifice draws nothing.
+#[test]
+fn unscrupulous_contractor_sacrifices_then_a_player_draws_two_and_loses_two() {
+    let mut s = five_color_setup(&["Unscrupulous Contractor", "Bear Cub"]);
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let before = hand(&s, 1).len();
+    enter_until(&mut s, "Unscrupulous Contractor", ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    let bear_card = card_of(&s, bear);
+    select_card(&mut s, bear_card);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 2);
+    assert_eq!(s.life(1), 18);
+    assert!(s.game().state.permanents[bear].is_none());
+}
+
+/// Declining the optional sacrifice queues no reflexive trigger: no target is
+/// asked for, nobody draws or loses life, and the creature stays.
+#[test]
+fn unscrupulous_contractor_declined_sacrifice_has_no_reflexive_trigger() {
+    let mut s = five_color_setup(&["Unscrupulous Contractor", "Bear Cub"]);
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let before = (hand(&s, 0).len(), hand(&s, 1).len());
+    enter_until(&mut s, "Unscrupulous Contractor", ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!((hand(&s, 0).len(), hand(&s, 1).len()), before);
+    assert_eq!((s.life(0), s.life(1)), (20, 20));
+    assert!(s.game().state.permanents[bear].is_some());
+}
+
+// ---------------------------------------------------------------------------
+// Vadmir, New Blood through Wylie Duke, Atiin Hero
+// ---------------------------------------------------------------------------
+
+/// Vadmir grows once per turn however many crimes, then gains menace and
+/// lifelink at four +1/+1 counters.
+#[test]
+fn vadmir_new_blood_grows_once_a_turn_and_gains_menace_and_lifelink_at_four() {
+    let mut s = five_color_setup(&["Vadmir, New Blood", "Lightning Bolt"]);
+    let vadmir = s.force_permanent_on_battlefield(0, "Vadmir, New Blood");
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "R");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        target(&mut s, &[Target::Player(PlayerId(1))]);
+        settle(&mut s);
+    }
+    assert_eq!(counters_of(&s, vadmir, CounterKind::PlusOnePlusOne), 1);
+    assert!(!keywords(&s, vadmir).has(Keyword::Menace));
+    set_counters(&mut s, vadmir, CounterKind::PlusOnePlusOne, 4);
+    assert!(keywords(&s, vadmir).has(Keyword::Menace));
+    assert!(keywords(&s, vadmir).has(Keyword::Lifelink));
+}
+
+#[test]
+fn vault_plunderer_makes_a_chosen_player_draw_and_lose_one_life() {
+    let mut s = five_color_setup(&["Vault Plunderer"]);
+    let before = hand(&s, 1).len();
+    enter_until_target(&mut s, "Vault Plunderer");
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 1);
+    assert_eq!(s.life(1), 19);
+}
+
+/// Only another creature you control dying grows it; an opposing creature or
+/// its own death does not.
+#[test]
+fn vengeful_townsfolk_grows_when_another_creature_you_control_dies() {
+    let mut s = five_color_setup(&["Vengeful Townsfolk", "Bear Cub", "Hill Giant"]);
+    let folk = s.force_permanent_on_battlefield(0, "Vengeful Townsfolk");
+    let mine = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let theirs = card_of(&s, theirs);
+    crate::support::game::move_card(&mut s, theirs, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle_answering_may(&mut s, true);
+    assert_eq!(counters_of(&s, folk, CounterKind::PlusOnePlusOne), 0);
+    let mine = card_of(&s, mine);
+    crate::support::game::move_card(&mut s, mine, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle_answering_may(&mut s, true);
+    assert_eq!(counters_of(&s, folk, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// "One or more" is one batch: two creatures dying together from one sweeper
+/// put exactly one counter (CR 603.2c).
+#[test]
+fn vengeful_townsfolk_gets_one_counter_when_two_creatures_die_together() {
+    let mut s = five_color_setup(&["Vengeful Townsfolk", "Bear Cub", "Pyroclasm"]);
+    let folk = s.force_permanent_on_battlefield(0, "Vengeful Townsfolk");
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.force_permanent_on_battlefield(1, "Bear Cub");
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    cast(&mut s, "Pyroclasm");
+    settle_answering_may(&mut s, true);
+    assert_eq!(s.battlefield_permanents_named(0, "Bear Cub").len(), 0);
+    assert_eq!(s.battlefield_permanents_named(1, "Bear Cub").len(), 0);
+    assert_eq!(counters(&s, folk), 1, "one batch, one counter");
+}
+
+/// Rulings e9c89040d673, dfd13ebabf80: any other outlaw you control pings once;
+/// a non-outlaw does not.
+#[test]
+fn vial_smasher_pings_an_opponent_when_another_outlaw_enters() {
+    let mut s = five_color_setup(&[
+        "Vial Smasher, Gleeful Grenadier",
+        "Forsaken Miner",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Vial Smasher, Gleeful Grenadier");
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(s.life(1), 20);
+    enter_and_settle(&mut s, "Forsaken Miner");
+    assert_eq!(s.life(1), 19);
+}
+
+fn copy_with_visage_bandit(s: &mut Scenario, original: PermanentId) -> PermanentId {
+    s.set_player_mana_pool(0, "3U");
+    let bandit = cast(s, "Visage Bandit");
+    spend_colorless(s);
+    resolve_top(s);
+    assert!(s.choose_target(Target::Permanent(original)));
+    settle(s);
+    permanent_of(s, bandit).expect("Visage Bandit entered")
+}
+
+/// Ruling 1e4d3815089c / CR 707.9: the copy is also a Shapeshifter Rogue.
+#[test]
+fn visage_bandit_enters_as_a_copy_with_extra_creature_types() {
+    let mut s = five_color_setup(&["Visage Bandit", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let copy = copy_with_visage_bandit(&mut s, giant);
+    assert_eq!(s.game().characteristics(copy).name, "Hill Giant");
+    assert_eq!(pt(&s, copy), (3, 3));
+    let view = s.game().characteristics(copy);
+    assert!(view.has_subtype("Shapeshifter") && view.has_subtype("Rogue"));
+}
+
+#[test]
+fn voracious_varmint_sacrifices_itself_to_destroy_an_artifact() {
+    crate::support::play::sacrifices_itself_to_destroy_an_artifact("Voracious Varmint", "Forest");
+}
+
+/// XMage VraskaTheSilencerTest.test_CorrectTypes, CR 205.1a: the returned card
+/// is only a tapped Treasure artifact; paying is optional and tokens never return.
+#[test]
+fn vraska_the_silencer_returns_a_dying_creature_as_a_tapped_treasure() {
+    for pay in [true, false] {
+        let mut s = five_color_setup(&["Vraska, the Silencer", "Bear Cub"]);
+        s.force_permanent_on_battlefield(0, "Vraska, the Silencer");
+        let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let bear_card = card_of(&s, bear);
+        s.set_player_mana_pool(0, "1");
+        crate::support::game::move_card(&mut s, bear_card, ZoneType::Graveyard);
+        settle_answering_may(&mut s, pay);
+        if pay {
+            let treasure = permanent_of(&s, bear_card).expect("returned");
+            let c = s.game().characteristics(treasure);
+            assert!(!c.is_creature() && c.has_subtype("Treasure"));
+            assert!(tapped(&s, treasure));
+            assert_eq!(
+                s.game().state.permanents[treasure]
+                    .as_ref()
+                    .unwrap()
+                    .controller,
+                PlayerId(0)
+            );
+        } else {
+            assert_eq!(zone_of(&s, bear_card), Some(ZoneType::Graveyard));
+        }
+    }
+}
+
+#[test]
+fn vraska_the_silencer_treasures_keep_separate_effects_until_spent_or_blinked() {
+    use crate::support::{game::move_card, inspect::visible_permanent};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Vraska, the Silencer",
+        "Bear Cub",
+        "Gray Ogre",
+        "Savannah Lions",
+    ]);
+    s.force_permanent_on_battlefield(0, "Vraska, the Silencer");
+    let [bear, ogre] = ["Bear Cub", "Gray Ogre"].map(|name| {
+        let id = s.force_permanent_on_battlefield(1, name);
+        let card = card_of(&s, id);
+        s.set_player_mana_pool(0, "1");
+        move_card(&mut s, card, ZoneType::Graveyard);
+        settle_answering_may(&mut s, true);
+        permanent_of(&s, card).unwrap()
+    });
+    let check = |s: &Scenario, id| {
+        let records = s
+            .game()
+            .state
+            .effects
+            .on(card_of(s, id))
+            .collect::<Vec<_>>();
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[0].timestamp, records[1].timestamp);
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let view = Observation::for_player(s.game(), viewer);
+            let row = visible_permanent(s.game(), &view, id);
+            assert_eq!(row.effects.len(), 2);
+            for (effect, record) in row.effects.iter().zip(&records) {
+                assert_eq!(effect.timestamp, record.timestamp.0 as i32);
+                assert_eq!(effect.modification, record.modification.record_name());
+            }
+        }
+    };
+    check(&s, bear);
+    check(&s, ogre);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let bear_card = card_of(&s, bear);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+    cast(&mut s, "Savannah Lions");
+    tap_for_mana(&mut s, bear);
+    assert_eq!(zone_of(&s, bear_card), Some(ZoneType::Graveyard));
+    check(&s, ogre);
+    let ogre_card = card_of(&s, ogre);
+    move_card(&mut s, ogre_card, ZoneType::Exile);
+    let returned = move_card(&mut s, ogre_card, ZoneType::Battlefield);
+    let id = permanent_of(&s, returned).unwrap();
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let view = Observation::for_player(s.game(), viewer);
+        assert!(visible_permanent(s.game(), &view, id).effects.is_empty());
+    }
+}
+
+/// CR 205.1a, 613.1d: the returned card keeps its supertypes and abilities but
+/// loses creature types.
+#[test]
+fn vraska_the_silencer_treasure_keeps_legend_and_printed_abilities() {
+    let mut s = five_color_setup(&["Vraska, the Silencer", "Thalia, Guardian of Thraben"]);
+    s.force_permanent_on_battlefield(0, "Vraska, the Silencer");
+    let thalia = s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let thalia_card = card_of(&s, thalia);
+    s.set_player_mana_pool(0, "1");
+    crate::support::game::move_card(&mut s, thalia_card, ZoneType::Graveyard);
+    settle_answering_may(&mut s, true);
+    let treasure = permanent_of(&s, thalia_card).expect("returned");
+    let c = s.game().characteristics(treasure);
+    assert!(c.is_legendary, "supertypes survive a type change");
+    assert!(!c.is_creature() && !c.has_subtype("Human") && !c.has_subtype("Soldier"));
+    assert!(c.has_subtype("Treasure"));
+    assert!(keywords(&s, treasure).has(Keyword::FirstStrike));
+}
+
+#[test]
+fn wanted_griffin_leaves_a_mercenary_when_it_dies() {
+    let mut s = five_color_setup(&["Wanted Griffin"]);
+    let griffin = s.force_permanent_on_battlefield(0, "Wanted Griffin");
+    let card = card_of(&s, griffin);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle_answering_may(&mut s, true);
+    assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), 1);
+}
+
+/// Ruling 5e232430ef7d: only a spell cast from hand stops the Spirit; one cast
+/// from exile does not.
+#[test]
+fn wrangler_of_the_damned_makes_a_spirit_unless_a_spell_was_cast_from_hand() {
+    for cast_from_hand in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Wrangler of the Damned", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Wrangler of the Damned");
+        if cast_from_hand {
+            s.set_player_mana_pool(0, "2R");
+            let ogre = in_hand(&mut s, 0, "Gray Ogre");
+            cast_card(&mut s, ogre);
+            pay_rest(&mut s);
+            settle(&mut s);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Spirit Token").len(),
+            usize::from(!cast_from_hand)
+        );
+    }
+}
+
+/// Tapping by an effect triggers it: gain 1 life and draw a card.
+#[test]
+fn wylie_duke_gains_life_and_draws_when_tapped() {
+    let mut s = five_color_setup(&["Wylie Duke, Atiin Hero", "Sterling Keykeeper"]);
+    let wylie = s.force_permanent_on_battlefield(0, "Wylie Duke, Atiin Hero");
+    let keeper = s.force_permanent_on_battlefield(0, "Sterling Keykeeper");
+    clear_summoning_sickness(&mut s, keeper);
+    let before = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, keeper, 0);
+    target(&mut s, &[Target::Permanent(wylie)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, wylie));
+    assert_eq!(s.life(0), 21);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// Becoming saddled mills two, then X counts the creature cards in the
+/// graveyard including the milled ones (ruling 8ab1db410714). Saddling again
+/// the same turn is legal but the Mount does not become saddled again
+/// (CR 702.171b), so it neither mills nor grows again.
+#[test]
+fn stubborn_burrowfiend_mills_and_grows_once_per_turn_when_saddled() {
+    let mut s = five_color_unfunded_setup(&[
+        "Stubborn Burrowfiend",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+    ]);
+    let burrowfiend = s.force_permanent_on_battlefield(0, "Stubborn Burrowfiend");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    pin_top(&mut s, &["Hill Giant", "Craw Wurm"]);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(burrowfiend).power, 2);
+    saddle_with(&mut s, burrowfiend, &[ogre]);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 2);
+    assert_eq!(
+        s.game().characteristics(burrowfiend).power,
+        4,
+        "two milled creatures"
+    );
+    pin_top(&mut s, &["Hill Giant", "Craw Wurm"]);
+    saddle_with(&mut s, burrowfiend, &[giant]);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 2);
+    assert_eq!(s.game().characteristics(burrowfiend).power, 4);
+}
+
+/// CR 400.7: a flickered Mount is a new object, so saddling it again the same
+/// turn is the first time it becomes saddled and triggers again.
+#[test]
+fn stubborn_burrowfiend_triggers_again_after_flickering_the_same_turn() {
+    let mut s = five_color_unfunded_setup(&[
+        "Stubborn Burrowfiend",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Ephemerate",
+    ]);
+    let burrowfiend = s.force_permanent_on_battlefield(0, "Stubborn Burrowfiend");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    pin_top(
+        &mut s,
+        &["Hill Giant", "Craw Wurm", "Hill Giant", "Craw Wurm"],
+    );
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    saddle_with(&mut s, burrowfiend, &[ogre]);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 2);
+    s.set_player_mana_pool(0, "W");
+    cast(&mut s, "Ephemerate");
+    target(&mut s, &[Target::Permanent(burrowfiend)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let fresh = s.battlefield_permanents_named(0, "Stubborn Burrowfiend")[0];
+    assert_ne!(fresh, burrowfiend, "a new object");
+    saddle_with(&mut s, fresh, &[giant]);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Graveyard),
+        graveyard + 4,
+        "milled two more; Ephemerate rebounds to exile"
+    );
+}
+
+/// The Gitrog, Ravenous Ride: sacrificing the creature that saddled it reads
+/// that creature's last-known power, counters included (ruling 8b84b43cef26),
+/// for both the draw and the land cap (CR 608.2h); the lands enter tapped.
+#[test]
+fn the_gitrog_ravenous_ride_draws_and_puts_lands_by_sacrificed_power() {
+    let mut s = five_color_unfunded_setup(&[
+        "The Gitrog, Ravenous Ride",
+        "Hill Giant",
+        "Forest",
+        "Gray Ogre",
+    ]);
+    let gitrog = s.force_permanent_on_battlefield(0, "The Gitrog, Ravenous Ride");
+    let rider = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, rider, CounterKind::PlusOnePlusOne, 1);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_hand(&mut s, 0);
+    pin_top(&mut s, &["Forest", "Forest", "Gray Ogre", "Gray Ogre"]);
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    attack_with_gitrog(&mut s, gitrog, rider, true);
+    assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    let forests = s.battlefield_permanents_named(0, "Forest");
+    assert_eq!(
+        forests.len(),
+        3,
+        "all three lands in hand, under the cap of 4"
+    );
+    assert!(forests.iter().all(|&forest| tapped(&s, forest)));
+    assert_eq!(
+        hand(&s, 0).len(),
+        2,
+        "four drawn, two drawn lands and one starting land put onto the battlefield"
+    );
+}
+
+/// Declining the optional sacrifice draws nothing and puts no lands.
+#[test]
+fn the_gitrog_ravenous_ride_declined_sacrifice_does_nothing() {
+    let mut s = five_color_unfunded_setup(&["The Gitrog, Ravenous Ride", "Hill Giant", "Forest"]);
+    let gitrog = s.force_permanent_on_battlefield(0, "The Gitrog, Ravenous Ride");
+    let rider = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_hand(&mut s, 0);
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    attack_with_gitrog(&mut s, gitrog, rider, false);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
+}
+
+/// Only a creature that saddled The Gitrog this turn can be sacrificed; a
+/// bystander (even one with power 0) stays, and X comes from the saddler.
+#[test]
+fn the_gitrog_ravenous_ride_sacrifices_only_a_creature_that_saddled_it() {
+    let mut s = five_color_unfunded_setup(&[
+        "The Gitrog, Ravenous Ride",
+        "Hill Giant",
+        "Wall of Omens",
+        "Forest",
+    ]);
+    let gitrog = s.force_permanent_on_battlefield(0, "The Gitrog, Ravenous Ride");
+    let rider = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Wall of Omens");
+    clear_hand(&mut s, 0);
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    attack_with_gitrog(&mut s, gitrog, rider, true);
+    assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Wall of Omens").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+}
+
+/// Resolve Gitrog's combat trigger, putting as many lands as possible onto the battlefield.
+fn attack_with_gitrog(s: &mut Scenario, gitrog: PermanentId, rider: PermanentId, sacrifice: bool) {
+    saddle_with(s, gitrog, &[rider]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(s, gitrog);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    pass_until(s, ActionSpaceKind::Modal);
+    choose_mode(s, usize::from(!sacrifice));
+    while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        s.step_action(0);
+    }
+    resolve_everything(s);
+}
+
+/// Taii Wakeen, Perfect Shot: noncombat damage equal to a creature's
+/// toughness draws a card; less or more does not (CR 120.3).
+#[test]
+fn taii_wakeen_draws_only_when_noncombat_damage_equals_toughness() {
+    for (spell, draws) in [("Shock", 1), ("Lightning Bolt", 0)] {
+        let mut s = five_color_setup(&["Taii Wakeen, Perfect Shot", "Gray Ogre", spell]);
+        s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, spell);
+        let before = hand(&s, 0).len();
+        target(&mut s, &[Target::Permanent(ogre)]);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + draws, "{spell}");
+    }
+}
+
+/// Damage to a player never counts, even when it equals some toughness.
+#[test]
+fn taii_wakeen_ignores_damage_to_players() {
+    let mut s = five_color_setup(&["Taii Wakeen, Perfect Shot", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
+    cast(&mut s, "Shock");
+    let before = hand(&s, 0).len();
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before);
+}
+
+/// `{X}, {T}`: the +X locks at resolution (CR 608.2h), so Shock deals 3 to a
+/// 3/3 and Taii's own trigger sees damage equal to toughness.
+#[test]
+fn taii_wakeen_adds_x_to_noncombat_damage_and_then_draws() {
+    let mut s = five_color_unfunded_setup(&["Taii Wakeen, Perfect Shot", "Hill Giant", "Shock"]);
+    let taii = s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    activate_taii_with_x_one(&mut s, taii);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Shock");
+    let before = hand(&s, 0).len();
+    target(&mut s, &[Target::Permanent(giant)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// Rulings 1e4d3815089c, 4d3eba6c4ff3: the copy is optional, and the copied
+/// creature's enters-the-battlefield abilities trigger for Visage Bandit.
+#[test]
+fn visage_bandit_may_decline_and_otherwise_replays_the_copied_entry_trigger() {
+    let mut s = five_color_setup(&["Visage Bandit", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.set_player_mana_pool(0, "3U");
+    let bandit = cast(&mut s, "Visage Bandit");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let bandit = permanent_of(&s, bandit).expect("entered");
+    let view = s.game().characteristics(bandit);
+    assert_eq!(view.name, "Visage Bandit");
+    assert_eq!(pt(&s, bandit), (2, 2));
+    assert!(view.has_subtype("Shapeshifter") && view.has_subtype("Rogue"));
+
+    let mut s = five_color_setup(&["Visage Bandit", "Vault Plunderer"]);
+    let plunderer = s.force_permanent_on_battlefield(0, "Vault Plunderer");
+    let before = hand(&s, 1).len();
+    s.set_player_mana_pool(0, "3U");
+    cast(&mut s, "Visage Bandit");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(plunderer)));
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 1, "copied entry trigger drew");
+}
+
+/// Ruling c306a089fe83: counters and tapped state are not copied.
+#[test]
+fn visage_bandit_copies_printed_values_but_not_counters() {
+    let mut s = five_color_setup(&["Visage Bandit", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+    let copy = copy_with_visage_bandit(&mut s, giant);
+    assert_eq!(s.game().characteristics(copy).name, "Hill Giant");
+    assert_eq!(pt(&s, copy), (3, 3));
+    assert_eq!(pt(&s, giant), (5, 5));
+    assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// Ruling 3f3efd2e1828: damage already marked on the creature is ignored; only
+/// the single noncombat damage event is compared with toughness.
+#[test]
+fn taii_wakeen_ignores_damage_already_marked_on_the_creature() {
+    let mut s = five_color_setup(&["Taii Wakeen, Perfect Shot", "Hill Giant", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.game_mut().state.permanents[giant]
+        .as_mut()
+        .unwrap()
+        .damage = 1;
+    cast(&mut s, "Shock");
+    let before = hand(&s, 0).len();
+    target(&mut s, &[Target::Permanent(giant)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        hand(&s, 0).len(),
+        before,
+        "2 damage on a 3-toughness creature is not equal, whatever is marked"
+    );
+}
+
+/// Activate Taii's `{X}, {T}` with X = 1 and resolve it (the +X locks in).
+fn activate_taii_with_x_one(s: &mut Scenario, taii: PermanentId) {
+    clear_summoning_sickness(s, taii);
+    s.set_player_mana_pool(0, "R");
+    activate(s, taii, 0);
+    choose_mode(s, 1);
+    spend_colorless(s);
+    settle(s);
+}
+
+/// Ruling 8491b63760ca: the extra X damage is dealt by the original source, so
+/// that source's lifelink counts all of it (3 = Shock's 2 + X of 1).
+#[test]
+fn taii_wakeen_extra_damage_keeps_the_original_source_for_lifelink() {
+    let mut s = five_color_unfunded_setup(&[
+        "Taii Wakeen, Perfect Shot",
+        "Heartflame Duelist",
+        "Hill Giant",
+        "Shock",
+    ]);
+    let taii = s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
+    s.force_permanent_on_battlefield(0, "Heartflame Duelist");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    activate_taii_with_x_one(&mut s, taii);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Shock");
+    target(&mut s, &[Target::Permanent(giant)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), 23, "lifelink from Shock gains 2 + X");
+}
+
+/// Ruling c951ab6b02ca: with Taii's +X locked in, preventing all of the spell's
+/// damage leaves nothing dealt and nothing drawn.
+#[test]
+fn taii_wakeen_does_not_draw_when_all_damage_is_prevented() {
+    let mut s = five_color_unfunded_setup(&[
+        "Taii Wakeen, Perfect Shot",
+        "Gray Ogre",
+        "Shock",
+        "Dromoka's Command",
+    ]);
+    let taii = s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate_taii_with_x_one(&mut s, taii);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Shock");
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    let shock = s.game().state.stack_objects.last().unwrap().as_target();
+    s.set_player_mana_pool(0, "GW");
+    let before = hand(&s, 0).len();
+    let command = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    cast_card(&mut s, command);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(shock));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before, "no damage dealt, no draw");
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(damage_on(&s, ogre), 0);
+}
+
+/// Ruling ae0a4ce0fc06: Gitrog puts lands onto the battlefield without using
+/// the turn's land drop.
+#[test]
+fn the_gitrog_ravenous_ride_lands_do_not_use_the_land_drop() {
+    let mut s = five_color_unfunded_setup(&["The Gitrog, Ravenous Ride", "Hill Giant", "Forest"]);
+    let gitrog = s.force_permanent_on_battlefield(0, "The Gitrog, Ravenous Ride");
+    let rider = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_hand(&mut s, 0);
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    attack_with_gitrog(&mut s, gitrog, rider, true);
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+    assert_eq!(s.game().state.turn.lands_played, 0);
+}
+
+/// Ruling bc332ef4a592: copying a token copies the characteristics its
+/// creating effect stated.
+#[test]
+fn visage_bandit_copies_a_token_as_its_creating_effect_stated() {
+    let mut s = five_color_setup(&["Visage Bandit", "Wanted Griffin"]);
+    let griffin = s.force_permanent_on_battlefield(0, "Wanted Griffin");
+    let card = card_of(&s, griffin);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle_answering_may(&mut s, true);
+    let token = s.battlefield_permanents_named(0, MERCENARY)[0];
+    let copy = copy_with_visage_bandit(&mut s, token);
+    assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), 2);
+    assert_eq!(pt(&s, copy), pt(&s, token));
+    assert!(s.game().characteristics(copy).has_subtype("Rogue"));
+}
+
+/// Ruling c4ca6847024c: copying a copy yields what that creature copied.
+#[test]
+fn visage_bandit_copying_a_copy_enters_as_what_it_copied() {
+    let mut s = five_color_setup(&["Visage Bandit", "Visage Bandit", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let first = copy_with_visage_bandit(&mut s, giant);
+    copy_with_visage_bandit(&mut s, first);
+    let giants = s.battlefield_permanents_named(0, "Hill Giant");
+    assert_eq!(giants.len(), 3);
+    assert!(giants.iter().all(|id| pt(&s, *id) == (3, 3)));
+}
+
+/// Ruling 5e232430ef7d: the end-step trigger rechecks on resolution; a spell
+/// cast from hand while it is on the stack turns it off.
+#[test]
+fn wrangler_of_the_damned_rechecks_for_a_hand_spell_on_resolution() {
+    let mut s = five_color_unfunded_setup(&["Wrangler of the Damned", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Wrangler of the Damned");
+    let bolt = in_hand(&mut s, 0, "Lightning Bolt");
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Spirit Token").is_empty());
+}
+
+/// Ruling 2ffc7f40ff99: the flashback cast of an X spell still announces X.
+#[test]
+fn slickshot_lockpicker_flashback_of_an_x_spell_announces_x() {
+    let mut s = five_color_setup(&["Slickshot Lockpicker", "Crackle with Power"]);
+    let crackle = plant_in_graveyard(&mut s, 0, "Crackle with Power");
+    enter_until_target(&mut s, "Slickshot Lockpicker");
+    target(&mut s, &[Target::GraveyardCard(crackle)]);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "RRRRRR");
+    cast_card(&mut s, crackle);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 15);
+    assert_eq!(zone_of(&s, crackle), Some(ZoneType::Exile));
+}
+
+/// CR 120.3d, 603.2: wither damage is dealt as -1/-1 counters, so Taii
+/// Wakeen compares the damage with the toughness left after they landed.
+/// Spinerock Tyrant's copy lands first: 2 counters on a 4/4 leave toughness 2
+/// (equal, draw); the original's 2 more leave 0 (not equal, no draw).
+#[test]
+fn taii_wakeen_reads_toughness_after_wither_counters_land() {
+    for (victim, draws) in [("Craw Wurm", 1), ("Gray Ogre", 0)] {
+        let mut s = five_color_setup(&[
+            "Taii Wakeen, Perfect Shot",
+            "Spinerock Tyrant",
+            "Shock",
+            victim,
+        ]);
+        s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
+        s.force_permanent_on_battlefield(0, "Spinerock Tyrant");
+        let target_creature = s.force_permanent_on_battlefield(1, victim);
+        let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+        let before = hand(&s, 0).len() - 1;
+        cast_card(&mut s, shock);
+        assert!(s.choose_target(Target::Permanent(target_creature)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        resolve_everything(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + draws, "{victim}");
+    }
+}

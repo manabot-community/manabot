@@ -544,6 +544,9 @@ impl<'a> GameValueEnv<'a> {
                 visit(lki.object, Some(lki));
             }
         }
+        if *super::value::selector_base(of) == ObjectSelector::Departed {
+            return Some(());
+        }
         for object in frame
             .results()
             .moved
@@ -897,7 +900,10 @@ impl ValueEnv for GameValueEnv<'_> {
                     .or_else(|| game.card_property(object, property))
             }
         };
-        if *super::value::selector_base(of) == ObjectSelector::Moved {
+        if matches!(
+            super::value::selector_base(of),
+            ObjectSelector::Moved | ObjectSelector::Departed
+        ) {
             return aggregate.read(|add| {
                 self.for_each_moved(of, |object, lki| {
                     let value = lki.map_or_else(
@@ -1070,7 +1076,12 @@ impl ValueEnv for GameValueEnv<'_> {
         if matches!(of, ObjectSelector::Moved) && zone.is_none() {
             return Some(self.frame?.results().moved.len() as i32);
         }
-        if zone.is_none() && *super::value::selector_base(of) == ObjectSelector::Moved {
+        if zone.is_none()
+            && matches!(
+                super::value::selector_base(of),
+                ObjectSelector::Moved | ObjectSelector::Departed
+            )
+        {
             let mut count = 0;
             self.for_each_moved(of, |_, _| count += 1)?;
             return Some(count);
@@ -3799,6 +3810,14 @@ impl Game {
                         .into_iter()
                         .find(|(offered, _)| *offered == chosen)?;
                     *source = DamageSource::Exact(pinned);
+                }
+                if let DamageTransform::Add(value) | DamageTransform::AtLeast(value) = transform {
+                    // CR 608.2h: a value only the resolving frame can read
+                    // (announced X) locks now; the damage event reads the rest.
+                    if !value.needs().fits(ValueNeeds::SOURCE) {
+                        let locked = self.effect_value(value, frame);
+                        *value = Box::new(EffectValue::Fixed(locked));
+                    }
                 }
                 if let DamageTransform::RedirectNext {
                     to: to @ RedirectTarget::Selected,
@@ -8874,6 +8893,14 @@ impl Game {
                             }))
                         && self.matches_selection_predicate(of, frame, *object, predicate)
                 })
+                .collect(),
+            // CR 608.2h, 400.7: the departed battlefield objects, which no
+            // longer exist, so there is no liveness filter.
+            ObjectSelector::Departed => frame
+                .results()
+                .moved_from
+                .iter()
+                .map(|departure| departure.object)
                 .collect(),
             ObjectSelector::Moved
             | ObjectSelector::CountersPutThisWay

@@ -38,3 +38,15 @@ otj.nezumi_linkbreaker
 otj.oasis_gardener
 otj.outcaster_greenblade
 otj.outlaw_medic
+otj.silver_deputy
+otj.spinewoods_armadillo
+otj.spring_splasher
+otj.sterling_hound
+otj.sterling_keykeeper
+otj.sterling_supplier
+otj.tomb_trawler
+otj.vault_plunderer
+otj.vengeful_townsfolk
+otj.voracious_varmint
+otj.wanted_griffin
+otj.wylie_duke_atiin_hero

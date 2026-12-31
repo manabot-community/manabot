@@ -4489,6 +4489,7 @@ mod tests {
                     per: Per::Batch,
                     min_amount: None,
                     max_amount: None,
+                    equal_to_recipient_toughness: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(
