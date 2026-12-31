@@ -12352,15 +12352,38 @@ mod creatures_part_four_b {
         assert_eq!(fungus_tokens(&s), 2);
     }
 
-    /// The Mycotyrant counts itself and other Fungi, and each creature once.
+    /// The Mycotyrant counts itself and other Fungi, and each creature once:
+    /// a Changeling is both a Fungus and a Saproling and adds one, not two
+    /// (rulings 5b188992e56c, 6a27d3d898c8).
     #[test]
     fn the_mycotyrant_counts_fungi_and_saprolings_once_each() {
-        let mut s = five_color_setup(&["The Mycotyrant", "Synapse Necromage", "Gray Ogre"]);
+        let mut s = five_color_setup(&[
+            "The Mycotyrant",
+            "Synapse Necromage",
+            "Gray Ogre",
+            "Three Tree Mascot",
+        ]);
         let tyrant = s.force_permanent_on_battlefield(0, "The Mycotyrant");
         assert_eq!(power(&s, tyrant), 1, "counts itself");
         s.force_permanent_on_battlefield(0, "Synapse Necromage");
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         assert_eq!(power(&s, tyrant), 2, "Fungus only");
+        s.force_permanent_on_battlefield(0, "Three Tree Mascot");
+        assert_eq!(power(&s, tyrant), 3, "a Fungus-and-Saproling counts once");
+    }
+
+    /// CR 604.3: its `*/*` is defined off the battlefield too, counting the
+    /// Fungi and Saprolings you control on the battlefield.
+    #[test]
+    fn the_mycotyrants_size_is_defined_in_hand_and_graveyard() {
+        use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+        let mut s = five_color_setup(&["The Mycotyrant", "Synapse Necromage"]);
+        let in_hand = force_new_card_in_hand(&mut s, 0, "The Mycotyrant");
+        let in_graveyard = plant_in_graveyard(&mut s, 0, "The Mycotyrant");
+        assert_eq!(s.game().object_pt(in_hand), (0, 0));
+        s.force_permanent_on_battlefield(0, "Synapse Necromage");
+        assert_eq!(s.game().object_pt(in_hand), (1, 1));
+        assert_eq!(s.game().object_pt(in_graveyard), (1, 1));
     }
 
     /// Each descent this turn makes a token at the end step.
@@ -13141,7 +13164,14 @@ mod slot_craft {
 
     /// A Throne craft where one Pirate Merfolk covers one slot only.
     fn grim_captain_attacking() -> (Scenario, PermanentId) {
+        grim_captain_attacking_with(false)
+    }
+
+    /// With `walker`, the opponent also controls a planeswalker, so the
+    /// returned creature has a second defender to choose from.
+    fn grim_captain_attacking_with(walker: bool) -> (Scenario, PermanentId) {
         let mut s = five_color_unfunded_setup(&[
+            "Jace, the Mind Sculptor",
             "Throne of the Grim Captain",
             "Hullbreacher",
             "Kitesail Corsair",
@@ -13167,13 +13197,28 @@ mod slot_craft {
         }
         settle(&mut s);
         s.force_permanent_on_battlefield(0, "Grasping Shadows");
-        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let defender_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if walker {
+            let jace = s.force_permanent_on_battlefield(1, "Jace, the Mind Sculptor");
+            set_counters(&mut s, jace, CounterKind::Loyalty, 3);
+        }
         let captain = s.battlefield_permanents_named(0, "The Grim Captain")[0];
         clear_summoning_sickness(&mut s, captain);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with(&mut s, captain);
         choose(&mut s, |a| matches!(a, Action::ChooseTrigger { .. }));
         for _ in 0..8 {
+            if s.action_space().player == Some(PlayerId(1))
+                && s.action_space().kind == ActionSpaceKind::LookAndSelect
+            {
+                // The opponent sacrifices the Ogre, keeping any planeswalker.
+                let ogre_card = card_of(&s, defender_ogre);
+                choose(
+                    &mut s,
+                    |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre_card),
+                );
+                continue;
+            }
             if s.action_space()
                 .actions
                 .iter()
@@ -13184,7 +13229,9 @@ mod slot_craft {
             s.pass_priority();
         }
         choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
-        resolve_everything(&mut s);
+        if !walker {
+            resolve_everything(&mut s);
+        }
         (s, captain)
     }
 
@@ -13218,23 +13265,71 @@ mod slot_craft {
             .has(Keyword::Deathtouch));
     }
 
-    /// With fewer than two cards in the library the Osseosaur cannot mill.
+    /// A planeswalker is a second defender: the returned creature enters
+    /// attacking whatever its controller chooses, not necessarily the
+    /// defender The Grim Captain attacks (ruling 38ae7c38dbeb).
     #[test]
-    fn dread_osseosaur_cannot_mill_two_from_a_one_card_library() {
+    fn the_grim_captains_returned_creature_may_attack_a_different_defender() {
+        use managym::flow::combat::AttackTarget as Defender;
+        let (mut s, captain) = grim_captain_attacking_with(true);
+        let jace = s.battlefield_permanents_named(1, "Jace, the Mind Sculptor")[0];
+        assert!(s.choose_target(Target::Permanent(jace)));
+        resolve_everything(&mut s);
+        let entrant = ["Hullbreacher", "Kitesail Corsair", "Rampaging Ceratops", "Vampire Interloper"]
+            .iter()
+            .flat_map(|name| s.battlefield_permanents_named(0, name))
+            .next()
+            .expect("an exiled creature returned");
+        let combat = s.game().state.combat.as_ref().unwrap();
+        assert!(matches!(combat.defender(captain), Some(Defender::Player(_))));
+        assert!(matches!(combat.defender(entrant), Some(Defender::Permanent(_))));
+    }
+
+    /// Every action-space kind seen while the Osseosaur's enters trigger
+    /// resolves, stepping priority without declining any prompt.
+    fn kinds_while_osseosaur_trigger_resolves(library_cards: usize) -> (Scenario, Vec<ActionSpaceKind>) {
         let (mut s, visage, cards) = visage(&["Craw Wurm"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let ogre_card = card_of(&s, ogre);
-        shorten_library(&mut s, 0, 1);
+        shorten_library(&mut s, 0, library_cards);
         activate(&mut s, visage, 0);
         select_card(&mut s, cards[0]);
         select_card(&mut s, ogre_card);
-        settle(&mut s);
+        pay_rest(&mut s);
+        let mut kinds = vec![];
+        for _ in 0..12 {
+            kinds.push(s.action_space().kind);
+            if kinds.len() > 1
+                && s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            if matches!(
+                s.action_space().kind,
+                ActionSpaceKind::OrderTriggers | ActionSpaceKind::Modal
+            ) {
+                // Modal is the "you may" prompt; the last mode declines it.
+                let last = s.action_space().actions.len() - 1;
+                s.step_action(last);
+            } else {
+                s.pass_priority();
+            }
+        }
+        (s, kinds)
+    }
+
+    /// With fewer than two cards in the library the Osseosaur cannot mill
+    /// (ruling c508e38864d7); with enough cards the same trigger does offer
+    /// the optional mill, so the absence is not an artifact of the driver.
+    #[test]
+    fn dread_osseosaur_cannot_mill_two_from_a_one_card_library() {
+        let (_, kinds) = kinds_while_osseosaur_trigger_resolves(3);
+        assert!(kinds.contains(&ActionSpaceKind::Modal), "control: {kinds:?}");
+        let (s, kinds) = kinds_while_osseosaur_trigger_resolves(1);
+        assert_eq!(s.battlefield_permanents_named(0, "Dread Osseosaur").len(), 1);
+        assert!(!kinds.contains(&ActionSpaceKind::Modal), "{kinds:?}");
         assert_eq!(library(&s, 0).len(), 1);
-        assert_ne!(
-            s.action_space().kind,
-            ActionSpaceKind::Modal,
-            "no mill choice is offered with fewer than two cards"
-        );
     }
 
     /// Front face ETB: the opponent reveals their hand and you discard an
@@ -13261,8 +13356,11 @@ mod glyphbridge {
         play::{cast_only, resolve_everything},
     };
     use managym::agent::action::ActionType;
+    use managym::state::game_object::AttackTarget;
 
-    const DECK: [&str; 7] = [
+    const DECK: [&str; 9] = [
+        "Raging Goblin",
+        "Jace, the Mind Sculptor",
         "Unstable Glyphbridge",
         "Sol Ring",
         "Gray Ogre",
@@ -13312,13 +13410,23 @@ mod glyphbridge {
         assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
     }
 
-    /// "If you cast it" only counts casting: a cast on your own turn leaves
-    /// the opponent free to attack and cast once the Wanderglyph is out.
+    /// The trigger needs the spell to be cast during the opponent's own turn:
+    /// an instant they cast on your turn, with the Wanderglyph out, bars
+    /// nothing later (intervening "if", CR 603.4).
     #[test]
     fn casting_it_on_your_own_turn_does_not_bar_the_opponent_later() {
         let mut s = wanderglyph();
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         clear_summoning_sickness(&mut s, ogre);
+        s.force_card_in_hand(1, "Hullbreacher");
+        s.set_player_mana_pool(1, "2U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(1)), "the opponent has priority on your turn");
+        cast_only(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Hullbreacher").len(), 1, "the flash cast happened");
+        assert!(!s.battlefield_permanents_named(0, "Sandswirl Wanderglyph").is_empty());
         assert!(opponent_can_attack_you(&mut s));
     }
 
@@ -13382,11 +13490,30 @@ mod glyphbridge {
         })
     }
 
-    /// The opponent's spell on their own turn bars their attacks at you for
-    /// the turn, even though Sandswirl Wanderglyph can then leave (CR 611.2c).
+    /// Every defender an offered `DeclareAttacker` action can attack.
+    fn offered_attack_targets(s: &Scenario) -> Vec<AttackTarget> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::DeclareAttacker { attack: Some(t), .. } => Some(t.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The opponent's spell on their own turn bars their attacks at you and
+    /// your planeswalkers for the turn, even after the Wanderglyph leaves
+    /// and for a haste creature that arrives later (CR 611.2c); a battle you
+    /// protect is not "you" and stays attackable (ruling c9a8b8662bd2).
     #[test]
     fn an_opponents_spell_on_their_turn_bars_their_attack() {
         let mut s = wanderglyph();
+        let glyph = s.battlefield_permanents_named(0, "Sandswirl Wanderglyph")[0];
+        let walker = crate::support::game::planeswalker_with_loyalty(&mut s, "Jace, the Mind Sculptor", 3);
+        let battle = s.force_permanent_on_battlefield(1, "Invasion of Gobakhan");
+        set_counters(&mut s, battle, CounterKind::Defense, 3);
+        let battle_object = card_of(&s, battle);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         clear_summoning_sickness(&mut s, ogre);
         s.force_card_in_hand(1, "Hullbreacher");
@@ -13395,21 +13522,26 @@ mod glyphbridge {
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_only(&mut s);
         resolve_everything(&mut s);
-        assert!(!opponent_attacks_now(&mut s));
-    }
-
-    fn opponent_attacks_now(s: &mut Scenario) -> bool {
-        pass_until(s, ActionSpaceKind::DeclareAttacker);
-        s.action_space().kind == ActionSpaceKind::DeclareAttacker
-            && has_action(s, |a| {
-                matches!(
-                    a,
-                    Action::DeclareAttacker {
-                        attack: Some(_),
-                        ..
-                    }
-                )
-            })
+        let glyph_card = card_of(&s, glyph);
+        crate::support::game::move_card(&mut s, glyph_card, ZoneType::Graveyard);
+        assert!(s.battlefield_permanents_named(0, "Sandswirl Wanderglyph").is_empty());
+        let haste = s.force_permanent_on_battlefield(1, "Raging Goblin");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        let targets = offered_attack_targets(&s);
+        assert!(
+            targets.contains(&AttackTarget::Permanent(battle_object)),
+            "positive control: the battle may still be attacked"
+        );
+        assert!(
+            targets.iter().all(|t| *t == AttackTarget::Permanent(battle_object)),
+            "no attack at you or planeswalker {walker:?}: {targets:?}"
+        );
+        assert!(
+            s.action_space().actions.iter().any(|a| matches!(a,
+                Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == haste)),
+            "the haste creature may attack the battle"
+        );
     }
 
     /// Without the trigger the opponent attacks freely.
