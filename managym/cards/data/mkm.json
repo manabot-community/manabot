@@ -7077,6 +7077,73 @@
     "text_box": "Haste\nWhenever you attack with three or more creatures, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
+    "key": "mkm.melek_reforged_researcher",
+    "scryfall_id": "01c5ede0-a098-4f21-8b7e-795a83e75aae",
+    "name": "Melek, Reforged Researcher",
+    "mana_cost": "{3}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Weird", "Detective"],
+    "power": 0,
+    "toughness": 0,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Arithmetic",
+                "op": "Mul",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Graveyard"],
+                      "whose": {"owned_by": "You"},
+                      "card_types_any": ["Instant", "Sorcery"]
+                    }
+                  }
+                },
+                "right": 2
+              },
+              "toughness": {
+                "value": "Arithmetic",
+                "op": "Mul",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Graveyard"],
+                      "whose": {"owned_by": "You"},
+                      "card_types_any": ["Instant", "Sorcery"]
+                    }
+                  }
+                },
+                "right": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+          "origin": "Any"
+        },
+        "condition": {"Not": {"if": "CastThisTurn", "card_types_any": ["Instant", "Sorcery"]}},
+        "change": {"Reduce": {"amount": {"Generic": 3}}}
+      }
+    ],
+    "text_box": "Melek's power and toughness are each equal to twice the number of instant and sorcery cards in your graveyard.\nThe first instant or sorcery spell you cast each turn costs {3} less to cast."
+  },
+  {
     "key": "mkm.meticulous_archive",
     "scryfall_id": "652236c2-84ef-45e4-b5fc-ed6170bc3d6c",
     "name": "Meticulous Archive",
@@ -9876,6 +9943,64 @@
     "text_box": "Lifelink\nWhen Tolsimir enters, create Voja Fenstalker, a legendary 5/5 green and white Wolf creature token with trample.\nWhenever a Wolf you control attacks, if Tolsimir attacked this combat, target creature an opponent controls blocks that Wolf this combat if able."
   },
   {
+    "key": "mkm.tomik_wielder_of_law",
+    "scryfall_id": "2c5a7550-fe1a-4797-9583-70ab56cfac0d",
+    "name": "Tomik, Wielder of Law",
+    "mana_cost": "{1}{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Advisor"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["flying", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "Opponent"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": {"AtLeastAtPlayerAndPlaneswalkers": 2}
+          },
+          "intervening_if": {"RememberedAttackersAtYou": 2},
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 3},
+            {"effect": "DrawCards", "count": 1}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Planeswalker"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Affinity for planeswalkers (This spell costs {1} less to cast for each planeswalker you control.)\nFlying, vigilance\nWhenever an opponent attacks with creatures, if two or more of those creatures are attacking you and/or planeswalkers you control, that opponent loses 3 life and you draw a card."
+  },
+  {
     "key": "mkm.topiary_panther",
     "scryfall_id": "03d0365e-6dee-4236-a997-6761e3cde90d",
     "name": "Topiary Panther",
@@ -10573,6 +10698,66 @@
       }
     ],
     "text_box": "As an additional cost to cast this spell, you may collect evidence 6. (Exile cards with total mana value 6 or greater from your graveyard.)\nReach\nWhen this creature enters, if evidence was collected, put a +1/+1 counter on target creature and you gain 2 life."
+  },
+  {
+    "key": "mkm.voja_jaws_of_the_conclave",
+    "scryfall_id": "bfa1bd2f-25bd-4fbd-877b-cef00ab7f92f",
+    "name": "Voja, Jaws of the Conclave",
+    "mana_cost": "{2}{W}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Wolf"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["vigilance", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "kind": "plus_one_plus_one",
+              "amount": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Elf"
+                  }
+                }
+              }
+            },
+            {
+              "effect": "DrawCards",
+              "count": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Wolf"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{3}"}}],
+    "text_box": "Vigilance, trample, ward {3}\nWhenever Voja attacks, put X +1/+1 counters on each creature you control, where X is the number of Elves you control. Draw a card for each Wolf you control."
   },
   {
     "key": "mkm.warleaders_call",

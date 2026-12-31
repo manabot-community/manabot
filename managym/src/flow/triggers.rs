@@ -2507,29 +2507,22 @@ impl Game {
             entry_filter,
             ..
         } = owner;
-        let matches_defender = |attacked: Actor, kind: AttackedKind, defender, target| {
-            // CR 506.4c: the attacker may have lost its planeswalker defender.
-            let Some(target) = target else {
-                return attacked.is_any() && kind.is_any();
-            };
-            attacked.includes(source_controller, defender)
-                && match (kind, target) {
-                    (AttackedKind::Any, _) => true,
-                    (AttackedKind::Monarch, AttackTarget::Player(player)) => {
-                        self.state.monarch == Some(player)
-                    }
-                    (AttackedKind::EnchantedPlayer, AttackTarget::Player(player)) => {
-                        self.enchanted_player(source_object) == Some(player)
-                    }
-                    (
-                        AttackedKind::Player | AttackedKind::PlayerOrPlaneswalker,
-                        AttackTarget::Player(_),
-                    ) => true,
-                    (AttackedKind::PlayerOrPlaneswalker, AttackTarget::Permanent(object)) => self
-                        .lookup_current_permanent(object)
-                        .is_ok_and(|id| self.characteristics(id).types.is_planeswalker()),
-                    _ => false,
-                }
+        let matches_kind = |kind: AttackedKind, target| match (kind, target) {
+            (AttackedKind::Any, _) => true,
+            (AttackedKind::Monarch, AttackTarget::Player(player)) => {
+                self.state.monarch == Some(player)
+            }
+            (AttackedKind::EnchantedPlayer, AttackTarget::Player(player)) => {
+                self.enchanted_player(source_object) == Some(player)
+            }
+            (
+                AttackedKind::Player | AttackedKind::PlayerOrPlaneswalker,
+                AttackTarget::Player(_),
+            ) => true,
+            (AttackedKind::PlayerOrPlaneswalker, AttackTarget::Permanent(object)) => self
+                .lookup_current_permanent(object)
+                .is_ok_and(|id| self.characteristics(id).types.is_planeswalker()),
+            _ => false,
         };
         let matches_subject =
             |subject: &TriggerSubject, id| self.subject_matches_permanent(subject, owner, id);
@@ -2590,7 +2583,14 @@ impl Game {
                 let defender = self.next_player(*player);
                 let matching = attackers.iter().filter_map(|&(id, target)| {
                     (matches_subject(subject, id)
-                        && matches_defender(*attacked, *attacked_kind, defender, target))
+                        && match target {
+                            Some(target) => {
+                                attacked.includes(source_controller, defender)
+                                    && matches_kind(*attacked_kind, target)
+                            }
+                            // CR 506.4c: the attacker may have lost its planeswalker defender.
+                            None => attacked.is_any() && attacked_kind.is_any(),
+                        })
                     .then_some(id)
                 });
                 for_each_attack_match(*per, matching, |member| emit(condition, member, None));
@@ -2633,47 +2633,72 @@ impl Game {
                         .find_map(|&(source, target)| (source == id).then_some(target))
                         .unwrap_or(AttackTarget::Player(defender))
                 };
-                let matching_attackers = match *size {
-                    AttackSize::MatchingAtLeast(_) => attackers
-                        .iter()
-                        .filter(|&&id| matches_subject(subject, id))
-                        .count(),
-                    _ => 0,
-                };
-                let matching = candidates.iter().copied().filter(|&id| {
-                    let target = destination(id);
-                    let size_matches = match *size {
-                        AttackSize::Any => true,
-                        AttackSize::Alone => attackers.len() == 1,
-                        AttackSize::AtLeast(n) => attackers.len() >= usize::from(n),
-                        AttackSize::MatchingAtLeast(n) => matching_attackers >= usize::from(n),
-                        AttackSize::Exact(n) => attackers.len() == usize::from(n),
-                        AttackSize::AloneAtDefender => !attackers
+                // Only the threshold can stop early. Remember every matching
+                // attacker for the intervening-if check at resolution.
+                let batch_matches = match *size {
+                    AttackSize::Alone => attackers.len() == 1,
+                    AttackSize::AtLeast(n) => attackers.len() >= usize::from(n),
+                    AttackSize::Exact(n) => attackers.len() == usize::from(n),
+                    AttackSize::TotalPowerAtLeast(n) => *total_power >= n,
+                    AttackSize::MatchingAtLeast(n) => {
+                        attackers
                             .iter()
-                            .any(|&other| other != id && destination(other) == target),
+                            .filter(|&&id| matches_subject(subject, id))
+                            .take(usize::from(n))
+                            .count()
+                            == usize::from(n)
+                    }
+                    AttackSize::AtLeastAtPlayerAndPlaneswalkers(n) => {
+                        attackers
+                            .iter()
+                            .filter(|&&id| {
+                                self.attack_target_is_player_or_planeswalker(
+                                    destination(id),
+                                    source_controller,
+                                )
+                            })
+                            .take(usize::from(n))
+                            .count()
+                            == usize::from(n)
+                    }
+                    AttackSize::Any
+                    | AttackSize::AloneAtDefender
+                    | AttackSize::AtLeastAtDefender(_)
+                    | AttackSize::WithGreaterPower => true,
+                };
+                if !batch_matches || !attacked.includes(source_controller, defender) {
+                    return;
+                }
+                let matching = candidates.iter().copied().filter(|&id| {
+                    let kind_matches = |target| matches_kind(*attacked_kind, target);
+                    let candidate_matches = match *size {
+                        AttackSize::AloneAtDefender => {
+                            let target = destination(id);
+                            kind_matches(target)
+                                && !attackers
+                                    .iter()
+                                    .any(|&other| other != id && destination(other) == target)
+                        }
                         AttackSize::AtLeastAtDefender(n) => {
-                            attackers
-                                .iter()
-                                .filter(|&&other| destination(other) == target)
-                                .count()
-                                >= usize::from(n)
+                            let target = destination(id);
+                            kind_matches(target)
+                                && attackers
+                                    .iter()
+                                    .filter(|&&other| destination(other) == target)
+                                    .take(usize::from(n))
+                                    .count()
+                                    == usize::from(n)
                         }
-                        AttackSize::AtLeastAtPlayerAndPlaneswalkers(n) => {
-                            let defending = |id| match destination(id) {
-                                AttackTarget::Player(p) => p == source_controller,
-                                AttackTarget::Permanent(object) => {
-                                    self.source_controller(object) == Some(source_controller)
-                                }
-                            };
-                            attackers.iter().filter(|&&other| defending(other)).count()
-                                >= usize::from(n)
-                        }
-                        AttackSize::WithGreaterPower => matches
+                        _ => attacked_kind.is_any() || kind_matches(destination(id)),
+                    };
+                    if *size == AttackSize::WithGreaterPower
+                        && !matches
                             .training_attackers
                             .get_or_insert_with(|| self.training_attackers(attackers))
-                            .contains(&id),
-                        AttackSize::TotalPowerAtLeast(n) => *total_power >= n,
-                    };
+                            .contains(&id)
+                    {
+                        return false;
+                    }
                     // A total-power size counts its own qualifying
                     // declarations; only the first is known without a log.
                     let ordinal_matches = |ordinal| match *size {
@@ -2688,8 +2713,7 @@ impl Game {
                             .permanent_object(id)
                             .is_some_and(|object| self.state.turn.attack_count(object) == ordinal),
                     };
-                    size_matches
-                        && matches_defender(*attacked, *attacked_kind, defender, Some(target))
+                    candidate_matches
                         && nth.is_none_or(ordinal_matches)
                         && matches_subject(subject, id)
                 });

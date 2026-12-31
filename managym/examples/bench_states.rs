@@ -3558,6 +3558,9 @@ fn run(
                     .position(|a| matches!(a, Action::Decline { .. }))
             }
             ("scale-overload", "priority", "step:cast") => nth_action(&mut probe, "cast", 1),
+            ("mkm-tomik", "last-attacker", "step:attack") => {
+                actions(&mut probe).iter().position(mkm::attack_ajani)
+            }
             (
                 "clover-division" | "otter-division" | "beluna-offers" | "taste-exile"
                 | "granted-wish",
