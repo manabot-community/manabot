@@ -282,6 +282,57 @@ impl<'a> CoupledPayment<'a> {
             })
     }
 
+    /// Each remaining producer has one fixed output and consumes only
+    /// its own tap. Any one can go first, including a tap for surplus mana.
+    /// Keep native search for witnesses, nested decisions and counter debts.
+    pub(super) fn time_taps_payable(
+        &self,
+        model: &PaymentModel,
+        pool: &Mana,
+        obligations: &[Obligation],
+        candidate: Option<&PaymentCandidate>,
+    ) -> Option<bool> {
+        if !model.scan?.independent_time_taps
+            || self.ordered_taps
+            || self.mana_abilities_closed
+            || self.has_auxiliary_costs_or_sources()
+            || self.game.life_to_mana_permission(self.player).is_some()
+            || self.reservations.iter().any(|r| !r.taps())
+            || self
+                .game
+                .state
+                .suspended_decision
+                .as_ref()
+                .is_some_and(|s| {
+                    !matches!(s.decision, Decision::Payment(_)) || s.decisions().count() != 1
+                })
+        {
+            return None;
+        }
+        let cost = match obligations {
+            [] => None,
+            [Obligation::Pay {
+                cost,
+                taps: Taps::None,
+            }] if !cost.has_phyrexian() && model.life_colors == 0 => Some(cost),
+            _ => return None,
+        };
+        let mut total = pool.clone();
+        let mut found = candidate.is_none();
+        for source in model.sources.iter() {
+            let (kind, mana) = match (&source.fixed, source.abilities.as_slice()) {
+                (Some(mana), []) => (ManaActivationKind::FixedTap, mana),
+                (None, [ability]) => (ability.kind, &ability.outputs[0]),
+                (None, []) => continue,
+                _ => return None,
+            };
+            found |= matches!(candidate, Some(PaymentCandidate::Produce(id, k))
+                if *id == source.permanent && *k == kind);
+            total.add(mana);
+        }
+        found.then(|| cost.is_none_or(|cost| total.can_pay(cost)))
+    }
+
     pub(super) fn payment_shortfall(
         &self,
         sources: &[ManaSource],

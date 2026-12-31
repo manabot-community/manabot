@@ -2460,6 +2460,7 @@ pub(super) struct ScannedSources {
     tap_ceiling: Option<u64>,
     fixed_total: Mana,
     has_abilities: bool,
+    independent_time_taps: bool,
     /// Every activation's facts, for asking whether any of them can mutate
     /// the board.
     activation_facts: ActivationFacts,
@@ -2492,6 +2493,7 @@ impl ScannedSources {
             tap_ceiling: None,
             fixed_total: Mana::default(),
             has_abilities: false,
+            independent_time_taps: false,
             activation_facts: ActivationFacts::default(),
             supply: OnceLock::new(),
             fixed_supply: OnceLock::new(),
@@ -5005,6 +5007,7 @@ impl Game {
         } else {
             board.fixed_activation_reads(player)
         };
+        let mut only_time_taps = !may_trigger && !restricted && multipliers.is_none();
         let mut sources = Vec::with_capacity(self.state.zones.battlefield_objects(player).len());
         for permanent in self.iter_battlefield_permanents(player) {
             let Some(raw) = board.get(permanent) else {
@@ -5143,6 +5146,34 @@ impl Game {
                     scale_mana_choices(&mut outputs, *multiplier);
                     outputs = production_alternatives(outputs, bonuses);
                 }
+                // CR 605.3b, 609.3. Removing a time counter after production
+                // never requires one to be present. Keep this an explicit
+                // activation, even when a single spend can count its output.
+                only_time_taps = only_time_taps
+                    && matches!(
+                        suffix,
+                        [Effect::RemoveCounters {
+                            from: ObjectSelector::This,
+                            count: EffectValue::Fixed(1),
+                            optional: false,
+                            chosen: Some(CounterKind::Time),
+                        }]
+                    )
+                    && tap_source
+                    && ability.costs.len() == 1
+                    && ability.mana_cost.mana_value == 0
+                    && ability.mana_cost.x == 0
+                    && ability.restrictions.is_none()
+                    && matches!(
+                        output,
+                        Effect::AddMana {
+                            amount: EffectValue::Fixed(1),
+                            ..
+                        }
+                    )
+                    && outputs.len() == 1
+                    && mana_source.fixed.is_none()
+                    && mana_source.abilities.is_empty();
                 let life_cost = ability.life_cost();
                 let life_delta = self.mana_suffix_life_delta(player, source.object, suffix);
                 let suffix_departure = suffix_sacrifices_source(suffix);
@@ -5230,6 +5261,7 @@ impl Game {
                 });
             }
             if let Some(choice) = fixed_choice {
+                only_time_taps = false;
                 mana_source.abilities.push(choice);
             }
             sources.push(mana_source);
@@ -5242,7 +5274,10 @@ impl Game {
             }
             reads.merge_state(bonuses);
         }
-        ScannedSources::new(sources, reads)
+        let mut scan = ScannedSources::new(sources, reads);
+        scan.independent_time_taps =
+            only_time_taps && scan.has_abilities && board.arithmetic.independent_counter_taps();
+        scan
     }
 
     /// What a mana ability's chosen tap or sacrifice cost may pick on this
