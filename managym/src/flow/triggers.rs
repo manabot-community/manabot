@@ -541,7 +541,7 @@ impl EventMask {
         }
     }
 
-    fn contains(self, kind: EventKind) -> bool {
+    pub(super) fn contains(self, kind: EventKind) -> bool {
         self.intersects(Self::for_event(kind))
     }
 
@@ -569,6 +569,21 @@ impl std::ops::BitOr for EventMask {
 
     fn bitor(self, other: Self) -> Self {
         Self(self.0 | other.0)
+    }
+}
+
+pub(super) fn exact_move_subject(condition: &TriggerCondition) -> Option<&TriggerSubject> {
+    match condition {
+        TriggerCondition::Dies {
+            subject,
+            per: Per::Object,
+        }
+        | TriggerCondition::LeavesTheBattlefield {
+            subject,
+            per: Per::Object,
+            ..
+        } if matches!(subject, TriggerSubject::This | TriggerSubject::Attached) => Some(subject),
+        _ => None,
     }
 }
 
@@ -1634,6 +1649,7 @@ impl Game {
             EventMask::of(EventKind::CardsLeftGraveyard)
                 | EventMask::of(EventKind::CardsExiled)
                 | EventMask::of(EventKind::CardsPutIntoLibrary),
+            |_| true,
         )
     }
 
@@ -1740,21 +1756,10 @@ impl Game {
         let face = self.source_face(source.object, source.definition)?;
         let mut watched = None;
         for ability in source.printed_abilities(face) {
-            let subject = match &ability.condition {
-                TriggerCondition::Dies {
-                    subject,
-                    per: Per::Object,
-                }
-                | TriggerCondition::LeavesTheBattlefield {
-                    subject,
-                    per: Per::Object,
-                    ..
-                } if matches!(subject, TriggerSubject::This | TriggerSubject::Attached) => subject,
-                condition if condition_event_kinds(condition).contains(EventKind::CardMoved) => {
-                    return None
-                }
-                _ => continue,
-            };
+            if !condition_event_kinds(&ability.condition).contains(EventKind::CardMoved) {
+                continue;
+            }
+            let subject = exact_move_subject(&ability.condition)?;
             if watched
                 .replace(subject)
                 .is_some_and(|prior| prior != subject)
@@ -1848,6 +1853,15 @@ impl Game {
                             // All moves in this batch see the completed board. Surviving
                             // self and attached listeners fire only from the earlier view.
                             let after = after_departures.get_or_insert_with(|| {
+                                if !self.may_observe_other_moves() {
+                                    debug_assert!(self
+                                        .trigger_index()
+                                        .sources(EventMask::of(EventKind::CardMoved))
+                                        .all(|entry| !entry
+                                            .watches_others
+                                            .contains(EventKind::CardMoved)));
+                                    return Vec::new();
+                                }
                                 let mut after =
                                     self.indexed_sources(EventMask::of(EventKind::CardMoved));
                                 after.retain(|source| {
@@ -4600,12 +4614,16 @@ impl Game {
     /// printed or granted ability of those kinds, including a departing
     /// object's own, so leave-the-battlefield abilities look back in time
     /// (CR 603.6c, 603.10a).
-    pub(crate) fn snapshot_trigger_sources(&self) -> Vec<TriggerSourceSnapshot> {
+    pub(crate) fn snapshot_trigger_sources(
+        &self,
+        departs: impl Fn(ObjectId) -> bool,
+    ) -> Vec<TriggerSourceSnapshot> {
         self.snapshot_lookback_sources(
             EventMask::of(EventKind::CardMoved)
                 | EventMask::of(EventKind::PermanentSacrificed)
                 | EventMask::of(EventKind::DeathBatch)
                 | EventMask::of(EventKind::Simultaneous),
+            departs,
         )
     }
 
@@ -4613,8 +4631,14 @@ impl Game {
     /// on the board before the event, so a doubler leaving, entering or
     /// changing in the same event neither adds nor removes one (CR 603.2d,
     /// 603.10a).
-    fn snapshot_lookback_sources(&self, kinds: EventMask) -> Vec<TriggerSourceSnapshot> {
-        let mut sources = self.indexed_sources(kinds);
+    fn snapshot_lookback_sources(
+        &self,
+        kinds: EventMask,
+        departs: impl Fn(ObjectId) -> bool,
+    ) -> Vec<TriggerSourceSnapshot> {
+        let mut sources = self.indexed_sources_matching(kinds, |entry| {
+            entry.watches_others.intersects(kinds) || departs(entry.object)
+        });
         for source in &mut sources {
             source.lki = source.fired_lki(self);
             source.live = None;
@@ -4810,14 +4834,16 @@ impl Game {
                     ..
                 } | TriggerCondition::AnyOf(_)
             );
-            if !matches!(
-                condition.leaf(),
-                TriggerCondition::UnlocksDoor { .. }
-                    | TriggerCondition::BecomesTapped {
-                        subject: TriggerSubject::This,
-                        ..
-                    }
-            ) {
+            if !matches!(exact_move_subject(condition), Some(TriggerSubject::This))
+                && !matches!(
+                    condition.leaf(),
+                    TriggerCondition::UnlocksDoor { .. }
+                        | TriggerCondition::BecomesTapped {
+                            subject: TriggerSubject::This,
+                            ..
+                        }
+                )
+            {
                 entry.watches_others = entry.watches_others | events;
             }
         }

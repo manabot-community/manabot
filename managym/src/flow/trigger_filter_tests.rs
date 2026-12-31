@@ -1144,6 +1144,50 @@ fn ordinary_casts_and_draws_skip_battlefield_move_listeners() {
 }
 
 #[test]
+fn departure_restores_a_graveyard_observer_before_matching_the_move() {
+    use crate::flow::proposed_event::ProposedEvent;
+    use crate::state::effect::{EffectDuration, Modification};
+
+    let (mut game, ..) = target_authority_tests::fixture();
+    let player = PlayerId(0);
+    let [suppressor, observer] = std::array::from_fn(|_| {
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap()
+    });
+    let source = game.permanent_object(suppressor).unwrap();
+    let listener = game.permanent_object(observer).unwrap();
+    game.state[listener].abilities = vec![trigger(C::PutIntoGraveyard {
+        whose: Actor::AnyPlayer,
+        predicate: CardPredicate::default(),
+        except_from: None,
+        per: Per::Object,
+    })];
+    game.record_continuous(
+        Some(source),
+        Some(source),
+        player,
+        [game.affected_permanent(observer).unwrap()],
+        Modification::LoseAllAbilities,
+        EffectDuration::WhileSourceOnBattlefield,
+    );
+    assert!(!game
+        .snapshot_trigger_sources(|_| true)
+        .iter()
+        .any(|s| s.object == listener));
+    assert!(game
+        .apply_immediate_event(ProposedEvent::destroy(source))
+        .unwrap());
+    assert_eq!(
+        game.state
+            .pending_triggers
+            .iter()
+            .filter(|t| t.source_object() == Some(listener))
+            .count(),
+        1
+    );
+}
+
+#[test]
 fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
     let (mut game, ..) = target_authority_tests::fixture();
     let player = PlayerId(0);
@@ -1185,7 +1229,16 @@ fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
         game.state.permanents[id].as_mut().unwrap().attached_to =
             Some(crate::state::game_object::AttachmentTarget::Permanent(host));
     }
-    let mut before = game.snapshot_trigger_sources();
+    let selected = game.snapshot_trigger_sources(|object| [victim, aura].contains(&object));
+    assert_eq!(
+        selected
+            .iter()
+            .filter(|s| objects.contains(&s.object))
+            .map(|s| s.object)
+            .collect::<Vec<_>>(),
+        [first, aura, victim, batch, second, other, last, detached]
+    );
+    let mut before = game.snapshot_trigger_sources(|_| true);
     before.retain(|s| objects.contains(&s.object));
     let arrival = game.move_object(victim, ZoneType::Graveyard);
     game.move_object(aura, ZoneType::Graveyard);

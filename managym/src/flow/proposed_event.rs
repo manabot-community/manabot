@@ -3652,7 +3652,17 @@ impl Game {
         // Count simultaneous reveals together before any card goes hidden.
         self.remember_revealed_decklists(&revealed_departures);
         let sources = if departing.iter().any(|(lki, _)| lki.is_some()) {
-            self.snapshot_trigger_sources()
+            // CR 603.10a. A self-only listener needs LKI only when its
+            // own appearance is leaving. Index the whole simultaneous batch.
+            let objects = std::cell::LazyCell::new(|| {
+                let mut ids: smallvec::SmallVec<[_; 1]> = departing
+                    .iter()
+                    .filter_map(|(lki, _)| lki.as_ref().map(|lki| lki.object))
+                    .collect();
+                ids.sort_unstable();
+                ids
+            });
+            self.snapshot_trigger_sources(|object| objects.binary_search(&object).is_ok())
         } else {
             Vec::new()
         };
