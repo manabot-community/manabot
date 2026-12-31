@@ -5828,8 +5828,6 @@ impl Game {
             .collect()
     }
 
-    /// The objects that can pay `component` of an announced spell or
-    /// ability's payment.
     /// CR 702.167a: the pool cards that keep every craft slot fillable. The
     /// chosen materials plus the offered card must each fill a distinct slot,
     /// and the rest of the pool must be able to fill the slots still empty,
@@ -5838,7 +5836,7 @@ impl Game {
         &self,
         slots: &[CardPredicate],
         receipt: &PaymentReceipt,
-        pool: Vec<ObjectId>,
+        mut pool: Vec<ObjectId>,
         asker: Asker<'_>,
     ) -> Vec<ObjectId> {
         let chosen: SmallVec<[ObjectId; 8]> = receipt
@@ -5857,15 +5855,15 @@ impl Game {
         if self.filled_selection_slots(slots.iter(), all, asker) != slots.len() {
             return Vec::new();
         }
-        pool.iter()
-            .copied()
-            .filter(|&card| {
-                let with_card = chosen.iter().copied().chain(std::iter::once(card));
-                self.filled_selection_slots(slots.iter(), with_card, asker) == held
-            })
-            .collect()
+        pool.retain(|&card| {
+            let with_card = chosen.iter().copied().chain(std::iter::once(card));
+            self.filled_selection_slots(slots.iter(), with_card, asker) == held
+        });
+        pool
     }
 
+    /// The objects that can pay `component` of an announced spell or
+    /// ability's payment.
     pub(crate) fn announced_cost_objects(
         &self,
         player: PlayerId,

@@ -13082,7 +13082,9 @@ mod slot_craft {
     use super::*;
     use crate::support::{game::shorten_library, inspect::library};
 
-    const DECK: [&str; 9] = [
+    const DECK: [&str; 11] = [
+        "Jace, the Mind Sculptor",
+        "Grasping Shadows",
         "Throne of the Grim Captain",
         "Visage of Dread",
         "Hullbreacher",
@@ -13154,12 +13156,7 @@ mod slot_craft {
     /// with graveyard cards (CR 702.167a); all four are exiled.
     #[test]
     fn four_materials_make_the_grim_captain() {
-        let (mut s, throne, cards) = throne(&[
-            "Hullbreacher",
-            "Kitesail Corsair",
-            "Rampaging Ceratops",
-            "Vampire Interloper",
-        ]);
+        let (mut s, throne, cards) = throne(&MATERIALS);
         let ceratops = s.force_permanent_on_battlefield(0, "Rampaging Ceratops");
         let ceratops_card = card_of(&s, ceratops);
         activate(&mut s, throne, THRONE_CRAFT);
@@ -13212,35 +13209,15 @@ mod slot_craft {
         assert_eq!(s.zone_size(0, ZoneType::Exile), 2);
     }
 
-    /// A Throne craft where one Pirate Merfolk covers one slot only.
-    fn grim_captain_attacking() -> (Scenario, PermanentId) {
-        grim_captain_attacking_with(false)
-    }
+    const MATERIALS: [&str; 4] = [
+        "Hullbreacher",
+        "Kitesail Corsair",
+        "Rampaging Ceratops",
+        "Vampire Interloper",
+    ];
 
-    /// With `walker`, the opponent also controls a planeswalker, so the
-    /// returned creature has a second defender to choose from.
-    fn grim_captain_attacking_with(walker: bool) -> (Scenario, PermanentId) {
-        let mut s = five_color_unfunded_setup(&[
-            "Jace, the Mind Sculptor",
-            "Throne of the Grim Captain",
-            "Hullbreacher",
-            "Kitesail Corsair",
-            "Rampaging Ceratops",
-            "Vampire Interloper",
-            "Grasping Shadows",
-            "Gray Ogre",
-        ]);
-        let throne = s.force_permanent_on_battlefield(0, "Throne of the Grim Captain");
-        let cards: Vec<_> = [
-            "Hullbreacher",
-            "Kitesail Corsair",
-            "Rampaging Ceratops",
-            "Vampire Interloper",
-        ]
-        .iter()
-        .map(|name| plant_in_graveyard(&mut s, 0, name))
-        .collect();
-        s.set_player_mana_pool(0, "4");
+    fn grim_captain_attacking(walker: bool) -> (Scenario, PermanentId, PermanentId) {
+        let (mut s, throne, cards) = throne(&MATERIALS);
         activate(&mut s, throne, THRONE_CRAFT);
         for card in cards {
             select_card(&mut s, card);
@@ -13248,10 +13225,11 @@ mod slot_craft {
         settle(&mut s);
         s.force_permanent_on_battlefield(0, "Grasping Shadows");
         let defender_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        if walker {
+        let jace = walker.then(|| {
             let jace = s.force_permanent_on_battlefield(1, "Jace, the Mind Sculptor");
             set_counters(&mut s, jace, CounterKind::Loyalty, 3);
-        }
+            jace
+        });
         let captain = s.battlefield_permanents_named(0, "The Grim Captain")[0];
         clear_summoning_sickness(&mut s, captain);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -13279,10 +13257,16 @@ mod slot_craft {
             s.pass_priority();
         }
         choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
-        if !walker {
-            resolve_everything(&mut s);
+        if let Some(jace) = jace {
+            assert!(s.choose_target(Target::Permanent(jace)));
         }
-        (s, captain)
+        resolve_everything(&mut s);
+        let entrants: Vec<_> = MATERIALS
+            .iter()
+            .flat_map(|name| s.battlefield_permanents_named(0, name))
+            .collect();
+        assert_eq!(entrants.len(), 1, "one exiled creature returned");
+        (s, captain, entrants[0])
     }
 
     /// The creature put onto the battlefield attacks the opponent (the only
@@ -13290,18 +13274,7 @@ mod slot_craft {
     /// creature you control attacks alone" does not trigger for it.
     #[test]
     fn the_grim_captain_brings_an_exiled_creature_in_attacking_without_declaring_it() {
-        let (s, captain) = grim_captain_attacking();
-        let entrants: Vec<_> = [
-            "Hullbreacher",
-            "Kitesail Corsair",
-            "Rampaging Ceratops",
-            "Vampire Interloper",
-        ]
-        .iter()
-        .flat_map(|name| s.battlefield_permanents_named(0, name))
-        .collect();
-        assert_eq!(entrants.len(), 1, "one exiled creature returned");
-        let entrant = entrants[0];
+        let (s, captain, entrant) = grim_captain_attacking(false);
         assert!(tapped(&s, entrant));
         assert!(s
             .game()
@@ -13321,20 +13294,7 @@ mod slot_craft {
     #[test]
     fn the_grim_captains_returned_creature_may_attack_a_different_defender() {
         use managym::flow::combat::AttackTarget as Defender;
-        let (mut s, captain) = grim_captain_attacking_with(true);
-        let jace = s.battlefield_permanents_named(1, "Jace, the Mind Sculptor")[0];
-        assert!(s.choose_target(Target::Permanent(jace)));
-        resolve_everything(&mut s);
-        let entrant = [
-            "Hullbreacher",
-            "Kitesail Corsair",
-            "Rampaging Ceratops",
-            "Vampire Interloper",
-        ]
-        .iter()
-        .flat_map(|name| s.battlefield_permanents_named(0, name))
-        .next()
-        .expect("an exiled creature returned");
+        let (s, captain, entrant) = grim_captain_attacking(true);
         let combat = s.game().state.combat.as_ref().unwrap();
         assert!(matches!(
             combat.defender(captain),
