@@ -133,7 +133,9 @@ Task `cfb0d7`. Base commit reconciled at `6015fac80891575e6833819dbb97e1c3f4081f
 Card test root for all LCI cards: `--test h_l` with filter `lci::` (`managym/cards/tests/cards/lci.rs`, mounted in `managym/cards/tests/h_l.rs`).
 Deleted symbols: none.
 
-### `slice-1` — Composing creatures part 1 (15 cards)
+### `slice-1` — DONE (commit see git log: "Add 15 LCI creatures"); rulings witnesses for explore/descend still owed in final handoff
+
+### `slice-1` (original spec) — Composing creatures part 1 (15 cards)
 
 Cards in `managym/cards/data/lci.json` (sorted by `key`):
 - `lci.screaming_phantom` (`d32f570a-3738-4a9d-845f-6c7892b69991`) — Screaming Phantom
