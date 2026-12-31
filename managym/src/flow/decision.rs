@@ -6946,8 +6946,8 @@ impl Game {
                     .then_some(i)
             })
         };
-        let mut assigned = vec![None; count];
-        let mut seen = vec![false; count];
+        let mut assigned = smallvec::SmallVec::<[Option<ObjectId>; 4]>::from_elem(None, count);
+        let mut seen = smallvec::SmallVec::<[bool; 4]>::from_elem(false, count);
         cards
             .filter(|&object| {
                 seen.fill(false);
@@ -6955,6 +6955,27 @@ impl Game {
             })
             .take(count)
             .count()
+    }
+
+    /// A candidate can take any slot the existing picks can leave open,
+    /// including by reassigning picks that match several slots.
+    pub(super) fn open_selection_slots<'s>(
+        &self,
+        slots: &'s [CardPredicate],
+        selected: &[ObjectId],
+        asker: Asker<'_>,
+    ) -> smallvec::SmallVec<[&'s CardPredicate; 4]> {
+        slots
+            .iter()
+            .enumerate()
+            .filter_map(|(i, slot)| {
+                let others = slots[..i].iter().chain(&slots[i + 1..]);
+                (selected.is_empty()
+                    || self.filled_selection_slots(others, selected.iter().copied(), asker)
+                        == selected.len())
+                .then_some(slot)
+            })
+            .collect()
     }
 
     pub(super) fn available_selections<'a>(
@@ -6975,23 +6996,9 @@ impl Game {
         else {
             unreachable!("pending card selection")
         };
-        // A candidate can take any slot the existing picks can leave open.
-        let open_slots = slots.as_ref().map(|slots| {
-            slots
-                .iter()
-                .enumerate()
-                .filter_map(|(i, slot)| {
-                    let others = slots[..i].iter().chain(&slots[i + 1..]);
-                    (selected.is_empty()
-                        || self.filled_selection_slots(
-                            others,
-                            selected.iter().copied(),
-                            Asker::SourceNotKept,
-                        ) == selected.len())
-                    .then_some(slot)
-                })
-                .collect::<Vec<_>>()
-        });
+        let open_slots = slots
+            .as_ref()
+            .map(|slots| self.open_selection_slots(slots, selected, Asker::SourceNotKept));
         let mv_left =
             max_total_mana_value.map(|limit| self.remaining_selection_mana_value(limit, selected));
         let power_left = walk

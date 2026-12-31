@@ -13082,7 +13082,8 @@ mod slot_craft {
     use super::*;
     use crate::support::{game::shorten_library, inspect::library};
 
-    const DECK: [&str; 11] = [
+    const DECK: [&str; 12] = [
+        "Three Tree Mascot",
         "Jace, the Mind Sculptor",
         "Grasping Shadows",
         "Throne of the Grim Captain",
@@ -13128,28 +13129,71 @@ mod slot_craft {
     /// is chosen (no dead end).
     #[test]
     fn offers_keep_every_slot_fillable() {
+        // Enumerate complete assignments independently of the engine. At every
+        // prefix, offer exactly the unused cards in some surviving assignment.
+        fn check(
+            s: &Scenario,
+            pool: &[ObjectId],
+            completions: &[[ObjectId; 4]],
+            picks: &[ObjectId],
+        ) {
+            let expected: Vec<_> = pool
+                .iter()
+                .copied()
+                .filter(|card| {
+                    !picks.contains(card) && completions.iter().any(|set| set.contains(card))
+                })
+                .collect();
+            assert_eq!(offered_cards(s), expected, "after {picks:?}");
+            if picks.len() == 3 {
+                return;
+            }
+            for card in expected {
+                let mut next = s.clone();
+                select_card(&mut next, card);
+                let remaining: Vec<_> = completions
+                    .iter()
+                    .copied()
+                    .filter(|set| set.contains(&card))
+                    .collect();
+                let mut chosen = picks.to_vec();
+                chosen.push(card);
+                check(&next, pool, &remaining, &chosen);
+            }
+        }
+
         let (mut s, throne, cards) = throne(&[
             "Hullbreacher",
             "Kitesail Corsair",
             "Swab Goblin",
-            "Rampaging Ceratops",
+            "Three Tree Mascot",
             "Vampire Interloper",
         ]);
+        let ceratops = s.force_permanent_on_battlefield(0, "Rampaging Ceratops");
+        let dino = card_of(&s, ceratops);
+        let any = cards[3];
+        let mut completions = Vec::new();
+        for dinosaur in [dino, any] {
+            for merfolk in [cards[0], any] {
+                for pirate in [cards[0], cards[1], cards[2], any] {
+                    for vampire in [cards[4], any] {
+                        let set = [dinosaur, merfolk, pirate, vampire];
+                        if set
+                            .iter()
+                            .enumerate()
+                            .all(|(i, card)| !set[..i].contains(card))
+                        {
+                            completions.push(set);
+                        }
+                    }
+                }
+            }
+        }
         assert!(offers_ability(&mut s, throne, THRONE_CRAFT));
         activate(&mut s, throne, THRONE_CRAFT);
-        let mut first = offered_cards(&s);
-        first.sort();
-        let mut all = cards.clone();
-        all.sort();
-        assert_eq!(first, all, "every material can start a full assignment");
-        select_card(&mut s, cards[2]);
-        let after = offered_cards(&s);
-        assert!(after.contains(&cards[0]), "the Merfolk Pirate stays");
-        assert!(after.contains(&cards[3]) && after.contains(&cards[4]));
-        assert!(
-            !after.contains(&cards[1]),
-            "a second Pirate-only card has no slot"
-        );
+        let mut pool = vec![dino];
+        pool.extend(cards);
+        check(&s, &pool, &completions, &[]);
     }
 
     /// Four materials craft The Grim Captain, mixing a battlefield permanent
