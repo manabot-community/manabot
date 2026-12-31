@@ -4,3 +4,4 @@ Card-perf follows the current batch.tsv. Cryptex and A Killer Among Us boards be
 Engine-measure reuses the card-perf pair. For CPU attribution only, use a temporary example to repeat ordinary Env::step from the N=64 recipe checkpoints. Exclude setup and fork stacks when interpreting samples.
 
 Engine-implement uses both measured slices in one window with separate commits. Debug builds use one job and benchmark builds use two as in the measured pair. Combined controls use the original fixed eight Opts and Mangara.
+Pass 2 uses a paired count on the saved pass 1 and pass 2 12,000-step Tomik binaries to adjudicate noisy wall time. Keep the original combined measurements and a separate Tomik-only run.

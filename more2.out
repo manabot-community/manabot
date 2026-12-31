@@ -1,0 +1,94 @@
+warning: unused import: `force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:2198:43
+     |
+2198 |         game::{five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+     |                                           ^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:2906:13
+     |
+2906 |             game::force_new_card_in_hand,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:8601:13
+     |
+8601 |             game::force_new_card_in_hand,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:8653:30
+     |
+8653 |         use crate::support::{game::force_new_card_in_hand, play::cast_card};
+     |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `managym-cards` (test "m") generated 4 warnings (run `cargo fix --test "m" -p managym-cards` to apply 4 suggestions)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cf0ff1-mkm-closure-remaining/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 52.25s
+  Executable tests/a_c.rs (target/debug/deps/a_c-580c784ea06bbc42)
+  Executable tests/fra.rs (target/debug/deps/fra-9e66ca92aa143782)
+  Executable tests/m.rs (target/debug/deps/m-27732990c331867b)
+  Executable tests/s_z.rs (target/debug/deps/s_z-52034d00cc0de529)
+warning: unused import: `force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:2198:43
+     |
+2198 |         game::{five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+     |                                           ^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:2906:13
+     |
+2906 |             game::force_new_card_in_hand,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:8601:13
+     |
+8601 |             game::force_new_card_in_hand,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:8653:30
+     |
+8653 |         use crate::support::{game::force_new_card_in_hand, play::cast_card};
+     |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `managym-cards` (test "m") generated 4 warnings (run `cargo fix --test "m" -p managym-cards` to apply 4 suggestions)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.10s
+     Running tests/a_c.rs (target/debug/deps/a_c-580c784ea06bbc42)
+
+running 3 tests
+test c18::coveted_jewel::controllers_own_attack_does_not_trigger ... ok
+test c18::coveted_jewel::planeswalker_attack_only_triggers_alongside_a_direct_attack ... ok
+test c18::coveted_jewel::only_an_unblocked_direct_attacker_counts ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1620 filtered out; finished in 0.08s
+
+     Running tests/fra.rs (target/debug/deps/fra-9e66ca92aa143782)
+
+running 1 test
+test fra::yuriko_locks_both_players_and_rewards_the_only_attacker_at_a_player ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 304 filtered out; finished in 0.09s
+
+     Running tests/m.rs (target/debug/deps/m-27732990c331867b)
+
+running 2 tests
+test mkc::two_attackers_at_you_draw_a_card_but_one_does_not ... ok
+test mkc::a_second_attack_with_two_creatures_in_one_turn_triggers_again ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 2414 filtered out; finished in 0.11s
+
+     Running tests/s_z.rs (target/debug/deps/s_z-52034d00cc0de529)
+
+running 3 tests
+test spm::spinneret_counts_two_attacking_spiders ... ok
+test spm::spinneret_grows_when_two_other_spiders_attack_without_her ... ok
+test spm::spinneret_exiles_a_playable_card_after_dealing_four_damage ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 2802 filtered out; finished in 0.08s
+
