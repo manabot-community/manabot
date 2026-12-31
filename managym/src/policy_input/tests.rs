@@ -16392,6 +16392,38 @@ fn input_projects_attacks_on_players_and_planeswalkers_apart_from_battles() {
         }
     }
 
+    let mut unread = priority_fixture_with_decklists(&["Gray Ogre"], DecklistMode::Open);
+    let unread_ogre = unread
+        .scenario_force_battlefield(attacker, "Gray Ogre", true)
+        .unwrap();
+    unread.scenario_refresh_priority().unwrap();
+    while unread.action_space().unwrap().kind != ActionSpaceKind::DeclareAttacker {
+        step_offer(&mut unread, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    step_offer(&mut unread, |a| {
+        matches!(
+            a,
+            Action::DeclareAttacker {
+                permanent,
+                attack: Some(AttackTarget::Player(PlayerId(1))),
+                ..
+            } if *permanent == unread_ogre
+        )
+    });
+    while unread.action_space().unwrap().kind == ActionSpaceKind::DeclareAttacker {
+        step_offer(&mut unread, |a| {
+            matches!(a, Action::DeclareAttacker { attack: None, .. })
+        });
+    }
+    assert!(
+        unread.state.turn.history[attacker.0].attacked,
+        "general raid history is still recorded"
+    );
+    assert!(
+        !unread.state.turn.history[attacker.0].attacked_player_or_planeswalker,
+        "open-decklist matches with no reader leave attacked_player_or_planeswalker unset"
+    );
+
     let mut game = priority_fixture(&["Gray Ogre"]);
     game.apply_continuous(
         None,
