@@ -1,3 +1,13 @@
+## EXPLICIT OPERATOR DECISION (Dec 30 — SPLIT CRYPTEX & A KILLER AMONG US, SHIP MELEK/TOMIK/VOJA NOW)
+
+1. **APPROVED to split `Cryptex` and `A Killer Among Us` out of this batch:** They are now filed as dedicated `code`-graph engine Works:
+   - `Cryptex` (collect-evidence upfront cost in mana abilities + solver): `f6d22a7b-c0c6-829e-b06e-08b56c667700`
+   - `A Killer Among Us` (secret permanent choice + reveal-chosen cost across hidden info): `34552343-2751-8e1f-867d-55fe6c667700`
+   Remove `Cryptex` and `A Killer Among Us` from `.lf/scratch/batch.tsv` (and any partial stubs if present) and reference both Work IDs in the PR/handoff.
+2. **Ship Melek, Tomik, and Voja right away:** Close the Slice-1 test gaps (Changeling, ward), rebuild `managym/_managym*.so` under `/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1`, refresh printings, run `coverage.py report --batch .lf/scratch/batch.tsv` (3/3 ready), `rulings_census.py --set mkm`, `judge_qa_census.py check`, `public_api.py check`, `fmt`/`clippy`, and advance cleanly through `card-review` to `land`.
+
+---
+
 # MKM Closure — Remaining 5 Murders at Karlov Manor Cards (`cf0ff1`)
 
 ## Scope and baseline
@@ -303,3 +313,7 @@ Boards that can grow copies, choices, or solver work (for `card-perf`):
 - No code change (worktree clean at 78f747f28). Re-checked `pay_mana_upfront` (mana.rs ~9148-9200): the costs frame only pushes a count-based `select_cards` for `graveyard_exile`; `collect_evidence != 0` currently has no payment branch. `CostComponent::CollectEvidence` accumulates MV per exiled card (payment.rs ~2431) but is only driven by spell `PaymentProgress`.
 - Pass 10 order: (1) Cryptex payment via new graveyard total-MV select effect or `ReturnAction` resume; (2) k-card solver count at `ManaActivation` build (~5200) + problem/matcher/coupled; (3) def + 7 tests + 3 ruling rows.
 - Fallback: if Pass 10 lands no commit, set `blocked_on` for Cryptex in `.lf/scratch/batch.tsv` (solver/payment refactor, route to `code`) and build A Killer Among Us (independent) instead.
+
+## Pass 10 (card-implement) — replan
+- Plan assumption "no cross-engine refactors" broke. Both remaining cards need them: Cryptex (collect-evidence payment inside mana-ability upfront payment + k-card count in solver problem.rs/matcher.rs/coupled.rs; started edits: none, 78f747f28 only carries the cost) and A Killer Among Us (secret `ValueChoice::Secret`, `RevealChosen` cost, Observation/PolicyInput/text_observation/Academy/determinize/possible_worlds privacy). Marked `blocked_on` in batch.tsv for routing to `code`.
+- Done: Melek, Tomik, Voja (Slice 1). Deferred handoff for them: Slice 1 test gaps (Changeling, ward), refresh_printings/refresh_card_fixture, rulings census, `.so` rebuild, `coverage.py report --batch`.
