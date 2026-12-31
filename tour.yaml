@@ -1,0 +1,15 @@
+at: 66bca098b3fd00dadad32c0a2da611d9f1140891
+first:
+  - path: experiments/reports/stage2_3_deckbuilder.md
+    why: Results and conclusions, read first
+  - path: experiments/stage2_3_deckbuilder.py
+    why: Experiment driver and ladder definition
+  - path: manabot/training/deck_build_env.py
+    why: Deck-building environment
+  - path: manabot/training/loops/circular_deckbuilder_loop.py
+    why: Training loop
+  - path: tests/test_stage2_3_deckbuilder.py
+    why: Tests
+hide:
+  - path: experiments/ledger.tsv
+    why: One-line ledger entry
