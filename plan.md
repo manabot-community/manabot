@@ -368,3 +368,4 @@ Boards from this batch that can grow copies, choices, or solver/layer work:
 
 ## Pass log addendum
 - slice-4 done (this pass's commit): `EffectValue::SurveilledOnTop` + `FrameResults::surveilled_top` (copied from the Surveilled event child scope in `return_to_caller`, as `this_way` is); Starving Revenant + 3 tests (h_l starving_revenant, catalog, observability, value tests pass). Rest in Peace witness (plan item 4) still owed with the rulings batch. Next: slice 5 (`AddManaPerColor` over `ExiledWithSource`), then 6–7.
+- slice-5 done: `Effect::AddManaPerExiledColor` (unit variant, not a flag on AddManaPerColor: that one needs a predicate) + Sunbird Standard // Effigy + 3 tests (h_l sunbird_effigy, catalog, observability, mana::profile pass). Scryfall ID is e0b6d40a-fded-4625-b03c-765c88d75766 (plan's c69742bf is the Oracle ID). Tapping the Effigy is a mana ability: tests need `allow_priority_floats` after crafting, not before. Next: slice 6 (multi-slot Craft), 7.
