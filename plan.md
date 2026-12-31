@@ -365,3 +365,6 @@ Boards from this batch that can grow copies, choices, or solver/layer work:
 5. **Player-level attack restriction + multi-defender combat — `Unstable Glyphbridge // Sandswirl Wanderglyph`**
    - **Step:** Front ETB `EachPlayerChooses` (`by_you: true`) with many power-<=2 creatures; back face declare-attackers (`attack_permitted`) with many attackers + planeswalkers + battles under active player-level `CantAttackYouOrPlaneswalkers`.
    - **Growth axis:** Number of creatures/defenders on board (`N` = 10–25 attackers × multiple planeswalkers/battles), verifying `may_have_attack_you_restriction` fast-path stays O(1) when no player-level restriction is active.
+
+## Pass log addendum
+- slice-4 done (this pass's commit): `EffectValue::SurveilledOnTop` + `FrameResults::surveilled_top` (copied from the Surveilled event child scope in `return_to_caller`, as `this_way` is); Starving Revenant + 3 tests (h_l starving_revenant, catalog, observability, value tests pass). Rest in Peace witness (plan item 4) still owed with the rulings batch. Next: slice 5 (`AddManaPerColor` over `ExiledWithSource`), then 6–7.
