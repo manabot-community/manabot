@@ -13165,6 +13165,23 @@ mod slot_craft {
         select_card(&mut s, ogre_card);
         settle(&mut s);
         assert_eq!(library(&s, 0).len(), 1);
+        assert_ne!(
+            s.action_space().kind,
+            ActionSpaceKind::Modal,
+            "no mill choice is offered with fewer than two cards"
+        );
+    }
+
+    /// Front face ETB: the opponent reveals their hand and you discard an
+    /// artifact or creature card from it, never a land.
+    #[test]
+    fn the_front_face_discards_a_creature_or_artifact_from_the_opponents_hand() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        s.force_card_in_hand(1, "Craw Wurm");
+        s.force_card_in_hand(1, "Forest");
+        enter_and_settle(&mut s, "Visage of Dread");
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 1, "the land stays");
     }
 }
 
@@ -13228,6 +13245,16 @@ mod glyphbridge {
         enter_and_settle(&mut s, "Unstable Glyphbridge");
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+    }
+
+    /// "If you cast it" only counts casting: a cast on your own turn leaves
+    /// the opponent free to attack and cast once the Wanderglyph is out.
+    #[test]
+    fn casting_it_on_your_own_turn_does_not_bar_the_opponent_later() {
+        let mut s = wanderglyph();
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        assert!(opponent_can_attack_you(&mut s));
     }
 
     /// Craft with an artifact: Sol Ring from the graveyard transforms it.
