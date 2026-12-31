@@ -517,15 +517,15 @@ impl From<PermanentLki> for TriggerSourceSnapshot {
 /// One bit per indexed event kind, with separate index bits for per-object entries
 /// and state triggers (CR 603.8).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct EventMask(u64);
+pub(super) struct EventMask(u128);
 
 impl EventMask {
     pub(super) const NONE: Self = Self(0);
-    pub(super) const ALL: Self = Self(u64::MAX);
-    const STATE_TRIGGER: Self = Self(1 << 63);
-    const ENTERS: Self = Self(1 << 62);
-    const SELF_ENTERS: Self = Self(1 << 61);
+    pub(super) const ALL: Self = Self(u128::MAX);
     const LAND_ENTERS: Self = Self(1 << super::event::FIRST_RESERVED_TRIGGER_BIT);
+    const SELF_ENTERS: Self = Self(Self::LAND_ENTERS.0 << 1);
+    const ENTERS: Self = Self(Self::LAND_ENTERS.0 << 2);
+    const STATE_TRIGGER: Self = Self(Self::LAND_ENTERS.0 << 3);
 
     pub(super) fn of(kind: EventKind) -> Self {
         let kinds = Self::for_event(kind);
@@ -541,7 +541,7 @@ impl EventMask {
         }
     }
 
-    fn contains(self, kind: EventKind) -> bool {
+    pub(super) fn contains(self, kind: EventKind) -> bool {
         self.intersects(Self::for_event(kind))
     }
 
@@ -569,6 +569,21 @@ impl std::ops::BitOr for EventMask {
 
     fn bitor(self, other: Self) -> Self {
         Self(self.0 | other.0)
+    }
+}
+
+pub(super) fn exact_move_subject(condition: &TriggerCondition) -> Option<&TriggerSubject> {
+    match condition {
+        TriggerCondition::Dies {
+            subject,
+            per: Per::Object,
+        }
+        | TriggerCondition::LeavesTheBattlefield {
+            subject,
+            per: Per::Object,
+            ..
+        } if matches!(subject, TriggerSubject::This | TriggerSubject::Attached) => Some(subject),
+        _ => None,
     }
 }
 
@@ -744,6 +759,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventMask {
         TriggerCondition::BecomesMonstrous { .. } => EventMask::of(EventKind::BecameMonstrous),
         TriggerCondition::BecomesSaddled { .. } => EventMask::of(EventKind::PermanentSaddled),
         TriggerCondition::Enlists { .. } => EventMask::of(EventKind::CreatureEnlisted),
+        TriggerCondition::Explores { .. } => EventMask::of(EventKind::Explored),
         TriggerCondition::LastCounterRemoved { .. } => EventMask::of(EventKind::LastCounterRemoved),
         condition if condition.is_state() => EventMask::STATE_TRIGGER,
         wrapper => unreachable!("TriggerCondition::leaf left wrapper {wrapper:?}"),
@@ -1634,6 +1650,7 @@ impl Game {
             EventMask::of(EventKind::CardsLeftGraveyard)
                 | EventMask::of(EventKind::CardsExiled)
                 | EventMask::of(EventKind::CardsPutIntoLibrary),
+            |_| true,
         )
     }
 
@@ -1740,21 +1757,10 @@ impl Game {
         let face = self.source_face(source.object, source.definition)?;
         let mut watched = None;
         for ability in source.printed_abilities(face) {
-            let subject = match &ability.condition {
-                TriggerCondition::Dies {
-                    subject,
-                    per: Per::Object,
-                }
-                | TriggerCondition::LeavesTheBattlefield {
-                    subject,
-                    per: Per::Object,
-                    ..
-                } if matches!(subject, TriggerSubject::This | TriggerSubject::Attached) => subject,
-                condition if condition_event_kinds(condition).contains(EventKind::CardMoved) => {
-                    return None
-                }
-                _ => continue,
-            };
+            if !condition_event_kinds(&ability.condition).contains(EventKind::CardMoved) {
+                continue;
+            }
+            let subject = exact_move_subject(&ability.condition)?;
             if watched
                 .replace(subject)
                 .is_some_and(|prior| prior != subject)
@@ -1848,6 +1854,15 @@ impl Game {
                             // All moves in this batch see the completed board. Surviving
                             // self and attached listeners fire only from the earlier view.
                             let after = after_departures.get_or_insert_with(|| {
+                                if !self.may_observe_other_moves() {
+                                    debug_assert!(self
+                                        .trigger_index()
+                                        .sources(EventMask::of(EventKind::CardMoved))
+                                        .all(|entry| !entry
+                                            .watches_others
+                                            .contains(EventKind::CardMoved)));
+                                    return Vec::new();
+                                }
                                 let mut after =
                                     self.indexed_sources(EventMask::of(EventKind::CardMoved));
                                 after.retain(|source| {
@@ -2492,29 +2507,22 @@ impl Game {
             entry_filter,
             ..
         } = owner;
-        let matches_defender = |attacked: Actor, kind: AttackedKind, defender, target| {
-            // CR 506.4c: the attacker may have lost its planeswalker defender.
-            let Some(target) = target else {
-                return attacked.is_any() && kind.is_any();
-            };
-            attacked.includes(source_controller, defender)
-                && match (kind, target) {
-                    (AttackedKind::Any, _) => true,
-                    (AttackedKind::Monarch, AttackTarget::Player(player)) => {
-                        self.state.monarch == Some(player)
-                    }
-                    (AttackedKind::EnchantedPlayer, AttackTarget::Player(player)) => {
-                        self.enchanted_player(source_object) == Some(player)
-                    }
-                    (
-                        AttackedKind::Player | AttackedKind::PlayerOrPlaneswalker,
-                        AttackTarget::Player(_),
-                    ) => true,
-                    (AttackedKind::PlayerOrPlaneswalker, AttackTarget::Permanent(object)) => self
-                        .lookup_current_permanent(object)
-                        .is_ok_and(|id| self.characteristics(id).types.is_planeswalker()),
-                    _ => false,
-                }
+        let matches_kind = |kind: AttackedKind, target| match (kind, target) {
+            (AttackedKind::Any, _) => true,
+            (AttackedKind::Monarch, AttackTarget::Player(player)) => {
+                self.state.monarch == Some(player)
+            }
+            (AttackedKind::EnchantedPlayer, AttackTarget::Player(player)) => {
+                self.enchanted_player(source_object) == Some(player)
+            }
+            (
+                AttackedKind::Player | AttackedKind::PlayerOrPlaneswalker,
+                AttackTarget::Player(_),
+            ) => true,
+            (AttackedKind::PlayerOrPlaneswalker, AttackTarget::Permanent(object)) => self
+                .lookup_current_permanent(object)
+                .is_ok_and(|id| self.characteristics(id).types.is_planeswalker()),
+            _ => false,
         };
         let matches_subject =
             |subject: &TriggerSubject, id| self.subject_matches_permanent(subject, owner, id);
@@ -2575,7 +2583,14 @@ impl Game {
                 let defender = self.next_player(*player);
                 let matching = attackers.iter().filter_map(|&(id, target)| {
                     (matches_subject(subject, id)
-                        && matches_defender(*attacked, *attacked_kind, defender, target))
+                        && match target {
+                            Some(target) => {
+                                attacked.includes(source_controller, defender)
+                                    && matches_kind(*attacked_kind, target)
+                            }
+                            // CR 506.4c: the attacker may have lost its planeswalker defender.
+                            None => attacked.is_any() && attacked_kind.is_any(),
+                        })
                     .then_some(id)
                 });
                 for_each_attack_match(*per, matching, |member| emit(condition, member, None));
@@ -2618,47 +2633,72 @@ impl Game {
                         .find_map(|&(source, target)| (source == id).then_some(target))
                         .unwrap_or(AttackTarget::Player(defender))
                 };
-                let matching_attackers = match *size {
-                    AttackSize::MatchingAtLeast(_) => attackers
-                        .iter()
-                        .filter(|&&id| matches_subject(subject, id))
-                        .count(),
-                    _ => 0,
-                };
-                let matching = candidates.iter().copied().filter(|&id| {
-                    let target = destination(id);
-                    let size_matches = match *size {
-                        AttackSize::Any => true,
-                        AttackSize::Alone => attackers.len() == 1,
-                        AttackSize::AtLeast(n) => attackers.len() >= usize::from(n),
-                        AttackSize::MatchingAtLeast(n) => matching_attackers >= usize::from(n),
-                        AttackSize::Exact(n) => attackers.len() == usize::from(n),
-                        AttackSize::AloneAtDefender => !attackers
+                // Only the threshold can stop early. Remember every matching
+                // attacker for the intervening-if check at resolution.
+                let batch_matches = match *size {
+                    AttackSize::Alone => attackers.len() == 1,
+                    AttackSize::AtLeast(n) => attackers.len() >= usize::from(n),
+                    AttackSize::Exact(n) => attackers.len() == usize::from(n),
+                    AttackSize::TotalPowerAtLeast(n) => *total_power >= n,
+                    AttackSize::MatchingAtLeast(n) => {
+                        attackers
                             .iter()
-                            .any(|&other| other != id && destination(other) == target),
+                            .filter(|&&id| matches_subject(subject, id))
+                            .take(usize::from(n))
+                            .count()
+                            == usize::from(n)
+                    }
+                    AttackSize::AtLeastAtPlayerAndPlaneswalkers(n) => {
+                        attackers
+                            .iter()
+                            .filter(|&&id| {
+                                self.attack_target_is_player_or_planeswalker(
+                                    destination(id),
+                                    source_controller,
+                                )
+                            })
+                            .take(usize::from(n))
+                            .count()
+                            == usize::from(n)
+                    }
+                    AttackSize::Any
+                    | AttackSize::AloneAtDefender
+                    | AttackSize::AtLeastAtDefender(_)
+                    | AttackSize::WithGreaterPower => true,
+                };
+                if !batch_matches || !attacked.includes(source_controller, defender) {
+                    return;
+                }
+                let matching = candidates.iter().copied().filter(|&id| {
+                    let kind_matches = |target| matches_kind(*attacked_kind, target);
+                    let candidate_matches = match *size {
+                        AttackSize::AloneAtDefender => {
+                            let target = destination(id);
+                            kind_matches(target)
+                                && !attackers
+                                    .iter()
+                                    .any(|&other| other != id && destination(other) == target)
+                        }
                         AttackSize::AtLeastAtDefender(n) => {
-                            attackers
-                                .iter()
-                                .filter(|&&other| destination(other) == target)
-                                .count()
-                                >= usize::from(n)
+                            let target = destination(id);
+                            kind_matches(target)
+                                && attackers
+                                    .iter()
+                                    .filter(|&&other| destination(other) == target)
+                                    .take(usize::from(n))
+                                    .count()
+                                    == usize::from(n)
                         }
-                        AttackSize::AtLeastAtPlayerAndPlaneswalkers(n) => {
-                            let defending = |id| match destination(id) {
-                                AttackTarget::Player(p) => p == source_controller,
-                                AttackTarget::Permanent(object) => {
-                                    self.source_controller(object) == Some(source_controller)
-                                }
-                            };
-                            attackers.iter().filter(|&&other| defending(other)).count()
-                                >= usize::from(n)
-                        }
-                        AttackSize::WithGreaterPower => matches
+                        _ => attacked_kind.is_any() || kind_matches(destination(id)),
+                    };
+                    if *size == AttackSize::WithGreaterPower
+                        && !matches
                             .training_attackers
                             .get_or_insert_with(|| self.training_attackers(attackers))
-                            .contains(&id),
-                        AttackSize::TotalPowerAtLeast(n) => *total_power >= n,
-                    };
+                            .contains(&id)
+                    {
+                        return false;
+                    }
                     // A total-power size counts its own qualifying
                     // declarations; only the first is known without a log.
                     let ordinal_matches = |ordinal| match *size {
@@ -2673,8 +2713,7 @@ impl Game {
                             .permanent_object(id)
                             .is_some_and(|object| self.state.turn.attack_count(object) == ordinal),
                     };
-                    size_matches
-                        && matches_defender(*attacked, *attacked_kind, defender, Some(target))
+                    candidate_matches
                         && nth.is_none_or(ordinal_matches)
                         && matches_subject(subject, id)
                 });
@@ -4600,12 +4639,16 @@ impl Game {
     /// printed or granted ability of those kinds, including a departing
     /// object's own, so leave-the-battlefield abilities look back in time
     /// (CR 603.6c, 603.10a).
-    pub(crate) fn snapshot_trigger_sources(&self) -> Vec<TriggerSourceSnapshot> {
+    pub(crate) fn snapshot_trigger_sources(
+        &self,
+        departs: impl Fn(ObjectId) -> bool,
+    ) -> Vec<TriggerSourceSnapshot> {
         self.snapshot_lookback_sources(
             EventMask::of(EventKind::CardMoved)
                 | EventMask::of(EventKind::PermanentSacrificed)
                 | EventMask::of(EventKind::DeathBatch)
                 | EventMask::of(EventKind::Simultaneous),
+            departs,
         )
     }
 
@@ -4613,8 +4656,14 @@ impl Game {
     /// on the board before the event, so a doubler leaving, entering or
     /// changing in the same event neither adds nor removes one (CR 603.2d,
     /// 603.10a).
-    fn snapshot_lookback_sources(&self, kinds: EventMask) -> Vec<TriggerSourceSnapshot> {
-        let mut sources = self.indexed_sources(kinds);
+    fn snapshot_lookback_sources(
+        &self,
+        kinds: EventMask,
+        departs: impl Fn(ObjectId) -> bool,
+    ) -> Vec<TriggerSourceSnapshot> {
+        let mut sources = self.indexed_sources_matching(kinds, |entry| {
+            entry.watches_others.intersects(kinds) || departs(entry.object)
+        });
         for source in &mut sources {
             source.lki = source.fired_lki(self);
             source.live = None;
@@ -4810,14 +4859,16 @@ impl Game {
                     ..
                 } | TriggerCondition::AnyOf(_)
             );
-            if !matches!(
-                condition.leaf(),
-                TriggerCondition::UnlocksDoor { .. }
-                    | TriggerCondition::BecomesTapped {
-                        subject: TriggerSubject::This,
-                        ..
-                    }
-            ) {
+            if !matches!(exact_move_subject(condition), Some(TriggerSubject::This))
+                && !matches!(
+                    condition.leaf(),
+                    TriggerCondition::UnlocksDoor { .. }
+                        | TriggerCondition::BecomesTapped {
+                            subject: TriggerSubject::This,
+                            ..
+                        }
+                )
+            {
                 entry.watches_others = entry.watches_others | events;
             }
         }
@@ -5180,7 +5231,11 @@ impl Game {
                 }
                 | TriggerCondition::LeavesTheBattlefield { subject, .. },
                 GameEvent::CardMoved {
-                    from, to, departed, ..
+                    from,
+                    to,
+                    departed,
+                    craft_material,
+                    ..
                 },
             ) => {
                 let matches_move = match condition {
@@ -5195,9 +5250,11 @@ impl Game {
                     TriggerCondition::LeavesTheBattlefield {
                         to: dest,
                         except_to,
+                        while_activating_craft,
                         ..
                     } => {
-                        departed.is_some()
+                        (!*while_activating_craft || *craft_material)
+                            && departed.is_some()
                             && *from == Some(ZoneType::Battlefield)
                             && *to != ZoneType::Battlefield
                             && dest.is_none_or(|dest| dest == *to)
@@ -5580,6 +5637,40 @@ impl Game {
                 TriggerCondition::BecomesMonstrous { subject },
                 GameEvent::BecameMonstrous { permanent, .. },
             ) => self.subject_matches_permanent(subject, owner, *permanent),
+            (
+                TriggerCondition::Explores { subject, revealed },
+                GameEvent::Explored {
+                    explorer,
+                    controller,
+                    revealed: card,
+                },
+            ) => {
+                // CR 701.44d: the card as it was revealed, even after it moved.
+                let revealed_matches = revealed.as_ref().is_none_or(|predicate| {
+                    card.is_some_and(|object| {
+                        self.recorded_object_matches_predicate(
+                            object,
+                            predicate,
+                            Asker::Source(source_object),
+                        )
+                    })
+                });
+                // CR 701.44c: a departed explorer still explored, by last known information.
+                revealed_matches
+                    && match self.state.permanent_of(*explorer) {
+                        Some(permanent) => {
+                            self.subject_matches_permanent(subject, owner, permanent)
+                        }
+                        None => self.subject_matches_moved(
+                            subject,
+                            source_object,
+                            source_controller,
+                            source_was_on_battlefield,
+                            (*explorer, *controller),
+                            Some(*explorer),
+                        ),
+                    }
+            }
             (
                 TriggerCondition::BecomesSaddled { subject },
                 GameEvent::PermanentSaddled { permanent },

@@ -4,11 +4,9 @@ use super::{
     AnswerLabel, EdgeKind, EventWord, NodeData, PolicyInputError, Program, Projection, Span,
 };
 use crate::{
-    cards::tokens::{name_value, TokenKind},
-    flow::{
-        decision::{Decision, Execution, ResolutionTarget, ReturnAction, RootCompletion},
-        event::GameEvent,
-    },
+    agent::effect_execution::completion_terms,
+    flow::decision::{Decision, Execution, ResolutionTarget, ReturnAction, RootCompletion},
+    flow::event::GameEvent,
     state::{
         ability::{ContextMask, Effect},
         game_object::Target,
@@ -188,23 +186,21 @@ impl Projection<'_> {
         }
         match (&frame.return_to, frame.active_root()) {
             (ReturnAction::Event(event), _) => {
-                let (event, player) = match event {
-                    GameEvent::Scried { player } => ("GameEvent::Scried", player),
-                    GameEvent::Proliferated { player } => ("GameEvent::Proliferated", player),
-                    GameEvent::Surveilled { player } => ("GameEvent::Surveilled", player),
-                    GameEvent::ManifestedDread { player, .. } => {
-                        ("GameEvent::ManifestedDread", player)
+                let (_, word, player) =
+                    completion_terms(event).map_err(|e| PolicyInputError::projection(e.0))?;
+                if let GameEvent::Explored {
+                    explorer, revealed, ..
+                } = event
+                {
+                    if let Some(subject) = self.replacement_object(*explorer) {
+                        self.edge(node, subject, answer(AnswerLabel::Remembered));
                     }
-                    GameEvent::Connived { player } => ("GameEvent::Connived", player),
-                    GameEvent::Investigated { player } => ("GameEvent::Investigated", player),
-                    GameEvent::LibrarySearched { player } => ("GameEvent::LibrarySearched", player),
-                    GameEvent::GaveGift { player } => ("GameEvent::GaveGift", player),
-                    _ => return Err(PolicyInputError::projection("unknown operation completion")),
-                };
-                self.nodes[node]
-                    .programs
-                    .push(vec![(TokenKind::Variant as u16, name_value(event))]);
-                let player = self.target(Target::Player(*player));
+                    if let Some(card) = revealed.and_then(|id| self.replacement_object(id)) {
+                        self.edge(node, card, answer(AnswerLabel::Revealed));
+                    }
+                }
+                self.nodes[node].programs.push(vec![super::variant(word)]);
+                let player = self.target(Target::Player(player));
                 self.edge(node, player, answer(AnswerLabel::Player));
             }
             (_, Some(RootCompletion::TakeCompanion(_))) => {

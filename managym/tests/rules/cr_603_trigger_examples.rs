@@ -304,6 +304,7 @@ fn cr_603_7a_delayed_leave_cannot_see_departure_before_creation() {
             to: None,
             except_to: None,
             per: managym::state::ability::Per::Object,
+            while_activating_craft: false,
         })),
         vec![Effect::gain_life(1)],
     );
@@ -613,6 +614,7 @@ fn cr_603_10a_sacrifice_during_resolution_queues_the_departed_sources_trigger() 
             to: None,
             except_to: None,
             per: managym::state::ability::Per::Object,
+            while_activating_craft: false,
         },
     );
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");

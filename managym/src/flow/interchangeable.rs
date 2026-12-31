@@ -1154,6 +1154,14 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 self.mark_object(*champion);
                 self.mark_object(*championed);
             }
+            GameEvent::Explored {
+                explorer,
+                revealed,
+                controller: _,
+            } => {
+                self.mark_object(*explorer);
+                self.mark_opt_object(*revealed);
+            }
             GameEvent::CardRevealed { .. }
             | GameEvent::LifeChanged { .. }
             | GameEvent::PlayerCountersPut { .. }
@@ -2023,6 +2031,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             cast_from: _,
             resolving_adventure: _,
             resolved_spell: _,
+            craft_material: _,
             adventure_player: _,
             rebound: _,
             exile_return,
