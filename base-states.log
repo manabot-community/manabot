@@ -1,0 +1,5 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cf0ff1-mkm-closure-remaining/.lf/scratch/base/managym/src)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cf0ff1-mkm-closure-remaining/.lf/scratch/base/managym/tests/support)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cf0ff1-mkm-closure-remaining/.lf/scratch/base/managym)
+    Finished `release` profile [optimized] target(s) in 2m 23s
+     Running `.lf/scratch/base/managym/target/release/examples/bench_states mkm-melek mkm-tomik --sizes 4,8,16,20,32,64 --layers 'actions,step:attack,step:cast,step:resolve,characteristics'`

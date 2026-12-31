@@ -341,3 +341,43 @@ Checks on this tree (both native locks in order, sccache, one build job, bounded
 - Rebuilt the post-sync CPython 3.13 extension atomically. Temporary uv --with dependencies supplied pytest and FastAPI. Scryfall and audit 88, text labels and observed fields 20, input readings 5 all passed.
 - coverage.py report --batch .lf/scratch/batch.tsv 3/3 ready, no problems. MKM census 2026-12-30T22:00:32.781+00:00 covers 278 cards, 1071 tested / 0 ignored / 50 needs / 116 out of scope. No missing or stale rows in either census. Public API matches.
 - rustfmt on edited files and git diff --check passed. Workspace linters left to CI. Separate Works remain Cryptex f6d22a7b-c0c6-829e-b06e-08b56c667700 and A Killer Among Us 34552343-2751-8e1f-867d-55fe6c667700.
+
+## Card-perf — 165e806cb against Workspace base 36c428939
+
+Scope follows batch.tsv. Stress shapes 1 and 2 require definitions absent here. Carry Cryptex into f6d22a7b-c0c6-829e-b06e-08b56c667700 and A Killer Among Us into 34552343-2751-8e1f-867d-55fe6c667700. Shapes 3 and 4 plus the changed planeswalker guard now have recipes in managym/examples/bench_states/mkm.rs. Only benchmark code changed during this step.
+
+On mini-heart, built each revision with sccache and both native locks in order, CARGO_BUILD_JOBS=2 per card-perf, one command at a time. Base was git archive of managym and content. Used cargo build --release --manifest-path managym/Cargo.toml --example bench_steps --example bench_search (workspace default features, no benchmark instrumentation), then /usr/bin/time -l on each release example with the same 285 s alarm wrapper. One pair, base → branch. Timing is descriptive, paired Linux timing belongs to CI Engine Budget.
+
+| default workload | retired instructions | local elapsed in benchmark | behavior |
+| --- | --- | --- | --- |
+| bench_steps | 26,363,150,461 → 26,361,123,072 (−0.008%) | 2.952251 → 2.917078 s | 512 games, 119452 steps, no caps, digest 143573614047661880 |
+| bench_search | 286,567,720,569 → 286,425,399,642 (−0.050%) | total 37.705 → 36.657 s, worst 0.868 → 0.873 s | seeds 1–3 digests 315857608085864485, 4742163620004439216, 17561986124750677614 |
+
+Compared all per-seed action counts and full BLAKE3 score digests as well. All matched. No evidence of an unrelated workload regression. Both new call sites are confined to the specific attack condition variants. The player path is still equality, and only a permanent defender can reach characteristics.
+
+```sh
+cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- mkm-voja mkm-melek mkm-tomik --sizes 4,8,16,20,32,64 --layers actions,step:attack,step:cast,step:resolve,characteristics
+```
+
+Median µs per operation from states-final.jsonl, digest 0b73cacba2fe3ed2230c21eb2291f4f03c6d70517acd36fff21fbc7284ea36ff.
+
+| checkpoint | 4 | 8 | 16 | 20 | 32 | 64 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Voja attack | 17.58 | 15.62 | 16.62 | 18.12 | 19.29 | 26.29 |
+| Voja resolution | 26.25 | 30.25 | 43.00 | 50.04 | 67.92 | 124.04 |
+| Melek actions | 14.04 | 26.54 | 55.71 | 80.21 | 135.92 | 410.00 |
+| Melek resolution | 31.21 | 47.75 | 81.79 | 98.04 | 163.88 | 396.46 |
+| Melek actions after | 11.04 | 24.79 | 57.79 | 74.12 | 133.04 | 352.62 |
+| Melek characteristics | 1.04 | 1.17 | 1.46 | 1.54 | 1.96 | 2.96 |
+| Tomik last attack at Ajani | 19.08 | 20.42 | 28.75 | 34.25 | 53.08 | 173.54 |
+| Tomik resolution | 15.50 | 17.25 | 18.88 | 19.96 | 23.25 | 34.50 |
+
+Voja scales roughly linearly with N other creatures. N=20 has 15 Druids and 5 Ambush Wolves. The recipe checks all N+1 creatures have twice the Elf count in counters. The initial token setup also doubled the tokens, so use nontoken creatures. Melek grows N Divinations alongside 2N graveyard Opts, with 2UU for the discounted spell and another at full price. An extended run exposed trivial skipping past a landless opening turn at N=20. The recipes now reach the active main phase before adding mana. The table excludes those failed fixture attempts.
+
+### Route optimize — scope for engine-measure
+
+Recipes committed in 2e24d1b55. cargo fmt --all -- --check and git diff --check passed. A second sweep after restoring the recipe controls reproduced the digest, with 32 → 64 last-attack 52.25 → 167.83 µs and Melek priority 141.12 → 404.04 µs. No engine edits.
+
+- Tomik. Substituting Mangara, the Diplomat on both revisions gives the same batch condition. At N=16/32/64 the last attack on Ajani cost 27.42/46.62/140.33 µs on base and 28.12/52.42/169.04 µs on head. Focus on the added planeswalker classification in combat_actions.rs and its repetition in triggers.rs. The batch threshold is invariant across candidates. Compute it once per relevant trigger, short-circuit at the threshold and retain every matching attacker in the batch. source_controller already looks up the current permanent before the helper looks it up again. Measure a single lookup checking controller and current planeswalker type. Preserve Battles, player attacks, changes of control and the separate intervening-if recheck. No CR type compression proposed.
+- Pre-existing searches through permanent_defenders and remembered attack_targets are filed separately as Engine-performance Work 07711f4b-6eda-8a5a-9d98-09066c667700 (unstarted, saved locally). Linear sync retry blocked by the MTG team claim for loopflowstudio/manabot instead of manabot-community/manabot.
+- Melek. On head with graveyard fixed at eight Opts, N=16/32/64 priority took 50.62/106.75/253.42 µs versus 55.71/135.92/410.00 with 2N Opts. After the first cast those series were 49.96/107.38/245.37 versus 57.79/133.04/352.62. Base control with Gray Ogre, 2N Opts and 4UU to retain two full-price casts took 4.46/10.62/26.08 µs before the cast. Isolate how often pricing each offered spell re-evaluates Melek's graveyard-dependent characteristics, including after the discount is spent. Check for repeated layer reads or rebuilds before changing code. Keep first-spell eligibility, CDA updates on zone changes and every legal cast. General priority enumeration already has Work 716851.

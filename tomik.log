@@ -1,0 +1,2 @@
+    Finished `release` profile [optimized] target(s) in 0.21s
+     Running `managym/target/release/examples/bench_states mkm-tomik --sizes 4,8,16,32,64 --layers 'actions,step:attack,step:cast,step:resolve,characteristics'`

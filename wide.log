@@ -1,0 +1,8 @@
+    Finished `release` profile [optimized] target(s) in 0.09s
+     Running `managym/target/release/examples/bench_states mkm-voja mkm-melek mkm-tomik --sizes 4,8,16,20,32,64 --layers 'actions,step:attack,step:cast,step:resolve,characteristics'`
+
+thread 'main' (171884080) panicked at examples/bench_states.rs:2327:9:
+assertion `left == right` failed: missed resolution
+  left: 3
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
