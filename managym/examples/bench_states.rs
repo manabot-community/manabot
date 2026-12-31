@@ -4476,7 +4476,7 @@ mod tests {
     #[test]
     fn recipes_reach_large_boards_and_real_combat_choices() {
         for (name, _, _) in states() {
-            let recipe = recipe(name, 4);
+            let recipe = recipe(name, default_sizes(name)[0]);
             let root = build(&recipe);
             let mut again = build(&recipe);
             let mut first = root.fork().unwrap();
