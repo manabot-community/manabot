@@ -1934,7 +1934,7 @@ fn a_cloaked_creature_turns_face_up_for_its_mana_cost_even_without_abilities() {
             settle(&mut s);
             assert!(s.game().characteristics(id).abilities_lost);
         }
-        s.set_player_mana_pool(0, "RRR");
+        s.set_player_mana_pool(0, "2R");
         s.game_mut().scenario_refresh_priority().unwrap();
         choose(
             &mut s,
@@ -2203,7 +2203,7 @@ fn cryptic_coat_stays_attached_when_its_cloak_turns_up_after_ward_payment() {
     let mut s = five_color_unfunded_setup(&["Serra Angel", "Cryptic Coat", "Lightning Bolt"]);
     s.game_mut().mana_payment = [ManaPayment::Auto; 2];
     let angel = pin_top(&mut s, &["Serra Angel"])[0];
-    s.set_player_mana_pool(0, "UUU");
+    s.set_player_mana_pool(0, "2U");
     cast(&mut s, "Cryptic Coat");
     settle(&mut s);
     let creature = permanent_of(&s, angel).unwrap();
@@ -7394,7 +7394,7 @@ fn behind_the_mask_animates_leyline_axe_to_attack_on_turn_one_as_a_plain_four_th
 /// Cast J. Jonah Jameson at `target` (suspecting it), then return Jonah to hand.
 fn jonah_suspects(s: &mut Scenario, target: PermanentId) {
     use crate::support::play::{cast, pay_rest};
-    s.set_player_mana_pool(0, "RRR");
+    s.set_player_mana_pool(0, "2R");
     cast(s, "J. Jonah Jameson");
     pay_rest(s);
     pass_until(s, ActionSpaceKind::ChooseTarget);
@@ -8837,7 +8837,7 @@ mod karlov_creatures_evidence_and_case_events {
         tap(&mut s, giant);
         let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
         let fodder = plant_in_graveyard(&mut s, 0, "Hill Giant");
-        s.set_player_mana_pool(0, "UUU");
+        s.set_player_mana_pool(0, "2U");
         let spell = force_new_card_in_hand(&mut s, 0, "Crimestopper Sprite");
         cast_card(&mut s, spell);
         choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
@@ -8887,7 +8887,7 @@ mod karlov_creatures_evidence_and_case_events {
             .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
             .collect();
         let looting = plant_in_graveyard(&mut s, 0, "Faithless Looting");
-        s.set_player_mana_pool(0, "RRR");
+        s.set_player_mana_pool(0, "2R");
         cast_card(&mut s, looting);
         let asked = s
             .game()
@@ -10183,7 +10183,7 @@ mod murders_part_two {
         let spell = force_new_card_in_hand(&mut s, 0, "Fuss // Bother");
         s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
         attack_with(&mut s, attacker);
-        s.set_player_mana_pool(0, "RRR");
+        s.set_player_mana_pool(0, "2R");
         cast_profile(&mut s, spell, SpellProfile::SplitLeft);
         resolve_top(&mut s);
         assert_eq!(counters(&s, attacker), 1);
@@ -13644,7 +13644,7 @@ mod face_down_spell_discount {
         let mut s = five_color_setup(&[MASKMAKER, "Hill Giant"]);
         attack_with_maskmakers(&mut s, 1);
         let giant = move_to_hand(&mut s, "Hill Giant");
-        s.set_player_mana_pool(0, "RRR");
+        s.set_player_mana_pool(0, "2R");
         assert!(!cast_profiles(&mut s, giant).contains(&SpellProfile::Front));
         s.set_player_mana_pool(0, "3R");
         assert!(cast_profiles(&mut s, giant).contains(&SpellProfile::Front));
@@ -14591,6 +14591,53 @@ fn tomik_rechecks_attackers_when_the_trigger_resolves() {
     }
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+
+    let (mut s, ogres, hand, _) = tomik_attack(&[Some(false), Some(true)], true);
+    s.game_mut()
+        .state
+        .combat
+        .as_mut()
+        .unwrap()
+        .remove_from_combat(ogres[0]);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "removed from combat");
+}
+
+/// CR 506.2: a battle is not a player or planeswalker, so an attacker at a
+/// Siege protected by you does not count toward Tomik's two attackers.
+#[test]
+fn tomik_ignores_attackers_at_a_battle_you_protect() {
+    use managym::state::game_object::AttackTarget;
+    let mut s = five_color_setup(&["Tomik, Wielder of Law", "Gray Ogre", "Invasion of Gobakhan"]);
+    s.force_permanent_on_battlefield(0, "Tomik, Wielder of Law");
+    let siege = s.force_permanent_on_battlefield(1, "Invasion of Gobakhan");
+    let siege_object = s.game().permanent_object(siege).unwrap();
+    let ogres: Vec<_> = (0..2)
+        .map(|_| {
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            crate::support::game::clear_summoning_sickness(&mut s, ogre);
+            ogre
+        })
+        .collect();
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        let index = s.action_space().actions.iter().position(|action| {
+            matches!(action, Action::DeclareAttacker { permanent, attack: Some(attack), .. }
+            if ogres.contains(permanent)
+                && *attack == if *permanent == ogres[0] {
+                    AttackTarget::Player(PlayerId(0))
+                } else {
+                    AttackTarget::Permanent(siege_object)
+                })
+        });
+        match index {
+            Some(index) => s.step_action(index),
+            None => s.decline_attack(),
+        }
+    }
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
 
 /// Affinity for planeswalkers reduces only generic mana.
