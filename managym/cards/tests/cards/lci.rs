@@ -12797,6 +12797,28 @@ mod sovereign_okinec_ahau {
         assert!(format!("{:?}", wards[0]).contains('2'), "{:?}", wards[0]);
     }
 
+    /// A layer-7b base-power setter is the base power: Diminish makes a
+    /// Craw Wurm's base 1, so with two counters it is 3 power and gets 2 more,
+    /// not nothing as its printed 6 power would suggest (CR 613.4b).
+    #[test]
+    fn a_base_power_setter_is_the_base_power_the_difference_is_measured_from() {
+        let mut s = five_color_setup(&["Sovereign Okinec Ahau", "Craw Wurm", "Diminish"]);
+        let okinec = s.force_permanent_on_battlefield(0, "Sovereign Okinec Ahau");
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        clear_summoning_sickness(&mut s, okinec);
+        set_counters(&mut s, wurm, CounterKind::PlusOnePlusOne, 2);
+        let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Diminish");
+        crate::support::play::cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.game().characteristics(wurm).power, 3, "base 1 plus two counters");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, okinec);
+        settle(&mut s);
+        assert_eq!(plus_ones(&s, wurm), 4, "2 counters plus power 3 minus base 1");
+    }
+
     /// A creature whose power comes from a bonus (not a base power) counts
     /// that bonus as the difference from its 0 base power.
     #[test]
@@ -12851,6 +12873,19 @@ mod starving_revenant {
             let result = enter_and_surveil(&mut s, bin, &top[..2]);
             assert_eq!(result, (drawn, lost), "bin={bin}");
         }
+    }
+
+    /// CR 614.6: Rest in Peace exiles a card sent to the graveyard instead,
+    /// so surveilling it away neither keeps it on top nor counts as a card
+    /// put back: no draws, no life lost.
+    #[test]
+    fn rest_in_peace_exiling_the_surveilled_cards_leaves_the_count_at_zero() {
+        let mut s =
+            five_color_setup(&["Starving Revenant", "Rest in Peace", "Gray Ogre", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Rest in Peace");
+        let top = pin_library_top(&mut s, 0, &["Gray Ogre", "Forest", "Forest"]);
+        assert_eq!(enter_and_surveil(&mut s, 2, &top[..2]), (0, 0));
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Exile));
     }
 
     /// Descend 8 triggers on the draw once eight permanent cards are in the
