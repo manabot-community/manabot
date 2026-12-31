@@ -10383,6 +10383,7 @@
     "text_box": "{T}: Mill two cards.\nCraft with a Dinosaur, a Merfolk, a Pirate, and a Vampire {4} ({4}, Exile this artifact, Exile the four from among permanents you control and/or cards in your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
     "back_face": {
       "name": "The Grim Captain",
+      "color_override": ["Black"],
       "supertypes": ["Legendary"],
       "types": ["Creature"],
       "subtypes": ["Skeleton", "Spirit", "Pirate"],
@@ -10912,6 +10913,7 @@
     "text_box": "When this artifact enters, if you cast it, for each player, choose a creature with power 2 or less that player controls. Then destroy all creatures except creatures chosen this way.\nCraft with artifact {3}{W}{W} ({3}{W}{W}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
     "back_face": {
       "name": "Sandswirl Wanderglyph",
+      "color_override": ["White"],
       "types": ["Creature", "Artifact"],
       "subtypes": ["Golem"],
       "power": 5,
@@ -11033,6 +11035,7 @@
     "text_box": "When this artifact enters, target opponent reveals their hand. You choose an artifact or creature card from it. That player discards that card.\nCraft with two creatures {5}{B} ({5}{B}, Exile this artifact, Exile the two from among creatures you control and/or creature cards in your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
     "back_face": {
       "name": "Dread Osseosaur",
+      "color_override": ["Black"],
       "types": ["Creature"],
       "subtypes": ["Dinosaur", "Skeleton", "Horror"],
       "power": 5,
