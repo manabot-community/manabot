@@ -12377,6 +12377,37 @@ mod creatures_part_four_b {
         assert_eq!(fungus_tokens(&s), 2);
     }
 
+    /// The Fungus token "can't block": an attacker facing only the token and
+    /// the Mycotyrant's other Fungi gets no blocker offered for the token.
+    #[test]
+    fn the_mycotyrants_fungus_token_cannot_block() {
+        let mut s = five_color_setup(&["The Mycotyrant", "Gray Ogre"]);
+        let tyrant = s.force_permanent_on_battlefield(0, "The Mycotyrant");
+        s.advance_to_active_step(0, StepKind::Main);
+        crate::support::game::move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let token = s.battlefield_permanents_named(0, "Fungus Token")[0];
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        for _ in 0..4 {
+            if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                break;
+            }
+            s.pass_priority();
+        }
+        let offered = |s: &Scenario, who| {
+            s.action_space().kind == ActionSpaceKind::DeclareBlocker
+                && s.action_space().actions.iter().any(|a| {
+                    matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == who)
+                })
+        };
+        assert!(offered(&s, tyrant), "control: the Mycotyrant may block");
+        assert!(!offered(&s, token), "the Fungus token can't block");
+    }
+
     #[test]
     fn the_mycotyrant_makes_nothing_without_a_descent() {
         let mut s = five_color_setup(&["The Mycotyrant"]);
