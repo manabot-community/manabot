@@ -1,0 +1,231 @@
+<h1>Ship Review — LCI 8 (33 Creatures + 5 Shared Primitives)</h1>
+
+<p><strong>Outcome: ship PR #1347 at <code>6fb9c63e2</code> (base <code>4b86afb42</code>).</strong> All 33 remaining Standard-legal paper cards from <em>The Lost Caverns of Ixalan</em>, the printed 1/1 black Fungus token (<code>can't block</code>), 92 Oracle ruling rows (plus 10 zero-ruling cards), scaling stress recipes, and five 0.4.x-compatible engine/consumer primitives are implemented, reviewed, optimized, and QA'd. One CI-caught state-digest regression (ungated <code>attacked_player_or_planeswalker</code> recording in open-decklist games) was fixed here in <code>6fb9c63e2</code> and verified locally across all 42 tests in the five previously failing Academy test modules; the refreshed CI run on <code>6fb9c63e2</code> is in flight.</p>
+
+<p><strong>Phone review (Tailscale):</strong> open the compiled page via <code>mini-heart.tail0eda02.ts.net</code> using the loopback path printed in the summary, or inspect the diff in order via <a href="#reading-order"><code>.lf/scratch/tour.yaml</code></a>.</p>
+
+<p><em>Terms used below:</em> <strong>LKI</strong> (Last-Known Information, CR 608.2h) is a permanent's snapshot as it last existed on the battlefield; <strong>CDA</strong> (Characteristic-Defining Ability, CR 604.3) defines a card's power/toughness in every zone; <strong>bipartite slot matching</strong> assigns distinct Craft materials to distinct type slots without stranding later picks; <strong><code>pool_history_reads</code></strong> is the match's bitmask of turn-history facts read by any card in open decklists (and all facts in closed decklists so hidden rosters never leak).</p>
+
+<h2>What changes for the person</h2>
+
+<ul>
+  <li><strong>33 newly playable LCI cards + 1 token:</strong> 27 composing creatures (including <em>The Mycotyrant</em>, <em>Threefold Thunderhulk</em>, <em>The Ancient One</em>, <em>Vito, Fanatic of Aclazotz</em>, <em>Soulcoil Viper</em>, <em>Zoyowa Lava-Tongue</em>) plus the 1/1 black Fungus token that can't block, and six engine-backed cards: <em>Sovereign Okinec Ahau</em>, <em>Starving Revenant</em>, <em>Sunbird Standard // Sunbird Effigy</em>, <em>Throne of the Grim Captain // The Grim Captain</em>, <em>Visage of Dread // Dread Osseosaur</em>, and <em>Unstable Glyphbridge // Sandswirl Wanderglyph</em>.</li>
+  <li><strong>Exact distinct-slot Craft:</strong> activating <em>Throne of the Grim Captain</em> (Dinosaur, Merfolk, Pirate, Vampire) or <em>Visage of Dread</em> (two creatures) — and the four exact-1 LCI Craft cards including <em>Unstable Glyphbridge</em> — offers only materials that leave every remaining slot fillable, and finishes cleanly once all slots are filled.</li>
+  <li><strong>Cross-consumer attack history:</strong> attacks declared at a player or planeswalker (excluding battles and put-into-play-attacking creatures) now appear in <code>PolicyInput</code> (both <code>card_frames</code> layouts), <code>text_observation</code> (<code>"attacked a player or planeswalker"</code>), Experience v1 (<code>protocol/experience-v1.schema.json</code>, <code>managym/experience.py</code>, <code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>), and <code>academy/ui/src/lib/types.ts</code> — omitted when false and unrecorded in open-decklist games with no reader.</li>
+</ul>
+
+<p>Try the batch coverage check or a slotted-Craft &amp; Glyphbridge witness locally:</p>
+
+<pre><code>uv run --no-sync python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv
+# 33/33 ready, 0 problems
+
+/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
+  env CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test h_l lci::slot_craft lci::glyphbridge
+# lci::glyphbridge: 9 passed; lci::slot_craft: 9 passed</code></pre>
+
+<h2>Engine Budget &amp; hot-path performance</h2>
+
+<p>CI <code>Engine Budget</code> ran on <code>15980925c</code> (GitHub-hosted <code>ubuntu-24.04</code>, AMD EPYC 7763 4 vCPU, release, against rebuilt reference <code data-no-check>e57d1d57b</code>) and passed with all digests unchanged. Commit <code>6fb9c63e2</code> strictly removes work from non-Glyphbridge games by skipping the <code>attacked_player_or_planeswalker</code> target check and turn-history write when unread; a fresh CI <code>Engine Budget</code> run on <code>6fb9c63e2</code> is queued.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Check</th>
+      <th>Reference (<code data-no-check>e57d1d57b</code>)</th>
+      <th>Candidate (<code>15980925c</code>)</th>
+      <th>Delta / Digest</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>steps throughput</code> (512 games, 119,452 steps)</td>
+      <td>14,727.4 /s</td>
+      <td>16,173.5 /s</td>
+      <td>+9.8% · digest <code data-no-check>143573614047661880</code> identical</td>
+    </tr>
+    <tr>
+      <td><code>search total</code> (seeds 1–3)</td>
+      <td>129.938 s</td>
+      <td>100.364 s</td>
+      <td>&minus;22.8% · all 3 seed digests identical</td>
+    </tr>
+    <tr>
+      <td><code>search worst reply</code></td>
+      <td>3.205 s</td>
+      <td>2.430 s</td>
+      <td>&minus;24.2% · 0 cap hits</td>
+    </tr>
+    <tr>
+      <td>Local arm64 Mac retired instructions (vs merge base <code>4b86afb42</code>)</td>
+      <td>steps 26.34B / search 286.97B</td>
+      <td>steps 26.37B / search 287.58B</td>
+      <td>+0.08% / +0.21% · BLAKE3 score digests identical</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Hot-path optimization landed in <code>15980925c</code>:</strong> slotted Craft originally materialized all offers during priority feasibility checks and allocated fresh matching vectors per candidate. Checking affordability lazily when <code>chosen == 0</code>, hoisting <code>open_selection_slots</code> once per pick, and using <code>SmallVec&lt;[_; 4]&gt;</code> inline buffers cut <code>throne-craft</code> at <code>N = 64</code> from 10.6 &rarr; 2.8 &mu;s (&minus;74%) and 147 &rarr; 12 allocations (&minus;92%, O(N) &rarr; O(1)) on priority actions, and 58.3 &rarr; 37.9 &mu;s (&minus;35%) and 555 &rarr; 301 allocations (&minus;46%) on the second material pick. Across all 8 recipes in <code>lci_creatures_4</code> (<code>N = 4..64</code>), every doubling ratio is &le; 1.97&times;, and <code>sunbird-craft</code> linked-exile mana stays O(1) at 2.5 &mu;s / 22 allocs.</p>
+
+<h2>How it works</h2>
+
+<div class="lf-split">
+  <div class="lf-sticky">
+    <lf-map group="sub">
+      <lf-node key="ast" title="Ability AST &amp; Catalog" kicker="state + cards" delta="+5 nouns, 33 cards" diff="changed">
+        Appended enum variants, omit-default 0.4.x fields, and LCI card/token definitions.
+      </lf-node>
+      <lf-node key="history" title="Combat &amp; Turn History" kicker="flow/tick + combat" delta="gated bit + player ban" diff="changed">
+        Player-scoped attack bans and <code>pool_history_reads</code>-gated attack history.
+      </lf-node>
+      <lf-node key="craft" title="Slotted Craft &amp; Matching" kicker="flow/payment + decision" delta="lazy check + open slots" diff="changed">
+        Bipartite lookahead offers and shared <code>open_selection_slots</code> matcher.
+      </lf-node>
+      <lf-node key="effects" title="Resolution &amp; Linked Mana" kicker="flow/resolution + mana" delta="per-recipient + dispatch" diff="changed">
+        Per-recipient <code>PutCounters</code>, <code>SurveilledOnTop</code>, and unified <code>ManaTypeSource</code>.
+      </lf-node>
+      <lf-node key="consumers" title="Policy, Protocol &amp; UI" kicker="projection surface" delta="additive v1 field" diff="changed">
+        Dual-layout <code>PolicyInput</code>, Experience v1, <code>text_observation</code>, and Academy types.
+      </lf-node>
+      <lf-tier label="Data &amp; State">ast history</lf-tier>
+      <lf-tier label="Engine &amp; Consumers">craft effects consumers</lf-tier>
+      <lf-edge from="ast" to="craft" diff="changed"/>
+      <lf-edge from="ast" to="effects" diff="changed"/>
+      <lf-edge from="history" to="consumers" diff="changed"/>
+    </lf-map>
+  </div>
+
+  <div>
+    <section data-panel="sub:ast">
+      <h3>Ability AST &amp; 0.4.x Compatibility Contract</h3>
+      <p>Every new AST variant is appended and every new struct field is omitted at its default so existing ordinals, card tokens, digests, receipts, and Academy fixtures stay untouched.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Noun</th>
+            <th>Owner</th>
+            <th>0.4.x wire shape</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>PaymentCost::Craft.slots</code></td>
+            <td><code>managym/state/src/ability.rs</code></td>
+            <td><code>#[serde(default, skip_serializing_if = "Vec::is_empty")]</code>; <code>slots.len()</code> is authoritative when nonempty.</td>
+          </tr>
+          <tr>
+            <td><code>Effect::AddManaPerColor.of</code></td>
+            <td><code>managym/state/src/ability.rs</code></td>
+            <td><code>#[serde(default, skip_serializing_if = "Option::is_none")]</code>; <code>predicate</code> tagged for 0.5.0 fold into <code>of</code>.</td>
+          </tr>
+          <tr>
+            <td><code>ObjectProperty::BasePower</code></td>
+            <td><code>managym/state/src/ability.rs</code></td>
+            <td>Appended enum variant; reads layer 7a/7b <code>view.base_power</code>.</td>
+          </tr>
+          <tr>
+            <td><code>EffectValue::SurveilledOnTop</code></td>
+            <td><code>managym/state/src/ability.rs</code></td>
+            <td>Appended enum variant; backed by omit-zero <code>FrameResults::surveilled_top</code>.</td>
+          </tr>
+          <tr>
+            <td><code>TurnCount::AttackedPlayerOrPlaneswalker</code></td>
+            <td><code>managym/state/src/ability.rs</code></td>
+            <td>Appended enum variant; backed by omit-false <code>PlayerTurnHistory.attacked_player_or_planeswalker</code> (0-byte struct growth).</td>
+          </tr>
+        </tbody>
+      </table>
+      <lf-diff path="managym/state/src/ability.rs" lines="4188-4204">
+        <lf-note line="4199">Omitted when empty so existing variable-count Craft cards serialize identically.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/state/src/ability.rs" lines="6960-6975">
+        <lf-note line="6968">Kept for 0.4.x patch-cleanliness; scheduled to fold into <code>of: ManaTypeSource</code> in 0.5.0.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="sub:craft">
+      <h3>Slotted Craft Feasibility &amp; Bipartite Lookahead</h3>
+      <p>Before the first pick (<code>chosen: 0</code>), priority checks run one maximum bipartite matching to prove affordability without materializing offers. During material selection, <code>craft_slot_offers</code> verifies full-pool matchability once and shares <code>open_selection_slots</code> (stack-allocated for up to 4 slots via <code>SmallVec&lt;[_; 4]&gt;</code>) across every candidate so multi-type and Changeling cards can never strand remaining slots.</p>
+      <lf-diff path="managym/src/flow/payment.rs" lines="2684-2705">
+        <lf-note line="2689">Lazy feasibility on empty receipts cut <code>throne-craft</code> N=64 priority allocations from 147 to 12.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/payment.rs" lines="5850-5890">
+        <lf-note line="5876">Mendelsohn&ndash;Dulmage augmentation: once a full matching exists, any candidate matching an open slot can be extended to fill all remaining slots.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/decision.rs" lines="6945-6982">
+        <lf-note line="6949">Inline capacity 4 matches Throne's 4 slots with zero heap allocations and spills cleanly for larger slot counts.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="sub:effects">
+      <h3>Per-Recipient Counters, Surveil Top Count, &amp; Shared <code>ManaTypeSource</code></h3>
+      <p><code>Effect::PutCounters</code> evaluates <code>amount</code> per recipient before committing one simultaneous <code>EventBatch</code> when <code>ValueNeeds::AFFECTED</code> is present (CR 608.2c). <code>FrameResults::surveilled_top</code> is recorded right after graveyard picks are partitioned and before replacement effects like <em>Rest in Peace</em> run (CR 614.6). Both <code>compiler/facts.rs</code> and <code>flow/mana/profile.rs</code> share one exhaustive <code>ManaTypeSource</code> dispatch across <code>AddManaPerColor { of: Some(..) }</code> and <code>AddManaOfType</code>.</p>
+      <lf-diff path="managym/src/flow/resolution.rs" lines="4250-4282">
+        <lf-note line="4255">Fast path stays single-evaluation whenever the amount does not read the recipient.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/mana/profile.rs" lines="840-865">
+        <lf-note line="860">Linked exiled cards do not read other battlefield permanents, keeping Sunbird Effigy mana plans O(1).</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/decision.rs" lines="3243-3254">
+        <lf-note line="3249">Propagated out of the <code>GameEvent::Surveilled</code> child frame alongside <code>this_way</code>.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="sub:history">
+      <h3>Player-Scoped Attack Bans &amp; Gated Turn History</h3>
+      <p><em>Sandswirl Wanderglyph</em>'s trigger reuses <code>Modification::Restriction(CantAttackYouOrPlaneswalkers)</code> on <code>Affected::Player</code> so the ban outlives the Wanderglyph and applies to creatures entering later, while leaving battles attackable (CR 506.3, 611.2c). Its static ability reads <code>attacked_player_or_planeswalker</code>, gated on <code>pool_history_reads</code> in <code>tick.rs</code> so open-decklist matches without a reader neither spend time checking defenders nor alter state digests.</p>
+      <lf-diff path="managym/src/flow/combat_actions.rs" lines="512-538">
+        <lf-note line="518">Checked behind <code>may_have_attack_you_restriction()</code> so ordinary combats skip the scan entirely.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/tick.rs" lines="659-710">
+        <lf-note line="662">Fixed here in <code>6fb9c63e2</code>: gating on <code>pool_history_reads</code> preserves open-decklist Academy/conformance digests while closed decklists always record it.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="sub:consumers">
+      <h3>Cross-Consumer Projections</h3>
+      <p><code>attacked_player_or_planeswalker</code> is wired end-to-end across <code>PolicyInput</code> (verified in both <code>card_frames</code> layouts alongside player-level <code>CantAttackYouOrPlaneswalkers</code>), Experience v1, <code>text_observation</code>, and Academy's TypeScript types.</p>
+      <lf-diff path="managym/src/policy_input/runtime_facts.rs" lines="412-422"></lf-diff>
+      <lf-diff path="managym/experience.py" lines="279-288"></lf-diff>
+      <lf-diff path="manabot/semantic/text_observation.py" lines="437-445"></lf-diff>
+      <lf-diff path="academy/ui/src/lib/types.ts" lines="315-322"></lf-diff>
+    </section>
+  </div>
+</div>
+
+<h2>Trade-offs &amp; security</h2>
+
+<ul>
+  <li><strong>0.4.x patch-clean <code>AddManaPerColor.of</code> vs. breaking fold:</strong> keeping <code>predicate</code> alongside optional <code>of</code> avoids churning <code>big.tarnation_vista</code> / <code>eve.bloom_tender</code> tokens during 0.4.x. The compatibility comment tags it for removal in 0.5.0.</li>
+  <li><strong>Authoritative <code>slots.len()</code> while keeping <code>min</code> on the wire:</strong> preserves existing unslotted Craft serialization and digests; <code>min</code> stays set to <code>slots.len()</code> on all six slotted Craft cards in <code>lci.json</code>.</li>
+  <li><strong>Gating <code>attacked_player_or_planeswalker</code> on <code>pool_history_reads</code>:</strong> matches <code>crimes_committed</code> (<code>ddb05199d</code>). Open-decklist matches without a reader keep identical state digests and pay zero per-attack overhead; closed-decklist matches always record it so no hidden-roster information leaks.</li>
+  <li><strong><code>cn2.tsv</code> and <code>eoe.tsv</code> printing-row updates:</strong> regenerating printings from mini-heart's mandated <code>default-cards-2026-12-18.jsonl.gz</code> snapshot drops two newer promo set tags (<code>sld</code> on Palace Jailer, <code>pwcs</code> on Seam Rip / Consult the Star Charts), matching prior mini-heart refreshes.</li>
+  <li><strong>Privacy &amp; review pointers:</strong> no auth, network, or sandbox surfaces changed, so <code>lf security-review</code> is unnecessary. Hidden information holds across surveil kept cards, Craft offers, and closed-decklist history. Run <code>lf tech-review</code> only when scheduling the 0.5.0 <code>AddManaPerColor</code> fold.</li>
+</ul>
+
+<h2>Fixed here</h2>
+
+<ul>
+  <li><strong><code>6fb9c63e2</code> — Gated <code>attacked_player_or_planeswalker</code> recording on <code>pool_history_reads</code>:</strong> CI <code>Academy Integration (contracts, play)</code> on <code>15980925c</code> failed 12 tests because declaring an attack in open-decklist GW Allies vs UR Lessons set <code>attacked_player_or_planeswalker = true</code> and shifted canonical state digests at Command 30/31. Gated recording in <code>managym/src/flow/tick.rs</code> (matching <code>crimes_committed</code>), added an open-decklist non-reader assertion in <code>managym/src/policy_input/tests.rs</code>, rebuilt the extension, verified 9/9 <code>lci::glyphbridge</code>, 1/1 <code>policy_input</code>, and 42/42 tests across all 5 previously failing Academy test modules, updated <a id="reading-order"><code>.lf/scratch/tour.yaml</code></a>, and republished PR #1347 with corrected copy.</li>
+</ul>
+
+<h2>Outside findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Bundle 0.5.0 AddManaPerColor fold and slotted-Craft min lint" recommendation="File Task">
+  <p><strong>What:</strong> Once 0.5.0 opens, fold <code>Effect::AddManaPerColor.predicate</code> into <code>of: ManaTypeSource</code> (migrating <code>big.tarnation_vista</code> and <code>eve.bloom_tender</code>) and add a <code>definitions.rs</code> lint requiring <code>min == slots.len()</code> (or omitting redundant <code>min</code>) on slotted <code>PaymentCost::Craft</code>.</p>
+  <p><strong>Practical effect:</strong> Eliminates the 0.4.x compatibility field at the next minor cut and prevents hand-authored slotted Craft cards from drifting on <code>min</code>. Zero runtime urgency today: <code>slots.len()</code> is already authoritative and all 6 slotted Craft cards in <code>lci.json</code> match.</p>
+  <button data-lf='{"kind":"work.create","title":"Fold AddManaPerColor.predicate into ManaTypeSource for 0.5.0 and lint slotted Craft min"}'>File bundled cleanup Task</button>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Carry base_power on PermanentLki for departed-object reads" recommendation="Drop">
+  <p><strong>What:</strong> <code>ObjectProperty::BasePower</code> on a departed permanent (<code>managym/src/flow/resolution.rs:1882</code>) falls back to <code>lki.power</code> because <code>PermanentLki</code> does not store <code>base_power</code>.</p>
+  <p><strong>Practical effect:</strong> No current card reads base power of a departed permanent (<em>Sovereign Okinec Ahau</em> reads only live battlefield creatures). Adding a field to <code>PermanentLki</code> now would widen LKI and touch snapshots/hashes for zero callers; revisit only when a future card needs it.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Browser-drive slotted-Craft prompts in Academy UI" recommendation="Drop">
+  <p><strong>What:</strong> Slotted Craft uses Academy's existing <code>additional_cost</code> stage with engine-provided prompt text (<code>"craft with ..."</code>); <code>Academy UI</code> unit tests and <code>Academy Integration</code> cover the stage contract, but no live Playwright browser session drove <em>Throne of the Grim Captain</em> or <em>Visage of Dread</em>.</p>
+  <p><strong>Practical effect:</strong> Low risk because Academy renders <code>additional_cost</code> prompts generically without per-mechanic UI code; drop unless you want a manual browser check before merge.</p>
+</lf-component>
+
+<ul>
+  <li><strong>Dropped (no card):</strong> <code>walk_selection</code>'s power-budget short-circuit (<code>managym/src/flow/decision.rs:2788</code>) assumes nonnegative total-power caps; no printed Magic card has a negative total-power selection cap.</li>
+</ul>
