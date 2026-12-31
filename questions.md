@@ -1,0 +1,1 @@
+- 2026-12-30 experiment-review (headless): no person available to give adopt/reject. Kept verdict `deferred` (Phase B blocked on Colab 503); recommendation stands as best guess (circular-profile front-runner, all 4 rungs to Phase B). Adopt/reject call left for PR #1346 review.
