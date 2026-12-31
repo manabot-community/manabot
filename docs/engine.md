@@ -4076,7 +4076,8 @@ parts of the price. After mana abilities, the payer can select any unreserved
 card in their graveyard, including lands. At six or more mana value, they can
 choose `Action::PayCost` or add more cards (CR 701.59a–b). Payment records the
 reserved cards on the payment receipt and [exiles the batch
-together](#delve-exile-batching).
+together](#delve-exile-batching). For `CollectEvidence(N)` on a mana ability,
+see [Collect-evidence mana abilities](#collect-evidence-mana-abilities).
 
 Bestow changes the spell into an Aura without changing its mana value.
 If the target becomes illegal, the spell resolves as an enchantment creature.
@@ -4569,6 +4570,26 @@ At priority, [mana floats](../managym/README.md#mana-taps-at-priority-and-during
 control availability. Activating the Guide retains priority (CR 117.3c).
 Opponent observations and both policy input layouts keep it hidden during
 payment and after a decline. Exiling it face up reveals it (CR 406.3).
+
+### Collect-evidence mana abilities
+
+[Cryptex](../managym/cards/data/mkm.json) pairs `{"CollectEvidence": 3}` in
+`costs` with a five-color `ChooseOne` output and a `PutCounters` suffix for
+`unlock`. Inline mana abilities accept one fixed evidence threshold. Linked,
+variable, X, and mixed graveyard costs fall outside `mana_parts()`.
+
+`Decision::ManaUpfront` offers evidence after X, tap and departure choices,
+and any mana fee. A creature sacrificed to fund that fee can supply evidence.
+Each `SelectCard` reserves a card on the activation receipt. Once their total
+mana value reaches the threshold, `PayCost` exiles them together and emits
+`CollectedEvidence` (CR 701.59a–c). Cryptex adds its counter and mana off the
+stack. Triggers wait for the next priority window (CR 605.1a, 605.3b, 603.3).
+
+`CoupledSearch` checks that each pick leaves a way to pay every remaining
+cost, including delve, Molt Tender, and other evidence costs. It groups cards
+by mana value when interchangeable and checks individual cards when rules
+or predicates distinguish them. See [Manual mana sources](../managym/README.md#manual-mana-sources)
+for examples in both payment modes.
 
 ### Phyrexian mana and life-for-mana substitution
 
@@ -6748,6 +6769,11 @@ battlefield and offers each legal `X` in ascending order (`X = 0`, `X = 1`, …)
 bounded by reachable mana and any enclosing payment obligations. Picking `X`
 prices `{X}` onto the activation before its upfront payment and departure costs
 commit. See [Wizard's Rockets in manual and automatic payment](../managym/README.md#manual-mana-sources).
+
+For [collect-evidence mana abilities](#collect-evidence-mana-abilities),
+both `card_frames` layouts link chosen cards as `Selected` and use
+`CostComponent::CollectEvidence` for progress and offers. Only the payer
+sees pending progress and choices.
 
 When a source asks which mana to add, it holds the question. Each offer
 carries the mana it will add with its spending restrictions or riders.

@@ -633,6 +633,7 @@ pub(in crate::flow::mana) fn tapping_ability(outputs: Vec<Mana>) -> ManaActivati
         life_cost: 0,
         life_delta: 0,
         graveyard_exile: 0,
+        collect_evidence: None,
     }
 }
 
@@ -2880,6 +2881,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
         [
             "Ancient Tomb",
             "Codie, Vociferous Codex",
+            "Cryptex",
             "Elves of Deep Shadow",
             "Ether",
             "Foraging Wickermaw",
@@ -3463,6 +3465,7 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
         life_cost: 0,
         life_delta: 0,
         graveyard_exile: 0,
+        collect_evidence: None,
     };
     let model = PaymentModel {
         scan: None,

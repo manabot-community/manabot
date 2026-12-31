@@ -2870,12 +2870,12 @@ impl Game {
                     extra,
                 ),
                 sacrifice,
-                graveyard.clone().and_then(|mut cost| {
+                graveyard.clone().map(|mut cost| {
                     // Each discarded card is one more the cost may exile.
                     if let GraveyardExileNeed::Count { count, .. } = &mut cost.need {
                         *count = count.saturating_sub(u8::try_from(arrivals).unwrap_or(u8::MAX));
                     }
-                    (!game.graveyard_holds(player, &cost)).then_some(cost)
+                    cost
                 }),
                 tapped_return.clone(),
                 taps.as_ref()

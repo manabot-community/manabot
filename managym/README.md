@@ -1745,8 +1745,11 @@ counted tap cost, eligible members of the same class share one check, and
 each tap can pay the counted cost or produce mana. Taps like Molt Tender's
 share the graveyard cards left after reserved exiles. If a permanent can
 also tap for free and the exile abilities pay different sets of pips, the
-engine checks the competing uses by exact search. Priority windows and
-exact search forks share each player's unreserved sources and their index.
+engine checks the competing uses by exact search.
+[Collect-evidence mana abilities](../docs/engine.md#collect-evidence-mana-abilities)
+also require exact search because each card can pay only one cost.
+Priority windows and exact search forks share each player's unreserved
+sources and their index.
 On a board where every mana ability requires tapping its source, the scan
 also counts the most each permanent can contribute in mana or a waterbend
 tap. An independent payment that exceeds this total plus the ordinary mana
@@ -2553,6 +2556,20 @@ selects `X = 2` and `{U}{G}` automatically, taps both Mountains, sacrifices
 Wizard's Rockets, finishes casting the spell, and puts the draw trigger on the
 stack above it. Deliberate priority activations still leave both `X` and color
 picks to the player under `mana_payment="auto"`.
+
+Cryptex asks you to choose graveyard cards with total mana value at least 3
+(`Exile <Name> to pay`). Exiling the chosen cards together puts an unlock
+counter on Cryptex and lets you produce one mana of any color.
+
+- With `mana_payment="manual"`, once you reach 3 you can choose
+  `Finish exiling cards` or select more eligible cards before choosing a color.
+- With `mana_payment="auto"`, the payer can activate Cryptex for a spell.
+  You choose the cards. The payer finishes at 3 or more and picks the needed
+  color. When you activate Cryptex at priority, you still choose the color.
+
+Two Cryptexes can fund a two-mana spell with graveyard mana values `[3, 2, 1]`.
+If you pick the 2 first, the game saves the 3 for the second activation.
+With `[2, 2, 2]`, each activation needs two cards, so only one can be paid.
 
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat
