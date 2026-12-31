@@ -865,7 +865,12 @@ impl<'game> Projection<'game> {
                 slots: slots.clone(),
                 chosen: 0,
             })?;
-            self.remaining = Some(i32::from(min.saturating_sub(*chosen)));
+            let required = if slots.is_empty() {
+                usize::from(*min)
+            } else {
+                slots.len()
+            };
+            self.remaining = Some(required.saturating_sub(usize::from(*chosen)) as i32);
         } else if let CostComponent::ExileFromHand { remaining, .. } = component {
             self.remaining = (*remaining > 1).then_some(i32::from(*remaining));
             self.ask_term = Some(AskTerm::ExileFromHand);

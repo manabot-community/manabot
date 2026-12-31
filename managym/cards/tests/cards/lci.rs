@@ -13162,6 +13162,32 @@ mod glyphbridge {
         s
     }
 
+    /// CR 702.167a: "Craft with artifact" exiles exactly one material, so a
+    /// second artifact is never offered once the first is chosen.
+    #[test]
+    fn craft_exiles_exactly_one_artifact() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let front = s.force_permanent_on_battlefield(0, "Unstable Glyphbridge");
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let ring_card = card_of(&s, ring);
+        let spare = plant_in_graveyard(&mut s, 0, "Sol Ring");
+        s.set_player_mana_pool(0, "3WW");
+        activate(&mut s, front, 0);
+        select_card(&mut s, ring_card);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Sandswirl Wanderglyph")
+                .len(),
+            1
+        );
+        assert_eq!(zone_of(&s, now(&s, ring_card)), Some(ZoneType::Exile));
+        assert_eq!(
+            zone_of(&s, now(&s, spare)),
+            Some(ZoneType::Graveyard),
+            "the second artifact stays put"
+        );
+    }
+
     fn opponent_can_attack_you(s: &mut Scenario) -> bool {
         s.advance_to_active_step(1, StepKind::Main);
         s.game_mut().scenario_refresh_priority().unwrap();

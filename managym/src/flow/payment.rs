@@ -401,9 +401,16 @@ impl CostComponent {
             } => (types.len() >= usize::from(*min_types))
                 .then_some(())
                 .ok_or("more card types are owed"),
-            Self::Craft { min, chosen, .. } => (chosen >= min)
-                .then_some(())
-                .ok_or("more craft materials are owed"),
+            Self::Craft {
+                min, chosen, slots, ..
+            } => (usize::from(*chosen)
+                >= if slots.is_empty() {
+                    usize::from(*min)
+                } else {
+                    slots.len()
+                })
+            .then_some(())
+            .ok_or("more craft materials are owed"),
             Self::CollectEvidence {
                 min_value, value, ..
             } => (value >= min_value)
@@ -2683,9 +2690,9 @@ impl Game {
             }
             // CR 702.167a: with slots, an offer exists only while the chosen
             // materials and the pool can still fill every slot.
-            CostComponent::Craft {
-                min, chosen, slots, ..
-            } if !slots.is_empty() => chosen >= min || !objects().is_empty(),
+            CostComponent::Craft { chosen, slots, .. } if !slots.is_empty() => {
+                usize::from(*chosen) >= slots.len() || !objects().is_empty()
+            }
             CostComponent::Craft { min, chosen, .. } => {
                 objects().len() >= usize::from(min.saturating_sub(*chosen))
             }
@@ -5844,16 +5851,17 @@ impl Game {
             return Vec::new();
         }
         let held = chosen.len() + 1;
+        // The chosen materials and the whole pool must fill every slot; this
+        // holds for every offer alike, so it is checked once.
+        let all = chosen.iter().copied().chain(pool.iter().copied());
+        if self.filled_selection_slots(slots.iter(), all, asker) != slots.len() {
+            return Vec::new();
+        }
         pool.iter()
             .copied()
             .filter(|&card| {
-                let with_card = || chosen.iter().copied().chain(std::iter::once(card));
-                self.filled_selection_slots(slots.iter(), with_card(), asker) == held
-                    && self.filled_selection_slots(
-                        slots.iter(),
-                        with_card().chain(pool.iter().copied().filter(|&other| other != card)),
-                        asker,
-                    ) == slots.len()
+                let with_card = chosen.iter().copied().chain(std::iter::once(card));
+                self.filled_selection_slots(slots.iter(), with_card, asker) == held
             })
             .collect()
     }
