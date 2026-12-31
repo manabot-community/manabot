@@ -4138,7 +4138,12 @@
       {
         "costs": [
           {"cost": "Object", "what": "This", "how": "Exiled"},
-          {"cost": "Craft", "predicate": {"card_type": "Artifact"}, "min": 1, "slots": [{"card_type": "Artifact"}]}
+          {
+            "cost": "Craft",
+            "predicate": {"card_type": "Artifact"},
+            "min": 1,
+            "slots": [{"card_type": "Artifact"}]
+          }
         ],
         "mana_cost": "{4}{U}{U}",
         "restrictions": {"sorcery_timing": true},
@@ -4375,7 +4380,12 @@
       {
         "costs": [
           {"cost": "Object", "what": "This", "how": "Exiled"},
-          {"cost": "Craft", "predicate": {"card_type": "Creature"}, "min": 1, "slots": [{"card_type": "Creature"}]}
+          {
+            "cost": "Craft",
+            "predicate": {"card_type": "Creature"},
+            "min": 1,
+            "slots": [{"card_type": "Creature"}]
+          }
         ],
         "mana_cost": "{5}{G}{G}",
         "restrictions": {"sorcery_timing": true},
@@ -4541,7 +4551,12 @@
       {
         "costs": [
           {"cost": "Object", "what": "This", "how": "Exiled"},
-          {"cost": "Craft", "predicate": {"subtype": "Cave"}, "min": 1, "slots": [{"subtype": "Cave"}]}
+          {
+            "cost": "Craft",
+            "predicate": {"subtype": "Cave"},
+            "min": 1,
+            "slots": [{"subtype": "Cave"}]
+          }
         ],
         "mana_cost": "{5}{G}",
         "restrictions": {"sorcery_timing": true},
@@ -10894,7 +10909,12 @@
       {
         "costs": [
           {"cost": "Object", "what": "This", "how": "Exiled"},
-          {"cost": "Craft", "predicate": {"card_type": "Artifact"}, "min": 1, "slots": [{"card_type": "Artifact"}]}
+          {
+            "cost": "Craft",
+            "predicate": {"card_type": "Artifact"},
+            "min": 1,
+            "slots": [{"card_type": "Artifact"}]
+          }
         ],
         "mana_cost": "{3}{W}{W}",
         "restrictions": {"sorcery_timing": true},
