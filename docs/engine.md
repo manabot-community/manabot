@@ -1381,6 +1381,7 @@ or keep the card JSON name of a Rust field that was renamed:
 | `SelectCards` | `Effect::SelectObjects` | Card JSON keeps `"SelectCards"` for the effect now named `SelectObjects`. |
 | `{"Triggered": { ... }}` | `TriggeredAbility` | Card JSON, `cards.bin`, and `0.4.x` tokens keep the `Ability::Triggered` wrapper for the `TriggeredAbility` struct. |
 | `dealt_damage_this_turn` | `CardPredicate.was_dealt_damage_this_turn` | Card JSON, `cards.bin`, and `0.4.x` tokens keep `"dealt_damage_this_turn"` for the Rust flag renamed on `WirePredicate` (`predicate/wire.rs`) to distinguish it from `has_dealt_damage_this_turn`. |
+| `PreventedDamage` | `PreventionCounterAmount::ThatMany` | Card JSON, `cards.bin`, and `0.4.x` tokens keep this name for the proposed damage (CR 615.12). |
 | `left_door_unlocked` | `RoomDoor::Left` | Matches the `Designation` wire name for the left Room door. |
 | `right_door_unlocked` | `RoomDoor::Right` | Matches the `Designation` wire name for the right Room door. |
 
@@ -3076,19 +3077,31 @@ effects apply, the first represents them in the choice and applies automatically
 if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
 
 Set `DealDamage.cant_be_prevented` when the instruction itself makes damage
-unpreventable (CR 615.12). The flag follows the proposed damage through
-redirection and excess splitting. Doubling and redirection still apply,
-and a shield counter still comes off. Targeting restrictions from protection
-apply independently. [Urza’s Rage](../managym/cards/data/inv.json)
+unpreventable (CR 615.12). The flag follows the damage through redirection
+and excess splitting. Doubling and protection’s targeting restrictions still
+apply. [Urza’s Rage](../managym/cards/data/inv.json)
 
-`PreventAndAddCounters` specifies the counter recipient and quantity. Anti-Venom
-puts counters equal to the damage prevented on the damaged permanent. Nine Lives
-puts one counter on the prevention source even when damage can't be prevented
-(CR 615.12). Counter placement goes through its own replacement checks.
-Comeuppance proposes its retaliation as a separate damage event (CR 615.5).
-If opposing effects keep generating mandatory retaliation, the event pipeline
-can draw the game before the current spell finishes resolving (CR 104.4b).
-[Anti-Venom](../managym/cards/data/spm.json) · [Nine Lives](../managym/cards/data/m21.json) · [Comeuppance](../managym/cards/data/c14.json)
+Prevention effects prevent none of this damage. Their other instructions
+still apply unless they depend on damage “prevented this way.”
+
+- For `PreventAndAddCounters`, set `kind`, `recipient` (`DamagedPermanent` or
+  `PreventionSource`), and `amount` (`{"Fixed": n}` or `"PreventedDamage"`
+  for “that many” points of proposed damage). Placement goes through its own
+  replacements before state-based actions. [Anti-Venom](../managym/cards/data/spm.json)
+  survives 5 unpreventable damage as a 10/10 with 5 damage marked.
+  [Nine Lives](../managym/cards/data/m21.json) gets one incarnation counter
+  while its controller takes the damage.
+- Each `PreventAndRemoveCounters` removes counters from the permanent it
+  applied to, even after a later redirect. In either replacement order,
+  [Magma Pummeler](../managym/cards/data/vow.json) with a shield and seven
+  +1/+1 counters takes 3 unpreventable damage, loses the shield and three
+  +1/+1 counters, and triggers for 3.
+- `PreventAndMill` mills for the proposed amount. `PreventNext` and
+  `PreventAndRetaliate` do nothing.
+
+When [Comeuppance](../managym/cards/data/c14.json) prevents damage, it
+proposes retaliation as a separate damage event (CR 615.5). Repeated mandatory
+retaliation can draw the game before the spell finishes resolving (CR 104.4b).
 
 `DamageTransform::AtLeast` and dynamic `DamageTransform::Add(EffectValue)` evaluate
 live when the damage event would occur (`EvaluationTime::Continuous`), never at
