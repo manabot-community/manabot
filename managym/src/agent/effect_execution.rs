@@ -4715,6 +4715,7 @@ mod tests {
                     name: name.into(),
                     player: crate::state::ability::PlayerSelector::EachOpponent,
                     count: Some(1),
+                    draw_for_hand_exiled: false,
                 },
             ];
             let mut frame = Frame::new(viewer, effects.clone());

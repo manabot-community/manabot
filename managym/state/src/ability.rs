@@ -6161,6 +6161,11 @@ pub enum Effect {
         count: Option<usize>,
         #[serde(default, skip_serializing_if = "crate::card::NameFilter::is_any")]
         filter: crate::card::NameFilter,
+        /// CR 121.1: after the shuffle, the searched player draws a card for
+        /// each card exiled from their hand this way (The Stone Brain).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        draw_for_hand_exiled: bool,
     },
     /// The named search continuation after choosing a name.
     ExileNamed {
@@ -6168,6 +6173,9 @@ pub enum Effect {
         player: PlayerSelector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         count: Option<usize>,
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        draw_for_hand_exiled: bool,
     },
     /// Search a player's graveyard, hand and library for all cards sharing
     /// the name of the selected object. A departed target uses its last
@@ -11827,11 +11835,13 @@ mod tests {
                 player: target.clone(),
                 count: None,
                 filter: Default::default(),
+                draw_for_hand_exiled: false,
             },
             Effect::ExileNamed {
                 name: "Gray Ogre".into(),
                 player: target.clone(),
                 count: None,
+                draw_for_hand_exiled: false,
             },
             Effect::ControlPlayer {
                 player: target.clone(),

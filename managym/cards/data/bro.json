@@ -2396,6 +2396,33 @@
     "text_box": "{2}, {T}, Exile The Stasis Coffin: You gain protection from everything until your next turn."
   },
   {
+    "key": "bro.the_stone_brain",
+    "scryfall_id": "3570ebf2-a94c-4621-8808-b06e6e830c06",
+    "name": "The Stone Brain",
+    "mana_cost": "{2}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Exiled"}
+        ],
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "NameAndExileFromTargetPlayer",
+            "player": {"Target": {"players": "Opponent"}},
+            "count": 4,
+            "draw_for_hand_exiled": true
+          }
+        ]
+      }
+    ],
+    "text_box": "{2}, {T}, Exile The Stone Brain: Choose a card name. Search target opponent's graveyard, hand, and library for up to four cards with that name and exile them. That player shuffles, then draws a card for each card exiled from their hand this way. Activate only as a sorcery."
+  },
+  {
     "key": "bro.third_path_iconoclast",
     "scryfall_id": "f1a21287-e244-4960-84fb-c4f6e5c346d9",
     "name": "Third Path Iconoclast",

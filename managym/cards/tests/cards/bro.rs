@@ -3165,8 +3165,8 @@ mod noncreature_permanents_2 {
     use crate::support::game::{clear_summoning_sickness, five_color_setup};
     use crate::support::inspect::{counters_of, keywords, permanent_named, tapped};
     use crate::support::play::{
-        activate, choose, enchant_with, enter_and_settle, move_and_settle, pay_rest, resolve_top, settle,
-        spend_colorless,
+        activate, choose, enchant_with, enter_and_settle, move_and_settle, pay_rest, resolve_top,
+        settle, spend_colorless,
     };
     use managym::{
         agent::action::Action,
@@ -3180,11 +3180,7 @@ mod noncreature_permanents_2 {
         use crate::support::inspect::library_card;
         use managym::agent::action::ActionSpaceKind;
 
-        let mut s = five_color_setup(&[
-            "Symmetry Matrix",
-            "Gray Ogre",
-            "Craw Wurm",
-        ]);
+        let mut s = five_color_setup(&["Symmetry Matrix", "Gray Ogre", "Craw Wurm"]);
         s.force_permanent_on_battlefield(0, "Symmetry Matrix");
         let enter = |s: &mut crate::support::game::Scenario, name: &str| {
             let card = library_card(s, 0, name);
@@ -3194,7 +3190,10 @@ mod noncreature_permanents_2 {
         };
         let hand = s.zone_size(0, ZoneType::Hand);
         s.set_player_mana_pool(0, "3");
-        assert!(enter(&mut s, "Gray Ogre"), "a 2/2 has power equal to toughness");
+        assert!(
+            enter(&mut s, "Gray Ogre"),
+            "a 2/2 has power equal to toughness"
+        );
         s.advance_until(
             |s| s.action_space().kind == ActionSpaceKind::PayOrNot,
             "Symmetry Matrix offers its payment".into(),
@@ -3219,11 +3218,8 @@ mod noncreature_permanents_2 {
             "Craw Wurm",
             "Forest",
         ]);
-        let teferi = crate::support::game::planeswalker_with_loyalty(
-            &mut s,
-            "Teferi, Temporal Pilgrim",
-            12,
-        );
+        let teferi =
+            crate::support::game::planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 12);
         s.force_permanent_on_battlefield(1, "Gray Ogre");
         s.force_permanent_on_battlefield(1, "Craw Wurm");
         s.force_permanent_on_battlefield(1, "Forest");
@@ -3322,7 +3318,10 @@ mod noncreature_permanents_2 {
         assert_eq!(pt(&s, ogre), (base.0 + 1, base.1));
         assert!(keywords(&s, ogre).has(Keyword::Flying));
         let hand = s.zone_size(0, ZoneType::Hand);
-        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::DeclareAttacker);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::DeclareAttacker,
+        );
         crate::support::play::attack_with(&mut s, ogre);
         settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
@@ -3396,7 +3395,12 @@ mod noncreature_permanents_2 {
 
     #[test]
     fn tocasias_welcome_draws_once_per_turn_for_small_creatures() {
-        let mut s = five_color_setup(&["Tocasia's Welcome", "Gray Ogre", "Hill Giant", "Llanowar Elves"]);
+        let mut s = five_color_setup(&[
+            "Tocasia's Welcome",
+            "Gray Ogre",
+            "Hill Giant",
+            "Llanowar Elves",
+        ]);
         enter_and_settle(&mut s, "Tocasia's Welcome");
         let hand = s.zone_size(0, ZoneType::Hand);
         enter_and_settle(&mut s, "Gray Ogre");
@@ -3439,7 +3443,9 @@ mod noncreature_permanents_2 {
         activate(&mut s, coffin, 0);
         spend_colorless(&mut s);
         settle(&mut s);
-        assert!(s.battlefield_permanents_named(0, "The Stasis Coffin").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "The Stasis Coffin")
+            .is_empty());
         let _ = object;
     }
 
@@ -3448,7 +3454,9 @@ mod noncreature_permanents_2 {
         let mut s = five_color_setup(&["Slagstone Refinery", "Sol Ring"]);
         enter_and_settle(&mut s, "Slagstone Refinery");
         let ring = enter_and_settle(&mut s, "Sol Ring");
-        assert!(s.battlefield_permanents_named(0, "Powerstone Token").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Powerstone Token")
+            .is_empty());
         move_and_settle(&mut s, ring, ZoneType::Graveyard);
         let stones = s.battlefield_permanents_named(0, "Powerstone Token");
         assert_eq!(stones.len(), 1);
@@ -3458,11 +3466,8 @@ mod noncreature_permanents_2 {
     #[test]
     fn saheeli_makes_hasty_thopters() {
         let mut s = five_color_setup(&["Saheeli, Filigree Master"]);
-        let saheeli = crate::support::game::planeswalker_with_loyalty(
-            &mut s,
-            "Saheeli, Filigree Master",
-            5,
-        );
+        let saheeli =
+            crate::support::game::planeswalker_with_loyalty(&mut s, "Saheeli, Filigree Master", 5);
         activate(&mut s, saheeli, 1);
         settle(&mut s);
         let thopters = s.battlefield_permanents_named(0, "Thopter Token");
@@ -3475,11 +3480,8 @@ mod noncreature_permanents_2 {
     #[test]
     fn saheelis_emblem_pumps_artifact_creatures() {
         let mut s = five_color_setup(&["Saheeli, Filigree Master", "Gray Ogre", "Sol Ring"]);
-        let saheeli = crate::support::game::planeswalker_with_loyalty(
-            &mut s,
-            "Saheeli, Filigree Master",
-            5,
-        );
+        let saheeli =
+            crate::support::game::planeswalker_with_loyalty(&mut s, "Saheeli, Filigree Master", 5);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let base = pt(&s, ogre);
         activate(&mut s, saheeli, 2);
@@ -3511,5 +3513,73 @@ mod noncreature_permanents_2 {
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         settle(&mut s);
         assert!(!tapped(&s, ogre));
+    }
+}
+
+mod the_stone_brain {
+    //! CR 701.23 search and CR 121.1: the searched player draws for each card exiled from hand.
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_from_library, Scenario},
+        inspect::{library_card, offered_cards},
+        play::{activate, choose_entry_value, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    fn activated(zones: &[ZoneType]) -> Scenario {
+        let mut s = five_color_setup(&["The Stone Brain", "Gray Ogre"]);
+        let brain = s.force_permanent_on_battlefield(0, "The Stone Brain");
+        clear_summoning_sickness(&mut s, brain);
+        for &zone in zones {
+            move_from_library(&mut s, 1, "Gray Ogre", zone);
+        }
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, brain, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Gray Ogre");
+        s
+    }
+
+    #[test]
+    fn exiles_the_brain_and_draws_for_each_card_exiled_from_hand() {
+        let mut s = activated(&[ZoneType::Hand, ZoneType::Hand, ZoneType::Graveyard]);
+        assert!(s
+            .battlefield_permanents_named(0, "The Stone Brain")
+            .is_empty());
+        let library_match = library_card(&s, 1, "Gray Ogre");
+        assert!(offered_cards(&s).contains(&library_match));
+        for _ in 0..3 {
+            let next = offered_cards(&s)
+                .into_iter()
+                .find(|&o| o != library_match)
+                .expect("a hand or graveyard match is offered");
+            select_card(&mut s, next);
+        }
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 3);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+        assert_eq!(
+            s.zone_size(1, ZoneType::Hand),
+            2,
+            "two hand exiles draw two"
+        );
+    }
+
+    #[test]
+    fn draws_nothing_when_only_graveyard_cards_are_exiled() {
+        let mut s = activated(&[ZoneType::Graveyard]);
+        let next = offered_cards(&s)[0];
+        select_card(&mut s, next);
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 0);
     }
 }

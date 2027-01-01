@@ -1534,6 +1534,8 @@ pub enum AfterNaming {
         player: crate::state::ability::PlayerSelector,
         #[serde(skip_serializing_if = "Option::is_none")]
         count: Option<usize>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        draw_for_hand_exiled: bool,
     },
     Entry {
         question: super::proposed_event::EntryQuestion,
@@ -6730,7 +6732,11 @@ impl Game {
                     return Err(AgentError("name option out of range".into()));
                 };
                 match after {
-                    AfterNaming::Exile { player, count } => suspended
+                    AfterNaming::Exile {
+                        player,
+                        count,
+                        draw_for_hand_exiled,
+                    } => suspended
                         .execution
                         .program
                         .edit()
@@ -6738,6 +6744,7 @@ impl Game {
                             name: candidate.name.clone(),
                             player: player.clone(),
                             count: *count,
+                            draw_for_hand_exiled: *draw_for_hand_exiled,
                         }),
                     AfterNaming::Entry { question } => {
                         suspended.execution.bind_chosen_value(

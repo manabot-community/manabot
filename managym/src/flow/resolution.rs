@@ -7555,6 +7555,7 @@ impl Game {
                 player,
                 count,
                 filter,
+                draw_for_hand_exiled,
             } => {
                 self.selected_player(player, frame)?;
                 let names = default_content_pack().name_candidates();
@@ -7565,6 +7566,7 @@ impl Game {
                     after: super::decision::AfterNaming::Exile {
                         player: player.clone(),
                         count: *count,
+                        draw_for_hand_exiled: *draw_for_hand_exiled,
                     },
                 })
             }
@@ -7572,6 +7574,7 @@ impl Game {
                 name,
                 player,
                 count,
+                draw_for_hand_exiled,
             } => {
                 let player = self.selected_player(player, frame)?;
                 self.search_and_exile_named(
@@ -7580,7 +7583,7 @@ impl Game {
                     Some(name.clone()),
                     *count,
                     count.is_none(),
-                    false,
+                    *draw_for_hand_exiled,
                 )
             }
             Effect::SearchAndExileNamed {

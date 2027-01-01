@@ -1851,6 +1851,7 @@ fn effect_witnesses() -> Vec<Effect> {
             player: PlayerSelector::target(TargetSpec::opponent()),
             count: Some(4),
             filter: Default::default(),
+            draw_for_hand_exiled: true,
         },
         Effect::SearchAndExileNamed {
             player: PlayerSelector::TargetController,
@@ -1864,6 +1865,7 @@ fn effect_witnesses() -> Vec<Effect> {
             name: "Gray Ogre".into(),
             player: PlayerSelector::target(TargetSpec::opponent()),
             count: Some(4),
+            draw_for_hand_exiled: true,
         },
         Effect::OptionalManaPaymentX {
             min: 0,

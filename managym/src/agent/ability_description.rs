@@ -5382,14 +5382,14 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         MayExileTriggeringWithSource => "You may exile it".into(),
         ChooseExiledWithSource { predicate } => format!("Choose a {} exiled with this", predicate_description(predicate, "card")),
         HaveAbilitiesOf { .. } => "This has all activated and triggered abilities of the chosen card".into(),
-        NameAndExileFromTargetPlayer { player, count, filter } => {
+        NameAndExileFromTargetPlayer { player, count, filter, draw_for_hand_exiled } => {
             let choice = card_name_choice(*filter);
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
-            format!("{choice}. Search the graveyard, hand, and library of {} for {limit} cards with that name and exile them. Then that player shuffles", player_description(triggering, player))
+            format!("{choice}. Search the graveyard, hand, and library of {} for {limit} cards with that name and exile them. Then that player shuffles{}", player_description(triggering, player), if *draw_for_hand_exiled { " and draws a card for each card exiled from their hand this way" } else { "" })
         }
-        ExileNamed { name, player, count } => {
+        ExileNamed { name, player, count, draw_for_hand_exiled } => {
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
-            format!("Exile {limit} cards named {name} from the graveyard, hand, and library of {}, then that player shuffles", player_description(triggering, player))
+            format!("Exile {limit} cards named {name} from the graveyard, hand, and library of {}, then that player shuffles{}", player_description(triggering, player), if *draw_for_hand_exiled { " and draws a card for each card exiled from their hand this way" } else { "" })
         }
         SearchAndExileNamed { player, named, any_number, draw_for_hand_exiled } => format!(
             "Search the graveyard, hand, and library of {} for {} cards with the same name as {}, exile them, then that player shuffles{}",

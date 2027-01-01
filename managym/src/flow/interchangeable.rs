@@ -2229,6 +2229,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 AfterNaming::Exile {
                     player: _,
                     count: _,
+                    draw_for_hand_exiled: _,
                 } => {}
                 AfterNaming::Entry {
                     question: EntryQuestion { object, kind: _ },
