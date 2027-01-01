@@ -1092,6 +1092,27 @@ class MacroProfileHead(nn.Module):
 # Rung 2: Bitter-Lesson Learned Latent Plan z_deck in R^16 (CVAE + MoG Prior)
 
 
+def _same_pool_mode_stats(
+    targets: Sequence[tuple[PoolBuildInfo, DeckSpec]], mu_q: Tensor, assignments: Tensor
+) -> dict[str, float]:
+    """Count each distinct pair once, even when replay duplicates a target."""
+    pools: dict[str, dict[DeckSpec, int]] = {}
+    for i, (info, spec) in enumerate(targets):
+        pools.setdefault(info.pool_id, {})[spec] = i
+    edges = [edge for pool in pools.values() for edge in combinations(pool.values(), 2)]
+    if not edges:
+        return {}
+    left, right = np.asarray(edges).T
+    modes = to_numpy(assignments)
+    means = to_numpy(mu_q.detach().float())
+    distances = np.linalg.norm(means[left] - means[right], axis=1) / sqrt(means.shape[1])
+    return {
+        "distill/z_same_pool_pairs": float(len(edges)),
+        "distill/z_same_pool_separation": float(np.mean(modes[left] != modes[right])),
+        "distill/z_same_pool_median_dist": float(np.median(distances)),
+    }
+
+
 class LatentDeckPlanModule(nn.Module):
     """Rung 2: ZERO hand-defined WUBRG/curve/type labels! Learned `z_deck in R^16`.
 
@@ -1396,6 +1417,7 @@ class LatentDeckPlanModule(nn.Module):
         *,
         free_bits: float,
         prior_nll_weight: float = 1.0,
+        targets: Sequence[tuple[PoolBuildInfo, DeckSpec]] = (),
     ) -> tuple[Tensor, Tensor, Tensor, dict[str, float]]:
         """Return `(kl_free_loss, weighted_prior_loss, z_prior_best [B, Z], stats)`."""
         with torch.autocast(mu_q.device.type, enabled=False):
@@ -1423,6 +1445,7 @@ class LatentDeckPlanModule(nn.Module):
                     pi_prob, log_joint, mu_p, assignments
                 )
                 prior_loss = prior_loss + penalty
+                mode_stats.update(_same_pool_mode_stats(targets, mu_q, assignments))
 
             # KL moves only q. Load balance above also needs gradients into p.
             resp = F.softmax(log_joint.detach(), dim=-1)
@@ -2369,6 +2392,14 @@ def rollout_circular_mdlm_builds(
     return build_batch.to_specs(), build_batch.to_decks(verify=verify)
 
 
+@dataclass(frozen=True)
+class CandidateBuilds:
+    """One pool's greedy-first slate, with prior component IDs in decode order."""
+
+    specs: tuple[DeckSpec, ...]
+    mode_ids: tuple[int, ...] = ()
+
+
 @torch.no_grad()
 def rollout_candidate_builds(
     model: CircularMdlmDeckBuilder,
@@ -2376,15 +2407,21 @@ def rollout_candidate_builds(
     build_batch: TwoStageLimitedBuildBatch,
     *,
     k: int,
+    sample_temperatures: Sequence[float] | None = None,
     generator: torch.Generator | None = None,
     verify: bool = True,
-) -> list[list[DeckSpec]]:
-    """Return [pool][candidate], greedy first. Reuse the batch as rollout scratch."""
+) -> list[CandidateBuilds]:
+    """Decode prior means or a greedy build plus draws. Explicit temperatures
+    request the original ExIt sampling schedule, including for a latent plan.
+    """
     if k < 1:
         raise ValueError("k must be positive")
+    if sample_temperatures is not None and len(sample_temperatures) != k - 1:
+        raise ValueError("expected one temperature per non-greedy candidate")
     prior = model.latent_plan
     means = None
-    if prior is not None:
+    mode_ids: list[tuple[int, ...]] = [() for _ in build_batch.pool_infos]
+    if prior is not None and sample_temperatures is None:
         if k > prior.prior_modes:
             raise ValueError("k exceeds the number of prior modes")
         dev = unique_card_vecs.device
@@ -2395,24 +2432,31 @@ def rollout_candidate_builds(
         )
         # Stable mode order preserves argmax's first-index tie break.
         order = logits.argsort(dim=-1, descending=True, stable=True)[:, :k]
+        mode_ids = [tuple(row) for row in order.tolist()]
         means = mu.gather(1, order.unsqueeze(-1).expand(-1, -1, prior.latent_dim))
 
     rows: list[list[DeckSpec]] = [[] for _ in build_batch.pool_infos]
     for i in range(k):
         greedy = means is not None or i == 0
+        temperature = 1.0
+        if not greedy:
+            temperature = 0.85 if sample_temperatures is None else sample_temperatures[i - 1]
         specs, _ = rollout_circular_mdlm_builds(
             model,
             unique_card_vecs,
             build_batch,
             greedy=greedy,
-            temperature=1.0 if greedy else 0.85,
+            temperature=temperature,
             override_z=means[:, i] if means is not None else None,
             generator=generator,
             verify=verify,
         )
         for row, spec in zip(rows, specs, strict=True):
             row.append(spec)
-    return rows
+    return [
+        CandidateBuilds(tuple(row), ids)
+        for row, ids in zip(rows, mode_ids, strict=True)
+    ]
 
 
 @torch.no_grad()
@@ -2595,6 +2639,7 @@ def circular_mdlm_distillation_loss(
             w_deck_t,
             free_bits=cfg.latent_free_bits,
             prior_nll_weight=cfg.latent_prior_nll_weight,
+            targets=pairs,
         )
         kl_beta = cfg.latent_kl_beta if kl_beta_override is None else kl_beta_override
         z_recon = model.latent_plan.bottleneck_recon_loss(
@@ -2615,24 +2660,7 @@ def circular_mdlm_distillation_loss(
         z_cond = torch.where(use_prior[:, None], z_prior_best.detach(), z_post)
         mu_q_target = mu_q.detach()
         stats.update(z_stats)
-        if cfg.prior_repulsion_weight:
-            # Compare the margin to distinct builds of the same pool, in RMS
-            # latent units. A replayed copy of a target adds no new pair.
-            targets: dict[str, dict[DeckSpec, int]] = {}
-            for i, (info, spec) in enumerate(pairs):
-                targets.setdefault(info.pool_id, {})[spec] = i
-            edges = [
-                edge
-                for pool in targets.values()
-                for edge in combinations(pool.values(), 2)
-            ]
-            if edges:
-                left, right = np.asarray(edges).T
-                means = to_numpy(mu_q_target)
-                distances = np.linalg.norm(means[left] - means[right], axis=1) / sqrt(
-                    cfg.latent_dim
-                )
-                stats["distill/z_same_pool_median_dist"] = float(np.median(distances))
+        stats["distill/z_kl_beta"] = kl_beta
         stats["distill/z_recon"] = float(z_recon.detach().item())
         stats["distill/plan_loss"] = float(plan_loss.detach().item())
         stats["distill/plan_acc"] = z_stats["distill/z_active_dims"] / max(

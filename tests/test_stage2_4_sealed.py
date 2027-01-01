@@ -3,21 +3,26 @@
 from collections import Counter
 from collections.abc import Sequence
 from math import log, pi
+from pathlib import Path
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
 import torch
 
 from manabot.backends.torch.circular_mdlm_deck_builder import (
+    CandidateBuilds,
     CardRulesEncoder,
     CircularMdlmConfig,
     CircularMdlmDeckBuilder,
     LatentDeckPlanModule,
     WubrgCardBatch,
     circular_mdlm_distillation_loss,
+    load_circular_builder,
     pack_deck_specs,
     rollout_candidate_builds,
     rollout_circular_mdlm_builds,
+    save_circular_builder,
 )
 from manabot.policy.config import PolicyConfig
 from manabot.training.deck_build_env import (
@@ -32,6 +37,7 @@ from manabot.training.deck_build_env import (
     rank_pool_two_color_cores,
     sample_two_color_core_deck,
 )
+from manabot.training.loops import circular_deckbuilder_loop as loop
 from manabot.training.sealed_pools import (
     EVAL_SETS,
     EXTENDED_EVAL_SETS,
@@ -152,6 +158,37 @@ def test_wider_core_sampler_reaches_all_six_pairs() -> None:
     assert len(pairs) == 6
 
 
+def test_stage23_checkpoint_loads_without_sealed_regularizers(tmp_path: Path) -> None:
+    policy = PolicyConfig(width=32, heads=4, depth=1, program_depth=1)
+    sprint = loop.CircularSprintConfig(rung="mdlm-circular-latent-z", policy=policy)
+    assert not sprint.gen0_prior_modes and not sprint.distill_distinct_runnerup
+    assert sprint.exploratory_core_ranks == 3 and sprint.kl_warmup_cycles == 0
+    cfg = CircularMdlmConfig(
+        width=32, set_depth=1, syntax_dim=32, plan_mode="circular_latent_z"
+    )
+    encoder = CardRulesEncoder(policy, syntax_dim=cfg.syntax_dim)
+    builder = CircularMdlmDeckBuilder(cfg, card_input_dim=encoder.width)
+    old_config = cfg.model_dump_json(
+        exclude={
+            "prior_balance_weight",
+            "prior_repulsion_weight",
+            "prior_repulsion_margin",
+        }
+    )
+    path = tmp_path / "draft.safetensors"
+    save_circular_builder(
+        path,
+        builder,
+        card_encoder=encoder,
+        policy_config=policy,
+        extra_meta={"builder_config": old_config},
+    )
+    restored, _, meta = load_circular_builder(path)
+    assert meta["builder_config"] == old_config
+    assert restored.config == cfg
+    torch.testing.assert_close(restored.state_dict(), builder.state_dict())
+
+
 def test_stage23_prior_keeps_original_loss_and_rng() -> None:
     # Unit variance and means +/-1 yield equal densities at zero. The old
     # likelihood and KL can therefore be checked without duplicating the loss.
@@ -238,6 +275,9 @@ def test_candidate_rollout_matches_individual_decodes_and_train_eval(mode: str) 
             torch.from_numpy(batch.cand_valid),
             torch.from_numpy(batch.cand_caps).long(),
         )
+        assert [list(row.mode_ids) for row in draws] == logits.argsort(
+            descending=True, stable=True
+        ).tolist()
         means = mu[
             torch.arange(len(draws))[:, None],
             logits.argsort(descending=True, stable=True),
@@ -255,7 +295,7 @@ def test_candidate_rollout_matches_individual_decodes_and_train_eval(mode: str) 
             override_z=None if i == 0 or means is None else means[:, i],
             generator=gen,
         )
-        assert [row[i] for row in draws] == specs
+        assert [row.specs[i] for row in draws] == specs
         assert all(s.total_cards == 40 for s in specs)
 
 
@@ -371,3 +411,138 @@ def test_sealed_latent_modes_separate_disjoint_core_targets(seed: int) -> None:
         separated = (ids[::2] != ids[1::2]).float().mean()
     assert counts.min() >= 0.10 * len(pairs), counts
     assert separated >= 0.60
+
+
+def test_runnerup_skips_similar_builds_and_uses_its_own_margin() -> None:
+    info = PoolBuildInfo.from_pool(deal_sealed_pool("FIN", 7))
+    rng = np.random.default_rng(7)
+    winner = sample_two_color_core_deck(info, rng, core_rank=0)
+    similar = DeckSpec(winner.nonbasic_counts, (0, 0, 0, 0, winner.num_basics))
+    other = sample_two_color_core_deck(info, rng, core_rank=5)
+    assert nonbasic_jaccard_distance(winner, other) > 0.35
+    ranked = [(winner, 0.5), (similar, 0.35), (other, 0.35)]
+    single = loop._distillation_targets(info, ranked, distinct_runnerup=False)
+    assert len(single) == 1 and single[0][1] == winner
+    both = loop._distillation_targets(info, ranked, distinct_runnerup=True)
+    assert [spec for _, spec, _ in both] == [winner, other]
+    assert [weight for _, _, weight in both] == pytest.approx([1.1, 0.95])
+    ranked[-1] = (other, 0.349)
+    assert len(loop._distillation_targets(info, ranked, distinct_runnerup=True)) == 1
+
+
+def test_separation_weights_observed_pairs_and_omits_missing_evidence() -> None:
+    assert "distill/z_same_pool_separation" not in loop._distillation_metrics([{}])
+    summary = loop._distillation_metrics(
+        [
+            {"distill/z_same_pool_pairs": 1, "distill/z_same_pool_separation": 1},
+            {},
+            {"distill/z_same_pool_pairs": 3, "distill/z_same_pool_separation": 0},
+        ]
+    )
+    assert summary["distill/z_same_pool_pairs"] == 4
+    assert summary["distill/z_same_pool_separation"] == 0.25
+
+
+def test_gen0_scores_follow_components_and_ties_do_not_beat_greedy() -> None:
+    info = PoolBuildInfo.from_pool(deal_sealed_pool("SPM", 12))
+    rng = np.random.default_rng(3)
+    a, b = [sample_two_color_core_deck(info, rng, core_rank=i) for i in (0, 4)]
+    row = CandidateBuilds((a, b, a, a), (2, 3, 0, 1))
+    metrics = loop._gen0_metrics(
+        [info, info], [row, row], [[(b, 1.0), (a, -0.5)], [(a, 0.0), (b, 0.0)]]
+    )
+    assert metrics["exit/nonargmax_mode_win_share"] == 0.5
+    assert [metrics[f"exit/mode_score_{i}"] for i in range(4)] == [
+        0.375,
+        0.375,
+        0.375,
+        0.75,
+    ]
+    assert metrics["exit/pairwise_jaccard_dist"] == pytest.approx(
+        nonbasic_jaccard_distance(a, b) / 2
+    )
+
+
+@pytest.mark.parametrize(
+    "rung", ["mdlm-circular-profile", "mdlm-circular-latent-z", "mdlm-circular-no-plan"]
+)
+def test_sealed_sprint_matches_games_and_replays_targets(
+    rung: loop.LadderRung, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    torch.set_num_threads(2)
+    latent = rung == "mdlm-circular-latent-z"
+    config = loop.CircularSprintConfig(
+        rung=rung,
+        policy=PolicyConfig(width=32, heads=4, depth=1, program_depth=1),
+        builder=CircularMdlmConfig(
+            width=32,
+            heads=4,
+            set_depth=1,
+            syntax_dim=32,
+            mdlm_steps=4,
+            jepa_enabled=True,
+            prior_balance_weight=0.5 if latent else 0,
+            prior_repulsion_weight=0.5 if latent else 0,
+            prior_repulsion_margin=1.0 if latent else 0,
+        ),
+        device="cpu",
+        zero_human=True,
+        max_cycles=1,
+        pools_per_cycle=1,
+        prescreen_mutations=2,
+        distill_batch_size=4,
+        distill_prefixes=1,
+        distill_steps_per_cycle=1,
+        v_deck_steps_per_cycle=1,
+        v_deck_batch_size=4,
+        jepa_steps_per_cycle=1,
+        jepa_batch_size=4,
+        gen0_prior_modes=latent,
+        exploratory_core_ranks=6,
+        distill_distinct_runnerup=True,
+        kl_warmup_cycles=2,
+    )
+    games = []
+
+    def draw_games(pilot, matchups, *, capture_jepa, **kwargs):
+        # All candidates tie, so any distinct alternative is competitive.
+        games.append(len(matchups))
+        assert capture_jepa
+        _, _, _, viewer, opponent = matchups[0]
+        capture = ([viewer], [opponent], [0], [torch.ones(2 * pilot.config.width)])
+        return np.zeros(len(matchups)), {"arena/games": len(matchups)}, capture
+
+    monkeypatch.setattr(loop, "play_crn_games", draw_games)
+    run = Mock(seed=13, out=tmp_path, should_stop=False)
+    pools = {"SPM": deal_sealed_pools("SPM", seed=99, count=1)}
+    row = loop.run_circular_deckbuilder_sprint(config, run, pools)
+    # One crossed pair per two candidates plus a crossed elite match per candidate.
+    assert games == [3 * 8, 3 * 6, 3 * 4]
+    assert row["arena/games"] == 54
+    assert row["distill/runnerups"] == 1
+    assert row["jepa/loss"] > 0
+    assert np.isfinite(row["distill/total"])
+    assert np.isfinite(row["v_deck/mse"])
+    assert 0 <= row["exit/pairwise_jaccard_dist"] <= 1
+    saved = torch.load(tmp_path / "resume_state.pt", weights_only=False)
+    first, second = saved["winner_replay"]
+    assert nonbasic_jaccard_distance(first[1], second[1]) > 0.35
+    assert first[2] == second[2] == 1.0
+    builder, _, meta = load_circular_builder(run.checkpoint.call_args.args[0])
+    assert meta["cycle"] == "1"
+    assert builder.config.plan_mode == loop.rung_plan_mode(rung)
+    if not latent:
+        assert "exit/mode_score_0" not in row
+        return
+    assert [row[f"exit/mode_score_{i}"] for i in range(4)] == [0.5] * 4
+    assert sum(row[f"distill/z_mode_usage_{i}"] for i in range(4)) == 1
+    assert row["distill/z_same_pool_pairs"] == 1
+    assert row["distill/z_same_pool_separation"] in (0, 1)
+    assert row["distill/z_same_pool_median_dist"] > 0
+    assert row["distill/z_mode_marginal_entropy"] > 0
+    assert row["distill/z_kl_beta"] == config.builder.latent_kl_beta / 2
+    resumed = loop.run_circular_deckbuilder_sprint(
+        config.model_copy(update={"max_cycles": 2}), run, pools
+    )
+    assert resumed["distill/z_kl_beta"] == config.builder.latent_kl_beta
+    assert resumed["coordinates/games"] == 108
