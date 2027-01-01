@@ -573,6 +573,10 @@ test('a mode shows the source and sends the same numbered choice as the rail', a
   await expect(stage.getByTestId('board-card')).toHaveAttribute('data-card-name', 'Sublime Epiphany');
   await expect(stage.locator('[data-offer-id] kbd')).toHaveText(['1', '2']);
   await expect(page.getByTestId('action-option').locator('kbd')).toHaveText(['1', '2']);
+  // A long mode wraps inside its button rather than spilling past the border.
+  for (const button of await stage.locator('[data-offer-id]').all()) {
+    expect(await button.evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
+  }
   await stage.locator('[data-offer-id="4"]').click();
   await expect.poll(() => recorded.commands.map(command => command.offer_id)).toEqual([4]);
 });

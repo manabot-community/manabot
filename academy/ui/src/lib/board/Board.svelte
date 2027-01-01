@@ -2788,7 +2788,7 @@
   .next-card { aspect-ratio: 63 / 88; display: grid; place-items: center; text-align: center; border: 1px dashed var(--border-strong); border-radius: var(--radius-card); }
   .mode-stage { display: flex; gap: 16px; align-items: center; }
   .modes { display: grid; gap: 8px; max-width: 420px; }
-  .modes .btn { justify-content: start; text-align: left; white-space: normal; }
+  .modes .btn { justify-content: start; text-align: left; white-space: normal; height: auto; min-height: 38px; padding-block: 6px; }
   .modes span { font: 400 16px/24px var(--font-serif); }
 
   .death-layer { position: absolute; inset: 0; pointer-events: none; z-index: var(--layer-panel); overflow: hidden; }
