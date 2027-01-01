@@ -1,4 +1,6 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { brotliDecompressSync } from 'node:zlib';
 import type { RecordedPosition } from '../src/lib/recording';
 import { gameReply } from './fixtures/game';
 
@@ -40,18 +42,17 @@ async function monitorTable(page: Page) {
   });
 }
 
-test('Manabot turns keep the table steady through decisions and combat', async ({ page, request }) => {
+test('Manabot turns keep the table steady through decisions and combat', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  // Sample turns 8–12 retain seat zero's boards, spells and two combat results.
-  // Feed them through Play so we exercise the live dock, walk and hand ribbon.
-  const positions: RecordedPosition[] = [];
-  for (const key of ['after:40', 'after:41', 'after:42', 'after:43', 'choice:44', 'after:44', 'after:45',
-    'after:46', 'after:47', 'after:48', 'after:51', 'after:54', 'after:55', 'after:60', 'after:62', 'after:63']) {
-    const response = await request.get('/api/traces/sample-tla-7/positions/' + key);
-    expect(response.ok(), key).toBe(true);
-    positions.push(await response.json());
-  }
+  // Seat zero's Recording.read results for turns 8–12 of the TLA game at e3d4b2f88a.
+  // Keep the sequence explicit so a fixture edit can't silently skip a check below.
+  const fixture = new URL('./fixtures/steady-board.json.br', import.meta.url);
+  const positions: RecordedPosition[] = JSON.parse(brotliDecompressSync(readFileSync(fixture)).toString());
+  expect(positions.map(p => p.key)).toEqual([
+    'after:40', 'after:41', 'after:42', 'after:43', 'choice:44', 'after:44', 'after:45', 'after:46',
+    'after:47', 'after:48', 'after:51', 'after:54', 'after:55', 'after:60', 'after:62', 'after:63',
+  ]);
   const game = { ...gameReply(), opponent_label: 'Manabot' };
   const template = positions.find(p => p.decision)!.decision!.frame;
   let socket: WebSocketRoute;
@@ -140,8 +141,14 @@ test('Manabot turns keep the table steady through decisions and combat', async (
       await workFor(revision, false);
       await page.clock.resume();
     }
-    if (position.key === 'after:44') await expect(page.getByTestId('player-damage-dealt').first()).toBeVisible();
-    if (position.key === 'after:48' || position.key === 'after:62') await expect(page.getByTestId('combat-lanes')).toBeVisible();
+    if (position.key === 'after:44') {
+      await expect(page.getByTestId('player-damage-dealt').filter({ hasText: '3 noncombat damage' })).toBeVisible();
+    }
+    if (position.key === 'after:48' || position.key === 'after:62') {
+      const lanes = page.getByTestId('combat-lanes');
+      await expect(lanes).toBeVisible();
+      await expect(lanes.getByTestId('combat-lane')).toHaveCount(position.key === 'after:48' ? 1 : 2);
+    }
     await expect(page.getByTestId('walk-bar')).toHaveAttribute('data-walking', 'false');
   }
   await expect(page.getByTestId('game')).toHaveAttribute('data-turn', '12');
