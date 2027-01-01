@@ -1,0 +1,171 @@
+<h1>Concept review: judging a cast on the state the rules judge it on</h1>
+
+<p>
+  Area: <code>managym</code> cast offers and pricing (<code>flow/play.rs</code>, <code>flow/action.rs</code>,
+  <code>compiler/facts.rs</code>), as exercised by seeded Limited games under <code>HeuristicPlayer</code> and
+  training rollouts on one host. This is a plan review: the branch has no code yet, so every excerpt below is
+  <code>main</code> as it stands and every change is marked proposed.
+</p>
+
+<p>
+  Verdict: the plan's rule is right and matches the Comprehensive Rules. Three of its nouns spelled an existing
+  concept a second time. <code>.lf/scratch/plan.md</code> is already corrected; nothing is irreversible and nothing
+  needs an answer before <code>implement</code>.
+</p>
+
+<h2>Domain vs code concepts</h2>
+
+<table>
+  <thead>
+    <tr><th>Domain concept</th><th>In code today</th><th>Fit</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>CR 601.2a: a cast is proposed with the card already on the stack; cost, targets and modes are judged there.</td>
+      <td><code>announce_spell_on_stack</code> does the move for real casts. Offers judge the card where it lies, and fork only when a <em>cost modifier</em> says it reads the move.</td>
+      <td><strong>Mismatch.</strong> The fork condition is a property of one rule family. Mana abilities, CDAs and target legality read the same move and were never asked. This is #1348 and <code>24d3a8</code>.</td>
+    </tr>
+    <tr>
+      <td>A zone move changes some facts; a rule observes it if it reads them.</td>
+      <td><code>StateReads</code> / <code>FactMask</code> record reads; <code>TrackedState::move_object</code> computes the move's write mask; <code>StateReads::overlaps</code> compares them for cache invalidation.</td>
+      <td><strong>Match, unused.</strong> The engine already has reads and writes. Cast probing never consulted them, except one bespoke <code>GRAVEYARD</code> check for harmonize.</td>
+    </tr>
+    <tr>
+      <td>What a mana ability's cost reads.</td>
+      <td><code>mana_parts_reads</code> reads the condition, tap, sacrifice, cost modifiers and output. It never looks at <code>ability.costs</code>.</td>
+      <td><strong>Mismatch.</strong> Rubble Rouser's "exile a card from your graveyard" reads nothing, by omission.</td>
+    </tr>
+    <tr>
+      <td>Every offered action can be completed.</td>
+      <td><code>tick.rs</code> returns <code>AgentError</code> on an empty non-terminal action space.</td>
+      <td><strong>Match.</strong> Keeping it loud is correct; a rollback would re-offer the same broken cast.</td>
+    </tr>
+    <tr>
+      <td>Mana floated before casting stays in the pool.</td>
+      <td><code>ManaFloats::All</code> offers it; <code>Off</code> (default) does not.</td>
+      <td><strong>Partial.</strong> After the fix the default hides a legal line instead of crashing on it. See finding 5.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Review targets</h2>
+<p><code>plan.md</code> carried no <code>## Review targets</code> section. None added: before code exists the fixes go straight into the plan.</p>
+
+<h2>Biggest mismatch: the move is a write, and the engine already knows how to ask who reads a write</h2>
+
+<p>
+  The original plan added <code>cast_move_facts(from)</code>, described as a table that "mirrors
+  <code>TrackedState::move_object</code>". A mirror is a second copy that drifts. The mask is already computed where
+  the move happens:
+</p>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <p><strong>Today.</strong> The write mask is an inline expression in <code>move_object</code>.</p>
+    <lf-file path="managym/src/flow/game.rs" lines="2901-2917"></lf-file>
+    <p>The probe asks only cost modifiers, and harmonize carries its own one-bit copy of the idea.</p>
+    <lf-file path="managym/src/flow/play.rs" lines="2429-2436"></lf-file>
+    <lf-file path="managym/src/flow/play.rs" lines="2509-2517"></lf-file>
+  </div>
+  <div slot="after">
+    <p><strong>Proposed (not yet written).</strong> One mask, one owner of the question.</p>
+    <pre><code>// compiler/facts.rs — extracted from move_object, called by it
+impl FactMask {
+    pub(crate) fn zone_move(from: Option&lt;ZoneType&gt;, to: ZoneType) -&gt; Self { … }
+}
+
+// flow/play.rs — the only place that decides where a cast is judged
+fn announced_cast(&amp;self, player, object, cast) -&gt; Option&lt;Announced&lt;'_&gt;&gt; {
+    if cast.origin.is_some() || !self.cast_move_observed(player, object) {
+        return Some(Announced::InPlace(self, object, cast));
+    }
+    let mut fork = self.fork_unobserved();
+    let (spell, cast) = fork.announce_spell_on_stack(player, object, cast.clone()).ok()?;
+    Some(Announced::Forked(fork, spell, cast))
+}
+
+// cast_move_observed: board reads ∩ (zone_move(from, Stack) | STACK),
+// or an off-board cost modifier that reads the move, or a battlefield source.</code></pre>
+    <p>
+      <code>castable_mana_value</code>, <code>probe_spell_cost</code>, <code>fixed_cast_price</code> and
+      <code>payable_cast_branch</code> each ask <code>announced_cast</code> once. The original plan had each of the
+      four repeat <code>cast.origin.is_none() &amp;&amp; cast_move_observed(..)</code>, which is how the harmonize
+      copy came to exist.
+    </p>
+  </div>
+</lf-component>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. cast_move_facts duplicates move_object's write mask" recommendation="Fix here">
+  <p><em>This work. Applied to the plan.</em> Extract <code>FactMask::zone_move(from, to)</code> from
+  <code>move_object</code> and call it from both sides. Behavior-neutral for <code>move_object</code>; the cast guard
+  adds <code>| FactMask::STACK</code>. Cost: a dozen lines.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Four call sites each re-derive the fork guard" recommendation="Fix here">
+  <p><em>This work. Applied to the plan.</em> <code>announced_cast</code> is the single owner.
+  <code>payable_announced_cost</code> stays only as the always-fork oracle on the right of the
+  <code>debug_assert!</code>. The harmonize path already runs that cross-check unconditionally
+  (<code>play.rs:2543</code>), so the debug-build cost the plan worried about has a precedent.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Guard the cost reads with a type, not a longer string list" recommendation="Fix here">
+  <p><em>This work. Applied to the plan.</em> The catalog test finds zone reads by matching the strings
+  <code>"Graveyard"</code> and <code>"Exile"</code> in serialized JSON. It missed <code>ExileFromGraveyard</code>
+  because that is a different string. The plan proposed adding three more strings plus
+  <code>Hand</code>/<code>Library</code>.</p>
+  <lf-file path="managym/src/flow/mana/profile.rs" lines="1170-1176"></lf-file>
+  <p>Instead: <code>StateReads::payment_cost(&amp;PaymentCost)</code> as an exhaustive <code>match</code> with no
+  wildcard arm, folded over <code>ability.costs</code> in <code>mana_parts_reads</code>. A new cost variant then
+  fails to compile until someone says what it reads. That is rung 1 of the repository's enforcement hierarchy; the
+  string list is rung 2 done weakly. The test stays as it is.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. The zero-fork fast path is narrower than the plan says" recommendation="Fix here">
+  <p><em>This work (measure only). Applied to the plan as Pass 1 step 5.</em> The plan budgets "zero forks on
+  ordinary boards". The board mask is conservative in ways that make non-ordinary boards common:</p>
+  <lf-file path="managym/src/flow/layers.rs" lines="1703-1716"></lf-file>
+  <p>Any resolved continuous effect outside those five modifications (a control change, a land-type change) sets
+  <code>HAND</code>, and <code>include_card_pt</code> sets every revision bit. On such a board each castable card in
+  hand forks the whole <code>Game</code> at every priority offer. That is correct, and may be slow on the training
+  hot path. Count forks per <code>castable_mana_value</code> on a local <code>bench_steps</code> run and check
+  <code>scripts/engine_budget.py</code>. If the budget moves, narrow the board bits; the widened
+  <code>debug_assert!</code> proves any narrowing safe. Recording a budget break is a person's call.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. ManaFloats::Off now hides a legal line of play" recommendation="File Task">
+  <p><em>Separate outcome; recorded direction excludes it here.</em> Tapping Raucous Audience for
+  <code>{G}{G}</code> and then casting Fire Nation Attacks is legal. Under the default the fix makes the spell
+  uncastable rather than crashing. "Payable before the move, unpayable after" is exactly the signal that a
+  pre-float matters, and <code>ManaFloats::Usable</code> could offer the float from it. Cost: a design pass on
+  <code>Usable</code> plus action-space growth to measure. It bears on the Engine goal's "complete legal choices".</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. Two analyzers answer what a cost modifier reads" recommendation="File Task">
+  <p><em>Separate outcome, about a day.</em> <code>CostModification::reads_cast_move</code> is zone-exact;
+  <code>StateReads::cost_modification</code> is revision-coarse. Once the board mask joins the guard with
+  <code>||</code>, the exact analyzer only matters for modifiers that never reach the board: the spell's own statics
+  and <code>NextSpellCost</code> effects. That is the distinct behavior that keeps
+  <code>spell_cost_reads_cast_move</code> alive in this change. Collapsing means computing <code>StateReads</code> for
+  those and deleting <code>reads_cast_move</code>, its helpers and <code>SpellCostRecord::ReadsCastMove</code>; check
+  whether that record bit is serialized before removing it on the <code>0.4.x</code> line.</p>
+  <lf-file path="managym/state/src/cost_modification.rs" lines="139-153"></lf-file>
+</lf-component>
+
+<h3>Notes</h3>
+<ul>
+  <li><em>Note.</em> The catalog test walks <code>serde_json::to_value</code>, which <code>managym/AGENTS.md</code>
+    rules out in favor of <code>Walk</code>/<code>Visitor</code>. Rewriting it is a small separate outcome.</li>
+  <li><em>Note.</em> The probe must stay the same code path as the real cast after announcement. On a fork the
+    prohibitions come from the fork's own board; if the real flow does not re-run
+    <code>check_cast_prohibitions</code> post-move, the probe should not invent a stricter rule. Verify while wiring
+    <code>castable_mana_value</code>.</li>
+  <li><em>Kept as planned.</em> Rejecting a silent rollback; mapping <code>Library</code> and
+    <code>LibraryTop</code> to <code>FactMask::HAND</code> (its doc already says "hand and library sizes");
+    widening the <code>legal_spell_targets</code> self-exclusion, which is the in-place form of the same rule for
+    casts that do not fork.</li>
+</ul>
+
+<h2>Open questions</h2>
+<p>None that block. Findings 5 and 6 are the two worth a Task each; the buttons above file them.</p>
