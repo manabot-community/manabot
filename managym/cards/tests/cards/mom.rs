@@ -2893,8 +2893,9 @@ mod corrupted_conviction {
 }
 
 /// CR 613.1f, 614.1a: the stolen land has a granted "exile it instead"
-/// replacement ability. Destroying it exiles it; a later ability-removing
-/// effect takes the ability away, so it goes to its owner's graveyard.
+/// replacement ability. Destroying, bouncing or tucking it exiles it; a later
+/// ability-removing effect takes the ability away, so it goes to its owner's
+/// zone. A move to exile is already where the replacement points (CR 614.6).
 #[test]
 fn realmbreaker_the_invasion_tree_exiles_the_stolen_land_unless_it_loses_abilities() {
     use crate::support::{
@@ -2906,26 +2907,56 @@ fn realmbreaker_the_invasion_tree_exiles_the_stolen_land_unless_it_loses_abiliti
         agent::action::ActionSpaceKind,
         state::{effect::Modification, zone::ZoneType},
     };
-    for strip in [false, true] {
-        let mut s = five_color_setup(&["Realmbreaker, the Invasion Tree", "Forest"]);
-        let realm = put_onto_battlefield(&mut s, 0, "Realmbreaker, the Invasion Tree");
-        let forest = plant_in_graveyard(&mut s, 1, "Forest");
-        activate(&mut s, realm, 0);
-        target_opponent(&mut s);
-        settle(&mut s);
-        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
-            select_card(&mut s, forest);
+    for destination in [ZoneType::Graveyard, ZoneType::Hand, ZoneType::Library, ZoneType::Exile] {
+        for strip in [false, true] {
+            let mut s = five_color_setup(&["Realmbreaker, the Invasion Tree", "Forest"]);
+            let realm = put_onto_battlefield(&mut s, 0, "Realmbreaker, the Invasion Tree");
+            let forest = plant_in_graveyard(&mut s, 1, "Forest");
+            activate(&mut s, realm, 0);
+            target_opponent(&mut s);
             settle(&mut s);
+            if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+                select_card(&mut s, forest);
+                settle(&mut s);
+            }
+            let land = permanent_named(&s, "Forest");
+            assert_eq!(permanent(&s, land).controller.0, 0);
+            assert!(permanent(&s, land).tapped);
+            let object = permanent(&s, land).object;
+            if strip {
+                until_end_of_turn(&mut s, land, Modification::LoseAllAbilities);
+            }
+            let after = move_and_settle(&mut s, object, destination);
+            let expected = if strip { destination } else { ZoneType::Exile };
+            assert_eq!(
+                zone_of(&s, after),
+                Some(expected),
+                "destination={destination:?} strip={strip}"
+            );
         }
-        let land = permanent_named(&s, "Forest");
-        assert_eq!(permanent(&s, land).controller.0, 0);
-        assert!(permanent(&s, land).tapped);
-        let object = permanent(&s, land).object;
-        if strip {
-            until_end_of_turn(&mut s, land, Modification::LoseAllAbilities);
-        }
-        let after = move_and_settle(&mut s, object, ZoneType::Graveyard);
-        let expected = if strip { ZoneType::Graveyard } else { ZoneType::Exile };
-        assert_eq!(zone_of(&s, after), Some(expected), "strip={strip}");
     }
+}
+
+/// {10}, {T}, Sacrifice: search for Praetor cards, put them onto the
+/// battlefield, then shuffle. Declining still shuffles.
+#[test]
+fn realmbreaker_the_invasion_tree_sacrifice_fetches_a_praetor() {
+    use crate::support::{
+        game::{five_color_setup, force_from_library, force_lands, put_onto_battlefield},
+        inspect::{permanent_named, zone_of},
+        play::{activate, pay_rest, search_select, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Realmbreaker, the Invasion Tree", "Sheoldred, the Apocalypse"]);
+    let realm = put_onto_battlefield(&mut s, 0, "Realmbreaker, the Invasion Tree");
+    force_lands(&mut s, 0, "Forest", 10);
+    let praetor = force_from_library(&mut s, 0, "Sheoldred, the Apocalypse");
+    activate(&mut s, realm, 1);
+    pay_rest(&mut s);
+    let offered = search_select(&mut s, |name| name == "Sheoldred, the Apocalypse");
+    assert!(!offered.is_empty());
+    assert!(offered.iter().all(|name| name == "Sheoldred, the Apocalypse"));
+    settle(&mut s);
+    let _ = permanent_named(&s, "Sheoldred, the Apocalypse");
+    assert_ne!(zone_of(&s, praetor), Some(ZoneType::Library));
 }
