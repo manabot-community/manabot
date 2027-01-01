@@ -841,10 +841,12 @@ The supplied lists are small development decks. Each reset returns an
 zero indices with choices from your learner.
 
 With one external seat, reset and positional step advance built-ins until the
-external chooser or a terminal state. Both scalar and native vector terminals
-stay parked until explicitly reset or reloaded. Terminal rewards belong to the
-external seat, including when a built-in finishes the game. Reset never silently
-starts a second game if a built-in wins before an external choice.
+external chooser or a terminal state, raising `AgentError` if a single call
+exceeds 10,000 built-in decisions without returning to the external seat. Both
+scalar and native vector terminals stay parked until explicitly reset or
+reloaded. Terminal rewards belong to the external seat, including when a
+built-in finishes the game. Reset never silently starts a second game if a
+built-in wins before an external choice.
 
 With two built-in seats, reset only constructs a game. Call scalar `step()`
 (with no action) or vector `step([-1, ...])` to execute exactly one published
@@ -855,8 +857,9 @@ Command and structured submission methods commit exactly their requested
 external action, preserving atomic receipts and stale rejection. If the
 resulting chooser is a built-in, call scalar `step()` to continue native play.
 Supplying an external index for a built-in chooser raises an error. Native
-trivial skipping still applies. Each seat owns independent heuristic memory;
-reset clears both, even with the same seed, and forks copy both. Scalar
+trivial skipping still applies. Each seat owns independent heuristic memory
+(combat plans and per-step priority play count); reset clears both, even with
+the same seed, and forks and in-memory snapshots copy both. Scalar
 `Env.reset`, `Env.step` and `Env.state_digest` release the Python GIL so
 independent games and record replays run concurrently across worker threads.
 
@@ -886,7 +889,7 @@ selector = managym.Heuristic(max_actions=64)
 obs, _ = game.reset(decks)
 action = selector.select_action(obs)  # original legal index in 0..min(len(actions), 64)
 obs, reward, terminated, truncated, _ = game.step(action)
-selector.reset()  # clear step-local declaration plans before the next game
+selector.reset()  # clear combat plans and per-step play count before the next game
 ```
 
 `select_action` returns an index into the live observation's legal offers and
@@ -918,8 +921,21 @@ the Moon, and a permanent enchanted by Imprisoned in the Moon supplies colorless
 - At priority, the selector estimates whether visible mana can pay for up to two
   casts, counting each flexible source once. It develops a board early, delays
   plays that can wait until after combat, and spends spare mana on abilities
-  such as cracking a Clue. Removal can clear a blocker before attackers are
-  declared. Counters and protective tricks respond to threats on the stack.
+  such as cracking a Clue. Activated abilities with targets (including Equip)
+  score only targets that are legal and affordable under visible cost modifiers,
+  discounts and targeting restrictions; an Equipment passes rather than
+  re-attaching onto its current holder when no net-positive move is reachable
+  (for example, when Dwarven Mauler discounts Equip to `{0}` only on itself
+  while a better creature is unaffordable). Removal can clear a blocker before
+  attackers are declared. Counters and protective tricks respond to threats on
+  the stack.
+- Each selector counts its own non-pass priority plays within the current
+  `(turn, step)` and passes priority once that count exceeds its per-step play
+  budget, so repeatable activations cannot stall a step in native `"heuristic"`
+  seats, `managym.Heuristic.select_action`, or `HeuristicPlayer`. Non-priority
+  prompts (targets, payments and combat declarations) do not count. Changing
+  turn or step or calling `reset()` clears the count, and `Env.fork()` and
+  `Env.snapshot()` copy it.
 - Attack and block plans compare bounded sets of assignments, including
   planeswalker attacks and multi-blocks. Each lane gets a legal defense when
   one is available before the search tries upgrades. Combat evaluation accounts
@@ -933,8 +949,10 @@ the Moon, and a permanent enchanted by Imprisoned in the Moon supplies colorless
   trample damage to the defender.
 - Target and mode choices use each clause's target types and effects. Modes
   combine their clause scores. Mixed or unknown effects favor opposing
-  permanents within the legal target pool. Scry, Surveil and library ordering
-  value the next draw and upcoming land drops. Fixed-source mana payments share
+  permanents within the legal target pool, and attach targeting penalizes an
+  Equipment's current holder when another legal friendly target is offered.
+  Scry, Surveil and library ordering value the next draw and upcoming land
+  drops. Fixed-source mana payments share
   the engine's pure-arithmetic autotapper chooser, preserving follow-up costs
   and applying [source reluctance](../managym/README.md#automatic-source-preference).
   With equal follow-up scores, the heuristic taps an Imprisoned in the Moon
@@ -946,7 +964,8 @@ the Moon, and a permanent enchanted by Imprisoned in the Moon supplies colorless
   Learn, Discard, sacrifice, exile, optional payments, trigger order and legend
   choices. Remaining prompts use a deterministic fallback.
 
-Choices are deterministic for the same visible state and combat decision history.
+Choices are deterministic for the same visible state, combat decision history,
+and prior non-pass priority plays in the current step.
 
 On held-out TLA trophy decks, `native-v4` scored 33.9% against sampled
 `w160l8`. The earlier revision won 82.0% against `native-v3`. See the
