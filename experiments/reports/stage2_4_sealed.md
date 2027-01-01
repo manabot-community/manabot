@@ -114,8 +114,8 @@ Run the focused checks below, then follow the [Sealed commands](../README.md#zer
 
 ```sh
 uv run python -m pytest \
-  tests/test_stage2_4_sealed.py \
-  tests/test_stage2_3_deckbuilder.py \
+  tests/training/test_stage2_4_sealed.py \
+  tests/training/test_stage2_3_deckbuilder.py \
   tests/test_package_boundaries.py \
   tests/test_public_api_contract.py \
   tests/eval/test_experiment_files.py -q
