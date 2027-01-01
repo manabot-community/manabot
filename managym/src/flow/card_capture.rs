@@ -5,7 +5,7 @@ use crate::agent::{
     action::{ActionSpace, ActionType},
     observation::Observation,
 };
-use crate::flow::decision::EffectFrame;
+use crate::flow::decision::Execution;
 #[cfg(test)]
 use crate::state::card::SpellProfile;
 use crate::{
@@ -200,7 +200,7 @@ fn snapshot(game: &Game, object: ObjectId) -> CardSnapshot {
     CardSnapshot {
         copy: object.slot(),
         definition: original.map_or(definition.0, |object| object.definition),
-        name: original.map_or_else(|| data.name.clone(), |object| object.name.clone()),
+        name: original.map_or_else(|| data.name.to_string(), |object| object.name.to_string()),
         incarnation: object.generation(),
         owner: owner.0,
         zone: game.state.zones.zone_of(
@@ -322,7 +322,7 @@ impl Game {
             return None;
         }
         let chooser = space.player.expect("published chooser");
-        let visible = self.visible_objects(chooser);
+        let visible = self.view_for_seat(chooser);
         Some(ExposureChoice {
             revision: self.decision_epoch,
             actor: chooser.0,
@@ -368,7 +368,7 @@ impl Game {
         }
     }
 
-    pub(crate) fn capture_resolution(&mut self, frame: &EffectFrame) {
+    pub(crate) fn capture_resolution(&mut self, frame: &Execution) {
         if let Some(coverage) = &mut self.ability_coverage {
             coverage.resolve(frame);
         }
@@ -381,7 +381,7 @@ impl Game {
                 .map(|card| card.definition)
         });
         if let Some(stats) = &mut self.statistics {
-            stats.resolution(frame.controller.0, definition);
+            stats.resolution(frame.actor.0, definition);
         }
         if let Some(exposure) = self
             .card_capture
@@ -390,7 +390,7 @@ impl Game {
         {
             exposure.resolutions.push(ExposureResolution {
                 revision: self.decision_epoch,
-                controller: frame.controller.0,
+                controller: frame.actor.0,
                 source: frame.source_ref(),
                 definition,
             });
@@ -459,6 +459,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flow::decision::Frame;
     use crate::flow::proposed_event::{EventBinding, ProposedEvent, TokenSource};
     use crate::flow::state_edit::{GameStateEdit, PermanentDestination};
     use crate::state::{ability::Effect, game_object::Target, player::PlayerConfig};
@@ -475,7 +476,9 @@ mod tests {
         let (caster, copier) = (PlayerId(0), PlayerId(1));
         let mut game = Game::new_capturing(configs_with_card(name), 17, true);
         let card = game.state.zones.zone_objects(ZoneType::Hand, caster)[0];
-        let indices = (0..targets.len()).collect();
+        let indices = (0..targets.len())
+            .map(|i| managym_state::bound_program::ClauseId::new(0, i as u16))
+            .collect();
         let spell = game
             .push_spell_to_stack(
                 game.latest_appearance(card).unwrap(),
@@ -483,6 +486,7 @@ mod tests {
                 crate::state::stack_object::TargetAnswers {
                     chosen: targets,
                     clauses: indices,
+                    layout: Default::default(),
                     divisions: Vec::new(),
                 },
                 &Default::default(),
@@ -540,6 +544,7 @@ mod tests {
         );
         assert!(game
             .complete_immediate_batch(batch)
+            .unwrap()
             .iter()
             .all(|event| !event.committed));
         let prevented = game.state.zones.latest().last().unwrap();
@@ -573,8 +578,8 @@ mod tests {
         use ZoneType::{Graveyard, Stack};
 
         let (mut game, copy) = copied_spell("Lightning Bolt", vec![Target::Player(PlayerId(0))]);
-        game.resolve_top_of_stack();
-        game.perform_state_based_actions();
+        game.resolve_top_of_stack().unwrap();
+        game.perform_state_based_actions().unwrap();
 
         assert_eq!(
             copy_history(&game, copy),
@@ -592,11 +597,11 @@ mod tests {
         use ZoneType::{Battlefield, Graveyard, Stack};
 
         let (mut game, copy) = copied_spell("Gray Ogre", vec![]);
-        game.resolve_top_of_stack();
+        game.resolve_top_of_stack().unwrap();
         let token = game.state.zones.successor(copy).unwrap();
         assert_eq!(game.state[token].kind(), ObjectKind::Token);
         game.move_object(token, Graveyard);
-        game.perform_state_based_actions();
+        game.perform_state_based_actions().unwrap();
 
         assert_eq!(
             copy_history(&game, copy),
@@ -613,7 +618,7 @@ mod tests {
     fn capture_matches_the_final_snapshot_of_an_unresolved_spell_copy() {
         let (mut game, copy) = copied_spell("Gray Ogre", vec![]);
         game.state.players[0].life = 0;
-        game.perform_state_based_actions();
+        game.perform_state_based_actions().unwrap();
         assert!(game.is_game_over());
 
         let mut moves = copy_moves(&game, copy);
@@ -707,7 +712,7 @@ mod tests {
             payer,
             ManaCost::parse("R"),
             SpendCompletion::Foretell(card),
-            EffectFrame::new(payer, Vec::new()),
+            Frame::new(payer, Vec::new()),
         )
         .unwrap();
         // A second source arriving on the same turn increases the peak.
@@ -766,7 +771,9 @@ mod tests {
         }
         // Ending the turn during combat also settles the ledger.
         let mut surviving = game.rollback_snapshot();
-        surviving.run_frame(EffectFrame::new(active, vec![Effect::EndTheTurn]));
+        surviving
+            .run_execution(Frame::new(active, vec![Effect::EndTheTurn]))
+            .unwrap();
         let facts = surviving.exposure_mut().unwrap();
         assert_eq!(facts.attackers_lost_for_nothing, [1, 0]);
         assert_eq!(facts.blockers_lost_for_nothing, [0, 1]);
@@ -927,14 +934,17 @@ mod tests {
                 let batch = game.counter_spells([object_id], None, |_| {
                     crate::flow::resolution::CounterFate::Graveyard
                 });
-                game.run_frame(crate::flow::decision::EffectFrame {
-                    batch: Some(batch),
-                    completion: crate::flow::decision::FrameCompletion::Continue,
-                    ..crate::flow::decision::EffectFrame::new(PlayerId(0), vec![])
-                });
+                game.run_execution(
+                    crate::flow::decision::Frame {
+                        batch: Some(batch),
+                        ..crate::flow::decision::Frame::new(PlayerId(0), vec![])
+                    }
+                    .with_root(crate::flow::decision::RootCompletion::Continue),
+                )
+                .unwrap();
             }
             if outcome == "completed" {
-                game.resolve_top_of_stack();
+                game.resolve_top_of_stack().unwrap();
             }
             let exposure = game
                 .card_capture
@@ -997,7 +1007,7 @@ mod tests {
         game.state[object].show_transforming_face(crate::state::game_object::TransformingFaces {
             front,
             back: (back, Arc::clone(&content.definition(back).unwrap().printed)),
-            back_up: true,
+            orientation: crate::state::game_object::Orientation::Back,
         });
         let after = snapshot(&game, object);
         assert_eq!(game.state[object].name, "Forest");

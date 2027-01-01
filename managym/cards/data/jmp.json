@@ -52,5 +52,56 @@
     "types": ["Sorcery"],
     "spell_effects": [{"effect": "CreateToken", "token": "token.dog_1_1_w", "count": 4}],
     "text_box": "Create four 1/1 white Dog creature tokens."
+  },
+  {
+    "key": "jmp.witch_of_the_moors",
+    "scryfall_id": "f484f19a-0121-4173-a70b-6698cc5f6303",
+    "name": "Witch of the Moors",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},
+            "op": "Gt",
+            "right": 0
+          },
+          "program": [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              },
+              "own": true,
+              "chooser": "EachOpponent",
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nAt the beginning of your end step, if you gained life this turn, each opponent sacrifices a creature of their choice and you return up to one target creature card from your graveyard to your hand."
   }
 ]

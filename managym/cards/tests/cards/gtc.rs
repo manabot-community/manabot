@@ -27,7 +27,7 @@ fn guildgates_enter_tapped_and_supply_either_color() {
         tapped_dual_land_pays_either_color(name, colors, |s, land| {
             assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
             assert!(s.game().state.stack_objects.is_empty());
-            assert_eq!(s.game().characteristics(land).subtypes, ["Gate"]);
+            assert_eq!(s.game().characteristics(land).subtypes.as_slice(), ["Gate"]);
         });
     }
 }
@@ -146,15 +146,16 @@ fn consuming_aberration_keeps_known_cards_below_the_revealed_prefix() {
     s.force_permanent_on_battlefield(1, "Consuming Aberration");
     let revealed = pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Plains", "Island"]);
     let island = s.game().state[revealed[3]].definition_id;
-    s.game_mut().state.players[0]
-        .known_library
+    s.game_mut()
+        .state
+        .fixture_library_mut(0)
         .public
         .insert(3, island);
     let spell = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
     cast_card(&mut s, spell);
     settle(&mut s);
     assert_eq!(
-        s.game().state.players[0].known_library.public.get(&0),
+        s.game().state.fixture_library(0).public.get(&0),
         Some(&island),
         "the Island stays known after three cards leave above it"
     );
@@ -194,15 +195,16 @@ fn consuming_aberration_reveals_the_whole_library_if_it_contains_no_land() {
         .copied()
         .unwrap();
     let remembered = s.game().state[second].definition_id;
-    s.game_mut().state.players[1]
-        .known_library
+    s.game_mut()
+        .state
+        .fixture_library_mut(1)
         .public
         .insert(1, remembered);
     let spell = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     cast_card(&mut s, spell);
     settle(&mut s);
     assert_eq!(s.zone_size(1, ZoneType::Library), 0);
-    assert!(s.game().state.players[1].known_library.is_empty());
+    assert!(s.game().state.fixture_library(1).is_empty());
     for card in creatures {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
@@ -294,12 +296,7 @@ fn aurelia_first_declaration_tracks_each_appearance() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(AdditionalCombat::default());
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, aurelia);
@@ -344,12 +341,7 @@ fn aurelia_that_entered_attacking_still_gets_a_first_declaration() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(AdditionalCombat::default());
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.game_mut().state.permanents[token]
         .as_mut()
@@ -549,7 +541,7 @@ fn prime_speaker_zegana_ignores_simultaneous_entrants_and_draws_using_last_power
 fn gruul_guildgate_is_not_a_basic_land_type() {
     crate::support::play::tapped_dual_land_pays_either_color("Gruul Guildgate", "RG", |s, land| {
         let view = s.game().characteristics(land);
-        assert_eq!(view.subtypes, ["Gate"]);
+        assert_eq!(view.subtypes.as_slice(), ["Gate"]);
         assert!(!managym::state::subtype::is_basic_land_type("Gate"));
     });
 }

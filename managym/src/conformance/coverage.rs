@@ -25,10 +25,10 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind,
-            DamageRecipientFilter, Effect, EffectValue, HistoryTurn, KeywordAction, ObjectProperty,
-            ObjectSelector, PaymentCost, PlayerQuantity, PlayerSelector, Program,
-            SpellTargetFilter, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+            Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind, DamageRecipientFilter,
+            Effect, EffectValue, HistoryTurn, KeywordAction, ObjectProperty, ObjectSelector,
+            PaymentCost, PlayerQuantity, PlayerSelector, Program, SpellTargetFilter,
+            TriggerCondition, TriggerSubject, TriggeredAbility, TurnCount, TurnStep,
         },
         card::{
             AbilityRating, ActivationZone, CardDefId, CardType, InsetSpell, Keyword,
@@ -42,7 +42,7 @@ use crate::{
         permanent::CounterKind,
         permission::PlayScope,
         player::PlayerConfig,
-        predicate::{CardPredicate, SourceRelation},
+        predicate::{CardPredicate, FastFlag, SourceRelation},
         zone::ZoneType,
     },
 };
@@ -492,7 +492,7 @@ fn start_for(id: CardDefId, followup: Option<(ActivationZone, &Exercise<'_>)>) -
         player
             .command
             .push(crate::state::player::StartingCommandCard {
-                name: printed.name.clone(),
+                name: printed.name.to_string(),
                 chosen_name: printed
                     .keywords
                     .has(crate::state::card::Keyword::HiddenAgenda)
@@ -600,7 +600,7 @@ fn visit_condition(condition: &Condition, visit: &mut impl FnMut(&Condition)) {
     }
 }
 
-fn printed_triggers(key: CoverageKey) -> Cow<'static, [Ability]> {
+fn printed_triggers(key: CoverageKey) -> Cow<'static, [TriggeredAbility]> {
     let CoverageKey(face, kind, index) = key;
     let printed = default_content_pack().definition(face).unwrap();
     match kind {
@@ -681,7 +681,7 @@ fn transforming_chapter(front: &PrintedCharacteristics) -> Option<u8> {
         .abilities
         .iter()
         .filter_map(|ability| {
-            let Ability::Triggered {
+            let TriggeredAbility {
                 condition: TriggerCondition::Chapter { chapter },
                 program: Program::Effects(effects),
                 ..
@@ -965,8 +965,8 @@ enum PriorCasts {
 }
 
 impl PriorCasts {
-    fn for_upkeep_transform(ability: &Ability) -> Option<Self> {
-        let Ability::Triggered {
+    fn for_upkeep_transform(ability: &TriggeredAbility) -> Option<Self> {
+        let TriggeredAbility {
             condition:
                 TriggerCondition::BeginningOf {
                     step: TurnStep::Upkeep,
@@ -1250,19 +1250,21 @@ fn characteristic_prop(
     predicate: &CardPredicate,
     fits_route: impl Fn(&PrintedCharacteristics) -> bool,
 ) -> Option<&'static str> {
-    if predicate.reads_source() {
+    if predicate.reads(crate::state::predicate::PredicateDomain::SOURCE) {
         return None;
     }
-    let candidates: &[_] = match predicate.subtype.as_deref() {
+    let candidates: &[_] = match predicate.fast().subtype.as_deref() {
         Some("Gate") => &[GATE_LAND],
         Some("Shrine") => &["Northern Air Temple", "Crescent Island Temple"],
-        Some("Elf") if predicate.supertype.is_some() => &["Lathril, Blade of the Elves"],
-        _ if predicate.keyword == Some(Keyword::Flying) => &["Wind Drake"],
-        _ if predicate.card_type == Some(CardType::Enchantment) => &["Honor of the Pure"],
-        _ if predicate.min_power.is_some() || predicate.min_mana_value.is_some() => {
+        Some("Elf") if predicate.fast().supertype.is_some() => &["Lathril, Blade of the Elves"],
+        _ if predicate.fast().keyword == Some(Keyword::Flying) => &["Wind Drake"],
+        _ if predicate.fast().card_type == Some(CardType::Enchantment) => &["Honor of the Pure"],
+        _ if predicate.wire().min_power.is_some() || predicate.min_mana_value().is_some() => {
             &["Hill Giant", "Magnigoth Sentry", "Craw Wurm"]
         }
-        _ if predicate.card_type == Some(CardType::Creature) && !predicate.none_of.is_empty() => {
+        _ if predicate.fast().card_type == Some(CardType::Creature)
+            && !predicate.none_of().is_empty() =>
+        {
             &["Hill Giant", "Magnigoth Sentry", "Wind Drake"]
         }
         _ => return None,
@@ -1284,7 +1286,7 @@ fn matching_prop(
         let printed = pack.definition(id).unwrap();
         id != front
             && fits_route(printed)
-            && predicate.matches_printed_spell(None, printed, ObjectKind::Card, None, 0)
+            && predicate.matches_printed_spell(None, printed, ObjectKind::Card, None, 0, &[])
     })
 }
 
@@ -1298,7 +1300,7 @@ fn crew_with_source(front: CardDefId, attack: Option<&CardPredicate>) -> Option<
     let printed = pack.definition(id).unwrap();
     (id != front
         && attack.is_none_or(|predicate| {
-            predicate.matches_printed_spell(None, printed, ObjectKind::Card, None, 0)
+            predicate.matches_printed_spell(None, printed, ObjectKind::Card, None, 0, &[])
         }))
     .then_some(need)
 }
@@ -1319,7 +1321,7 @@ fn sacrifices_this(effect: &Effect) -> bool {
 
 fn host_attack_sacrifices_source(printed: &PrintedCharacteristics) -> bool {
     printed.abilities.iter().any(|ability| {
-        let Ability::Triggered {
+        let TriggeredAbility {
             condition, program, ..
         } = ability;
         matches!(
@@ -1450,7 +1452,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             .filter(|target| target.min > 0)
         {
             for predicate in target.spec.graveyard_predicates(PlayerId(0), PlayerId(0)) {
-                if predicate.supertype.as_deref() == Some("legendary") {
+                if predicate.fast().supertype.as_deref() == Some("legendary") {
                     if let Some(name) =
                         matching_prop(front, predicate, &["Y'shtola Rhul"], |_| true)
                     {
@@ -1473,12 +1475,18 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 continue;
             };
             for branch in clause.branches_in(ZoneType::Battlefield) {
-                if branch.predicate.attacking && branch.whose.controlled_by.is_opponent() {
+                if branch.predicate.fast().has(FastFlag::Attacking)
+                    && branch.whose.controlled_by.is_opponent()
+                {
                     needs.push(Need::Defend);
                 }
                 if (branch.whose.controlled_by.is_you() || branch.whose.owned_by.is_you())
-                    && branch.predicate.card_type == Some(CardType::Creature)
-                    && branch.predicate.none_of.iter().any(|p| p.subtype.is_some())
+                    && branch.predicate.fast().card_type == Some(CardType::Creature)
+                    && branch
+                        .predicate
+                        .none_of()
+                        .iter()
+                        .any(|p| p.fast().subtype.is_some())
                 {
                     needs.push(Need::NonChangelingTarget);
                 }
@@ -1497,9 +1505,9 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             needs.push(Need::StagePermanent("Wastes"));
         } else if trigger
             .predicate
-            .none_of
+            .none_of()
             .iter()
-            .any(|p| p.card_type == Some(CardType::Land))
+            .any(|p| p.fast().card_type == Some(CardType::Land))
         {
             needs.push(Need::StagePermanent("Mox Pearl"));
         }
@@ -1578,14 +1586,13 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     kind: Some(kind),
                     count,
                 } => needs.push(Need::CounterAtLeast(*kind, i32::from(*count))),
-                PaymentCost::Sacrifice(cost) if cost.predicate.token => {
+                PaymentCost::Sacrifice(cost) if cost.predicate.fast().has(FastFlag::Token) => {
                     for (subtype, token) in [("Food", FOOD_TOKEN), ("Blood", BLOOD_TOKEN)] {
                         if cost.predicate
-                            == (CardPredicate {
-                                subtype: Some(subtype.into()),
-                                token: true,
-                                ..Default::default()
-                            })
+                            == (CardPredicate::default().with(|fields| {
+                                fields.subtype = Some(subtype.into());
+                                fields.token = true;
+                            }))
                         {
                             needs.push(Need::SacrificeTokens {
                                 token,
@@ -1604,7 +1611,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
         if let Some(casts) = PriorCasts::for_upkeep_transform(ability) {
             needs.push(Need::UpkeepTransform { face, casts });
         }
-        let Ability::Triggered {
+        let TriggeredAbility {
             condition,
             intervening_if,
             ..
@@ -1651,6 +1658,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     } => true,
                     TriggerCondition::Sacrificed {
                         subject: TriggerSubject::This,
+                        ..
                     } => host_attack_sacrifices_source(printed),
                     _ => false,
                 };
@@ -1670,7 +1678,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 && printed.play_permissions().any(|play| {
                     play.from == PlayScope::ThisCard(ZoneType::Graveyard)
                         && play.terms.play_lands
-                        && play.terms.predicate.discarded_this_turn
+                        && play.terms.predicate.fast().has(FastFlag::Discarded)
                 });
             if graveyard_entry && !discard_land {
                 if let Some(index) = printed.activated_abilities.iter().position(|ability| {
@@ -1708,6 +1716,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             }) = subject
             {
                 if let Some(kind) = predicate
+                    .fast()
                     .with_counter
                     .filter(|_| !whose.controlled_by.is_opponent())
                 {
@@ -1789,12 +1798,14 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                             subject: TriggerSubject::This,
                             ..
                         } | TriggerCondition::Sacrificed {
-                            subject: TriggerSubject::This
+                            subject: TriggerSubject::This,
+                            ..
                         } | TriggerCondition::LeavesTheBattlefield {
                             subject: TriggerSubject::This,
                             to: None,
                             except_to: None,
-                            per: crate::state::ability::Per::Object
+                            per: crate::state::ability::Per::Object,
+                            while_activating_craft: false,
                         }
                     ),
                 Need::SacrificeSource,
@@ -1924,7 +1935,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 TriggerCondition::BeginningOf { .. } => needs.push(Need::AdvanceTurn),
                 TriggerCondition::Casts { who, predicate, .. }
                     if face == front
-                        && predicate.source_relation == Some(SourceRelation::ChosenColor)
+                        && predicate.source_relation() == Some(SourceRelation::ChosenColor)
                         && printed.replacement_effects.iter().any(|effect| {
                             matches!(
                                 effect,

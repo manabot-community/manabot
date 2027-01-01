@@ -2,13 +2,14 @@ use crate::ability::{Modes, ObjectClause, Program};
 use crate::cost_modification::{ActivatedKind, CostModification};
 use crate::payment::Toward;
 use crate::permanent::RoomDoor;
+use crate::symbol::{NameId, SubtypeId, Supertypes};
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 use strum::VariantArray;
 
 use super::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
-        PlayerSelector, TargetClauses, TargetRequirement, TargetSpec, Whose,
+        Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
+        TargetClauses, TargetRequirement, TargetSpec, TriggeredAbility, Whose,
     },
     game_object::{ObjectId, PlayerId},
     mana::{Color, Colors, Mana, ManaCost},
@@ -182,6 +183,10 @@ impl CardTypeSet {
     #[inline]
     pub fn iter(&self) -> CardTypeIter {
         CardTypeIter(self.0)
+    }
+
+    pub fn intersects(self, other: Self) -> bool {
+        self.0 & other.0 != 0
     }
 
     /// The types in both sets, in `CardType` order.
@@ -481,6 +486,9 @@ pub enum TriggeredManaOutput {
     /// Growth). The engine resolves it to `Fixed` from the source's entry
     /// choice when the trigger is read; unresolved it adds nothing.
     ChosenColor,
+    /// "adds an additional one mana of any color" (Buried in the Garden):
+    /// the tapping player chooses among the five colors (CR 106.12a).
+    AnyColor,
 }
 
 impl TriggeredManaOutput {
@@ -492,6 +500,13 @@ impl TriggeredManaOutput {
         }
         match self {
             Self::ChosenColor => smallvec::SmallVec::new(),
+            Self::AnyColor => (0..5)
+                .map(|slot| {
+                    let mut mana = Mana::default();
+                    mana.mana[slot] = 1;
+                    mana
+                })
+                .collect(),
             Self::Fixed(mana) => smallvec::smallvec![mana.clone()],
             Self::FixedIfProduced {
                 produced: wanted,
@@ -604,6 +619,8 @@ macro_rules! for_each_keyword {
             /// CR 702.150a — Enters with two fewer loyalty counters for each
             /// Phyrexian mana symbol of its cost paid with life.
             Compleated => compleated,
+            /// CR 702.118a — Can't be blocked by creatures with greater power.
+            Skulk => skulk,
         }
     };
 }
@@ -797,6 +814,12 @@ pub enum StaticScope {
     /// battlefield part is an ordinary layer target; the rest is read through
     /// the board's `global_added_colors`.
     AllObjects,
+    /// "Creatures you control are the chosen type ... The same is true for
+    /// creature spells you control and creature cards you own that aren't on
+    /// the battlefield" (Leyline of Transformation, CR 205.3, 613.1d). The
+    /// battlefield part is an ordinary layer target; the rest is read through
+    /// the board's `off_battlefield_creature_types`.
+    YourCreaturesAndCreatureCards,
     /// "Creatures attacking you" (Boarded Window): matching permanents whose
     /// combat defender is the source's controller. A creature attacking a
     /// planeswalker or battle that player controls is not attacking them
@@ -880,7 +903,7 @@ pub struct StaticTypeGrant {
     /// Subtypes added with them ("is an Avatar in addition to its other
     /// types").
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub subtypes: Vec<String>,
+    pub subtypes: Vec<SubtypeId>,
     /// "as long as ...", asked of the source's controller with the source as
     /// its permanent; absent for an unconditional grant.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -912,8 +935,8 @@ impl StaticTypeGrant {
 pub struct SetCharacteristics {
     /// The name it sets: a rules value, unlike a definition's own `name`, so
     /// it reaches the learning tokens.
-    pub named: String,
-    pub creature_types: Vec<String>,
+    pub named: NameId,
+    pub creature_types: Vec<SubtypeId>,
     pub power: i32,
     pub toughness: i32,
 }
@@ -953,7 +976,7 @@ pub struct StaticKeywordGrant {
 )]
 pub struct StaticLandType {
     pub predicate: CardPredicate,
-    pub subtype: String,
+    pub subtype: SubtypeId,
     /// A source question (counters): asked with the source as its permanent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub condition: Option<Condition>,
@@ -973,7 +996,7 @@ pub struct StaticLandType {
 )]
 pub struct StaticTriggeredGrant {
     pub scope: StaticScope,
-    pub ability: Box<Ability>,
+    pub ability: Box<TriggeredAbility>,
 }
 
 /// A static rule-changing restriction: "[scope] can't attack or block",
@@ -1084,6 +1107,9 @@ pub enum Restriction {
     /// source's controller and their planeswalkers are not legal defenders,
     /// though battles they protect still are.
     CantAttackYouOrPlaneswalkers,
+    /// "Can't become suspected" (CR 101.2, 701.60a): an instruction to
+    /// suspect it does nothing.
+    CantBecomeSuspected,
 }
 
 impl Restriction {
@@ -1114,6 +1140,7 @@ impl Restriction {
         Self::CantBlockAlone,
         Self::CantTurnFaceUp,
         Self::CantAttackYouOrPlaneswalkers,
+        Self::CantBecomeSuspected,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -1231,6 +1258,13 @@ pub enum DamageTransform {
     /// prevention, once per prevented event, by the replacement's source.
     /// Nothing is dealt when the damage can't be prevented (CR 615.12).
     PreventAndRetaliate,
+    /// "Prevent that damage and each opponent mills that many cards" (CR
+    /// 615.1, 615.5): `who` is relative to the replacement's controller. The
+    /// mill is the damage that would have been dealt, so it still happens
+    /// when damage can't be prevented (CR 615.12) and the damage is dealt.
+    PreventAndMill {
+        who: Actor,
+    },
     /// Put that many counters on the recipient instead of dealing damage
     /// (CR 614.6). This applies even when damage can't be prevented.
     ReplaceWithCounters(CounterKind),
@@ -1262,6 +1296,9 @@ pub enum RedirectTarget {
     Selected,
     #[author(runtime)]
     Exact(#[serde(serialize_with = "crate::game_object::exact")] crate::game_object::ObjectId),
+    /// A player the effect's target pinned as the destination (CR 614.9, 120.3).
+    #[author(runtime)]
+    ExactPlayer(PlayerId),
 }
 
 impl DamageTransform {
@@ -1282,6 +1319,7 @@ impl DamageTransform {
             | Self::PreventAndRemoveCounters { .. }
             | Self::PreventAndAddCounters { .. }
             | Self::PreventAndRetaliate
+            | Self::PreventAndMill { .. }
             | Self::PreventNext { .. }
             | Self::PreventNextAmount(_) => true,
             Self::Double
@@ -1306,6 +1344,7 @@ impl DamageTransform {
         matches!(
             self,
             Self::PreventAndRemoveCounters { .. }
+                | Self::PreventAndMill { .. }
                 | Self::PreventAndAddCounters {
                     amount: PreventionCounterAmount::Fixed(_),
                     ..
@@ -1315,16 +1354,17 @@ impl DamageTransform {
 }
 
 impl ReplacementEffect {
-    pub fn redirection(&self) -> Option<(ObjectId, u32)> {
+    /// CR 614.9: where a resolved redirection shield sends damage, once pinned.
+    pub fn redirection(&self) -> Option<(RedirectTarget, u32)> {
         match self {
             Self::ModifyDamage {
                 transform:
                     DamageTransform::RedirectNext {
                         amount,
-                        to: RedirectTarget::Exact(dest),
+                        to: to @ (RedirectTarget::Exact(_) | RedirectTarget::ExactPlayer(_)),
                     },
                 ..
-            } => Some((*dest, *amount)),
+            } => Some((*to, *amount)),
             _ => None,
         }
     }
@@ -1797,9 +1837,20 @@ pub enum ValueChoiceKind {
     AnchorWord(Vec<String>),
     /// CR 205.2a: choose any card type.
     CardType,
+    /// An explicit list of creature types in printed order (CR 205.3m).
+    CreatureTypes(Vec<&'static str>),
 }
 
 impl ValueChoiceKind {
+    pub fn creature_types(&self) -> &[&'static str] {
+        match self {
+            Self::CreatureType => crate::subtype::creature_type_names(),
+            Self::LorwynCreatureType => &crate::subtype::LORWYN_CREATURE_TYPES,
+            Self::CreatureTypes(names) => names,
+            _ => &[],
+        }
+    }
+
     pub fn card_types(&self) -> &'static [CardType] {
         match self {
             Self::CardType => &CardType::CHOOSABLE,
@@ -1844,6 +1895,13 @@ pub enum TransformAction {
 pub enum EntryUnless {
     Condition(Condition),
     Pay(PaymentCost),
+    /// "You may pay [cost]. This enters tapped unless you paid or [condition]"
+    /// (CR 614.1c): the payment is offered only while the condition fails,
+    /// since paying changes nothing once it holds.
+    PayOrCondition {
+        cost: PaymentCost,
+        condition: Condition,
+    },
 }
 
 /// What `ReplaceTokenCreation` creates in place of each replaced token.
@@ -1956,6 +2014,11 @@ pub enum ReplacementEffect {
         #[author(default = false)]
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         returns: bool,
+        /// "If you do, it becomes plotted" (CR 702.170a): the exiled card
+        /// is plotted.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        plotted: bool,
     },
     /// A discard goes to `to` instead of the graveyard (CR 701.9c, 614.1a)
     /// when an effect `by` this player causes it.
@@ -2008,6 +2071,16 @@ pub enum ReplacementEffect {
         predicate: CardPredicate,
         effects: Vec<Effect>,
     },
+    /// "If a creature matching [whose] would explore, [effects] instead"
+    /// (CR 614.1a, 701.44a). The effects run as the source's controller with
+    /// the exploring creature remembered; the explore inside them is the
+    /// creature's own, which this replacement cannot apply to again (CR 614.5).
+    ExploreInstead {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: CardPredicate,
+        effects: Vec<Effect>,
+    },
     /// "As this creature transforms into [this face], ..." (CR 614.1c): part
     /// of the transform of a permanent already on the battlefield, read from
     /// the face it turns to. Nothing uses the stack, and a permanent entering
@@ -2015,6 +2088,15 @@ pub enum ReplacementEffect {
     AsTransforms(TransformAction),
     /// Life gained becomes `gained * multiplier + additional` (CR 614.1a).
     ModifyLifeGain {
+        who: super::ability::Actor,
+        #[author(default = 1)]
+        #[serde(skip_serializing_if = "is_one_multiplier")]
+        multiplier: i32,
+        additional: i32,
+    },
+    /// Life lost becomes `lost * multiplier + additional` (CR 119.3, 614.1a).
+    /// It covers every loss of life, damage to a player included (CR 120.3a).
+    ModifyLifeLoss {
         who: super::ability::Actor,
         #[author(default = 1)]
         #[serde(skip_serializing_if = "is_one_multiplier")]
@@ -2093,6 +2175,11 @@ pub enum ReplacementEffect {
         tapped_if: Option<Box<Condition>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
+        /// Further counter kinds placed by this same replacement effect
+        /// (CR 614.1c): "enters with two +1/+1 counters and a lifelink counter".
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        extra_counters: Vec<(CounterKind, EffectValue)>,
     },
     /// While this permanent is on the battlefield, unspent mana its
     /// controller would lose as a step or phase ends becomes red instead
@@ -2145,6 +2232,11 @@ pub enum ReplacementEffect {
         #[author(default = Actor::You)]
         #[serde(skip_serializing_if = "Actor::is_you")]
         controlled_by: Actor,
+        /// Only matching tokens are multiplied ("creature tokens"); default
+        /// is every token.
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
+        predicate: CardPredicate,
         multiplier: i32,
     },
     /// "If one or more tokens that are creatures would be created under your
@@ -2252,6 +2344,13 @@ pub enum ReplacementEffect {
         cost: super::ability::PaymentCost,
         otherwise: ZoneType,
     },
+    /// "As this permanent is turned face up, put `count` `kind` counters on
+    /// it" (CR 614.1c, 708.8, 122.6): part of the turn-up, so nothing uses the
+    /// stack. `count` reads the board with this permanent as the source.
+    TurnedFaceUpWithCounters {
+        kind: CounterKind,
+        count: EffectValue,
+    },
 }
 
 /// An instruction a mana ability may carry beyond its output without
@@ -2277,6 +2376,11 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
         | Effect::WhenYouDo { .. }
         | Effect::PutCounters {
             on: ObjectSelector::This,
+            ..
+        }
+        // CR 605.1a, 605.3b: Temple of Cyclical Time removes its own time counter inline.
+        | Effect::RemoveCounters {
+            from: ObjectSelector::This,
             ..
         }
         // CR 605.3b: the suffix runs inline, so a land that sacrifices itself
@@ -2377,6 +2481,32 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
         vec![mana.clone()],
     );
     assert!(hand_and_tap.is_mana_ability() && hand_and_tap.pays_inline());
+    let forage = with(
+        vec![PaymentCost::source(How::Tapped), PaymentCost::Forage],
+        vec![mana.clone()],
+    );
+    assert!(forage.is_mana_ability() && forage.pays_inline());
+    assert!(forage.mana_tap_needs_decision());
+    assert!(forage.mana_activation_has_side_effects());
+    for extra in [
+        PaymentCost::Forage,
+        PaymentCost::CollectEvidence(3),
+        PaymentCost::ExileFromGraveyard {
+            predicate: CardPredicate::default(),
+            count: 1,
+        },
+        PaymentCost::Sacrifice(SacrificeCost {
+            predicate: CardPredicate::default(),
+            count: 1,
+            another: false,
+            attached_to_source: false,
+            distinct_names: false,
+        }),
+    ] {
+        let mut mixed = forage.clone();
+        mixed.costs.push(extra);
+        assert!(!mixed.pays_inline());
+    }
     // Mana added by a nested instruction counts.
     let nested = with(
         tap(),
@@ -2435,6 +2565,7 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
     let library_cost = with(
         vec![PaymentCost::Exile {
             what: ObjectSelector::Zone(ZoneType::Library),
+            linked: false,
         }],
         vec![mana],
     );
@@ -2459,6 +2590,7 @@ pub fn materialize_one_color_mana(
     restriction: Option<&crate::mana::ManaRestriction>,
     spend_effect: Option<&crate::mana::SpendEffect>,
     chosen: Option<&crate::permanent::ValueChoice>,
+    expiry: crate::mana::ManaExpiry,
 ) -> Effect {
     use crate::{mana::ManaClass, permanent::ValueChoice};
     let amount = amount.max(0) as usize;
@@ -2469,7 +2601,7 @@ pub fn materialize_one_color_mana(
     let output = |color: Color| {
         let mut amounts = [0; 6];
         amounts[color as usize] = amount.min(u8::MAX as usize) as u8;
-        if restriction.is_none() && spend_effect.is_none() {
+        if restriction.is_none() && spend_effect.is_none() && expiry.is_step() {
             return Mana {
                 mana: amounts,
                 ..Mana::default()
@@ -2477,6 +2609,7 @@ pub fn materialize_one_color_mana(
         }
         Mana::of_class(
             ManaClass {
+                expiry,
                 restriction: restriction.clone(),
                 effect: spend_effect.cloned(),
                 ..ManaClass::default()
@@ -2586,7 +2719,7 @@ pub fn mana_output_choices(effect: &Effect) -> Option<Vec<Mana>> {
 }
 
 /// Whether `effect` has concrete fixed mana outputs (`mana_choices` is `Some`).
-fn is_static_mana_output(effect: &Effect) -> bool {
+pub fn is_static_mana_output(effect: &Effect) -> bool {
     fixed_mana_output(effect).is_some()
         || matches!(
             effect,
@@ -2637,7 +2770,49 @@ pub fn is_mana_output(effect: &Effect) -> bool {
     }
 }
 
+/// The largest "spells with mana value N or greater" restriction (CR 106.6)
+/// on mana `effect` could add, 0 when none. Branches of a condition or choice
+/// count by their largest, since either may be taken.
+pub fn mana_output_min_spell_mana_value(effect: &Effect) -> u8 {
+    match effect {
+        Effect::AddOneColorManaValue {
+            restriction: Some(restriction),
+            ..
+        }
+        | Effect::AddManaCombination {
+            restriction: Some(restriction),
+            ..
+        } => restriction.min_spell_mana_value().unwrap_or(0),
+        Effect::AddMana { mana, .. } => mana.max_spell_min_mana_value(),
+        Effect::If {
+            then, otherwise, ..
+        } => [then, otherwise]
+            .into_iter()
+            .flatten()
+            .map(mana_output_min_spell_mana_value)
+            .max()
+            .unwrap_or(0),
+        Effect::ChooseOne { options } => options
+            .iter()
+            .flatten()
+            .map(mana_output_min_spell_mana_value)
+            .max()
+            .unwrap_or(0),
+        _ => 0,
+    }
+}
+
 impl ActivatedAbilityDefinition {
+    /// CR 702.167a: this is a craft ability, whether marked or paying
+    /// `Craft` materials.
+    pub fn is_craft(&self) -> bool {
+        self.craft
+            || self
+                .costs
+                .iter()
+                .any(|cost| matches!(cost, PaymentCost::Craft { .. }))
+    }
+
     /// CR 601.2f prices the total only after all additional mode costs are known.
     pub fn has_mode_costs(&self) -> bool {
         self.effects
@@ -2785,6 +2960,7 @@ impl ActivatedAbilityDefinition {
                 cost,
                 PaymentCost::SacrificeX(_)
                     | PaymentCost::SacrificeManaValueX(_)
+                    | PaymentCost::ExileTotalManaValueX { .. }
                     | PaymentCost::TapX(_)
                     | PaymentCost::ExileFromGraveyardX { .. }
                     | PaymentCost::DiscardX
@@ -2799,6 +2975,15 @@ impl ActivatedAbilityDefinition {
         self.costs
             .iter()
             .any(|cost| matches!(cost, PaymentCost::SacrificeManaValueX(_)))
+    }
+
+    /// The permanents whose total mana value an announced X is, if the
+    /// ability exiles them (CR 107.1c): X is any sum a nonempty subset makes.
+    pub fn exile_total_mana_value_x(&self) -> Option<(&CardPredicate, bool)> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::ExileTotalManaValueX { predicate, another } => Some((predicate, *another)),
+            _ => None,
+        })
     }
 
     /// The permanents an announced X may tap, if the ability taps X.
@@ -2861,9 +3046,18 @@ impl ActivatedAbilityDefinition {
                 }
                 PaymentCost::SacrificeManaValueX(sacrifice) => {
                     let mut sacrifice = sacrifice.clone();
-                    sacrifice.predicate.min_mana_value = Some(count);
-                    sacrifice.predicate.max_mana_value = Some(count);
+                    sacrifice.predicate = sacrifice.predicate.with(|w| {
+                        w.min_mana_value = Some(count);
+                        w.max_mana_value = Some(count);
+                    });
                     *cost = PaymentCost::Sacrifice(sacrifice);
+                }
+                PaymentCost::ExileTotalManaValueX { predicate, another } => {
+                    *cost = PaymentCost::ExileTotalManaValue {
+                        predicate: predicate.clone(),
+                        another: *another,
+                        total: count,
+                    };
                 }
                 PaymentCost::TapX(tap) => {
                     let mut tap = tap.clone();
@@ -2923,10 +3117,9 @@ impl ActivatedAbilityDefinition {
 
     /// Equip {cost}: the equip target must also match `predicate` (CR 702.6a).
     pub fn equip_matching(mana_cost: ManaCost, predicate: CardPredicate) -> Self {
-        let target = TargetSpec::permanent_you_control(CardPredicate {
-            card_type: Some(CardType::Creature),
-            ..predicate
-        });
+        let target = TargetSpec::permanent_you_control(
+            predicate.with(|fields| fields.card_type = Some(CardType::Creature)),
+        );
         Self {
             equip: true,
             restrictions: ActivationRestrictions::sorcery(),
@@ -2939,22 +3132,31 @@ impl ActivatedAbilityDefinition {
     /// Output and later instructions of a mana activation supported by the
     /// payment engine. Each activation consumes a resource even if it adds
     /// no usable mana. A counter-only activation cannot replenish counters.
-    /// The payment engine pays one unrestricted "exile N cards from your
-    /// graveyard" cost by count, but not other graveyard-exile costs or a
-    /// chosen tap together with a chosen departure, so those activations
-    /// go on the stack.
+    /// Inline graveyard costs are a single unrestricted exile count,
+    /// fixed evidence threshold or forage. Forage owns the choice of
+    /// which permanent (if any) to sacrifice.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
         let (output, suffix) = match &self.effects {
             Program::Effects(effects) => effects.split_first()?,
             _ => return None,
         };
-        if self.zone != ActivationZone::Battlefield
-            || !is_mana_output(output)
-            || self.waterbend
+        if self.zone != ActivationZone::Battlefield || !is_mana_output(output) {
+            return None;
+        }
+        // Inline payment supports one kind of chosen permanent cost.
+        let tap = self.tap_cost();
+        let sacrifice = self.sacrifice();
+        let exile = self.mana_exile();
+        let forage = self.has_forage_cost();
+        let choices = [tap.is_some(), sacrifice.is_some(), exile.is_some(), forage]
+            .into_iter()
+            .filter(|&present| present)
+            .count();
+        if self.waterbend
             || self.loyalty_cost().is_some()
-            || self.tap_cost().is_some()
-                && (self.sacrifice().is_some() || self.mana_exile().is_some())
-            || self.sacrifice().is_some() && self.mana_exile().is_some()
+            || choices > 1
+            || forage && self.sole_graveyard_cost().is_none()
+            || self.has_collect_evidence_cost() && self.mana_collect_evidence().is_none()
             || self.has_graveyard_exile_cost() && self.mana_graveyard_exile().is_none()
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
@@ -2968,9 +3170,9 @@ impl ActivatedAbilityDefinition {
         let finite = self.source_departure().is_some()
             || self.taps_source()
             || self.is_use_limited()
-            || self.tap_cost().is_some_and(|cost| cost.count > 0)
-            || self.sacrifice().is_some_and(|cost| cost.count > 0)
-            || self.mana_exile().is_some()
+            || tap.is_some_and(|cost| cost.count > 0)
+            || sacrifice.is_some_and(|cost| cost.count > 0)
+            || exile.is_some()
             || self.remove_counters().is_some_and(|(_, count)| count > 0)
                 && self.add_counters().is_none();
         (finite && suffix.iter().all(is_mana_suffix_effect)).then_some((output, suffix))
@@ -2985,6 +3187,7 @@ impl ActivatedAbilityDefinition {
                         clause,
                         except: None,
                     },
+                ..
             } => Some(clause.as_ref()),
             _ => None,
         })
@@ -2997,33 +3200,65 @@ impl ActivatedAbilityDefinition {
             .any(|cost| matches!(cost, PaymentCost::ExileFromGraveyard { count, .. } if *count > 0))
     }
 
-    /// The count of cards a mana ability exiles from its controller's
-    /// graveyard: its only graveyard cost, with any card eligible.
+    pub fn has_collect_evidence_cost(&self) -> bool {
+        self.costs.iter().any(|cost| {
+            matches!(
+                cost,
+                PaymentCost::CollectEvidence(_)
+                    | PaymentCost::CollectEvidenceLinked(_)
+                    | PaymentCost::CollectEvidenceValue(_)
+                    | PaymentCost::CollectEvidenceX
+            )
+        })
+    }
+
+    pub fn has_forage_cost(&self) -> bool {
+        self.costs.contains(&PaymentCost::Forage)
+    }
+
+    fn sole_graveyard_cost(&self) -> Option<&PaymentCost> {
+        let mut costs = self.costs.iter().filter(|cost| {
+            matches!(
+                cost,
+                PaymentCost::ExileFromGraveyard { count: 1.., .. }
+                    | PaymentCost::ExileFromGraveyardSymbols { .. }
+                    | PaymentCost::ExileFromGraveyardCardTypes { .. }
+                    | PaymentCost::Craft { .. }
+                    | PaymentCost::Forage
+                    | PaymentCost::CollectEvidence(_)
+                    | PaymentCost::CollectEvidenceLinked(_)
+                    | PaymentCost::CollectEvidenceValue(_)
+                    | PaymentCost::CollectEvidenceX
+            )
+        });
+        let cost = costs.next()?;
+        costs.next().is_none().then_some(cost)
+    }
+
+    /// A single unrestricted count of cards to exile.
     pub fn mana_graveyard_exile(&self) -> Option<u8> {
-        let mut exiles = self.costs.iter().filter_map(|cost| match cost {
-            PaymentCost::ExileFromGraveyard { predicate, count } if *count > 0 => {
-                Some((predicate, *count))
+        match self.sole_graveyard_cost()? {
+            PaymentCost::ExileFromGraveyard { predicate, count }
+                if *predicate == CardPredicate::default() =>
+            {
+                Some(*count)
             }
             _ => None,
-        });
-        let (predicate, count) = exiles.next()?;
-        (exiles.next().is_none()
-            && !self.costs.iter().any(|cost| {
-                matches!(
-                    cost,
-                    PaymentCost::ExileFromGraveyardSymbols { .. }
-                        | PaymentCost::ExileFromGraveyardCardTypes { .. }
-                        | PaymentCost::CollectEvidence(_)
-                )
-            })
-            && *predicate == CardPredicate::default())
-        .then_some(count)
+        }
+    }
+
+    /// CR 701.59a. Inline activations support one fixed, unlinked threshold.
+    pub fn mana_collect_evidence(&self) -> Option<u16> {
+        match self.sole_graveyard_cost()? {
+            PaymentCost::CollectEvidence(value) => Some(*value),
+            _ => None,
+        }
     }
 
     /// Whether the payment engine runs this activation inline, adding its
     /// mana without using the stack ([`Self::mana_parts`]).
     pub fn pays_inline(&self) -> bool {
-        self.mana_parts().is_some()
+        self.mana_parts().is_some() || self.hand_exile_mana().is_some()
     }
 
     /// CR 605.1a: not a loyalty ability, no target, could add mana as it
@@ -3059,6 +3294,7 @@ impl ActivatedAbilityDefinition {
                 chosen_color,
                 restriction,
                 spend_effect,
+                expiry,
             },
             _,
         )) = self.mana_parts()
@@ -3071,6 +3307,7 @@ impl ActivatedAbilityDefinition {
             restriction.as_ref(),
             spend_effect.as_ref(),
             chosen,
+            *expiry,
         );
         if let Some(effects) = self.effects.effects_mut() {
             effects[0] = output;
@@ -3083,6 +3320,34 @@ impl ActivatedAbilityDefinition {
     pub fn mana_choices(&self) -> Option<Vec<Mana>> {
         let (output, _) = self.mana_parts()?;
         mana_output_choices(output)
+    }
+
+    /// CR 605.1a, 605.3b: the fixed mana of a hand mana ability whose only
+    /// cost is exiling its own card ("Exile this card from your hand: Add
+    /// {R}"). It is paid and resolved in the activation, with no stack object.
+    pub fn hand_exile_mana(&self) -> Option<&Mana> {
+        if self.zone != ActivationZone::Hand {
+            return None;
+        }
+        let Program::Effects(effects) = &self.effects else {
+            return None;
+        };
+        let [effect] = effects.as_slice() else {
+            return None;
+        };
+        (self.is_mana_ability()
+            && self.mana_cost.mana_value == 0
+            && self.mana_cost.x == 0
+            && matches!(
+                self.costs.as_slice(),
+                [PaymentCost::Object {
+                    what: ObjectSelector::This,
+                    how: How::Exiled,
+                }]
+            ))
+        .then(|| fixed_mana_output(effect))
+        .flatten()
+        .filter(|mana| mana.total() > 0 && mana.classes().is_empty())
     }
 
     /// Tapping this permanent is the entire cost and producing mana its only effect.
@@ -3221,18 +3486,19 @@ impl ActivatedAbilityDefinition {
         })
     }
 
-    /// Whether part of the cost is paid by the permanent that granted this
-    /// ability (exiling or tapping it), which the activation then names.
-    pub fn has_grantor_cost(&self) -> bool {
-        self.costs.iter().any(|cost| {
-            matches!(
-                cost,
-                PaymentCost::Object {
-                    what: ObjectSelector::Grantor,
-                    ..
-                }
-            )
+    /// Costs naming the permanent that granted this ability (CR 109.2).
+    pub fn grantor_costs(&self) -> impl Iterator<Item = How> + '_ {
+        self.costs.iter().filter_map(|cost| match cost {
+            PaymentCost::Object {
+                what: ObjectSelector::Grantor,
+                how,
+            } => Some(*how),
+            _ => None,
         })
+    }
+
+    pub fn has_grantor_cost(&self) -> bool {
+        self.grantor_costs().next().is_some()
     }
 
     /// Whether a cost does `how` to the object `what` names.
@@ -3280,17 +3546,6 @@ impl ActivatedAbilityDefinition {
         self.pays_with(&ObjectSelector::This, How::Exerted)
     }
 
-    /// "Exile [the permanent granting this ability]".
-    pub fn exiles_grantor(&self) -> bool {
-        self.pays_with(&ObjectSelector::Grantor, How::Exiled)
-    }
-
-    /// "Tap [the permanent granting this ability]" (Fishing Pole); the
-    /// grantor must be untapped.
-    pub fn taps_grantor(&self) -> bool {
-        self.pays_with(&ObjectSelector::Grantor, How::Tapped)
-    }
-
     /// Discard this card (cycling, CR 702.29); only hand abilities do.
     pub fn discards_source(&self) -> bool {
         self.pays_with(&ObjectSelector::This, How::Discarded)
@@ -3335,7 +3590,9 @@ impl ActivatedAbilityDefinition {
     }
 
     fn mana_cost_has_side_effects(&self) -> bool {
-        self.life_cost() > 0
+        self.has_collect_evidence_cost()
+            || self.has_forage_cost()
+            || self.life_cost() > 0
             || self.remove_counters().is_some()
             || self.add_counters().is_some()
             || self.source_leaves()
@@ -3439,6 +3696,11 @@ pub struct SacrificeCost {
     /// Only permanents attached to the cost's source (CR 301.5c).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attached_to_source: bool,
+    /// "with different names" (CR 201.2): each sacrificed permanent has a
+    /// name unlike every other permanent paid toward this cost.
+    #[author(default = false)]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub distinct_names: bool,
 }
 
 fn sacrifices_one(count: &usize) -> bool {
@@ -3566,11 +3828,19 @@ pub struct ActivatedAbilityDefinition {
     /// This activation is Scavenge (CR 702.97a).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub scavenge: bool,
+    /// This activation is an unearth ability (CR 702.84a), which
+    /// `has_unearth` predicates read.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unearth: bool,
     /// This activation is a ninjutsu ability (CR 702.49a): it returns an
     /// unblocked attacker you control and puts its source onto the battlefield
     /// attacking the same defender.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ninjutsu: bool,
+    /// This activation is a craft ability (CR 702.167a): the permanents its
+    /// exile costs name besides the source are its materials.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub craft: bool,
     /// This activation is an equip ability (CR 702.6a), which effects such as
     /// "equip abilities you activate cost less" read. Other abilities that
     /// attach their source are not.
@@ -4111,6 +4381,16 @@ pub enum InheritedAbilitySource {
     ExiledWithSource,
     /// The cards in the graveyards of these players (CR 404).
     Graveyard(crate::ability::Actor),
+    /// The permanents these players control (CR 613.1f). With `different_name`,
+    /// only those that don't share the source's name (CR 201.2a).
+    Battlefield {
+        #[author(default = Actor::You)]
+        #[serde(skip_serializing_if = "Actor::is_you")]
+        who: crate::ability::Actor,
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        different_name: bool,
+    },
 }
 
 /// CR 701.6: matching spells controlled by these players can't be countered.
@@ -4228,9 +4508,15 @@ pub enum StaticAbility {
         #[author(default = Actor::You)]
         #[serde(skip_serializing_if = "Actor::is_you")]
         who: Actor,
-        modification: Box<crate::effect::Modification>,
+        modification: Box<crate::effect::Modification<crate::ability::EffectValue>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
+        /// CR 303.4: an Aura attached to a player gives the rule to the
+        /// enchanted player alone ("Enchanted player can't gain life");
+        /// `who` is then unused. An unattached Aura gives it to no one.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        enchanted: bool,
     },
     SpellsCantBeCountered(UncounterableSpells),
     /// One continuous effect whose parts may apply in different layers.
@@ -4264,6 +4550,12 @@ pub enum StaticAbility {
         #[author(default = StaticScope::This)]
         #[serde(skip_serializing_if = "StaticScope::is_this")]
         scope: StaticScope,
+        /// "You may activate each of those abilities only once each turn"
+        /// (CR 602.5b): every inherited activation, mana abilities included,
+        /// is limited per donor card.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        once_each_turn: bool,
     },
     /// A blocking restriction on the creatures in scope (CR 509.1b).
     BlockRestriction(StaticBlockRestriction),
@@ -4306,6 +4598,9 @@ pub enum StaticAbility {
     },
     /// "You may look at the top card of your library any time" (CR 401.2).
     LookAtLibraryTop,
+    /// "Each nonland card in your library has plot. Its plot cost is equal to
+    /// its mana cost" while on top (CR 702.170f).
+    PlotLibraryTop,
     /// Both players see the top card of this permanent's controller's library.
     RevealLibraryTop,
     /// "Equipped creature has \"...\"": an activated ability the creature
@@ -4339,6 +4634,19 @@ pub enum StaticAbility {
         cost: ManaCost,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
+        /// "...you or planeswalkers you control": also taxes attacks on the
+        /// controller's planeswalkers (CR 508.1d); battles stay untaxed.
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        include_planeswalkers: bool,
+    },
+    /// "Creatures can't block unless their controller pays [cost] for each of
+    /// those creatures" (CR 509.1c, 509.1d): a cost to block, paid by the
+    /// defending player once per blocking creature.
+    BlockTax {
+        cost: ManaCost,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
     },
     /// Matching objects entering the battlefield don't cause abilities to trigger (CR 603.6a).
     SuppressEntersTriggers(CardPredicate),
@@ -4367,7 +4675,7 @@ pub enum StaticAbility {
     /// face never already holds them.
     OffBattlefieldCharacteristics {
         types: Vec<CardType>,
-        subtypes: Vec<String>,
+        subtypes: Vec<SubtypeId>,
         power: i32,
         toughness: i32,
     },
@@ -4376,7 +4684,12 @@ pub enum StaticAbility {
     TriggeredGrant(StaticTriggeredGrant),
     /// "Untap this during each other player's untap step" (CR 502.3): it
     /// untaps in its controller's opponents' untap steps as well as theirs.
+    // compatibility: remove in 0.5.0 (merge into `UntapsPermanentsDuringOtherUntapSteps` with `StaticScope::This`)
     UntapsDuringOtherUntapSteps,
+    /// "Untap each [predicate] you control during each other player's untap
+    /// step" (CR 502.3, Prop Room). The static lives on the source, so losing
+    /// its abilities stops the untap, unlike a granted ability on the matches.
+    UntapsPermanentsDuringOtherUntapSteps(StaticScope),
     /// "You may choose not to untap this during your untap step" (CR 502.3):
     /// asked of its controller each untap step it is tapped.
     MayNotUntap,
@@ -4419,6 +4732,15 @@ pub enum StaticAbility {
         #[serde(skip_serializing_if = "Actor::is_you")]
         who: Actor,
         predicate: crate::predicate::CardPredicate,
+        /// "A spell you cast from exile" (CR 601.2a).
+        #[author(default = crate::cost_modification::CastOrigin::Any)]
+        #[serde(skip_serializing_if = "crate::cost_modification::CastOrigin::is_any")]
+        origin: crate::cost_modification::CastOrigin,
+        /// "Once each turn, you may ..." (CR 118.9): taking this grant spends
+        /// this source's ability for the turn.
+        #[author(default = false)]
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        once_each_turn: bool,
         cost: Box<AlternativeCost>,
     },
     /// "[Predicate] spells you cast have conspire" (CR 702.78a): as such a
@@ -4440,6 +4762,10 @@ pub enum StaticAbility {
     FlashWithCleanupSacrifice,
     /// Plot this card from hand for this cost (CR 702.170a).
     Plot(ManaCost),
+    /// Dredge N (CR 702.52a): while in its owner's graveyard, if that player has
+    /// at least N cards in their library, a draw may instead mill N and return
+    /// this card to hand.
+    Dredge(u8),
     /// CR 702.139a: a restriction on the starting deck for pregame reveal.
     Companion(CompanionCondition),
     /// Fading N (CR 702.32a) supplies entry counters and an upkeep trigger.
@@ -4469,6 +4795,10 @@ pub enum StaticAbility {
     /// optional attack cost. A creature enlists at most once per instance of
     /// the ability (CR 702.154d).
     Enlist,
+    /// Disguise [cost] (CR 702.168a): the card may be cast face down for {3}
+    /// as a 2/2 creature with ward {2}, and turned face up for this cost.
+    /// The card may be a land (CR 702.168b).
+    Disguise(ManaCost),
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -4689,6 +5019,7 @@ impl StaticAbility {
             | Self::Miracle(_)
             | Self::Suspend { .. }
             | Self::LookAtLibraryTop
+            | Self::PlotLibraryTop
             | Self::RevealLibraryTop
             | Self::AttachedSetsCharacteristics(_)
             | Self::KeywordGrant(_)
@@ -4696,11 +5027,13 @@ impl StaticAbility {
             | Self::TypeGrant(_)
             | Self::CreatureRule { .. }
             | Self::AttackTax { .. }
+            | Self::BlockTax { .. }
             | Self::SuppressEntersTriggers(_)
             | Self::IgnoreHexproof(_)
             | Self::SuppressWardTriggers(_)
             | Self::TriggersAdditionalTime(_)
             | Self::UntapsDuringOtherUntapSteps
+            | Self::UntapsPermanentsDuringOtherUntapSteps(_)
             | Self::MayNotUntap
             | Self::UntapLimit { .. }
             | Self::MayExertAsAttacks { .. }
@@ -4708,19 +5041,24 @@ impl StaticAbility {
             | Self::CardsInHandHaveMiracle { .. }
             | Self::SpellsHaveAlternative { .. }
             | Self::Morph(_)
+            | Self::Disguise(_)
             | Self::FlashWithCleanupSacrifice
             | Self::Plot(_)
+            | Self::Dredge(_)
             | Self::OffBattlefieldCharacteristics { .. }
             | Self::Companion(_) => AbilityRating::Listed,
         }
     }
 
     /// "You have [modification]", unconditionally.
-    pub fn controller_has(modification: crate::effect::Modification) -> Self {
+    pub fn controller_has(
+        modification: crate::effect::Modification<crate::ability::EffectValue>,
+    ) -> Self {
         Self::PlayerHas {
             who: Actor::You,
             modification: Box::new(modification),
             condition: None,
+            enchanted: false,
         }
     }
 
@@ -4813,11 +5151,11 @@ impl StaticAbility {
 
     /// Registration, copy exceptions and layer grants add these triggers
     /// alongside the keyword static (CR 702.21a, 702.32a, 702.63a).
-    pub fn keyword_triggers(&self) -> Vec<Ability> {
+    pub fn keyword_triggers(&self) -> Vec<TriggeredAbility> {
         match self {
-            Self::Ward(cost) => vec![Ability::ward(cost.clone())],
-            Self::Vanishing(_) => Ability::vanishing().into(),
-            Self::Fading(_) => vec![Ability::fading()],
+            Self::Ward(cost) => vec![TriggeredAbility::ward(cost.clone())],
+            Self::Vanishing(_) => TriggeredAbility::vanishing().into(),
+            Self::Fading(_) => vec![TriggeredAbility::fading()],
             _ => Vec::new(),
         }
     }
@@ -5078,7 +5416,7 @@ pub enum AlternativeCost {
         #[serde(skip_serializing_if = "Option::is_none")]
         cast_with: Option<PlayKeyword>,
     },
-    /// Evoke (CR 702.74a). The sacrifice is `Ability::evoke()`.
+    /// Evoke (CR 702.74a). The sacrifice is `TriggeredAbility::evoke()`.
     #[serde(serialize_with = "serialize_mana_bare")]
     Evoke(PaymentCost),
     /// Dash (CR 702.109a): "You may cast this spell for [cost]." The creature
@@ -5223,13 +5561,13 @@ impl AlternativeCost {
         match self {
             Self::WebSlinging(_) => Some(PaymentCost::ReturnToHand(SacrificeCost {
                 count: 1,
-                predicate: crate::predicate::CardPredicate {
-                    card_types_any: vec![CardType::Creature],
-                    tapped: true,
-                    ..Default::default()
-                },
+                predicate: crate::predicate::CardPredicate::default().with(|fields| {
+                    fields.card_types_any = vec![CardType::Creature];
+                    fields.tapped = true;
+                }),
                 another: false,
                 attached_to_source: false,
+                distinct_names: false,
             })),
             Self::Sneak(_) => Some(Self::creature_return()),
             Self::Pay { cost, .. } => cost.without_mana(),
@@ -5247,6 +5585,7 @@ impl AlternativeCost {
             predicate: crate::predicate::CardPredicate::creature(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })
     }
 
@@ -5549,7 +5888,7 @@ impl PrintedCharacteristics {
                 }
                 for subtype in subtypes {
                     if !face.subtypes.contains(subtype) {
-                        face.subtypes.insert(0, subtype.clone());
+                        face.subtypes.insert(0, *subtype);
                     }
                 }
                 face.power = Some(*power);
@@ -5577,14 +5916,14 @@ impl PrintedCharacteristics {
     crate::walk::Walk,
 )]
 pub struct PrintedCharacteristics {
-    pub name: String,
+    pub name: NameId,
     pub mana_cost: Option<ManaCost>,
     /// Explicit colors of an object without a mana cost: a token's, or a
     /// card's color indicator (CR 204).
     pub color_override: Option<Colors>,
-    pub supertypes: Vec<String>,
+    pub supertypes: Supertypes,
     pub types: CardTypes,
-    pub subtypes: Vec<String>,
+    pub subtypes: Vec<SubtypeId>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
     /// Printed starting loyalty (CR 306.5b), including zero.
@@ -5601,7 +5940,9 @@ pub struct PrintedCharacteristics {
     /// Convoke, improvise and delve (CR 601.2h).
     pub mana_assists: ManaPaymentAssists,
     pub spell_effects: Program,
-    pub abilities: Vec<Ability>,
+    // compatibility: remove in 0.5.0 (engine-refactor)
+    // The six ability lists are separate fields on the authored and public wire.
+    pub abilities: Vec<TriggeredAbility>,
     pub activated_abilities: Vec<ActivatedAbilityDefinition>,
     /// Outputs of the permanent's one bare-tap mana ability. Entries add
     /// together; they are not separate abilities.
@@ -5666,7 +6007,7 @@ pub struct TokenDefinition {
 /// followed by "Token" (CR 111.4), such as "Dwarf Berserker Token", or just
 /// "Token" when it has no subtypes. A token the effect names, or one copying
 /// an object (CR 707.2), keeps that name instead.
-pub fn default_token_name(subtypes: &[String]) -> String {
+pub fn default_token_name(subtypes: &[SubtypeId]) -> String {
     if subtypes.is_empty() {
         "Token".into()
     } else {
@@ -5706,6 +6047,7 @@ pub struct CardSets {
     pub emblems: fn() -> &'static [EmblemDefinition],
     /// The combined back-face definitions of meld pairs (CR 713.5c).
     pub meld_results: fn() -> Vec<MeldResultDefinition>,
+    pub dungeons: fn() -> Vec<crate::dungeon::DungeonDefinition>,
     pub oracle_id_by_key: fn(&str) -> Option<&'static str>,
     pub key_by_oracle_id: fn(&str) -> Option<&'static str>,
     pub cards_printed_in: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
@@ -5745,7 +6087,7 @@ impl ObjectDefinition {
             scryfall_id: (!card.scryfall_id.is_empty()).then_some(card.scryfall_id),
             printed: Arc::new(card.printed.clone()),
             kind: crate::game_object::ObjectKind::Card,
-            back_face: card.back_face.as_ref().map(|face| face.name.clone()),
+            back_face: card.back_face.as_ref().map(|face| face.name.to_string()),
         }
     }
 
@@ -5768,7 +6110,7 @@ impl ObjectDefinition {
             scryfall_id: token.scryfall_id,
             printed: Arc::new(token.printed.clone()),
             kind: crate::game_object::ObjectKind::Token,
-            back_face: token.back_face.as_ref().map(|face| face.name.clone()),
+            back_face: token.back_face.as_ref().map(|face| face.name.to_string()),
         }
     }
 
@@ -5806,12 +6148,12 @@ struct DefinitionWire<'a, Back> {
     split_right: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     prototype: Option<&'a PrintedCharacteristics>,
-    name: &'a String,
+    name: &'a NameId,
     mana_cost: &'a Option<ManaCost>,
     types: &'a CardTypes,
-    supertypes: &'a Vec<String>,
-    subtypes: &'a Vec<String>,
-    abilities: &'a Vec<Ability>,
+    supertypes: &'a Supertypes,
+    subtypes: &'a Vec<SubtypeId>,
+    abilities: &'a Vec<TriggeredAbility>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     statics: &'a Vec<StaticAbility>,
     mana_abilities: &'a Vec<ManaAbility>,
@@ -5883,7 +6225,7 @@ impl PrintedCharacteristics {
     /// The spell profiles, skipping the morph scan when `may_morph` is false
     /// (no card in the match has morph).
     pub fn cast_profiles(&self, may_morph: bool) -> impl Iterator<Item = SpellProfile> {
-        debug_assert!(may_morph || self.morph().is_none());
+        debug_assert!(may_morph || self.face_down_cost().is_none());
         let split = self.split_halves().is_some();
         std::iter::once(if split {
             SpellProfile::SplitLeft
@@ -5894,7 +6236,7 @@ impl PrintedCharacteristics {
         .chain(self.inset.as_ref().and_then(InsetSpell::casting_profile))
         .chain(
             may_morph
-                .then(|| self.morph().map(|_| SpellProfile::FaceDown))
+                .then(|| self.face_down_cost().map(|_| SpellProfile::FaceDown))
                 .flatten(),
         )
         .chain(self.casts_back_face().then_some(SpellProfile::BackFace))
@@ -5905,7 +6247,9 @@ impl PrintedCharacteristics {
         self.statics.iter().any(|ability| {
             matches!(
                 ability,
-                StaticAbility::Morph(_) | StaticAbility::Suspend { .. }
+                StaticAbility::Morph(_)
+                    | StaticAbility::Disguise(_)
+                    | StaticAbility::Suspend { .. }
             )
         })
     }
@@ -5919,7 +6263,7 @@ impl PrintedCharacteristics {
             };
         }
         if profile == SpellProfile::FaceDown {
-            return self.morph().map(|_| Self::face_down());
+            return self.face_down_cost().map(|_| self.cast_face_down_face());
         }
         self.inset
             .as_ref()
@@ -5965,10 +6309,10 @@ impl PrintedCharacteristics {
 
     /// Whether either printed name matches (CR 201.2, 709.4a). A selected
     /// split spell has only its selected half's name (CR 709.3b).
-    pub fn matches_name(&self, mut accepts: impl FnMut(&str) -> bool) -> bool {
+    pub fn matches_name(&self, mut accepts: impl FnMut(NameId) -> bool) -> bool {
         match self.split_halves() {
-            Some((left, right)) => accepts(&left.name) || accepts(&right.name),
-            None => accepts(&self.name),
+            Some((left, right)) => accepts(left.name) || accepts(right.name),
+            None => accepts(self.name),
         }
     }
 
@@ -5998,7 +6342,7 @@ impl PrintedCharacteristics {
         };
         let left = Arc::clone(left);
         let right = Arc::clone(right);
-        self.name = format!("{} // {}", left.name, right.name);
+        self.name = format!("{} // {}", left.name, right.name).into();
         self.mana_cost = match (&left.mana_cost, &right.mana_cost) {
             (Some(left), Some(right)) => Some(left.combine_printed(right)),
             (left, right) => left.as_ref().or(right.as_ref()).cloned(),
@@ -6013,20 +6357,13 @@ impl PrintedCharacteristics {
         );
         self.keywords = left.keywords.union(right.keywords);
         self.text_box = format!("{} // {}", left.text_box, right.text_box).into();
-        self.supertypes = left
-            .supertypes
-            .iter()
-            .chain(&right.supertypes)
-            .cloned()
-            .collect();
+        self.supertypes = left.supertypes.union(&right.supertypes);
         self.subtypes = left
             .subtypes
             .iter()
             .chain(&right.subtypes)
             .cloned()
             .collect();
-        self.supertypes.sort_unstable();
-        self.supertypes.dedup();
         self.subtypes.sort_unstable();
         self.subtypes.dedup();
         self.statics = left.statics.iter().chain(&right.statics).cloned().collect();
@@ -6196,6 +6533,8 @@ pub enum GiftKind {
     /// "Gift a tapped Fish": the opponent creates a tapped 1/1 blue Fish
     /// token (CR 702.174f).
     TappedFish,
+    /// "Gift a Food": the opponent creates a Food token (CR 702.174d).
+    Food,
 }
 
 impl GiftKind {
@@ -6211,6 +6550,7 @@ impl GiftKind {
                 }
                 fish
             }
+            Self::Food => Effect::create_tokens("token.food", 1),
         }
     }
 
@@ -6220,6 +6560,7 @@ impl GiftKind {
             Self::Treasure => "a Treasure",
             Self::Card => "a card",
             Self::TappedFish => "a tapped Fish",
+            Self::Food => "a Food",
         }
     }
 }
@@ -6339,29 +6680,6 @@ impl PrintedCharacteristics {
         self.types.is_instant() || self.keywords.has(Keyword::Flash)
     }
 
-    /// The "as you cast this spell" condition the spell's effects read
-    /// (CR 601.2i), judged once as it finishes being cast.
-    pub fn as_cast_condition(&self) -> Option<crate::ability::Condition> {
-        use crate::ability::Condition;
-        use crate::walk::{Visitor, Walk};
-        struct Inner(Option<Condition>);
-        impl Visitor for Inner {
-            fn node(&mut self, node: &dyn std::any::Any) {
-                if self.0.is_none() {
-                    if let Some(Condition::AsCast(inner)) = node.downcast_ref() {
-                        self.0 = Some((**inner).clone());
-                    }
-                }
-            }
-        }
-        if self.spell_effects.is_empty() {
-            return None;
-        }
-        let mut found = Inner(None);
-        self.spell_effects.walk(&mut found);
-        found.0
-    }
-
     /// Modes are announced before targets (CR 601.2b-c).
     pub fn spell_modes(&self) -> Option<&Modes> {
         self.spell_effects.modes()
@@ -6377,14 +6695,6 @@ impl PrintedCharacteristics {
             return Some((0..rule.modes.len()).collect());
         }
         rule.fixed_for(costs.has_optional_additional_cost())
-    }
-
-    pub fn spell_effects_for_modes(&self, chosen: &[usize]) -> Vec<Effect> {
-        // Counted first: collecting the flattened iterator regrows large effects.
-        let selected = self.spell_effects.in_modes(chosen);
-        let mut effects = Vec::with_capacity(selected.clone().count());
-        effects.extend(selected.cloned());
-        effects
     }
 
     pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
@@ -6545,13 +6855,37 @@ impl PrintedCharacteristics {
             })
     }
 
-    /// The morph cost (CR 702.37a): the card may be cast face down, and the
-    /// permanent turned face up for this cost.
+    /// The morph cost (CR 702.37a): the card may be cast face down as a plain
+    /// 2/2 and turned face up for this cost.
     pub fn morph(&self) -> Option<&ManaCost> {
         self.statics.iter().find_map(|ability| match ability {
             StaticAbility::Morph(cost) => Some(cost),
             _ => None,
         })
+    }
+
+    /// The disguise cost (CR 702.168a): the card may be cast face down as a
+    /// 2/2 with ward {2} and turned face up for this cost.
+    pub fn disguise(&self) -> Option<&ManaCost> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Disguise(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    /// The morph or disguise cost (CR 702.37a, 702.168a).
+    pub fn face_down_cost(&self) -> Option<&ManaCost> {
+        self.morph().or_else(|| self.disguise())
+    }
+
+    /// What this card shows when cast face down: disguise adds ward {2}
+    /// (CR 702.168a). A manifested card never does (CR 701.40a).
+    pub fn cast_face_down_face(&self) -> &'static Arc<Self> {
+        if self.disguise().is_some() {
+            Self::cloaked()
+        } else {
+            Self::face_down()
+        }
     }
 
     /// What a face-down spell or permanent shows: a 2/2 creature with no
@@ -6731,10 +7065,10 @@ impl PrintedCharacteristics {
 
 pub fn basic_land(name: &str, color: Color) -> PrintedCharacteristics {
     PrintedCharacteristics {
-        name: name.to_string(),
+        name: name.into(),
         types: CardTypes::new([CardType::Land]),
-        supertypes: vec!["basic".to_string()],
-        subtypes: vec![name.to_string()],
+        supertypes: ["basic".into()].into_iter().collect(),
+        subtypes: vec![name.into()],
         abilities: vec![],
         mana_abilities: vec![ManaAbility {
             mana: Mana::single(color),
@@ -6944,4 +7278,37 @@ mod source_quality_seat_tests {
             SourceQuality::Player(PlayerId(2)).wire_label(|seat| seat.0)
         );
     }
+}
+
+#[test]
+fn collect_evidence_mana_requires_one_fixed_graveyard_cost() {
+    let mut ability = ActivatedAbilityDefinition {
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::CollectEvidence(3),
+        ],
+        effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
+        ..Default::default()
+    };
+    assert_eq!(ability.mana_collect_evidence(), Some(3));
+    assert!(ability.pays_inline());
+    assert!(ability.mana_tap_needs_decision());
+    assert!(ability.mana_activation_has_side_effects());
+    for cost in [
+        PaymentCost::CollectEvidenceX,
+        PaymentCost::CollectEvidenceValue(Box::new(EffectValue::Fixed(3))),
+        PaymentCost::CollectEvidenceLinked(3),
+        PaymentCost::ExileFromGraveyard {
+            predicate: CardPredicate::default(),
+            count: 1,
+        },
+        PaymentCost::CollectEvidence(3),
+    ] {
+        ability.costs.push(cost);
+        assert!(!ability.pays_inline());
+        assert_eq!(ability.mana_collect_evidence(), None);
+        ability.costs.pop();
+    }
+    ability.costs[1] = PaymentCost::CollectEvidenceX;
+    assert!(!ability.pays_inline());
 }

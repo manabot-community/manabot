@@ -266,9 +266,9 @@ fn urzas_bauble_looks_at_one_random_card_and_draws_at_the_next_upkeep() {
     s.pass_priority();
     s.pass_priority();
     settle(&mut s);
-    let known: u32 = s.game().state.players[1].known_hand.values().sum();
+    let known: u32 = s.game().state.fixture_hand(1).values().sum();
     assert_eq!(known, 1);
-    assert!(s.game().state.players[0].known_hand.is_empty());
+    assert!(s.game().state.fixture_hand(0).is_empty());
     assert_eq!(hand(&s, 0).len(), before, "no draw yet");
     s.advance_to_active_step(1, StepKind::Upkeep);
     settle(&mut s);
@@ -292,14 +292,8 @@ fn urzas_bauble_leaks_nothing_for_own_or_empty_hands_but_still_draws() {
         s.pass_priority();
         s.pass_priority();
         settle(&mut s);
-        assert!(
-            s.game().state.players[0].known_hand.is_empty(),
-            "target {target}"
-        );
-        assert!(
-            s.game().state.players[1].known_hand.is_empty(),
-            "target {target}"
-        );
+        assert!(s.game().state.fixture_hand(0).is_empty(), "target {target}");
+        assert!(s.game().state.fixture_hand(1).is_empty(), "target {target}");
         s.advance_to_active_step(1, StepKind::Upkeep);
         settle(&mut s);
         assert_eq!(hand(&s, 0).len(), before + 1, "target {target}");
@@ -1119,4 +1113,142 @@ fn jeweled_amulet_keeps_its_noted_type_across_cold_restore_and_fork() {
         permanent(&s, amulet).noted_mana_types,
         ManaTypeSet::of(Color::Blue)
     );
+}
+
+/// Player 1 attacks with a Gray Ogre; player 0's Tinder Wall blocks it when
+/// `block`. Returns the scenario at player 0's declare-blockers priority.
+fn tinder_wall_combat(block: bool) -> (Scenario, PermanentId, PermanentId) {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::play::attack_with;
+    let mut s = five_color_setup(&["Tinder Wall", "Gray Ogre"]);
+    s.game_mut().skip_trivial = true;
+    s.allow_priority_floats();
+    let wall = s.force_permanent_on_battlefield(0, "Tinder Wall");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareBlockers);
+    if block {
+        s.declare_block();
+    } else {
+        s.decline_block();
+    }
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    if s.action_space().player != Some(managym::state::game_object::PlayerId(0)) {
+        s.pass_priority();
+    }
+    s.set_player_mana_pool(0, "RR");
+    (s, wall, ogre)
+}
+
+/// Tinder Wall's "Sacrifice: It deals 2 damage to target creature blocked by
+/// Tinder Wall" still resolves after the Wall is sacrificed as a cost; the
+/// damage uses the Wall as its last-known source (CR 608.2h).
+#[test]
+fn tinder_wall_damages_the_attacker_it_blocked_after_being_sacrificed() {
+    let (mut s, wall, _) = tinder_wall_combat(true);
+    assert!(offers_ability(&mut s, wall, 1));
+    activate(&mut s, wall, 1);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Tinder Wall").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// A Tinder Wall that is not blocking has no legal target for the damage
+/// ability (CR 602.2b), though its mana ability stays usable.
+#[test]
+fn tinder_wall_cannot_damage_an_attacker_it_did_not_block() {
+    let (mut s, wall, _) = tinder_wall_combat(false);
+    assert!(!offers_ability(&mut s, wall, 1));
+    assert!(offers_ability(&mut s, wall, 0));
+}
+
+/// Outside combat there is nothing the Wall blocked.
+#[test]
+fn tinder_wall_damage_needs_a_blocked_creature() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["Tinder Wall", "Gray Ogre"]);
+    let wall = s.force_permanent_on_battlefield(0, "Tinder Wall");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert!(!offers_ability(&mut s, wall, 1));
+}
+
+/// Pyroblast: the color is read as it resolves, not when it is targeted
+/// (CR 608.2b), so any spell or permanent is a legal target.
+mod pyroblast {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::{cast_card, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    fn destroy_mode_against(creature: &str) -> bool {
+        let mut s = five_color_setup(&["Pyroblast", creature]);
+        let id = s.force_permanent_on_battlefield(1, creature);
+        let card = move_to_hand(&mut s, "Pyroblast");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 1);
+        assert!(
+            s.choose_target(Target::Permanent(id)),
+            "any permanent is targetable"
+        );
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.game().state.permanents[id].is_none()
+    }
+
+    #[test]
+    fn destroys_a_blue_permanent_but_not_a_red_one() {
+        assert!(destroy_mode_against("Lord of Atlantis"));
+        assert!(!destroy_mode_against("Gray Ogre"));
+    }
+
+    /// Whether `spell`, cast first, survives a counter-mode Pyroblast.
+    fn counter_mode_against(spell: &str) -> bool {
+        let mut s = five_color_setup(&["Pyroblast", spell]);
+        let target = crate::support::play::cast_owned(&mut s, spell);
+        spend_colorless(&mut s);
+        let card = move_to_hand(&mut s, "Pyroblast");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 0);
+        assert!(
+            s.choose_target(Target::StackSpell(target)),
+            "any spell is targetable"
+        );
+        spend_colorless(&mut s);
+        settle(&mut s);
+        {
+            let _ = target;
+            !s.battlefield_permanents_named(0, spell).is_empty()
+        }
+    }
+
+    #[test]
+    fn counters_a_blue_spell_but_not_a_red_one() {
+        assert!(!counter_mode_against("Lord of Atlantis"));
+        assert!(counter_mode_against("Gray Ogre"));
+    }
+
+    #[test]
+    fn each_mode_needs_its_own_kind_of_target() {
+        let mut s = five_color_setup(&["Pyroblast", "Gray Ogre"]);
+        let card = move_to_hand(&mut s, "Pyroblast");
+        assert!(
+            !crate::support::play::castable(&mut s, card),
+            "no spell and no permanent"
+        );
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast_card(&mut s, card);
+        // Only the permanent mode has a legal target on an empty stack.
+        assert!(s.action_space().actions.iter().all(|a| !matches!(
+            a,
+            managym::agent::action::Action::ChooseMode { mode: 0, .. }
+        )));
+    }
+}
+
+#[test]
+fn brushland_pings_only_for_colored_mana() {
+    crate::support::cards::talisman_pings_only_for_colored_mana("Brushland", ["G", "W"]);
 }

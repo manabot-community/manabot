@@ -1,5 +1,16 @@
 {
   "timeout_s": 30.0,
+  "sentinels": [
+    "attachments",
+    "pentad-prisms",
+    "nantuko-landfall",
+    "rockets-split",
+    "shared-taps",
+    "stopgap-treasures",
+    "brewmaster-food",
+    "eoe-ravine-attack",
+    "ultron-copies"
+  ],
   "ceilings": {
     "calls": 20000,
     "states": 20000,

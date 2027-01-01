@@ -38,6 +38,46 @@
     "text_box": "When this creature enters, you may have it fight target creature you don't control. (Each deals damage equal to its power to the other.)"
   },
   {
+    "key": "grn.assassins_trophy",
+    "scryfall_id": "906b6e99-128f-4c11-8daf-16099d35b0d4",
+    "name": "Assassin's Trophy",
+    "mana_cost": "{B}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "Opponent"}
+        }
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [
+          {
+            "effect": "May",
+            "effects": [
+              {
+                "effect": "SelectCards",
+                "from": {"Zone": "Library"},
+                "predicate": {"supertype": "basic", "card_type": "Land"},
+                "max": 1,
+                "effects": [
+                  {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                  "ShuffleLibrary"
+                ],
+                "if_declined": ["ShuffleLibrary"]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Destroy target permanent an opponent controls. Its controller may search their library for a basic land card, put it onto the battlefield, then shuffle."
+  },
+  {
     "key": "grn.burglar_rat",
     "scryfall_id": "e9f7f218-fd2a-4233-8753-065ddc314f2d",
     "name": "Burglar Rat",

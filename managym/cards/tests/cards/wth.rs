@@ -48,7 +48,7 @@ fn check_private_order(s: &Scenario) {
     for seed in 0..12 {
         let mut world = s.game().clone();
         world.determinize(opponent, seed).unwrap();
-        assert!(world.state.players[0].known_library.public.is_empty());
+        assert!(world.state.fixture_library(0).public.is_empty());
         let sampled = world
             .state
             .zones
@@ -74,11 +74,15 @@ fn doomsday_orders_five_from_one_search() {
     assert_eq!(offered_cards(&s).len(), 7);
     assert!(!s
         .game()
-        .unseen_objects(PlayerId(0), PlayerId(0))
+        .view(PlayerId(0))
+        .unwrap()
+        .unseen_objects(PlayerId(0))
         .contains(&pool[0]));
     assert!(s
         .game()
-        .unseen_objects(PlayerId(0), PlayerId(1))
+        .view(PlayerId(1))
+        .unwrap()
+        .unseen_objects(PlayerId(0))
         .contains(&pool[0]));
     select_card(&mut s, pool[5]);
     let mut other = s.clone();
@@ -158,7 +162,9 @@ fn doomsday_opposition_agent_controls_both_zones() {
     resolve_top(&mut s);
     assert!(!s
         .game()
-        .unseen_objects(PlayerId(0), PlayerId(1))
+        .view(PlayerId(1))
+        .unwrap()
+        .unseen_objects(PlayerId(0))
         .contains(&pool[0]));
     for &card in &pool[..5] {
         assert_eq!(s.action_space().player, Some(PlayerId(1)));

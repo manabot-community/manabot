@@ -28,8 +28,8 @@ use crate::{
     },
     flow::{
         decision::{
-            pile_members, Decision, DecisionBranch, EffectFrame, FrameCompletion, PileOutcome,
-            ResolutionRef, RetainedDeparture, SpendCompletion,
+            pile_members, Decision, DecisionBranch, FrameRef, PileOutcome, ResolutionRef,
+            RetainedDeparture, ReturnAction, RootCompletion, SpendCompletion,
         },
         event::GameEvent,
         game::{ActivationSource, CastChoices, DivisionParent, Game, HarmonizeTap, PendingChoice},
@@ -38,10 +38,10 @@ use crate::{
             EntryFace, EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent, TokenSource,
             ZoneEntry,
         },
-        selection_sampling::VisibleObjects,
+        view::View,
     },
     state::{
-        ability::{ContextRead, Effect, EffectValue},
+        ability::{ContextMask, Effect, EffectValue},
         card::CardDefId,
         effect::CopyException,
         game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, PlayerId, Target},
@@ -112,6 +112,8 @@ execution_fields! {
     X, "X", 1_416_018_423;
     CONNIVE_COUNT, "connive count", 1_145_485_783;
     CONNIVE, "connive", 811_026_396;
+    EXPLORE, "explore", 854_752_432;
+    EXPLORING_CREATURE, "exploring creature", 466_709_480;
     POWER_AS_IT_LEFT_THE_GRAVEYARD, "power as it left the graveyard", 1_515_549_180;
     TOUGHNESS_AS_IT_LEFT_THE_GRAVEYARD, "toughness as it left the graveyard", 2_061_292_433;
     CONNIVING_CREATURE, "conniving creature", 1_509_130_976;
@@ -163,6 +165,7 @@ execution_fields! {
     CAST_FROM_HAND, "cast from hand", 385_969_815;
     CAST_FROM_GRAVEYARD, "cast from graveyard", 874_320_271;
     EXILE_INSTANTS_AND_SORCERIES, "exile instants and sorceries", 2_124_639_223;
+    BOTTOM_OF_LIBRARY_INSTEAD_OF_GRAVEYARD, "bottom of library instead of graveyard", 294_263_828;
     CAST_FROM_LIBRARY, "cast from library", 1_085_385_024;
     CAST_PREDICATE, "cast predicate", 1_373_304_680;
     CAST_OWNER, "cast owner", 303_808_930;
@@ -371,6 +374,7 @@ execution_fields! {
     CAST_WITH, "cast with", 156_978_266;
     CONSPIRE_GRANTOR, "conspire grantor", 1_083_936_172;
     CASUALTY_GRANTOR, "casualty grantor", 1_425_093_643;
+    SURVEILLED_ON_TOP, "surveilled on top", 1_022_550_419;
 
     // Keep these existing emissions outside the catalog and subject to the
     // same registration assertion until the vocabulary changes.
@@ -395,6 +399,27 @@ struct Text {
 pub(crate) struct EncodedCharacteristics {
     source: PermanentLki,
     tokens: Box<[(u16, i32)]>,
+}
+
+enum CharacteristicSource<'a> {
+    Fresh,
+    Move(&'a RetainedDeparture),
+    Target,
+}
+
+impl EncodedCharacteristics {
+    fn encode(source: &PermanentLki) -> Box<[(u16, i32)]> {
+        crate::cards::tokens::rules_tokens(&characteristic_values(source), default_content_pack())
+            .expect("last known characteristic tokens")
+            .into_boxed_slice()
+    }
+
+    fn new(source: &PermanentLki) -> Self {
+        Self {
+            source: source.clone(),
+            tokens: Self::encode(source),
+        }
+    }
 }
 
 fn characteristic_values(lki: &PermanentLki) -> impl Serialize + '_ {
@@ -462,8 +487,8 @@ fn characteristic_values(lki: &PermanentLki) -> impl Serialize + '_ {
     )
 }
 
-struct Projection<'a> {
-    visible: &'a VisibleObjects<'a>,
+struct Projection<'a, 'game> {
+    visible: &'a View<'game>,
     tokens: TokenWriter<'static>,
     /// Whether any retained fact has been written. Nothing retained means no
     /// execution occurrence at all: no marker, holder or relation row.
@@ -473,8 +498,8 @@ struct Projection<'a> {
     objects_read: Vec<ObjectId>,
 }
 
-impl<'a> Projection<'a> {
-    fn new(visible: &'a VisibleObjects<'a>, text: bool) -> Self {
+impl<'a, 'game> Projection<'a, 'game> {
+    fn new(visible: &'a View<'game>, text: bool) -> Self {
         Self {
             visible,
             tokens: TokenWriter::new(default_content_pack()),
@@ -570,7 +595,7 @@ impl<'a> Projection<'a> {
             .and_then(|id| {
                 default_content_pack()
                     .definition(crate::state::card::CardDefId(id))
-                    .map(|definition| definition.name.clone())
+                    .map(|definition| definition.name.to_string())
             })
             .unwrap_or_else(|| "an unrevealed object".into())
     }
@@ -589,7 +614,7 @@ impl<'a> Projection<'a> {
 
     fn retained_object(&mut self, object: ObjectId) {
         if let Some(lki) = self.visible.game.object_lki(object) {
-            self.lki(lki, None);
+            self.lki(lki, CharacteristicSource::Fresh);
         }
     }
 
@@ -597,7 +622,7 @@ impl<'a> Projection<'a> {
         match target {
             Target::Permanent(id) => {
                 if let Some(lki) = self.visible.game.departed_permanent_lki(id) {
-                    self.lki(lki, None);
+                    self.lki(lki, CharacteristicSource::Target);
                 }
             }
             // A live spell's stack row already carries these facts.
@@ -675,7 +700,7 @@ impl<'a> Projection<'a> {
                 game.state
                     .recorded_spell_printing(spell.object, spell.profile)
                     .name
-                    .clone()
+                    .to_string()
             };
             format!(
                 "Last known spell {}: mana value {}, {} color(s), {} mana spent.",
@@ -700,9 +725,9 @@ impl<'a> Projection<'a> {
         if let Some(recipient) = spell.gift_recipient {
             self.field(field::GIFT_RECIPIENT, &recipient);
         }
-        self.spell_modes(&spell.chosen_modes);
+        self.spell_modes(&spell.bound.chosen_modes());
         self.division(&spell.answers.chosen, &spell.answers.divisions);
-        self.field(field::TARGET_CLAUSES, &spell.answers.clauses);
+        self.field(field::TARGET_CLAUSES, &spell.answers.indices().as_slice());
         for target in &spell.answers.chosen {
             self.target(field::TARGET, *target);
         }
@@ -847,48 +872,29 @@ impl<'a> Projection<'a> {
         }
     }
 
-    fn completion(&mut self, completion: &FrameCompletion) -> Result<(), AgentError> {
-        // Caller frames themselves appear once in the borrowed root-first walk.
-        // A standalone root frame returning to priority retains nothing.
-        match completion {
-            FrameCompletion::Priority => {}
-            FrameCompletion::TurnFaceUp(object) => self.object_id(field::TURN_FACE_UP, *object),
-            FrameCompletion::UnlockDoor { object, .. } => {
-                self.object_id(field::UNLOCK_DOOR, *object)
-            }
-            FrameCompletion::TakeCompanion(card) => self.object_id(
-                field::TAKE_COMPANION,
-                self.visible.game.state.object_of(*card),
-            ),
-            FrameCompletion::Continue | FrameCompletion::PlayLand { .. } => {
-                self.text_field(field::RETURN, field::TURN_ACTION)
-            }
-            FrameCompletion::EndTurn => {
-                self.summary(|| {
-                    "The turn is ending. Cleanup follows the state-based actions.".into()
-                });
-                self.text_field(field::RETURN, field::END_THE_TURN);
-            }
-            FrameCompletion::StateBased { next } => {
+    fn return_action(&mut self, frame: FrameRef<'_>) -> Result<(), AgentError> {
+        match &frame.return_to {
+            ReturnAction::Root => self.completion(frame.root)?,
+            ReturnAction::StateBased => {
                 self.summary(|| "Finish the pending state-based actions before priority.".into());
                 self.text_field(field::RETURN, field::FINISH_STATE_BASED_ACTIONS);
-                self.completion(next)?;
+                self.completion(frame.root)?;
             }
-            FrameCompletion::Connive {
+            ReturnAction::Connive {
                 remaining, count, ..
             } => {
                 self.connive_count(*count);
                 self.objects(field::STILL_TO_CONNIVE, remaining);
             }
-            FrameCompletion::Frame(_)
-            | FrameCompletion::Manifested(_)
-            | FrameCompletion::Selection(_)
-            | FrameCompletion::Pass(_)
-            | FrameCompletion::ResolutionPayment(_) => {
+            ReturnAction::Return
+            | ReturnAction::Manifested
+            | ReturnAction::Selection { .. }
+            | ReturnAction::Pass
+            | ReturnAction::ResolutionPayment => {
                 self.text_field(field::RETURN, field::CALLER_FRAME)
             }
-            FrameCompletion::Decision(_) => self.text_field(field::RETURN, field::SAVED_DECISION),
-            FrameCompletion::ManaOutput(output) => {
+            ReturnAction::Resume(_) => self.text_field(field::RETURN, field::SAVED_DECISION),
+            ReturnAction::ManaOutput(output) => {
                 self.summary(|| "Produce the mana after the remaining costs.".into());
                 self.text_field(field::RETURN, field::PAID_ACTIVATION);
                 self.field(field::PAYER, &output.player);
@@ -904,35 +910,75 @@ impl<'a> Projection<'a> {
                 );
                 self.effects(field::REMAINING_INSTRUCTIONS, &output.suffix);
             }
-            FrameCompletion::Event { event, .. } => {
-                self.summary(|| {
-                    format!(
-                        "Complete the {} after these choices.",
-                        completion_event_words(event)
-                    )
-                });
-                self.text_field(field::RETURN, field::COMMIT_COMPLETION_EVENT);
-                // These are precisely the operation events retained by
-                // complete_with_event, not arbitrary serialized game events.
-                match event {
-                    GameEvent::Scried { player }
-                    | GameEvent::Proliferated { player }
-                    | GameEvent::Surveilled { player }
-                    | GameEvent::Connived { player }
-                    | GameEvent::Investigated { player }
-                    | GameEvent::LibrarySearched { player } => {
-                        self.field_with_note(field::EVENT, event, || {
-                            format!("{} by {}", completion_event_words(event), player.note())
-                        });
-                    }
-                    _ => unreachable!("only operation completion events are retained"),
+            ReturnAction::Event(event) => self.completion_event(event)?,
+            ReturnAction::DiscardDuringResolution(_) => {
+                self.text_field(field::RETURN, field::RESUME_DISCARD_PAYMENT)
+            }
+        }
+        Ok(())
+    }
+
+    fn completion_event(&mut self, event: &GameEvent) -> Result<(), AgentError> {
+        self.text_field(field::RETURN, field::COMMIT_COMPLETION_EVENT);
+        let (operation, _, player) = completion_terms(event)?;
+        if let GameEvent::Explored {
+            explorer, revealed, ..
+        } = event
+        {
+            // CR 701.44d uses the revealed appearance. Join it through the
+            // viewer's references, never serialize the two object IDs.
+            self.text_field(field::EVENT, field::EXPLORE);
+            self.field(field::CONTROLLER, &player);
+            self.object(field::EXPLORING_CREATURE, *explorer);
+            let visible = self.visible;
+            self.summary(|| {
+                format!(
+                    "Finish exploring with {} after this choice.",
+                    Self::label(visible.reference(*explorer))
+                )
+            });
+            self.object_ids(field::REVEALED_CARDS, revealed.as_slice());
+        } else {
+            self.summary(|| format!("Complete the {operation} after these choices."));
+            self.field_with_note(field::EVENT, event, || {
+                format!("{operation} by {}", player.note())
+            });
+        }
+        Ok(())
+    }
+
+    fn completion(&mut self, completion: &RootCompletion) -> Result<(), AgentError> {
+        // Caller frames themselves appear once in the borrowed root-first walk.
+        // A standalone root frame returning to priority retains nothing.
+        match completion {
+            RootCompletion::Priority => {}
+            RootCompletion::TurnFaceUp { object, x, .. } => {
+                self.object_id(field::TURN_FACE_UP, *object);
+                if *x > 0 {
+                    self.field(field::X, x);
                 }
             }
-            FrameCompletion::Ability(id) => {
+            RootCompletion::UnlockDoor { object, .. } => {
+                self.object_id(field::UNLOCK_DOOR, *object)
+            }
+            RootCompletion::TakeCompanion(card) => self.object_id(
+                field::TAKE_COMPANION,
+                self.visible.game.state.object_of(*card),
+            ),
+            RootCompletion::Continue | RootCompletion::PlayLand { .. } => {
+                self.text_field(field::RETURN, field::TURN_ACTION)
+            }
+            RootCompletion::EndTurn => {
+                self.summary(|| {
+                    "The turn is ending. Cleanup follows the state-based actions.".into()
+                });
+                self.text_field(field::RETURN, field::END_THE_TURN);
+            }
+            RootCompletion::Ability(id) => {
                 self.text_field(field::RETURN, field::FINISH_ABILITY);
                 self.target(field::ABILITY, Target::StackAbility(*id));
             }
-            FrameCompletion::Spell {
+            RootCompletion::Spell {
                 object: object_id,
                 attach_to,
             } => {
@@ -942,10 +988,7 @@ impl<'a> Projection<'a> {
                     self.attachment(field::ATTACH_TO, *attachment);
                 }
             }
-            FrameCompletion::DiscardDuringResolution(_) => {
-                self.text_field(field::RETURN, field::RESUME_DISCARD_PAYMENT)
-            }
-            FrameCompletion::CostStep { payment, delve } => {
+            RootCompletion::CostStep { payment, delve } => {
                 self.text_field(field::RETURN, field::RESUME_PAYMENT_AFTER_ITS_COSTS);
                 if let Some(object) = delve {
                     self.object_id(field::DELVE, *object);
@@ -953,7 +996,7 @@ impl<'a> Projection<'a> {
                 self.announced_receipt(payment)?;
                 self.payment(payment)?;
             }
-            FrameCompletion::Paid { player, payment } => {
+            RootCompletion::Paid { player, payment } => {
                 self.paid_summary();
                 // Unfinished: the source's own printed cost is paid last.
                 if !payment.receipt.is_empty() {
@@ -963,7 +1006,7 @@ impl<'a> Projection<'a> {
                 self.field(field::PAYER, player);
                 self.payment(payment)?;
             }
-            FrameCompletion::Activated {
+            RootCompletion::Activated {
                 ability,
                 source_after_cost,
                 cycling,
@@ -983,7 +1026,7 @@ impl<'a> Projection<'a> {
                 self.field(field::X, &ability.x);
                 self.field(field::SOURCE_TRANSFORMS, &ability.source_transforms);
                 self.field(field::INHERITED_DEFINITION, &ability.inherited_from);
-                self.effects(field::CAPTURED_ACTIVATION, &ability.effects);
+                self.effects(field::CAPTURED_ACTIVATION, &ability.bound.displayed());
                 for target in &ability.answers.chosen {
                     self.target(field::TARGET, *target);
                 }
@@ -1023,7 +1066,7 @@ impl<'a> Projection<'a> {
         self.summary(|| division_description(visible, targets, divisions));
     }
 
-    fn focus_label(visible: &VisibleObjects<'_>, object: ObjectId) -> String {
+    fn focus_label(visible: &View<'_>, object: ObjectId) -> String {
         let name = Self::label(visible.reference(object));
         match visible.focus_id(object) {
             Some(id) => format!("{name} #{}", id.0),
@@ -1090,8 +1133,8 @@ impl<'a> Projection<'a> {
                 if spell.flash_cleanup_sacrifice {
                     self.field(field::SACRIFICE_AT_NEXT_CLEANUP, &true);
                 }
-                self.spell_modes(&spell.chosen_modes);
-                self.field(field::TARGET_CLAUSES, &spell.answers.clauses);
+                self.spell_modes(&spell.bound.chosen_modes());
+                self.field(field::TARGET_CLAUSES, &spell.answers.indices().as_slice());
                 self.division(&spell.answers.chosen, &spell.answers.divisions);
                 for target in &spell.answers.chosen {
                     self.target(field::TARGET, *target);
@@ -1100,7 +1143,7 @@ impl<'a> Projection<'a> {
             Operation::Activation {
                 source,
                 ability_index,
-                chosen_modes,
+                bound,
                 answers,
                 x,
                 ..
@@ -1115,7 +1158,7 @@ impl<'a> Projection<'a> {
                 }
                 self.field(field::ABILITY, ability_index);
                 self.field(field::X, x);
-                self.activation_answers(chosen_modes, answers);
+                self.activation_answers(&bound.chosen_modes(), answers);
                 for target in &answers.chosen {
                     self.target(field::TARGET, *target);
                 }
@@ -1184,24 +1227,11 @@ impl<'a> Projection<'a> {
             None,
             payment.stage != CostStage::ChosenCostsMade,
             || match &payment.operation {
-                Operation::Spell { object, cast, .. } => {
-                    let spell = spell.expect("checked announced spell");
-                    spell_face(&game.state[*object], cast.profile).is_some_and(|face| {
-                        ContextRead::PaidCost.in_effects(
-                            crate::flow::spell_program::SpellProgram::new(
-                                face,
-                                &spell.chosen_modes,
-                                &cast.announced_costs,
-                            )
-                            .instructions(),
-                        )
-                    })
+                Operation::Spell { .. } => spell
+                    .is_some_and(|spell| spell.bound.context_reads().reads(ContextMask::PAID_COST)),
+                Operation::Activation { bound, .. } => {
+                    bound.context_reads().reads(ContextMask::PAID_COST)
                 }
-                Operation::Activation {
-                    ability,
-                    chosen_modes,
-                    ..
-                } => ContextRead::PaidCost.in_effects(ability.effects.in_modes(chosen_modes)),
             },
         );
         Ok(())
@@ -1253,7 +1283,7 @@ impl<'a> Projection<'a> {
         });
     }
 
-    fn lki(&mut self, lki: &PermanentLki, departure: Option<&RetainedDeparture>) {
+    fn lki(&mut self, lki: &PermanentLki, source: CharacteristicSource<'_>) {
         if !self.first_object_read(lki.object) {
             return;
         }
@@ -1323,29 +1353,46 @@ impl<'a> Projection<'a> {
             self.copiable_values(values, &[], reference.definition.map(CardDefId));
             self.note(|| format!("Last copiable form: {}.", values.definition.name));
         }
-        const FIELD: ExecutionField = field::LAST_KNOWN_CHARACTERISTICS;
-        if let Some(departure) = departure {
-            let encode = || {
-                crate::cards::tokens::rules_tokens(
-                    &characteristic_values(lki),
-                    default_content_pack(),
-                )
-                .expect("last known characteristic tokens")
-                .into_boxed_slice()
-            };
-            let cached = departure.characteristics.get_or_init(|| {
-                Box::new(EncodedCharacteristics {
-                    source: lki.clone(),
-                    tokens: encode(),
-                })
-            });
-            if cached.source == *lki {
-                debug_assert_eq!(cached.tokens, encode());
-                self.field_name(FIELD);
-                self.tokens.append_rules_tokens(&cached.tokens);
-                self.note(|| format!("{FIELD}: {}", lki_characteristics_description(lki)));
-                return;
+        match source {
+            CharacteristicSource::Fresh => self.write_characteristics(lki, None),
+            CharacteristicSource::Move(departure) => {
+                let cached = departure
+                    .characteristics
+                    .get_or_init(|| Box::new(EncodedCharacteristics::new(lki)));
+                self.write_characteristics(lki, (cached.source == *lki).then_some(cached));
             }
+            CharacteristicSource::Target => {
+                // Trigger targets recur across ordering, targeting and priority.
+                // Slots repeat across games and forks. Only full snapshot
+                // equality permits sharing the viewer-independent tokens.
+                const SLOTS: usize = 32;
+                thread_local! {
+                    static TARGETS: std::cell::RefCell<Vec<Option<EncodedCharacteristics>>> =
+                        std::cell::RefCell::new((0..SLOTS).map(|_| None).collect());
+                }
+                TARGETS.with_borrow_mut(|targets| {
+                    let entry = &mut targets[lki.permanent.0 % SLOTS];
+                    if entry.as_ref().is_none_or(|cached| cached.source != *lki) {
+                        *entry = Some(EncodedCharacteristics::new(lki));
+                    }
+                    self.write_characteristics(lki, entry.as_ref());
+                });
+            }
+        }
+    }
+
+    fn write_characteristics(
+        &mut self,
+        lki: &PermanentLki,
+        cached: Option<&EncodedCharacteristics>,
+    ) {
+        const FIELD: ExecutionField = field::LAST_KNOWN_CHARACTERISTICS;
+        if let Some(cached) = cached {
+            debug_assert_eq!(cached.tokens, EncodedCharacteristics::encode(lki));
+            self.field_name(FIELD);
+            self.tokens.append_rules_tokens(&cached.tokens);
+            self.note(|| format!("{FIELD}: {}", lki_characteristics_description(lki)));
+            return;
         }
         self.field_with_note(FIELD, &characteristic_values(lki), || {
             lki_characteristics_description(lki)
@@ -1373,7 +1420,11 @@ impl<'a> Projection<'a> {
                 .append_copiable_definition(values)
                 .expect("copiable definition tokens");
         }
-        if let Some(faces) = values.faces.as_ref().filter(|faces| faces.back_up) {
+        if let Some(faces) = values
+            .faces
+            .as_ref()
+            .filter(|faces| faces.orientation == crate::state::game_object::Orientation::Back)
+        {
             let (front, _) = &faces.front;
             self.reference(
                 field::COPY_FRONT_FACE,
@@ -1451,6 +1502,7 @@ impl<'a> Projection<'a> {
             EntryFace::ModalBack => self.field(field::ENTERS_BACK_FACE_UP, &true),
             EntryFace::Front
             | EntryFace::FaceDown
+            | EntryFace::Manifested
             | EntryFace::Cloaked
             | EntryFace::Melded { .. } => {}
         }
@@ -1473,7 +1525,7 @@ impl<'a> Projection<'a> {
                 batch.cursor,
             )
         });
-        for pending in &batch.events {
+        for pending in batch.events.iter() {
             self.field(field::EVENT_ORDINAL, &pending.ordinal);
             match &pending.event {
                 ProposedEvent::Damage {
@@ -1557,6 +1609,20 @@ impl<'a> Projection<'a> {
                     self.summary(|| {
                         let noun = if *count == 1 { "card" } else { "cards" };
                         format!("Pending: player {} mills {count} {noun}.", player.0)
+                    });
+                }
+                ProposedEvent::Explore {
+                    explorer,
+                    controller,
+                } => {
+                    self.object(field::EXPLORING_CREATURE, *explorer);
+                    self.field(field::EXPLORE, &controller);
+                    let visible = self.visible;
+                    self.summary(|| {
+                        format!(
+                            "Pending: {} explores.",
+                            Self::label(visible.reference(*explorer))
+                        )
                     });
                 }
                 ProposedEvent::Connive {
@@ -1768,10 +1834,10 @@ impl<'a> Projection<'a> {
                     format!("from {}", sources.join(", "))
                 });
             }
-            if pending.riot_owed > 0 {
-                self.field(field::RIOT_CHOICES_REMAINING, &pending.riot_owed);
+            if pending.extras().riot_owed > 0 {
+                self.field(field::RIOT_CHOICES_REMAINING, &pending.extras().riot_owed);
             }
-            for &(kind, count) in pending.copy_counters.iter().flat_map(|c| c.iter()) {
+            for &(kind, count) in pending.extras().copy_counters.iter().flat_map(|c| c.iter()) {
                 self.field_with_note(field::COPY_ENTRY_COUNTERS, &(kind, count), || {
                     counted_counters(kind, count as i64)
                 });
@@ -1943,7 +2009,7 @@ impl ManaSpent {
 /// completes (CR 601.2h). The phrase reports the reservation while the object
 /// is still in its original zone.
 pub(crate) fn contribution_phrase(
-    visible: &VisibleObjects<'_>,
+    visible: &View<'_>,
     paid: &Contribution,
     counters_pending: bool,
 ) -> String {
@@ -1954,6 +2020,7 @@ pub(crate) fn contribution_phrase(
         How::Discarded => "discarded",
         How::Returned => "returned",
         How::Beheld => "beheld",
+        How::Revealed => "revealed",
         How::Chosen => "chosen",
         How::Blighted => "blighted",
         How::Exerted => "exerted",
@@ -1978,11 +2045,12 @@ pub(crate) fn contribution_phrase(
         Toward::Convoke => " to convoke",
         Toward::Improvise => " to improvise",
         Toward::Teamwork => " to teamwork",
+        Toward::Craft => " to craft",
         Toward::Delve => " to delve",
         Toward::Bargain => " to bargain",
         Toward::Casualty => " for casualty",
         Toward::Forage => " to forage",
-        Toward::GraveyardExile => " from your graveyard",
+        Toward::GraveyardExile | Toward::LinkedGraveyardExile => " from your graveyard",
         Toward::Station => " to station",
         Toward::LinkedExile => " to be exiled with this",
         Toward::Conspire => " to conspire",
@@ -2010,7 +2078,12 @@ pub(crate) fn contribution_phrase(
         format!("{object}, {how}{toward} when the payment completes")
     } else if paid.how == How::Exiled
         && pending
-        && game.state.zones.zone_of(paid.object) == Some(crate::state::zone::ZoneType::Graveyard)
+        && matches!(
+            game.state.zones.zone_of(paid.object),
+            Some(
+                crate::state::zone::ZoneType::Graveyard | crate::state::zone::ZoneType::Battlefield
+            )
+        )
     {
         format!("{object}, chosen for exile{toward}")
     } else {
@@ -2020,7 +2093,7 @@ pub(crate) fn contribution_phrase(
 
 /// One unit of mana spent toward a cost, as `viewer` may name its source:
 /// "{G} from Forest". A unit no object produced has no source to name.
-pub(crate) fn spent_mana_phrase(visible: &VisibleObjects<'_>, unit: &SpentMana) -> String {
+pub(crate) fn spent_mana_phrase(visible: &View<'_>, unit: &SpentMana) -> String {
     let mut amounts = [0; 6];
     amounts[unit.color as usize] = 1;
     let mana = mana_description(&Mana {
@@ -2052,46 +2125,35 @@ fn shown_contributions(
     })
 }
 
-/// Whether the frame of `source`, an object defined by `definition`, shows
-/// anything of `spent`, what was paid for it or for the spell that became
-/// it. It does when the payment says something the frame does not: another
-/// object contributed (`shown_contributions`), life was paid, a spend effect
-/// applied (Animal Attendant's counter), or the definition counts the mana
-/// spent (Toph, converge). Mana that no rule reads, and the source's own
-/// printed cost, stay on the receipt and out of the observation.
-pub(crate) fn receipt_matters(
+/// Hide the source's own printed cost and mana no rule reads, unless
+/// another contribution or spend effect makes the receipt visible.
+fn receipt_matters(
     spent: &PaymentReceipt,
-    definition: Option<CardDefId>,
     source: Option<ObjectId>,
+    reads_mana: impl FnOnce() -> bool,
 ) -> bool {
-    if spent.is_empty() {
-        return false;
-    }
-    if spent.mana().iter().any(|unit| unit.effect.is_some())
-        || shown_contributions(spent, source).next().is_some()
-        || spent.life() > 0
-        || spent.cast_keyword().is_some()
-    {
-        return true;
-    }
-    definition
-        .and_then(crate::cards::content_pack::spent_mana_read)
-        .is_some()
+    !spent.is_empty()
+        && (spent.mana().iter().any(|unit| unit.effect.is_some())
+            || shown_contributions(spent, source).next().is_some()
+            || spent.life() > 0
+            || spent.cast_keyword().is_some()
+            || reads_mana())
 }
 
 /// Project the outstanding cost and committed payment onto its announcement frame.
-fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Result<(), AgentError> {
+fn project_pending_payment(
+    out: &mut Projection<'_, '_>,
+    payment: &Payment,
+) -> Result<(), AgentError> {
     match &payment.operation {
         Operation::Spell { object, .. } => {
             let spell = out.visible.game.announced_spell(*object)?;
             out.cost_grantors(&spell.announced_costs);
             out.division(&spell.answers.chosen, &spell.answers.divisions);
         }
-        Operation::Activation {
-            answers,
-            chosen_modes,
-            ..
-        } => out.activation_answers(chosen_modes, answers),
+        Operation::Activation { answers, bound, .. } => {
+            out.activation_answers(&bound.chosen_modes(), answers)
+        }
     }
     let required = payment.owed.first();
     match required {
@@ -2151,16 +2213,15 @@ impl Game {
     /// and their order. Each frame carries the last-known facts it reads.
     pub(crate) fn project_effect_execution(
         &self,
-        viewer: PlayerId,
+        visible: &View<'_>,
         frames: &mut [ContinuationFrame],
         text: bool,
     ) -> Result<(), AgentError> {
         let mut stack = self.state.stack_objects.iter().rev();
-        let mut triggers = self.viewer_pending_triggers(viewer);
+        let mut triggers = self.viewer_pending_triggers(visible.viewer);
         let mut parts = self.resolution_continuation().into_iter();
-        let visible = self.visible_objects(viewer);
         for frame in frames {
-            let mut out = Projection::new(&visible, text);
+            let mut out = Projection::new(visible, text);
             if frame.trigger_damage > 0 {
                 out.field(field::DAMAGEEVENT_AMOUNT, &frame.trigger_damage);
             }
@@ -2199,8 +2260,7 @@ impl Game {
     /// amount a trigger fired on, then each retained effect's plain-language
     /// summary, both in stack, caller, announcement, suspension and trigger
     /// placement order.
-    pub(crate) fn pending_lines(&self, viewer: PlayerId) -> Result<Vec<String>, AgentError> {
-        let visible = self.visible_objects(viewer);
+    pub(crate) fn pending_lines(&self, visible: &View<'_>) -> Result<Vec<String>, AgentError> {
         let mut amounts = Vec::new();
         let mut summaries = Vec::new();
         let mut triggered = |definition: Option<u32>, amount: i32| {
@@ -2211,7 +2271,7 @@ impl Game {
                 amounts.push(format!("{name} triggered on an event amount of {amount}."));
             }
         };
-        let mut retain = |out: Projection<'_>| {
+        let mut retain = |out: Projection<'_, '_>| {
             summaries.extend(out.text.into_iter().flat_map(|text| text.summary));
         };
         for object in self.state.stack_objects.iter().rev() {
@@ -2223,7 +2283,7 @@ impl Game {
                     .or_else(|| visible.reference(ability.source_ref()?).definition);
                 triggered(definition, ability.triggering_amount);
             }
-            let mut out = Projection::new(&visible, true);
+            let mut out = Projection::new(visible, true);
             project_stack_object(&mut out, object);
             retain(out);
         }
@@ -2238,19 +2298,19 @@ impl Game {
             .map_or(0, |caller| caller.continuation().len());
         for index in 0..=parts.len() {
             if index == announced_at {
-                let mut out = Projection::new(&visible, true);
+                let mut out = Projection::new(visible, true);
                 self.project_announcement(&mut out)?;
                 retain(out);
             }
             let Some(&part) = parts.get(index) else {
                 continue;
             };
-            let mut out = Projection::new(&visible, true);
+            let mut out = Projection::new(visible, true);
             match part {
                 ResolutionRef::Frame(effect) => {
                     triggered(
-                        self.effect_source_reference(effect, viewer).definition,
-                        effect.triggering_amount,
+                        visible.effect_source_reference(effect.frame).definition,
+                        effect.env.triggering_amount,
                     );
                     project_frame(&mut out, effect, &parts[index + 1..])?;
                 }
@@ -2261,14 +2321,14 @@ impl Game {
             }
             retain(out);
         }
-        for trigger in self.viewer_pending_triggers(viewer) {
+        for trigger in self.viewer_pending_triggers(visible.viewer) {
             triggered(
                 self.pending_trigger_definition(trigger)
                     .catalog_id()
                     .map(|id| id.0),
                 trigger.triggering_amount,
             );
-            let mut out = Projection::new(&visible, true);
+            let mut out = Projection::new(visible, true);
             project_pending_trigger(&mut out, trigger);
             retain(out);
         }
@@ -2276,14 +2336,14 @@ impl Game {
         Ok(amounts)
     }
 
-    fn project_announcement(&self, out: &mut Projection<'_>) -> Result<(), AgentError> {
+    fn project_announcement(&self, out: &mut Projection<'_, '_>) -> Result<(), AgentError> {
         let modes: &[usize] = match &self.pending_choice {
-            Some(PendingChoice::ChooseTargets { targeting, .. }) => &targeting.chosen_modes,
-            Some(PendingChoice::ActivatedTarget(t)) => &t.chosen_modes,
-            Some(PendingChoice::ActivationUnattach { chosen_modes, .. }) => chosen_modes,
+            Some(PendingChoice::ChooseTargets { targeting, .. }) => &targeting.bound.chosen_modes(),
+            Some(PendingChoice::ActivatedTarget(t)) => &t.bound.chosen_modes(),
+            Some(PendingChoice::ActivationUnattach { bound, .. }) => &bound.chosen_modes(),
             Some(PendingChoice::DivideAmount { parent, .. }) => match parent.as_ref() {
-                DivisionParent::Spell(t) => &t.chosen_modes,
-                DivisionParent::Activation(t) => &t.chosen_modes,
+                DivisionParent::Spell(t) => &t.bound.chosen_modes(),
+                DivisionParent::Activation(t) => &t.bound.chosen_modes(),
                 DivisionParent::Trigger { .. } => &[],
             },
             Some(PendingChoice::Pay { payment, .. }) => {
@@ -2301,7 +2361,8 @@ impl Game {
     }
 
     pub(crate) fn stack_source_power(&self, object: &StackObject) -> Option<i32> {
-        self.stack_object_reads(object, ContextRead::SourcePower)
+        self.stack_object_reads(object)
+            .reads(ContextMask::SOURCE_POWER)
             .then(|| self.permanent_power_or_lki(object.source_object()?))
             .flatten()
     }
@@ -2351,31 +2412,24 @@ impl Game {
         let StackObject::ActivatedAbility(ability) = object else {
             return None;
         };
-        let amount = ability.effects.iter().find_map(Effect::paid_cost_amount)?;
+        let amount = ability.bound.effects().find_map(Effect::paid_cost_amount)?;
         let value = self.paid_cost_value(&amount, ability.controller, &ability.paid);
         Some((amount, value))
     }
 
-    pub(crate) fn stack_object_reads(&self, object: &StackObject, read: ContextRead) -> bool {
+    pub(crate) fn stack_object_reads(&self, object: &StackObject) -> ContextMask {
         match object {
-            StackObject::ActivatedAbility(ability) => read.in_effects(&ability.effects),
+            StackObject::ActivatedAbility(ability) => ability.bound.context_reads(),
             StackObject::TriggeredAbility(ability) => {
-                crate::flow::resolution::stacked_trigger_rule(ability).reads(read)
+                crate::flow::resolution::stacked_trigger_reads(ability)
             }
-            StackObject::Spell(spell) => read.in_effects(
-                crate::flow::spell_program::SpellProgram::new(
-                    &self.state[spell.object],
-                    &spell.chosen_modes,
-                    &spell.announced_costs,
-                )
-                .instructions(),
-            ),
+            StackObject::Spell(spell) => spell.bound.context_reads(),
         }
     }
 }
 
 pub(crate) fn division_description(
-    visible: &VisibleObjects<'_>,
+    visible: &View<'_>,
     targets: &[Target],
     divisions: &[i32],
 ) -> String {
@@ -2397,12 +2451,13 @@ pub(crate) fn division_description(
 
 /// Project the payment and any departed object the spell or ability reads.
 /// Both text and policy read these same public facts.
-fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
+fn project_stack_object(out: &mut Projection<'_, '_>, object: &StackObject) {
     let game = out.visible.game;
     out.division(object.targets(), object.target_divisions());
+    let context = game.stack_object_reads(object);
     // "The number of soul counters on this artifact" after it was sacrificed
     // to pay the cost: the source's last known information (CR 608.2h).
-    if game.stack_object_reads(object, ContextRead::SourceLki) {
+    if context.reads(ContextMask::SOURCE_LKI) {
         if let Some(source) = object.source_object() {
             out.retained_object(source);
         }
@@ -2410,7 +2465,7 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
     if let StackObject::TriggeredAbility(ability) = object {
         if let Some(target) = ability
             .context
-            .filter(|_| game.stack_object_reads(object, ContextRead::TriggeringObject))
+            .filter(|_| context.reads(ContextMask::TRIGGERING_OBJECT))
         {
             out.retained_target(target, ability.departed.as_deref());
         }
@@ -2426,14 +2481,25 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
             out.summary(|| format!("Additional entry counters: {}.", counters.note()));
         }
     }
-    if let Some(spent) = super::continuation::stack_receipt(object) {
-        if game.stack_object_reads(object, ContextRead::SpellManaSources) {
+    let source = object.source_object();
+    let spent = match object {
+        StackObject::Spell(spell) => &spell.spent,
+        StackObject::TriggeredAbility(ability) => &ability.spent,
+        StackObject::ActivatedAbility(ability) => &ability.paid,
+    };
+    if receipt_matters(spent, source, || {
+        object
+            .source_definition_id()
+            .and_then(|id| game.spent_mana_read(id, source))
+            .is_some()
+    }) {
+        if context.reads(ContextMask::SPELL_MANA_SOURCES) {
             for origin in spent.mana_sources() {
                 out.object(field::PAID_SOURCE, origin.object);
             }
         }
-        out.receipt(spent, object.source_object(), false, || {
-            game.stack_object_reads(object, ContextRead::PaidCost)
+        out.receipt(spent, source, false, || {
+            context.reads(ContextMask::PAID_COST)
         });
     }
 }
@@ -2441,26 +2507,26 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
 /// Project a pending trigger's departed triggering object, as its
 /// stacked ability will (`project_stack_object`).
 fn project_pending_trigger(
-    out: &mut Projection<'_>,
+    out: &mut Projection<'_, '_>,
     trigger: &crate::flow::trigger::PendingTrigger,
 ) {
     let game = out.visible.game;
     if let Some(target) = trigger.context.filter(|_| {
         game.pending_trigger_rule(trigger)
-            .is_some_and(|rule| rule.reads(ContextRead::TriggeringObject))
+            .is_some_and(|rule| rule.context_reads().reads(ContextMask::TRIGGERING_OBJECT))
     }) {
         out.retained_target(target, trigger.departed.as_deref());
     }
 }
 
 /// Decisions following this frame resume with its receipt up to the next frame.
-fn frame_reads_paid_cost(frame: &EffectFrame, following: &[ResolutionRef<'_>]) -> bool {
-    let read = ContextRead::PaidCost;
-    if read.in_effects(&frame.queue)
+fn frame_reads_paid_cost(frame: FrameRef<'_>, following: &[ResolutionRef<'_>]) -> bool {
+    let paid = |effects: &[Effect]| ContextMask::effects(effects).reads(ContextMask::PAID_COST);
+    if ContextMask::effects(frame.remaining()).reads(ContextMask::PAID_COST)
         || frame
             .iteration
             .as_ref()
-            .is_some_and(|iteration| read.in_effects(&iteration.effects))
+            .is_some_and(|iteration| paid(&iteration.effects))
     {
         return true;
     }
@@ -2468,10 +2534,7 @@ fn frame_reads_paid_cost(frame: &EffectFrame, following: &[ResolutionRef<'_>]) -
         let ResolutionRef::Decision(decision) = part else {
             break;
         };
-        if decision
-            .instructions()
-            .any(|(_, effects)| read.in_effects(effects))
-        {
+        if decision.instructions().any(|(_, effects)| paid(effects)) {
             return true;
         }
     }
@@ -2482,80 +2545,91 @@ fn frame_reads_paid_cost(frame: &EffectFrame, following: &[ResolutionRef<'_>]) -
 /// renders its description and summaries; the policy occurrence is identical
 /// either way.
 fn project_frame(
-    out: &mut Projection<'_>,
-    effect: &EffectFrame,
+    out: &mut Projection<'_, '_>,
+    effect: FrameRef<'_>,
     following: &[ResolutionRef<'_>],
 ) -> Result<(), AgentError> {
     let game = out.visible.game;
-    if let Some(controller) = effect.resolving_controller {
-        out.field(field::RESOLVING_CONTROLLER, &controller);
+    if effect.actor != effect.env.resolving_controller {
+        out.field(
+            field::RESOLVING_CONTROLLER,
+            &effect.env.resolving_controller,
+        );
     }
     // Source/trigger quantities can read departed characteristics after another
     // instruction has suspended. Their definition join alone cannot carry LKI.
     if let Some(source) = effect.source_ref() {
         out.retained_object(source);
     }
-    if let Some(target) = effect.context {
+    if let Some(target) = effect.env.context {
         out.retained_target(
             target,
             game.frame_departed(effect).map(std::sync::Arc::as_ref),
         );
     }
-    if let Some(attached) = effect.attached {
+    if let Some(attached) = effect.env.attached {
         out.retained_object(attached);
     }
-    for target in &effect.targets {
+    for target in &effect.targets.slots {
         out.retained_target(target.target, None);
     }
-    if !effect.queue.is_empty() {
-        out.field(field::REMAINING_INSTRUCTIONS, &effect.queue);
-        out.summary(|| format!("After this choice: {}", effect.queue.note()));
+    if effect.has_work() {
+        let queue = effect.wire_queue();
+        out.field_tokens(field::REMAINING_INSTRUCTIONS, &queue);
+        if let Some(text) = &mut out.text {
+            let note = queue.effects().as_ref().note();
+            text.notes
+                .push(format!("{}: {note}", field::REMAINING_INSTRUCTIONS));
+            text.summary.push(format!("After this choice: {note}"));
+        }
     }
-    if effect.selected_revealed
-        || effect
+    let scope = effect.scope();
+    let results = effect.results();
+    if scope.selected_revealed
+        || scope
             .selected_from
             .as_ref()
             .is_none_or(|source| source.zone != crate::state::zone::ZoneType::Library)
-        || game.shares_information(out.visible.viewer, effect.controller)
+        || out.visible.shares(effect.actor)
     {
-        out.objects(field::SELECTED, &effect.selected);
+        out.objects(field::SELECTED, &scope.selected);
     }
-    out.objects(field::MOVED, &effect.moved);
-    for departure in effect.moved_from.iter() {
+    out.objects(field::MOVED, &results.moved);
+    for departure in results.moved_from.iter() {
         if let Some(lki) = out.visible.game.object_lki(departure.object) {
-            out.lki(lki, Some(departure));
+            out.lki(lki, CharacteristicSource::Move(departure));
         }
     }
-    for departed in effect.departed_pt.iter() {
+    for departed in results.departed_pt.iter() {
         out.field(field::POWER_AS_IT_LEFT_THE_GRAVEYARD, &departed.power);
         out.field(
             field::TOUGHNESS_AS_IT_LEFT_THE_GRAVEYARD,
             &departed.toughness,
         );
     }
-    out.objects(field::THIS_WAY, &effect.this_way);
-    out.objects(field::DAMAGED, &effect.damaged);
-    out.objects(field::CREATED, &effect.created);
-    if let Some(army) = effect.amassed {
+    out.objects(field::THIS_WAY, &results.this_way);
+    out.objects(field::DAMAGED, &results.damaged);
+    out.objects(field::CREATED, &scope.created);
+    if let Some(army) = results.amassed {
         out.objects(field::AMASSED, &[army]);
     }
-    if let Some(source) = &effect.selected_from {
+    if let Some(source) = &scope.selected_from {
         out.field(field::SELECTION_DOMAIN, source);
     }
-    if effect.triggering_amount != 0 {
-        out.field(field::DAMAGEEVENT_AMOUNT, &effect.triggering_amount);
+    if effect.env.triggering_amount != 0 {
+        out.field(field::DAMAGEEVENT_AMOUNT, &effect.env.triggering_amount);
     }
-    if effect.excess_damage != 0 {
-        out.field(field::EXCESS_DAMAGE, &effect.excess_damage);
+    if results.excess_damage != 0 {
+        out.field(field::EXCESS_DAMAGE, &results.excess_damage);
     }
-    if let Some(choice) = &effect.chosen_value {
+    if let Some(choice) = &scope.chosen_value {
         out.field(field::CHOSEN_RESOLUTION_VALUE, choice.as_ref());
     }
-    if effect.accepting.iter().any(|&accepted| accepted) {
-        out.field(field::PLAYERS_ACCEPTING, &effect.accepting);
+    if scope.accepting.iter().any(|&accepted| accepted) {
+        out.field(field::PLAYERS_ACCEPTING, &scope.accepting);
     }
-    if effect.damaged_players.iter().any(|&damaged| damaged) {
-        out.field(field::DAMAGED_PLAYER, &effect.damaged_players);
+    if results.damaged_players.iter().any(|&damaged| damaged) {
+        out.field(field::DAMAGED_PLAYER, &results.damaged_players);
     }
     if let Some(split) = &effect.mana_split {
         out.field_with_note(
@@ -2564,50 +2638,52 @@ fn project_frame(
             || split.progress(),
         );
     }
-    if effect.times_paid != 0 {
-        out.field(field::PAYMENTS_MADE_THIS_WAY, &effect.times_paid);
+    if results.times_paid != 0 {
+        out.field(field::PAYMENTS_MADE_THIS_WAY, &results.times_paid);
     }
-    if effect.cards_drawn != 0 {
-        out.field(field::CARDS_DRAWN_THIS_WAY, &effect.cards_drawn);
+    if results.cards_drawn != 0 {
+        out.field(field::CARDS_DRAWN_THIS_WAY, &results.cards_drawn);
     }
-    if effect.life_lost != 0 {
-        out.field(field::LIFE_LOST_THIS_WAY, &effect.life_lost);
+    if results.life_lost != 0 {
+        out.field(field::LIFE_LOST_THIS_WAY, &results.life_lost);
     }
-    if effect.counters_removed != 0 {
-        out.field(field::COUNTERS_REMOVED_THIS_WAY, &effect.counters_removed);
+    if results.counters_removed != 0 {
+        out.field(field::COUNTERS_REMOVED_THIS_WAY, &results.counters_removed);
     }
-    if effect.counters_moved != 0 {
-        out.field(field::COUNTERS_MOVED_THIS_WAY, &effect.counters_moved);
+    if results.counters_moved != 0 {
+        out.field(field::COUNTERS_MOVED_THIS_WAY, &results.counters_moved);
     }
-    if effect.countered != 0 {
-        out.field(field::COUNTERED_THIS_WAY, &effect.countered);
+    if results.surveilled_top != 0 {
+        out.field(field::SURVEILLED_ON_TOP, &results.surveilled_top);
     }
-    let source_definition = effect
-        .source()
-        .and_then(|object| game.observed_source_definition(object));
-    if receipt_matters(&effect.spent, source_definition, effect.source()) {
-        if source_definition
-            .and_then(crate::cards::content_pack::spent_mana_read)
-            .is_some_and(|read| read.sources)
-        {
-            for origin in effect.spent.mana_sources() {
+    if results.countered != 0 {
+        out.field(field::COUNTERED_THIS_WAY, &results.countered);
+    }
+    let source = effect.source();
+    let mana_read = source
+        .filter(|_| !effect.env.spent.is_empty())
+        .and_then(|object| game.observed_source_definition(object))
+        .and_then(|id| game.spent_mana_read(id, source));
+    if receipt_matters(&effect.env.spent, source, || mana_read.is_some()) {
+        if mana_read.is_some_and(|read| read.sources) {
+            for origin in effect.env.spent.mana_sources() {
                 out.object(field::PAID_SOURCE, origin.object);
             }
         }
-        out.receipt(&effect.spent, effect.source(), false, || {
+        out.receipt(&effect.env.spent, source, false, || {
             frame_reads_paid_cost(effect, following)
         });
     }
-    if let Some(player) = effect.triggering_player {
+    if let Some(player) = effect.env.triggering_player {
         out.field(field::TRIGGERING_PLAYER, &player);
     }
-    if let Some(key) = effect.ability_key {
+    if let Some(key) = effect.env.ability_key {
         out.field(field::ABILITY, &key.slot.index());
     }
-    if let Some(object) = effect.chosen {
+    if let Some(object) = results.chosen {
         out.object(field::CHOSEN_OBJECT, object);
     }
-    if let Some(object) = effect.grantor {
+    if let Some(object) = effect.env.grantor {
         out.object(field::GRANTOR, object);
     }
     if let Some(iteration) = &effect.iteration {
@@ -2616,20 +2692,21 @@ fn project_frame(
             &iteration.remaining.len(),
         );
         for target in &iteration.remaining {
+            let requirement = iteration.layout.flat(target.clause).unwrap_or_default();
             out.retained_target(target.target, None);
             out.target(field::REMAINING_TARGET, target.target);
             out.field_with_note(
                 field::TARGET_ELIGIBILITY,
-                &(target.requirement, target.legal),
+                &(requirement, target.legal),
                 || {
                     let legal = if target.legal { "legal" } else { "illegal" };
-                    format!("clause {} {legal}", target.requirement + 1)
+                    format!("clause {} {legal}", requirement + 1)
                 },
             );
         }
         out.effects(field::ITERATION_INSTRUCTIONS, &iteration.effects);
     }
-    out.completion(&effect.completion)?;
+    out.return_action(effect)?;
     if let Some(batch) = &effect.batch {
         out.batch(batch);
     }
@@ -2637,7 +2714,7 @@ fn project_frame(
 }
 
 /// Project a suspended decision's retained progress; see [`project_frame`].
-fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(), AgentError> {
+fn project_decision(out: &mut Projection<'_, '_>, decision: &Decision) -> Result<(), AgentError> {
     let visible = out.visible;
     let game = visible.game;
     match decision {
@@ -2740,7 +2817,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     out.field(field::MAXIMUM_TOTAL_POWER, &limit);
                 }
             }
-            if !game.hides_search_picks(visible.viewer, decision) {
+            if !visible.hides_search_picks(decision) {
                 out.objects(field::SELECTED_SO_FAR, selected);
             }
             out.field_with_note(field::SELECTION_LIMITS, &(min, max), || {
@@ -2814,6 +2891,28 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             }
             out.field(field::REMAINING, remaining);
             out.field(field::ASSIGNED_COMBAT_DAMAGE, assigned);
+        }
+        Decision::AllocateRedirection(allocation) => {
+            out.object(field::REPLACEMENT_SOURCE, allocation.source);
+            match allocation.current().map(|recipient| recipient.target) {
+                Some(ProposedDamageTarget::Player(player)) => {
+                    out.field(field::DAMAGED_PLAYER, &player)
+                }
+                Some(ProposedDamageTarget::Object(object)) => {
+                    out.object(field::DAMAGE_TARGET, object)
+                }
+                None => {}
+            }
+            match allocation.destination {
+                ProposedDamageTarget::Player(player) => {
+                    out.reference(field::TARGET, VisibleReference::player(player.0))
+                }
+                ProposedDamageTarget::Object(object) => out.object(field::TARGET, object),
+            }
+            out.field(field::REMAINING, &(allocation.remaining as i32));
+            if !allocation.allocated.is_empty() {
+                out.field(field::CHOSEN_SO_FAR, &allocation.allocated);
+            }
         }
         Decision::OrderEntryChoices { questions, .. } => {
             for q in questions {
@@ -3070,7 +3169,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     field::SECOND_PILE,
                     &pile_members(&looked[..*next], face_up, 1).collect::<Vec<_>>(),
                 );
-            } else if game.shares_information(visible.viewer, *player) {
+            } else if visible.shares(*player) {
                 out.object_ids(field::INSPECTED, looked);
                 out.object_ids(field::FACE_UP_PILE, face_up);
                 out.field(field::ORDERED_PREFIX, next);
@@ -3272,6 +3371,11 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             if offer.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard {
                 out.field(field::EXILE_INSTANTS_AND_SORCERIES, &true);
             }
+            if offer.leave_stack
+                == crate::state::permission::LeaveStack::BottomOfLibraryInsteadOfGraveyard
+            {
+                out.field(field::BOTTOM_OF_LIBRARY_INSTEAD_OF_GRAVEYARD, &true);
+            }
             for limit in [offer.below, offer.budget].into_iter().flatten() {
                 out.field(field::SPELL_MANA_VALUE_LIMIT, &limit);
             }
@@ -3347,21 +3451,37 @@ fn pending_tokens_description(
     text
 }
 
-/// The operation events a suspended instruction completes with.
-fn completion_event_words(event: &GameEvent) -> &'static str {
-    match event {
-        GameEvent::Scried { .. } => "scry",
-        GameEvent::Proliferated { .. } => "proliferate",
-        GameEvent::Surveilled { .. } => "surveil",
-        GameEvent::Connived { .. } => "connive",
-        GameEvent::Investigated { .. } => "investigate",
-        GameEvent::LibrarySearched { .. } => "library search",
-        _ => unreachable!("only operation completion events are retained"),
-    }
+/// Text, policy word and player for the events retained by complete_with_event.
+pub(crate) fn completion_terms(
+    event: &GameEvent,
+) -> Result<(&'static str, &'static str, PlayerId), AgentError> {
+    Ok(match *event {
+        GameEvent::Explored { controller, .. } => ("explore", "GameEvent::Explored", controller),
+        GameEvent::Scried { player } => ("scry", "GameEvent::Scried", player),
+        GameEvent::Proliferated { player } => ("proliferate", "GameEvent::Proliferated", player),
+        GameEvent::Surveilled { player } => ("surveil", "GameEvent::Surveilled", player),
+        GameEvent::ManifestedDread { player, .. } => {
+            ("manifest dread", "GameEvent::ManifestedDread", player)
+        }
+        GameEvent::Connived { player } => ("connive", "GameEvent::Connived", player),
+        GameEvent::Discovered { player, .. } => ("discover", "GameEvent::Discovered", player),
+        GameEvent::Investigated { player } => ("investigate", "GameEvent::Investigated", player),
+        GameEvent::LibrarySearched { player } => {
+            ("library search", "GameEvent::LibrarySearched", player)
+        }
+        GameEvent::GaveGift { player } => ("gift", "GameEvent::GaveGift", player),
+        _ => {
+            return Err(AgentError(format!(
+                "unsupported operation completion {:?}",
+                event.kind()
+            )))
+        }
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::flow::decision::Frame;
     use crate::state::ability::DamageKind;
     use crate::state::ability::DamageRecipientFilter;
     use crate::state::ability::Per;
@@ -3381,9 +3501,9 @@ mod tests {
         },
         flow::{decision::SuspendedResolution, zones::TransformCause},
         state::{
-            ability::{Ability, Aggregate, ObjectProperty, ObjectSelector},
+            ability::{Aggregate, ObjectProperty, ObjectSelector, TriggeredAbility},
             effect::EffectDuration,
-            game_object::{Object, ObjectKind, PublicId},
+            game_object::{Object, ObjectKind, PlayerId, PublicId},
             permanent::CounterKind,
             player::PlayerConfig,
             predicate::CardPredicate,
@@ -3409,7 +3529,7 @@ mod tests {
     }
 
     fn entry_notes(game: &Game, face: EntryFace) -> Vec<String> {
-        let visible = game.visible_objects(PlayerId(0));
+        let visible = game.view_for_seat(PlayerId(0));
         let mut out = Projection::new(&visible, true);
         out.entry(&ZoneEntry {
             face,
@@ -3438,8 +3558,11 @@ mod tests {
         )
     }
 
-    fn projected_frame(game: &Game, write: impl FnOnce(&mut Projection<'_>)) -> ContinuationFrame {
-        let visible = game.visible_objects(PlayerId(0));
+    fn projected_frame(
+        game: &Game,
+        write: impl FnOnce(&mut Projection<'_, '_>),
+    ) -> ContinuationFrame {
+        let visible = game.view_for_seat(PlayerId(0));
         let mut out = Projection::new(&visible, false);
         write(&mut out);
         let mut frame = ContinuationFrame::default();
@@ -3454,7 +3577,7 @@ mod tests {
     #[test]
     fn choose_object_note_is_card_text() {
         let game = mountain_game(11);
-        let visible = game.visible_objects(PlayerId(0));
+        let visible = game.view_for_seat(PlayerId(0));
         let mut out = Projection::new(&visible, true);
         project_decision(
             &mut out,
@@ -3488,10 +3611,7 @@ mod tests {
         };
         let notes = [
             CostComponent::Discard,
-            CostComponent::DiscardMatching(Box::new(CardPredicate {
-                subtype: Some("Mountain".into()),
-                ..Default::default()
-            })),
+            CostComponent::DiscardMatching(Box::new(CardPredicate::subtype("Mountain"))),
             remove(CounterKind::Charge),
             remove(CounterKind::PlusOnePlusOne),
         ]
@@ -3550,11 +3670,9 @@ mod tests {
         let player = PlayerId(0);
         let source_object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
         let frame = projected_frame(&game, |out| {
-            out.completion(&FrameCompletion::Activated {
+            out.completion(&RootCompletion::Activated {
                 ability: ActivatedAbilityOnStack {
-                    chosen_modes: Vec::new(),
-                    effects: Vec::new(),
-                    requirement_bases: None,
+                    bound: Default::default(),
                     copiable_ability: None,
                     program: false,
                     cant_be_copied: false,
@@ -3594,7 +3712,7 @@ mod tests {
             How::CounterRemoved(CounterKind::Charge),
             Toward::Printed,
         );
-        let visible = game.visible_objects(player);
+        let visible = game.view_for_seat(player);
         for (pending, expected) in [
             (
                 true,
@@ -3617,6 +3735,7 @@ mod tests {
             (Toward::Delve, " to delve"),
             (Toward::Forage, " to forage"),
             (Toward::GraveyardExile, " from your graveyard"),
+            (Toward::LinkedGraveyardExile, " from your graveyard"),
         ] {
             let mut game = mountain_game(7);
             let player = PlayerId(0);
@@ -3626,7 +3745,7 @@ mod tests {
             receipt.contribute(graveyard_id, How::Exiled, toward);
 
             let pending = {
-                let visible = game.visible_objects(player);
+                let visible = game.view_for_seat(player);
                 let mut out = Projection::new(&visible, true);
                 out.receipt(&receipt, None, true, || false);
                 out.text.unwrap().summary
@@ -3641,7 +3760,7 @@ mod tests {
             // contribution_phrase resolves the exiled appearance (CR 400.7j).
             let _exiled = game.move_object(graveyard_id, ZoneType::Exile);
             let committed = {
-                let visible = game.visible_objects(player);
+                let visible = game.view_for_seat(player);
                 let mut out = Projection::new(&visible, true);
                 out.receipt(&receipt, None, false, || false);
                 out.text.unwrap().summary
@@ -3713,7 +3832,7 @@ mod tests {
                 .rposition(|&token| token == label(reference))
                 .unwrap();
             let slot = tokens[index + 1].1 as usize;
-            let visible = game.visible_objects(player).object_reference(object);
+            let visible = game.view_for_seat(player).object_reference(object);
             assert!(visible.object.is_some());
             assert_eq!(frame.effect_execution_references[slot - 1], visible);
         }
@@ -3747,7 +3866,7 @@ mod tests {
         game.move_object(object, ZoneType::Graveyard);
         let lki = game.object_lki(object).expect("departed permanent");
         assert!(lki.copiable.is_some());
-        projected_frame(game, |out| out.lki(lki, None))
+        projected_frame(game, |out| out.lki(lki, CharacteristicSource::Fresh))
     }
 
     fn become_copy(
@@ -3756,7 +3875,7 @@ mod tests {
         target: ObjectId,
         duration: Option<EffectDuration>,
     ) {
-        let mut frame = EffectFrame::new(
+        let mut frame = Frame::new(
             PlayerId(0),
             vec![Effect::BecomeCopy {
                 what: ObjectSelector::This,
@@ -3767,12 +3886,12 @@ mod tests {
             }],
         );
         frame.bind_source(Some(source), Some(source));
-        frame.selected.push(target);
-        game.run_frame(frame);
+        frame.scope_mut().selected.push(target);
+        game.run_execution(frame).unwrap();
     }
 
     fn create_copy(game: &mut Game, source: ObjectId) {
-        let mut frame = EffectFrame::new(
+        let mut frame = Frame::new(
             PlayerId(0),
             vec![Effect::CreateTokenCopy {
                 count: 1.into(),
@@ -3783,7 +3902,7 @@ mod tests {
             }],
         );
         frame.bind_source(Some(source), Some(source));
-        game.run_frame(frame);
+        game.run_execution(frame).unwrap();
     }
 
     fn only_token(game: &Game) -> ObjectId {
@@ -3984,6 +4103,7 @@ mod tests {
             let id = game.permanent_object(land).unwrap();
             game.state[id].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
                 controlled_by: Actor::You,
+                predicate: CardPredicate::default(),
                 multiplier,
             }];
         }
@@ -4023,14 +4143,14 @@ mod tests {
                 toughness: None,
             }],
         );
-        let token = game.complete_immediate_batch(batch)[0]
+        let token = game.complete_immediate_batch(batch).unwrap()[0]
             .arrivals()
             .next()
             .unwrap();
         game.move_object(token, ZoneType::Exile);
         let departure = RetainedDeparture::new(token);
         let check = |game: &Game, viewer| {
-            let visible = game.visible_objects(viewer);
+            let visible = game.view_for_seat(viewer);
             let project = |cache| {
                 let mut out = Projection::new(&visible, true);
                 out.lki(game.object_lki(token).unwrap(), cache);
@@ -4038,8 +4158,15 @@ mod tests {
                 out.finish(&mut frame);
                 frame
             };
-            let fresh = project(None);
-            assert_eq!(project(Some(&departure)), fresh);
+            let fresh = project(CharacteristicSource::Fresh);
+            assert_eq!(project(CharacteristicSource::Move(&departure)), fresh);
+            let target = Target::Permanent(game.object_lki(token).unwrap().permanent);
+            let mut out = Projection::new(&visible, true);
+            out.retained_target(target, None);
+            out.retained_target(target, None);
+            let mut frame = ContinuationFrame::default();
+            out.finish(&mut frame);
+            assert_eq!(frame, fresh);
             fresh.effect_execution
         };
         let before = check(&game, owner);
@@ -4069,7 +4196,7 @@ mod tests {
                 Vec::new()
             };
             let batch = token_copy_batch(&game, &source, exceptions);
-            let results = game.complete_immediate_batch(batch);
+            let results = game.complete_immediate_batch(batch).unwrap();
             let token = results[0].arrivals().next().unwrap();
             let frame = departing_copy_frame(&mut game, token);
             let tokens = &frame.effect_execution;
@@ -4142,7 +4269,7 @@ mod tests {
         let cecil = pack
             .instantiate("Cecil, Dark Knight", viewer, PublicId(0))
             .unwrap();
-        let inherited = CopyException::GrantTriggered(Box::new(Ability::Triggered {
+        let inherited = CopyException::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             program: vec![Effect::gain_life(2)].into(),
@@ -4270,10 +4397,14 @@ mod tests {
         .into();
         game.scenario_refresh_priority().unwrap();
         *game.state.cast_caller_mut() = Some(Box::new(SuspendedResolution {
-            frame: EffectFrame {
-                moved_from: departed.into_iter().map(RetainedDeparture::new).collect(),
-                ..EffectFrame::new(viewer, Vec::new())
-            },
+            execution: Frame {
+                results: Some(Box::new(crate::flow::decision::FrameResults {
+                    moved_from: departed.into_iter().map(RetainedDeparture::new).collect(),
+                    ..Default::default()
+                })),
+                ..Frame::new(viewer, Vec::new())
+            }
+            .into(),
             decision: Decision::Surveil {
                 player: viewer,
                 looked: Vec::new(),
@@ -4294,12 +4425,14 @@ mod tests {
                     object,
                     cast,
                     next_spell_costs: Vec::new(),
+                    latched_static: None,
                 },
                 owed: vec![CostComponent::Mana {
                     cost: ManaCost::parse("{1}"),
                     help: Default::default(),
                 }],
                 receipt,
+                evidence_batches: Vec::new(),
             }),
         });
 
@@ -4330,7 +4463,7 @@ mod tests {
             );
         }
 
-        game.project_effect_execution(viewer, &mut frames, true)
+        game.project_effect_execution(&game.view(viewer).unwrap(), &mut frames, true)
             .unwrap();
         for (index, count) in [(caller, 2), (announcement, 1)] {
             let frame = &frames[index];
@@ -4370,28 +4503,36 @@ mod tests {
         let definition = game.state[object].definition_id;
         game.move_object(object, ZoneType::Graveyard);
         let id = game.state.id_gen_mut().next_id();
+        let face = Arc::new(PrintedCharacteristics {
+            abilities: vec![TriggeredAbility {
+                condition: TriggerCondition::DealsDamage {
+                    kind: DamageKind::Any,
+                    source: TriggerSubject::This,
+                    to: DamageRecipientFilter::Any,
+                    per: Per::Batch,
+                    min_amount: None,
+                    max_amount: None,
+                    equal_to_recipient_toughness: false,
+                },
+                intervening_if: None,
+                program: vec![Effect::draw_cards(
+                    ObjectSelector::This.property(ObjectProperty::ManaValue, Aggregate::Sum),
+                )]
+                .into(),
+            }],
+            ..Default::default()
+        });
         game.state
             .stack_objects_mut()
             .push(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-                source_face: Some(Arc::new(PrintedCharacteristics {
-                    abilities: vec![Ability::Triggered {
-                        condition: TriggerCondition::DealsDamage {
-                            kind: DamageKind::Any,
-                            source: TriggerSubject::This,
-                            to: DamageRecipientFilter::Any,
-                            per: Per::Batch,
-                            min_amount: None,
-                            max_amount: None,
-                        },
-                        intervening_if: None,
-                        program: vec![Effect::draw_cards(
-                            ObjectSelector::This
-                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
-                        )]
-                        .into(),
-                    }],
-                    ..Default::default()
-                })),
+                bound: crate::state::bound_program::BoundProgram::printed_trigger(
+                    &face,
+                    0,
+                    &[],
+                    None,
+                )
+                .unwrap(),
+                source_face: Some(face),
                 source_transforms: 0,
                 id,
                 source_definition_id: Some(definition),
@@ -4414,7 +4555,7 @@ mod tests {
         assert!(frame
             .effect_execution
             .contains(&label("last known characteristics")));
-        game.project_effect_execution(viewer, &mut frames, true)
+        game.project_effect_execution(&game.view(viewer).unwrap(), &mut frames, true)
             .unwrap();
         assert!(frames[0].effect_execution_summary[0].starts_with("Last known Mountain:"));
     }
@@ -4435,7 +4576,7 @@ mod tests {
             .unwrap();
 
         let kind = CounterKind::PlusOnePlusOne;
-        let mut effect = EffectFrame::new(
+        let mut effect = Frame::new(
             viewer,
             vec![Effect::PutCounters {
                 on: ObjectSelector::chosen(CardPredicate::creature()),
@@ -4445,11 +4586,12 @@ mod tests {
             }],
         );
         effect
+            .env_mut()
             .spent
             .contribute(payer, How::Sacrificed, Toward::Printed);
-        game.run_frame(effect);
+        game.run_execution(effect).unwrap();
         let suspended = game.state.suspended_decision.as_ref().unwrap();
-        assert!(suspended.frame.queue.is_empty());
+        assert!(!suspended.execution.has_work());
         assert!(matches!(suspended.decision, Decision::ChooseObject { .. }));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
 
@@ -4512,8 +4654,9 @@ mod tests {
         payment
             .receipt
             .contribute(resolving, How::Tapped, Toward::Waterbend);
-        let mut frame = EffectFrame::new(viewer, Vec::new());
+        let mut frame = Frame::new(viewer, Vec::new());
         frame
+            .env_mut()
             .spent
             .contribute(original, How::Tapped, Toward::Printed);
         game.state.players[viewer.0].mana_pool = Mana::parse("WR").into();
@@ -4527,7 +4670,8 @@ mod tests {
                 completion: Box::new(SpendCompletion::Resolution(payment)),
             },
         ] {
-            game.continue_resolution(frame.clone(), Some(decision));
+            game.continue_resolution(frame.clone(), Some(decision))
+                .unwrap();
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
             let frames = game.continuation_frames(viewer);
             let [frame, obligation] = frames.as_slice() else {
@@ -4573,13 +4717,12 @@ mod tests {
                     count: Some(1),
                 },
             ];
-            game.run_frame(EffectFrame {
-                program: effects.clone(),
-                ..EffectFrame::new(viewer, effects)
-            });
+            let mut frame = Frame::new(viewer, effects.clone());
+            frame.env_mut().program = effects;
+            game.run_execution(frame).unwrap();
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
             let mut frames = game.continuation_frames(viewer);
-            game.project_effect_execution(viewer, &mut frames, true)
+            game.project_effect_execution(&game.view(viewer).unwrap(), &mut frames, true)
                 .unwrap();
             let frame = frames
                 .iter()
@@ -4612,7 +4755,7 @@ mod tests {
         for (attachment, reference) in [
             (
                 AttachmentTarget::Permanent(object),
-                game.visible_reference(object, viewer),
+                game.view_for_seat(viewer).reference(object),
             ),
             (
                 AttachmentTarget::of_player(PlayerId(1)),

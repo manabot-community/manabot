@@ -18,7 +18,6 @@ pub(crate) mod slabs;
 pub(crate) mod tests;
 mod words;
 
-use crate::flow::spell_program::SpellProgram;
 use words::{AnswerLabel, AskTerm, TextTerm};
 
 #[cfg(feature = "python")]
@@ -31,6 +30,7 @@ use nodes::{CardFrame, EffectNode, ObjectNode, Player, Turn};
 use nodes::{Node, NodeData};
 
 use self::instructions::Instructions;
+use crate::flow::view::View;
 use crate::{
     agent::{
         action::Action, continuation::VisibleReference, observation::CastPermissionData,
@@ -46,16 +46,16 @@ use crate::{
         cast_permission::PlayGrant,
         decision::Decision,
         game::PendingChoice,
-        history_reads::HistoryReads,
+        history_reads::HistoryMask,
         resolution::stacked_trigger_rule,
         statics::{toxic_value, Characteristics},
     },
-    permanent_details::projected_activations,
+    permanent_details::visible_activations,
     state::{
         ability::Effect,
         card::{
-            CardDefId, DamageSource, DamageTransform, PrintedCharacteristics, RedirectTarget,
-            ReplacementEffect, Restriction, SpellProfile, StaticAbility,
+            CardDefId, DamageSource, PrintedCharacteristics, RedirectTarget, ReplacementEffect,
+            Restriction, SpellProfile, StaticAbility,
         },
         effect::{Affected, EffectDuration, Modification},
         game_object::{
@@ -423,6 +423,7 @@ fn grant_program(grant: &CastPermissionData, viewer: i32) -> Result<Program, Pol
         pay_life,
         put_lore_counter_on_source,
         until_your_next_end_step,
+        until_next_turn_of,
         one_of,
         condition,
         cost_increase,
@@ -446,6 +447,7 @@ fn grant_program(grant: &CastPermissionData, viewer: i32) -> Result<Program, Pol
         plotted: *plotted,
         harmonize: *harmonize,
         adventure_only: *adventure_only,
+        until_next_turn_of: until_next_turn_of.map(|player| player == viewer),
     };
     let base = (
         *player_id == viewer,
@@ -503,9 +505,9 @@ fn inset_word(profile: SpellProfile) -> Option<Word> {
 }
 
 struct Projection<'a> {
-    game: &'a Game,
-    reads: HistoryReads,
-    viewer: PlayerId,
+    adds_types: bool,
+    view: &'a View<'a>,
+    reads: HistoryMask,
     card_frames: bool,
     has_outside_game: bool,
     targets: HashMap<Target, usize>,
@@ -569,6 +571,9 @@ impl Projection<'_> {
             LeaveStack::ExileInsteadOfGraveyard => {
                 Some(replacements::exile_instead_of_graveyard()?)
             }
+            LeaveStack::BottomOfLibraryInsteadOfGraveyard => {
+                Some(replacements::bottom_of_library_instead_of_graveyard()?)
+            }
             route => Some(program(&route)?),
         };
         self.nodes[node].programs.extend(consequence);
@@ -581,12 +586,15 @@ impl Projection<'_> {
         caster: PlayerId,
         face: &PrintedCharacteristics,
     ) -> Result<Program, PolicyInputError> {
-        let terms = CastPermissionData::from_grant(self.game, grant, caster, face);
-        grant_program(&terms, self.game.state.players[self.viewer.0].id.0 as i32)
+        let terms = CastPermissionData::from_grant(self.view.game, grant, caster, face);
+        grant_program(
+            &terms,
+            self.view.game.state.players[self.view.viewer.0].id.0 as i32,
+        )
     }
 
     fn play_permissions(&mut self) -> Result<(), PolicyInputError> {
-        let game = self.game;
+        let game = self.view.game;
         for grant in &game.state.cast_permissions.grants {
             if grant.is_keyword(crate::state::permission::PlayKeyword::Prepared)
                 || game.state.zones.zone_of(grant.object).is_none()
@@ -612,8 +620,8 @@ impl Projection<'_> {
     }
 
     fn board(&mut self, actions: &[Action]) -> Result<(), PolicyInputError> {
-        let game = self.game;
-        let seats = [self.viewer, game.next_player(self.viewer)];
+        let game = self.view.game;
+        let seats = [self.view.viewer, game.next_player(self.view.viewer)];
         let decision = game.state.suspended_decision.as_ref().map(|s| &s.decision);
         let payer = match decision {
             Some(Decision::ManaSpend { player, .. } | Decision::ManaUpfront { player, .. }) => {
@@ -641,7 +649,7 @@ impl Projection<'_> {
             let node = self.node(
                 NodeData::Player(Player {
                     life: player.life,
-                    is_viewer: (seat == self.viewer).into(),
+                    is_viewer: (seat == self.view.viewer).into(),
                     active: (seat == active).into(),
                     payer: (payer == Some(seat)).into(),
                     library_count: game.state.zones.size(ZoneType::Library, seat) as i32,
@@ -660,6 +668,7 @@ impl Projection<'_> {
             self.targets.insert(Target::Player(seat), node);
             runtime_facts::player_programs(game, seat, self.reads, &mut self.nodes[node].programs)?;
         }
+        let crewers = game.state.turn.crewer_counts(self.reads);
         let spent_types = runtime_facts::spent_graveyard_types(game);
         let activation_limits = std::array::from_fn(|_| std::cell::OnceCell::new());
         let combat = game.state.combat.as_ref();
@@ -691,7 +700,7 @@ impl Projection<'_> {
                     game.object_mana_value(perm.object),
                 )
             });
-            let definition = game.observed_permanent_definition(self.viewer, perm);
+            let definition = self.view.observed_permanent_definition(perm);
             let node = self.node(
                 NodeData::Object(ObjectNode {
                     zone: ZoneType::Battlefield as i32 + 1,
@@ -703,8 +712,8 @@ impl Projection<'_> {
                     attacking: perm.attacking.into(),
                     blocking: combat.is_some_and(|combat| combat.is_blocking(id)).into(),
                     blocked: blocked.contains(&id).into(),
-                    viewer_owns: (object.owner == self.viewer).into(),
-                    viewer_controls: (perm.controller == self.viewer).into(),
+                    viewer_owns: (object.owner == self.view.viewer).into(),
+                    viewer_controls: (perm.controller == self.view.viewer).into(),
                     face_down: object.is_face_down().into(),
                     summoning_sick: (perm.without_continuous_control
                         && view.restricted_by_summoning_sickness())
@@ -811,6 +820,7 @@ impl Projection<'_> {
                 id,
                 &view,
                 self.reads,
+                crewers(perm.object),
                 spent_types.get(&perm.id).map_or(&[], Vec::as_slice),
                 &activation_limits,
                 &mut self.nodes[node].programs,
@@ -820,7 +830,7 @@ impl Projection<'_> {
                 TextTerm::EffectiveCharacteristics,
                 program(&(&view.types.types, view.keywords))?,
             ));
-            if let Some(choice) = perm.chosen.as_deref() {
+            if let Some(choice) = self.view.permanent_chosen(perm) {
                 self.entry_answer(node, choice)?;
             }
             self.targets.insert(Target::Permanent(id), node);
@@ -838,10 +848,10 @@ impl Projection<'_> {
             }
             self.targets.insert(item.as_target(), node);
         }
-        let visible = game.visible_objects(self.viewer);
+        let visible = self.view;
         for seat in seats {
             let player = self.targets[&Target::Player(seat)];
-            for (origin, pooled) in game.pooled_mana_sources(seat, &visible) {
+            for (origin, pooled) in game.pooled_mana_sources(seat, visible) {
                 let source = self
                     .cards
                     .get(&origin.object)
@@ -854,7 +864,7 @@ impl Projection<'_> {
         self.sideboard(seats, actions);
         for item in game.state.stack_objects.iter() {
             let node = self.targets[&item.as_target()];
-            self.stack_links(node, item, &Instructions::stack(game, item, None))?;
+            self.stack_links(node, item, &Instructions::stack(item))?;
         }
         for control in game.state.turn.player_controls.iter() {
             let mut text = program(&Effect::ControlPlayer {
@@ -867,7 +877,7 @@ impl Projection<'_> {
             }
             let node = self.node(
                 NodeData::Effect(EffectNode {
-                    viewer_controls: (control.controller == self.viewer).into(),
+                    viewer_controls: (control.controller == self.view.viewer).into(),
                     ..EffectNode::default()
                 }),
                 None,
@@ -914,7 +924,7 @@ impl Projection<'_> {
             }
             let node = self.node(
                 NodeData::Effect(EffectNode {
-                    viewer_controls: (effect.controller == self.viewer).into(),
+                    viewer_controls: (effect.controller == self.view.viewer).into(),
                     ..EffectNode::default()
                 }),
                 effect.source,
@@ -939,6 +949,9 @@ impl Projection<'_> {
                 let target = self.target(subject);
                 self.edge(node, target, (EdgeKind::Attacks, None));
             }
+            if let Some(attacker) = effect.modification.required_attacker() {
+                self.object_edge(node, attacker, (EdgeKind::Blocks, None));
+            }
             if let Modification::SetEnchant(enchant) = &effect.modification {
                 if let crate::state::effect::EnchantCreature::Exact(Some(host)) = enchant.as_ref() {
                     self.object_edge(node, *host, (EdgeKind::Attached, None));
@@ -947,6 +960,17 @@ impl Projection<'_> {
             if let Modification::Replacement(replacement) = &effect.modification {
                 if let Some(chosen) = chosen_damage_source(replacement) {
                     self.object_edge(node, chosen, (EdgeKind::Source, None));
+                }
+                // A redirection's destination is as public as a chosen source (CR 614.9).
+                match replacement.redirection() {
+                    Some((RedirectTarget::Exact(dest), _)) => {
+                        self.object_edge(node, dest, answer(AnswerLabel::Target));
+                    }
+                    Some((RedirectTarget::ExactPlayer(player), _)) => {
+                        let target = self.target(Target::Player(player));
+                        self.edge(node, target, answer(AnswerLabel::Target));
+                    }
+                    _ => {}
                 }
             }
         }
@@ -968,7 +992,7 @@ impl Projection<'_> {
         if view.subtypes.as_slice() != shown.map_or([].as_slice(), |face| face.subtypes.as_slice())
             || all_types != shown.is_some_and(PrintedCharacteristics::has_all_creature_types)
         {
-            let mut subtypes = program(&view.subtypes)?;
+            let mut subtypes = program(&view.subtypes.as_slice())?;
             if all_types {
                 subtypes.extend(program(&CreatureTypes::All)?);
             }
@@ -984,7 +1008,8 @@ impl Projection<'_> {
         if view.abilities_lost {
             programs.push(vec![TextTerm::AbilitiesLost.word()]);
         }
-        for ability in projected_activations(view) {
+        for entry in visible_activations(view) {
+            let ability = crate::cards::tokens::public_activation(&entry.ability);
             programs.push(program(&ability)?);
         }
         let printed_abilities = shown.filter(|_| !view.abilities_lost);
@@ -1007,7 +1032,7 @@ impl Projection<'_> {
             let n = u8::try_from(toxic).unwrap_or(u8::MAX);
             programs.push(program(&StaticAbility::Toxic(n))?);
         }
-        if self.game.cant_be_blocked(permanent) {
+        if self.view.game.cant_be_blocked(permanent) {
             programs.push(program(&Restriction::CantBeBlocked)?);
         }
         let hexproof_from_lost = printed_abilities.is_some_and(|face| {
@@ -1045,7 +1070,7 @@ impl Projection<'_> {
         stack_depth: i32,
         copy_face: Option<&Object>,
     ) -> Result<usize, PolicyInputError> {
-        let viewer_controls = (item.controller() == self.viewer).into();
+        let viewer_controls = (item.controller() == self.view.viewer).into();
         let ability = EffectNode {
             viewer_controls,
             stack_depth,
@@ -1060,8 +1085,8 @@ impl Projection<'_> {
                         None,
                     ),
                     None => {
-                        let card = &self.game.state[s.object];
-                        let keywords = self.game.spell_keywords(s.object, s.controller);
+                        let card = &self.view.game.state[s.object];
+                        let keywords = self.view.game.spell_keywords(s.object, s.controller);
                         (
                             card,
                             self.live_frame(s.object, card, keywords),
@@ -1078,20 +1103,18 @@ impl Projection<'_> {
                         kicked: s.announced_costs.has_optional_additional_cost().into(),
                         x: s.x.into(),
                         zone: ZoneType::Stack as i32 + 1,
-                        viewer_owns: (card.owner == self.viewer).into(),
+                        viewer_owns: (card.owner == self.view.viewer).into(),
                         face_down: card.is_face_down().into(),
                         ..frame
                     },
                     // CR 708.5: its controller may look at a face-down spell.
-                    if card.is_face_down()
-                        && self.game.shares_information(self.viewer, s.controller)
-                    {
+                    if card.is_face_down() && self.view.shares(s.controller) {
                         card.retained_base().0
                     } else {
                         card.definition_id
                     },
                     s.profile,
-                    &SpellProgram::new(card, &s.chosen_modes, &s.announced_costs).effects(),
+                    &s.bound.displayed(),
                     s.leave_stack,
                 )?;
                 for (definition, _) in s.announced_costs.spliced() {
@@ -1114,7 +1137,7 @@ impl Projection<'_> {
                         )?,
                     ));
                 }
-                if s.cast_condition_met {
+                if s.cast_condition_met() {
                     self.nodes[node]
                         .programs
                         .push(vec![TextTerm::CastConditionMet.word()]);
@@ -1128,12 +1151,23 @@ impl Projection<'_> {
                 if let Some(name) = s.spent.creature_type() {
                     self.entry_answer(node, &ValueChoice::CreatureType(name.to_owned()))?;
                 }
-                if let Some(colors) =
-                    effective_colors(self.game, s.object, self.game.global_added_colors())
-                {
+                if let Some(colors) = effective_colors(
+                    self.view.game,
+                    s.object,
+                    self.view.game.global_added_colors(),
+                ) {
                     self.nodes[node]
                         .programs
                         .push(fact(TextTerm::EffectiveColors, program(&colors)?));
+                }
+                if let Some(subtypes) = self
+                    .adds_types
+                    .then(|| self.view.game.effective_off_battlefield_subtypes(s.object))
+                    .flatten()
+                {
+                    self.nodes[node]
+                        .programs
+                        .push(fact(TextTerm::EffectiveSubtypes, program(&subtypes)?));
                 }
                 if let Some(keywords) = granted {
                     self.nodes[node].programs.push(fact(
@@ -1146,17 +1180,17 @@ impl Projection<'_> {
             StackObject::TriggeredAbility(t) => self.node(
                 NodeData::Effect(ability),
                 t.source_definition_id,
-                program(&stacked_trigger_rule(t).shown(Some(&t.chosen_modes)))?,
+                program(&stacked_trigger_rule(t).shown(Some(&t.bound)))?,
             ),
             StackObject::ActivatedAbility(a) => self.node(
                 NodeData::Effect(ability),
                 Some(a.source_definition_id),
-                program(&a.effects)?,
+                program(&a.bound.displayed())?,
             ),
         };
         if copy_face.is_none() {
             runtime_facts::stack_object_programs(
-                self.game,
+                self.view.game,
                 item,
                 self.reads,
                 &mut self.nodes[node].programs,
@@ -1174,9 +1208,9 @@ impl Projection<'_> {
         match item {
             StackObject::Spell(s) => {
                 self.cost_objects(node, &s.spent)?;
-                if text.reads(crate::state::ability::ContextRead::SpellManaSources) {
+                if text.reads(crate::state::ability::ContextMask::SPELL_MANA_SOURCES) {
                     for origin in s.spent.mana_sources() {
-                        let reference = self.game.visible_reference(origin.object, self.viewer);
+                        let reference = self.view.reference(origin.object);
                         if reference != VisibleReference::default() {
                             let target = self.reference_node(origin.object, reference);
                             self.edge(node, target, answer(AnswerLabel::Context));
@@ -1189,7 +1223,7 @@ impl Projection<'_> {
                 }
                 if let Some(defender) = s
                     .sneak_defender
-                    .and_then(|d| self.game.attack_target_subject(d))
+                    .and_then(|d| self.view.game.attack_target_subject(d))
                 {
                     let target = self.target(defender);
                     self.edge(node, target, (EdgeKind::Attacks, None));
@@ -1204,18 +1238,21 @@ impl Projection<'_> {
             StackObject::ActivatedAbility(a) => {
                 self.object_edge(node, a.source_object, (EdgeKind::Source, None));
                 self.cost_objects(node, &a.paid)?;
+                if let Some(name) = a.paid.creature_type() {
+                    self.entry_answer(node, &ValueChoice::CreatureType(name.to_owned()))?;
+                }
                 if let Some(defender) = a
                     .paid
                     .returned_attack_target()
-                    .and_then(|d| self.game.attack_target_subject(d))
+                    .and_then(|d| self.view.game.attack_target_subject(d))
                 {
                     let target = self.target(defender);
                     self.edge(node, target, (EdgeKind::Attacks, None));
                 }
-                if self.reads.reads(HistoryReads::COMBAT_HITS)
-                    && self.game.state.permanent_of(a.source_object).is_none()
+                if self.reads.reads(HistoryMask::COMBAT_HITS)
+                    && self.view.game.state.permanent_of(a.source_object).is_none()
                 {
-                    for seat in self.game.state.turn.combat_players(a.source_object) {
+                    for seat in self.view.game.state.turn.combat_players(a.source_object) {
                         let target = self.target(Target::Player(seat));
                         self.edge(node, target, answer(AnswerLabel::DealtCombatDamageTo));
                     }
@@ -1226,16 +1263,16 @@ impl Projection<'_> {
             node,
             text,
             item.targets(),
-            item.target_req_indices(),
+            &item.answers().clauses,
             item.target_divisions(),
         )
     }
 
     /// Join exact battlefield appearances after both seats have nodes.
     fn standing_edges(&mut self) {
-        let game = self.game;
+        let game = self.view.game;
         let turn = &game.state.turn;
-        for seat in [self.viewer, game.next_player(self.viewer)] {
+        for seat in [self.view.viewer, game.next_player(self.view.viewer)] {
             for id in game.iter_battlefield_including_phased_out(seat) {
                 let permanent = game.state.permanents[id].as_ref().unwrap();
                 let source = self.cards[&permanent.object];
@@ -1243,14 +1280,14 @@ impl Projection<'_> {
                     let target = self.targets[&Target::Player(permanent.entry_controller())];
                     self.edge(source, target, answer(AnswerLabel::EntryController));
                 }
-                if self.reads.reads(HistoryReads::DAMAGE_PAIRS) && !turn.damage_pairs.is_empty() {
+                if self.reads.reads(HistoryMask::DAMAGE_PAIRS) && !turn.damage_pairs.is_empty() {
                     self.permanent_edges(
                         source,
                         turn.damage_pairs.recipients(permanent.object),
                         AnswerLabel::Damaged,
                     );
                 }
-                if self.reads.reads(HistoryReads::DAMAGE_CONTROLLERS) {
+                if self.reads.reads(HistoryMask::DAMAGE_CONTROLLERS) {
                     for &(by, hit) in turn.damage_controllers() {
                         if hit == permanent.object {
                             let player = self.targets[&Target::Player(by)];
@@ -1258,11 +1295,18 @@ impl Projection<'_> {
                         }
                     }
                 }
-                if self.reads.reads(HistoryReads::CREWED) && !turn.crewed_this_turn.is_empty() {
+                if self.reads.reads(HistoryMask::CREWED) && !turn.crewed_this_turn.is_empty() {
                     self.permanent_edges(
                         source,
                         turn.crewed_vehicles(permanent.object),
                         AnswerLabel::Crewed,
+                    );
+                }
+                if self.reads.reads(HistoryMask::SADDLED) && !turn.saddled_this_turn.is_empty() {
+                    self.permanent_edges(
+                        source,
+                        turn.saddled_mounts(permanent.object),
+                        AnswerLabel::Saddled,
                     );
                 }
                 if let Some(host) = permanent
@@ -1281,7 +1325,7 @@ impl Projection<'_> {
     fn attachment_node(&mut self, host: AttachmentTarget) -> Option<usize> {
         match host {
             AttachmentTarget::Permanent(object) => self.replacement_object(object),
-            AttachmentTarget::Card(card) => (self.game.state.zones.zone_of(card)
+            AttachmentTarget::Card(card) => (self.view.game.state.zones.zone_of(card)
                 == Some(ZoneType::Graveyard))
             .then(|| self.replacement_object(card))
             .flatten(),
@@ -1310,6 +1354,7 @@ impl Projection<'_> {
                 ) => answer(AnswerLabel::Tapped),
                 (How::Discarded, _) => answer(AnswerLabel::Discarded),
                 (How::Beheld, _) => answer(AnswerLabel::Beheld),
+                (How::Revealed, _) => answer(AnswerLabel::Revealed),
                 (How::Blighted, _) => answer(AnswerLabel::Blighted),
                 (How::Chosen, _) => answer(AnswerLabel::Chosen),
                 (How::CounterRemoved(_), _) => answer(AnswerLabel::CounterRemoved),
@@ -1321,6 +1366,7 @@ impl Projection<'_> {
             // was put.
             let object = match paid.how {
                 How::Discarded if !self.cards.contains_key(&paid.object) => self
+                    .view
                     .game
                     .state
                     .paid_discard(paid.object)
@@ -1349,19 +1395,20 @@ impl Projection<'_> {
         }
         let card = match target {
             Target::GraveyardCard(object) => Some(object),
-            Target::ExiledCard(object) => self.game.state.discarded_card_now(object),
+            Target::ExiledCard(object) => self.view.game.state.discarded_card_now(object),
             _ => None,
         };
         if let Some(&node) = card.and_then(|object| self.cards.get(&object)) {
             return node;
         }
         // A reference can outlast the appearance it names.
-        let reference = self.game.target_reference(target, self.viewer);
+        let reference = self.view.target(target).reference;
         let data = match target {
             Target::Permanent(id)
-                if self.card_frames && self.game.permanent_object(id).is_none() =>
+                if self.card_frames && self.view.game.permanent_object(id).is_none() =>
             {
-                self.game
+                self.view
+                    .game
                     .departed_permanent_lki(id)
                     .map(Self::departed_frame)
             }
@@ -1391,11 +1438,11 @@ impl Projection<'_> {
         if !self.card_frames || reference == VisibleReference::default() {
             return ObjectNode::default();
         }
-        if let Some(lki) = self.game.object_lki(object) {
+        if let Some(lki) = self.view.game.object_lki(object) {
             return Self::departed_frame(lki);
         }
         if reference.definition.is_some() {
-            if let Some(spell) = self.game.state.spell_lki.get(&object) {
+            if let Some(spell) = self.view.game.state.spell_lki.get(&object) {
                 return ObjectNode {
                     frame: Some(CardFrame {
                         mana_value: spell.mana_value.into(),
@@ -1404,7 +1451,7 @@ impl Projection<'_> {
                     ..ObjectNode::default()
                 };
             }
-            if let Ok(card) = self.game.state.object(object) {
+            if let Ok(card) = self.view.game.state.object(object) {
                 return self.live_frame(object, card, card.keywords);
             }
         }
@@ -1488,7 +1535,7 @@ impl Projection<'_> {
 
     fn triggering_edge(&mut self, source: usize, context: Option<Target>) {
         let Some(context) = context else { return };
-        if self.game.target_reference(context, self.viewer) != VisibleReference::default() {
+        if self.view.target(context).reference != VisibleReference::default() {
             let target = self.target(context);
             self.edge(source, target, answer(AnswerLabel::Context));
         }
@@ -1499,11 +1546,13 @@ impl Projection<'_> {
         source: usize,
         text: &Instructions<'_>,
         targets: &[Target],
-        requirements: &[usize],
+        requirements: &[crate::state::bound_program::ClauseId],
         divisions: &[i32],
     ) -> Result<(), PolicyInputError> {
         for (slot, target) in targets.iter().enumerate() {
-            let requirement = requirements.get(slot).copied().unwrap_or(0);
+            let requirement = *requirements
+                .get(slot)
+                .ok_or_else(|| PolicyInputError::projection("target missing clause"))?;
             self.bind_target(
                 source,
                 text,
@@ -1520,7 +1569,7 @@ impl Projection<'_> {
         &mut self,
         source: usize,
         text: &Instructions<'_>,
-        requirement: usize,
+        requirement: crate::state::bound_program::ClauseId,
         target: Target,
         role: Relation,
         division: Option<&i32>,
@@ -1566,12 +1615,6 @@ pub(crate) fn project_for_player(
     limit: usize,
     card_frames: bool,
 ) -> Result<PolicyInput, PolicyInputError> {
-    if viewer.0 >= game.state.players.len() {
-        return Err(PolicyInputError::projection(format!(
-            "player index {} is out of bounds",
-            viewer.0
-        )));
-    }
     let decision = game
         .action_space()
         .filter(|space| space.player == Some(viewer))
@@ -1589,10 +1632,13 @@ fn project_view(
     let actions = decision.map_or(&[][..], |(space, limit)| {
         &space.actions[..space.actions.len().min(limit)]
     });
+    let visible = game.view(viewer).map_err(|_| {
+        PolicyInputError::projection(format!("player index {} is out of bounds", viewer.0))
+    })?;
     let mut view = Projection {
-        game,
+        adds_types: game.has_off_battlefield_creature_types(),
+        view: &visible,
         reads: game.history_reads(),
-        viewer,
         card_frames,
         has_outside_game: false,
         targets: HashMap::new(),
@@ -1758,21 +1804,14 @@ fn project_view(
         writer_graph_changed: view.has_outside_game,
         card_frames,
     };
-    stack_objects(
-        game,
-        viewer,
-        &mut input,
-        view.cards,
-        &view.remembered_library,
-    );
+    stack_objects(&visible, &mut input, view.cards, &view.remembered_library);
     Ok(input)
 }
 
 /// Only fold appearances that have no individual graph bindings. A rules
 /// equivalence class may still have one member named by a published offer.
 fn stack_objects(
-    game: &Game,
-    viewer: PlayerId,
+    visible: &View<'_>,
     view: &mut PolicyInput,
     objects: HashMap<ObjectId, usize>,
     remembered_library: &[usize],
@@ -1794,7 +1833,7 @@ fn stack_objects(
         .collect();
     candidates.sort_unstable_by_key(|&(_, row)| row);
     let objects: Vec<_> = candidates.iter().map(|&(object, _)| object).collect();
-    let Some(reps) = game.interchangeable_object_reps(&objects, viewer) else {
+    let Some(reps) = visible.game.interchangeable_object_reps(&objects, visible) else {
         return;
     };
     let mut removed = vec![false; view.nodes.len()];
@@ -1855,23 +1894,13 @@ fn append_term(text: &mut Program, part: Program) {
     text.extend(part);
 }
 
-/// The object a "source of your choice" replacement was pinned to (CR 609.7a)
-/// or a redirection sends damage to.
+/// The object a "source of your choice" replacement was pinned to (CR 609.7a).
 fn chosen_damage_source(replacement: &ReplacementEffect) -> Option<ObjectId> {
     match replacement {
         ReplacementEffect::ModifyDamage {
             source: DamageSource::Exact(chosen),
             ..
         } => Some(*chosen),
-        // A redirection's destination is as public as a chosen source (CR 614.9).
-        ReplacementEffect::ModifyDamage {
-            transform:
-                DamageTransform::RedirectNext {
-                    to: RedirectTarget::Exact(dest),
-                    ..
-                },
-            ..
-        } => Some(*dest),
         _ => None,
     }
 }

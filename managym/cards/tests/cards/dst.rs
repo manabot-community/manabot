@@ -30,7 +30,7 @@ fn milling_colossus_reveals_and_shuffles_without_a_zone_change() {
     clear_summoning_sickness(&mut s, dummy);
     let colossus = pin_top(&mut s, &["Darksteel Colossus"])[0];
     let definition = s.game().state[colossus].definition_id;
-    let known = &mut s.game_mut().state.players[0].known_library;
+    let known = s.game_mut().state.fixture_library_mut(0);
     known.own.insert(0, definition);
     known.public.insert(0, definition);
     let count = s.zone_size(0, ZoneType::Library);
@@ -43,7 +43,7 @@ fn milling_colossus_reveals_and_shuffles_without_a_zone_change() {
         assert_ne!(now(game, colossus), colossus);
         assert!(game.game().state.live(colossus).is_none());
         assert_eq!(game.zone_size(0, ZoneType::Library), count);
-        assert!(game.game().state.players[0].known_library.is_empty());
+        assert!(game.game().state.fixture_library(0).is_empty());
         let events: Vec<_> = game.game().state.events.iter().skip(cursor).collect();
         assert_eq!(events.iter().filter(|e| matches!(e, GameEvent::CardRevealed { owner: PlayerId(0), definition: d } if *d == definition)).count(), 1);
         assert!(!events.iter().any(
@@ -399,7 +399,7 @@ fn savage_beating_declining_entwine_chooses_one_bullet() {
     settle(&mut s);
     assert!(keywords(&s, ogre).has(Keyword::DoubleStrike));
     assert!(permanent(&s, ogre).tapped, "no untap");
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
 }
 
 #[test]
@@ -417,14 +417,13 @@ fn savage_beating_entwined_chooses_both_modes() {
         .contains("entwine"));
     s.assert_exact_restore(|line| {
         choose(line, |a| matches!(a, Action::PayCost { .. }));
-        assert_eq!(top_spell(line).chosen_modes, [0, 1]);
+        assert_eq!(top_spell(line).bound.chosen_modes().as_slice(), [0, 1]);
         settle(line);
     });
     assert!(keywords(&s, ogre).has(Keyword::DoubleStrike));
     assert!(!permanent(&s, ogre).tapped, "untapped");
-    let combats = &s.game().state.turn.additional_combats;
-    assert_eq!(combats.len(), 1);
-    assert!(!combats[0].follows_main());
+    let combats = s.game().state.turn.additional_combats();
+    assert!(combats.map(|combat| combat.follows_main()).eq([false]));
 }
 
 /// CR 601.2f: apply increases and reductions after adding entwine.
@@ -454,7 +453,7 @@ fn savage_beating_entwine_uses_the_modified_total_cost() {
         s.set_player_mana_pool(0, exact);
         cast_card(&mut s, card);
         choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-        assert_eq!(top_spell(&s).chosen_modes, [0, 1]);
+        assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [0, 1]);
         assert_eq!(top_spell(&s).spent.mana().len(), spent);
     }
 }
@@ -478,7 +477,7 @@ fn savage_beating_entwine_can_be_paid_manually_with_a_free_base_cast() {
     });
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     spend_named(&mut s, |label| label == "Spend {C} (expires at step end)");
-    assert_eq!(top_spell(&s).chosen_modes, [0, 1]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [0, 1]);
     assert_eq!(top_spell(&s).spent.mana().len(), 2);
 }
 
@@ -506,9 +505,9 @@ fn savage_beating_copy_retains_entwined_modes() {
     resolve_top(&mut s);
     let copy = top_spell(&s);
     assert_ne!(copy.object, original);
-    assert_eq!(copy.chosen_modes, [0, 1]);
+    assert_eq!(copy.bound.chosen_modes().as_slice(), [0, 1]);
     settle(&mut s);
-    assert_eq!(s.game().state.turn.additional_combats.len(), 2);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 2);
 }
 
 /// Skullclamp: equipping a 1-toughness creature gives +1/-1, so it dies to

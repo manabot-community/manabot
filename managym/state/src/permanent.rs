@@ -181,6 +181,30 @@ pub enum CounterKind {
     Nest,
     /// CR 122.1: no rules meaning of its own; Sauron, Dino Devotee tracks it.
     Saurian,
+    /// CR 122.1: no rules meaning of its own; Rotisserie Elemental exiles that many cards.
+    Skewer,
+    /// CR 122.1: no rules meaning of its own; Eluge makes a land an Island while it has one.
+    Flood,
+    /// CR 122.1: no rules meaning of its own; Stocking the Pantry adds and removes it.
+    Supply,
+    /// CR 122.1: no rules meaning of its own; Unwilling Vessel adds it and counts every counter on it.
+    Possession,
+    /// CR 122.1: no rules meaning of its own; Blood Spatter Analysis counts it.
+    Bloodstain,
+    /// CR 122.1: no rules meaning of its own; Illicit Masquerade's death trigger looks for it.
+    Impostor,
+    /// No rules meaning of its own; Bandit's Haul puts one on itself and
+    /// removes two to draw (CR 122.1).
+    Loot,
+    /// No rules meaning of its own; Braided Net removes one to tap a permanent.
+    Net,
+    /// No rules meaning of its own; Brass's Tunnel-Grinder counts it.
+    Bore,
+    /// No rules meaning of its own; Grasping Shadows counts it and Shadows'
+    /// Lair removes it.
+    Dread,
+    /// Cryptex counts these to allow its sacrifice ability (CR 122.1).
+    Unlock,
 }
 
 impl CounterKind {
@@ -266,6 +290,17 @@ impl CounterKind {
             CounterKind::Experience => "experience",
             CounterKind::Nest => "nest",
             CounterKind::Saurian => "saurian",
+            CounterKind::Skewer => "skewer",
+            CounterKind::Flood => "flood",
+            CounterKind::Supply => "supply",
+            CounterKind::Possession => "possession",
+            CounterKind::Bloodstain => "bloodstain",
+            CounterKind::Impostor => "impostor",
+            CounterKind::Loot => "loot",
+            CounterKind::Net => "net",
+            CounterKind::Bore => "bore",
+            CounterKind::Dread => "dread",
+            CounterKind::Unlock => "unlock",
         }
     }
 
@@ -304,7 +339,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 79] = [
+    pub const ALL: [CounterKind; 90] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -384,6 +419,17 @@ impl CounterKind {
         CounterKind::Experience,
         CounterKind::Nest,
         CounterKind::Saurian,
+        CounterKind::Skewer,
+        CounterKind::Flood,
+        CounterKind::Supply,
+        CounterKind::Possession,
+        CounterKind::Bloodstain,
+        CounterKind::Impostor,
+        CounterKind::Loot,
+        CounterKind::Net,
+        CounterKind::Bore,
+        CounterKind::Dread,
+        CounterKind::Unlock,
     ];
 }
 
@@ -466,6 +512,9 @@ pub struct SpellEntry {
     /// The opponent promised the gift as the spell was cast (CR 702.174a);
     /// a stack copy keeps it (CR 707.10).
     pub gift_recipient: Option<PlayerId>,
+    /// The stack object this permanent was cast as (CR 400.7: a new object per
+    /// zone change). `None` for a stack copy or a permanent that was never cast.
+    pub cast_spell: Option<ObjectId>,
 }
 
 impl SpellEntry {
@@ -769,6 +818,44 @@ pub enum RoomDoor {
     Right,
 }
 
+/// Which doors of a Room an effect may change (CR 709.5e): unlock a locked
+/// door, lock an unlocked door, or either ("lock or unlock a door").
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+pub enum RoomDoorMode {
+    #[default]
+    Unlock,
+    Lock,
+    LockOrUnlock,
+}
+
+impl RoomDoorMode {
+    pub fn is_unlock(&self) -> bool {
+        *self == Self::Unlock
+    }
+
+    /// Whether this mode may change a door that is `unlocked` now.
+    pub fn changes(self, unlocked: bool) -> bool {
+        match self {
+            Self::Unlock => !unlocked,
+            Self::Lock => unlocked,
+            Self::LockOrUnlock => true,
+        }
+    }
+}
+
 impl RoomDoor {
     pub const ALL: [Self; 2] = [Self::Left, Self::Right];
 
@@ -906,6 +993,11 @@ pub struct Permanent {
     /// it is face down now is `Object::is_face_down`.
     #[serde(rename = "manifested", skip_serializing_if = "std::ops::Not::not")]
     pub entered_face_down: bool,
+    /// Entered face down without being manifested, cloaked or cast face down
+    /// (CR 708.2a): an effect put it onto the battlefield face down, so no
+    /// special action turns it up for its mana cost (CR 701.40b, 701.58b).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub plain_face_down_entry: bool,
     pub id: PublicId,
     #[serde(rename = "card")]
     pub object: ObjectId,
@@ -1094,6 +1186,7 @@ impl Permanent {
             chosen: None,
             transforms: 0,
             entered_face_down: false,
+            plain_face_down_entry: false,
             id,
             object: object_id,
             controller: object.owner,
@@ -1232,6 +1325,24 @@ impl Permanent {
         self.ability_history
             .as_ref()
             .map_or(&[], |h| &h.spent_abilities)
+    }
+
+    /// CR 707.2: a permanent that becomes a copy has new printed abilities, so
+    /// the once-each-turn and exhaust uses of the old ones start over.
+    pub fn clear_printed_spent_abilities(&mut self) {
+        let Some(history) = &mut self.ability_history else {
+            return;
+        };
+        history
+            .spent_abilities
+            .retain(|(set, _)| !matches!(set, AbilitySet::Printed(_)));
+        if history.spent_abilities.is_empty()
+            && history.spent_triggers.is_empty()
+            && history.chosen_modes.is_empty()
+            && history.chosen_modes_this_turn.is_empty()
+        {
+            self.ability_history = None;
+        }
     }
 
     /// `TriggerCondition::Once` abilities already put on the stack (CR 603.2h).

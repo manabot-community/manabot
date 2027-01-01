@@ -24,7 +24,7 @@ fn cruel_tutor_puts_the_found_card_on_top_and_costs_two_life() {
     s.assert_life(0, 18);
     // The caster saw what they put on top; the unrevealed card stays private.
     let definition = s.game().state[ogre].definition_id;
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(known.own.get(&0), Some(&definition));
     assert!(known.public.is_empty());
 }
@@ -52,7 +52,7 @@ fn wood_elves_puts_any_forest_card_onto_the_battlefield_untapped() {
     let offered = offered_cards(&s);
     let names: std::collections::BTreeSet<_> = offered
         .iter()
-        .map(|card| s.game().state[*card].name.clone())
+        .map(|card| s.game().state[*card].name.to_string())
         .collect();
     assert_eq!(
         names,

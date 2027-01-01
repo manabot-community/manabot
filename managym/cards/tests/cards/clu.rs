@@ -229,3 +229,82 @@ fn headliner_scarlett_block_restriction_expires_at_end_of_turn() {
     s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
     assert!(restrictions(&s).is_empty(), "expires at cleanup");
 }
+
+/// The trigger targets another creature; X is Krasis's power as it resolves.
+#[test]
+fn unruly_krasis_sets_another_creatures_base_pt_to_its_power() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = combat_priority_setup(&["Unruly Krasis", "Gray Ogre"]);
+    let krasis = s.force_permanent_on_battlefield(0, "Unruly Krasis");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, krasis);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, krasis);
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (4, 4));
+}
+
+/// X is fixed as the ability resolves, and +1/+1 counters still apply on top of the new base.
+#[test]
+fn unruly_krasis_fixes_x_once_and_keeps_counters_on_the_new_base() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, set_counters},
+        play::{attack_with, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    let pt = |s: &crate::support::game::Scenario, id| {
+        let c = s.game().characteristics(id);
+        (c.power, c.toughness)
+    };
+    let mut s = combat_priority_setup(&["Unruly Krasis", "Gray Ogre", "Eaten by Piranhas"]);
+    let krasis = s.force_permanent_on_battlefield(0, "Unruly Krasis");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    // An earlier base-P/T setter (1/1) is overwritten by the later one (CR 613.7).
+    crate::support::play::cast(&mut s, "Eaten by Piranhas");
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(pt(&s, ogre), (1, 1), "Piranhas sets the base to 1/1");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    clear_summoning_sickness(&mut s, krasis);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, krasis);
+    settle(&mut s);
+    assert_eq!(pt(&s, ogre), (5, 5), "base 4/4 plus one counter");
+    set_counters(&mut s, krasis, CounterKind::PlusOnePlusOne, 2);
+    assert_eq!(pt(&s, krasis), (6, 6));
+    assert_eq!(pt(&s, ogre), (5, 5), "X was not re-evaluated");
+}
+
+/// Adapt 3 (CR 701.46a): counters only while it has none, again once they are gone.
+#[test]
+fn unruly_krasis_adapts_only_without_counters() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{activate, settle, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Unruly Krasis"]);
+    let krasis = s.force_permanent_on_battlefield(0, "Unruly Krasis");
+    for expected in [3, 3] {
+        s.set_player_mana_pool(0, "3GU");
+        activate(&mut s, krasis, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            counters_of(&s, krasis, CounterKind::PlusOnePlusOne),
+            expected
+        );
+    }
+    crate::support::game::set_counters(&mut s, krasis, CounterKind::PlusOnePlusOne, 0);
+    s.set_player_mana_pool(0, "3GU");
+    activate(&mut s, krasis, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, krasis, CounterKind::PlusOnePlusOne), 3);
+}

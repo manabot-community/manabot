@@ -24,7 +24,7 @@ fn counters_with_party(roles: &[&[&str]]) -> i32 {
             ogre,
             Modification::SetTypes {
                 types: vec![CardType::Creature],
-                subtypes: subtypes.iter().map(|s| s.to_string()).collect(),
+                subtypes: subtypes.iter().map(|&s| s.into()).collect(),
             },
         );
     }

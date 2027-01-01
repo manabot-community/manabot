@@ -24,15 +24,18 @@ export interface PtProvenance {
 const DURATIONS: Record<string, string> = {
   EndOfTurn: 'until end of turn',
   EndOfCombat: 'until end of combat',
+  UntilNextEndStep: 'until the next end step',
   UntilEndOfYourNextTurn: 'until the end of your next turn',
   UntilSourceCastFromExile: 'until its source card is cast from exile',
   ControllersNextUntapStep: "through its controller's next untap step",
   WhileYouControlAffected: "until the effect's controller loses control of it",
   WhileSourceTapped: 'while its source remains tapped',
+  WhileAffectedTapped: 'while it remains tapped',
   UntilYourNextTurn: 'until your next turn',
   YourNextUntapStep: 'through its exerter\'s next untap step',
   WhileYouControlSource: 'while its source is controlled',
   WhileSourceOnBattlefield: 'while its source remains on the battlefield',
+  WhileSuspected: 'for as long as it\'s suspected',
 };
 
 export function effectLabel(effect: ContinuousEffect): string {
@@ -41,6 +44,10 @@ export function effectLabel(effect: ContinuousEffect): string {
   if (counter) {
     const kind = tellCounter(counter[1].replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase());
     duration = `while it has ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind} counter`;
+  }
+  const designation = /^WhileAffectedHasDesignation\((\w+)\)$/.exec(effect.duration);
+  if (designation) {
+    duration = `while it is ${designation[1].replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}`;
   }
   return [effect.source ?? 'An effect', duration].filter(Boolean).join(', ');
 }
@@ -149,6 +156,7 @@ export function permissionTerms(card: Pick<CardState, 'cast_permission' | 'cast_
     if (grant.this_turn && !keyword) rest.push('this turn only');
     if (grant.through_next_turn) rest.push('until the end of their next turn');
     if (grant.until_your_next_end_step) rest.push('until their next end step');
+    if (grant.until_next_turn_of != null) rest.push(`until ${playerName(grant.until_next_turn_of)}'s next turn begins`);
     if (grant.one_of) rest.push('only one of its group');
     if (grant.own_turn_only) rest.push('during their own turn only');
     if (grant.after_turn != null) rest.push(`only after turn ${grant.after_turn}`);

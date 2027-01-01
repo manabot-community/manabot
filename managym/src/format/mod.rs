@@ -104,7 +104,7 @@ pub fn basic_lands() -> Vec<String> {
         .definitions()
         .zip(basics())
         .filter(|(_, basic)| **basic)
-        .map(|(card, _)| card.name.clone())
+        .map(|(card, _)| card.name.to_string())
         .collect::<Vec<_>>();
     names.sort();
     names

@@ -1013,6 +1013,9 @@ pub struct PyPlayer {
     /// Spells this player cast this turn.
     #[pyo3(get, set)]
     pub spells_cast: u32,
+    /// Spells this player cast this turn from their hand.
+    #[pyo3(get, set)]
+    pub spells_cast_from_hand: u32,
     #[pyo3(get, set)]
     pub spells_cast_last_turn: u32,
     #[pyo3(get, set)]
@@ -1073,6 +1076,9 @@ pub struct PyPlayer {
     /// card in the game reads it.
     #[pyo3(get)]
     pub damage_dealt_this_turn: Vec<(bool, u8, u32)>,
+    /// Distinct sources that dealt damage this turn (CR 120.2, 608.2h).
+    #[pyo3(get)]
+    pub damage_sources_this_turn: u32,
     /// Player id whose next turn ends this player's hand-only casting.
     #[pyo3(get)]
     pub hand_only_until: Option<i32>,
@@ -1323,6 +1329,7 @@ impl From<PlayerData> for PyPlayer {
             turn_history: value.turn_history,
             noncombat_damage_taken_last_turn: value.noncombat_damage_taken_last_turn,
             spells_cast: value.spells_cast,
+            spells_cast_from_hand: value.spells_cast_from_hand,
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             extra_turns_begun: value.extra_turns_begun,
@@ -1353,6 +1360,7 @@ impl From<PlayerData> for PyPlayer {
             spent_graveyard_types: value.spent_graveyard_types,
             combat_damage_sources: value.combat_damage_sources,
             damage_dealt_this_turn: value.damage_dealt_this_turn,
+            damage_sources_this_turn: value.damage_sources_this_turn,
             hand_only_until: value.hand_only_until,
             effects: value.effects.into_iter().map(Into::into).collect(),
         }
@@ -1386,6 +1394,7 @@ impl From<PyPlayer> for PlayerData {
             turn_history: value.turn_history,
             noncombat_damage_taken_last_turn: value.noncombat_damage_taken_last_turn,
             spells_cast: value.spells_cast,
+            spells_cast_from_hand: value.spells_cast_from_hand,
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             extra_turns_begun: value.extra_turns_begun,
@@ -1416,6 +1425,7 @@ impl From<PyPlayer> for PlayerData {
             spent_graveyard_types: value.spent_graveyard_types,
             combat_damage_sources: value.combat_damage_sources,
             damage_dealt_this_turn: value.damage_dealt_this_turn,
+            damage_sources_this_turn: value.damage_sources_this_turn,
             hand_only_until: value.hand_only_until,
             effects: value.effects.into_iter().map(Into::into).collect(),
         }
@@ -1938,6 +1948,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub until_your_next_end_step: bool,
     #[pyo3(get)]
+    pub until_next_turn_of: Option<i32>,
+    #[pyo3(get)]
     pub one_of: bool,
     #[pyo3(get)]
     pub condition: Option<String>,
@@ -1976,6 +1988,7 @@ impl From<CastPermissionData> for PyCastPermission {
             pay_life: value.pay_life,
             put_lore_counter_on_source: value.put_lore_counter_on_source,
             until_your_next_end_step: value.until_your_next_end_step,
+            until_next_turn_of: value.until_next_turn_of,
             one_of: value.one_of,
             condition: value.condition,
             cost_increase: value.cost_increase.map(Into::into),
@@ -2441,6 +2454,10 @@ impl PyPermanent {
         self.data.crewed_vehicles.clone()
     }
     #[getter]
+    fn saddled_mounts(&self) -> Vec<i32> {
+        self.data.saddled_mounts.clone()
+    }
+    #[getter]
     fn chosen_permanents(&self) -> Vec<i32> {
         self.data.chosen_permanents.clone()
     }
@@ -2475,6 +2492,22 @@ impl PyPermanent {
     #[getter]
     fn entered_this_turn(&self) -> bool {
         self.data.entered_this_turn
+    }
+    #[getter]
+    fn damage_received_this_turn(&self) -> u32 {
+        self.data.damage_received_this_turn
+    }
+    #[getter]
+    fn crewers_this_turn(&self) -> u32 {
+        self.data.crewers_this_turn
+    }
+    #[setter]
+    fn set_crewers_this_turn(&mut self, value: u32) {
+        self.data.crewers_this_turn = value;
+    }
+    #[setter]
+    fn set_damage_received_this_turn(&mut self, value: u32) {
+        self.data.damage_received_this_turn = value;
     }
     #[getter]
     fn dealt_damage_this_turn(&self) -> bool {
@@ -5496,7 +5529,7 @@ fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
         let token = &row.definition;
         let item = PyDict::new_bound(py);
         item.set_item("key", token.key)?;
-        item.set_item("name", &token.name)?;
+        item.set_item("name", token.name.as_str())?;
         item.set_item("power", token.power)?;
         item.set_item("toughness", token.toughness)?;
         item.set_item(
@@ -5516,8 +5549,22 @@ fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
                 .map(|kind| format!("{kind:?}"))
                 .collect::<Vec<_>>(),
         )?;
-        item.set_item("supertypes", &token.supertypes)?;
-        item.set_item("subtypes", &token.subtypes)?;
+        item.set_item(
+            "supertypes",
+            token
+                .supertypes
+                .iter()
+                .map(|kind| kind.as_str())
+                .collect::<Vec<_>>(),
+        )?;
+        item.set_item(
+            "subtypes",
+            token
+                .subtypes
+                .iter()
+                .map(|id| id.as_str())
+                .collect::<Vec<_>>(),
+        )?;
         item.set_item("keywords", token.keywords.names())?;
         item.set_item("text_box", token.text_box.as_ref())?;
         definitions.append(item)?;

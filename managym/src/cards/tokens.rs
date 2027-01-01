@@ -167,13 +167,16 @@ pub(crate) fn public_activation(
 pub(crate) fn public_modification(value: &Modification) -> Cow<'_, Modification> {
     use crate::state::{
         ability::{ObjectSelector, PlayerSelector},
-        effect::{EnchantCreature, RequiredDefender},
+        effect::{EnchantCreature, RequiredAttacker, RequiredDefender},
     };
 
     match value {
         Modification::AttackRequirement(_) => Cow::Owned(Modification::AttackRequirement(
             Box::new(RequiredDefender::Player(PlayerSelector::ChosenPlayer)),
         )),
+        Modification::BlockRequirement(_) => Cow::Owned(Modification::BlockRequirement(Box::new(
+            RequiredAttacker::Object(ObjectSelector::Moved),
+        ))),
         Modification::SetEnchant(_) => Cow::Owned(Modification::SetEnchant(Box::new(
             EnchantCreature::Selected(ObjectSelector::Moved),
         ))),
@@ -206,7 +209,7 @@ pub(crate) fn public_replacement(
     let pinned_dest = matches!(
         transform,
         DamageTransform::RedirectNext {
-            to: RedirectTarget::Exact(_),
+            to: RedirectTarget::Exact(_) | RedirectTarget::ExactPlayer(_),
             ..
         }
     );
@@ -1158,10 +1161,10 @@ mod tests {
         values.copy_overrides_faces = true;
         omitted(&values);
         values.copy_overrides_faces = false;
-        values.faces.as_mut().unwrap().back_up = true;
+        values.faces.as_mut().unwrap().orientation = crate::state::game_object::Orientation::Back;
         omitted(&values);
         let faces = values.faces.as_mut().unwrap();
-        faces.back_up = false;
+        faces.orientation = crate::state::game_object::Orientation::Front;
         faces.back.0 = CardDefId(u32::MAX - 1);
         assert!(pack.catalog_copiable_row(&values).is_none());
         assert!(encode(&values).is_err());
