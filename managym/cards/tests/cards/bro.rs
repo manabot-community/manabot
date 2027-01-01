@@ -3209,6 +3209,22 @@ mod noncreature_permanents_2 {
     }
 
     #[test]
+    fn symmetry_matrix_ignores_an_opponents_creature_entering() {
+        use crate::support::inspect::library_card;
+
+        let mut s = five_color_setup(&["Symmetry Matrix", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Symmetry Matrix");
+        let card = library_card(&s, 1, "Gray Ogre");
+        s.set_player_mana_pool(0, "3");
+        s.game_mut().move_object(card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            s.game().state.pending_triggers.is_empty() && s.game().state.stack_objects.is_empty(),
+            "an opponent's 2/2 does not trigger your Matrix"
+        );
+    }
+
+    #[test]
     fn teferi_ultimate_returns_one_permanent_then_shuffles_the_nonland_rest_into_libraries() {
         use managym::agent::action::ActionSpaceKind;
 
