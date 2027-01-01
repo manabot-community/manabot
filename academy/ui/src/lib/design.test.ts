@@ -217,10 +217,12 @@ function lintFile(path: string): Finding[] {
 }
 
 describe('the design lint', () => {
-  it('finds no literal outside DESIGN.md in app.css, the board or the deck import panel', () => {
+  it('finds no literal outside DESIGN.md in app.css, the board or Play setup', () => {
     const board = join(ui, 'src', 'lib', 'board');
     const files = [
       join(ui, 'src', 'app.css'),
+      join(ui, 'src', 'lib', 'components', 'GameSetup.svelte'),
+      join(ui, 'src', 'lib', 'components', 'CoverageExplorer.svelte'),
       join(ui, 'src', 'lib', 'components', 'DeckImportPanel.svelte'),
       ...readdirSync(board).filter(name => name.endsWith('.svelte')).map(name => join(board, name)),
     ];

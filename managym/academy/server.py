@@ -139,6 +139,7 @@ from .deck_presets import DECK_PRESETS, DeckPreset
 from .deck_sources import (
     import_deck_from_url,
     inspect_decklist_source,
+    search_supported_cards,
     supported_coverage_summary,
 )
 from .game_setup import continuation_config, setup_draft, shown_setup
@@ -3915,6 +3916,11 @@ def get_sample_review() -> dict[str, str | None]:
 def get_coverage() -> dict[str, Any]:
     """Total supported card definitions and major implemented sets."""
     return supported_coverage_summary()
+
+
+@app.get("/api/coverage/cards")
+def get_coverage_cards(q: str = "", limit: int = 24) -> dict[str, list[dict[str, Any]]]:
+    return {"cards": search_supported_cards(q, limit=max(1, min(50, limit)))}
 
 
 @app.get("/api/launch/{launch_id}")

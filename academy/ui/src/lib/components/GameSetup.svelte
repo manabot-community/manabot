@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { policyChoice, type DeckFilePayload, type GameStore, type PlayerChoice } from '$lib/game.svelte';
   import { DECK_CHOICES, ELEMENTAL_DECK_CHOICES, isPoolDeckChoice, poolKeyWithColors, type DeckChoice, type DeckPoolSummary, type PoolDeckChoice } from '$lib/decks';
   import { isKeptDeckChoice, keptDeckChoice, loadKeptDecks, removeKeptDeck, type KeptDeck } from '$lib/kept-decks';
@@ -7,6 +7,7 @@
   import type { OpponentCatalog, TrainedOpponent } from '$lib/types';
   import PlayerPicker from './PlayerPicker.svelte';
   import DeckSelector from './DeckSelector.svelte';
+  import CoverageExplorer from './CoverageExplorer.svelte';
   import DeckImport from './DeckImport.svelte';
   import DeckImportPanel, { type DeckInspection } from './DeckImportPanel.svelte';
   import DecklistsSelector from './DecklistsSelector.svelte';
@@ -118,7 +119,7 @@
       if (hosted) {
         if (!turnOrderEdited) setup.turnOrder = 'random';
         const defaultPool = pools.find(pool => pool.key === 'pool:held-out') ?? pools[0] ?? null;
-        if (defaultPool) {
+        if (defaultPool && !deckEdited) {
           selectedPoolKey = defaultPool.key;
           opponentPoolKey = defaultPool.key;
         }
@@ -215,24 +216,16 @@
   let importedHeroInspection = $state<DeckInspection | null>(null);
   let importedVillain = $state<DeckFilePayload | null>(null);
 
-  interface CoverageSummary {
-    total_cards: number;
-    sets: { code: string; name: string; cards: number }[];
-  }
-  let coverage = $state<CoverageSummary | null>(null);
-  let coverageLoading = $state(false);
+  let coverageOpen = $state(false);
+  let formatPills = $state<HTMLDivElement>();
 
-  async function ensureCoverageLoaded(): Promise<void> {
-    if (coverage || coverageLoading) return;
-    coverageLoading = true;
-    try {
-      const res = await fetch('/api/coverage');
-      if (res.ok) coverage = await res.json();
-    } catch {
-      /* Coverage summary is informational only. */
-    } finally {
-      coverageLoading = false;
-    }
+  async function selectCoverageSet(code: string): Promise<void> {
+    const pool = poolsByCode.get(code);
+    if (!pool) return;
+    selectPool(pool.key);
+    coverageOpen = false;
+    await tick();
+    formatPills?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
   }
 
   function syncHostedSetup(): void {
@@ -328,9 +321,10 @@
   }
 
   function selectPool(key: PoolDeckChoice): void {
+    deckEdited = true;
     selectedPoolKey = key;
     selectedPips = [];
-    syncHostedSetup();
+    selectHostedTab('limited');
   }
 
   function poolOptionLabel(pool: DeckPoolSummary): string {
@@ -340,11 +334,11 @@
   }
   const hostedBot = $derived(trained[0] ?? null);
   const selectedPool = $derived(deckPools.find(pool => pool.key === selectedPoolKey) ?? deckPools[0] ?? null);
+  const poolsByCode = $derived(new Map(deckPools.map(p => [p.set_code ?? '', p])));
   const featuredPools = $derived.by(() => {
-    const byCode = new Map(deckPools.map(p => [p.set_code ?? '', p]));
     const picked: DeckPoolSummary[] = [];
     for (const code of FEATURED_SET_ORDER) {
-      const hit = byCode.get(code);
+      const hit = poolsByCode.get(code);
       if (hit) picked.push(hit);
     }
     return picked.length > 0 ? picked : deckPools.slice(0, 8);
@@ -453,7 +447,7 @@
         <header class="space-y-1.5">
           <h2 class="type-display text-display text-ink">Play Magic against Manabot</h2>
           <p class="text-sm text-ink-2">
-            Deal a 7-win 17Lands Limited trophy deck from any supported set, or bring your own list from MTGGoldfish, Moxfield, Archidekt, or 17Lands. Review your decisions with Manabot after the game.
+            Deal a 7-win 17Lands Limited trophy deck, or bring your own list from MTGGoldfish, Moxfield, Archidekt, or 17Lands. Review your decisions with Manabot after the game.
           </p>
         </header>
 
@@ -481,12 +475,12 @@
               <div class="flex flex-wrap items-baseline justify-between gap-2">
                 <span class="type-label text-ink-2">17Lands format · {deckPools.length} sets</span>
                 {#if extraPools.length > 0}
-                  <label class="inline-flex items-center gap-1.5">
-                    <span class="type-caption text-ink-3">More sets</span>
+                  <label class="inline-flex min-w-0 max-w-full items-center gap-1.5">
+                    <span class="type-caption shrink-0 text-ink-3">More sets</span>
                     <select
                       aria-label="More 17Lands sets"
                       data-testid="hosted-extra-sets"
-                      class="rounded border border-line bg-field px-2 py-1 text-xs text-ink"
+                      class="min-w-0 rounded border border-line bg-field px-2 py-1 text-xs text-ink"
                       value={extraPools.some(p => p.key === selectedPoolKey) ? selectedPoolKey : ''}
                       {disabled}
                       onchange={e => {
@@ -503,7 +497,7 @@
                 {/if}
               </div>
 
-              <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="17Lands format" data-testid="hosted-format-pills">
+              <div class="flex flex-wrap gap-2" bind:this={formatPills} role="radiogroup" aria-label="17Lands format" data-testid="hosted-format-pills">
                 {#each featuredPools as pool (pool.key)}
                   {@const active = pool.key === selectedPoolKey}
                   <button
@@ -753,20 +747,14 @@
           {#if sampleTrace}
             <a class="type-caption text-ink-2 hover:text-ink hover:underline" href={`/replay?trace=${encodeURIComponent(sampleTrace)}&review=1`}>Explore a sample game review →</a>
           {/if}
-          <details ontoggle={e => { if ((e.currentTarget as HTMLDetailsElement).open) void ensureCoverageLoaded(); }}>
+          <details bind:open={coverageOpen} class="min-w-0 open:w-full">
             <summary class="type-caption cursor-pointer text-ink-3">Supported sets &amp; cards</summary>
-            <div class="mt-2 max-w-2xl space-y-1.5">
-              {#if coverageLoading}
-                <p class="type-caption text-ink-3">Loading supported sets…</p>
-              {:else if coverage}
-                <p class="type-caption text-ink-2">
-                  Managym currently supports <span class="font-medium text-ink">{coverage.total_cards.toLocaleString()}</span> cards, including full Limited pools for:
-                </p>
-                <p class="type-caption text-ink-2">
-                  {coverage.sets.map(s => `${s.name} (${s.code}, ${s.cards})`).join(' · ')}
-                </p>
-              {/if}
-            </div>
+            {#if coverageOpen}
+              <CoverageExplorer
+                availableSets={[...poolsByCode.keys()]}
+                onselectset={disabled ? undefined : selectCoverageSet}
+              />
+            {/if}
           </details>
 
           {#if hostedBot}

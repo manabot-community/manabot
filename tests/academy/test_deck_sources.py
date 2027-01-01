@@ -183,7 +183,10 @@ def test_api_inspect_coverage_and_moxfield_url() -> None:
     assert cov.status_code == 200
     body = cov.json()
     assert body["total_cards"] >= 7000
-    assert any(s["code"] == "TLA" for s in body["sets"])
+    assert len(body["sets"]) == 20
+    assert {s["code"] for s in body["sets"] if s["has_trophies"]} == set(
+        "TLA FRA HOB MSH SOS TMT ECL SPM EOE FIN TDM DFT FDN VOW".split()
+    )
 
     insp = client.post(
         "/api/decklists/inspect",
@@ -199,3 +202,44 @@ def test_api_inspect_coverage_and_moxfield_url() -> None:
     )
     assert mox.status_code == 200
     assert mox.json()["status"] == "manual_paste_required"
+
+
+def test_search_supported_cards_prioritizes_prefixes_before_limiting() -> None:
+    hits = deck_sources.search_supported_cards("  lIgHtNiNg  ")
+    names = [hit["name"] for hit in hits]
+    assert "Lightning Bolt" in names
+    assert any(not name.startswith("Lightning") for name in names)
+    assert names == sorted(names, key=lambda name: not name.startswith("Lightning"))
+    assert deck_sources.search_supported_cards("lightning", limit=1) == hits[:1]
+
+
+def test_search_supported_cards_returns_both_faces_once() -> None:
+    hits = deck_sources.search_supported_cards("Bottomless Pool")
+    assert [hit["name"] for hit in hits] == ["Bottomless Pool // Locker Room"]
+    assert deck_sources.search_supported_cards("locker room") == hits
+
+
+@pytest.mark.parametrize("query", ["", "   ", "A totally invented card name"])
+def test_search_supported_cards_no_matches(query: str) -> None:
+    assert deck_sources.search_supported_cards(query) == []
+
+
+@pytest.mark.parametrize("mode", ["hosted", "full"])
+def test_api_coverage_cards(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ACADEMY_MODE", mode)
+    client = TestClient(app)
+    response = client.get("/api/coverage/cards", params={"q": "lightning bolt"})
+    assert response.status_code == 200
+    assert response.json()["cards"] == [
+        {
+            "name": "Lightning Bolt",
+            "mana_value": 1,
+            "colors": ["R"],
+            "is_land": False,
+            "is_creature": False,
+        }
+    ]
+    assert client.get("/api/coverage/cards").json()["cards"] == []
+    for params, count in [({}, 24), ({"limit": 0}, 1), ({"limit": 100}, 50)]:
+        response = client.get("/api/coverage/cards", params={"q": "a", **params})
+        assert len(response.json()["cards"]) == count

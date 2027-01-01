@@ -225,7 +225,7 @@ _CARD_META: dict[str, dict[str, Any]] | None = None
 
 
 def _card_metadata_index() -> dict[str, dict[str, Any]]:
-    """Cached lowercase card-name -> {name, mana_value, colors, is_land} map."""
+    """Lowercase card names and front-face aliases share cached metadata."""
     global _CARD_META
     if _CARD_META is not None:
         return _CARD_META
@@ -716,6 +716,26 @@ def import_deck_from_url(url: str) -> dict[str, Any]:
     )
 
 
+def search_supported_cards(query: str, *, limit: int = 24) -> list[dict[str, Any]]:
+    """Match full names once, reserving the first slots for prefixes."""
+    needle = query.strip().lower()
+    if not needle or limit <= 0:
+        return []
+
+    prefixes = []
+    substrings = []
+    for name, card in _card_metadata_index().items():
+        if needle not in name or name != card["name"].lower():
+            continue
+        if name.startswith(needle):
+            prefixes.append(card)
+            if len(prefixes) == limit:
+                break
+        elif len(substrings) < limit:
+            substrings.append(card)
+    return [card.copy() for card in (prefixes + substrings)[:limit]]
+
+
 _COVERAGE_CACHE: dict[str, Any] | None = None
 
 
@@ -725,32 +745,34 @@ def supported_coverage_summary() -> dict[str, Any]:
     if _COVERAGE_CACHE is not None:
         return _COVERAGE_CACHE
     known_sets = (
-        ("TLA", "Avatar: The Last Airbender"),
-        ("FRA", "Reality Fracture"),
-        ("HOB", "The Hobbit"),
-        ("MSH", "Marvel Super Heroes"),
-        ("SOS", "Secrets of Strixhaven"),
-        ("TMT", "Teenage Mutant Ninja Turtles"),
-        ("ECL", "Lorwyn Eclipsed"),
-        ("SPM", "Marvel's Spider-Man"),
-        ("EOE", "Edge of Eternities"),
-        ("FIN", "Final Fantasy"),
-        ("TDM", "Tarkir: Dragonstorm"),
-        ("DFT", "Aetherdrift"),
-        ("FDN", "Foundations"),
-        ("DSK", "Duskmourn: House of Horror"),
-        ("BLB", "Bloomburrow"),
-        ("OTJ", "Outlaws of Thunder Junction"),
-        ("MKM", "Murders at Karlov Manor"),
-        ("LCI", "The Lost Caverns of Ixalan"),
-        ("WOE", "Wilds of Eldraine"),
-        ("VOW", "Innistrad: Crimson Vow"),
+        ("TLA", "Avatar: The Last Airbender", True),
+        ("FRA", "Reality Fracture", True),
+        ("HOB", "The Hobbit", True),
+        ("MSH", "Marvel Super Heroes", True),
+        ("SOS", "Secrets of Strixhaven", True),
+        ("TMT", "Teenage Mutant Ninja Turtles", True),
+        ("ECL", "Lorwyn Eclipsed", True),
+        ("SPM", "Marvel's Spider-Man", True),
+        ("EOE", "Edge of Eternities", True),
+        ("FIN", "Final Fantasy", True),
+        ("TDM", "Tarkir: Dragonstorm", True),
+        ("DFT", "Aetherdrift", True),
+        ("FDN", "Foundations", True),
+        ("DSK", "Duskmourn: House of Horror", False),
+        ("BLB", "Bloomburrow", False),
+        ("OTJ", "Outlaws of Thunder Junction", False),
+        ("MKM", "Murders at Karlov Manor", False),
+        ("LCI", "The Lost Caverns of Ixalan", False),
+        ("WOE", "Wilds of Eldraine", False),
+        ("VOW", "Innistrad: Crimson Vow", True),
     )
     sets_summary: list[dict[str, Any]] = []
-    for code, name in known_sets:
+    for code, name, has_trophies in known_sets:
         count = len(managym.set_cards([code.lower()]))
         if count > 0:
-            sets_summary.append({"code": code, "name": name, "cards": count})
+            sets_summary.append(
+                {"code": code, "name": name, "cards": count, "has_trophies": has_trophies}
+            )
     _COVERAGE_CACHE = {
         "total_cards": int(managym.CARD_DEFINITION_COUNT),
         "sets": sets_summary,

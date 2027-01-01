@@ -496,8 +496,12 @@ just played selected and no confirmation dialog; the game you left stays
 unfinished in **History** with a **Resume** link. Until it is resumed, `/`
 opens setup rather than that game.
 
-In hosted play, choose **Import deck** and select a 60-card preset or paste
-your own list. You can edit the cards and check the mana curve before you
+In hosted play, open **Supported sets & cards** to search by card name
+or browse set counts. Choose a set marked **17Lands** to switch to
+**17Lands Limited** with all colors available.
+
+Choose **Import deck** to start from a 60-card preset or paste your own
+list. You can edit the cards and check the mana curve before you
 play. A 60-card list defaults to a mirror match. To play against another
 list, choose **Import opponent deck…** under **Manabot's deck**, pick a
 preset or paste a list, then select **Start game**.
