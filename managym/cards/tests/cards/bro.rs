@@ -3160,3 +3160,286 @@ mod rulings_1 {
         assert!(castable_with_pool(&mut s, "", second));
     }
 }
+
+/// Creature cards, part 1: combat, mill-and-select, and activated abilities.
+mod creatures_part_1 {
+    use super::{pt, settle_targeting};
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_library_top, plant_in_graveyard},
+        inspect::{counters_of, hand, library_card, offered_cards, permanent_named, zone_of},
+        play::{
+            activate, attack_with, bolt, enter_and_settle, enter_until_target, pass_until,
+            select_card, settle,
+        },
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{PermanentId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    fn has(s: &crate::support::game::Scenario, id: PermanentId, keyword: Keyword) -> bool {
+        s.game().characteristics(id).keywords.has(keyword)
+    }
+
+    #[test]
+    fn aeronaut_cavalry_counters_another_soldier_you_control() {
+        let mut s = five_color_setup(&["Aeronaut Cavalry", "Air Marshal"]);
+        let mine = s.force_permanent_on_battlefield(0, "Air Marshal");
+        let theirs = s.force_permanent_on_battlefield(1, "Air Marshal");
+        enter_until_target(&mut s, "Aeronaut Cavalry");
+        let cavalry = permanent_named(&s, "Aeronaut Cavalry");
+        let offered = crate::support::inspect::offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(mine)));
+        assert!(!offered.contains(&Target::Permanent(theirs)), "you control");
+        assert!(!offered.contains(&Target::Permanent(cavalry)), "another");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, mine, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(pt(&s, mine), (3, 2));
+    }
+
+    #[test]
+    fn air_marshal_gives_any_soldier_flying_until_end_of_turn() {
+        let mut s = five_color_setup(&["Air Marshal", "Gray Ogre"]);
+        let marshal = s.force_permanent_on_battlefield(0, "Air Marshal");
+        let theirs = s.force_permanent_on_battlefield(1, "Air Marshal");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "3");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, marshal, 0);
+        let offered = crate::support::inspect::offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(marshal)));
+        assert!(offered.contains(&Target::Permanent(theirs)));
+        assert!(!offered.contains(&Target::Permanent(ogre)), "not a Soldier");
+        settle_targeting(&mut s, Target::Permanent(theirs));
+        assert!(has(&s, theirs, Keyword::Flying));
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle(&mut s);
+        assert!(!has(&s, theirs, Keyword::Flying));
+    }
+
+    fn chaplain_milling(top: &[&str]) -> crate::support::game::Scenario {
+        let mut names = vec!["Airlift Chaplain"];
+        names.extend_from_slice(top);
+        let mut s = five_color_setup(&names);
+        pin_library_top(&mut s, 0, top);
+        let id = library_card(&s, 0, "Airlift Chaplain");
+        crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s
+    }
+
+    #[test]
+    fn airlift_chaplain_offers_plains_and_cheap_creatures_only() {
+        let mut s = chaplain_milling(&["Craw Wurm", "Gray Ogre", "Plains"]);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let names: Vec<String> = offered_cards(&s)
+            .into_iter()
+            .map(|o| s.game().state[o].name.to_string())
+            .collect();
+        assert_eq!(names.len(), 2, "{names:?}");
+        assert!(names.contains(&"Gray Ogre".to_string()));
+        assert!(names.contains(&"Plains".to_string()));
+        assert!(!names.contains(&"Craw Wurm".to_string()), "mana value 6");
+    }
+
+    #[test]
+    fn airlift_chaplain_taking_a_card_skips_the_counter() {
+        let mut s = chaplain_milling(&["Craw Wurm", "Gray Ogre", "Plains"]);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let ogre = offered_cards(&s)
+            .into_iter()
+            .find(|&o| s.game().state[o].name == "Gray Ogre")
+            .unwrap();
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|&o| s.game().state[o].name == "Gray Ogre"));
+        let chaplain = permanent_named(&s, "Airlift Chaplain");
+        assert_eq!(counters_of(&s, chaplain, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    #[test]
+    fn airlift_chaplain_without_a_match_grows() {
+        let mut s = five_color_setup(&["Airlift Chaplain", "Craw Wurm"]);
+        pin_library_top(&mut s, 0, &["Craw Wurm", "Craw Wurm", "Craw Wurm"]);
+        enter_and_settle(&mut s, "Airlift Chaplain");
+        let chaplain = permanent_named(&s, "Airlift Chaplain");
+        assert_eq!(counters_of(&s, chaplain, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(pt(&s, chaplain), (2, 2));
+    }
+
+    #[test]
+    fn alloy_animist_animates_a_noncreature_artifact_as_a_4_4_until_end_of_turn() {
+        let mut s = five_color_setup(&["Alloy Animist", "Sol Ring", "Haywire Mite"]);
+        let animist = s.force_permanent_on_battlefield(0, "Alloy Animist");
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let mite = s.force_permanent_on_battlefield(0, "Haywire Mite");
+        let theirs = s.force_permanent_on_battlefield(1, "Sol Ring");
+        s.set_player_mana_pool(0, "2G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, animist, 0);
+        let offered = crate::support::inspect::offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(ring)));
+        assert!(
+            !offered.contains(&Target::Permanent(mite)),
+            "already a creature"
+        );
+        assert!(!offered.contains(&Target::Permanent(theirs)), "you control");
+        settle_targeting(&mut s, Target::Permanent(ring));
+        let c = s.game().characteristics(ring);
+        assert!(c.types.is_creature() && c.types.is_artifact());
+        assert_eq!(c.pt(), (4, 4));
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle(&mut s);
+        assert!(!s.game().characteristics(ring).types.is_creature());
+    }
+
+    #[test]
+    fn ambush_paratrooper_pumps_each_creature_you_control() {
+        let mut s = five_color_setup(&["Ambush Paratrooper", "Gray Ogre"]);
+        let trooper = s.force_permanent_on_battlefield(0, "Ambush Paratrooper");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "5");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, trooper, 0);
+        settle(&mut s);
+        assert_eq!(pt(&s, trooper), (2, 3));
+        assert_eq!(pt(&s, ogre), (3, 3));
+        assert_eq!(pt(&s, theirs), (2, 2));
+    }
+
+    #[test]
+    fn argivian_avenger_shrinks_each_activation_and_stacks_keywords() {
+        let mut s = five_color_setup(&["Argivian Avenger"]);
+        let avenger = s.force_permanent_on_battlefield(0, "Argivian Avenger");
+        s.set_player_mana_pool(0, "11");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for (i, keyword) in [Keyword::Flying, Keyword::Haste].into_iter().enumerate() {
+            activate(&mut s, avenger, 0);
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            let wanted = if keyword == Keyword::Flying { 0 } else { 3 };
+            crate::support::play::choose_mode(&mut s, wanted);
+            settle(&mut s);
+            assert!(has(&s, avenger, keyword));
+            assert_eq!(pt(&s, avenger), (4 - i as i32, 4 - i as i32));
+        }
+        assert!(has(&s, avenger, Keyword::Flying), "keywords stack");
+        assert!(!has(&s, avenger, Keyword::Vigilance));
+    }
+
+    #[test]
+    fn argivian_avenger_dies_when_shrunk_to_zero_toughness() {
+        let mut s = five_color_setup(&["Argivian Avenger"]);
+        let avenger = s.force_permanent_on_battlefield(0, "Argivian Avenger");
+        s.set_player_mana_pool(0, "5");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..5 {
+            activate(&mut s, avenger, 0);
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            crate::support::play::choose_mode(&mut s, 1);
+            settle(&mut s);
+        }
+        assert!(s.game().state.permanents[avenger].is_none());
+    }
+
+    #[test]
+    fn argothian_sprite_cannot_be_blocked_by_artifact_creatures() {
+        use crate::support::cards::blocks_against;
+        let mut s = five_color_setup(&["Argothian Sprite", "Haywire Mite", "Gray Ogre"]);
+        let sprite = s.force_permanent_on_battlefield(0, "Argothian Sprite");
+        let mite = s.force_permanent_on_battlefield(1, "Haywire Mite");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, mite);
+        clear_summoning_sickness(&mut s, ogre);
+        let blocks = blocks_against(&mut s, sprite);
+        assert!(blocks.iter().any(|(b, a)| *b == ogre && a == &vec![sprite]));
+        assert!(
+            blocks.iter().all(|(b, a)| *b != mite || a.is_empty()),
+            "artifact creature"
+        );
+    }
+
+    #[test]
+    fn argothian_sprite_grows_for_seven_mana() {
+        let mut s = five_color_setup(&["Argothian Sprite"]);
+        let sprite = s.force_permanent_on_battlefield(0, "Argothian Sprite");
+        s.set_player_mana_pool(0, "7");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, sprite, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, sprite, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(pt(&s, sprite), (4, 4));
+    }
+
+    #[test]
+    fn blanchwood_prowler_takes_a_milled_land_or_grows() {
+        let mut s = five_color_setup(&["Blanchwood Prowler", "Forest", "Gray Ogre"]);
+        pin_library_top(&mut s, 0, &["Gray Ogre", "Forest", "Gray Ogre"]);
+        let id = library_card(&s, 0, "Blanchwood Prowler");
+        crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered = offered_cards(&s);
+        assert_eq!(offered.len(), 1, "only the land");
+        select_card(&mut s, offered[0]);
+        settle(&mut s);
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|&o| s.game().state[o].name == "Forest"));
+        let prowler = permanent_named(&s, "Blanchwood Prowler");
+        assert_eq!(counters_of(&s, prowler, CounterKind::PlusOnePlusOne), 0);
+
+        let mut s = five_color_setup(&["Blanchwood Prowler", "Gray Ogre"]);
+        pin_library_top(&mut s, 0, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Blanchwood Prowler");
+        let prowler = permanent_named(&s, "Blanchwood Prowler");
+        assert_eq!(counters_of(&s, prowler, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
+    fn burrowing_razormaw_mills_four_when_it_dies() {
+        let mut s = five_color_setup(&["Burrowing Razormaw", "Lightning Bolt"]);
+        let razormaw = s.force_permanent_on_battlefield(0, "Burrowing Razormaw");
+        let library = s.zone_size(0, ZoneType::Library);
+        bolt(&mut s, razormaw);
+        settle(&mut s);
+        // One library card became the Bolt in hand, then four were milled.
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 5);
+        // Bolt + the dead Razormaw + four milled cards.
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 6);
+    }
+
+    #[test]
+    fn carrion_locust_drains_only_for_an_exiled_creature_card() {
+        for (card, life) in [("Gray Ogre", 19), ("Sol Ring", 20)] {
+            let mut s = five_color_setup(&["Carrion Locust", card]);
+            let exiled = plant_in_graveyard(&mut s, 1, card);
+            enter_until_target(&mut s, "Carrion Locust");
+            assert!(s.choose_target(Target::GraveyardCard(exiled)));
+            settle(&mut s);
+            assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile), "{card}");
+            assert_eq!(s.life(1), life, "{card}");
+        }
+    }
+
+    #[test]
+    fn carrion_locust_fizzles_when_its_target_leaves_the_graveyard() {
+        let mut s = five_color_setup(&["Carrion Locust", "Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        enter_until_target(&mut s, "Carrion Locust");
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        crate::support::game::move_card(&mut s, ogre, ZoneType::Library);
+        settle(&mut s);
+        assert_eq!(s.life(1), 20);
+        let _ = attack_with;
+    }
+}

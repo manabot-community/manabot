@@ -1,5 +1,42 @@
 [
   {
+    "key": "bro.aeronaut_cavalry",
+    "scryfall_id": "38a62bb2-bc33-44d4-9a7e-92c9ea7d3c2c",
+    "name": "Aeronaut Cavalry",
+    "mana_cost": "{4}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Soldier"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, put a +1/+1 counter on another target Soldier you control."
+  },
+  {
     "key": "bro.aeronauts_wings",
     "scryfall_id": "fcc65821-e4e7-471c-941c-9d3e25ae8bb9",
     "name": "Aeronaut's Wings",
@@ -33,6 +70,212 @@
       }
     ],
     "text_box": "Equipped creature gets +1/+0 and has flying.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "bro.air_marshal",
+    "scryfall_id": "991e1a6c-914b-45c8-9170-c09e72696117",
+    "name": "Air Marshal",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "subtype": "Soldier"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["flying"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{3}: Target Soldier gains flying until end of turn."
+  },
+  {
+    "key": "bro.airlift_chaplain",
+    "scryfall_id": "7ad55575-6053-43b1-9496-bcb1ea25e2a1",
+    "name": "Airlift Chaplain",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "SelectCards",
+              "from": "CardsThisWay",
+              "predicate": {
+                "any_of": [{"subtype": "Plains"}, {"card_type": "Creature", "max_mana_value": 3}]
+              },
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}],
+              "if_declined": [
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, mill three cards. You may put a Plains card or a creature card with mana value 3 or less from among the cards milled this way into your hand. If you don't, put a +1/+1 counter on this creature. (To mill a card, put the top card of your library into your graveyard.)"
+  },
+  {
+    "key": "bro.alloy_animist",
+    "scryfall_id": "71a49b18-a339-401c-ab77-fcd04772cf69",
+    "name": "Alloy Animist",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{G}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "none_of": [{"card_type": "Creature"}],
+                "card_type": "Artifact"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": "BecomeCreature",
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"SetBasePt": {"power": 4, "toughness": 4}},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{2}{G}: Until end of turn, target noncreature artifact you control becomes a 4/4 artifact creature."
+  },
+  {
+    "key": "bro.ambush_paratrooper",
+    "scryfall_id": "cfa00c0e-163d-4f59-b8b9-3ee9143d27bb",
+    "name": "Ambush Paratrooper",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 1,
+    "toughness": 2,
+    "keywords": ["flying", "flash"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{5}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flash\nFlying\n{5}: Creatures you control get +1/+1 until end of turn."
+  },
+  {
+    "key": "bro.argivian_avenger",
+    "scryfall_id": "28e3bf5a-0a90-46d3-bcfe-9a47df41b72b",
+    "name": "Argivian Avenger",
+    "mana_cost": "{6}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Shapeshifter"],
+    "power": 5,
+    "toughness": 5,
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"AddKeywords": ["flying"]},
+                  "duration": "EndOfTurn"
+                }
+              ],
+              [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"AddKeywords": ["vigilance"]},
+                  "duration": "EndOfTurn"
+                }
+              ],
+              [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"AddKeywords": ["deathtouch"]},
+                  "duration": "EndOfTurn"
+                }
+              ],
+              [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}: Until end of turn, this creature gets -1/-1 and gains your choice of flying, vigilance, deathtouch, or haste."
   },
   {
     "key": "bro.argoth_sanctum_of_nature",
@@ -76,6 +319,32 @@
       }
     ],
     "text_box": "This land enters tapped unless you control a legendary green creature.\n{T}: Add {G}.\n{2}{G}{G}, {T}: Create a 2/2 green Bear creature token, then mill three cards. Activate only as a sorcery."
+  },
+  {
+    "key": "bro.argothian_sprite",
+    "scryfall_id": "b5dbc383-7e08-4701-8d4a-6b99b74fe358",
+    "name": "Argothian Sprite",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "mana_cost": "{7}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 2}
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "BlockRestriction": {
+          "CantBeBlockedBy": {"card_type": "Creature", "card_types_any": ["Artifact"]}
+        }
+      }
+    ],
+    "text_box": "This creature can't be blocked by artifact creatures.\n{7}: Put two +1/+1 counters on this creature."
   },
   {
     "key": "bro.arms_race",
@@ -199,6 +468,37 @@
     "text_box": "When this enchantment enters, you may discard a card. If you do, draw two cards.\n{1}, Sacrifice this enchantment: Creatures you control gain haste until end of turn."
   },
   {
+    "key": "bro.blanchwood_prowler",
+    "scryfall_id": "9c6988b6-ade0-4cd5-b27c-146e5e7ae91f",
+    "name": "Blanchwood Prowler",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "SelectCards",
+              "from": "CardsThisWay",
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}],
+              "if_declined": [
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, mill three cards. You may put a land card from among the cards milled this way into your hand. If you don't, put a +1/+1 counter on this creature. (To mill a card, put the top card of your library into your graveyard.)"
+  },
+  {
     "key": "bro.brotherhoods_end",
     "scryfall_id": "50f7666d-0d60-4fe5-b144-286d4e47b704",
     "name": "Brotherhood's End",
@@ -233,6 +533,25 @@
       }
     },
     "text_box": "Choose one —\n• Brotherhood's End deals 3 damage to each creature and each planeswalker.\n• Destroy all artifacts with mana value 3 or less."
+  },
+  {
+    "key": "bro.burrowing_razormaw",
+    "scryfall_id": "a7c8c73c-ee2e-4aa9-aa6c-42cf9d58d9cc",
+    "name": "Burrowing Razormaw",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 4,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "MillCards", "count": 4}]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, mill four cards. (Put the top four cards of your library into your graveyard.)"
   },
   {
     "key": "bro.bushwhack",
@@ -286,6 +605,43 @@
       }
     },
     "text_box": "Choose one —\n• Search your library for a basic land card, reveal it, put it into your hand, then shuffle.\n• Target creature you control fights target creature you don't control. (Each deals damage equal to its power to the other.)"
+  },
+  {
+    "key": "bro.carrion_locust",
+    "scryfall_id": "6759acb8-82c0-479f-86f3-f22ca7a2006c",
+    "name": "Carrion Locust",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Insect", "Horror"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "Opponent"}},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetCardExiled", "card_type": "Creature"},
+                  "then": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, exile target card from an opponent's graveyard. If it was a creature card, that player loses 1 life."
   },
   {
     "key": "bro.cityscape_leveler",
