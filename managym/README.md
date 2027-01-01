@@ -1746,8 +1746,9 @@ each tap can pay the counted cost or produce mana. Taps like Molt Tender's
 share the graveyard cards left after reserved exiles. If a permanent can
 also tap for free and the exile abilities pay different sets of pips, the
 engine checks the competing uses by exact search.
-[Collect-evidence mana abilities](../docs/engine.md#collect-evidence-mana-abilities)
-also require exact search because each card can pay only one cost.
+[Collect-evidence](../docs/engine.md#collect-evidence-mana-abilities) and
+[forage mana abilities](../docs/engine.md#forage-mana-abilities) also require
+exact search because each Food or graveyard card can pay only one cost.
 Priority windows and exact search forks share each player's unreserved
 sources and their index.
 On a board where every mana ability requires tapping its source, the scan
@@ -2570,6 +2571,31 @@ counter on Cryptex and lets you produce one mana of any color.
 Two Cryptexes can fund a two-mana spell with graveyard mana values `[3, 2, 1]`.
 If you pick the 2 first, the game saves the 3 for the second activation.
 With `[2, 2, 2]`, each activation needs two cards, so only one can be paid.
+
+Thornvault Forager's `{T}, Forage: Add two mana in any combination of colors`
+resolves off the stack during priority or payment without opening an opponent
+response window. Activating it prompts for either an eligible Food
+(`Sacrifice <Name> (forage)`) or a card from your graveyard
+(`Exile <Name> (forage)`). Sacrificing a Food finishes foraging immediately;
+picking a graveyard card commits to exiling three cards one at a time, then
+exiles all three together, emits `Foraged`, and opens the two-color choice
+(all 15 combinations at priority, or only combinations that can finish the
+enclosing cost during payment).
+
+- With `mana_payment="manual"`, you choose Food versus graveyard cards and
+  then pick the two-color combination.
+- With `mana_payment="auto"`, automatic payment can activate `{T}, Forage` to
+  fund a spell when needed, leaves the Food-or-graveyard picks to you
+  (folding forced singletons when `skip_trivial` is on), and picks the needed
+  two-color combination automatically. At priority, both the forage picks and
+  the color combination stay with you.
+
+With two cards in your graveyard, a nontoken Food, and two Thornvault
+Foragers, sacrificing the Food to forage puts it into the graveyard as the
+third card so the second Forager can exile three cards. Under delve or collect
+evidence, offers hide any graveyard pick that would leave the remaining cost
+unpayable; if a Food is also a mana source (or Ygra makes Thornvault Forager
+a Food), the solver accounts for tapping it before sacrificing it.
 
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat

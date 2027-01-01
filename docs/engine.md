@@ -4591,6 +4591,39 @@ by mana value when interchangeable and checks individual cards when rules
 or predicates distinguish them. See [Manual mana sources](../managym/README.md#manual-mana-sources)
 for examples in both payment modes.
 
+### Forage mana abilities
+
+[Thornvault Forager](../managym/cards/data/blb.json) pairs `"Forage"` with
+`{T}` in `costs` and a two-color `AddManaCombination` output (`{T}, Forage:
+Add two mana in any combination of colors`). Inline mana abilities accept one
+unmixed `Forage` cost; multiple `Forage` costs, `Forage` mixed with another
+graveyard cost (`CollectEvidence`, `ExileFromGraveyard`, `Craft`), or `Forage`
+paired with chosen tap or departure costs stay off `mana_parts()`.
+
+`Decision::ManaUpfront` offers forage after X, tap and departure choices, and
+any mana fee. A permanent sacrificed to fund that fee can supply a graveyard
+card for forage (CR 601.2g–h). Before any graveyard card is chosen,
+`SelectCard` offers each eligible Food you control (`Sacrifice <Name> (forage)`)
+and—when at least three unreserved graveyard cards remain—each eligible card
+in your graveyard (`Exile <Name> (forage)`). Picking a Food sacrifices it and
+finishes the upfront cost immediately. Picking a graveyard card commits to
+exiling three cards: each pick reserves a card on the activation receipt
+(`Toward::Forage`), and the third pick exiles all three together in one batch.
+Either branch emits `Foraged` (CR 701.61a), commits the activation's tap and
+departure costs, and opens `Decision::ManaChoice` off the stack; triggers wait
+for the next priority window (CR 605.1a, 605.3b, 603.3). Food candidates allow
+sacrificing the source itself (for example, when Ygra, Eater of All makes
+Thornvault Forager a Food) while excluding permanents held by an outer cost.
+
+`CoupledSearch` checks that each Food or graveyard pick leaves a way to pay
+every remaining cost, including delve, collect evidence, Food-creature mana
+or rule sources, and another forage activation (such as sacrificing a nontoken
+Food to supply the third graveyard card). It collapses interchangeable Foods
+through `interchangeable_permanents` and groups interchangeable graveyard
+cards (or groups by mana value when collect evidence is present). See
+[Manual mana sources](../managym/README.md#manual-mana-sources) for examples
+in both payment modes.
+
 ### Phyrexian mana and life-for-mana substitution
 
 `ManaCost` strings accept monocolored Phyrexian mana symbols (`{W/P}`, `{U/P}`,
@@ -6770,10 +6803,11 @@ bounded by reachable mana and any enclosing payment obligations. Picking `X`
 prices `{X}` onto the activation before its upfront payment and departure costs
 commit. See [Wizard's Rockets in manual and automatic payment](../managym/README.md#manual-mana-sources).
 
-For [collect-evidence mana abilities](#collect-evidence-mana-abilities),
-both `card_frames` layouts link chosen cards as `Selected` and use
-`CostComponent::CollectEvidence` for progress and offers. Only the payer
-sees pending progress and choices.
+For [collect-evidence](#collect-evidence-mana-abilities) and
+[forage mana abilities](#forage-mana-abilities), both `card_frames` layouts
+link chosen graveyard cards as `Selected` and use
+`CostComponent::CollectEvidence` or `CostComponent::Forage` for progress and
+offers. Only the payer sees pending progress and choices.
 
 When a source asks which mana to add, it holds the question. Each offer
 carries the mana it will add with its spending restrictions or riders.
