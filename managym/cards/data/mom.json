@@ -108,6 +108,37 @@
     "text_box": "Whenever you cast an instant or sorcery spell, copy it. You may choose new targets for the copy. This ability triggers only once each turn.\n+2: Add two mana in any combination of colors.\n+1: Exile the top five cards of your library. Until the end of your next turn, you may cast an instant or sorcery spell from among those exiled cards.\n−X: Chandra deals X damage to each of up to two targets."
   },
   {
+    "key": "mom.change_the_equation",
+    "scryfall_id": "e98db9ed-b43f-4bc1-b7a9-ce03a534d992",
+    "name": "Change the Equation",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Counter",
+              "what": {"select": "Target", "zones": ["Stack"], "max_mana_value": 2}
+            }
+          ],
+          [
+            {
+              "effect": "Counter",
+              "what": {
+                "select": "Target",
+                "zones": ["Stack"],
+                "colors_any": ["Red", "Green"],
+                "max_mana_value": 6
+              }
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Counter target spell with mana value 2 or less.\n• Counter target red or green spell with mana value 6 or less."
+  },
+  {
     "key": "mom.chrome_host_seedshark",
     "scryfall_id": "febaaeae-5c0d-45fa-8169-b27b4996f18e",
     "name": "Chrome Host Seedshark",

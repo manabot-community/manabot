@@ -1,6 +1,46 @@
 //! March of the Machine card behavior.
 
 #[test]
+fn change_the_equation_checks_color_and_announced_x_for_each_mode() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{mode_labels, stack_spell_card, zone_of},
+        play::{cast, cast_card, castable, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    for (name, mana, x, modes) in [
+        ("Stonecoil Serpent", "2", 2, &[0][..]),
+        ("Stonecoil Serpent", "3", 3, &[]),
+        ("Goldvein Hydra", "1G", 1, &[0, 1]),
+        ("Goldvein Hydra", "5G", 5, &[1]),
+        ("Goldvein Hydra", "6G", 6, &[]),
+        ("Magma Pummeler", "4RR", 4, &[1]),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Change the Equation", name]);
+        s.set_player_mana_pool(0, mana);
+        cast(&mut s, name);
+        choose_mode(&mut s, x);
+        let spell = stack_spell_card(&s, name);
+        s.set_player_mana_pool(0, "1U");
+        let counter = move_to_hand(&mut s, "Change the Equation");
+        assert_eq!(castable(&mut s, counter), !modes.is_empty(), "{name} X={x}");
+        if modes.is_empty() {
+            continue;
+        }
+        cast_card(&mut s, counter);
+        assert_eq!(mode_labels(&s).len(), modes.len(), "{name} X={x}");
+        for &mode in modes {
+            let mut branch = s.clone();
+            choose_mode(&mut branch, mode);
+            assert!(branch.choose_target(Target::StackSpell(spell)));
+            settle(&mut branch);
+            assert_eq!(zone_of(&branch, spell), Some(ZoneType::Graveyard));
+        }
+    }
+}
+
+#[test]
 fn foundations_5d_wary_thespian() {
     use crate::support::game::{five_color_setup, move_card, put_onto_battlefield};
     use crate::support::inspect::card_of;

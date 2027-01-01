@@ -33,6 +33,35 @@ fn elemental_bond_draws_for_a_creature_with_power_three_or_more() {
     s.assert_zone_size(0, ZoneType::Hand, hand + 2);
 }
 
+#[test]
+fn fiery_impulse_checks_spell_mastery_on_resolution_without_counting_itself() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{offered_targets, permanent},
+        play::{cast, target_opponent},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Fiery Impulse", "Craw Wurm", "Ponder", "Shock"]);
+    plant_in_graveyard(&mut s, 0, "Ponder");
+    plant_in_graveyard(&mut s, 0, "Forest");
+    plant_in_graveyard(&mut s, 1, "Shock");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    cast(&mut s, "Fiery Impulse");
+    assert_eq!(offered_targets(&s), [Target::Permanent(wurm)]);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+
+    let mut response = s.clone();
+    settle(&mut s);
+    assert_eq!(permanent(&s, wurm).damage, 2);
+
+    // Shock resolves first, joining Ponder in the caster's graveyard.
+    cast(&mut response, "Shock");
+    target_opponent(&mut response);
+    settle(&mut response);
+    assert_eq!(permanent(&response, wurm).damage, 3);
+}
+
 /// Pyromancer's Goggles copies a red instant its mana paid for, once, with
 /// the copy trigger above the spell; mana tapped at priority first carries
 /// the rider through the pool.
