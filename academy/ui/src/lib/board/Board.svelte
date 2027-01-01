@@ -224,8 +224,8 @@
     brandHref?: string;
     /** Show the History link in the top bar (hidden when global history is disabled). */
     showHistoryLink?: boolean;
-    /** Optional caller-owned left sidebar content (e.g. Replay's collapsible Review Sheet). */
-    sidebar?: Snippet;
+    /** The review sheet shares the reference column and floats over a narrow board. */
+    sidebar?: { content: Snippet; onclose?: () => void };
   }
 
   let {
@@ -1592,7 +1592,7 @@
   const selfTracker = $derived(buildSelfTracker(boardProjection.agent, trackerFaces, trackerDefNames));
   const oppTracker = $derived(buildOpponentTracker(boardProjection.opponent, trackerFaces, trackerDefNames));
   const anyTrackerOpen = $derived(myDeckOpen || oppDeckOpen);
-  /** The reference column left of the board: the docked inspect pane, then the open deck trackers. */
+  let referenceSidebar = $state<HTMLElement>();
   const sidebarOpen = $derived(anyTrackerOpen || inspectMode === 'dock' || Boolean(sidebar));
 
   function toggleBothTrackers(): void {
@@ -1680,6 +1680,12 @@
     }
     if (event.key === '?') { event.preventDefault(); keysOpen = !keysOpen; return; }
     if (event.key === 'Escape' && keysOpen) { closeKeys(); return; }
+    if (event.key === 'Escape' && !event.defaultPrevented && sidebar?.onclose && referenceSidebar
+      && getComputedStyle(referenceSidebar).position === 'absolute') {
+      event.preventDefault();
+      sidebar.onclose();
+      return;
+    }
     if (event.key === 'Escape' && strip?.open) { strip.ontoggle(); return; }
     if (event.key === 'Escape' && anyTrackerOpen) { myDeckOpen = false; oppDeckOpen = false; return; }
     if (event.key === 'Escape' && live && armed !== null) { armed = null; return; }
@@ -1800,8 +1806,8 @@
   </header>
 
   {#if sidebarOpen}
-    <aside class="sidebar" aria-label="Review sheet, inspected card, and deck trackers" data-testid="reference-sidebar">
-      {#if sidebar}{@render sidebar()}{/if}
+    <aside class="sidebar" bind:this={referenceSidebar} aria-label="Review sheet, inspected card, and deck trackers" data-testid="reference-sidebar">
+      {#if sidebar}{@render sidebar.content()}{/if}
       {#if inspectMode === 'dock'}{@render dock()}{/if}
       {#if oppDeckOpen}
         <DeckTracker title={oppTracker.mode === 'opponent-open' ? (opponent.deck ?? `${said}'s deck`) : `${said} · seen`} view={oppTracker} faces={trackerFaces} side="opponent" onclose={() => { oppDeckOpen = false; }} />
@@ -2327,17 +2333,19 @@
    */
   .game {
     --layer-lines: 1; --layer-panel: 2; --layer-drag: 3;
+    --topbar-height: 40px;
+    --play-columns: [board] minmax(0, 1fr) [rail] clamp(250px, 21vw, 300px);
     position: fixed; inset: 0; z-index: 10; display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(250px, 21vw, 300px);
-    grid-template-rows: 40px minmax(0, 1fr) auto auto;
+    grid-template-columns: var(--play-columns);
+    grid-template-rows: var(--topbar-height) minmax(0, 1fr) auto auto;
     background: var(--bg); color: var(--text);
   }
   /* Reference on the left (the inspected card, the decks), the board in the middle, the game's present on the right. */
   .game.with-sidebar {
-    grid-template-columns: 256px minmax(0, 1fr) clamp(250px, 21vw, 300px);
+    grid-template-columns: 256px var(--play-columns);
   }
-  .game.with-sidebar.with-review-sidebar {
-    grid-template-columns: 272px minmax(0, 1fr) clamp(250px, 21vw, 300px);
+  .game.with-review-sidebar {
+    grid-template-columns: 272px var(--play-columns);
   }
   .sidebar {
     grid-row: 2 / span 2;
@@ -2348,6 +2356,20 @@
     flex-direction: column;
     border-right: 1px solid var(--border);
     background: var(--bg-surface);
+  }
+  @media (width < 1120px) {
+    .game.with-review-sidebar { grid-template-columns: var(--play-columns); }
+    /* Keep the result card and other board panels behind the sheet. */
+    .with-review-sidebar .board { isolation: isolate; }
+    .with-review-sidebar .sidebar {
+      grid-area: auto;
+      position: absolute;
+      inset: var(--topbar-height) auto 0 0;
+      width: min(320px, 88vw);
+      border-right-color: var(--border-strong);
+      box-shadow: var(--shadow-sheet);
+      z-index: var(--layer-panel);
+    }
   }
   /* The inspect pane holds two fifths of the column whatever card it shows, so the trackers under it never move as you hover; they share the rest and scroll inside. */
   .sidebar > :global(*) { flex: 1 1 0; min-height: 0; }
@@ -2369,18 +2391,17 @@
   .cursor-sep, .esc-now { flex: none; }
   .esc-now { font: inherit; min-height: 0; color: var(--text-secondary); text-decoration: underline dotted; cursor: pointer; }
   .esc-now:hover { color: var(--text); }
-  .stops-slot { grid-row: 4; grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) clamp(250px, 21vw, 300px); }
+  .stops-slot { grid-row: 4; grid-column: 1 / -1; display: grid; grid-template-columns: var(--play-columns); }
   .right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
   .connection { color: var(--warning-text); }
 
   /* Tucked ribbons peek by their name bar (`--peek-face`) or card back (`--peek-back`); the rows keep `--peek-face` clear so gliding moves nothing. */
   .board {
     --peek-face: 46px; --peek-back: 40px;
-    grid-row: 2; grid-column: 1;
+    grid-row: 2; grid-column: board;
     position: relative; min-height: 0; min-width: 0; display: grid;
     transition: grid-template-rows var(--motion-move) var(--motion-move-ease);
   }
-  .game.with-sidebar .board { grid-column: 2; }
   /* One row the half's own height: a tall plate scrolls inside it rather than growing the rows past the half. */
   .half { display: grid; grid-template-columns: var(--plate) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; border-bottom: 1px solid var(--border); background: var(--bg-muted); }
   .half :global(.plate) { border-right: 1px solid var(--border); }
@@ -2591,12 +2612,10 @@
   .attack-target { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .attack-target .attack-who { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .attack-target select { max-width: 55%; padding: 2px 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg-field); color: var(--text); }
-  .rail-slot { min-height: 0; grid-row: 2 / span 2; grid-column: 2; }
-  .game.with-sidebar .rail-slot { grid-column: 3; }
+  .rail-slot { min-height: 0; grid-row: 2 / span 2; grid-column: rail; }
   .strip-toggle { font: 14px/20px var(--font-sans); color: var(--text-secondary); white-space: nowrap; }
   .strip-toggle:hover { color: var(--text); }
-  .bottom { grid-row: 3; grid-column: 1; min-width: 0; border-top: 1px solid var(--border); background: var(--bg-surface); }
-  .game.with-sidebar .bottom { grid-column: 2; }
+  .bottom { grid-row: 3; grid-column: board; min-width: 0; border-top: 1px solid var(--border); background: var(--bg-surface); }
 
   .menu {
     position: fixed; z-index: 300; min-width: 220px; max-width: 320px; padding: 8px; display: grid; gap: 2px;
