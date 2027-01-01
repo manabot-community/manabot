@@ -1139,3 +1139,52 @@ fn cr_616_damage_life_loss_simultaneous_attackers() {
         );
     }
 }
+
+#[test]
+fn cr_616_damage_life_loss_infect_only_gives_poison() {
+    use crate::support::play::attack_with;
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+
+    let mut s = five_color_setup(&["Bloodletter of Aclazotz", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Bloodletter of Aclazotz");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Infect])),
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.drain_events();
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(committed_damage(&s.drain_events(), PlayerId(1)), Some(2));
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        2
+    );
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn cr_616_damage_life_loss_ancient_tomb_under_grace() {
+    use crate::support::play::{cast_card, settle};
+    let mut s = five_color_unfunded_setup(&["Angel's Grace", "Ancient Tomb", "Divination"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.game_mut().scenario_set_life(PlayerId(0), 1);
+    let grace = force_new_card_in_hand(&mut s, 0, "Angel's Grace");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, grace);
+    settle(&mut s);
+    s.force_permanent_on_battlefield(0, "Ancient Tomb");
+    let spell = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.set_player_mana_pool(0, "U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.drain_events();
+    cast_card(&mut s, spell);
+    assert_eq!(committed_damage(&s.drain_events(), PlayerId(0)), Some(2));
+    s.assert_life(0, 1);
+}
