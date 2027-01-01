@@ -70,7 +70,7 @@ test('hosted imports and saved decks can play the selected Gauntlet list', async
 
   await page.getByTestId('hosted-start').click();
   await expect.poll(() => starts[0]).toMatchObject({
-    decklists: 'closed',
+    decklists: 'open',
     deck_import: {
       hero: { source: hero },
       villain: { name: `${deck.archetype} · ${deck.format}`, source: deck.lines.join('\n') + '\n' },

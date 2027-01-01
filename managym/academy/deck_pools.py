@@ -91,7 +91,7 @@ class DeckPool:
     id: str
     label: str
     decks: tuple[NamedDeck, ...]
-    default_decklists: DecklistDisclosure = "closed"
+    default_decklists: DecklistDisclosure = "open"
     set_code: str | None = None
     set_name: str | None = None
     format: str | None = None
@@ -349,7 +349,6 @@ def _pools_from_corpus_file(
                 id=resolved_id,
                 label=resolved_label,
                 decks=tuple(by_split["held_out"]),
-                default_decklists="closed",
                 set_code=expansion,
                 set_name=set_name
                 or ("Avatar: The Last Airbender" if expansion == "TLA" else expansion),

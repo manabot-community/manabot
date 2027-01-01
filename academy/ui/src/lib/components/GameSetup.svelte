@@ -308,7 +308,7 @@
     setup.pitfight = null;
     setup.dealMode = 'fresh';
     setup.openHands = false;
-    setup.setDecklists('closed');
+    setup.setDecklists('open');
 
     const heroPoolWithColor = poolKeyWithColors(selectedPoolKey, selectedColor);
     const nextImport: { hero?: DeckFilePayload; villain?: DeckFilePayload } = {};

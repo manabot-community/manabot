@@ -180,6 +180,7 @@ def test_hosted_mode_gates_local_and_global_endpoints(hosted_env) -> None:
 
     pools = client.get("/api/deck-pools").json()["pools"]
     assert [pool["key"] for pool in pools] == ["pool:held-out"]
+    assert pools[0]["default_decklists"] == "open"
 
 
 def test_hosted_play_enforces_random_limited_decks_and_default_bot(hosted_env) -> None:
@@ -187,8 +188,8 @@ def test_hosted_play_enforces_random_limited_decks_and_default_bot(hosted_env) -
     best_id = registry.descriptor("manabot").id
 
     with client.websocket_connect("/ws/play") as ws:
-        # Even if a client asks for random bot + open decklists + named decks,
-        # hosted mode forces the held-out limited pool, closed decklists, and best bot.
+        # Even if a client asks for random bot + closed decklists + named decks,
+        # hosted mode forces the held-out limited pool, open decklists, and default bot.
         ws.send_json(
             {
                 "type": "new_game",
@@ -196,7 +197,7 @@ def test_hosted_play_enforces_random_limited_decks_and_default_bot(hosted_env) -
                     "villain_type": "random",
                     "hero_deck": "interactive",
                     "villain_deck": "interactive",
-                    "decklists": "open",
+                    "decklists": "closed",
                     "human_seat": 0,
                 },
             }
@@ -205,7 +206,7 @@ def test_hosted_play_enforces_random_limited_decks_and_default_bot(hosted_env) -
         assert msg["type"] in ("observation", "game_over")
         game_id = msg["game"]
         assert msg["opponent"]["sha256"] == best_id
-        assert msg["setup"]["decklists"] == "closed"
+        assert msg["setup"]["decklists"] == "open"
         assert msg["setup"]["hero_deck_pool"] == "pool:held-out"
         assert msg["setup"]["villain_deck_pool"] == "pool:held-out"
 
@@ -312,7 +313,7 @@ def _start(ws, **config):
     return settled_message(ws)
 
 
-def test_hosted_decklists_unlock_only_after_game_over(hosted_env) -> None:
+def test_hosted_tracker_shows_open_list_but_review_export_waits_for_game_over(hosted_env) -> None:
     client, _ = hosted_env
     with client.websocket_connect("/ws/play") as ws:
         # A short library ends the game naturally with the person on the draw.
@@ -328,7 +329,14 @@ def test_hosted_decklists_unlock_only_after_game_over(hosted_env) -> None:
                 }
             },
         )
-        assert message["setup"]["decklists"] == "closed"
+        assert message["setup"]["decklists"] == "open"
+        view = play_frame(message)["projection"]
+        opponent = view["opponent"]
+        assert not opponent["hand"]
+        assert {
+            view["definition_names"][key]: count
+            for key, count in opponent["main_counts"].items()
+        } == {"Island": 20, "Wind Drake": 20}
         url = f"/api/traces/{message['game']}/decklists"
         active = client.get(url)
         assert active.status_code == 403
@@ -397,7 +405,7 @@ def test_sample_review_and_hosted_play_on(hosted_env, monkeypatch) -> None:
         assert reply["type"] == "observation", reply.get("message")
         assert reply["game"] != trace_id
         assert reply["opponent"]["sha256"] == registry.descriptor("manabot").id
-        assert reply["setup"]["decklists"] == "closed"
+        assert reply["setup"]["decklists"] == recording["decklists"] == "closed"
         assert "villain_deck" not in reply["setup"]
         # The frozen sample and the live game can use different catalog IDs.
         frame = frame_local_ids(reply["recovery"]["frame"])

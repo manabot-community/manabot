@@ -299,7 +299,7 @@ def main() -> None:
                 "sha256": digest,
                 "size_bytes": len(payload),
                 "default_split": "held_out",
-                "default_decklists": "closed",
+                "default_decklists": "open",
                 "hosted": True,
             }
         )

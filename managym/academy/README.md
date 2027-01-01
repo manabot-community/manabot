@@ -614,7 +614,9 @@ against the current default opponent.
 `new_game {"played_from": {"trace_id", "event"}}` starts a new Play game from
 a deliberate decision (`actor` hero, not `auto`) of a saved played game.
 Full mode also accepts unfinished games. Hosted mode requires a completed
-record and uses closed decklists and the current default opponent. Play takes the
+record and uses the current default opponent. New hosted deals and rematches
+use open decklists. Playing on preserves the source disclosure, including
+closed lists in the bundled example, so the recorded state digests match. Play takes the
 source's setup and seed (`setup_draft` plus the seed), replays the opening steps
 through the Command path (`_play_recorded_prefix`) so the new game has its own
 frames and Command ids, persists the prefix once, and continues against a fresh

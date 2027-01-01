@@ -1093,6 +1093,9 @@ class GameSession:
             }
             if academy_mode() == "hosted" or played_from.trace_id == _SAMPLE_REVIEW_ID:
                 raw_config = _apply_hosted_constraints(raw_config, keep_deal=True)
+                # Disclosure is part of every retained state digest, including
+                # the bundled closed-list sample. A fork must replay it exactly.
+                raw_config["decklists"] = source["config"].get("decklists", "open")
 
         config = _parse_game_config(raw_config)
         seed = config.seed if config.seed is not None else secrets.randbits(32)
@@ -3295,7 +3298,7 @@ def _apply_hosted_constraints(
         if key not in ("opponent_sha256", "villain_sims", "mirror")
     }
     sanitized.update(opponent_fields)
-    sanitized["decklists"] = "closed"
+    sanitized["decklists"] = "open"
 
     if not keep_deal:
         hero_choice = sanitized.get("hero_deck")
@@ -3852,7 +3855,11 @@ async def _load_deck_pools() -> None:
 def get_deck_pools() -> dict[str, Any]:
     pools = deck_pool_catalog()
     if academy_mode() == "hosted":
-        pools = [pool for pool in pools if _is_hosted_allowed_pool(pool["key"])]
+        pools = [
+            {**pool, "default_decklists": "open"}
+            for pool in pools
+            if _is_hosted_allowed_pool(pool["key"])
+        ]
     return {"pools": pools}
 
 
@@ -4190,6 +4197,7 @@ def get_recording_index(
         ),
         "resumable": bool(metadata.get("resumable")),
         "can_produce": available,
+        "decklists": payload["config"].get("decklists", "open"),
         "mirror": _recorded_mirrors(players),
         "mirror_retry": producer.game.mirror_retry if available and producer else None,
         "winner": payload.get("winner") if finished else None,
