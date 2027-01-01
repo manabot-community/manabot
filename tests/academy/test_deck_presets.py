@@ -3,7 +3,6 @@
 from datetime import date
 import json
 from pathlib import Path
-import re
 
 from fastapi.testclient import TestClient
 import pytest
@@ -17,12 +16,20 @@ from managym.academy.deck_sources import inspect_decklist_source
 def test_gauntlet_admits_complete_lists() -> None:
     path = Path(server.__file__).parent / "packs" / "constructed-gauntlet.json"
     decks = json.loads(path.read_text(encoding="utf-8"))
-    assert 6 <= len(decks) == len({d["source_url"] for d in decks}) <= 10
+    assert (
+        6 <= len(decks) == len({(d["source_url"], d["placement"]) for d in decks}) <= 10
+    )
     assert len({(d["archetype"], d["format"]) for d in decks}) == len(decks)
     assert {d["format"] for d in decks} == {"Standard", "Pioneer", "Pauper"}
     for deck in decks:
         assert deck["archetype"].strip()
-        assert re.fullmatch(r"https://www\.mtggoldfish\.com/deck/\d+", deck["source_url"])
+        assert deck["event"] and 1 <= deck["placement"] <= 8
+        assert deck["source_url"].startswith(
+            {
+                "MTGO": "https://www.mtgo.com/decklist/",
+                "TopDeck.gg": "https://topdeck.gg/event/",
+            }[deck["source"]]
+        )
         assert date.fromisoformat(deck["date"]).isoformat() == deck["date"]
         source = "\n".join(deck["lines"]) + "\n"
         (opponent,) = managym.admit_decklists(

@@ -60,8 +60,10 @@ test('hosted imports and saved decks can play the selected Gauntlet list', async
   await mode.selectOption({ label: 'Gauntlet' });
   const deck = gauntlet.at(-1)!;
   await opponent.selectOption({ label: `${deck.archetype} · ${deck.format}` });
-  await expect(page.getByRole('link', { name: 'MTGGoldfish decklist' })).toHaveAttribute('href', deck.source_url);
-  await expect(page.getByText(deck.date)).toBeVisible();
+  await expect(page.getByRole('link', { name: `${deck.source} · ${deck.event}` })).toHaveAttribute('href', deck.source_url);
+  const credit = page.locator('p').filter({ has: page.getByText(deck.date) });
+  await expect(credit).toContainText(`#${deck.placement}`);
+  if (deck.pilot) await expect(credit).toContainText(deck.pilot);
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await page.evaluate(() => document.fonts.ready);

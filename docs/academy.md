@@ -523,7 +523,8 @@ Choose **Import deck** to start from a 60-card preset or paste your own
 list. You can edit the cards and check the mana curve before you
 play. With 60 cards in your main deck, **Manabot's deck** defaults to
 **Gauntlet** for both imported and saved lists. Choose an opponent by
-archetype and format. The dated MTGGoldfish link opens the original list.
+archetype and format. The event link shows the source, date, placement and
+published MTGO pilot.
 For a mirror match, choose **Mirror match** instead. To bring a second list,
 choose **Import opponent deck…**, pick a preset or paste a list, then
 select **Start game**.
@@ -552,28 +553,63 @@ pending decision.
 
 #### Refresh the Constructed gauntlet
 
-From the repository root with the current Managym extension installed, run
+From the repository root with development dependencies and the current Managym
+extension installed, run
 
 ```sh
 uv run --no-sync python -m managym.academy.gauntlet_refresh
 ```
 
-The command checks the first 60 archetypes on each full MTGGoldfish metagame
-page for Standard, Pioneer and Pauper. It reuses the deck importer's six-hour
-cache and waits one second before each uncached request. A cold run can take
-several minutes.
+Review both JSON files in `managym/academy/packs/`. The versioned
+`constructed-results.json` records each finish, its source and retrieval date,
+and card counts for the main deck and sideboard. The picker reads only
+`constructed-gauntlet.json`.
+To print the metagame and coverage worklist again or regenerate the opponents
+after a card change, use the same command offline with `rebuild`.
 
-Each opponent needs 60 main cards and 15 sideboard cards accepted together by
-`managym.admit_decklists`. The picker takes one deck per format each round, up
-to six per format and ten overall, with distinct archetypes within each format.
-Returning deck URLs get priority in their previous order, followed by new lists
-in metagame order. The date comes from the featured deck.
+```sh
+uv run --no-sync python -m managym.academy.gauntlet_refresh rebuild
+```
 
-Review the printed diff for `managym/academy/packs/constructed-gauntlet.json`.
-Each **Reject** line links to the list and names unsupported cards or other
-admission problems. **Skip** marks supported lists outside the roster.
-A failed fetch, a missing format or fewer than six eligible opponents leaves
-the file unchanged. Run the refresh manually when updating the frozen pack.
+**What share means.** The sample covers the last 14 UTC dates in Standard,
+Pioneer and Pauper. For each format, check the six most recent
+[Magic Online Challenges](https://www.mtgo.com/decklists). Match published
+lists to the final Top 8 by player ID. Skip events that redirect to the index
+or show only a bracket. The percentage is the archetype's share of sampled
+Top 8 lists in that format, including rejected lists. It measures finishes,
+so frequent winners can appear several times.
+
+**How opponents qualify.** The first matching main-deck card in the format's
+ordered rules in [tournament_decks.py](../managym/academy/tournament_decks.py)
+names the archetype. For example, Case of the Uneaten Feast identifies Standard
+Orzhov Lifegain before Lunar Convocation can match. Unclassified lists count
+toward share but never represent an archetype. Rank groups by share, then
+alphabetically. Take the best-placing list in each group that passes native
+admission with exactly 60 main and 15 sideboard cards. Break placement ties by
+newest event, then source URL. Each **Reject** line links to the result and
+lists missing cards or other failures. The summary ranks the ten most frequent
+missing cards by the number of lists that need them. The picker takes one
+opponent per format per round, up to six per format and ten overall. A failed
+fetch, incomplete MTGO Top 8, missing format or fewer than six eligible
+opponents stops the refresh before writing either file.
+
+**Sources.** This manual refresh makes sequential requests, waiting three
+seconds before GETs. Under `MANABOT_CACHE_DIR` (default `~/.cache/manabot`),
+`tournaments/` caches MTGO pages for up to six hours within the UTC day.
+The [Daybreak fan-site terms §§14.3–4](https://www.daybreakgames.com/terms-of-service?locale=en_US)
+allow sharing game information subject to their conditions. This unofficial
+fan project uses public results and card counts. Daybreak does not sponsor or
+endorse it. Check the terms again before changing the use or scale.
+
+With `TOPDECK_API_KEY` supplied through Doppler, the refresh also queries
+the [TopDeck.gg API](https://topdeck.gg/docs/tournaments-v2) for completed
+events with at least 64 participants. It waits 13 seconds before each bulk
+search and checks up to six recent events per format. It caches public Top 8
+lists for the UTC day, omitting player details and external deck links.
+Data provided by [TopDeck.gg](https://topdeck.gg) when enabled.
+Keep that credit visible, respect deletion requests and follow the
+[Developer Terms](https://topdeck.gg/developer-terms). Never commit the key.
+Without a key the sample uses MTGO alone.
 
 ### Play a Pitfight battle
 

@@ -789,7 +789,7 @@
                 <span class="type-label text-ink-2">Gauntlet opponent</span>
                 <select
                   class="rounded border border-line bg-field px-2.5 py-1.5 text-sm text-ink"
-                  value={gauntletDeck.source_url}
+                  value={gauntletDeck.name}
                   {disabled}
                   onchange={e => {
                     opponentModeEdited = true;
@@ -797,8 +797,8 @@
                     syncHostedSetup();
                   }}
                 >
-                  {#each gauntletDecks as deck (deck.source_url)}
-                    <option value={deck.source_url}>{deck.name}</option>
+                  {#each gauntletDecks as deck (deck.name)}
+                    <option value={deck.name}>{deck.name}</option>
                   {/each}
                 </select>
               </label>
@@ -865,8 +865,12 @@
 
           {#if opponentMode === 'gauntlet'}
             <p class="type-caption text-ink-3">
-              <a class="underline" href={gauntletDeck.source_url} target="_blank" rel="noreferrer">MTGGoldfish decklist</a>
+              <a class="underline" href={gauntletDeck.source_url} target="_blank" rel="noreferrer">{gauntletDeck.source} · {gauntletDeck.event}</a>
               · <time datetime={gauntletDeck.date}>{gauntletDeck.date}</time>
+              · #{gauntletDeck.placement}{gauntletDeck.pilot ? ` · ${gauntletDeck.pilot}` : ''}
+              {#if gauntletDeck.source === 'TopDeck.gg'}
+                · Data provided by <a class="underline" href="https://topdeck.gg" rel="noreferrer" target="_blank">TopDeck.gg</a>
+              {/if}
             </p>
           {:else if opponentMode === 'import'}
             <div class="border-t border-line pt-3">
