@@ -1044,3 +1044,98 @@ fn cr_611_2c_prevention_checks_creature_sources_at_damage_time() {
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.assert_life(1, 17);
 }
+
+fn bolt_under_grace(life: i32, copies: usize) -> Scenario {
+    use crate::support::play::{cast, cast_card, settle};
+    let mut s = five_color_setup(&["Bloodletter of Aclazotz", "Angel's Grace", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Bloodletter of Aclazotz");
+    for _ in 0..copies {
+        let grace = force_new_card_in_hand(&mut s, 1, "Angel's Grace");
+        s.pass_priority();
+        cast_card(&mut s, grace);
+        settle(&mut s);
+    }
+    s.game_mut().scenario_set_life(PlayerId(1), life);
+    s.drain_events();
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    s.pass_priority();
+    s
+}
+
+#[test]
+fn cr_616_damage_life_loss_bloodletter_and_angels_grace() {
+    for (first, expected) in [
+        ("Bloodletter of Aclazotz: Lose 2 times as much life", 1),
+        ("Angel's Grace: Reduce life total to 1 instead", -1),
+    ] {
+        let mut s = bolt_under_grace(3, 1);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        s.assert_life(1, 3);
+        let labels = crate::support::inspect::mode_labels(&s);
+        assert_eq!(labels.len(), 2);
+        s.step_action(labels.iter().position(|label| label == first).unwrap());
+        s.assert_life(1, expected);
+        assert_eq!(committed_damage(&s.drain_events(), PlayerId(1)), Some(3));
+        assert!(!s.game().is_game_over());
+    }
+}
+
+#[test]
+fn cr_616_damage_life_loss_rechecks_floor_after_doubling() {
+    for (life, copies, expected) in [(5, 1, 1), (5, 2, 1), (-1, 1, -7)] {
+        let mut s = bolt_under_grace(life, copies);
+        s.assert_life(1, expected);
+        assert_eq!(committed_damage(&s.drain_events(), PlayerId(1)), Some(3));
+    }
+    let mut s = bolt_under_grace(1, 1);
+    let labels = crate::support::inspect::mode_labels(&s);
+    s.step_action(
+        labels
+            .iter()
+            .position(|label| label == "Angel's Grace: Reduce life total to 1 instead")
+            .unwrap(),
+    );
+    s.assert_life(1, 1);
+    let events = s.drain_events();
+    assert_eq!(committed_damage(&events, PlayerId(1)), Some(3));
+    assert!(!events
+        .iter()
+        .any(|event| matches!(event, GameEvent::LifeChanged { .. })));
+}
+
+#[test]
+fn cr_616_damage_life_loss_simultaneous_attackers() {
+    use crate::support::play::attack_with_group;
+    for (controller, expected, changes) in [(None, 16, 2), (Some(1), 16, 1), (Some(0), 12, 1)] {
+        let mut s = five_color_setup(&["Gray Ogre", "Bloodletter of Aclazotz"]);
+        if let Some(seat) = controller {
+            s.force_permanent_on_battlefield(seat, "Bloodletter of Aclazotz");
+        }
+        let attackers = [0, 1].map(|_| {
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            ogre
+        });
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        s.drain_events();
+        attack_with_group(&mut s, &attackers);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, expected);
+        let events = s.drain_events();
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| matches!(
+                    event,
+                    GameEvent::LifeChanged {
+                        player: PlayerId(1),
+                        ..
+                    }
+                ))
+                .count(),
+            changes
+        );
+    }
+}

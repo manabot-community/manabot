@@ -8,7 +8,7 @@ use crate::{
         decision::Decision,
         game::Game,
         proposed_event::{
-            BatchProgress, CounterProvenance, EventBinding, EventCause, EventNode,
+            BatchProgress, CounterProvenance, EventBinding, EventCause, EventNode, LifeChangeCause,
             ProposedDamageTarget, ProposedEvent, ReplacementCandidate, ReplacementId, TokenSource,
             ZoneEntry,
         },
@@ -54,7 +54,7 @@ fn life_change(player: PlayerId, delta: i32) -> ProposedEvent {
     ProposedEvent::LifeChange {
         player,
         delta,
-        lifelink: None,
+        cause: LifeChangeCause::Effect,
     }
 }
 

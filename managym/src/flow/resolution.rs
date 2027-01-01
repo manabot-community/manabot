@@ -30,7 +30,8 @@ use crate::{
         payment::{CostComponent, PaymentProgress},
         proposed_event::{
             CounterProvenance, DiscardCause, EntryFace, EventBatch, EventBinding, EventCause,
-            LibraryDeparture, ProposedDamageTarget, ProposedEvent, TokenSource, ZoneEntry,
+            LibraryDeparture, LifeChangeCause, ProposedDamageTarget, ProposedEvent, TokenSource,
+            ZoneEntry,
         },
         statics::{Asker, BoardFeature, Characteristics, LayerBoard, TargetNames},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
@@ -5177,12 +5178,12 @@ impl Game {
                     EventBinding::LifeExchange { player: me },
                     [
                         ProposedEvent::LifeChange {
-                            lifelink: None,
+                            cause: LifeChangeCause::Effect,
                             player: high,
                             delta: -diff,
                         },
                         ProposedEvent::LifeChange {
-                            lifelink: None,
+                            cause: LifeChangeCause::Effect,
                             player: low,
                             delta: diff,
                         },
@@ -5202,7 +5203,7 @@ impl Game {
                             _ => !self.life_total_cant_change(player),
                         };
                         possible.then_some(ProposedEvent::LifeChange {
-                            lifelink: None,
+                            cause: LifeChangeCause::Effect,
                             player,
                             delta,
                         })
@@ -5235,7 +5236,7 @@ impl Game {
                             .find_map(|(_, top)| *top)?;
                         let amount = i32::from(self.object_mana_value(other));
                         (amount > 0).then_some(ProposedEvent::LifeChange {
-                            lifelink: None,
+                            cause: LifeChangeCause::Effect,
                             player,
                             delta: -amount,
                         })
@@ -5253,12 +5254,12 @@ impl Game {
                     EventBinding::None,
                     [
                         ProposedEvent::LifeChange {
-                            lifelink: None,
+                            cause: LifeChangeCause::Effect,
                             player: PlayerId(1 - frame.actor.0),
                             delta: -amount,
                         },
                         ProposedEvent::LifeChange {
-                            lifelink: None,
+                            cause: LifeChangeCause::Effect,
                             player: frame.actor,
                             delta: amount,
                         },
@@ -6625,7 +6626,7 @@ impl Game {
                 let events =
                     self.selected_players(player, frame)
                         .map(|player| ProposedEvent::LifeChange {
-                            lifelink: None,
+                            cause: LifeChangeCause::Effect,
                             player,
                             delta: -amount,
                         });
@@ -7929,7 +7930,7 @@ impl Game {
                 let events =
                     self.selected_players(who, frame)
                         .map(|player| ProposedEvent::LifeChange {
-                            lifelink: None,
+                            cause: LifeChangeCause::Effect,
                             player,
                             delta,
                         });

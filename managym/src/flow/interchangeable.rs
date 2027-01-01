@@ -36,7 +36,7 @@ use crate::{
         priority::PriorityState,
         proposed_event::{
             DiscardCause, EntryFace, EntryQuestion, EventBatch, EventBinding, EventNode,
-            ProposedDamageTarget, ProposedEvent, ReplacementId, ZoneEntry,
+            LifeChangeCause, ProposedDamageTarget, ProposedEvent, ReplacementId, ZoneEntry,
         },
         statics::{CharacteristicDetails, Characteristics},
         trigger::{
@@ -1935,7 +1935,11 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                         ProposedDamageTarget::Object(object) => self.mark_object(*object),
                     }
                 }
-                ProposedEvent::LifeChange { lifelink, .. } => self.mark_opt_object(*lifelink),
+                ProposedEvent::LifeChange { cause, .. } => {
+                    if let LifeChangeCause::Lifelink(source) = cause {
+                        self.mark_object(*source);
+                    }
+                }
                 ProposedEvent::PlayerCounterChange { .. } => {}
                 ProposedEvent::Destroy { target, .. }
                 | ProposedEvent::Sacrifice { target }

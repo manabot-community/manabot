@@ -3132,10 +3132,14 @@ record.
   players whose life total can't change (CR 119.7–119.8) ignore it.
 - Damage replacements finish before life-loss replacements run (CR 120.4b–c).
   With Twinflame Tyrant and Bloodletter of Aclazotz, a 3-damage hit doubles to
-  6 damage first, then doubles to 12 life lost; lifelink sees the 6 damage
-  dealt, not the 12 life lost. Simultaneous damage dealt to the same player in
-  one batch (such as unblocked combat attackers) aggregates into one damage
-  life-loss event per damaged player for replacement evaluation.
+  6 damage first, then doubles to 12 life lost. Lifelink sees the 6 damage
+  dealt.
+- When the board could supply a life-loss replacement, simultaneous hits
+  produce one damage life-loss proposal per damaged player. This includes
+  conditional effects such as Bloodletter on its controller's opponent's turn.
+  Otherwise, the engine preserves the 0.4.x replay order by committing life
+  loss with each hit. Two unblocked attackers can therefore produce one
+  `LifeChanged` event on the former board and two on the latter.
 
 [Bloodletter of Aclazotz](../managym/cards/data/lci.json) · [Angel's Grace](../managym/cards/data/tsp.json)
 
@@ -6594,8 +6598,8 @@ graveyard move.
 Triggers and observations see the committed events. For example, a player
 chooses whether Crystal Barricade prevents a Bolt on another of their creatures
 before a damage doubler applies (CR 120.4b). After damage replacements settle,
-damage consequences propose lifelink gains and — when any life-loss replacement
-or `DamageLifeFloor` is active — per-player damage life loss through
+damage consequences propose lifelink gains and, when the board could supply
+a life-loss replacement or `DamageLifeFloor`, per-player damage life loss through
 `ProposedEvent::LifeChange` (CR 120.4c). Lifelink uses the damage actually
 dealt by each source, Angels of Vitality replace that source's gain, and the
 damaged player orders any competing life-loss replacements before the damage

@@ -458,7 +458,7 @@ impl PaymentProfileBuilder {
                 self.flags
                     .include_if(PaymentMask::WRITES_NON_PT, keywords.has(Keyword::Haste));
             }
-            LifeTotalCantChange | CantGainLife | ExileLibraryInsteadOfPayLife => {
+            DamageLifeFloor | LifeTotalCantChange | CantGainLife | ExileLibraryInsteadOfPayLife => {
                 self.flags.include(PaymentMask::LIFE_REPLACEMENTS)
             }
             FirstCoinFlipWins
@@ -565,7 +565,6 @@ impl PaymentProfileBuilder {
             | SpendAnyColorToCast(_)
             | SpendAnyColorToActivate(_)
             | CantLoseAndOpponentsCantWin
-            | DamageLifeFloor
             | PayLifeToAddMana
             | SetEnchant(_)
             | Hexproof => {}

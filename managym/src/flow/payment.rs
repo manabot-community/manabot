@@ -25,8 +25,8 @@ use crate::{
         event::GameEvent,
         game::{serialize_announced_ability, ActivationSource, CastChoices, Game, PendingChoice},
         proposed_event::{
-            CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, ProposedEvent,
-            ZoneEntry,
+            CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, LifeChangeCause,
+            ProposedEvent, ZoneEntry,
         },
         statics::Asker,
     },
@@ -5402,7 +5402,7 @@ impl Game {
                     chosen.push(ProposedEvent::LifeChange {
                         player: opponent,
                         delta: i32::try_from(*life).unwrap_or(i32::MAX),
-                        lifelink: None,
+                        cause: LifeChangeCause::Effect,
                     });
                 }
             }
