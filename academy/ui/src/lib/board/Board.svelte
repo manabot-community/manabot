@@ -1337,7 +1337,7 @@
   const HAND_CROWDED = 160;
   const HAND_SHORT = 132;
   const HAND_CARD_MAX = 124;
-  const HAND_SHARE = 0.30;
+  const HAND_SHARE = 0.24;
   const tucked = $derived(yourHand === 'tucked');
   let boardHeight = $state(0);
   /**
@@ -1860,7 +1860,7 @@
 
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (clicking an earlier board returns to now; Esc and Space do the same from the keyboard) -->
   <div class="board" class:tucked id="board" data-testid="game-board" aria-label="Board" bind:this={boardEl} bind:clientHeight={boardHeight}
-    style:grid-template-rows={`minmax(0, 1fr) auto minmax(0, 1fr) ${handWell}px`} style:--hand-well={`${handWell}px`}
+    style:--hand-well={`${handWell}px`}
     data-board={activeCursor !== null ? (cursorHit ? 'step' : 'missing') : 'frame'}
     onclick={event => { if (activeCursor !== null && !replayWalk?.walking && !(event.target instanceof Element && event.target.closest('.zone, [data-testid=combat-lanes]'))) clearActiveCursor(); }}>
     <section use:region={{ across: connection !== null }} class="half opponent" bind:clientHeight={halfHeight} aria-label={`${possessive(said)} battlefield`}>
@@ -2559,6 +2559,8 @@
     --peek-face: 46px; --peek-back: 40px;
     grid-row: 2; grid-column: board;
     position: relative; min-height: 0; min-width: 0; display: grid;
+    /* The opponent's hand peeks into their field. Give that field a slightly larger share. */
+    grid-template-rows: minmax(0, 1.05fr) auto minmax(0, 1fr) var(--hand-well);
     padding-left: var(--plate);
   }
   /* Only the fields give up room to combat. Each plate owns half the full board edge. */
@@ -2669,13 +2671,14 @@
     overflow-wrap: anywhere; font: 600 12px/16px var(--font-serif); color: var(--text);
   }
   @keyframes appear { from { opacity: 0; } }
-  /* Steady-height caption + scrubber bar under the board once a move has occurred. */
+  /* The caption and scrubber keep their space before and during a walk. */
   .walk-bar {
     height: 54px; display: grid; grid-template-rows: 22px 22px; align-content: center; gap: 2px;
     padding: 4px 14px;
   }
-  .walk-bar.cadence { height: 64px; grid-template-rows: 30px 22px; }
-  .cadence .walk-caption { font: 600 20px/28px var(--font-serif); }
+  .walk-bar.cadence { height: 48px; grid-template-rows: 24px 20px; padding-block: 1px; }
+  .cadence .walk-caption { font: 600 20px/24px var(--font-serif); }
+  .cadence .walk-scrubber { height: 20px; }
   .cadence .walk-idle { font: 400 14px/20px var(--font-sans); }
   .cadence .walk-tick { flex-grow: var(--weight); max-width: calc(var(--weight) * 60px); }
   .walk-bar.inline {

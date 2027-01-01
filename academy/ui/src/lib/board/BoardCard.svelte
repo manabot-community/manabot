@@ -136,7 +136,7 @@
   const showType = $derived(shape === 'portrait' && upright >= 110);
   const pip = $derived(clamp(upright * 0.07, 10, 14));
   const showCost = $derived(!field && width >= 58);
-  const plate = $derived(!lane && upright >= 110 ? 14 : 12);
+  const plate = $derived(boxHeight >= 110 ? 14 : 12);
   const hasPt = $derived(creature && power !== null);
   const showPolicy = $derived(Boolean(recorded && (recorded.p !== null || recorded.chosen)));
   const besidePlate = $derived(hasPt && !showPolicy);

@@ -808,7 +808,7 @@ export function splitHalf(
     const creatureFit = fitRow(creatures, width, top, limits.creatures);
     const supportFit = fitRow(support, width, usable - top, limits.support);
     const c = creatures.length ? creatureFit.card : Infinity;
-    const s = support.length ? supportFit.card + 12 : Infinity;
+    const s = support.length ? supportFit.card + 8 : Infinity;
     const score = Math.min(c, s) * 1000 + (creatures.length ? creatureFit.card : 0);
     if (!best || score > best.score) best = { creatures: top, creatureFit, supportFit, score };
   }
