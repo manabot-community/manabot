@@ -2,9 +2,8 @@ Read when the change touches engine rules, action offers, payments, observations
 
 ## Debug validation and native builds
 
-- On macOS, serialize builds from the repo root. Use one job on 16 GiB hosts.
+- Serialize macOS builds from the repo root. Use one job on 16 GiB hosts.
   ```sh
-  export CARGO_TARGET_DIR="$PWD/.runs/target"
   native_qa() {
     /usr/bin/lockf -k -t 60 /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}" "$@"
   }
@@ -47,8 +46,11 @@ Read when the change touches engine rules, action offers, payments, observations
   `git show <base>:manabot/semantic/text_observation.py` loaded as a module:
   the base must fail where fixed and match byte for byte elsewhere.
 - Check bindings with `native_qa cargo check --manifest-path managym/Cargo.toml -p managym --features python`.
-- For debug assertions, prebuild with `native_qa cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib --no-run`.
-  Run with `native_qa perl -e 'alarm 285; exec @ARGV' -- cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 --ignore-default-filter -p managym-engine --lib -E 'test(manual_payment)'`.
+- Run debug tests in bounded groups. Use the same package and target flags for both commands.
+  ```sh
+  native_qa cargo test --manifest-path managym/Cargo.toml --no-run
+  native_qa perl -e 'alarm 285; exec @ARGV' -- cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 --ignore-default-filter
+  ```
 
 ## Conformance, replay, and fixtures
 
