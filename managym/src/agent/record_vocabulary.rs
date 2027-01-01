@@ -432,6 +432,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     let help = Help {
         waterbend: 1,
         convoke: true,
+        tap_creatures: true,
         improvise: true,
         delve: None,
     };
@@ -1483,6 +1484,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
                 "Station",
                 "GraveyardExile",
                 "Teamwork",
+                "TapCreatureForMana",
             ][..],
         ),
         ("ManaExpiry", &["Step", "EndOfCombat", "EndOfTurn"][..]),
