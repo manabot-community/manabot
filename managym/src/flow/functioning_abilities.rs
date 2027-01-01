@@ -154,6 +154,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Miracle(_)
         | StaticAbility::Plot(_)
         | StaticAbility::Morph(_)
+        | StaticAbility::Disguise(_)
         | StaticAbility::Suspend { .. } => FunctionZones::InZone(ZoneType::Hand),
         StaticAbility::CostModification(modifier)
             if matches!(
@@ -188,7 +189,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Reconfigure
         | StaticAbility::RevealLibraryTop
         | StaticAbility::LookAtLibraryTop
-        | StaticAbility::LookAtOpponentFaceDownCreatures
+        | StaticAbility::PlotLibraryTop
         | StaticAbility::AttachedHas(_)
         | StaticAbility::AttachedSetsCharacteristics(_)
         | StaticAbility::KeywordGrant(_)
@@ -197,6 +198,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::ActivateAbilitiesAsThoughHaste(_)
         | StaticAbility::CreatureRule { .. }
         | StaticAbility::AttackTax { .. }
+        | StaticAbility::BlockTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::IgnoreHexproof(_)
         | StaticAbility::SuppressWardTriggers(_)
@@ -205,6 +207,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
+        | StaticAbility::UntapsPermanentsDuringOtherUntapSteps(_)
         | StaticAbility::MayNotUntap
         | StaticAbility::UntapLimit { .. }
         | StaticAbility::MayExertAsAttacks { .. }
@@ -233,6 +236,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
             ..
         } => FunctionZones::InZone(ZoneType::Hand),
         TriggerCondition::YouCycleThis => FunctionZones::AllZones,
+        TriggerCondition::BecomesPlotted => FunctionZones::InZone(ZoneType::Exile),
         TriggerCondition::WasCast { condition }
         | TriggerCondition::WasCreated { condition }
         | TriggerCondition::OnceEachTurn { condition, .. }
@@ -272,7 +276,9 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Chapter { .. }
         | TriggerCondition::BecomesClassLevel(_)
         | TriggerCondition::BecomesMonstrous { .. }
+        | TriggerCondition::BecomesSaddled { .. }
         | TriggerCondition::Enlists { .. }
+        | TriggerCondition::Explores { .. }
         | TriggerCondition::NthCounter { .. }
         | TriggerCondition::LastCounterRemoved { .. }
         | TriggerCondition::PutsCountersOn { .. }
@@ -311,9 +317,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             FunctionZones::InZone(ZoneType::Hand)
         }
         ReplacementEffect::DiscardedInstead { yours: true, .. } => FunctionZones::Default,
-        ReplacementEffect::DrawInstead { .. } | ReplacementEffect::ConniveInstead { .. } => {
-            FunctionZones::Default
-        }
+        ReplacementEffect::DrawInstead { .. }
+        | ReplacementEffect::ConniveInstead { .. }
+        | ReplacementEffect::ExploreInstead { .. } => FunctionZones::Default,
         ReplacementEffect::Regenerate
         | ReplacementEffect::ShieldDestruction
         | ReplacementEffect::DestroyInstead { .. } => FunctionZones::Default,
@@ -371,6 +377,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             ..
         }
         | ReplacementEffect::ModifyLifeGain { .. }
+        | ReplacementEffect::ModifyLifeLoss { .. }
         | ReplacementEffect::ModifyMill { .. }
         | ReplacementEffect::ModifyDraw { .. }
         | ReplacementEffect::Skip { .. }
@@ -380,6 +387,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::UnspentManaBecomesRed
         | ReplacementEffect::MultiplyTappedMana { .. }
         | ReplacementEffect::AsTransforms(_)
+        | ReplacementEffect::TurnedFaceUpWithCounters { .. }
         | ReplacementEffect::ModifyCounters { .. }
         | ReplacementEffect::AddTokens { .. }
         | ReplacementEffect::ReplaceTokenCreation { .. }
@@ -606,6 +614,25 @@ impl Game {
         .is_break()
     }
 
+    pub(super) fn active_replacement<'a>(
+        &self,
+        mut effect: &'a ReplacementEffect,
+        seat: PlayerId,
+        object: ObjectId,
+    ) -> Option<&'a ReplacementEffect> {
+        while let ReplacementEffect::ActiveIf {
+            active_if,
+            effect: inner,
+        } = effect
+        {
+            if !self.check_source_condition(active_if, seat, object) {
+                return None;
+            }
+            effect = inner;
+        }
+        Some(effect)
+    }
+
     /// Functioning battlefield replacements in seat and zone order, followed
     /// by command-zone replacements (CR 113.6, 114.4, 702.26b).
     pub(super) fn functioning_replacements(
@@ -639,12 +666,7 @@ impl Game {
                         }
                         // Consumers see the wrapped replacement, under the
                         // printed ability's index.
-                        let effect = match effect {
-                            ReplacementEffect::ActiveIf { active_if, effect } => self
-                                .check_source_condition(active_if, seat, object)
-                                .then_some(&**effect)?,
-                            effect => effect,
-                        };
+                        let effect = self.active_replacement(effect, seat, object)?;
                         Some((object, seat, index, effect))
                     })
             })
@@ -663,7 +685,7 @@ mod tests {
     use crate::state::ability::DamageKind;
     use crate::{
         flow::{
-            decision::EffectFrame,
+            decision::Frame,
             game::CastChoices,
             proposed_event::{ProposedDamageTarget, ProposedEvent},
         },
@@ -853,7 +875,7 @@ mod tests {
             matches!(a, StaticAbility::PlayerHas { modification, .. }
                 if **modification == Modification::CantGainLife)
         }));
-        assert!(!game.change_life(PlayerId(0), 2));
+        assert!(!game.change_life(PlayerId(0), 2).unwrap());
         assert_eq!(game.state.players[0].life, 20);
         game.draw_cards(PlayerId(0), 1);
         game.collect_waiting_triggers();
@@ -867,7 +889,8 @@ mod tests {
             amount: 2,
             combat: false,
             cant_be_prevented: false,
-        });
+        })
+        .unwrap();
         assert_eq!(game.state.players[1].life, 16);
 
         // CR 702.26b: once phased out, statics, triggers, and replacements all stop.
@@ -878,7 +901,7 @@ mod tests {
             matches!(a, StaticAbility::PlayerHas { modification, .. }
                 if **modification == Modification::CantGainLife)
         }));
-        assert!(game.change_life(PlayerId(0), 2));
+        assert!(game.change_life(PlayerId(0), 2).unwrap());
         assert_eq!(game.state.players[0].life, 22);
 
         game.draw_cards(PlayerId(0), 1);
@@ -894,7 +917,8 @@ mod tests {
             amount: 2,
             combat: false,
             cant_be_prevented: false,
-        });
+        })
+        .unwrap();
         assert_eq!(
             game.state.players[1].life, 14,
             "phased-out permanent's damage replacement must not double damage"
@@ -936,7 +960,8 @@ mod tests {
             amount: 2,
             combat: false,
             cant_be_prevented: false,
-        });
+        })
+        .unwrap();
         assert_eq!(game.state.players[1].life, 18);
 
         // Now create a real emblem in the command zone and give it the same abilities.
@@ -961,7 +986,8 @@ mod tests {
             amount: 2,
             combat: false,
             cant_be_prevented: false,
-        });
+        })
+        .unwrap();
         assert_eq!(
             game.state.players[1].life, 14,
             "emblem damage replacement must apply from the command zone"
@@ -984,6 +1010,8 @@ mod tests {
                     source: CardPredicate::creature(),
                     exhaust_only: false,
                     nonmana_only: false,
+                    targets: managym_state::ability::SpellTargetFilter::Any,
+                    any_zone: false,
                 }),
             },
             intervening_if: None,
@@ -1196,7 +1224,7 @@ mod tests {
         let mut batch = game.counter_spells([spell_on_stack], None, |_| {
             crate::flow::resolution::CounterFate::Graveyard
         });
-        let _ = game.advance_event_batch(&mut batch, None);
+        let _ = game.advance_event_batch(&mut batch, None).unwrap();
         assert_eq!(
             game.state.zones.zone_of(spell_on_stack),
             Some(ZoneType::Stack),
@@ -1262,7 +1290,7 @@ mod tests {
 
         let exile_with_grant =
             |game: &mut Game, target: PermanentId, acquired: Option<GrantKey>| {
-                let mut frame = EffectFrame::new(
+                let mut frame = Frame::new(
                     PlayerId(0),
                     vec![Effect::exile_linked(
                         ObjectSelector::target(crate::state::ability::TargetSpec::creature()),
@@ -1270,19 +1298,19 @@ mod tests {
                     )],
                 );
                 frame.bind_source(Some(koh_obj), Some(koh_obj));
-                frame.acquired = acquired;
+                frame.env_mut().acquired = acquired;
                 frame.targets.slots = vec![crate::flow::decision::ResolutionTarget {
                     target: crate::state::game_object::Target::Permanent(target),
                     clause: managym_state::bound_program::ClauseId::new(0, 0),
                     legal: true,
                     division: 0,
                 }];
-                game.run_frame(frame);
+                game.run_execution(frame).unwrap();
             };
         let linked_exiles = |game: &Game, acquired: Option<GrantKey>| -> Vec<ObjectId> {
-            let mut frame = EffectFrame::new(PlayerId(0), vec![]);
+            let mut frame = Frame::new(PlayerId(0), vec![]);
             frame.bind_source(Some(koh_obj), Some(koh_obj));
-            frame.acquired = acquired;
+            frame.env_mut().acquired = acquired;
             let source = game
                 .linked_ability_source(&frame)
                 .expect("ability carries linked source");
@@ -1472,8 +1500,8 @@ mod tests {
         assert_eq!(attachment.grantor, aura_obj);
         assert_eq!(attachment.index, 0);
 
-        // Printed EffectFrame omits `acquired` from canonical state serialization.
-        let printed_frame = EffectFrame::new(PlayerId(0), Vec::new());
+        // Printed Frame omits `acquired` from canonical state serialization.
+        let printed_frame = Frame::new(PlayerId(0), Vec::new());
         let printed_json = serde_json::to_value(&printed_frame).unwrap();
         assert!(printed_json.get("acquired").is_none());
         assert!(printed_json.get("ability_set").is_none());

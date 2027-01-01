@@ -1611,6 +1611,9 @@
           "triggering_amount": {
             "kind": "attribute"
           },
+          "until_end_of_next_turn": {
+            "kind": "attribute"
+          },
           "until_next_turn": {
             "kind": "attribute"
           },
@@ -2862,7 +2865,13 @@
           "crewed_vehicles": {
             "kind": "attribute"
           },
+          "crewers_this_turn": {
+            "kind": "attribute"
+          },
           "damage": {
+            "kind": "attribute"
+          },
+          "damage_received_this_turn": {
             "kind": "attribute"
           },
           "damaged_permanents": {
@@ -2994,6 +3003,9 @@
           "remaining_activated_abilities": {
             "kind": "attribute"
           },
+          "saddled_mounts": {
+            "kind": "attribute"
+          },
           "tapped": {
             "kind": "attribute"
           },
@@ -3079,6 +3091,9 @@
             "kind": "attribute"
           },
           "damage_dealt_this_turn": {
+            "kind": "attribute"
+          },
+          "damage_sources_this_turn": {
             "kind": "attribute"
           },
           "effects": {
@@ -3171,6 +3186,9 @@
           "spells_cast": {
             "kind": "attribute"
           },
+          "spells_cast_from_hand": {
+            "kind": "attribute"
+          },
           "spells_cast_last_turn": {
             "kind": "attribute"
           },
@@ -3218,7 +3236,16 @@
       "PlayerTurnHistory": {
         "kind": "class",
         "members": {
+          "artifacts_died": {
+            "kind": "attribute"
+          },
+          "artifacts_sacrificed": {
+            "kind": "attribute"
+          },
           "attacked": {
+            "kind": "attribute"
+          },
+          "attacked_player_or_planeswalker": {
             "kind": "attribute"
           },
           "bent": {
@@ -3248,10 +3275,22 @@
           "counters_put_on_creatures": {
             "kind": "attribute"
           },
+          "creature_cards_put_into_graveyard": {
+            "kind": "attribute"
+          },
           "creatures_died": {
             "kind": "attribute"
           },
+          "creatures_exiled": {
+            "kind": "attribute"
+          },
           "creatures_left": {
+            "kind": "attribute"
+          },
+          "crimes_committed": {
+            "kind": "attribute"
+          },
+          "descended": {
             "kind": "attribute"
           },
           "dilemmas_faced": {
@@ -3264,6 +3303,9 @@
             "kind": "attribute"
           },
           "exhaust_abilities_activated": {
+            "kind": "attribute"
+          },
+          "face_down_permanents_entered": {
             "kind": "attribute"
           },
           "flipped_coin": {
@@ -3311,10 +3353,16 @@
           "permanents_sacrificed": {
             "kind": "attribute"
           },
+          "permanents_turned_face_up": {
+            "kind": "attribute"
+          },
           "plays_outside_hand": {
             "kind": "attribute"
           },
           "plus_one_counters_put_on_creatures": {
+            "kind": "attribute"
+          },
+          "postcombat_mains": {
             "kind": "attribute"
           },
           "proliferated": {

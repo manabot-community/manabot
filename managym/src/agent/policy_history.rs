@@ -383,6 +383,8 @@ mod tests {
             amount: 1,
             combat: false,
             only_target: false,
+            excess: 0,
+            recipient_toughness: None,
         });
         let root = game.policy_history.clone();
         for _ in 0..2048 {

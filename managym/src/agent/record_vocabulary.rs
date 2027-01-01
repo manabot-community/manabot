@@ -26,7 +26,7 @@ use crate::{
     },
     flow::turn::PlayerTurnHistory,
     state::{
-        card::{Keyword, Restriction, Skipped, SourceQuality},
+        card::{CardDefId, Keyword, Restriction, Skipped, SourceQuality},
         mana::Color,
         permanent::CounterKind,
         subtype::subtypes,
@@ -254,14 +254,21 @@ pub(crate) static PROGRAM_VOCABULARY: LazyLock<HashSet<(u16, i32)>> = LazyLock::
         .collect()
 });
 
-/// Distinct missing pairs in diagnostic order. Numeric literals carry their own value.
+/// Distinct missing pairs in diagnostic order. Definition references address
+/// catalog rows directly, including rows never referenced by a printed program.
 #[doc(hidden)]
 pub fn missing_program_tokens(tokens: &[(u16, i32)]) -> BTreeSet<(u16, i32)> {
     let vocabulary = &*PROGRAM_VOCABULARY;
     tokens
         .iter()
         .copied()
-        .filter(|token| !TokenKind::of(token.0).is_numeric() && !vocabulary.contains(token))
+        .filter(|&(kind, value)| match TokenKind::of(kind) {
+            TokenKind::DefinitionRef => default_content_pack()
+                .definition(CardDefId(value as u32))
+                .is_none(),
+            kind if kind.is_numeric() => false,
+            _ => !vocabulary.contains(&(kind, value)),
+        })
         .collect()
 }
 
@@ -283,6 +290,7 @@ macro_rules! witnesses {
 
 pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     attacked: true,
+    attacked_player_or_planeswalker: true,
     speed_trigger_fired: true,
     permanents_sacrificed: 1,
     land_entered: true,
@@ -313,6 +321,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     max_attack_batch_power: 1,
     combat_phases: 1,
     end_steps: 1,
+    postcombat_mains: 1,
     flipped_coin: true,
     plays_outside_hand: 1,
     cards_left_graveyard: 1,
@@ -321,7 +330,15 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     dilemmas_faced: 1,
     permanents_returned_to_hand: 1,
     creatures_left: 1,
+    creatures_exiled: 1,
     foods_sacrificed: 1,
+    artifacts_sacrificed: 1,
+    descended: 1,
+    face_down_permanents_entered: 1,
+    permanents_turned_face_up: 1,
+    artifacts_died: 1,
+    creature_cards_put_into_graveyard: 1,
+    crimes_committed: 1,
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
@@ -376,7 +393,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 SpendPredicate, SpendPredicates,
             },
             payment::{How, Toward},
-            permanent::{Parity, ValueChoice},
+            permanent::{Designation, Parity, ValueChoice},
             permission::{LeaveStack, PlayCost, PlayDuration, PlayFace, PlayTerms},
             predicate::CardPredicate,
             subtype::CreatureTypes,
@@ -452,6 +469,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Color,
         CreatureType,
         LorwynCreatureType,
+        CreatureTypes(vec!["Human", "Merfolk", "Goblin"]),
         CardName {
             filter: NameFilter::Nonland
         },
@@ -542,10 +560,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         UntilSourceCastFromExile, ControllersNextUntapStep, YourNextUntapStep,
         ControllersNextTurn,
         WhileSourceOnBattlefield, WhileSourceTapped, WhileAffectedHasCounter(counter),
-        EndOfCombat, WhileYouControlAffected, WhileAttached,
+        WhileAffectedTapped,
+        WhileAffectedHasDesignation(Designation::Suspected),
+        EndOfCombat, WhileYouControlAffected, WhileAttached, WhileRememberedAttached, UntilNextEndStep,
     );
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
-    witnesses!(out, CastAlternative; PayCountersManaValue(counter), Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
+    witnesses!(out, CastAlternative; PayCountersManaValue(counter), Discard, Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
     register_rules::<CastAlternative>(out, &CastAlternative::TextSwap(TextSwap::Overload));
     witnesses!(out, CastChoiceStep; Alternative(0), Additional(0), Casualty(0), Conspire(0));
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, FaceDown, SplitLeft, SplitRight, Prototype, Swapped(TextSwap::Cleave));
@@ -555,7 +575,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
-        Harmonize, BeamMeUp, Ninjutsu, Emerge, HandExile,
+        Harmonize, BeamMeUp, Ninjutsu, Emerge, HandExile, LinkedGraveyardExile, Craft,
     );
     register_rules(
         out,
@@ -585,16 +605,18 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, TurnCount;
         LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,
         CardsFromLibraryToGraveyard, CreaturesDied, NontokenCreaturesDied, CardsDrawn, PermanentsSacrificed,
-        SpellsCast, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
+        SpellsCast, SpellsCastFromHand, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
         NoncombatDamageTaken, PlaysOutsideHand,
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
-        PermanentsReturnedToHand, CreaturesLeft, FoodsSacrificed,
+        PermanentsReturnedToHand, CreaturesLeft, CreaturesExiled, FoodsSacrificed, ArtifactsSacrificed, Descended,
+        FaceDownPermanentsEntered, PermanentsTurnedFaceUp, ArtifactsDied,
+        CreatureCardsPutIntoGraveyard, CrimesCommitted, AttackedPlayerOrPlaneswalker,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
         out,
         &AdditionalCombat {
-            attackers: Some(CardPredicate::creature()),
+            attackers: Some(creature().with(|fields| fields.face_down = true)),
             followed_by_main: true,
             after_main: true,
         },
@@ -607,7 +629,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, DamageKind; Any, Combat, Noncombat);
     witnesses!(out, KeywordAction;
         Search, Scry, Surveil, Connive, Waterbend, Earthbend, Firebend, Airbend, Discard,
-        Proliferate, FaceDilemma, Investigate, Forage, GiveGift,
+        Proliferate, FaceDilemma, Discover, Investigate, Forage, CollectEvidence, GiveGift, ManifestDread, SolveCase,
     );
     for kind in Restriction::ALL {
         register_rules(out, &kind);
@@ -622,6 +644,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, SpendPredicate;
         Spell(CardPredicate::subtype("Lesson")),
         Activated { source: CardPredicate::subtype("Wizard"), equip: false, permanent: false },
+        UnlockDoor, TurnFaceUp, TurnCreatureFaceUp,
     );
     register_rules(out, &SpendPredicate::equip());
     let whose = Whose {
@@ -740,6 +763,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         PreventNext { then: vec![] },
         PreventNextAmount(1),
         PreventAndRetaliate,
+        PreventAndMill { who: Actor::Opponent },
         ReplaceWithCounters(counter),
         RedirectNext { amount: 1, to: RedirectTarget::Selected },
     );
@@ -751,16 +775,17 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, PlayFace; Any, FrontOnly, TransformedBack, AdventureOnly, BestowOnly);
     witnesses!(out, PlayCost;
         Normal, OwnManaCost, WithoutPayingManaCost, Mana(ManaCost::parse("{1}")),
-        Sneak(Some(ManaCost::parse("{1}"))), WaterbendManaValue, Foretell, PayLifeManaValue, PayCountersManaValue(counter),
+        Sneak(Some(ManaCost::parse("{1}"))), WaterbendManaValue, Foretell, PayLifeManaValue, PayCountersManaValue(counter), Discard,
         BeamMeUp(ManaCost::parse("{1}")), GrantedBeamMeUp,
         Miracle(ManaCost::parse("{1}")),
     );
-    witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard);
+    witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard, BottomOfLibraryInsteadOfGraveyard);
     register_rules(out, &CandidateEffect::AdventureExile);
     register_rules(out, &CandidateEffect::ReboundExile);
     register_rules(out, &CandidateEffect::BuybackHand);
     register_rules(out, &CandidateEffect::MadnessExile);
     register_rules(out, &CandidateEffect::Dredge(3));
+    register_rules(out, &CandidateEffect::DamageLifeFloor);
     witnesses!(out, ManaSpending; AnyColor, AnyType);
     witnesses!(out, CreatureTypes;
         Listed(vec!["Wizard".into()]),
@@ -778,6 +803,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ThisWay,
         Surveil,
         Connive,
+        Explore,
         Countered { by: None, exiled: Vec::new() },
         Destroyed,
         OwnSacrifices,
@@ -825,16 +851,18 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, CostComponent;
         TapPower { power: 4, toward, selected: vec![] },
         SacrificePower { power: 12 },
+        ExileTotalManaValue { predicate: Box::new(creature()), another: true, owed: 3 },
         Tap(tap(), toward),
         Discard,
         AnyOf(vec![vec![CostComponent::Life(1)]]),
-        Exile { what: this.clone() },
+        Exile { what: this.clone(), linked: true },
         Behold { predicate: predicate(), remaining: 1, exile: false, creature_type: None },
         BeholdChosenType { predicate: predicate(), count: 1, scope: None },
         Choose(Box::new(ObjectClause::creature_you_control())),
         Unattach(predicate()),
         DiscardAtRandom,
         DiscardHand,
+        RevealChosen,
         Blight(1),
         Reveal(predicate()),
         DiscardMatching(predicate()),
@@ -850,8 +878,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             min_symbols: 15,
             symbols: 1,
         },
-        CollectEvidence { min_value: 6, value: 2 },
+        CollectEvidence { min_value: 6, value: 2, linked: false },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4, types: Default::default() },
+        Craft { predicate: creature(), min: 1, slots: vec![creature()], chosen: 1 },
         Mana { cost: ManaCost::parse("{1}"), help },
         RemoveCounters {
             from: this.clone(),
@@ -865,7 +894,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Source(How::Tapped),
         // Announced payment renders its own projection and joins.
         ; omit ExileFromHand, TapPays, RemoveSourceCounters, Loyalty,
-            ExileGrantor, TapGrantor, LifeForMana,
+            Grantor, LifeForMana,
+    );
+    witnesses!(out, EntryUnless;
+        Condition(Condition::YourTurn),
+        Pay(PaymentCost::Life(1)),
+        PayOrCondition { cost: PaymentCost::Reveal(creature()), condition: Condition::YourTurn },
     );
     witnesses!(out, PaymentCost;
         Mana(ManaCost::parse("{1}{B/P}")),
@@ -894,11 +928,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ReturnToHand(sacrifice()),
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
         RemoveCountersX { from: this.clone(), kind: counter },
-        Exile { what: this.clone() },
+        Exile { what: this.clone(), linked: true },
         Behold { predicate: creature(), count: 1, exile: false },
         Choose(Box::new(ObjectClause::creature_you_control())),
         DiscardAtRandom,
         DiscardHand,
+        RevealChosen,
         Blight(1),
         BlightX {
             max: Box::new(EffectValue::Fixed(1)),
@@ -916,7 +951,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ExileFromGraveyard { predicate: creature(), count: 1 },
         ExileFromGraveyardSymbols { predicate: creature(), color: Color::Black, min_symbols: 15 },
         CollectEvidence(6),
+        CollectEvidenceLinked(6),
+        CollectEvidenceValue(Box::new(EffectValue::Fixed(1))),
+        CollectEvidenceX,
+        ExileTotalManaValueX { predicate: creature(), another: true },
+        ExileTotalManaValue { predicate: creature(), another: true, total: 3 },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
+        Craft { predicate: creature(), min: 1, slots: vec![creature()] },
         GenericMana(Box::new(EffectValue::Fixed(1))),
     );
     register_rules(
@@ -962,6 +1003,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GrantTriggered(triggered()),
         GrantStatic(static_ability()),
         AttackRequirement(Box::new(crate::state::effect::RequiredDefender::Player(crate::state::ability::PlayerSelector::ChosenPlayer))),
+        BlockRequirement(Box::new(crate::state::effect::RequiredAttacker::Object(ObjectSelector::Moved))),
         SetEnchant(Box::new(crate::state::effect::EnchantCreature::Selected(ObjectSelector::Moved))),
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
@@ -997,7 +1039,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             LifeTotalCantChange, PayLifeToAddMana, ExileLibraryInsteadOfPayLife,
             CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CantPlayFromHand, CastOnlyAsSorcery, CantCastOrActivateNonmana, CantCastOrActivate, HandRevealed,
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation, ExtraBoastActivation,
-            SeesOpponentsHands, ControlledWhileSearchingLibrary, SearchedCardsExiled, PayLifeForMana,
+            SeesOpponentsHands, LookAtOpponentFaceDownCreatures, ControlledWhileSearchingLibrary, SearchedCardsExiled, PayLifeForMana,
             CantLoseAndOpponentsCantWin, DamageLifeFloor,
             LoseLandTypes, Hexproof, Control,
             HasAbilitiesOfSource, AllCreatureTypes,
@@ -1031,12 +1073,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile, counter: None, linked: false },
         ExileInstead,
         EnterZoneInstead { on: EntryScope::This, unless_cast: true, to: ZoneType::Exile },
-        ExileOnResolve { counter: Some(CounterKind::Dream), yours: false, returns: false },
+        ExileOnResolve { counter: Some(CounterKind::Dream), yours: false, returns: false, plotted: true },
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile, yours: false, optional: false },
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
         ConniveInstead { whose, predicate: creature(), effects: vec![] },
+        ExploreInstead { whose, predicate: creature(), effects: vec![] },
         ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
+        ModifyLifeLoss { who: Actor::Opponent, multiplier: 2, additional: 0 },
         ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
         ModifyDraw { who: Actor::You, additional: 1 },
         Skip {
@@ -1059,15 +1103,16 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         EntersWithCounters {
             tapped_if: None,
             on: EntryScope::This, kind: counter, count: EffectValue::Fixed(1), condition: Some(Condition::YourTurn),
-        },
+         extra_counters: Vec::new(), },
         UnspentManaBecomesRed,
         MultiplyTappedMana { who: Actor::You, predicate: creature(), multiplier: 3 },
         AsTransforms(TransformAction::CreateEmblem { emblem: "emblem.sephiroth".into() }),
+        TurnedFaceUpWithCounters { kind: counter, count: EffectValue::Fixed(4) },
         ModifyCounters {
             controlled_by: managym_state::ability::Actor::You,
             effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1, divisor: 1, who: Actor::AnyPlayer, players: false
         },
-        MultiplyTokens { controlled_by: Actor::You, multiplier: 2 },
+        MultiplyTokens { controlled_by: Actor::You, predicate: creature(), multiplier: 2 },
         Regenerate,
         ShieldDestruction,
         DestroyInstead { whose, predicate: Box::new(creature()), another: true, remove: CounterKind::PlusOnePlusOne },
@@ -1240,7 +1285,16 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &GameEvent::Proliferated { player });
     register_rules(out, &GameEvent::FacedDilemma { player });
     register_rules(out, &GameEvent::Surveilled { player });
+    register_rules(
+        out,
+        &GameEvent::ManifestedDread {
+            player,
+            graveyard_cards: Vec::new(),
+        },
+    );
     register_rules(out, &GameEvent::Connived { player });
+    // Explore operands are visible references, not serialized object IDs.
+    out.push(runtime_token(TokenKind::Variant, "GameEvent::Explored"));
     register_rules(
         out,
         &GameEvent::RingTempted {
@@ -1248,13 +1302,23 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             bearer: None,
         },
     );
+    register_rules(out, &GameEvent::Discovered { player, value: 0 });
     register_rules(out, &GameEvent::Investigated { player });
     register_rules(out, &GameEvent::Foraged { player });
+    register_rules(out, &GameEvent::CollectedEvidence { player });
+    register_rules(
+        out,
+        &GameEvent::SolvedCase {
+            player,
+            permanent: crate::state::game_object::PermanentId(0),
+        },
+    );
     register_rules(out, &GameEvent::GaveGift { player });
     register_rules(out, &GameEvent::LibrarySearched { player });
     register_rules(out, &Condition::Always);
     register_rules(out, &Condition::DuringMainPhase);
     register_rules(out, &Condition::DuringEndStep);
+    register_rules(out, &Condition::DuringUntapStep);
     register_rules(out, &ObjectSelector::NextSpellYouCast);
     register_rules(out, &ObjectSelector::NextSpellOfType(CardType::Creature));
     register_rules(
@@ -1282,16 +1346,21 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     register_rules(out, &crate::state::ability::SpellTargetFilter::Single);
     register_rules(out, &TriggerCondition::YouCycleThis);
+    register_rules(out, &TriggerCondition::BecomesPlotted);
     register_rules(
         out,
         &TriggerCondition::BecomesAttached {
             subject: TriggerSubject::This,
+            host_whose: Whose::controlled_by(Actor::Opponent),
+            host: CardPredicate::nonland(),
+            host_mana_value_at_most_attachment: true,
         },
     );
     register_rules(
         out,
         &TriggerCondition::TurnedFaceUp {
             subject: TriggerSubject::This,
+            by: Actor::AnyPlayer,
         },
     );
     register_rules(
@@ -1416,7 +1485,14 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
             ][..],
         ),
         ("ManaExpiry", &["Step", "EndOfCombat", "EndOfTurn"][..]),
-        ("LeaveStack", &["Exile", "ExileInsteadOfGraveyard"][..]),
+        (
+            "LeaveStack",
+            &[
+                "Exile",
+                "ExileInsteadOfGraveyard",
+                "BottomOfLibraryInsteadOfGraveyard",
+            ][..],
+        ),
     ] {
         for variant in variants {
             add(TokenKind::Structure, &format!("/{owner}::{variant}"));

@@ -52,6 +52,7 @@ fn cast_window_accepts_only_costs_available_during_resolution() {
     };
     for cost in [
         PlayCost::PayCountersManaValue(CounterKind::Energy),
+        PlayCost::Discard,
         PlayCost::Normal,
         PlayCost::OwnManaCost,
         PlayCost::WithoutPayingManaCost,
@@ -202,7 +203,7 @@ fn walk_values(
                     }
                     ("OpeningHandReveal", "program") => Needs::RESOLUTION,
                     // A delayed trigger checks its condition with the frame
-                    // that created it (`EffectFrame::for_delayed_check`).
+                    // that created it (`Frame::for_delayed_check`).
                     ("CreateDelayedTrigger", "intervening_if") => Needs::RESOLUTION,
                     ("Triggered", "intervening_if") if binds_announced_x(&fields["condition"]) => {
                         Needs::SOURCE
@@ -210,7 +211,7 @@ fn walk_values(
                             .union(Needs::ANNOUNCED_X)
                     }
                     // A batched entry trigger checks its condition over "those
-                    // creatures" (CR 603.4, `EffectFrame::for_remembered`).
+                    // creatures" (CR 603.4, `Frame::for_remembered`).
                     ("Triggered", "intervening_if")
                         if fields["condition"]
                             .pointer("/EntersTheBattlefield/per")
@@ -242,7 +243,9 @@ fn walk_values(
                         "PlayerHas"
                         | "CastSpellsAsThoughFlash"
                         | "TriggersAdditionalTime"
-                        | "UntapLimit",
+                        | "UntapLimit"
+                        | "AttackTax"
+                        | "BlockTax",
                         "condition",
                     ) => Needs::SOURCE,
                     (
@@ -260,7 +263,13 @@ fn walk_values(
                     (_, "EntersWithCounters" | "EntersTappedUnless" | "AsEntersMove") => {
                         Needs::RESOLUTION
                     }
-                    (_, "ModifyDamage") | ("CreatureRule", "condition") => Needs::SOURCE,
+                    // `bind_modification` locks frame-bound damage values when
+                    // the effect resolves (CR 608.2h).
+                    (_, "ModifyDamage") if path.contains("/ApplyContinuous/") => bindings,
+                    (_, "ModifyDamage" | "TurnedFaceUpWithCounters")
+                    | ("CreatureRule", "condition") => Needs::SOURCE,
+                    // A static hand size is read while its source functions (CR 604.2).
+                    (_, "SetTo") => Needs::SOURCE,
                     (_, "Continuous" | "KeywordGrant") => {
                         if field
                             .get("scope")
@@ -278,6 +287,13 @@ fn walk_values(
                         } else {
                             bindings.union(Needs::AFFECTED)
                         }
+                    }
+                    // Each recipient of an `Each` selection reads its own counter
+                    // count (CR 608.2c).
+                    ("PutCounters", "amount")
+                        if fields.get("on").is_some_and(|on| on.get("Each").is_some()) =>
+                    {
+                        bindings.union(Needs::AFFECTED)
                     }
                     // Each recipient player reads its own amount (CR 608.2c).
                     ("DealDamage", "amount")
@@ -347,10 +363,18 @@ fn walk_values(
                         }
                         continue;
                     }
+                    // CR 601.2c, f: the evidence total reads the announced targets.
+                    "CollectEvidenceValue"
+                        if path.contains("/additional_costs/")
+                            && field["Property"]["of"] == "AllTargets" =>
+                    {
+                        continue;
+                    }
+                    "value" if parent == "Discover" => (value_needs(field), ""),
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
                     | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add"
-                    | "AtLeast" => (value_needs(field), ""),
+                    | "AtLeast" | "SetTo" => (value_needs(field), ""),
                     // Announcement binds the controller and X, never the source
                     // (`can_add_clause_target`); `max_value` also reads a
                     // trigger's "that much".
@@ -589,6 +613,7 @@ fn only_zone_selections_store_the_predicate_without_its_source() {
     let select = |from| Effect::SelectObjects {
         from,
         distinct_names: false,
+        distinct_powers: false,
         random: false,
         may: false,
         predicate: Box::new(CardPredicate::namesake()),
@@ -1244,7 +1269,10 @@ impl TargetAudit {
                     }
                 }
                 Effect::OwnerPutsIntoLibrary { if_top, .. } => children("if_top", if_top),
-                Effect::MayCast(window) => children("if_none_cast", &window.if_none_cast),
+                Effect::MayCast(window) => {
+                    children("if_none_cast", &window.if_none_cast);
+                    children("after_cast", &window.after_cast);
+                }
                 Effect::OptionalManaPaymentX { if_paid, .. } => children("if_paid", if_paid),
                 Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
                     children("effect", std::slice::from_ref(effect));
@@ -1286,14 +1314,17 @@ impl TargetAudit {
                 | Effect::Tap { .. }
                 | Effect::Prepare { .. }
                 | Effect::Unprepare { .. }
+                | Effect::LinkExiled { .. }
                 | Effect::Unattach { .. }
                 | Effect::SetClassLevel(_)
                 | Effect::ChooseRingBearer { .. }
                 | Effect::Harness { .. }
                 | Effect::Solve { .. }
                 | Effect::UnlockDoor { .. }
+                | Effect::TurnFaceUp { .. }
                 | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
+                | Effect::Unsuspect { .. }
                 | Effect::PhaseOut { .. }
                 | Effect::Untap { .. }
                 | Effect::RemoveAllCounters { .. }
@@ -1342,6 +1373,7 @@ impl TargetAudit {
                 | Effect::Connive { .. }
                 | Effect::Explore { .. }
                 | Effect::Endure { .. }
+                | Effect::Discover { .. }
                 | Effect::Investigate { .. }
                 | Effect::GiveGift { .. }
                 | Effect::Fabricate { .. }
@@ -2397,9 +2429,11 @@ fn every_authored_subtype_has_a_category() {
 fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<String> {
     fn supported(modifier: &Value, own_ability: bool) -> bool {
         let subject = &modifier["subject"];
-        let own = subject == "This";
-        // Plotting is priced by generic reductions and taxes (CR 702.170a).
-        let plot = subject == "Plot";
+        // ThisDisguise is priced when turning the card face up (CR 702.168a).
+        let own = subject == "This" || subject == "ThisDisguise";
+        // Plotting (CR 702.170a) and unlocking (CR 709.5e) are priced by generic
+        // reductions and taxes.
+        let special_action = subject == "Plot" || subject == "Unlock";
         let spells = subject.get("Spells").is_some();
         let activated = subject.get("Activated").or(subject.get("ThisActivated"));
         let equip = activated.is_some_and(|subject| subject["ability"] == "Equip");
@@ -2414,7 +2448,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
             let generic = reduce["amount"].get("Generic").is_some();
             let floor = reduce.get("minimum_mana").is_some();
             return match (own, spells, activated.is_some(), target) {
-                (false, false, false, None) if plot => generic,
+                (false, false, false, None) if special_action => generic,
                 (true, _, _, None) | (false, false, true, None) => generic || !floor,
                 (false, true, _, None) => !floor,
                 (false, true, _, Some(_)) => matching && !floor,
@@ -2429,9 +2463,17 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
                 && matching
                 && increase.get("Generic").is_some()
                 && target.is_some_and(|target| target["Matching"].get("per").is_none());
+            // Strive: the spell's own tax repeats per target beyond the first.
+            let beyond_first = own && target.is_some_and(|target| target == "BeyondFirst");
             return !own_ability
                 && (targeted
-                    || (target.is_none() && (own || plot || spells || activated.is_some())));
+                    || beyond_first
+                    || (target.is_none()
+                        && (own || special_action || spells || activated.is_some())));
+        }
+        // An additional life cost on spells that target the source (CR 118.8).
+        if change.get("IncreaseLife").is_some() {
+            return !own_ability && spells && target.is_some_and(|target| target == "This");
         }
         target.is_none()
             && !own_ability
@@ -2556,6 +2598,7 @@ fn own_player_zone_selectors_must_use_the_frame_free_variants() {
     let from = |from| Effect::SelectObjects {
         may: false,
         distinct_names: false,
+        distinct_powers: false,
         random: false,
         from,
         predicate: Box::new(CardPredicate::default()),
@@ -2726,7 +2769,9 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                             | ReplacementEffect::EntersAttacking { .. }
                             | ReplacementEffect::DrawInstead { .. }
                             | ReplacementEffect::ModifyDraw { .. }
+                            | ReplacementEffect::ModifyLifeLoss { .. }
                             | ReplacementEffect::ReplaceTokenCreation { .. }
+                            | ReplacementEffect::AddTokens { .. }
                     ),
                     "{}: no reader unwraps ActiveIf around {effect:?}",
                     card.name
@@ -2833,11 +2878,30 @@ impl SilentFields {
             ("when_kicked", rule.when_kicked.is_some(), spell),
             ("costs", !rule.costs.is_empty(), spell || activated),
             ("escalate", rule.escalate.is_some(), spell),
+            ("pawprint_budget", rule.pawprint_budget.is_some(), spell),
+            ("pawprints", !rule.pawprints.is_empty(), spell),
         ];
         for (field, set, honored) in fields {
             if set && !honored {
                 self.findings.push(format!("ignored Modes.{field}"));
             }
+        }
+        // CR 700.2i: a budget and one positive weight per bullet, and no other count rule.
+        let paired = rule.pawprint_budget.is_some() == !rule.pawprints.is_empty();
+        if !paired
+            || rule.pawprint_budget == Some(0)
+            || (!rule.pawprints.is_empty()
+                && (rule.pawprints.len() != rule.modes.len() || rule.pawprints.contains(&0)))
+        {
+            self.findings.push(
+                "Modes.pawprint_budget needs one positive Modes.pawprints weight per mode".into(),
+            );
+        }
+        if rule.pawprint_budget.is_some()
+            && (rule.up_to.is_some() || !rule.costs.is_empty() || rule.escalate.is_some())
+        {
+            self.findings
+                .push("Modes.pawprint_budget excludes up_to, costs, and escalate".into());
         }
     }
 
@@ -3122,12 +3186,17 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
     (
         4,
         &[
+            "Abuelo, Ancestral Echo",
+            "Anzrag's Rampage",
+            "Arms Race",
+            "Attack-in-the-Box",
             "Avacyn, Angel of Horror",
             "Avenger of the Fallen",
             "Berserk",
             "Biolume Egg",
             "Blastoneuron",
             "Bone-Cairn Butcher",
+            "Calamity, Galloping Inferno",
             "Charming Prince",
             "Chrome Dome",
             "Cityscape Leveler",
@@ -3160,6 +3229,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Kykar, Zephyr Awakener",
             "L'Rell, Fierce Visionary",
             "Manaform Hellkite",
+            "Mask of the Jadecrafter",
             "Meek Attack",
             "Memory Jar",
             "Mimic Vat",
@@ -3168,6 +3238,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Morningtide's Light",
             "Mystifying Maze",
             "Nightblade Brigade",
+            "Niko, Light of Hope",
             "Nine-Lives Familiar",
             "Old Hob, Alleycat Blues",
             "Otherworldly Journey",
@@ -3175,6 +3246,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Phelia, Exuberant Shepherd",
             "Phyrexian Dragon Engine",
             "Priest of Fell Rites",
+            "Push // Pull",
             "Push the Limit",
             "Random Encounter",
             "Reflection of Kiki-Jiki",
@@ -3185,6 +3257,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Roll-Roll-Roll-Roll",
             "Rotting Rats",
             "S.H.I.E.L.D. Flying Car",
+            "Saheeli, the Sun's Brilliance",
             "Salt Road Skirmish",
             "Salvation Swan",
             "Satya, Aetherflux Genius",
@@ -3196,6 +3269,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Sneak Attack",
             "Splinter Twin",
             "Stadium Headliner",
+            "Stormsplitter",
             "Systems Override",
             "Tasha Yar, Out of Time",
             "Teferi, Hero of Dominaria",
@@ -3226,6 +3300,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Flamehold Grappler",
             "Gadwick's First Duel",
             "Glimpse of Nature",
+            "Jace Reawakened",
             "Jeong Jeong, the Deserter",
             "Loki Laufeyson",
             "Pigment Wrangler",
@@ -3233,6 +3308,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Rimefire Torque",
             "Sea Gate Stormcaller",
             "Sea Gate Stormcaller",
+            "Season of the Bold",
             "Showdown of the Skalds",
             "Showdown of the Skalds",
             "Summon: Brynhildr",
@@ -3272,6 +3348,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Esper Terra",
             "Esper Terra",
             "Foggy Swamp Visions",
+            "Harried Dronesmith",
             "Mardu Siegebreaker",
             "Necropotence",
             "The Eternal Wanderer",
@@ -3293,10 +3370,12 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Flitterwing Nuisance",
             "Flitterwing Nuisance",
             "Forth Eorlingas!",
+            "Fortune, Loyal Steed",
             "Full Throttle",
             "Garruk, Curse Breaker",
             "Geist of Saint Traft",
             "Gnawing Crescendo",
+            "Great Train Heist",
             "Hunter's Insight",
             "Jace, Reality Sculptor",
             "Kari Zev, Skyship Raider",
@@ -3305,6 +3384,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Lyra, Tolarian Archangel",
             "Mana Drain",
             "Mana Sculpt",
+            "Mistway Spy",
             "Mysterio, Master of Illusion",
             "Necromancy",
             "Okoye, Mighty and Adored",
@@ -3356,7 +3436,7 @@ fn migrated_delayed_triggers_keep_their_v11_codes() {
             by_code
                 .entry(code)
                 .or_default()
-                .push(definition.name.clone());
+                .push(definition.name.to_string());
         }
     }
     for names in by_code.values_mut() {
@@ -3441,6 +3521,39 @@ fn any_zone_restrictions_target_activations_of_matching_sources() {
     let mut check = Check(&supported);
     for definition in authored_definitions() {
         definition.walk(&mut check);
+    }
+}
+
+/// `PlayerHas` rules read their amounts at layer-build time, where only
+/// `Fixed` amounts exist (`statics.rs` falls back to 0 otherwise); only
+/// `MaxHandSize::SetTo` evaluates its amount when asked (CR 402.2).
+#[test]
+fn player_has_modifications_carry_only_fixed_amounts() {
+    use managym::state::effect::MaxHandSize;
+    struct Check;
+    impl Visitor for Check {
+        fn node(&mut self, node: &dyn Any) {
+            let Some(StaticAbility::PlayerHas { modification, .. }) =
+                node.downcast_ref::<StaticAbility>()
+            else {
+                return;
+            };
+            if matches!(
+                **modification,
+                Modification::MaxHandSize(MaxHandSize::SetTo(_))
+            ) {
+                return;
+            }
+            let dynamic = modification
+                .find_amount(|value| (!matches!(value, EffectValue::Fixed(_))).then_some(value));
+            assert!(
+                dynamic.is_none(),
+                "PlayerHas amount {dynamic:?} would read as 0: {modification:?}"
+            );
+        }
+    }
+    for definition in authored_definitions() {
+        definition.walk(&mut Check);
     }
 }
 

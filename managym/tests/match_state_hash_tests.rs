@@ -9,15 +9,15 @@ use rand_chacha::ChaCha8Rng;
 
 use managym::{
     cards::content_pack::{default_content_pack, ContentPack},
-    flow::turn::RecordedCast,
+    flow::turn::{AdditionalCombat, RecordedCast},
     state::{
-        ability::AbilityKey,
+        ability::{AbilityKey, AdditionalStep},
         card::{
             CardDefId, CardDefinition, Keyword, Keywords, PrintedCharacteristics, SpellProfile,
         },
         game_object::{PlayerId, PublicId, Timestamp},
         permanent::{CounterKind, Counters},
-        predicate::GraveyardArrival,
+        predicate::{CardPredicate, GraveyardArrival},
         stack_object::{SpellOnStack, StackObject},
         zone::ZoneType,
     },
@@ -286,7 +286,7 @@ fn content_schema_and_referenced_definitions_change_the_hash() {
 
     let unrelated = CardDefinition {
         printed: PrintedCharacteristics {
-            name: "State Hash Test Definition".to_string(),
+            name: "State Hash Test Definition".into(),
             ..Default::default()
         },
         ..Default::default()
@@ -298,7 +298,7 @@ fn content_schema_and_referenced_definitions_change_the_hash() {
     let referenced = CardDefinition {
         key: "fixture.reference",
         printed: PrintedCharacteristics {
-            name: "State Hash Reference".to_string(),
+            name: "State Hash Reference".into(),
             ..Default::default()
         },
         ..Default::default()
@@ -327,14 +327,14 @@ fn content_schema_and_referenced_definitions_change_the_hash() {
     // Check references that occur only in a map key or in an exact-id tuple.
     let mut original_state = game.state.clone();
     let mut shifted_state = game.state.clone();
-    original_state.players[0].known_hand.insert(original_id, 1);
-    shifted_state.players[0].known_hand.insert(shifted_id, 1);
+    original_state.fixture_hand_mut(0).insert(original_id, 1);
+    shifted_state.fixture_hand_mut(0).insert(shifted_id, 1);
     let hand_hash = original_state.deterministic_hash_over(&original);
     assert_eq!(hand_hash, shifted_state.deterministic_hash_over(&extended));
     assert_ne!(hand_hash, shifted_state.deterministic_hash_over(&changed));
 
-    original_state.players[0].known_hand.remove(&original_id);
-    shifted_state.players[0].known_hand.remove(&shifted_id);
+    original_state.fixture_hand_mut(0).remove(&original_id);
+    shifted_state.fixture_hand_mut(0).remove(&shifted_id);
     original_state
         .turn
         .ability_uses_this_turn
@@ -359,7 +359,7 @@ fn card_names_are_compatibility_data_not_state_identity() {
     let game = make_game(23);
     let mut renamed = game.clone();
     let first = renamed.state.object_of(game.state.players[0].deck[0]);
-    renamed.state[first].name = "Compatibility-only rename".to_string();
+    renamed.state[first].name = "Compatibility-only rename".into();
 
     assert_eq!(
         game.state.deterministic_hash(),
@@ -475,20 +475,38 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
     combat
         .state
         .turn
-        .additional_combats
-        .push(managym::flow::turn::AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(AdditionalCombat::default());
     assert_ne!(combat.state.deterministic_hash(), hash);
-    combat.state.turn.additional_combats.make_mut()[0].attackers =
-        Some(managym::state::predicate::CardPredicate::creature());
-    let restricted = combat.state.deterministic_hash();
-    combat.state.turn.combat_attackers = Some(Box::new(
-        managym::state::predicate::CardPredicate::creature(),
-    ));
-    assert_ne!(combat.state.deterministic_hash(), restricted);
+    let legacy = serde_json::to_value(&combat.state.turn).unwrap();
+    assert_eq!(legacy["additional_combats"], serde_json::json!([{}]));
+    assert!(legacy.get("upkeep_only_after").is_none());
+    assert!(legacy.get("additional_phases").is_none());
+    let mut upkeeps_first = combat.clone();
+    upkeeps_first
+        .state
+        .turn
+        .add_steps(AdditionalStep::UpkeepAfterPhase, 2);
+    let mut combat_first = baseline.clone();
+    let turn = &mut combat_first.state.turn;
+    turn.add_steps(AdditionalStep::UpkeepAfterPhase, 2);
+    turn.push_additional_combat(AdditionalCombat::default());
+    assert_ne!(
+        upkeeps_first.state.deterministic_hash(),
+        combat_first.state.deterministic_hash()
+    );
+
+    let mut restricted = baseline.clone();
+    restricted
+        .state
+        .turn
+        .push_additional_combat(AdditionalCombat {
+            attackers: Some(CardPredicate::creature()),
+            ..Default::default()
+        });
+    let pending = restricted.state.deterministic_hash();
+    assert_ne!(combat.state.deterministic_hash(), pending);
+    restricted.state.turn.combat_attackers = Some(Box::new(CardPredicate::creature()));
+    assert_ne!(restricted.state.deterministic_hash(), pending);
 
     let mut declined = baseline.clone();
     declined.state.combat = Some(Box::default());
@@ -746,7 +764,7 @@ fn exposed_back_face_distinguishes_a_cecil_token_from_a_copy_of_clone() {
 
     values.faces = Some(TransformingFaces::both(
         (clone.definition_id, clone.copiable_definition()),
-        false,
+        managym::state::game_object::Orientation::Front,
     ));
     values.copy_overrides_faces = true;
     game.state[object] = Object::token_with_copiable_values(id, player, &values, &[]);
@@ -793,5 +811,33 @@ fn exposed_back_face_survives_cold_replay_with_an_incubator() {
     assert_eq!(
         restored.state_digest().unwrap(),
         env.state_digest().unwrap()
+    );
+}
+
+#[test]
+fn knowledge_preserves_v61_state_hash() {
+    use managym::flow::cast_permission::{FaceDownExile, FaceDownViewer};
+    let mut game = make_game(0x5eed);
+    let state = &mut game.state;
+    let owner = PlayerId(0);
+    let library = state.zones.zone_objects(ZoneType::Library, owner);
+    let top = *library.last().unwrap();
+    let exiled = library[0];
+    let definition = state[top].definition_id;
+    state.place_object(exiled, owner, ZoneType::Exile);
+    state.fixture_face_down_exile_mut().push(FaceDownExile {
+        viewer: Some(FaceDownViewer::Player(PlayerId(1))),
+        ..FaceDownExile::new(exiled)
+    });
+    state
+        .fixture_library_mut(0)
+        .remember_opponent([(0, definition)]);
+    let hand = state.zones.zone_objects(ZoneType::Hand, PlayerId(1))[0];
+    let held = state[hand].definition_id;
+    state.fixture_hand_mut(1).insert(held, 1);
+    // Frozen with the v61 player and cast-permission layout.
+    assert_eq!(
+        state.deterministic_hash().to_string(),
+        "v61:abf131f303ee1b9190c75204b5f881eea0458ad39b6786d25c6987d49de0bd9e"
     );
 }

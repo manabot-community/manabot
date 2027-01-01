@@ -62,7 +62,7 @@ fn mystical_teachings_finds_instant_or_flash_and_flashbacks() {
 
     let names: Vec<_> = offered_cards(&s)
         .into_iter()
-        .map(|id| s.game().state[id].name.clone())
+        .map(|id| s.game().state[id].name.to_string())
         .collect();
     assert!(names.iter().any(|n| n == "Lightning Bolt"));
     assert!(names.iter().any(|n| n == "High Fae Trickster"));
@@ -966,7 +966,7 @@ fn suspend_counts_down_on_its_owners_upkeeps_then_living_end_swaps_creatures() {
         let mut names: Vec<String> = zones
             .zone_objects(ZoneType::Battlefield, PlayerId(player))
             .iter()
-            .map(|&object| s.game().state[object].name.clone())
+            .map(|&object| s.game().state[object].name.to_string())
             .filter(|name| name != "Mountain")
             .collect();
         names.sort();

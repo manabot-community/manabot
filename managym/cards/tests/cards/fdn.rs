@@ -1510,12 +1510,7 @@ fn linden_and_chart_read_the_completed_attack_declaration() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(managym::flow::turn::AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(managym::flow::turn::AdditionalCombat::default());
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     s.decline_attack(); // Only vigilant Linden can attack again.
@@ -2278,12 +2273,7 @@ fn power_batch_once_each_turn_checks_each_attacker_before_spending_the_grant() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(AdditionalCombat::default());
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, angel);
@@ -2984,6 +2974,8 @@ fn modal_trigger_rechecks_its_intervening_if_on_resolution() {
                 when_kicked: None,
                 costs: Vec::new(),
                 escalate: None,
+                pawprint_budget: None,
+                pawprints: Vec::new(),
             }),
         },
     );
@@ -3906,6 +3898,7 @@ fn an_untap_trigger_loop_draws_when_the_trigger_untaps_its_source() {
             intervening_if: None,
             condition: TriggerCondition::BecomesUntapped {
                 subject: TriggerSubject::This,
+                per: managym::state::ability::Per::Object,
             },
             program: vec![
                 Effect::Tap {
@@ -4041,10 +4034,9 @@ fn suspending_gain_loop() -> Scenario {
         None,
         vec![
             Effect::Tap {
-                what: ObjectSelector::chosen(CardPredicate {
-                    named: Some("Gray Ogre".into()),
-                    ..Default::default()
-                }),
+                what: ObjectSelector::chosen(
+                    CardPredicate::default().with(|fields| fields.named = Some("Gray Ogre".into())),
+                ),
             },
             Effect::gain_life(1),
         ],
@@ -4969,8 +4961,9 @@ fn foundations_5e_uncharted_voyage() {
         .map(|object| s.game().state[*object].definition_id)
         .collect();
     let ogre_definition = s.game().state[card].definition_id;
-    s.game_mut().state.players[1]
-        .known_library
+    s.game_mut()
+        .state
+        .fixture_library_mut(1)
         .own
         .extend([(0, seen[0]), (1, seen[1])]);
     cast(&mut s, "Uncharted Voyage");
@@ -4988,7 +4981,7 @@ fn foundations_5e_uncharted_voyage() {
         let size = library(&fork, 1).len();
         // The Ogre came from the battlefield, so both players know where it is;
         // the owner's earlier facts keep their places from the top.
-        let known = &fork.game().state.players[1].known_library;
+        let known = fork.game().state.fixture_library(1);
         if top {
             assert_eq!(library_top(&fork, 1), placed);
             assert_eq!(known.public.get(&0), Some(&ogre_definition));
@@ -5469,7 +5462,7 @@ fn foundations_5f_spinner_of_souls() {
     // A creature on top: positions below it shift up one.
     let (mut s, pinned) = spinner_of_souls_trigger(&["Gray Ogre", "Forest", "Island", "Plains"]);
     let (island, plains) = (definition(&s, pinned[2]), definition(&s, pinned[3]));
-    let known = &mut s.game_mut().state.players[0].known_library;
+    let known = s.game_mut().state.fixture_library_mut(0);
     known.own = BTreeMap::from([(2, island), (3, plains)]);
     known.public = BTreeMap::from([(3, plains)]);
     let cursor = s.game().state.events.len();
@@ -5483,7 +5476,7 @@ fn foundations_5f_spinner_of_souls() {
         revealed_since(&s, cursor),
         vec![definition(&s, crate::support::inspect::now(&s, pinned[0]))]
     );
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(known.own, BTreeMap::from([(1, island), (2, plains)]));
     assert_eq!(known.public, BTreeMap::from([(2, plains)]));
 
@@ -5494,7 +5487,7 @@ fn foundations_5f_spinner_of_souls() {
         definition(&s, pinned[2]),
         definition(&s, pinned[3]),
     );
-    s.game_mut().state.players[0].known_library.own = BTreeMap::from([(2, island), (3, plains)]);
+    s.game_mut().state.fixture_library_mut(0).own = BTreeMap::from([(2, island), (3, plains)]);
     let cursor = s.game().state.events.len();
     let choosing = s.snapshot();
     choose_mode(&mut s, 0);
@@ -5519,7 +5512,7 @@ fn foundations_5f_spinner_of_souls() {
         revealed_since(&s, cursor)
     );
     let bottom = library(&s, 0).len() - 1;
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(
         known.own,
         BTreeMap::from([(0, island), (1, plains), (bottom, forest)])
@@ -5544,7 +5537,7 @@ fn foundations_5f_spinner_of_souls() {
     lands.sort();
     assert_eq!(cards, lands);
     assert!(pinned[..2].iter().all(|land| !bottom.contains(land)));
-    assert!(s.game().state.players[0].known_library.is_empty());
+    assert!(s.game().state.fixture_library(0).is_empty());
 
     // The only card left is already in its final place: it stays the same
     // object.
@@ -6877,7 +6870,7 @@ fn loot_grants_its_controller_a_land_play_and_finds_a_creature_within_its_lands(
      -> Vec<String> {
         let mut names: Vec<_> = cards
             .into_iter()
-            .map(|id| s.game().state[id].name.clone())
+            .map(|id| s.game().state[id].name.to_string())
             .collect();
         names.sort();
         names
@@ -8465,10 +8458,9 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
     let source = s.force_permanent_on_battlefield(0, "Hill Giant");
     let object = card_of(&s, source);
     let return_creature = |min_mana_value| {
-        let spec = TargetSpec::graveyard_card_you_own(CardPredicate {
-            min_mana_value,
-            ..CardPredicate::creature()
-        });
+        let spec = TargetSpec::graveyard_card_you_own(
+            CardPredicate::creature().with(|fields| fields.min_mana_value = min_mana_value),
+        );
         Effect::TargetClause {
             requirement: Box::new(TargetRequirement {
                 max_mana_value: Some(Box::new(
@@ -8499,6 +8491,8 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
             when_kicked: None,
             costs: Vec::new(),
             escalate: None,
+            pawprint_budget: None,
+            pawprints: Vec::new(),
         }),
     }];
     let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
@@ -8853,8 +8847,9 @@ fn chandra_flameshaper_loyalty_abilities() {
     );
     let bolt = pinned[0];
     let fourth_def = s.game().state[pinned[3]].definition_id;
-    s.game_mut().state.players[0]
-        .known_library
+    s.game_mut()
+        .state
+        .fixture_library_mut(0)
         .public
         .insert(3, fourth_def);
     s.set_player_mana_pool(0, "0");
@@ -8869,7 +8864,7 @@ fn chandra_flameshaper_loyalty_abilities() {
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
     assert_eq!(
-        s.game().state.players[0].known_library.public.get(&0),
+        s.game().state.fixture_library(0).public.get(&0),
         Some(&fourth_def),
         "library_top_departure shifts known library facts beneath the 3 exiled cards"
     );
@@ -9182,7 +9177,7 @@ fn curator_of_destinies_keeps_the_split_private_and_resolves_either_pile() {
                     !in_hand
                 );
             }
-            let known: u32 = s.game().state.players[0].known_hand.values().sum();
+            let known: u32 = s.game().state.fixture_hand(0).values().sum();
             assert_eq!(known as usize, if mode == 0 { up } else { 0 });
         }
     }

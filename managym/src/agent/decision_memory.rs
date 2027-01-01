@@ -6,6 +6,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::flow::view::View;
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, ActionType},
     cards::tokens::{name_value, public_activation},
@@ -306,15 +307,12 @@ pub struct DecisionRecord {
     pub choice: PublicChoice,
 }
 
-fn snapshot(
-    game: &Game,
-    object: ObjectId,
-    viewer: PlayerId,
-    committed_public: bool,
-) -> DecisionReference {
-    let visible = game.state.live(object).is_some()
-        && (committed_public || game.visible_reference(object, viewer).object.is_some());
-    if !visible {
+fn snapshot(visible: &View<'_>, object: ObjectId, committed_public: bool) -> DecisionReference {
+    let game = visible.game;
+    let viewer = visible.viewer;
+    let entitled = game.state.live(object).is_some()
+        && (committed_public || visible.reference(object).object.is_some());
+    if !entitled {
         return DecisionReference {
             role: 0,
             definition: None,
@@ -352,11 +350,11 @@ fn snapshot(
             .combat
             .as_ref()
             .is_some_and(|combat| combat.is_blocking(id));
-        printed.name = view.name.clone();
+        printed.name = view.name;
         printed.power = Some(view.power);
         printed.toughness = Some(view.toughness);
         printed.types = view.types;
-        printed.subtypes = view.subtypes.clone();
+        printed.subtypes = view.subtypes.to_vec();
         printed.color_override = Some(view.colors.clone());
         printed.keywords = view.keywords;
         printed.mana_abilities = view.mana_abilities.clone();
@@ -418,7 +416,7 @@ fn snapshot(
         role,
         definition: data.definition_id.catalog_id().map(|id| id.0),
         appearance: Some(game.observed_object_id(object).0),
-        name: Some(printed.name.clone()),
+        name: Some(printed.name.to_string()),
         description,
         power,
         toughness,
@@ -433,13 +431,12 @@ fn snapshot(
 }
 
 fn reference(
-    game: &Game,
+    visible: &View<'_>,
     object: ObjectId,
-    viewer: PlayerId,
     committed_public: bool,
 ) -> Arc<DecisionReference> {
-    let value = snapshot(game, object, viewer, committed_public);
-    game.decision_memory[viewer.0]
+    let value = snapshot(visible, object, committed_public);
+    visible.game.decision_memory[visible.viewer.0]
         .snapshots()
         .find(|existing| existing.as_ref() == &value)
         .cloned()
@@ -447,15 +444,15 @@ fn reference(
 }
 
 fn target_reference(
-    game: &Game,
+    visible: &View<'_>,
     target: crate::state::game_object::Target,
-    viewer: PlayerId,
 ) -> Arc<DecisionReference> {
     use crate::state::game_object::Target;
+    let game = visible.game;
     let object = match target {
         Target::Player(player) => {
             return Arc::new(DecisionReference {
-                role: if player == viewer { 1 } else { 2 },
+                role: if player == visible.viewer { 1 } else { 2 },
                 ..Default::default()
             })
         }
@@ -466,7 +463,7 @@ fn target_reference(
         Target::StackAbility(id) => game.stack_ability_source(id),
     };
     object
-        .map(|object| reference(game, object, viewer, false))
+        .map(|object| reference(visible, object, false))
         .unwrap_or_default()
 }
 
@@ -618,12 +615,8 @@ pub(crate) struct PendingDecision {
 /// Rebase only the opposing viewer's projection, never recapture private actor
 /// data. Their private knowledge also cannot be declassified to the actor:
 /// non-announced references must be entitled to both viewers at emission.
-fn own_projection(
-    game: &Game,
-    record: &DecisionRecord,
-    actor: PlayerId,
-    announces: bool,
-) -> DecisionRecord {
+fn own_projection(visible: &View<'_>, record: &DecisionRecord, announces: bool) -> DecisionRecord {
+    let game = visible.game;
     let mut own = record.clone();
     own.actor = 1;
     own.context.life.reverse();
@@ -644,9 +637,7 @@ fn own_projection(
                     game.state
                         .latest_objects()
                         .find(|(object, _)| game.observed_object_id(*object).0 == appearance)
-                        .is_some_and(|(object, _)| {
-                            game.visible_reference(object, actor).definition.is_some()
-                        })
+                        .is_some_and(|(object, _)| visible.reference(object).definition.is_some())
                 });
             if !entitled {
                 *reference = Arc::new(DecisionReference::default());
@@ -675,6 +666,8 @@ pub(crate) fn capture(
     }
     let chooser = space.player?;
     let viewer = PlayerId(1 - chooser.0);
+    let visible = &game.view_for_seat(viewer);
+    let actor = &game.view_for_seat(chooser);
     let players = [viewer, chooser];
     let mut board_counts = [[0; 8]; 2];
     let mut board = Vec::new();
@@ -704,10 +697,10 @@ pub(crate) fn capture(
                         .iter()
                         .any(|ability| ability.mana_choices().is_some()))
             {
-                board.push(reference(game, object, viewer, false));
+                board.push(reference(visible, object, false));
             }
             if permanent.attacking {
-                attacking.push(reference(game, object, viewer, false));
+                attacking.push(reference(visible, object, false));
             }
         }
     }
@@ -754,7 +747,7 @@ pub(crate) fn capture(
         | Action::Suspend { object, .. } => {
             choice
                 .references
-                .push(reference(game, *object, viewer, true));
+                .push(reference(visible, *object, true));
             true
         }
         Action::PassPriority { .. } => true,
@@ -767,7 +760,7 @@ pub(crate) fn capture(
                     .permanent_object(*permanent)
                     .expect("declared attacker");
                 choice.references.extend(
-                    [attacker, *defender].map(|object| reference(game, object, viewer, true)),
+                    [attacker, *defender].map(|object| reference(visible, object, true)),
                 );
             }
             true
@@ -779,7 +772,7 @@ pub(crate) fn capture(
         Action::ChooseTarget { target, .. } => {
             choice
                 .references
-                .push(target_reference(game, *target, viewer));
+                .push(target_reference(visible, *target));
             true
         }
         Action::ActivateAbility { ability_index, .. } => {
@@ -827,8 +820,9 @@ pub(crate) fn capture(
                     else {
                         return None;
                     };
-                    choice.mode = Some(row as u32);
-                    true
+                    let public = game.state.suspended_decision.as_ref()?.execution.scope().secret_kind.is_none();
+                    choice.mode = public.then_some(row as u32);
+                    public
                 }
                 Some(
                     Decision::OrderEntryChoices { .. }
@@ -851,19 +845,19 @@ pub(crate) fn capture(
         Action::LearnTakeLesson { object, .. } | Action::LearnDiscard { object, .. } => {
             choice
                 .references
-                .push(reference(game, *object, viewer, true));
+                .push(reference(visible, *object, true));
             true
         }
         Action::SelectCard { object, .. } if public_selection => {
             choice
                 .references
-                .push(reference(game, *object, viewer, true));
+                .push(reference(visible, *object, true));
             true
         }
         Action::TurnFaceUp { object, .. } | Action::UnlockDoor { object, .. } | Action::LockDoor { object, .. } | Action::TakeCompanion { object, .. } => {
             choice
                 .references
-                .push(reference(game, *object, viewer, false));
+                .push(reference(visible, *object, false));
             true
         }
         Action::Foretell { .. } => {
@@ -880,32 +874,29 @@ pub(crate) fn capture(
     if public {
         choice.kind = Some(public_choice_kind(action).into());
         if choice.references.is_empty() {
-            choice.references = crate::agent::observation::Observation::action_focus(
-                &game.visible_objects(chooser),
-                action,
-            )
-            .iter()
-            .filter_map(|id| {
-                game.state
-                    .latest_objects()
-                    .find(|(_, data)| data.id == *id)
-                    .map(|(object, _)| reference(game, object, viewer, false))
-            })
-            .collect();
+            choice.references = crate::agent::observation::Observation::action_focus(actor, action)
+                .iter()
+                .filter_map(|id| {
+                    game.state
+                        .latest_objects()
+                        .find(|(_, data)| data.id == *id)
+                        .map(|(object, _)| reference(visible, object, false))
+                })
+                .collect();
         }
     }
     let mut response = Vec::new();
     for stack in game.state.stack_objects.iter().rev() {
         let source = stack
             .source_ref()
-            .map(|object| reference(game, object, viewer, false))
+            .map(|object| reference(visible, object, false))
             .unwrap_or_default();
         response.push(source);
         response.extend(
             stack
                 .targets()
                 .iter()
-                .map(|&target| target_reference(game, target, viewer)),
+                .map(|&target| target_reference(visible, target)),
         );
     }
     response.extend(attacking);
@@ -938,7 +929,7 @@ pub(crate) fn capture(
     ) || public_selection;
     let own = game
         .decision_memory_include_own
-        .then(|| own_projection(game, &record, chooser, announces));
+        .then(|| own_projection(actor, &record, announces));
     Some(PendingDecision {
         viewer: viewer.0,
         record,
@@ -1038,7 +1029,7 @@ mod tests {
         assert!(game.make_creature_block(blocker, attacker));
         game.remove_permanent_from_combat(attacker);
 
-        assert!(snapshot(&game, object, PlayerId(0), true).blocking);
+        assert!(snapshot(&game.view(PlayerId(0)).unwrap(), object, true).blocking);
     }
 
     #[test]
@@ -1330,7 +1321,7 @@ mod tests {
             .find(|(_, row)| row.name == "Lightning Bolt")
             .unwrap()
             .0;
-        let exact = reference(&game, object, PlayerId(1), true);
+        let exact = reference(&game.view(PlayerId(1)).unwrap(), object, true);
         assert!(definition_only(&exact));
         let mut changed = (*exact).clone();
         changed.description = Arc::from("different effective rules");
@@ -1353,13 +1344,14 @@ mod tests {
             .unwrap()
             .0;
         assert!(game
-            .visible_reference(hidden, PlayerId(0))
+            .view_for_seat(PlayerId(0))
+            .reference(hidden)
             .definition
             .is_none());
         let mut pending = pending_pass(&game).unwrap();
-        pending.record.response = vec![reference(&game, hidden, PlayerId(1), false)];
+        pending.record.response = vec![reference(&game.view(PlayerId(1)).unwrap(), hidden, false)];
         assert!(pending.record.response[0].definition.is_some());
-        let own = own_projection(&game, &pending.record, PlayerId(0), false);
+        let own = own_projection(&game.view(PlayerId(0)).unwrap(), &pending.record, false);
         assert!(own.response[0].definition.is_none());
         assert!(own.response[0].program.is_empty());
         assert!(own.response[0].description.is_empty());
@@ -1372,7 +1364,7 @@ mod tests {
         use crate::{
             cards::names::{NameOption, NameScope},
             flow::{
-                decision::{Decision, EffectFrame, SuspendedResolution},
+                decision::{Decision, Frame, SuspendedResolution},
                 proposed_event::EntryQuestion,
             },
             state::{card::ValueChoiceKind, subtype::creature_type_names},
@@ -1390,7 +1382,7 @@ mod tests {
             .unwrap();
         let set_scope = |game: &mut Game, scope: NameScope| {
             *game.state.suspended_decision_mut() = Some(SuspendedResolution {
-                frame: EffectFrame::new(PlayerId(0), Vec::new()),
+                execution: Frame::new(PlayerId(0), Vec::new()).into(),
                 decision: Decision::ChooseEntryValue {
                     player: PlayerId(0),
                     question: EntryQuestion {
@@ -1444,6 +1436,17 @@ mod tests {
             .expect("leaf entry choice is recorded");
         assert_eq!(captured.record.choice.kind.as_deref(), Some("ChooseMode"));
         assert_eq!(captured.record.choice.mode, Some(target_row as u32));
+
+        game.state
+            .suspended_decision_mut()
+            .as_mut()
+            .unwrap()
+            .execution
+            .scope_mut()
+            .secret_kind = Some(Box::new(ValueChoiceKind::CreatureType));
+        let private = capture(&game, &leaf_space, &leaf_space.actions[leaf_mode]).unwrap();
+        assert_eq!(private.record.choice.kind, None);
+        assert_eq!(private.record.choice.mode, None);
     }
 
     #[test]
@@ -1485,7 +1488,7 @@ mod tests {
             .iter()
             .all(|ability| matches!(ability.mana_cost.purpose, SpendingContext::Activate { .. })));
 
-        let unmodified = snapshot(&game, creature, PlayerId(0), true);
+        let unmodified = snapshot(&game.view(PlayerId(0)).unwrap(), creature, true);
         assert!(
             crate::agent::record_vocabulary::missing_program_tokens(&unmodified.program).is_empty()
         );
@@ -1503,7 +1506,7 @@ mod tests {
             .filter_map(|ability| ability.acquired.and_then(|grant| grant.attachment))
             .any(|attachment| attachment.grantor == grantor));
 
-        let reference = snapshot(&game, creature, PlayerId(0), true);
+        let reference = snapshot(&game.view(PlayerId(0)).unwrap(), creature, true);
         assert!(
             crate::agent::record_vocabulary::missing_program_tokens(&reference.program).is_empty()
         );

@@ -1304,11 +1304,16 @@ Plains for `{1}{W}` — **All legal choices** lists three rows:
 any of the three Plains on the board taps a Plains and finishes the payment.
 Selecting a choice-of-color source asks you to pick a color only when its colors lead to
 different remaining options, spent colors or floating mana; if every color
-finishes the same way, the color prompt is skipped. Non-simple mana abilities (sacrificing a
-Treasure, paying life, or paying a filter fee) keep `Activate ability: <Name>`
-and always stop.
+finishes the same way, the color prompt is skipped. Under **Manual** payment, sacrificing a
+Treasure, paying life or a filter fee, and exiling Simian Spirit Guide from
+hand prompt you when there’s a choice. Look for `Activate ability: <Name>` on
+permanents and `Activate <Name>` on cards in hand.
 
-**Mana payment** defaults to **Manual**. Choose **Automatic** to have the engine select sources, colors and spending after you accept a cost. You still choose whether to pay optional costs, which spells to cast, and which abilities to activate.
+**Mana payment** defaults to **Manual**. With **Automatic**, the engine
+selects sources, colors and spending after you accept a cost. For mandatory
+costs it tries permanents before exiling a card from hand. You still choose
+whether to pay optional costs, which spells to cast, and which abilities to
+activate.
 
 When you tap a Mountain toward a spell that costs {1}{R}, the payment prompt
 reads “{1} left · {R} floating”. The red mana stays in your pool until you

@@ -492,6 +492,7 @@ fn clone_copy_survives_suspended_entry_and_keeps_its_printed_base() {
             condition: None,
             kind: CounterKind::PlusOnePlusOne,
             count: 2.into(),
+            extra_counters: Vec::new(),
         },
     ];
     let clone = crate::support::game::move_to_hand(&mut s, "Clone");
@@ -1572,6 +1573,7 @@ fn juggernaut_does_not_attack_when_unable_or_when_a_tax_is_declined() {
                 Modification::GrantStatic(Box::new(StaticAbility::AttackTax {
                     cost: ManaCost::parse("{1}"),
                     condition: None,
+                    include_planeswalkers: false,
                 })),
             );
             s.advance_to_active_step(0, StepKind::BeginningOfCombat);
@@ -1672,7 +1674,7 @@ fn library_of_leng_puts_a_discard_on_top_or_lets_it_go() {
 
 fn card_of_top(s: &Scenario) -> Option<String> {
     let top = library_top(s, 0);
-    Some(s.game().state[top].name.clone())
+    Some(s.game().state[top].name.to_string())
 }
 
 #[test]
@@ -1757,7 +1759,7 @@ fn library_of_leng_does_not_show_the_opponent_the_discarded_card() {
         settle(&mut s);
         assert_eq!(library_top(&s, 0), now(&s, hidden));
         let seen = Observation::for_player(s.game(), PlayerId(1)).to_json();
-        let name = s.game().state[now(&s, hidden)].name.clone();
+        let name = s.game().state[now(&s, hidden)].name.to_string();
         (seen, name)
     };
     let (ogre, _) = seen_by_opponent("Gray Ogre");

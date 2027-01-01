@@ -23,10 +23,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{
         combat::{AttackTarget, CombatState, DeclarationKind},
-        decision::{
-            Decision, EffectFrame, FrameCompletion, ResolutionTarget, SelectionOrigin,
-            SuspendedResolution,
-        },
+        decision::{Decision, Frame, FrameEnv, ResolutionTarget, RootCompletion, SelectionOrigin},
         game::{Game, GameProcedure},
         opening::OpeningHands,
         proposed_event::ZoneEntry,
@@ -174,11 +171,14 @@ fn valid_modes(rule: Option<&Modes>, announced: &Announced) -> bool {
     if let Some(fixed) = rule.fixed_for(announced.kicked) {
         return announced.modes == fixed;
     }
-    announced.modes.len() >= rule.min
-        && announced.modes.iter().all(|&mode| mode < rule.modes.len())
-        && (rule.allow_repeat
-            || announced.modes.iter().collect::<BTreeSet<_>>().len() == announced.modes.len())
-        && (rule.up_to.is_some() || announced.modes.len() == 1)
+    let modes = &announced.modes;
+    modes.iter().all(|&mode| mode < rule.modes.len())
+        && (rule.allow_repeat || modes.iter().collect::<BTreeSet<_>>().len() == modes.len())
+        && if rule.pawprint_budget.is_some() {
+            rule.remaining_pawprints(modes).is_some()
+        } else {
+            modes.len() >= rule.min && (rule.up_to.is_some() || modes.len() == 1)
+        }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -569,7 +569,7 @@ impl Game {
                 .zone_objects(ZoneType::Library, PlayerId(owner))
                 .iter()
             {
-                pool.entry(game.state[object].name.clone())
+                pool.entry(game.state[object].name.to_string())
                     .or_insert_with(Vec::new)
                     .push(object);
             }
@@ -893,14 +893,17 @@ impl Game {
         };
         let identity = AbilitySource::exact(source);
         let x = i32::from(item.announced.x.unwrap_or_default());
-        let mut frame = EffectFrame {
-            source_identity: Some(identity),
-            ability_face: Some(definition_id),
-            announced_costs: item.announced.costs(face),
-            x,
-            completion: FrameCompletion::Continue,
-            ..EffectFrame::new(viewer, Vec::new())
-        };
+        let frame = Frame::from_env(
+            FrameEnv {
+                source_identity: Some(identity),
+                ability_face: Some(definition_id),
+                announced_costs: item.announced.costs(face),
+                x,
+                ..FrameEnv::new(viewer)
+            },
+            Vec::new(),
+        );
+        let mut frame = frame.with_root(RootCompletion::Continue);
         let requirements = bound.requirements();
         match (
             requirements.as_ref(),
@@ -922,7 +925,7 @@ impl Game {
                     Some(identity),
                     None,
                     x,
-                    &frame.spent,
+                    &frame.env.spent,
                     false,
                     None,
                     None,
@@ -941,8 +944,9 @@ impl Game {
         }
         let decision = self
             .execute_frame_effect(effect, &mut frame)
+            .transpose()?
             .ok_or_else(unmatched)?;
-        *self.state.suspended_decision_mut() = Some(SuspendedResolution { frame, decision });
+        self.suspend_resolution(frame, decision);
         self.suspended_decision_action_space().ok_or_else(unmatched)
     }
 
@@ -1111,7 +1115,7 @@ impl Game {
             .collect();
         let wanted_subtypes = subtypes
             .split_whitespace()
-            .map(str::to_owned)
+            .map(crate::state::symbol::SubtypeId::from)
             .collect::<Vec<_>>();
         let name_matches =
             |printed: &str| printed.trim_end_matches(" Token") == name.trim_end_matches(" Token");
@@ -1141,7 +1145,7 @@ impl Game {
             _ => (None, None),
         };
         let printed = PrintedCharacteristics {
-            name: name.to_owned(),
+            name: name.into(),
             types: printed_types,
             subtypes: wanted_subtypes,
             color_override: Some(wanted_colors),
@@ -1648,6 +1652,7 @@ impl Game {
                             max,
                             may: false,
                             distinct_names: false,
+                            distinct_powers: false,
                             effects: vec![effect],
                             if_declined: Vec::new(),
                             walk: None,
@@ -1665,6 +1670,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flow::knowledge::Audience;
     use crate::{
         agent::{
             action::{Action, ActionSpaceKind},
@@ -2475,7 +2481,10 @@ mod tests {
                 .definition_id,
             CardDefId::ANONYMOUS
         );
-        let target = game.target_reference(Target::Permanent(permanent), viewer);
+        let target = game
+            .view_for_seat(viewer)
+            .target(Target::Permanent(permanent))
+            .reference;
         assert_eq!(target.object, None);
         assert_eq!(target.definition, None);
     }
@@ -2500,7 +2509,7 @@ mod tests {
 
         for inspected in [false, true] {
             if inspected {
-                game.reveal_library_objects(owner, &[token]);
+                game.remember_library_objects(owner, &[token], Audience::Public);
             }
             let observation = Observation::try_new(&game, []).unwrap();
             let player = [&observation.agent, &observation.opponent]

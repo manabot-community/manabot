@@ -31,7 +31,7 @@ impl ClauseId {
 /// End of each segment in the v61 target list. Only needed when a saved
 /// choice or suspended frame can span segments. Empty segments repeat an end.
 /// Thin `Arc<SmallVec<...>>` keeps the inline option at one machine word (8B
-/// vs 16B for `Option<Arc<[u32]>>`), keeping `EffectFrame` inside
+/// vs 16B for `Option<Arc<[u32]>>`), keeping `Frame` inside
 /// `TrackedState`'s inline ceiling while keeping 2-4 segments in one heap alloc.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ClauseLayout(Option<Arc<SmallVec<[u32; 4]>>>);

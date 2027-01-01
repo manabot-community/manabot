@@ -3,6 +3,7 @@
 //! deciding inside, as typed values. A viewer who is not choosing gets no
 //! offers and none of the chooser's private facts.
 
+use crate::flow::view::View;
 use crate::{
     agent::{
         action::{ActionSpaceKind, AgentError},
@@ -13,10 +14,10 @@ use crate::{
         shared_effects::SharedEffectData,
     },
     flow::{
-        decision::{Decision, DecisionKind, EffectFrame, ManaProduction, ResolutionRef},
+        decision::{Decision, DecisionKind, Frame, ManaProduction, ResolutionRef},
         decision_group::LibraryEnd as OrderedEnd,
         game::{ActivationSource, DivisionParent, Game, PendingChoice},
-        payment::{CostComponent, Operation},
+        payment::{CostComponent, Operation, FORAGE_CARDS},
         trigger::{DelayedTrigger, DelayedTriggerEvent, PendingTrigger},
         turn::{PhaseKind, PlayerControl},
     },
@@ -548,404 +549,10 @@ impl Game {
     /// frames, event history or decision memory, and no display strings
     /// beyond the board records'.
     pub fn try_decision_view(&self, viewer: PlayerId) -> Result<DecisionView, AgentError> {
-        if viewer.0 >= self.state.players.len() {
-            return Err(AgentError("viewer must name a player".into()));
-        }
-        let board = Observation::try_board(self, viewer)?;
-        let (holder, pending) = self.try_decision_holder(viewer)?;
+        let visible = self.view(viewer)?;
+        let board = Observation::try_board(&visible)?;
+        let (holder, pending) = visible.try_decision_holder()?;
         Ok(DecisionView::from_board(board, holder, pending))
-    }
-
-    pub(crate) fn try_decision_holder(
-        &self,
-        viewer: PlayerId,
-    ) -> Result<(DecisionHolder, PendingPrograms), AgentError> {
-        let mut holder = DecisionHolder::default();
-        let mut pending = self.pending_programs(viewer);
-        let chooser = self.action_space().and_then(|space| space.player);
-        let choosing = chooser == Some(viewer) && !self.is_game_over();
-        if choosing {
-            self.read_chooser(viewer, &mut holder)?;
-            pending.offered_triggers = self.offered_triggers(viewer);
-        } else {
-            holder.step = if self.is_game_over() {
-                HolderStep::GameOver
-            } else {
-                HolderStep::Waiting
-            };
-        }
-        // Opening hands are public and take precedence over the chooser's step.
-        if let Some(opening) = self.state.opening() {
-            if let Some(step) = opening.step(viewer.0) {
-                holder.step = HolderStep::Opening(step);
-            }
-        }
-        Ok((holder, pending))
-    }
-
-    /// Fill the chooser's private reading, outermost holder first so the
-    /// innermost one wins.
-    fn read_chooser(
-        &self,
-        viewer: PlayerId,
-        holder: &mut DecisionHolder,
-    ) -> Result<(), AgentError> {
-        // The source of the previous suspended part, which a payment with no
-        // source of its own is paying for.
-        let visible = self.visible_objects(viewer);
-        let mut parent_source = None;
-        let caller = self.state.cast_caller.as_deref();
-        if let Some(suspended) = caller {
-            for part in suspended.continuation() {
-                parent_source = self.read_suspended(part, &visible, holder, parent_source);
-            }
-        }
-
-        if let Some(choice) = &self.pending_choice {
-            holder.step = HolderStep::Announcement;
-            let program = self.announced_program(choice, viewer)?;
-            parent_source = program.source.object;
-            holder.programs.push(program);
-            holder.division = self.division(choice, viewer);
-        }
-
-        if let Some(suspended) = &self.state.suspended_decision {
-            for part in suspended.continuation() {
-                parent_source = self.read_suspended(part, &visible, holder, parent_source);
-            }
-        }
-
-        if let Some(placement) = &self.state.trigger_placement {
-            holder.step = HolderStep::TriggerOrdering;
-            let placing = self.viewer_pending_triggers(viewer).find(|trigger| {
-                placement
-                    .placing
-                    .as_ref()
-                    .is_some_and(|placing| placing.id == trigger.id)
-            });
-            if let Some(trigger) = placing {
-                holder.step = HolderStep::TriggerPlacing;
-                holder.programs.push(self.trigger_program(trigger, viewer));
-            }
-        }
-        Ok(())
-    }
-
-    /// Read one suspended part; returns its source object.
-    fn read_suspended(
-        &self,
-        part: ResolutionRef<'_>,
-        visible: &crate::flow::selection_sampling::VisibleObjects<'_>,
-        holder: &mut DecisionHolder,
-        parent_source: Option<i32>,
-    ) -> Option<i32> {
-        let viewer = visible.viewer;
-        match part {
-            ResolutionRef::Frame(effect) => {
-                let program = self.effect_program(
-                    effect,
-                    viewer,
-                    visible.frame_references(
-                        effect,
-                        holder.programs.last().map(|p| p.remembered.as_slice()),
-                    ),
-                );
-                let source = program.source.object;
-                holder.programs.push(program);
-                source
-            }
-            ResolutionRef::Decision(decision) => {
-                let mut suspended = self.suspended_decision(decision, viewer);
-                // Only a cost paid on entry or activation names what it pays for.
-                let source = match decision {
-                    Decision::ManaUpfront { .. } | Decision::Behold(_) => suspended.source.object,
-                    _ => None,
-                };
-                suspended.paying_object = source.or(parent_source);
-                holder.suspended.push(suspended);
-                holder.step = HolderStep::Obligation;
-                source
-            }
-        }
-    }
-
-    /// One suspended decision's own facts, without what encloses it.
-    pub(crate) fn suspended_decision(
-        &self,
-        decision: &Decision,
-        viewer: PlayerId,
-    ) -> SuspendedDecision {
-        let mut suspended = SuspendedDecision {
-            player: decision.player(),
-            kind: decision.kind(),
-            chosen_object_action: None,
-            kept_on_top: Vec::new(),
-            voted_for: Vec::new(),
-            pending_counters: Vec::new(),
-            each_player: decision.walks_each_player(),
-            ordered_end: None,
-            source: VisibleReference::default(),
-            ability: None,
-            context: None,
-            can_decline: false,
-            count: None,
-            cost: None,
-            waterbend: false,
-            paying_object: None,
-            mana_outputs: Vec::new(),
-        };
-        match decision {
-            Decision::ChoosePaymentX { unit, .. } => {
-                suspended.cost = unit.clone();
-                suspended.can_decline = true;
-            }
-            Decision::Proliferate { .. } | Decision::EachPlayerMay { .. } => {
-                suspended.can_decline = true
-            }
-            Decision::SearchNamed {
-                owner,
-                name,
-                remaining,
-                any_number,
-                ..
-            } => {
-                suspended.can_decline =
-                    self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number);
-                suspended.count = *remaining;
-                suspended.context = Some(self.target_reference(Target::Player(*owner), viewer));
-            }
-            Decision::Behold(progress) => {
-                suspended.source = progress
-                    .entry
-                    .map(|object| self.object_reference(object, viewer))
-                    .unwrap_or_default();
-                suspended.can_decline = progress.can_decline();
-            }
-            Decision::Payment(progress) => {
-                if let Some(CostComponent::Mana { cost, .. }) = progress.current() {
-                    suspended.cost = Some(cost.clone());
-                }
-                suspended.waterbend = progress.waterbends();
-                suspended.can_decline = progress.can_decline();
-            }
-            Decision::ManaUpfront {
-                permanent,
-                ability_index,
-                activation,
-                tap_remaining,
-                departure_remaining,
-                ..
-            } => {
-                suspended.source = self.target_reference(Target::Permanent(*permanent), viewer);
-                suspended.ability = Some(*ability_index);
-                // Taps are chosen before sacrifices; the count is the current one.
-                let remaining = if *tap_remaining > 0 {
-                    *tap_remaining
-                } else {
-                    *departure_remaining
-                };
-                suspended.count = (remaining > 0).then_some(remaining);
-                suspended.cost = Some(activation.mana_cost.clone());
-            }
-            Decision::ManaSpend { player, cost, .. } => {
-                suspended.player = *player;
-                suspended.cost = Some(cost.clone());
-            }
-            Decision::ManaChoice {
-                choices,
-                production,
-                ..
-            } => {
-                // The output choice names the mana ability's source; a
-                // triggered mana ability's type choice names that ability's
-                // source, with the permanent tapped for mana as context.
-                match production {
-                    ManaProduction::Output { source, .. }
-                    | ManaProduction::Split { source, .. } => {
-                        if let Some(source) = source {
-                            suspended.source = self.visible_reference(*source, viewer);
-                        }
-                    }
-                    ManaProduction::Bonus { source, tapped, .. } => {
-                        suspended.source = self.visible_reference(*source, viewer);
-                        suspended.context = Some(self.visible_reference(*tapped, viewer));
-                    }
-                }
-                if let ManaProduction::Split { split, .. } = production {
-                    suspended.count = Some(usize::from(split.remaining));
-                }
-                suspended.mana_outputs = choices
-                    .iter()
-                    .enumerate()
-                    .map(|(mode, output)| ManaOutput {
-                        mode,
-                        mana: output.unrestricted_colors(),
-                        lesson: output.restricted_colors(),
-                    })
-                    .collect();
-            }
-            // The order's first `next` choices have been committed.
-            Decision::OrderLibrary { next, end, .. } => {
-                suspended.ordered_end = Some(OrderedEnd::from(*end));
-                if *end == LibraryEnd::Top {
-                    suspended.count = Some(*next);
-                }
-            }
-            Decision::DistributeCounters { allocations, .. } => {
-                suspended.pending_counters = allocations
-                    .iter()
-                    .filter_map(|&(object, amount)| {
-                        Some((self.visible_reference(object, viewer).object?, amount))
-                    })
-                    .collect();
-            }
-            Decision::Scry { top, .. } => {
-                suspended.kept_on_top = top
-                    .iter()
-                    .filter_map(|&object| self.visible_reference(object, viewer).object)
-                    .collect();
-            }
-            Decision::Vote { votes, .. } => {
-                suspended.count = Some(1);
-                suspended.voted_for = votes
-                    .iter()
-                    .filter_map(|vote| self.visible_reference(vote.object, viewer).object)
-                    .collect();
-            }
-            Decision::SelectObjects {
-                selected,
-                min,
-                max,
-                may,
-                ..
-            } => {
-                suspended.can_decline = selected.len() >= *min || (*may && selected.is_empty());
-                suspended.count = Some(max.saturating_sub(selected.len()));
-            }
-            Decision::Discard {
-                remaining,
-                selected,
-                ..
-            } if *remaining > 1 || !selected.is_empty() => suspended.count = Some(*remaining),
-            Decision::ChooseObject {
-                optional, effect, ..
-            } => {
-                suspended.can_decline = *optional;
-                suspended.chosen_object_action = Some(match effect.as_ref() {
-                    Effect::Untap { .. } => ChosenObjectAction::Untap,
-                    Effect::Prepare { .. } => ChosenObjectAction::Prepare,
-                    _ => ChosenObjectAction::Other,
-                });
-            }
-            _ => {}
-        }
-        suspended
-    }
-
-    /// Everything pending besides the chooser's holder, without the
-    /// chooser's offered triggers.
-    pub(crate) fn pending_programs(&self, viewer: PlayerId) -> PendingPrograms {
-        PendingPrograms {
-            opening: self
-                .state
-                .opening()
-                .map(|opening| [0, 1].map(|seat| opening.seat(seat))),
-            stack: self
-                .state
-                .stack_objects
-                .iter()
-                .rev()
-                .map(|object| self.stack_program(object, viewer))
-                .collect(),
-            delayed: self
-                .state
-                .delayed_triggers
-                .iter()
-                .map(|trigger| self.delayed_program(trigger, viewer))
-                .collect(),
-            turns: self.scheduled_turns(),
-            combats: self.scheduled_combats(),
-            controls: self.state.turn.player_controls.iter().cloned().collect(),
-            delegation: self.delegation(),
-            offered_triggers: Vec::new(),
-        }
-    }
-
-    fn stack_program(&self, object: &StackObject, viewer: PlayerId) -> DecisionProgram {
-        let holder = match object {
-            StackObject::Spell(_) => ProgramHolder::Spell,
-            StackObject::ActivatedAbility(_) => ProgramHolder::ActivatedAbility,
-            StackObject::TriggeredAbility(_) => ProgramHolder::TriggeredAbility,
-        };
-        let mut program = DecisionProgram::new(holder, object.controller(), viewer);
-        program.ability = object.ability_index();
-        program.kicked = object.kicked();
-        program.x = object.x();
-        match object {
-            StackObject::Spell(spell) => {
-                program.source = self.object_reference(spell.object, viewer);
-                program.read_modes(&spell.bound);
-                program.granted_keywords = KeywordData::from_keywords(
-                    &self.spell_keywords(spell.object, spell.controller),
-                )
-                .flags();
-            }
-            StackObject::ActivatedAbility(ability) => {
-                program.read_modes(&ability.bound);
-                program.source = self.visible_reference(ability.source_object(), viewer);
-                program.inherited_from = ability.inherited_from.map(|id| id.0);
-                program.source_transforms = ability.source_transforms;
-            }
-            StackObject::TriggeredAbility(ability) => {
-                program.mode = single_mode(&ability.bound.chosen_modes());
-                program.triggering_amount = ability.triggering_amount;
-                program.trigger_damage = trigger_damage(
-                    crate::flow::resolution::stacked_trigger_rule(ability).event,
-                    ability.triggering_amount,
-                );
-                program.inherited_from = ability.inherited_from.map(|id| id.0);
-                program.source_transforms = ability.source_transforms;
-                program.source = ability
-                    .source_ref()
-                    .map(|r| self.visible_reference(r, viewer))
-                    .unwrap_or_default();
-                program.remembered = self.remembered_references(&ability.remembered, viewer);
-                program.context = ability.context.map(|t| self.target_reference(t, viewer));
-            }
-        }
-        // Stack definitions remain public after the original source departs;
-        // a face-down source's ability records none (CR 708.2).
-        if let Some(definition) = object.source_definition_id().and_then(|id| id.catalog_id()) {
-            program.source.definition = Some(definition.0);
-        }
-        program.targets = self.answered_targets(object.answers(), viewer);
-        program
-    }
-
-    /// A waiting delayed trigger is public: its source, controller, event,
-    /// watched object, remembered subjects and how long it lasts.
-    fn delayed_program(&self, trigger: &DelayedTrigger, viewer: PlayerId) -> DelayedProgram {
-        let mut program =
-            DecisionProgram::new(ProgramHolder::DelayedTrigger, trigger.controller, viewer);
-        program.source = trigger
-            .source_ref()
-            .map(|r| self.visible_reference(r, viewer))
-            .unwrap_or_default();
-        program.source.definition = program.source.definition.or_else(|| {
-            self.observed_source_definition(trigger.source_object())
-                .map(|definition| definition.0)
-        });
-        if let DelayedTriggerEvent::Leaves { watched, .. } = &trigger.event {
-            program.context = Some(self.visible_reference(*watched, viewer));
-        }
-        program.remembered = self.remembered_references(&trigger.remembered, viewer);
-        program.x = trigger.x;
-        DelayedProgram {
-            program,
-            event: WaitingEvent::of(&trigger.event),
-            frequency: trigger.frequency,
-            expiry: trigger.expiry,
-        }
     }
 
     /// Queued extra turns, newest first, then the turn order's resume point.
@@ -982,9 +589,7 @@ impl Game {
                 attackers: turn.combat_attackers.as_deref().cloned(),
             });
         let queued = turn
-            .additional_combats
-            .iter()
-            .rev()
+            .additional_combats()
             .enumerate()
             .map(|(index, combat)| ScheduledCombat {
                 ordinal: index + 1,
@@ -1004,56 +609,465 @@ impl Game {
         let player = space.actions.first()?.player();
         (player != chooser).then_some(Delegation { chooser, player })
     }
+}
+
+impl View<'_> {
+    pub(crate) fn try_decision_holder(
+        &self,
+    ) -> Result<(DecisionHolder, PendingPrograms), AgentError> {
+        let mut holder = DecisionHolder::default();
+        let mut pending = self.pending_programs();
+        let chooser = self.game.action_space().and_then(|space| space.player);
+        let choosing = chooser == Some(self.viewer) && !self.game.is_game_over();
+        if choosing {
+            self.read_chooser(&mut holder)?;
+            pending.offered_triggers = self.offered_triggers();
+        } else {
+            holder.step = if self.game.is_game_over() {
+                HolderStep::GameOver
+            } else {
+                HolderStep::Waiting
+            };
+        }
+        // Opening hands are public and take precedence over the chooser's step.
+        if let Some(opening) = self.game.state.opening() {
+            if let Some(step) = opening.step(self.viewer.0) {
+                holder.step = HolderStep::Opening(step);
+            }
+        }
+        Ok((holder, pending))
+    }
+
+    /// Fill the chooser's private reading, outermost holder first so the
+    /// innermost one wins.
+    fn read_chooser(&self, holder: &mut DecisionHolder) -> Result<(), AgentError> {
+        // The source of the previous suspended part, which a payment with no
+        // source of its own is paying for.
+        let mut parent_source = None;
+        let caller = self.game.state.cast_caller.as_deref();
+        if let Some(suspended) = caller {
+            for part in suspended.continuation() {
+                parent_source = self.read_suspended(part, holder, parent_source);
+            }
+        }
+
+        if let Some(choice) = &self.game.pending_choice {
+            holder.step = HolderStep::Announcement;
+            let program = self.announced_program(choice)?;
+            parent_source = program.source.object;
+            holder.programs.push(program);
+            holder.division = self.division(choice);
+        }
+
+        if let Some(suspended) = &self.game.state.suspended_decision {
+            for part in suspended.continuation() {
+                parent_source = self.read_suspended(part, holder, parent_source);
+            }
+        }
+
+        if let Some(placement) = &self.game.state.trigger_placement {
+            holder.step = HolderStep::TriggerOrdering;
+            let placing = self
+                .game
+                .viewer_pending_triggers(self.viewer)
+                .find(|trigger| {
+                    placement
+                        .placing
+                        .as_ref()
+                        .is_some_and(|placing| placing.id == trigger.id)
+                });
+            if let Some(trigger) = placing {
+                holder.step = HolderStep::TriggerPlacing;
+                holder.programs.push(self.trigger_program(trigger));
+            }
+        }
+        Ok(())
+    }
+
+    /// Read one suspended part; returns its source object.
+    fn read_suspended(
+        &self,
+        part: ResolutionRef<'_>,
+        holder: &mut DecisionHolder,
+        parent_source: Option<i32>,
+    ) -> Option<i32> {
+        match part {
+            ResolutionRef::Frame(effect) => {
+                let program = self.effect_program(
+                    effect.frame,
+                    self.frame_references(
+                        effect,
+                        holder.programs.last().map(|p| p.remembered.as_slice()),
+                    ),
+                );
+                let source = program.source.object;
+                holder.programs.push(program);
+                source
+            }
+            ResolutionRef::Decision(decision) => {
+                let mut suspended = self.suspended_decision(decision);
+                // Only a cost paid on entry or activation names what it pays for.
+                let source = match decision {
+                    Decision::ManaUpfront { .. } | Decision::Behold(_) => suspended.source.object,
+                    _ => None,
+                };
+                suspended.paying_object = source.or(parent_source);
+                holder.suspended.push(suspended);
+                holder.step = HolderStep::Obligation;
+                source
+            }
+        }
+    }
+
+    /// One suspended decision's own facts, without what encloses it.
+    pub(crate) fn suspended_decision(&self, decision: &Decision) -> SuspendedDecision {
+        let mut suspended = SuspendedDecision {
+            player: decision.player(),
+            kind: decision.kind(),
+            chosen_object_action: None,
+            kept_on_top: Vec::new(),
+            voted_for: Vec::new(),
+            pending_counters: Vec::new(),
+            each_player: decision.walks_each_player(),
+            ordered_end: None,
+            source: VisibleReference::default(),
+            ability: None,
+            context: None,
+            can_decline: false,
+            count: None,
+            cost: None,
+            waterbend: false,
+            paying_object: None,
+            mana_outputs: Vec::new(),
+        };
+        match decision {
+            Decision::ChoosePaymentX { kind, .. } => {
+                suspended.cost = kind.unit().cloned();
+                suspended.can_decline = true;
+            }
+            Decision::Proliferate { .. } | Decision::EachPlayerMay { .. } => {
+                suspended.can_decline = true
+            }
+            Decision::SearchNamed {
+                owner,
+                name,
+                remaining,
+                any_number,
+                ..
+            } => {
+                suspended.can_decline = self.game.can_stop_named_search(
+                    *owner,
+                    name.as_deref(),
+                    *remaining,
+                    *any_number,
+                );
+                suspended.count = *remaining;
+                suspended.context = Some(self.target(Target::Player(*owner)).reference);
+            }
+            Decision::Behold(progress) => {
+                suspended.source = progress
+                    .entry
+                    .map(|object| self.object_reference(object))
+                    .unwrap_or_default();
+                suspended.can_decline = progress.can_decline();
+            }
+            Decision::Payment(progress) => {
+                if let Some(CostComponent::Mana { cost, .. }) = progress.current() {
+                    suspended.cost = Some(cost.clone());
+                }
+                suspended.waterbend = progress.waterbends();
+                suspended.can_decline = progress.can_decline();
+            }
+            Decision::ManaUpfront {
+                permanent,
+                ability_index,
+                activation,
+                tap_remaining,
+                departure_remaining,
+                ..
+            } => {
+                suspended.source = self.target(Target::Permanent(*permanent)).reference;
+                suspended.ability = Some(*ability_index);
+                // Taps are chosen before sacrifices; the count is the current one.
+                let remaining = if *tap_remaining > 0 {
+                    *tap_remaining
+                } else {
+                    *departure_remaining
+                };
+                suspended.count = (remaining > 0).then_some(remaining);
+                if let Some(exiled) = decision.mana_forage_exiled() {
+                    suspended.count = (exiled > 0).then_some(usize::from(FORAGE_CARDS - exiled));
+                } else if decision.mana_evidence_threshold().is_none() {
+                    suspended.cost = Some(activation.mana_cost.clone());
+                }
+            }
+            Decision::ManaSpend { player, cost, .. } => {
+                suspended.player = *player;
+                suspended.cost = Some(cost.clone());
+            }
+            Decision::ManaChoice {
+                choices,
+                production,
+                ..
+            } => {
+                // The output choice names the mana ability's source; a
+                // triggered mana ability's type choice names that ability's
+                // source, with the permanent tapped for mana as context.
+                match production {
+                    ManaProduction::Output { source, .. }
+                    | ManaProduction::Split { source, .. } => {
+                        if let Some(source) = source {
+                            suspended.source = self.reference(*source);
+                        }
+                    }
+                    ManaProduction::Bonus { source, tapped, .. } => {
+                        suspended.source = self.reference(*source);
+                        suspended.context = Some(self.reference(*tapped));
+                    }
+                }
+                if let ManaProduction::Split { split, .. } = production {
+                    suspended.count = Some(usize::from(split.remaining));
+                }
+                suspended.mana_outputs = choices
+                    .iter()
+                    .enumerate()
+                    .map(|(mode, output)| ManaOutput {
+                        mode,
+                        mana: output.unrestricted_colors(),
+                        lesson: output.restricted_colors(),
+                    })
+                    .collect();
+            }
+            // The order's first `next` choices have been committed.
+            Decision::OrderLibrary { next, end, .. } => {
+                suspended.ordered_end = Some(OrderedEnd::from(*end));
+                if *end == LibraryEnd::Top {
+                    suspended.count = Some(*next);
+                }
+            }
+            Decision::DistributeCounters { allocations, .. } => {
+                suspended.pending_counters = allocations
+                    .iter()
+                    .filter_map(|&(object, amount)| Some((self.reference(object).object?, amount)))
+                    .collect();
+            }
+            Decision::Scry { top, .. } => {
+                suspended.kept_on_top = top
+                    .iter()
+                    .filter_map(|&object| self.reference(object).object)
+                    .collect();
+            }
+            Decision::Vote { votes, .. } => {
+                suspended.count = Some(1);
+                suspended.voted_for = votes
+                    .iter()
+                    .filter_map(|vote| self.reference(vote.object).object)
+                    .collect();
+            }
+            Decision::SelectObjects {
+                selected,
+                min,
+                max,
+                may,
+                ..
+            } => {
+                suspended.can_decline = selected.len() >= *min || (*may && selected.is_empty());
+                suspended.count = Some(max.saturating_sub(selected.len()));
+            }
+            Decision::Discard {
+                remaining,
+                selected,
+                ..
+            } if *remaining > 1 || !selected.is_empty() => suspended.count = Some(*remaining),
+            Decision::ChooseObject {
+                optional, effect, ..
+            } => {
+                suspended.can_decline = *optional;
+                suspended.chosen_object_action = Some(match effect.as_ref() {
+                    Effect::Untap { .. } => ChosenObjectAction::Untap,
+                    Effect::Prepare { .. } => ChosenObjectAction::Prepare,
+                    _ => ChosenObjectAction::Other,
+                });
+            }
+            _ => {}
+        }
+        suspended
+    }
+
+    /// Everything pending besides the chooser's holder, without the
+    /// chooser's offered triggers.
+    pub(crate) fn pending_programs(&self) -> PendingPrograms {
+        PendingPrograms {
+            opening: self
+                .game
+                .state
+                .opening()
+                .map(|opening| [0, 1].map(|seat| opening.seat(seat))),
+            stack: self
+                .game
+                .state
+                .stack_objects
+                .iter()
+                .rev()
+                .map(|object| self.stack_program(object))
+                .collect(),
+            delayed: self
+                .game
+                .state
+                .delayed_triggers
+                .iter()
+                .map(|trigger| self.delayed_program(trigger))
+                .collect(),
+            turns: self.game.scheduled_turns(),
+            combats: self.game.scheduled_combats(),
+            controls: self
+                .game
+                .state
+                .turn
+                .player_controls
+                .iter()
+                .cloned()
+                .collect(),
+            delegation: self.game.delegation(),
+            offered_triggers: Vec::new(),
+        }
+    }
+
+    fn stack_program(&self, object: &StackObject) -> DecisionProgram {
+        let holder = match object {
+            StackObject::Spell(_) => ProgramHolder::Spell,
+            StackObject::ActivatedAbility(_) => ProgramHolder::ActivatedAbility,
+            StackObject::TriggeredAbility(_) => ProgramHolder::TriggeredAbility,
+        };
+        let mut program = DecisionProgram::new(holder, object.controller(), self.viewer);
+        program.ability = object.ability_index();
+        program.kicked = object.kicked();
+        program.x = object.x();
+        let definition = object.source_definition_id().and_then(|id| id.catalog_id());
+        let ability_source = |source| {
+            if definition.is_some() {
+                self.live_reference(source).unwrap_or_default()
+            } else {
+                self.reference(source)
+            }
+        };
+        match object {
+            StackObject::Spell(spell) => {
+                program.source = self.object_reference(spell.object);
+                program.read_modes(&spell.bound);
+                program.granted_keywords = KeywordData::from_keywords(
+                    &self.game.spell_keywords(spell.object, spell.controller),
+                )
+                .flags();
+            }
+            StackObject::ActivatedAbility(ability) => {
+                program.read_modes(&ability.bound);
+                program.source = ability_source(ability.source_object());
+                program.inherited_from = ability.inherited_from.map(|id| id.0);
+                program.source_transforms = ability.source_transforms;
+            }
+            StackObject::TriggeredAbility(ability) => {
+                program.mode = single_mode(&ability.bound.chosen_modes());
+                program.triggering_amount = ability.triggering_amount;
+                program.trigger_damage = trigger_damage(
+                    crate::flow::resolution::stacked_trigger_rule(ability).event,
+                    ability.triggering_amount,
+                );
+                program.inherited_from = ability.inherited_from.map(|id| id.0);
+                program.source_transforms = ability.source_transforms;
+                program.source = ability.source_ref().map(ability_source).unwrap_or_default();
+                program.remembered = self.remembered_references(&ability.remembered);
+                program.context = ability.context.map(|t| self.target(t).reference);
+            }
+        }
+        // Stack definitions remain public after the original source departs;
+        // a face-down source's ability records none (CR 708.2).
+        if let Some(definition) = definition {
+            program.source.definition = Some(definition.0);
+        }
+        program.targets = self.answered_targets(object.answers());
+        program
+    }
+
+    /// A waiting delayed trigger is public: its source, controller, event,
+    /// watched object, remembered subjects and how long it lasts.
+    fn delayed_program(&self, trigger: &DelayedTrigger) -> DelayedProgram {
+        let mut program = DecisionProgram::new(
+            ProgramHolder::DelayedTrigger,
+            trigger.controller,
+            self.viewer,
+        );
+        program.source = trigger
+            .source_ref()
+            .map(|r| self.reference(r))
+            .unwrap_or_default();
+        program.source.definition = program.source.definition.or_else(|| {
+            self.game
+                .observed_source_definition(trigger.source_object())
+                .map(|definition| definition.0)
+        });
+        if let DelayedTriggerEvent::Leaves { watched, .. } = &trigger.event {
+            program.context = Some(self.reference(*watched));
+        }
+        program.remembered = self.remembered_references(&trigger.remembered);
+        program.x = trigger.x;
+        DelayedProgram {
+            program,
+            event: WaitingEvent::of(&trigger.event),
+            frequency: trigger.frequency,
+            expiry: trigger.expiry,
+        }
+    }
 
     pub(crate) fn effect_program(
         &self,
-        effect: &EffectFrame,
-        viewer: PlayerId,
+        effect: &Frame,
         remembered: Vec<VisibleReference>,
     ) -> DecisionProgram {
         let mut program =
-            DecisionProgram::new(ProgramHolder::Resolution, effect.controller, viewer);
-        program.source = self.effect_source_reference(effect, viewer);
+            DecisionProgram::new(ProgramHolder::Resolution, effect.actor, self.viewer);
+        program.source = self.effect_source_reference(effect);
         program.ability = effect
+            .env
             .inherited_from
-            .and(effect.ability_key)
+            .and(effect.env.ability_key)
             .map(|key| key.slot.index());
-        program.inherited_from = effect.inherited_from.map(|id| id.0);
-        program.kicked = effect.announced_costs.has_optional_additional_cost();
-        program.x = effect.x;
-        program.source_transforms = effect.source_transforms;
-        program.resolutions_this_turn = effect.resolutions_this_turn;
-        program.triggering_amount = effect.triggering_amount;
+        program.inherited_from = effect.env.inherited_from.map(|id| id.0);
+        program.kicked = effect.env.announced_costs.has_optional_additional_cost();
+        program.x = effect.env.x;
+        program.source_transforms = effect.env.source_transforms;
+        program.resolutions_this_turn = effect.env.resolutions_this_turn;
+        program.triggering_amount = effect.env.triggering_amount;
         program.active_clause = effect.targets.layout.flat(effect.targets.active);
         program.targets = effect
             .targets
             .slots
             .iter()
             .map(|slot| ClauseTarget {
-                reference: self.target_reference(slot.target, viewer),
+                reference: self.target(slot.target).reference,
                 clause: effect.targets.layout.flat(slot.clause).unwrap_or_default(),
                 legal_at_resolution_start: Some(slot.legal),
                 division: slot.division,
             })
             .collect();
         program.remembered = remembered;
-        program.context = effect.context.map(|t| self.target_reference(t, viewer));
+        program.context = effect.env.context.map(|t| self.target(t).reference);
         program
     }
 
     /// A trigger waiting to be put on the stack.
-    pub(crate) fn trigger_program(
-        &self,
-        trigger: &PendingTrigger,
-        viewer: PlayerId,
-    ) -> DecisionProgram {
-        let mut program =
-            DecisionProgram::new(ProgramHolder::PlacingTrigger, trigger.controller, viewer);
+    pub(crate) fn trigger_program(&self, trigger: &PendingTrigger) -> DecisionProgram {
+        let mut program = DecisionProgram::new(
+            ProgramHolder::PlacingTrigger,
+            trigger.controller,
+            self.viewer,
+        );
         program.source = trigger
             .source_ref()
-            .map(|r| self.visible_reference(r, viewer))
+            .and_then(|r| self.live_reference(r))
             .unwrap_or_default();
         program.source.definition = self
+            .game
             .pending_trigger_definition(trigger)
             .catalog_id()
             .map(|id| id.0);
@@ -1065,7 +1079,7 @@ impl Game {
             program.mode = single_mode(&trigger.bound.chosen_modes());
         }
         program.triggering_amount = trigger.triggering_amount;
-        program.trigger_damage = self.pending_trigger_rule(trigger).map_or(0, |rule| {
+        program.trigger_damage = self.game.pending_trigger_rule(trigger).map_or(0, |rule| {
             trigger_damage(rule.event, trigger.triggering_amount)
         });
         program.source_transforms = trigger.source_lki.as_ref().map_or(0, |lki| lki.transforms);
@@ -1074,29 +1088,29 @@ impl Game {
             &trigger.targets.answers.chosen,
             &trigger.targets.answers.indices(),
             &[],
-            viewer,
         );
-        program.remembered = self.remembered_references(&trigger.remembered, viewer);
-        program.context = trigger.context.map(|t| self.target_reference(t, viewer));
+        program.remembered = self.remembered_references(&trigger.remembered);
+        program.context = trigger.context.map(|t| self.target(t).reference);
         program
     }
 
     pub(crate) fn announced_program(
         &self,
         choice: &PendingChoice,
-        viewer: PlayerId,
     ) -> Result<DecisionProgram, AgentError> {
         let controller = self
+            .game
             .action_space()
             .and_then(|space| space.actions.first())
             .ok_or_else(|| AgentError("announcement has no offers".into()))?
             .player();
-        let mut program = DecisionProgram::new(ProgramHolder::Announcement, controller, viewer);
+        let mut program =
+            DecisionProgram::new(ProgramHolder::Announcement, controller, self.viewer);
         match choice {
             PendingChoice::Pay { player, payment } => {
                 match &payment.operation {
                     Operation::Spell { object, .. } => {
-                        self.read_spell(*object, viewer, &mut program)?;
+                        self.read_spell(*object, &mut program)?;
                     }
                     Operation::Activation {
                         bound,
@@ -1107,14 +1121,14 @@ impl Game {
                         ..
                     } => {
                         program.read_modes(bound);
-                        program.targets = self.answered_targets(answers, viewer);
-                        program.source = self.activation_source(*source, viewer);
+                        program.targets = self.answered_targets(answers);
+                        program.source = self.activation_source(*source);
                         program.ability = Some(*ability_index);
                         program.x = *x;
                         program.remembered = payment
                             .receipt
                             .paid_as(How::Unattached)
-                            .map(|object| self.object_reference(object, viewer))
+                            .map(|object| self.object_reference(object))
                             .collect();
                     }
                 }
@@ -1127,8 +1141,8 @@ impl Game {
                         program.sacrifice = payment
                             .receipt
                             .paid_as(How::Sacrificed)
-                            .find_map(|object| self.state.permanent_of(object))
-                            .map(|id| self.target_reference(Target::Permanent(id), viewer));
+                            .find_map(|object| self.game.state.permanent_of(object))
+                            .map(|id| self.target(Target::Permanent(id)).reference);
                     }
                     // Several beholds or taps show how many picks are owed.
                     Some(CostComponent::Behold { remaining, .. }) if *remaining > 1 => {
@@ -1149,34 +1163,44 @@ impl Game {
             }
             PendingChoice::ChooseTargets { targeting, .. } => {
                 program.active_clause = Some(targeting.targets.cursor);
-                self.read_spell(targeting.object, viewer, &mut program)?;
+                self.read_spell(targeting.object, &mut program)?;
             }
             PendingChoice::DivideAmount { parent, .. } => match parent.as_ref() {
                 DivisionParent::Spell(targeting) => {
                     program.active_clause = Some(targeting.targets.cursor);
-                    self.read_spell(targeting.object, viewer, &mut program)?;
+                    self.read_spell(targeting.object, &mut program)?;
                 }
                 DivisionParent::Activation(targeting) => {
-                    self.read_activation(targeting, viewer, &mut program);
+                    self.read_activation(targeting, &mut program);
                 }
                 DivisionParent::Trigger { targets, .. } => {
-                    program.targets = self.answered_targets(&targets.answers, viewer);
+                    program.targets = self.answered_targets(&targets.answers);
                 }
             },
-            PendingChoice::SpellMode { object, .. } => {
-                self.read_spell(*object, viewer, &mut program)?;
+            PendingChoice::SpellMode {
+                object,
+                chosen_modes,
+                ..
+            } => {
+                self.read_spell(*object, &mut program)?;
+                // The announced spell binds nothing until casting finishes.
+                program.mode = single_mode(chosen_modes);
+                if chosen_modes.len() > 1 {
+                    program.chosen_modes = chosen_modes.clone();
+                }
             }
             PendingChoice::AnnounceHybrid {
                 player,
                 object,
                 cast,
             } => {
-                program.source = self.object_reference(*object, viewer);
+                program.source = self.object_reference(*object);
                 program.kicked = cast.announced_costs.has_optional_additional_cost();
                 program.spell_profile = spell_profile_code(cast.profile);
                 program.x = i32::from(cast.x);
                 program.mode = Some(cast.hybrid.unwrap_or_default().count());
                 program.mana = self
+                    .game
                     .spell_cost_after_hybrid_choices(*player, *object, cast)
                     .map(|(cost, _)| AnnouncedMana { cost, payer: None });
             }
@@ -1188,22 +1212,25 @@ impl Game {
             | PendingChoice::CastCostChoice { object, cast, .. }
             | PendingChoice::AnnounceAdditionalCount { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
-                program.source = self.object_reference(*object, viewer);
+                program.source = self.object_reference(*object);
                 program.spell_profile = spell_profile_code(cast.profile);
             }
             PendingChoice::ActivationMode(targeting) => {
-                self.read_activation(targeting, viewer, &mut program);
+                self.read_activation(targeting, &mut program);
                 program.active_clause = None;
             }
             PendingChoice::ActivatedTarget(targeting) => {
-                self.read_activation(targeting, viewer, &mut program);
+                self.read_activation(targeting, &mut program);
+            }
+            PendingChoice::TurnFaceUpX { object, .. } => {
+                program.source = self.object_reference(*object);
             }
             PendingChoice::ActivationX {
                 source,
                 ability_index,
                 ..
             } => {
-                program.source = self.activation_source(*source, viewer);
+                program.source = self.activation_source(*source);
                 program.ability = Some(*ability_index);
             }
             PendingChoice::ActivationUnattach {
@@ -1213,7 +1240,7 @@ impl Game {
                 ability_index,
                 ..
             } => {
-                program.source = self.activation_source(*source, viewer);
+                program.source = self.activation_source(*source);
                 program.ability = Some(*ability_index);
                 program.x = *x;
                 program.read_modes(bound);
@@ -1226,7 +1253,7 @@ impl Game {
                 hybrid,
                 ..
             } => {
-                program.source = self.activation_source(*source, viewer);
+                program.source = self.activation_source(*source);
                 program.ability = Some(*ability_index);
                 program.x = *x;
                 program.mode = Some(hybrid.count());
@@ -1239,20 +1266,17 @@ impl Game {
         Ok(program)
     }
 
-    pub(crate) fn effect_source_reference(
-        &self,
-        effect: &EffectFrame,
-        viewer: PlayerId,
-    ) -> VisibleReference {
+    pub(crate) fn effect_source_reference(&self, effect: &Frame) -> VisibleReference {
         let Some(object) = effect.source_ref() else {
             return effect
                 .source()
-                .map(|object| self.object_reference(object, viewer))
+                .map(|object| self.object_reference(object))
                 .unwrap_or_default();
         };
-        let mut reference = self.visible_reference(object, viewer);
+        let mut reference = self.reference(object);
         reference.definition = reference.definition.or_else(|| {
-            self.public_spell_lki(object)?
+            self.game
+                .public_spell_lki(object)?
                 .definition_id
                 .catalog_id()
                 .map(|id| id.0)
@@ -1263,50 +1287,46 @@ impl Game {
     fn read_spell(
         &self,
         object: ObjectId,
-        viewer: PlayerId,
         program: &mut DecisionProgram,
     ) -> Result<(), AgentError> {
-        let spell = self.announced_spell(object)?;
-        program.source = self.object_reference(object, viewer);
+        let spell = self.game.announced_spell(object)?;
+        program.source = self.object_reference(object);
         program.kicked = spell.announced_costs.has_optional_additional_cost();
         program.spell_profile = spell_profile_code(spell.profile);
         program.x = i32::from(spell.x);
         program.read_modes(&spell.bound);
-        program.targets = self.answered_targets(&spell.answers, viewer);
+        program.targets = self.answered_targets(&spell.answers);
         Ok(())
     }
 
     fn read_activation(
         &self,
         targeting: &crate::flow::game::ActivatedTargeting,
-        viewer: PlayerId,
         program: &mut DecisionProgram,
     ) {
         program.read_modes(&targeting.bound);
-        program.source = self.activation_source(targeting.source, viewer);
+        program.source = self.activation_source(targeting.source);
         program.x = targeting.x;
         program.ability = Some(targeting.ability_index);
         program.active_clause = Some(targeting.targets.cursor);
-        program.targets = self.answered_targets(&targeting.targets.answers, viewer);
+        program.targets = self.answered_targets(&targeting.targets.answers);
         program.remembered = targeting
             .spent
             .paid_as(How::Unattached)
-            .map(|object| self.object_reference(object, viewer))
+            .map(|object| self.object_reference(object))
             .collect();
     }
 
-    fn activation_source(&self, source: ActivationSource, viewer: PlayerId) -> VisibleReference {
+    fn activation_source(&self, source: ActivationSource) -> VisibleReference {
         match source {
             ActivationSource::Permanent(permanent) => {
-                self.target_reference(Target::Permanent(permanent), viewer)
+                self.target(Target::Permanent(permanent)).reference
             }
-            ActivationSource::Card(card) => {
-                self.object_reference(self.state.object_of(card), viewer)
-            }
+            ActivationSource::Card(card) => self.object_reference(self.game.state.object_of(card)),
         }
     }
 
-    fn division(&self, choice: &PendingChoice, viewer: PlayerId) -> Option<Division> {
+    fn division(&self, choice: &PendingChoice) -> Option<Division> {
         let PendingChoice::DivideAmount {
             slots,
             next,
@@ -1322,7 +1342,7 @@ impl Game {
         }
         let (answers, active_clause) = match parent.as_ref() {
             DivisionParent::Spell(targeting) => (
-                &self.announced_spell(targeting.object).ok()?.answers,
+                &self.game.announced_spell(targeting.object).ok()?.answers,
                 targeting.targets.cursor,
             ),
             DivisionParent::Activation(targeting) => {
@@ -1335,19 +1355,14 @@ impl Game {
             current: parent
                 .chosen()
                 .get(slots[*next])
-                .map(|target| self.target_reference(*target, viewer)),
+                .map(|target| self.target(*target).reference),
             active_clause,
-            targets: self.answered_targets(answers, viewer),
+            targets: self.answered_targets(answers),
         })
     }
 
-    fn answered_targets(&self, answers: &TargetAnswers, viewer: PlayerId) -> Vec<ClauseTarget> {
-        self.clause_targets(
-            &answers.chosen,
-            &answers.indices(),
-            &answers.divisions,
-            viewer,
-        )
+    fn answered_targets(&self, answers: &TargetAnswers) -> Vec<ClauseTarget> {
+        self.clause_targets(&answers.chosen, &answers.indices(), &answers.divisions)
     }
 
     pub(crate) fn clause_targets(
@@ -1355,13 +1370,12 @@ impl Game {
         targets: &[Target],
         clauses: &[usize],
         divisions: &[i32],
-        viewer: PlayerId,
     ) -> Vec<ClauseTarget> {
         targets
             .iter()
             .enumerate()
             .map(|(index, target)| ClauseTarget {
-                reference: self.target_reference(*target, viewer),
+                reference: self.target(*target).reference,
                 clause: clauses.get(index).copied().unwrap_or(0),
                 legal_at_resolution_start: None,
                 division: divisions.get(index).copied().unwrap_or(0),
@@ -1369,9 +1383,10 @@ impl Game {
             .collect()
     }
 
-    fn offered_triggers(&self, viewer: PlayerId) -> Vec<Option<OfferedTrigger>> {
+    fn offered_triggers(&self) -> Vec<Option<OfferedTrigger>> {
         use crate::agent::action::Action;
-        let (Some(space), Some(_)) = (self.action_space(), &self.state.trigger_placement) else {
+        let (Some(space), Some(_)) = (self.game.action_space(), &self.game.state.trigger_placement)
+        else {
             return Vec::new();
         };
         if !space
@@ -1381,9 +1396,10 @@ impl Game {
         {
             return Vec::new();
         }
-        self.actions_with_trigger_frames(viewer, &space.actions)
+        self.game
+            .actions_with_trigger_frames(self.viewer, &space.actions)
             .map(|(action, trigger)| {
-                if action.player() != viewer {
+                if action.player() != self.viewer {
                     return None;
                 }
                 let (trigger, _) = trigger?;
@@ -1392,7 +1408,8 @@ impl Game {
                         .inherited_from
                         .map(|id| id.0)
                         .or_else(|| {
-                            self.pending_trigger_definition(trigger)
+                            self.game
+                                .pending_trigger_definition(trigger)
                                 .catalog_id()
                                 .map(|id| id.0)
                         })
@@ -1401,6 +1418,15 @@ impl Game {
                     x: trigger.x,
                 })
             })
+            .collect()
+    }
+    pub(crate) fn remembered_references(
+        &self,
+        objects: &[crate::state::binding::ObjectBinding],
+    ) -> Vec<VisibleReference> {
+        objects
+            .iter()
+            .map(|binding| self.reference(binding.object))
             .collect()
     }
 }

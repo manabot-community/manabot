@@ -60,7 +60,7 @@ fn day_night(s: &Scenario) -> Option<DayNight> {
 }
 
 fn name(s: &Scenario, id: PermanentId) -> String {
-    s.game().characteristics(id).name.clone()
+    s.game().characteristics(id).name.to_string()
 }
 
 fn only(s: &Scenario, player: usize, name: &str) -> PermanentId {
@@ -1802,7 +1802,7 @@ fn a_daybound_copy_entrant_restores_at_the_copy_choice() {
                 .iter()
                 .enumerate()
                 .filter(|(_, p)| p.as_ref().is_some_and(|p| p.controller.0 == player))
-                .map(|(id, _)| s.game().characteristics(PermanentId(id)).name.clone())
+                .map(|(id, _)| s.game().characteristics(PermanentId(id)).name.to_string())
                 .collect()
         };
         (names(0), names(1), s.game().state.turn.day_night)
@@ -1870,10 +1870,10 @@ fn an_entry_counter_that_grants_daybound_enters_transformed_at_night() {
     s.game_mut().state[granted]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::all(CardPredicate {
-                with_counter: Some(CounterKind::PlusOnePlusOne),
-                ..CardPredicate::creature()
-            }),
+            StaticScope::all(
+                CardPredicate::creature()
+                    .with(|fields| fields.with_counter = Some(CounterKind::PlusOnePlusOne)),
+            ),
             None,
             vec![Modification::AddKeywords(Keywords::of(&[
                 Keyword::Daybound,
@@ -1889,6 +1889,7 @@ fn an_entry_counter_that_grants_daybound_enters_transformed_at_night() {
             kind: CounterKind::PlusOnePlusOne,
             count: 1.into(),
             condition: None,
+            extra_counters: Vec::new(),
         });
     s.game_mut().scenario_set_day_night(DayNight::Night);
     cast(&mut s, "Fearful Villager");
@@ -4093,10 +4094,7 @@ fn olivia_asks_which_defender_the_returned_creature_attacks() {
             condition: Some(Condition::at_least(
                 ObjectSelector::graveyard(
                     Actor::You,
-                    CardPredicate {
-                        named: Some("Gray Ogre".into()),
-                        ..Default::default()
-                    },
+                    CardPredicate::default().with(|fields| fields.named = Some("Gray Ogre".into())),
                 )
                 .count(),
                 1,
@@ -4169,6 +4167,8 @@ fn returning_attacking_outside_combat_just_enters() {
                 effects: vec![Effect::Move {
                     unrevealed: false,
                     face_down: false,
+                    cloaked: false,
+                    shuffled: false,
                     library_end: None,
                     library_depth: None,
                     what: ObjectSelector::target(spec),
@@ -4243,7 +4243,7 @@ fn runo_stromkirk_transforms_on_revealing_a_big_creature() {
     assert_eq!(s.game().characteristics(krothuss).pt(), (3, 5));
     // The revealed card is public and stays on top.
     let definition = s.game().state[wurm].definition_id;
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(known.public.get(&0), Some(&definition));
 }
 
@@ -4254,7 +4254,7 @@ fn runo_stromkirk_keeps_a_declined_look_private() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Runo Stromkirk").len() == 1);
     let definition = s.game().state[wurm].definition_id;
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(
         known.own.get(&0),
         Some(&definition),
@@ -4277,6 +4277,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
     };
     let select = |from: ObjectSelector, effects: Vec<Effect>| Effect::SelectObjects {
         distinct_names: false,
+        distinct_powers: false,
         random: false,
         may: false,
         from,
@@ -4334,7 +4335,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
 }
 
 fn assert_offset_private(s: &Scenario) {
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(known.own.len(), 2, "its owner looked at both");
     assert!(known.public.is_empty(), "{:?}", known.public);
     let opponent = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
@@ -4366,7 +4367,7 @@ fn runo_stromkirk_stays_after_revealing_a_small_creature() {
     select_card(&mut s, ogre);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Runo Stromkirk").len(), 1);
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(
         known.public.get(&0),
         Some(&s.game().state[ogre].definition_id),
@@ -9640,7 +9641,7 @@ fn hiveheart_shaman_excludes_controlled_land_types_including_duals() {
     choose_mode(&mut s, 0);
     let mut offered: Vec<String> = offered_cards(&s)
         .into_iter()
-        .map(|object| s.game().state[object].name.clone())
+        .map(|object| s.game().state[object].name.to_string())
         .collect();
     offered.sort();
     offered.dedup();
@@ -9658,12 +9659,12 @@ fn hiveheart_shaman_excludes_controlled_land_types_including_duals() {
     else {
         panic!("the search is a zone selection");
     };
-    assert_eq!(from.predicate.source_relation, None);
+    assert_eq!(from.predicate.source_relation(), None);
     let excluded: Vec<_> = from
         .predicate
-        .none_of
+        .none_of()
         .iter()
-        .filter_map(|p| p.subtype.as_deref())
+        .filter_map(|p| p.sole_subtype())
         .collect();
     assert_eq!(excluded, ["Forest", "Mountain", "Plains"]);
     let island = offered_cards(&s)
@@ -13675,7 +13676,7 @@ fn cartographers_survey_lands_enter_tapped_and_the_rest_go_to_the_bottom() {
         let mut expected = rest.clone();
         expected.sort();
         assert_eq!(bottom, expected, "the rest are on the bottom");
-        let knowledge = &s.game().state.players[0].known_library;
+        let knowledge = s.game().state.fixture_library(0);
         assert!(
             knowledge.own.keys().all(|position| *position < size - 7),
             "the random bottom order is unknown: {knowledge:?}"
@@ -13872,7 +13873,7 @@ fn serpentine_ambush_makes_a_blue_five_five_serpent() {
     settle(&mut s);
     let view = s.game().characteristics(ogre);
     assert_eq!(view.pt(), (6, 6));
-    assert_eq!(view.subtypes, vec!["Serpent".to_string()]);
+    assert_eq!(view.subtypes.as_slice(), ["Serpent"]);
     assert_eq!(
         view.colors.iter().copied().collect::<Vec<_>>(),
         vec![Color::Blue]
@@ -13913,7 +13914,7 @@ fn serpentine_ambush_replaces_creature_types_and_color_but_preserves_equipment_a
         let mut subtypes = view.subtypes.clone();
         subtypes.sort_unstable();
         assert_eq!(
-            subtypes,
+            subtypes.as_slice(),
             if equipment {
                 vec!["Equipment", "Serpent"]
             } else {
@@ -14613,7 +14614,7 @@ fn serpentine_ambush_and_bramble_armor_make_a_seven_six_serpent() {
         }
         let view = s.game().characteristics(ogre);
         assert_eq!(view.pt(), (7, 6), "{spells:?}");
-        assert_eq!(view.subtypes, vec!["Serpent".to_string()]);
+        assert_eq!(view.subtypes.as_slice(), ["Serpent"]);
     }
 }
 
@@ -14807,11 +14808,10 @@ fn disturb_cost_predicates_read_the_back_face_and_front_mana_value() {
     s.allow_priority_floats();
     s.game_mut().state[opponent].statics.push(
         CostModification::increase(
-            CostSubject::spells(CardPredicate {
-                none_of: vec![CardPredicate::creature()],
-                min_mana_value: Some(4),
-                ..Default::default()
-            }),
+            CostSubject::spells(CardPredicate::default().with(|fields| {
+                fields.none_of = vec![CardPredicate::creature()];
+                fields.min_mana_value = Some(4);
+            })),
             ManaCost::parse("{2}"),
         )
         .who(Actor::Opponent)
@@ -14820,14 +14820,8 @@ fn disturb_cost_predicates_read_the_back_face_and_front_mana_value() {
     s.set_player_mana_pool(0, "CCCWW");
     assert!(!castable(&mut s, card));
     for predicate in [
-        CardPredicate {
-            subtype: Some("Aura".into()),
-            ..Default::default()
-        },
-        CardPredicate {
-            colors_any: vec![Color::White],
-            ..Default::default()
-        },
+        CardPredicate::subtype("Aura"),
+        CardPredicate::default().with(|fields| fields.colors_any = vec![Color::White]),
     ] {
         s.game_mut().state[local]
             .statics

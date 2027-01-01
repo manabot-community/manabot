@@ -107,26 +107,27 @@ def learner_digest(
 ) -> str:
     """Identity of the learner settings, independent of execution and recording."""
     checksums = policy_checksums(settings) if policies is None else policies.checksums()
-    return canonical_sha256(
-        settings.model_dump(
-            mode="json",
-            exclude={
-                "device",
-                "workers",
-                "threads",
-                "run_settings",
-                "checkpoint_learner",
-                "checkpoint_every_seconds",
-                "collection_rows",
-                "bootstrap_rows",
-                "learner_rows",
-                "pretrained",
-                "teacher",
-            },
-            by_alias=True,
-        )
-        | checksums
+    values = settings.model_dump(
+        mode="json",
+        exclude={
+            "device",
+            "workers",
+            "threads",
+            "run_settings",
+            "checkpoint_learner",
+            "checkpoint_every_seconds",
+            "collection_rows",
+            "bootstrap_rows",
+            "learner_rows",
+            "pretrained",
+            "teacher",
+        },
+        by_alias=True,
     )
+    # Preserve the identity of runs recorded before AdamW was available.
+    if values["learning"].get("adamw_weight_decay") is None:
+        values["learning"].pop("adamw_weight_decay", None)
+    return canonical_sha256(values | checksums)
 
 
 type MilestoneWeights = Literal["raw", "ema", "learner"]

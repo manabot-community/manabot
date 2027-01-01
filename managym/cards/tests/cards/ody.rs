@@ -89,10 +89,9 @@ fn cr_118_12_standstill_does_not_draw_after_exile() {
     s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
         effects: vec![Effect::exile(ObjectSelector::target(
             managym::state::ability::TargetSpec::permanent(
-                managym::state::predicate::CardPredicate {
-                    card_type: Some(managym::state::card::CardType::Enchantment),
-                    ..Default::default()
-                },
+                managym::state::predicate::CardPredicate::card_type(
+                    managym::state::card::CardType::Enchantment,
+                ),
             ),
         ))]
         .into(),
@@ -761,9 +760,8 @@ fn seize_the_day_untaps_and_adds_a_combat_phase() {
     crate::support::play::spend_colorless(&mut s);
     settle(&mut s);
     assert!(!s.game().state.permanents[ogre].as_ref().unwrap().tapped);
-    let turn = &s.game().state.turn;
-    assert_eq!(turn.additional_combats.len(), 1);
-    assert!(turn.additional_combats[0].followed_by_main);
+    let combats = s.game().state.turn.additional_combats();
+    assert!(combats.map(|combat| combat.followed_by_main).eq([true]));
 }
 
 /// Seize the Day can target a creature that is already untapped; the extra
@@ -777,7 +775,7 @@ fn seize_the_day_can_target_an_untapped_creature() {
     spend_colorless(&mut s);
     settle(&mut s);
     assert!(!s.game().state.permanents[ogre].as_ref().unwrap().tapped);
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
 }
 
 /// CR 608.2b: if the target creature is gone, Seize the Day does not resolve,
@@ -796,7 +794,7 @@ fn seize_the_day_fizzles_without_extra_phases_when_its_target_is_illegal() {
     let ogre_card = card_of(&s, ogre);
     move_card(&mut s, ogre_card, ZoneType::Exile);
     settle(&mut s);
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
 }
 
 /// Seize the Day cast through High Fae Trickster during the opponent's main
@@ -830,7 +828,7 @@ fn seize_the_day_cast_on_an_opponents_turn_gives_that_opponent_the_extra_combat(
     );
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     assert_eq!(s.active_player(), 1);
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
     assert!(s.game().state.turn.combat_followed_by_main);
 }
 
@@ -861,7 +859,7 @@ fn seize_the_day_cast_outside_a_main_phase_only_untaps() {
     spend_colorless(&mut s);
     settle(&mut s);
     assert!(!s.game().state.permanents[ogre].as_ref().unwrap().tapped);
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
 }
 
 #[test]

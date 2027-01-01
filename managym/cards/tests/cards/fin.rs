@@ -1560,7 +1560,7 @@ fn genji_glove_untaps_and_adds_one_combat_only_in_the_first_combat() {
         !permanent(&s, ogre).tapped,
         "the attack trigger untapped it"
     );
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     assert_eq!(s.life(1), 16, "first-strike and regular damage");
     s.pass_priority();
@@ -1579,7 +1579,7 @@ fn genji_glove_untaps_and_adds_one_combat_only_in_the_first_combat() {
         permanent(&s, ogre).tapped,
         "no trigger in the second combat"
     );
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(s.life(1), 12);
 }
@@ -1707,7 +1707,7 @@ fn balthier_and_fran_grants_vehicles_and_pays_once_per_vehicle_it_crewed() {
         2,
         "one trigger per Vehicle Balthier and Fran crewed, none for the Ogre's"
     );
-    assert_eq!(s.game().state.turn.additional_combats.len(), 2);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 2);
     assert!(
         !permanent(&s, first).tapped,
         "Vehicles you control have vigilance"
@@ -1748,7 +1748,7 @@ fn balthier_and_fran_forgets_its_crew_after_it_changes_zones() {
         0,
         "the returned Balthier and Fran is a new object (CR 400.7)"
     );
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
 }
 
 #[test]
@@ -1773,7 +1773,7 @@ fn balthier_and_fran_cannot_use_crew_history_from_a_returned_vehicle() {
     attack_with(&mut s, returned);
     s.set_player_mana_pool(0, "1RG");
     assert_eq!(answer_payments(&mut s, true), 0);
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
 }
 
 #[test]
@@ -1785,7 +1785,7 @@ fn balthier_and_fran_declined_payment_adds_no_combat() {
     attack_with(&mut s, ship);
     s.set_player_mana_pool(0, "1RG");
     assert_eq!(answer_payments(&mut s, false), 1);
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
 }
 
 /// Tap a mana source with floats on and return the restriction on the mana
@@ -3117,7 +3117,7 @@ fn choco_private_look_survives_only_the_choosers_sampled_worlds() {
                 .to_vec();
             library[library.len() - count..]
                 .iter()
-                .map(|object| game.state[*object].name.clone())
+                .map(|object| game.state[*object].name.to_string())
                 .collect()
         };
         let looked = library(s.game());
@@ -5822,6 +5822,8 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
                     source: CardPredicate::subtype("Ogre"),
                     exhaust_only: false,
                     nonmana_only: false,
+                    targets: managym_state::ability::SpellTargetFilter::Any,
+                    any_zone: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(1.into())].into(),
@@ -5953,6 +5955,8 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                     when_kicked: None,
                     costs: Vec::new(),
                     escalate: None,
+                    pawprint_budget: None,
+                    pawprints: Vec::new(),
                     modes: [1, 2]
                         .map(|count| {
                             vec![Effect::TargetClause {
@@ -5962,6 +5966,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                                 effects: vec![Effect::OptionalPayment {
                                     cost: Box::new(PaymentCost::Mana(ManaCost::parse("{1}"))),
                                     repeat: false,
+                                    max_times: None,
                                     if_paid: vec![Effect::put_counters(
                                         ObjectSelector::target(TargetSpec::creature()),
                                         plus_one,
@@ -9768,7 +9773,7 @@ fn balthier_and_fran_extra_combat_follows_the_end_of_combat_directly() {
     attack_with(&mut s, ship);
     s.set_player_mana_pool(0, "1RG");
     assert_eq!(answer_payments(&mut s, true), 1);
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.pass_priority();
     s.pass_priority();
@@ -10374,7 +10379,7 @@ fn ardyn_replaces_types_color_and_base_pt_in_copiable_values() {
         let face = s.game().characteristics(copy);
         assert_eq!(face.name, "PuPu UFO");
         assert_eq!(face.types.types, [CardType::Creature].into());
-        assert_eq!(face.subtypes, ["Demon"]);
+        assert_eq!(face.subtypes.as_slice(), ["Demon"]);
         assert_eq!(face.colors, Colors::from_iter([Color::Black]));
         assert_eq!(face.pt(), (5, 5));
         assert!(face.keywords.has(Keyword::Flying));
@@ -10513,6 +10518,7 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
                 kind: CounterKind::Charge,
                 count: 2.into(),
                 condition: None,
+                extra_counters: Vec::new(),
             });
         fixture.abilities = vec![TriggeredAbility::enters(vec![Effect::draw_cards(1.into())])];
         s.set_player_mana_pool(0, "4G");
@@ -10648,7 +10654,7 @@ fn fin_permanent_copies_use_a_tokens_created_characteristics() {
         let values = s.game().characteristics(copy);
         assert_eq!(values.name, bird_name, "{source}");
         assert_eq!(values.types.types, [CardType::Creature].into(), "{source}");
-        assert_eq!(values.subtypes, ["Bird"], "{source}");
+        assert_eq!(values.subtypes.as_slice(), ["Bird"], "{source}");
         assert_eq!(values.colors, [Color::Green].into(), "{source}");
         assert_eq!(values.pt(), (2, 2), "{source}");
         assert_eq!(
@@ -10808,7 +10814,12 @@ fn fin_double_faced_cards_use_the_shown_face_and_front_mana_value() {
                 });
                 assert_eq!(view.name, face.name);
                 assert_eq!(view.types, face.types, "{}", face.name);
-                assert_eq!(view.subtypes, face.subtypes, "{}", face.name);
+                assert_eq!(
+                    view.subtypes.as_slice(),
+                    face.subtypes.as_slice(),
+                    "{}",
+                    face.name
+                );
                 assert_eq!(view.colors, colors, "{}", face.name);
             }
         };
@@ -10942,10 +10953,9 @@ fn ragnarok_enters_as_a_new_object_with_only_the_combined_face() {
         entry.game_mut().state[source]
             .replacement_effects
             .push(ReplacementEffect::EntersTapped {
-                on: EntryScope::all(CardPredicate {
-                    named: Some(name.into()),
-                    ..Default::default()
-                }),
+                on: EntryScope::all(
+                    CardPredicate::default().with(|fields| fields.named = Some(name.into())),
+                ),
             });
         pay_for_meld(&mut entry);
         assert_eq!(
@@ -11973,10 +11983,8 @@ fn cloud_discount_with_a_false_condition_prices_every_host_untargeted() {
             CostModification::reduce(CostSubject::equip(), 2)
                 .if_targets(CostTarget::This)
                 .when(Condition::SourceMatches(
-                    managym::state::predicate::CardPredicate {
-                        equipped: true,
-                        ..Default::default()
-                    },
+                    managym::state::predicate::CardPredicate::default()
+                        .with(|fields| fields.equipped = true),
                 )),
         )];
         s.set_player_mana_pool(0, pool);

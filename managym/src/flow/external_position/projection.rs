@@ -43,7 +43,7 @@ impl MenuOption {
             _target_groups: Vec::new(),
             ability: None,
             _cast_route: None,
-            name: Some(object.name.clone()),
+            name: Some(object.name.to_string()),
         }
     }
 }
@@ -252,8 +252,8 @@ impl ExternalPosition {
                             default_content_pack().definition(game.state.cards[id].definition)
                         })
                         .map_or_else(
-                            || record.name.clone(),
-                            |definition| definition.printed.name.clone(),
+                            || record.name.to_string(),
+                            |definition| definition.printed.name.to_string(),
                         );
                     cards.push(Card {
                         id: record.id.0,

@@ -101,6 +101,7 @@ impl CostModification {
     pub fn amount(&self) -> Option<&EffectValue> {
         let amount = match &self.change {
             CostChange::Increase(amount) | CostChange::Reduce { amount, .. } => amount,
+            CostChange::IncreaseLife(value) => return Some(value),
             CostChange::Alternative(_) | CostChange::Loyalty(_) => return None,
         };
         match amount {
@@ -127,6 +128,9 @@ impl CostModification {
                 }
                 ManaAmount::Mana(_) => {}
             },
+            CostChange::IncreaseLife(value) => {
+                *value = EffectValue::Fixed(read(value).max(0));
+            }
             CostChange::Alternative(_) | CostChange::Loyalty(_) => {}
         }
         Arc::new(locked)
@@ -154,10 +158,13 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
         EffectValue::Fixed(_) => false,
         EffectValue::PermanentsEnteredThisTurn { .. }
         | EffectValue::AttackedThisTurn(_)
-        | EffectValue::AttackedThisTurnBy { .. } => false,
+        | EffectValue::AttackedThisTurnBy { .. }
+        | EffectValue::DamageSourcesThisTurn { .. }
+        | EffectValue::SpellsCastThisTurn { .. }
+        | EffectValue::CreaturesDiedThisTurn { .. } => false,
         EffectValue::DistinctPermanentNames(predicate)
         | EffectValue::MostPermanentsSharingName(predicate) => {
-            predicate.source_relation.is_some() || zones.contains(&ZoneType::Battlefield)
+            predicate.source_relation().is_some() || zones.contains(&ZoneType::Battlefield)
         }
         EffectValue::Objects { of, in_zone: None } => match of.as_ref() {
             ObjectSelector::Each(each)
@@ -203,7 +210,8 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
             | PlayerQuantity::TotalCounters
             | PlayerQuantity::Counters(_)
             | PlayerQuantity::RingTemptations
-            | PlayerQuantity::Speed => false,
+            | PlayerQuantity::Speed
+            | PlayerQuantity::Count => false,
             PlayerQuantity::PartySize => zones.contains(&ZoneType::Battlefield),
         },
         _ => true,
@@ -219,6 +227,9 @@ fn condition_reads_zones(condition: &Condition, zones: [ZoneType; 2]) -> bool {
             .iter()
             .any(|condition| condition_reads_zones(condition, zones)),
         Condition::Not(condition) => condition_reads_zones(condition, zones),
+        // Recorded spell types are stable. The pending cast joins history
+        // only after its cost has been paid (CR 601.2i).
+        Condition::CastThisTurn { spell, .. } => !spell.only_card_types(),
         Condition::HasMaxSpeed => false,
         _ => true,
     }
@@ -268,6 +279,10 @@ pub enum CostSubject {
     ThisActivated { ability: Option<ActivatedKind> },
     /// Plotting a card from hand, a special action (CR 116.2k, 702.170a).
     Plot,
+    /// Unlocking a locked door of a Room, a special action (CR 709.5e, 116.2m).
+    Unlock,
+    /// Turning this face-down permanent up for its disguise cost (CR 702.168e, 116.2b).
+    ThisDisguise,
 }
 
 /// A keyword activated ability that cost effects name.
@@ -386,6 +401,9 @@ impl CastOrigin {
 pub enum CostTarget {
     /// The permanent granting this modifier.
     This,
+    /// The change repeats for each target of the spell beyond the first
+    /// (CR 601.2f; Strive, CR 702.104a).
+    BeyondFirst,
     Matching {
         predicate: CardPredicate,
         /// Controller and owner restrictions relative to the player who pays
@@ -458,6 +476,8 @@ pub enum CostChange {
     },
     Alternative(ManaCost),
     Loyalty(i32),
+    /// An additional cost of paying this much life (CR 118.8, 601.2f).
+    IncreaseLife(EffectValue),
 }
 
 #[cfg(test)]
@@ -485,10 +505,9 @@ mod tests {
         );
         let filtered_colors = CostModification::reduce(
             CostSubject::This,
-            ObjectSelector::each_you_control(CardPredicate {
-                min_power: Some(4),
-                ..CardPredicate::creature()
-            })
+            ObjectSelector::each_you_control(
+                CardPredicate::creature().with(|fields| fields.min_power = Some(4)),
+            )
             .property(ObjectProperty::Colors, Aggregate::Distinct),
         );
 
@@ -521,6 +540,37 @@ mod tests {
         assert_eq!(modifier.amount(), Some(&EffectValue::X));
         let live = Modification::NextSpellCost(modifier.clone()).resolve(|_| panic!());
         assert_eq!(live, Modification::NextSpellCost(modifier));
+    }
+
+    #[test]
+    fn reads_cast_move_distinguishes_recorded_types_from_live_zone_counts() {
+        let first = |spell| {
+            Condition::Not(Box::new(Condition::CastThisTurn {
+                who: Actor::You,
+                spell,
+                from_hand: false,
+            }))
+        };
+        let discount = CostModification::reduce(CostSubject::This, 1);
+        let history = first(CardPredicate::instant_or_sorcery());
+        let fixed = discount.clone().when(history.clone());
+        assert!(!fixed.reads_cast_move(ZoneType::Hand));
+        assert!(!fixed.reads_cast_move(ZoneType::Graveyard));
+        assert!(discount
+            .when(first(CardPredicate::colorless()))
+            .reads_cast_move(ZoneType::Hand));
+
+        let variable = CostModification::reduce(
+            CostSubject::This,
+            EffectValue::Player {
+                who: PlayerSelector::You,
+                quantity: PlayerQuantity::CardsInHand,
+                aggregate: Default::default(),
+            },
+        )
+        .when(history);
+        assert!(variable.reads_cast_move(ZoneType::Hand));
+        assert!(!variable.reads_cast_move(ZoneType::Graveyard));
     }
 
     #[test]

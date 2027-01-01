@@ -16,7 +16,7 @@ use crate::{
             AbilityOrigin, Effect, EffectValue, Per, TriggerCondition, TriggerSubject,
             TriggeredAbility,
         },
-        card::{ActivatedAbilityDefinition, EffectiveActivation, Keywords, Restriction},
+        card::{EffectiveActivation, Keywords, Restriction},
         game_object::PlayerId,
         mana::Color,
     },
@@ -81,28 +81,24 @@ fn keyword_label(ability: &TriggeredAbility) -> Option<String> {
 
 /// Show every survivor after ability loss, otherwise only mana grants
 /// that supplement the printed face.
-fn visible_activations(view: &Characteristics) -> impl Iterator<Item = &EffectiveActivation> {
+pub(crate) fn visible_activations(
+    view: &Characteristics,
+) -> impl Iterator<Item = &EffectiveActivation> {
     view.activated_abilities.iter().filter(move |a| {
         view.abilities_lost || (a.acquired.is_some() || a.copy_granted) && a.is_mana_ability()
     })
 }
 
-pub(crate) fn projected_activations(
-    view: &Characteristics,
-) -> impl Iterator<Item = ActivatedAbilityDefinition> + '_ {
-    visible_activations(view).map(|a| public_activation(&a.ability))
-}
-
 impl Game {
     fn origin_name(&self, origin: AbilityOrigin) -> Option<String> {
         match origin {
-            AbilityOrigin::Permanent(id) => Some(self.characteristics(id).name.clone()),
+            AbilityOrigin::Permanent(id) => Some(self.characteristics(id).name.to_string()),
             AbilityOrigin::Object(id) => {
                 let name = &self.state[id].name;
                 Some(if name.is_empty() {
                     self.unnamed_label(id).to_owned()
                 } else {
-                    name.clone()
+                    name.to_string()
                 })
             }
             _ => None,
@@ -234,6 +230,10 @@ impl Game {
                         PermanentRestriction::CantBlockAlone,
                         Restriction::CantBlockAlone,
                     ),
+                    (
+                        PermanentRestriction::CantBecomeSuspected,
+                        Restriction::CantBecomeSuspected,
+                    ),
                 ]
                 .into_iter()
                 .chain(self.state[permanent.object].is_face_down().then_some((
@@ -246,7 +246,7 @@ impl Game {
                         .map(move |source| RestrictionView {
                             kind,
                             source: (source != id)
-                                .then(|| self.characteristics(source).name.clone()),
+                                .then(|| self.characteristics(source).name.to_string()),
                             amount: None,
                         })
                 })
@@ -265,7 +265,8 @@ impl Game {
                 for (source, count) in self.min_blocker_sources(id) {
                     let rule = RestrictionView {
                         kind: PermanentRestriction::MinBlockers,
-                        source: (source != id).then(|| self.characteristics(source).name.clone()),
+                        source: (source != id)
+                            .then(|| self.characteristics(source).name.to_string()),
                         amount: Some(u32::from(count)),
                     };
                     if !restrictions.contains(&rule) {

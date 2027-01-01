@@ -1401,7 +1401,7 @@ fn badgermole_cub_earthbends_and_adds_green_when_a_creature_taps_for_mana() {
             s.game().state[origin.object].definition_id,
             origin.definition
         );
-        s.game().state[origin.object].name.clone()
+        s.game().state[origin.object].name.to_string()
     };
     assert_eq!(produced_by(Color::Blue), "Hermitic Herbalist");
     assert_eq!(produced_by(Color::Green), "Badgermole Cub");
@@ -1533,10 +1533,7 @@ fn landcyclers_discard_for_two_and_find_their_basic_type() {
         assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Hand));
         assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
         let definition = current_object(&s, offered[0]).definition_id;
-        assert_eq!(
-            s.game().state.players[0].known_hand.get(&definition),
-            Some(&1)
-        );
+        assert_eq!(s.game().state.fixture_hand(0).get(&definition), Some(&1));
         settle(&mut s);
 
         // On the battlefield the cycling ability does not function.
@@ -1590,10 +1587,7 @@ fn dai_li_indoctrination_reveals_a_hand_and_discards_your_pick_or_earthbends_two
     let offered = offered_cards(&s);
     assert_eq!(offered.len(), 2);
     assert!(offered.contains(&ogre) && offered.contains(&iceberg));
-    assert_eq!(
-        s.game().state.players[1].known_hand.values().sum::<u32>(),
-        4
-    );
+    assert_eq!(s.game().state.fixture_hand(1).values().sum::<u32>(), 4);
     // The chooser observes the offered cards in the opponent's hand.
     let view = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
     let seen: Vec<i32> = view.opponent_cards.iter().map(|c| c.id).collect();
@@ -1607,10 +1601,7 @@ fn dai_li_indoctrination_reveals_a_hand_and_discards_your_pick_or_earthbends_two
     settle(&mut s);
     assert_eq!(zone_of(&s, iceberg), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, strike), Some(ZoneType::Hand));
-    assert_eq!(
-        s.game().state.players[1].known_hand.values().sum::<u32>(),
-        3
-    );
+    assert_eq!(s.game().state.fixture_hand(1).values().sum::<u32>(), 3);
 
     let forest = s.force_permanent_on_battlefield(0, "Forest");
     cast(&mut s, "Dai Li Indoctrination");
@@ -2578,10 +2569,7 @@ fn merchant_of_many_hats_returns_itself_from_the_graveyard() {
     settle(&mut s);
     assert_eq!(zone_of(&s, merchant), Some(ZoneType::Hand));
     let definition = current_object(&s, merchant).definition_id;
-    assert_eq!(
-        s.game().state.players[0].known_hand.get(&definition),
-        Some(&1)
-    );
+    assert_eq!(s.game().state.fixture_hand(0).get(&definition), Some(&1));
 
     // Leaving the graveyard in response makes the ability's object stale.
     let merchant = move_card(&mut s, merchant, ZoneType::Graveyard);
@@ -4556,16 +4544,16 @@ fn avatar_state_grants_a_visible_incarnation_local_subtype_and_cleans_up() {
         branch.step(index).unwrap();
     }
     assert_eq!(
-        branch.characteristics(target).added_subtypes,
-        vec!["Avatar"]
+        branch.characteristics(target).added_subtypes.as_slice(),
+        ["Avatar"]
     );
     branch = mark;
     assert_eq!(witness(&branch), root);
     settle(&mut s);
     let permanent = s.game().state.permanents[target].as_ref().unwrap();
     assert_eq!(
-        s.game().characteristics(target).added_subtypes,
-        vec!["Avatar"]
+        s.game().characteristics(target).added_subtypes.as_slice(),
+        ["Avatar"]
     );
     let keywords = s.game().characteristics(target).keywords;
     assert!(
@@ -4590,8 +4578,8 @@ fn avatar_state_grants_a_visible_incarnation_local_subtype_and_cleans_up() {
     let reentered = branch.state.permanent_of(object_id).unwrap();
     assert!(branch.characteristics(reentered).added_subtypes.is_empty());
     assert_eq!(
-        s.game().characteristics(target).added_subtypes,
-        vec!["Avatar"]
+        s.game().characteristics(target).added_subtypes.as_slice(),
+        ["Avatar"]
     );
     s.advance_to_active_step(1, StepKind::Main);
     assert!(s.game().characteristics(target).added_subtypes.is_empty());
@@ -5355,7 +5343,7 @@ fn gran_gran_taps_to_loot_mandatorily_and_can_discard_the_drawn_card() {
         .all(|a| matches!(a, Action::SelectCard { .. })));
     let top = now(&s, top);
     let gy_before = s.zone_size(0, ZoneType::Graveyard);
-    let top_name = s.game().state[top].name.clone();
+    let top_name = s.game().state[top].name.to_string();
     select_card(&mut s, top);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), gy_before + 1);
     assert!(s
@@ -6041,7 +6029,7 @@ fn diligent_zookeeper_counts_creature_types_of_non_humans() {
                 "Angel", "Ape", "Archer", "Bear", "Beast", "Bird", "Cat", "Dragon", "Elf", "Fish",
                 "Goblin", "Wolf",
             ]
-            .map(String::from)
+            .map(managym::state::symbol::SubtypeId::from)
             .to_vec(),
         ),
     );
@@ -7698,10 +7686,8 @@ fn day_of_black_sun_strips_and_destroys_creatures_with_mana_value_x_or_less() {
             condition: TriggerCondition::InGraveyard {
                 condition: Box::new(TriggerCondition::PutIntoGraveyard {
                     whose: Actor::You,
-                    predicate: CardPredicate {
-                        named: Some("Curious Farm Animals".into()),
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::default()
+                        .with(|fields| fields.named = Some("Curious Farm Animals".into())),
                     except_from: None,
                     per: managym_state::ability::Per::Object,
                 }),
@@ -8184,7 +8170,7 @@ fn lo_and_li_tutor_a_lesson_or_noble_and_grant_lifelink() {
         .actions
         .iter()
         .filter_map(|a| match a {
-            Action::SelectCard { object, .. } => Some(s.game().state[*object].name.clone()),
+            Action::SelectCard { object, .. } => Some(s.game().state[*object].name.to_string()),
             _ => None,
         })
         .collect();
@@ -9924,7 +9910,7 @@ fn joo_dee_declined_surveil_keeps_the_card_and_a_token_copies_itself() {
 fn joo_dee_surveil_choices_name_what_they_do() {
     let (mut s, joo_dee) = joo_dee_setup();
     let top = library_top(&s, 0);
-    let name = s.game().state[top].name.clone();
+    let name = s.game().state[top].name.to_string();
     activate(&mut s, joo_dee, 0);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let observation = Observation::for_player(s.game(), PlayerId(0));
@@ -10859,7 +10845,7 @@ fn ran_and_shaw_copy_records_its_copy_effect_and_exception() {
             linked_sets: vec![],
         })
     );
-    assert_eq!(objects[copy].registry_key, objects[source].registry_key);
+    assert_eq!(objects[copy].registry_key(), objects[source].registry_key());
 
     // Both viewers see the copy effect and its exception, not just the
     // card row's token and legendary bits.
@@ -17125,10 +17111,7 @@ fn ability_loss_over_all_creatures_removes_an_entering_counter_replacement() {
             s.game_mut().state[ogre]
                 .statics
                 .push(StaticAbility::Continuous(StaticContinuous {
-                    scope: StaticScope::all(CardPredicate {
-                        card_type: Some(CardType::Creature),
-                        ..Default::default()
-                    }),
+                    scope: StaticScope::all(CardPredicate::card_type(CardType::Creature)),
                     condition: None,
                     characteristic_defining: false,
                     in_zone: None,
@@ -18261,7 +18244,7 @@ fn bumi_unleashed_adds_a_land_creature_only_combat_phase() {
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, bumi);
     s.advance_until(
-        |sc| !sc.game().state.turn.additional_combats.is_empty(),
+        |sc| sc.game().state.turn.additional_combats().next().is_some(),
         "Bumi's combat damage trigger resolves".into(),
     );
     settle(&mut s);
@@ -19485,7 +19468,7 @@ fn sozin_payment_setup() -> Scenario {
         .suspended_decision
         .as_ref()
         .unwrap()
-        .frame
+        .execution
         .targets
         .slots
         .is_empty());
@@ -20769,12 +20752,7 @@ fn secret_of_bloodbending_control_does_not_extend_into_an_extra_combat() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(managym::flow::turn::AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(managym::flow::turn::AdditionalCombat::default());
     s.advance_to_active_step(1, StepKind::EndOfCombat);
     s.advance_to_active_step(1, StepKind::BeginningOfCombat);
     assert!(s.game().state.turn.player_controls.is_empty());
@@ -21928,6 +21906,8 @@ fn hog_monkey_activation_trigger_goes_above_the_exhaust_ability() {
                 source: CardPredicate::subtype("Monkey"),
                 exhaust_only: false,
                 nonmana_only: false,
+                targets: managym_state::ability::SpellTargetFilter::Any,
+                any_zone: false,
             },
             intervening_if: None,
             program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
@@ -22422,7 +22402,7 @@ fn oracle_ember_island_copies_entry_triggers_and_replacements() {
         assert!(s.choose_target(Target::Permanent(target)));
         let hand_before = hand(&s, 0).len();
         resolve_top(&mut s);
-        let name = s.game().state[card_of(&s, target)].name.clone();
+        let name = s.game().state[card_of(&s, target)].name.to_string();
         if target == automaton {
             assert_eq!(zone_of(&s, production), Some(ZoneType::Stack));
             choose_entry_value(&mut s, "Goblin");
@@ -22783,7 +22763,7 @@ fn oracle_zhao_removes_land_entry_triggers_but_not_names_or_supertypes() {
         let temple = card_of(&s, temple_id);
         s.game_mut().state[temple]
             .subtypes
-            .extend(["Forest".into(), "Island".into()]);
+            .extend(["Forest", "Island"].map(managym::state::symbol::SubtypeId::from));
         set_counters(&mut s, zhao, CounterKind::Conqueror, i32::from(conquered));
         let arena = play_land(&mut s, "Rumble Arena");
         assert!(tapped(&s, arena));
@@ -23532,18 +23512,14 @@ fn oracle_battle_fan_token_enters_as_one_one_before_becoming_equipped() {
     let object = card_of(&s, watcher);
     for (predicate, amount) in [
         (
-            CardPredicate {
-                max_power: Some(1),
-                max_toughness: Some(1),
-                ..CardPredicate::creature()
-            },
+            CardPredicate::creature().with(|fields| {
+                fields.max_power = Some(1);
+                fields.max_toughness = Some(1);
+            }),
             1,
         ),
         (
-            CardPredicate {
-                min_power: Some(2),
-                ..CardPredicate::creature()
-            },
+            CardPredicate::creature().with(|fields| fields.min_power = Some(2)),
             5,
         ),
     ] {

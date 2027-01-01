@@ -94,7 +94,7 @@ impl Damage {
                     if let Some(predicate) =
                         clause.sole_battlefield_predicate(Whose::controlled_by(Actor::You))
                     {
-                        match predicate.card_type {
+                        match predicate.fast().card_type {
                             Some(CardType::Creature) => self.creatures += repeat,
                             Some(CardType::Land) => self.lands += repeat,
                             _ => {}
@@ -104,7 +104,8 @@ impl Damage {
                     if clause
                         .sole_zone_owner_predicate(ZoneType::Graveyard)
                         .is_some_and(|(owner, predicate)| {
-                            owner == Actor::You && predicate.subtype.as_deref() == Some("Lesson")
+                            owner == Actor::You
+                                && predicate.fast().subtype.as_deref() == Some("Lesson")
                         })
                     {
                         self.lessons += repeat;
@@ -390,7 +391,7 @@ impl Effects {
                         continue;
                     }
                     self.fetch |= *from == ObjectSelector::Zone(ZoneType::Library)
-                        && predicate.card_type == Some(CardType::Land);
+                        && predicate.fast().card_type == Some(CardType::Land);
                     self.visit(effects, kicked, weight, repeat);
                     self.visit(if_declined, kicked, 0.25 * weight, repeat);
                 }
@@ -499,11 +500,13 @@ impl Effects {
                 }
                 Effect::Prepare { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Unprepare { what } => self.mark(what, Polarity::Harmful),
+                Effect::LinkExiled { .. } => {}
                 Effect::Unattach { what } => self.mark(what, Polarity::Harmful),
                 Effect::ChooseRingBearer { what } | Effect::Harness { what } => {
                     self.mark(what, Polarity::Beneficial)
                 }
                 Effect::Suspect { what } => self.mark(what, Polarity::Harmful),
+                Effect::Unsuspect { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Monstrosity { what, .. } => self.mark(what, Polarity::Beneficial),
                 Effect::Connive { what, .. } => self.mark(what, Polarity::Beneficial),
                 Effect::Explore { what } => self.mark(what, Polarity::Beneficial),

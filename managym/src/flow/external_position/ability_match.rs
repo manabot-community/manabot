@@ -113,7 +113,7 @@ fn trigger_mode(condition: &TriggerCondition) -> Option<&'static str> {
             TurnStep::Draw => "Draw",
             TurnStep::FirstMain => "Main1",
             TurnStep::Combat => "BeginCombat",
-            TurnStep::SecondMain => "Main2",
+            TurnStep::SecondMain | TurnStep::PostcombatMain => "Main2",
             TurnStep::Cleanup => "Cleanup",
             TurnStep::End => "End of Turn",
             TurnStep::EndOfCombat => "EndCombat",

@@ -48,6 +48,25 @@ fn effects_have_one_flat_shape() {
 }
 
 #[test]
+fn predicate_damage_and_alternatives_survive_authoring_and_catalog_bytes() {
+    let text = r#"{"any_of": [{"card_types_any": ["Land"]}, {"dealt_damage_this_turn": true}], "none_of": [{"has_dealt_damage_this_turn": true}]}"#;
+    let compiled: CardPredicate = read(text);
+    assert_eq!(binary(&compiled).to_json().to_string(), text);
+}
+
+#[test]
+fn subtype_predicates_keep_authored_order_and_spelling_across_the_catalog() {
+    let text = r#"{"subtypes_any": ["Time Lord", "Angel", "Time Lord"], "subtype": "Wizard"}"#;
+    let predicate: CardPredicate = read(text);
+    let decoded = binary(&predicate);
+    assert_eq!(decoded.to_json().to_string(), text);
+    assert!(decoded.matches_subtypes(&["Wizard".into(), "Angel".into()], false));
+    assert!(!decoded.matches_subtypes(&["Angel".into()], false));
+    assert!(decoded.matches_subtypes(&[], true));
+    assert!(!CardPredicate::subtype("Equipment").matches_subtypes(&[], true));
+}
+
+#[test]
 fn a_card_survives_json_and_the_catalog_unchanged() {
     let card = card(&format!(
         r#""mana_cost": "{{X}}{{2}}{{W/U}}{{2/R}}{{G/P}}{{R}}", "types": ["Creature"], "subtypes": ["Wizard"], "power": 0, "toughness": 3, "keywords": ["flying", "first_strike"], "spell_effects": [{BOLT}, {COUNTER}], "abilities": [{{"Triggered": {{"condition": {{"when": "Trains", "subject": "This"}}, "program": [{COUNTER}]}}}}], "inset": {{"Adventure": {{"name": "Side", "mana_cost": "{{0}}", "types": ["Instant"]}}}}, "back_face": {{"name": "Back", "types": ["Land"]}}"#
@@ -207,7 +226,7 @@ fn validation_rejects_what_the_shape_allows() {
     assert!(broken(defining).contains("characteristic-defining"));
 
     let mut unnamed = card("\"types\": [\"Land\"]");
-    unnamed.printed.name.clear();
+    unnamed.printed.name = Default::default();
     assert!(broken(unnamed).contains("name"));
 
     let mut modal = card(r#""types": ["Land"]"#);
@@ -325,4 +344,46 @@ fn runtime_choices_and_copy_projections_cannot_be_authored() {
         rejects::<crate::effect::Modification>(r#"{"SetLoyalty":3}"#)
             .contains("unknown or misshapen Modification variant")
     );
+}
+
+#[test]
+fn listed_creature_types_preserve_printed_order_and_reject_invalid_domains() {
+    let entry = |names: &str| {
+        card(&format!(
+            r#""replacement_effects": [{{"replace": "AsEntersChoose", "kind": {{"CreatureTypes": {names}}}}}]"#
+        ))
+    };
+    let valid = entry(r#"["Human", "Merfolk", "Goblin"]"#);
+    valid.validate().unwrap();
+    assert_eq!(binary(&valid), valid);
+    for names in [
+        "[]",
+        r#"["Merflok"]"#,
+        r#"["Human", "Food"]"#,
+        r#"["Human", "Goblin", "Human"]"#,
+    ] {
+        assert!(entry(names)
+            .validate()
+            .unwrap_err()
+            .contains("CreatureTypes"));
+    }
+}
+
+#[test]
+fn secret_choices_require_a_stable_domain_and_private_consumer() {
+    let choice = |kind: &str, effect: &str| {
+        card(&format!(
+            r#""spell_effects": [{{"effect": "ChooseValue", "secret": true, "kind": "{kind}", "effects": [{effect}]}}]"#
+        ))
+    };
+    let remember = r#"{"effect": "RememberChoice", "on": "This"}"#;
+    let valid = choice("CreatureType", remember);
+    valid.validate().unwrap();
+    assert_eq!(binary(&valid), valid);
+    for invalid in [choice("LifeToPay", remember), choice("CreatureType", BOLT)] {
+        assert!(invalid
+            .validate()
+            .unwrap_err()
+            .contains("secret ChooseValue"));
+    }
 }

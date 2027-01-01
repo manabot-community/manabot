@@ -54,10 +54,9 @@ fn copy_until_end_of_turn(
     };
 
     let named = |name: &str| {
-        ObjectSelector::each(ObjectClause::permanent(CardPredicate {
-            named: Some(name.into()),
-            ..Default::default()
-        }))
+        ObjectSelector::each(ObjectClause::permanent(
+            CardPredicate::default().with(|fields| fields.named = Some(name.into())),
+        ))
     };
     let spell = move_to_hand(s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::BecomeCopy {
@@ -83,10 +82,10 @@ fn cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics() {
         let source = s.force_permanent_on_battlefield(0, "Mountain");
         let object = card_of(s, source);
         s.game_mut().state[object].statics = vec![continuous(
-            StaticScope::all(CardPredicate {
-                named: Some("Colossus Hammer".into()),
-                ..Default::default()
-            }),
+            StaticScope::all(
+                CardPredicate::default()
+                    .with(|fields| fields.named = Some("Colossus Hammer".into())),
+            ),
             vec![Modification::GrantStatic(Box::new(continuous(
                 StaticScope::Attached,
                 vec![modification],
@@ -1032,10 +1031,7 @@ fn cr_613_dependency_overrides_timestamps_and_continues_across_layers() {
             name: "Urborg witness".into(),
             types: CardTypes::new([CardType::Land]),
             statics: vec![continuous(
-                StaticScope::all(CardPredicate {
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                }),
+                StaticScope::all(CardPredicate::card_type(CardType::Land)),
                 vec![Modification::AddSubtypes(vec!["Swamp".into()])],
             )],
             ..Default::default()
@@ -1148,15 +1144,13 @@ fn graveyard_count_reads_each_cards_mana_value_cda_power_and_arrival() {
         613_543,
     );
     s.advance_to_active_step(0, StepKind::Main);
-    let filter = CardPredicate {
-        any_of: vec![CardPredicate {
-            min_mana_value: Some(3),
-            min_power: Some(2),
-            from_battlefield_this_turn: true,
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
+    let filter = CardPredicate::default().with(|w| {
+        w.any_of = vec![CardPredicate::default().with(|fields| {
+            fields.min_mana_value = Some(3);
+            fields.min_power = Some(2);
+            fields.from_battlefield_this_turn = true;
+        })]
+    });
     let counter = layer_fixture(
         &mut s,
         "Gray Ogre",
@@ -1212,10 +1206,7 @@ fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
             &[CardType::Enchantment],
             "{2}{W}{W}",
             vec![continuous(
-                StaticScope::other(CardPredicate {
-                    card_type: Some(CardType::Enchantment),
-                    ..Default::default()
-                }),
+                StaticScope::other(CardPredicate::card_type(CardType::Enchantment)),
                 vec![
                     Modification::BecomeCreature,
                     Modification::SetBasePt {
@@ -1430,10 +1421,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
             &[CardType::Land],
             "{0}",
             vec![continuous(
-                StaticScope::all(CardPredicate {
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                }),
+                StaticScope::all(CardPredicate::card_type(CardType::Land)),
                 vec![Modification::AddSubtypes(vec!["Swamp".into()])],
             )],
         );
@@ -1442,10 +1430,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
             &[CardType::Enchantment],
             "{2}{R}",
             vec![continuous(
-                StaticScope::all(CardPredicate {
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                }),
+                StaticScope::all(CardPredicate::card_type(CardType::Land)),
                 vec![Modification::LoseNonManaAbilities],
             )],
         );
@@ -1545,10 +1530,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
             &[CardType::Enchantment],
             "{2}{W}{W}",
             vec![continuous(
-                StaticScope::other(CardPredicate {
-                    card_type: Some(CardType::Enchantment),
-                    ..Default::default()
-                }),
+                StaticScope::other(CardPredicate::card_type(CardType::Enchantment)),
                 vec![
                     Modification::BecomeCreature,
                     Modification::SetBasePt {
@@ -1654,10 +1636,7 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
             &[CardType::Enchantment],
             "{1}",
             vec![continuous(
-                StaticScope::all(CardPredicate {
-                    card_type: Some(CardType::Enchantment),
-                    ..Default::default()
-                }),
+                StaticScope::all(CardPredicate::card_type(CardType::Enchantment)),
                 vec![Modification::AddTypes(vec![CardType::Artifact])],
             )],
         );
@@ -1666,10 +1645,7 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
             &[CardType::Artifact],
             "{1}",
             vec![continuous(
-                StaticScope::all(CardPredicate {
-                    card_type: Some(CardType::Artifact),
-                    ..Default::default()
-                }),
+                StaticScope::all(CardPredicate::card_type(CardType::Artifact)),
                 vec![Modification::AddTypes(vec![CardType::Enchantment])],
             )],
         );
@@ -1945,10 +1921,9 @@ fn cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions() {
         predicate::CardPredicate,
     };
     let (mut s, ogre) = ogre_scenario();
-    let scope = StaticScope::all(CardPredicate {
-        any_of: vec![CardPredicate::namesake()],
-        ..Default::default()
-    });
+    let scope = StaticScope::all(
+        CardPredicate::default().with(|fields| fields.any_of = vec![CardPredicate::namesake()]),
+    );
     layer_fixture(
         &mut s,
         "Gray Ogre",
@@ -1994,10 +1969,9 @@ fn cr_613_power_modifiers_count_namesakes_of_each_source() {
 
     let (mut s, _) = ogre_scenario();
     let mut namesake_counter = |name| {
-        let count = ObjectSelector::each_you_control(CardPredicate {
-            any_of: vec![CardPredicate::namesake()],
-            ..Default::default()
-        })
+        let count = ObjectSelector::each_you_control(
+            CardPredicate::default().with(|fields| fields.any_of = vec![CardPredicate::namesake()]),
+        )
         .count();
         let modifier = continuous(
             StaticScope::This,
@@ -2035,21 +2009,18 @@ fn cr_613_keyword_predicate_dependency_overrides_grant_timestamp() {
                 vec![Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))],
             )],
         );
-        let trample_grant = witness(
-            "Flying creatures trample",
-            &[CardType::Enchantment],
-            "{1}",
-            vec![continuous(
-                StaticScope::all(CardPredicate {
-                    any_of: vec![CardPredicate {
-                        keyword: Some(Keyword::Flying),
-                        ..Default::default()
-                    }],
-                    ..CardPredicate::creature()
-                }),
-                vec![Modification::AddKeywords(Keywords::of(&[Keyword::Trample]))],
-            )],
-        );
+        let trample_grant =
+            witness(
+                "Flying creatures trample",
+                &[CardType::Enchantment],
+                "{1}",
+                vec![continuous(
+                    StaticScope::all(CardPredicate::creature().with(|fields| {
+                        fields.any_of = vec![CardPredicate::keyword(Keyword::Flying)]
+                    })),
+                    vec![Modification::AddKeywords(Keywords::of(&[Keyword::Trample]))],
+                )],
+            );
         let grants = if flying_first {
             [flying_grant, trample_grant]
         } else {
@@ -2195,10 +2166,7 @@ fn cr_205_1b_artifact_animation_preserves_enchantment_type() {
 
 fn white_creatures() -> managym::state::predicate::CardPredicate {
     use managym::state::{mana::Color, predicate::CardPredicate};
-    CardPredicate {
-        colors_any: vec![Color::White],
-        ..CardPredicate::creature()
-    }
+    CardPredicate::creature().with(|fields| fields.colors_any = vec![Color::White])
 }
 
 fn white_anthem(s: &mut Scenario) {
@@ -2300,11 +2268,10 @@ fn cr_611_3c_entry_triggers_see_the_static_boost_immediately() {
             watcher,
             TriggeredAbility {
                 condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::any(CardPredicate {
-                        min_power: Some(min_power),
-                        max_power: Some(max_power),
-                        ..CardPredicate::creature()
-                    }),
+                    subject: TriggerSubject::any(CardPredicate::creature().with(|fields| {
+                        fields.min_power = Some(min_power);
+                        fields.max_power = Some(max_power);
+                    })),
                     per: managym::state::ability::Per::Object,
                 },
                 intervening_if: None,
@@ -2946,9 +2913,9 @@ fn cr_613_8a_animation_enables_only_its_own_creature_subtypes() {
             Modification::AddSubtypes(vec!["Robot".into(), "Villain".into()]),
         );
     }
-    for id in [lands[1], lands[0]] {
-        grant(id, Modification::AddTypes(vec![CardType::Creature]));
-    }
+    grant(lands[1], Modification::BecomeCreature);
+    grant(lands[0], Modification::AddTypes(vec![CardType::Creature]));
+    grant(lands[1], Modification::BecomeCreature);
     for id in lands {
         let view = s.game().characteristics(id);
         assert_eq!(view.has_subtype("Robot"), id != lands[2]);
@@ -3014,6 +2981,46 @@ fn cr_205_3d_613_8a_a_creature_subtype_grant_depends_on_the_creature_type() {
     s.advance_to_active_step(1, StepKind::Main);
     assert!(phyrexian(&s, ogre));
     assert!(!phyrexian(&s, mountain));
+}
+
+/// CR 613.8a: the subtype fits the source, but the condition reads its host.
+#[test]
+fn cr_613_8a_attached_condition_follows_the_hosts_animation() {
+    use managym::state::{
+        ability::Condition,
+        card::{StaticAbility, StaticScope},
+        game_object::AttachmentTarget,
+        predicate::CardPredicate,
+    };
+
+    let (mut s, source) = ogre_scenario();
+    let host = s.force_permanent_on_battlefield(0, "Mountain");
+    let other = s.force_permanent_on_battlefield(0, "Mountain");
+    let card = card_of(&s, source);
+    s.game_mut().state[card].statics = vec![StaticAbility::continuous(
+        StaticScope::This,
+        Some(Condition::attached_matches(CardPredicate::creature())),
+        vec![Modification::AddSubtypes(vec!["Bear".into()])],
+    )];
+    let affected = s.game().affected_permanent(host).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::BecomeCreature,
+        EffectDuration::Indefinite,
+    );
+    for target in [Some(host), None, Some(other), Some(host)] {
+        let attached = target.and_then(|id| s.game().permanent_object(id));
+        s.game_mut().state.permanents[source]
+            .as_mut()
+            .unwrap()
+            .attached_to = attached.map(AttachmentTarget::Permanent);
+        assert_eq!(
+            s.game().characteristics(source).has_subtype("Bear"),
+            target == Some(host)
+        );
+    }
 }
 
 /// CR 613.8a, 205.3d: a static subtype grant depends on a later static that

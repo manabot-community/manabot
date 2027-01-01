@@ -975,7 +975,7 @@ fn glamdring_discounts_by_equipped_power_and_gleam_returns_every_milled_spell() 
     settle(&mut gleam);
     let mut returned: Vec<_> = hand(&gleam, 0)
         .into_iter()
-        .map(|id| gleam.game().state[id].name.clone())
+        .map(|id| gleam.game().state[id].name.to_string())
         .collect();
     returned.sort();
     assert_eq!(returned, ["Counterspell", "Think Twice"]);
@@ -1013,8 +1013,7 @@ fn shown_to(
 
 fn face_down_in_exile(game: &managym::Game, object: managym::state::game_object::ObjectId) -> bool {
     game.state
-        .cast_permissions
-        .face_down
+        .fixture_face_down_exile()
         .iter()
         .any(|record| record.object == object)
 }
@@ -6905,7 +6904,7 @@ fn desert_were_worm_triggers_on_first_12_power_attack_only() {
     assert_eq!(history(&s).max_attack_batch_power, 5);
     settle(&mut s);
     assert_eq!(
-        s.game().state.turn.additional_combats.len(),
+        s.game().state.turn.additional_combats().count(),
         1,
         "Aurelia's combat only"
     );
@@ -6916,7 +6915,7 @@ fn desert_were_worm_triggers_on_first_12_power_attack_only() {
     assert_eq!(history(&s).max_attack_batch_power, 13);
     settle(&mut s);
     assert_eq!(
-        s.game().state.turn.additional_combats.len(),
+        s.game().state.turn.additional_combats().count(),
         1,
         "the Were-Worm's combat"
     );
@@ -6936,7 +6935,7 @@ fn desert_were_worm_triggers_on_first_12_power_attack_only() {
     attack_with_group(&mut s, &[aurelia, ogre, worm]);
     settle(&mut s);
     assert!(
-        s.game().state.turn.additional_combats.is_empty(),
+        s.game().state.turn.additional_combats().next().is_none(),
         "no third trigger"
     );
     assert!(tapped(&s, ogre), "nothing untapped the attackers");
@@ -6983,7 +6982,7 @@ fn desert_were_worm_counts_power_before_attack_triggers_resolve() {
             s.game().characteristics(worm).pt().0 + s.game().characteristics(wargling).pt().0;
         assert_eq!(total_power, starting_power + 1);
         assert_eq!(
-            s.game().state.turn.additional_combats.len(),
+            s.game().state.turn.additional_combats().count(),
             usize::from(qualifies)
         );
         assert_eq!(tapped(&s, wargling), !qualifies);
@@ -8359,7 +8358,7 @@ fn supper_for_spiders_and_tom_bert_william_enter_as_noncreature_artifacts() {
         let view = s.game().characteristics(id);
         (
             view.types.types.iter().copied().collect::<Vec<_>>(),
-            view.subtypes.clone(),
+            view.subtypes.to_vec(),
             view.is_legendary,
         )
     };
@@ -8411,7 +8410,7 @@ fn supper_for_spiders_and_tom_bert_william_enter_as_noncreature_artifacts() {
     for id in [ogres[0], thranduil[0]] {
         let (card_types, subtypes, _) = types(&s, id);
         assert_eq!(card_types, vec![CardType::Artifact]);
-        assert_eq!(subtypes, vec!["Food".to_string()]);
+        assert_eq!(subtypes.as_slice(), ["Food"]);
     }
     let elf = thranduil[0];
     let returned = s.game().permanent_object(elf).unwrap();
@@ -11427,12 +11426,12 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
     s.set_player_mana_pool(0, "10WWBB");
     if let Some(wipe) = wipe {
         // Let the World Burn destroys both types in the same event.
-        let mut victims = CardPredicate::creature();
-        victims.card_type = None;
-        victims.card_types_any = vec![
-            managym::state::card::CardType::Artifact,
-            managym::state::card::CardType::Creature,
-        ];
+        let victims = CardPredicate::default().with(|w| {
+            w.card_types_any = vec![
+                managym::state::card::CardType::Artifact,
+                managym::state::card::CardType::Creature,
+            ]
+        });
         s.game_mut().state[wipe].spell_effects = vec![Effect::destroy(ObjectSelector::each(
             ObjectClause::permanent(victims),
         ))]

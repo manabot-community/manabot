@@ -9,21 +9,17 @@
 //! exact-object mapping across active decisions, saved callers and captured
 //! bindings, so the same selection cannot acquire two meanings on resume.
 
-use std::{
-    cell::{Cell, OnceCell},
-    collections::BTreeMap,
-    ops::Range,
-};
+use std::{collections::BTreeMap, ops::Range};
 
 use rand::{seq::SliceRandom, Rng};
 use rand_chacha::ChaCha8Rng;
 
+use crate::flow::view::View;
 use crate::{
     flow::{
-        cast_permission::FaceDownExile,
         decision::{
-            CastOffer, Decision, EffectFrame, FrameCompletion, OfferedCards, ResolutionRef,
-            SelectionDomain, SpendCompletion, SuspendedResolution,
+            CastOffer, Decision, Frame, OfferedCards, ResolutionRef, ReturnAction, SelectionDomain,
+            SpendCompletion, SuspendedResolution,
         },
         game::{Game, GameState},
         proposed_event::{EventBatch, LibraryDeparture, ProposedEvent},
@@ -32,155 +28,15 @@ use crate::{
     state::{
         ability::ObjectSelector,
         binding::{ObjectBinding, ZoneSelection},
-        card::CardDefId,
+        card::{CardDefId, PrintedCharacteristics},
         game_object::{ObjectId, PlayerId},
+        mana::ManaCost,
         payment::How,
         predicate::CardPredicate,
         stack_object::StackObject,
         zone::ZoneType,
     },
 };
-
-/// Exact objects exposed in otherwise hidden zones. The immutable game borrow
-/// limits sharing to one position; individual zone reads need only their own evidence.
-pub(crate) struct VisibleObjects<'a> {
-    pub(crate) game: &'a Game,
-    pub(crate) viewer: PlayerId,
-    checked_exile: Cell<bool>,
-    face_down: OnceCell<Vec<Option<&'a FaceDownExile>>>,
-    public: OnceCell<Vec<ObjectId>>,
-    opponent_hand: OnceCell<Vec<ObjectId>>,
-    libraries: [OnceCell<Vec<ObjectId>>; 2],
-    pinned: OnceCell<Vec<ObjectId>>,
-}
-
-impl VisibleObjects<'_> {
-    pub(crate) fn hides_exiled_card(&self, object: ObjectId) -> bool {
-        let state = &self.game.state;
-        let records = &state.cast_permissions.face_down;
-        // A single lookup or a short list costs less than building the index.
-        if records.len() <= 16 || !self.checked_exile.replace(true) {
-            return self.game.hides_face_down_exile(object, self.viewer);
-        }
-        // Keep the first record for each live appearance (CR 400.7, 406.3).
-        let index = self.face_down.get_or_init(|| {
-            let mut index = vec![None; state.objects.len()];
-            for record in records {
-                if state.live(record.object).is_some() {
-                    index[record.object.slot()].get_or_insert(record);
-                }
-            }
-            index
-        });
-        index[object.slot()].is_some_and(|record| {
-            record.object == object && record.hidden_from(self.game, self.viewer)
-        })
-    }
-
-    pub(crate) fn public(&self) -> &[ObjectId] {
-        self.public
-            .get_or_init(|| self.game.pending_public_objects())
-    }
-
-    pub(crate) fn opponent_hand(&self) -> &[ObjectId] {
-        self.opponent_hand.get_or_init(|| self.read_opponent_hand())
-    }
-
-    /// Exact opponent hand objects the viewer can see at this decision.
-    /// A remembered name alone gives no permission to identify a hand slot.
-    fn read_opponent_hand(&self) -> Vec<ObjectId> {
-        let game = self.game;
-        let viewer = self.viewer;
-        let owner = PlayerId(1 - viewer.0);
-        let hand = game.state.zones.zone_objects(ZoneType::Hand, owner);
-        if game.sees_entire_hand(viewer, owner) {
-            return hand.to_vec();
-        }
-        let mut exposed = self.public().to_vec();
-        let decisions = game
-            .state
-            .suspended_decision
-            .iter()
-            .flat_map(|suspended| suspended.decisions());
-        for decision in decisions {
-            if !game.shares_information(viewer, decision.player()) {
-                continue;
-            }
-            if matches!(decision, Decision::DiscardFromRevealedHand { owner: revealed, .. } if *revealed == owner)
-            {
-                exposed.extend(game.revealed_hand_objects(decision));
-            } else if let Decision::SelectObjects { candidates, .. } = decision {
-                // The offers name these cards to whoever picks among them.
-                exposed.extend(candidates);
-                exposed.extend(decision.revealed_objects());
-            } else {
-                exposed.extend(decision.revealed_objects());
-            }
-        }
-        exposed.retain(|object| hand.contains(*object));
-        exposed.sort_unstable();
-        exposed.dedup();
-        exposed
-    }
-
-    /// Exact library objects visible now. Remembered positions provide a
-    /// definition, while a current inspection exposes the object itself.
-    pub(crate) fn library(&self, owner: PlayerId) -> &[ObjectId] {
-        self.libraries[owner.0].get_or_init(|| self.read_library(owner))
-    }
-
-    fn read_library(&self, owner: PlayerId) -> Vec<ObjectId> {
-        let game = self.game;
-        let viewer = self.viewer;
-        let library = game.state.zones.zone_objects(ZoneType::Library, owner);
-        if game.inspects_zone(viewer, owner, ZoneType::Library) {
-            let mut exposed = library.to_vec();
-            exposed.sort_unstable();
-            return exposed;
-        }
-
-        let mut exposed = Vec::new();
-        if game.sees_library_top(viewer, owner) {
-            exposed.extend(library.last().copied());
-        }
-        if let Some(suspended) = &game.state.suspended_decision {
-            exposed.extend_from_slice(self.public());
-            for decision in suspended.decisions() {
-                exposed.extend(decision.public_pile_objects());
-                if game.shares_information(viewer, decision.player()) {
-                    exposed.extend(decision.revealed_objects());
-                }
-                if let Some((inspector, objects)) = decision.library_inspection() {
-                    if game.shares_information(viewer, inspector) {
-                        exposed.extend(objects);
-                    }
-                }
-            }
-            exposed.extend(game.inspected_library_movers(viewer));
-            exposed.retain(|object| library.contains(*object));
-        }
-        exposed.sort_unstable();
-        exposed.dedup();
-        exposed
-    }
-
-    fn collect_pins(&self) -> Vec<ObjectId> {
-        let mut pinned = self.public().to_vec();
-        pinned.extend(self.game.known_captures(self.viewer));
-        pinned.extend_from_slice(self.opponent_hand());
-        for owner in [self.viewer, PlayerId(1 - self.viewer.0)] {
-            pinned.extend_from_slice(self.library(owner));
-        }
-        pinned.sort_unstable();
-        pinned.dedup();
-        pinned
-    }
-
-    pub(crate) fn unseen_objects(&self, owner: PlayerId) -> Vec<ObjectId> {
-        let pins = self.pinned.get_or_init(|| self.collect_pins());
-        unseen_objects(self.game, owner, self.viewer, pins)
-    }
-}
 
 /// What a sampled world must honor for one viewer, read from the root once.
 pub(crate) struct HiddenCommitments {
@@ -220,6 +76,8 @@ impl RetainedSlot {
     }
 }
 
+type KeywordCost = fn(&PrintedCharacteristics) -> Option<&ManaCost>;
+
 /// Cards occupying each kind of hidden slot, in exile or battlefield order.
 pub(crate) struct HiddenSlots {
     foretold: Vec<ObjectId>,
@@ -227,12 +85,19 @@ pub(crate) struct HiddenSlots {
     /// Face-down spells and permanents that were cast that way, so only a
     /// morph card can back them (CR 702.37c).
     morphs: Vec<ObjectId>,
+    /// Face-down spells and permanents cast with ward {2}, which only a
+    /// disguise card can back (CR 702.168a).
+    disguises: Vec<ObjectId>,
     manifests: Vec<ObjectId>,
 }
 
 impl HiddenSlots {
     pub(super) fn len(&self) -> usize {
-        self.foretold.len() + self.face_down_exile.len() + self.morphs.len() + self.manifests.len()
+        self.foretold.len()
+            + self.face_down_exile.len()
+            + self.morphs.len()
+            + self.disguises.len()
+            + self.manifests.len()
     }
 
     pub(super) fn cards(&self) -> impl Iterator<Item = ObjectId> + '_ {
@@ -240,6 +105,7 @@ impl HiddenSlots {
             .iter()
             .chain(&self.face_down_exile)
             .chain(&self.morphs)
+            .chain(&self.disguises)
             .chain(&self.manifests)
             .copied()
     }
@@ -254,7 +120,7 @@ impl HiddenSlots {
     /// Give equivalent unseen pools the same starting order. A previous deal
     /// may have swapped printings between a manifest and other hidden slots.
     pub(super) fn shuffle_pool(&self, game: &Game, pool: &mut [ObjectId], rng: &mut impl Rng) {
-        if !self.morphs.is_empty() || !self.manifests.is_empty() {
+        if !self.morphs.is_empty() || !self.disguises.is_empty() || !self.manifests.is_empty() {
             pool.sort_unstable_by_key(|object| {
                 (game.state[*object].retained_base().0, object.slot())
             });
@@ -273,45 +139,39 @@ impl HiddenSlots {
         pool: &mut Vec<ObjectId>,
         rng: &mut impl Rng,
     ) -> Option<Self> {
-        let foretold_count = self.foretold.len();
-        let bears_foretell =
-            |object: ObjectId| game.state[object].retained_base().1.foretell().is_some();
-        let morph_count = self.morphs.len();
-        let bears_morph = |object: ObjectId| game.state[object].retained_base().1.morph().is_some();
-        let holds = |bears: &dyn Fn(ObjectId) -> bool, count: usize| {
+        // These keywords occur on disjoint printings, so the draws cannot
+        // starve each other.
+        let holds = |cost: KeywordCost, count: usize| {
             pool.iter()
-                .filter(|&&object| bears(object))
+                .filter(|&&object| cost(game.state[object].retained_base().1).is_some())
                 .take(count)
                 .count()
                 == count
         };
-        // No card has both foretell and morph, so the two draws can't starve
-        // each other.
         if pool.len() < self.len()
-            || !holds(&bears_foretell, foretold_count)
-            || !holds(&bears_morph, morph_count)
+            || !holds(PrintedCharacteristics::foretell, self.foretold.len())
+            || !holds(PrintedCharacteristics::morph, self.morphs.len())
+            || !holds(PrintedCharacteristics::disguise, self.disguises.len())
         {
             return None;
         }
-        let foretold = pool
-            .extract_if(.., |object| bears_foretell(*object))
-            .take(foretold_count)
-            .collect();
-        if foretold_count > 0 {
-            // The first eligible cards are a uniform ordered draw, but
-            // removing them favors ineligible cards near the front.
-            pool.shuffle(rng);
-        }
-        let morphs = pool
-            .extract_if(.., |object| bears_morph(*object))
-            .take(morph_count)
-            .collect();
-        if morph_count > 0 {
-            pool.shuffle(rng);
-        }
+        let mut draw = |cost: KeywordCost, count: usize| {
+            let cards = pool
+                .extract_if(.., |object| {
+                    cost(game.state[*object].retained_base().1).is_some()
+                })
+                .take(count)
+                .collect();
+            if count > 0 {
+                // Removing the first eligible cards favors ineligible cards near the front.
+                pool.shuffle(rng);
+            }
+            cards
+        };
         Some(Self {
-            foretold,
-            morphs,
+            foretold: draw(PrintedCharacteristics::foretell, self.foretold.len()),
+            morphs: draw(PrintedCharacteristics::morph, self.morphs.len()),
+            disguises: draw(PrintedCharacteristics::disguise, self.disguises.len()),
             face_down_exile: pool.drain(..self.face_down_exile.len()).collect(),
             manifests: pool.drain(..self.manifests.len()).collect(),
         })
@@ -328,8 +188,8 @@ impl HiddenSlots {
         hand: &mut [ObjectId],
         reserved: &mut [(usize, ObjectId)],
     ) {
-        let face_down: Vec<_> = [&self.morphs[..], &self.manifests].concat();
-        let dealt: Vec<_> = [&deal.morphs[..], &deal.manifests].concat();
+        let face_down: Vec<_> = [&self.morphs[..], &self.disguises, &self.manifests].concat();
+        let dealt: Vec<_> = [&deal.morphs[..], &deal.disguises, &deal.manifests].concat();
         if !dealt.is_empty() {
             let mapping = game.replace_face_down_backings(owner, &face_down, &dealt);
             rebind(
@@ -361,9 +221,7 @@ impl HiddenSlots {
         for grant in &mut permissions.grants {
             rebound(&mut grant.object);
         }
-        for record in &mut permissions.face_down {
-            rebound(&mut record.object);
-        }
+        game.state.rebind_face_down_exile(rebound);
         for link in &mut game.state.exile_links {
             rebound(&mut link.exiled_object);
         }
@@ -404,13 +262,9 @@ struct InspectionSlot {
 struct HiddenAllocation {
     foretold: BTreeMap<String, u32>,
     morphs: BTreeMap<String, u32>,
+    disguises: BTreeMap<String, u32>,
     unrestricted: BTreeMap<String, u32>,
     ways: u128,
-}
-
-fn hidden_from(game: &Game, source: &ZoneSelection, viewer: PlayerId) -> bool {
-    matches!(source.zone, ZoneType::Hand | ZoneType::Library)
-        && !game.shares_information(viewer, source.owner)
 }
 
 /// A hidden slot is judged by the printing its card retains, so a face-down
@@ -462,59 +316,30 @@ impl HiddenCommitments {
     /// Pinned cards currently in `owner`'s library: they rejoin the sampled
     /// library after the deal instead of entering the unseen pool.
     pub(crate) fn pinned_library_objects(&self, game: &Game, owner: PlayerId) -> Vec<ObjectId> {
-        self.pinned
+        // A token that left the battlefield lingers in the library until
+        // state-based actions run; it is not a card (CR 111.6, 111.7), so it
+        // stays in the library like a pin.
+        let mut objects: Vec<ObjectId> = self
+            .pinned
             .iter()
             .copied()
             .filter(|object| game.state.zones.contains(*object, ZoneType::Library, owner))
-            .collect()
+            .collect();
+        objects.extend(
+            game.state
+                .zones
+                .zone_objects(ZoneType::Library, owner)
+                .iter()
+                .copied()
+                .filter(|&object| !game.state[object].is_card() && !self.pins(object)),
+        );
+        objects
     }
 
-    /// `owner`'s cards this viewer cannot see; see [`Game::unseen_objects`].
-    pub(crate) fn unseen_objects(&self, game: &Game, owner: PlayerId) -> Vec<ObjectId> {
-        unseen_objects(game, owner, self.viewer, &self.pinned)
+    /// Keep the original pins even when reading a redealt branch.
+    pub(crate) fn unseen_objects(&self, view: &View<'_>, owner: PlayerId) -> Vec<ObjectId> {
+        view.unseen_with_pins(owner, &self.pinned)
     }
-
-    pub(crate) fn hidden_slots(&self, game: &Game, owner: PlayerId) -> HiddenSlots {
-        game.hidden_slots(owner, self.viewer, &self.pinned)
-    }
-}
-
-fn unseen_objects(
-    game: &Game,
-    owner: PlayerId,
-    viewer: PlayerId,
-    pinned: &[ObjectId],
-) -> Vec<ObjectId> {
-    let zones: &[ZoneType] = if owner == viewer {
-        &[ZoneType::Library]
-    } else {
-        &[ZoneType::Hand, ZoneType::Library]
-    };
-    let size = zones
-        .iter()
-        .map(|&zone| game.state.zones.size(zone, owner))
-        .sum();
-    let mut objects = Vec::with_capacity(size);
-    for &zone in zones {
-        let entries = game.state.zones.zone_objects(zone, owner).iter().copied();
-        if zone == ZoneType::Library && !pinned.is_empty() {
-            objects.extend(entries.filter(|object| !pinned.contains(object)));
-        } else {
-            objects.extend(entries);
-        }
-    }
-    let unpinned = |object: &ObjectId| pinned.binary_search(object).is_err();
-    objects.extend(
-        game.hidden_face_down_exile(owner, viewer)
-            .into_iter()
-            .filter(unpinned),
-    );
-    objects.extend(
-        game.hidden_face_down(owner, viewer)
-            .map(|(object, _)| object)
-            .filter(unpinned),
-    );
-    objects
 }
 
 impl GameState {
@@ -563,104 +388,6 @@ impl GameState {
 }
 
 impl Game {
-    /// A whole-zone inspection pins that zone while its caller is suspended.
-    /// A library-only selection grants no access to the opponent's hand.
-    pub(crate) fn inspects_zone(&self, viewer: PlayerId, owner: PlayerId, zone: ZoneType) -> bool {
-        matches!(zone, ZoneType::Hand | ZoneType::Library)
-            && (self.searches_private_zones(viewer, owner)
-                || self
-                    .state
-                    .suspended_decision
-                    .as_ref()
-                    .is_some_and(|suspended| {
-                        suspended.decisions().any(|decision| {
-                            matches!(decision, Decision::SelectObjects { from: Some(domain), .. }
-                                if domain.whole_zones().iter().any(|source| source.owner == owner && source.zone == zone)
-                                    && self.can_inspect_selection(viewer, decision))
-                                || matches!(decision, Decision::ExileLinked { player, owner: target_owner, zone: target_zone, .. }
-                                    if *target_owner == owner && *target_zone == zone
-                                        && self.shares_information(viewer, *player))
-                        })
-                    }))
-    }
-
-    pub(crate) fn sees_entire_hand(&self, viewer: PlayerId, owner: PlayerId) -> bool {
-        self.shares_information(viewer, owner)
-            || self.reveals_opponent_hand(viewer)
-            || self.inspects_zone(viewer, owner, ZoneType::Hand)
-    }
-
-    /// `owner`'s face-down spells and permanents whose card `viewer` may not
-    /// look at (CR 708.5), each with whether it was cast face down.
-    fn hidden_face_down(
-        &self,
-        owner: PlayerId,
-        viewer: PlayerId,
-    ) -> impl Iterator<Item = (ObjectId, bool)> + '_ {
-        let spells = self.state.stack_objects.iter().filter_map(move |item| {
-            let StackObject::Spell(spell) = item else {
-                return None;
-            };
-            let object = spell.object;
-            (self.state[object].is_face_down()
-                && self.state[object].owner == owner
-                && !self.shares_information(viewer, spell.controller))
-            .then_some((object, true))
-        });
-        let permanents = (0..self.state.players.len()).flat_map(move |seat| {
-            self.iter_battlefield_including_phased_out(PlayerId(seat))
-                .filter_map(move |id| {
-                    let permanent = self.state.permanents[id].as_ref()?;
-                    let object = permanent.object;
-                    (self.state[object].is_face_down()
-                        && self.state[object].owner == owner
-                        && self
-                            .observed_permanent_definition(viewer, permanent)
-                            .is_none())
-                    .then_some((object, permanent.spell_entry.is_some()))
-                })
-        });
-        spells.chain(permanents)
-    }
-
-    /// The face-down objects that were not cast that way.
-    #[cfg(test)]
-    pub(super) fn hidden_manifests(
-        &self,
-        owner: PlayerId,
-        viewer: PlayerId,
-    ) -> impl Iterator<Item = ObjectId> + '_ {
-        self.hidden_face_down(owner, viewer)
-            .filter_map(|(object, cast)| (!cast).then_some(object))
-    }
-
-    fn hidden_slots(&self, owner: PlayerId, viewer: PlayerId, pinned: &[ObjectId]) -> HiddenSlots {
-        let unpinned = |object: &ObjectId| pinned.binary_search(object).is_err();
-        let (foretold, face_down_exile) = self
-            .hidden_face_down_exile(owner, viewer)
-            .into_iter()
-            .filter(unpinned)
-            .partition(|object| self.is_foretold(*object));
-        let mut morphs = Vec::new();
-        let mut manifests = Vec::new();
-        for (object, cast) in self
-            .hidden_face_down(owner, viewer)
-            .filter(|(object, _)| unpinned(object))
-        {
-            if cast {
-                morphs.push(object);
-            } else {
-                manifests.push(object);
-            }
-        }
-        HiddenSlots {
-            foretold,
-            face_down_exile,
-            morphs,
-            manifests,
-        }
-    }
-
     /// Back the face-down objects in slot order and return where displaced
     /// printings went so pending zone assignments can follow them.
     fn replace_face_down_backings(
@@ -751,7 +478,7 @@ impl Game {
     pub(crate) fn capture_bindings(
         &self,
         what: &ObjectSelector,
-        frame: &EffectFrame,
+        frame: &Frame,
     ) -> Vec<ObjectBinding> {
         let mut objects = self.select(what, frame);
         // CR 603.10a, 608.2h: a look-back trigger remembers what the
@@ -761,19 +488,20 @@ impl Game {
         {
             objects.extend(self.select_one_or_lki(what, frame));
         }
-        let viewers = [PlayerId(0), PlayerId(1)].map(|viewer| self.visible_objects(viewer));
-        let remembered = (objects.len() > 1 && frame.remembered.len() > 16).then(|| {
+        let viewers = [PlayerId(0), PlayerId(1)].map(|viewer| self.view_for_seat(viewer));
+        let remembered = (objects.len() > 1 && frame.scope().remembered.len() > 16).then(|| {
             let mut index = BTreeMap::new();
-            for binding in frame.remembered.iter() {
+            for binding in frame.scope().remembered.iter() {
                 index.entry(binding.object).or_insert(binding);
             }
             index
         });
         let selected = (objects.len() > 1
-            && frame.selected_from.is_some()
-            && frame.selected.len() > 16)
+            && frame.scope().selected_from.is_some()
+            && frame.scope().selected.len() > 16)
             .then(|| {
                 frame
+                    .scope()
                     .selected
                     .iter()
                     .copied()
@@ -788,6 +516,7 @@ impl Game {
                 let existing = match &remembered {
                     Some(index) => index.get(&object).copied(),
                     None => frame
+                        .scope()
                         .remembered
                         .iter()
                         .find(|binding| binding.object == object),
@@ -799,10 +528,14 @@ impl Game {
                     }
                     return binding;
                 }
-                let source = frame.selected_from.as_ref().filter(|_| match &selected {
-                    Some(index) => index.contains(&object),
-                    None => frame.selected.contains(&object),
-                });
+                let source = frame
+                    .scope()
+                    .selected_from
+                    .as_ref()
+                    .filter(|_| match &selected {
+                        Some(index) => index.contains(&object),
+                        None => frame.scope().selected.contains(&object),
+                    });
                 let zone = self.state.zones.zone_of(object);
                 let selection = zone
                     .filter(|zone| matches!(zone, ZoneType::Hand | ZoneType::Library))
@@ -824,63 +557,13 @@ impl Game {
                 ObjectBinding {
                     object,
                     selection,
-                    known_to: [PlayerId(0), PlayerId(1)].map(|viewer| {
-                        known[viewer.0]
-                            || source
-                                .is_some_and(|source| self.shares_information(viewer, source.owner))
+                    known_to: viewers.each_ref().map(|view| {
+                        known[view.viewer.0]
+                            || source.is_some_and(|source| view.shares(source.owner))
                     }),
                 }
             })
             .collect()
-    }
-
-    fn inspection_slots(&self, viewer: PlayerId) -> BTreeMap<ObjectId, Vec<InspectionSlot>> {
-        let mut slots: BTreeMap<ObjectId, Vec<InspectionSlot>> = BTreeMap::new();
-        let Some(suspended) = &self.state.suspended_decision else {
-            return slots;
-        };
-        for decision in suspended.decisions() {
-            if let Some((owner, objects)) = decision.library_inspection() {
-                if !self.shares_information(viewer, owner) {
-                    let facts = self.library_facts(owner, viewer);
-                    // OrderLibrary's inspection stays in its original places
-                    // while choices record the new order.
-                    for (position, object) in
-                        self.library_from_top(owner).take(objects.len()).enumerate()
-                    {
-                        slots.entry(object).or_default().push(InspectionSlot {
-                            owner,
-                            positions: 0..objects.len(),
-                            definition: facts.get(&position).copied(),
-                        });
-                    }
-                }
-            }
-        }
-        let mut library_facts = [None, None];
-        for batch in self.pending_batches() {
-            // Top departures commit in proposal order. Count exposed movers
-            // too, since each consumes one rank before the next move.
-            let mut top_ranks = [0; 2];
-            for (object, zone, _, entry) in batch.pending_movers() {
-                if zone == ZoneType::Library && entry.library_departure == LibraryDeparture::Top {
-                    let Ok(record) = self.state.object(object) else {
-                        continue;
-                    };
-                    let owner = record.owner;
-                    let rank = &mut top_ranks[owner.0];
-                    let facts = library_facts[owner.0]
-                        .get_or_insert_with(|| self.library_facts(owner, viewer));
-                    slots.entry(object).or_default().push(InspectionSlot {
-                        owner,
-                        positions: *rank..*rank + 1,
-                        definition: facts.get(rank).copied(),
-                    });
-                    *rank += 1;
-                }
-            }
-        }
-        slots
     }
 
     fn inspection_slot_matches(
@@ -905,60 +588,10 @@ impl Game {
     /// the suspended continuation, outermost first.
     pub(crate) fn captured_bindings(&self) -> impl Iterator<Item = &ObjectBinding> {
         let frames = self
-            .state
-            .cast_caller
-            .as_deref()
-            .into_iter()
-            .chain(self.state.suspended_decision.as_ref())
-            .flat_map(|suspended| {
-                suspended
-                    .callers()
-                    .filter_map(|(frame, _)| {
-                        let captures = frame.new_captures();
-                        (!captures.is_empty()).then_some(captures)
-                    })
-                    .collect::<smallvec::SmallVec<[_; 4]>>()
-                    .into_iter()
-                    .rev()
-            });
+            .suspended_resolutions()
+            .flat_map(|suspended| suspended.callers().rev())
+            .map(|(frame, _)| frame.new_captures());
         self.state.trigger_bindings().chain(frames.flatten())
-    }
-
-    /// Still-live captures whose exact subject is known to this viewer.
-    pub(crate) fn known_captures(&self, viewer: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
-        self.captured_bindings()
-            .filter(move |binding| {
-                binding.known_to[viewer.0]
-                    && self.state.live(binding.object) == Some(binding.object)
-            })
-            .map(|binding| binding.object)
-    }
-
-    pub(crate) fn visible_objects(&self, viewer: PlayerId) -> VisibleObjects<'_> {
-        VisibleObjects {
-            game: self,
-            viewer,
-            checked_exile: Cell::new(false),
-            face_down: OnceCell::new(),
-            public: OnceCell::new(),
-            opponent_hand: OnceCell::new(),
-            libraries: Default::default(),
-            pinned: OnceCell::new(),
-        }
-    }
-
-    /// Exact objects already known to this viewer must not be exchanged for a
-    /// same-definition copy. Departed incarnations impose no current-zone slot.
-    pub(crate) fn pinned_objects(&self, viewer: PlayerId) -> Vec<ObjectId> {
-        self.visible_objects(viewer).collect_pins()
-    }
-
-    /// `owner`'s cards that `viewer` cannot see: the library, face-down
-    /// exile, hidden manifests and, for an opponent, the hand including known
-    /// cards. Pinned library cards stay in place. Face-down objects contribute
-    /// their retained printings.
-    pub fn unseen_objects(&self, owner: PlayerId, viewer: PlayerId) -> Vec<ObjectId> {
-        self.visible_objects(viewer).unseen_objects(owner)
     }
 
     /// The event batches of the suspended continuation, outermost first.
@@ -966,40 +599,8 @@ impl Game {
         self.state
             .suspended_decision
             .iter()
-            .flat_map(|suspended| suspended.callers())
-            .filter_map(|(frame, _)| frame.batch.as_ref())
-            .collect::<smallvec::SmallVec<[_; 2]>>()
-            .into_iter()
-            .rev()
-    }
-
-    /// Library cards a pending batch moves after a private choice from a
-    /// looked-at prefix (`LibraryDeparture::Inspected`) whose chooser shares
-    /// information with `viewer`. They stay exact while replacements resolve.
-    pub(crate) fn inspected_library_movers(&self, viewer: PlayerId) -> Vec<ObjectId> {
-        let Some(suspended) = &self.state.suspended_decision else {
-            return Vec::new();
-        };
-        let mut movers = Vec::new();
-        for (frame, _) in suspended.callers() {
-            let Some(batch) = frame.batch.as_ref() else {
-                continue;
-            };
-            if !self.shares_information(viewer, frame.controller) {
-                continue;
-            }
-            for (object, from, _, entry) in batch.pending_movers() {
-                if from == ZoneType::Library
-                    && entry.library_departure == LibraryDeparture::Inspected
-                {
-                    movers.push(object);
-                }
-            }
-        }
-        if movers.is_empty() {
-            return movers;
-        }
-        self.live_sorted(movers.into_iter())
+            .flat_map(|suspended| suspended.callers().rev())
+            .filter_map(|(frame, _)| frame.frame.batch.as_ref())
     }
 
     /// Objects outside public zones that every player sees: prospective
@@ -1009,7 +610,8 @@ impl Game {
     /// or a miracle trigger.
     /// Every viewer's projection and both samplers
     /// read this one rule; neither sampler may exchange them.
-    pub(crate) fn pending_public_objects(&self) -> Vec<ObjectId> {
+    /// Candidates can repeat or have departed. Check liveness or zone membership.
+    pub(super) fn pending_public_object_iter(&self) -> impl Iterator<Item = ObjectId> + '_ {
         let entries = self.pending_batches().flat_map(EventBatch::public_entries);
         let revealed = self
             .state
@@ -1035,13 +637,15 @@ impl Game {
                     .map(|trigger| &trigger.occurrence),
             )
             .filter_map(|trigger| self.miracle_source(trigger));
-        self.live_sorted(
-            entries
-                .chain(revealed)
-                .chain(opening_reveals)
-                .chain(self.stack_revealed_hand_objects())
-                .chain(miracles),
-        )
+        entries
+            .chain(revealed)
+            .chain(opening_reveals)
+            .chain(self.stack_revealed_hand_objects())
+            .chain(miracles)
+    }
+
+    pub(crate) fn pending_public_objects(&self) -> Vec<ObjectId> {
+        self.live_sorted(self.pending_public_object_iter())
     }
 
     /// Hand cards revealed for behold, splice, or a reveal cost. A card revealed
@@ -1079,165 +683,13 @@ impl Game {
         self.live_sorted(movers)
     }
 
-    fn live_sorted(&self, objects: impl Iterator<Item = ObjectId>) -> Vec<ObjectId> {
+    pub(super) fn live_sorted(&self, objects: impl Iterator<Item = ObjectId>) -> Vec<ObjectId> {
         let mut objects: Vec<_> = objects
             .filter(|object| self.state.live(*object).is_some())
             .collect();
         objects.sort_unstable();
         objects.dedup();
         objects
-    }
-
-    /// Read every retained commitment for `viewer` from this root. Slots are
-    /// collected before any hidden-zone reassignment; known exact captures are
-    /// pinned rather than slotted, even when another owner holds an unknown
-    /// alias of the same capture.
-    pub(crate) fn hidden_commitments(&self, viewer: PlayerId) -> HiddenCommitments {
-        let pinned = self.pinned_objects(viewer);
-        let mut slots = BTreeMap::<ObjectId, RetainedSlot>::new();
-        let mut minimums = Vec::new();
-        let mut retain = |source: Option<&ZoneSelection>, selected: &[ObjectId]| {
-            let Some(source) = source.filter(|source| hidden_from(self, source, viewer)) else {
-                return;
-            };
-            for object in selected {
-                // Moved selections keep their old identity and no longer
-                // bind a hidden source slot. Public results must never be sampled.
-                if pinned.binary_search(object).is_err()
-                    && matches!(
-                        self.state.zones.zone_of(*object),
-                        Some(ZoneType::Hand | ZoneType::Library)
-                    )
-                {
-                    // Inherited child bindings repeat the same constraint;
-                    // retain each requirement once for the shared assignment.
-                    slots.entry(*object).or_default().require(source);
-                }
-            }
-        };
-        if let Some(suspended) = &self.state.suspended_decision {
-            for part in suspended.continuation() {
-                match part {
-                    ResolutionRef::Frame(frame) => {
-                        retain(frame.selected_from.as_deref(), &frame.selected)
-                    }
-                    ResolutionRef::Decision(Decision::SelectObjects {
-                        from,
-                        candidates,
-                        selected,
-                        min,
-                        walk,
-                        slots,
-                        ..
-                    }) => {
-                        // Earlier choosers' hidden-hand picks, and what they
-                        // passed over, stay cards in their owners' hands.
-                        for &object in walk
-                            .iter()
-                            .flat_map(|walk| walk.chosen.iter().chain(&walk.unchosen))
-                        {
-                            if self.state.zones.zone_of(object) == Some(ZoneType::Hand) {
-                                let source = ZoneSelection {
-                                    owner: self.state[object].owner,
-                                    zone: ZoneType::Hand,
-                                    predicate: CardPredicate::default(),
-                                };
-                                retain(Some(&source), &[object]);
-                            }
-                        }
-                        // Picks already made from a hidden pool keep
-                        // satisfying its predicate in every sampled world.
-                        // A slotted pick fills one of its slots, so a resampled
-                        // card must still match at least one.
-                        let Some(domain) = from else { continue };
-                        for source in domain.sources() {
-                            if let Some(slots) = slots {
-                                let mut source = source.clone();
-                                source.predicate = CardPredicate {
-                                    any_of: slots.to_vec(),
-                                    ..CardPredicate::default()
-                                };
-                                retain(Some(&source), selected);
-                            } else {
-                                retain(Some(source), selected);
-                            }
-                        }
-                        for source in domain.whole_zones() {
-                            // Public candidates already satisfy part of the shared quota.
-                            let other = if domain.whole_zones().len() == 1 {
-                                0
-                            } else {
-                                candidates
-                                    .iter()
-                                    .filter(|&&object| {
-                                        self.state.zones.zone_of(object) != Some(source.zone)
-                                            || self.state[object].owner != source.owner
-                                    })
-                                    .count()
-                            };
-                            minimums.push(SelectionMinimum {
-                                source: source.clone(),
-                                min: min.saturating_sub(other),
-                                hidden: hidden_from(self, source, viewer)
-                                    && !self.inspects_zone(viewer, source.owner, source.zone),
-                            });
-                        }
-                    }
-                    ResolutionRef::Decision(_) => {}
-                }
-            }
-            for decision in suspended.decisions() {
-                let Some((owner, object_ids)) = decision.library_inspection() else {
-                    continue;
-                };
-                let source = ZoneSelection {
-                    owner,
-                    zone: ZoneType::Library,
-                    predicate: Default::default(),
-                };
-                let objects: Vec<_> = object_ids
-                    .iter()
-                    .filter_map(|object_id| self.state.live(*object_id))
-                    .collect();
-                retain(Some(&source), &objects);
-                // A private inspection can decline when no card qualifies.
-                // The inspection's positions survive without a match quota.
-            }
-        }
-        for binding in self.captured_bindings() {
-            retain(
-                binding.selection.as_ref(),
-                std::slice::from_ref(&binding.object),
-            );
-        }
-        // A hidden pending move retains its source zone. A top departure also
-        // retains its rank, as recorded in inspection_slots.
-        for batch in self.pending_batches() {
-            for (object, zone, ..) in batch.pending_movers() {
-                if !matches!(zone, ZoneType::Hand | ZoneType::Library)
-                    || pinned.binary_search(&object).is_ok()
-                    || self.state.zones.zone_of(object) != Some(zone)
-                {
-                    continue;
-                }
-                let owner = self.state[object].owner;
-                if zone == ZoneType::Hand && self.shares_information(viewer, owner) {
-                    continue;
-                }
-                slots.entry(object).or_default().require(&ZoneSelection {
-                    owner,
-                    zone,
-                    predicate: CardPredicate::default(),
-                });
-            }
-        }
-        HiddenCommitments {
-            viewer,
-            pinned,
-            slots,
-            minimums,
-            inspections: self.inspection_slots(viewer),
-        }
     }
 
     /// Exact ordered face-down exile and manifest fills that leave the selected
@@ -1289,7 +741,7 @@ impl Game {
         let mut take = |mut counts: BTreeMap<String, u32>| {
             let mut chosen: Vec<_> = pool
                 .extract_if(.., |object| {
-                    let name = &self.state[*object].retained_base().1.name;
+                    let name = self.state[*object].retained_base().1.name.as_str();
                     if let Some(count) = counts.get_mut(name).filter(|count| **count > 0) {
                         *count -= 1;
                         return true;
@@ -1303,6 +755,7 @@ impl Game {
         };
         let foretold = take(allocation.foretold);
         let morphs = take(allocation.morphs);
+        let disguises = take(allocation.disguises);
         let mut manifests = take(allocation.unrestricted);
         if slots.len() > 0 {
             // Name-based removal can bias the remaining library order.
@@ -1313,6 +766,7 @@ impl Game {
             foretold,
             face_down_exile,
             morphs,
+            disguises,
             manifests,
         })
     }
@@ -1325,16 +779,15 @@ impl Game {
     ) -> Vec<HiddenAllocation> {
         let owner = PlayerId(1 - commitments.viewer.0);
         let mut pool = BTreeMap::<String, Vec<ObjectId>>::new();
-        let mut unseen = commitments.unseen_objects(self, owner);
+        let view = self.view_for_seat(commitments.viewer);
+        let mut unseen = commitments.unseen_objects(&view, owner);
         let original = unseen.clone();
-        let Some(reserved) =
-            self.reserve_library_facts(owner, commitments.viewer, &mut unseen, commitments)
-        else {
+        let Some(reserved) = view.reserve_library_facts(owner, &mut unseen, commitments) else {
             return Vec::new();
         };
         let inspections = &commitments.inspections;
         for object in unseen {
-            pool.entry(self.state[object].retained_base().1.name.clone())
+            pool.entry(self.state[object].retained_base().1.name.to_string())
                 .or_default()
                 .push(object);
         }
@@ -1346,10 +799,18 @@ impl Game {
         }
         // Slots only some cards can fill: names that bear the keyword, less
         // the copies already spoken for.
-        let bearers = |bears: fn(&crate::state::card::PrintedCharacteristics) -> bool,
-                       spoken_for: &[&BTreeMap<String, u32>]| {
-            pool.iter()
-                .filter(|(_, objects)| bears(self.state[objects[0]].retained_base().1))
+        let fills = |cost: Option<KeywordCost>,
+                     count,
+                     ways,
+                     spoken_for: &[&BTreeMap<String, u32>]| {
+            if count == 0 {
+                return vec![(BTreeMap::new(), ways)];
+            }
+            let names: Vec<_> = pool
+                .iter()
+                .filter(|(_, objects)| {
+                    cost.is_none_or(|cost| cost(self.state[objects[0]].retained_base().1).is_some())
+                })
                 .map(|(name, objects)| {
                     let used: u32 = spoken_for
                         .iter()
@@ -1357,67 +818,59 @@ impl Game {
                         .sum();
                     (name.clone(), (objects.len() as u32).saturating_sub(used))
                 })
-                .collect::<Vec<_>>()
+                .collect();
+            let mut out = Vec::new();
+            enumerate_names(&names, count, ways, &mut BTreeMap::new(), &mut out);
+            out
         };
         let foretold = hidden.foretold.len() as u32;
         let morphs = hidden.morphs.len() as u32;
+        let disguises = hidden.disguises.len() as u32;
         let unrestricted = (hidden.face_down_exile.len() + hidden.manifests.len()) as u32;
-        let mut foretold_fills = Vec::new();
-        enumerate_names(
-            &bearers(|card| card.foretell().is_some(), &[hand]),
-            foretold,
-            1,
-            &mut BTreeMap::new(),
-            &mut foretold_fills,
-        );
         let mut allocations = Vec::new();
-        for (foretold, ways) in foretold_fills {
-            let mut morph_fills = Vec::new();
-            enumerate_names(
-                &bearers(|card| card.morph().is_some(), &[hand, &foretold]),
+        for (foretold, ways) in fills(Some(PrintedCharacteristics::foretell), foretold, 1, &[hand])
+        {
+            for (morphs, ways) in fills(
+                Some(PrintedCharacteristics::morph),
                 morphs,
                 ways,
-                &mut BTreeMap::new(),
-                &mut morph_fills,
-            );
-            for (morphs, ways) in morph_fills {
-                // Other hidden exile slots and manifests take any remaining
-                // printing.
-                let residual: Vec<_> = pool
-                    .iter()
-                    .map(|(name, objects)| {
-                        let used = hand.get(name).copied().unwrap_or(0)
-                            + foretold.get(name).copied().unwrap_or(0)
-                            + morphs.get(name).copied().unwrap_or(0);
-                        (name.clone(), objects.len() as u32 - used)
-                    })
-                    .collect();
-                let mut unrestricted_fills = Vec::new();
-                enumerate_names(
-                    &residual,
-                    unrestricted,
+                &[hand, &foretold],
+            ) {
+                for (disguises, ways) in fills(
+                    Some(PrintedCharacteristics::disguise),
+                    disguises,
                     ways,
-                    &mut BTreeMap::new(),
-                    &mut unrestricted_fills,
-                );
-                allocations.extend(unrestricted_fills.into_iter().map(|(unrestricted, ways)| {
-                    HiddenAllocation {
-                        foretold: foretold.clone(),
-                        morphs: morphs.clone(),
+                    &[hand, &foretold, &morphs],
+                ) {
+                    for (unrestricted, ways) in fills(
+                        None,
                         unrestricted,
                         ways,
+                        &[hand, &foretold, &morphs, &disguises],
+                    ) {
+                        allocations.push(HiddenAllocation {
+                            foretold: foretold.clone(),
+                            morphs: morphs.clone(),
+                            disguises: disguises.clone(),
+                            unrestricted,
+                            ways,
+                        });
                     }
-                }));
+                }
             }
         }
         let factorial = |n: u32| (1..=n).map(u128::from).product::<u128>();
-        let orders = factorial(foretold) * factorial(morphs) * factorial(unrestricted);
+        let orders = factorial(foretold)
+            * factorial(morphs)
+            * factorial(disguises)
+            * factorial(unrestricted);
         allocations.retain_mut(|allocation| {
             let mut slots = Vec::new();
             for (name, objects) in &pool {
                 let in_hand = hand.get(name).copied().unwrap_or(0) as usize;
                 let hidden_fill = (allocation.foretold.get(name).copied().unwrap_or(0)
                     + allocation.morphs.get(name).copied().unwrap_or(0)
+                    + allocation.disguises.get(name).copied().unwrap_or(0)
                     + allocation.unrestricted.get(name).copied().unwrap_or(0))
                     as usize;
                 let pinned_hand = objects
@@ -1510,7 +963,8 @@ impl Game {
         let owner = PlayerId(1 - viewer.0);
         let hand = self.state.zones.zone_objects(ZoneType::Hand, owner);
         let library: Vec<_> = self.library_from_top(owner).collect();
-        let mut pool = commitments.unseen_objects(self, owner);
+        let view = self.view_for_seat(viewer);
+        let mut pool = commitments.unseen_objects(&view, owner);
         pool.extend(
             library
                 .iter()
@@ -1523,7 +977,7 @@ impl Game {
             .filter(|object| !commitments.pins(*object))
             .collect();
         let mut slots = Vec::with_capacity(pool.len());
-        let mut hand_minima = self.state.players[owner.0].known_hand.clone();
+        let mut hand_minima = view.known_hand(owner).clone();
         for object in hand
             .iter()
             .copied()
@@ -1563,8 +1017,8 @@ impl Game {
             });
         }
 
-        let library_facts = self.library_deal_facts(owner, viewer);
-        let inspected = self.inspects_zone(viewer, owner, ZoneType::Library);
+        let library_facts = view.library_deal_facts(owner);
+        let inspected = view.inspects_zone(owner, ZoneType::Library);
         for (rank, &original) in library.iter().enumerate() {
             let eligible = match library_facts.get(&rank) {
                 _ if inspected => vec![original],
@@ -1590,36 +1044,33 @@ impl Game {
             });
         }
 
-        let hidden = commitments.hidden_slots(self, owner);
+        let hidden = view.hidden_slots(owner, commitments);
         let foretold = hidden.foretold.len();
         let morphs = hidden.morphs.len();
-        if slots.len() + foretold + morphs > pool.len() {
+        let disguises = hidden.disguises.len();
+        if slots.len() + foretold + morphs + disguises > pool.len() {
             return false;
         }
-        let bearers: Vec<_> = free
-            .iter()
-            .copied()
-            .filter(|object| self.state[*object].retained_base().1.foretell().is_some())
-            .collect();
-        for _ in 0..foretold {
-            slots.push(DealSlot {
-                zone: ZoneType::Exile,
-                rank: None,
-                eligible: bearers.clone(),
-            });
-        }
-        let morph_bearers: Vec<_> = free
-            .iter()
-            .copied()
-            .filter(|object| self.state[*object].retained_base().1.morph().is_some())
-            .collect();
-        for _ in 0..morphs {
-            slots.push(DealSlot {
-                zone: ZoneType::Exile,
-                rank: None,
-                eligible: morph_bearers.clone(),
-            });
-        }
+        let mut add_slots = |cost: KeywordCost, count| {
+            if count == 0 {
+                return;
+            }
+            let eligible: Vec<_> = free
+                .iter()
+                .copied()
+                .filter(|object| cost(self.state[*object].retained_base().1).is_some())
+                .collect();
+            for _ in 0..count {
+                slots.push(DealSlot {
+                    zone: ZoneType::Exile,
+                    rank: None,
+                    eligible: eligible.clone(),
+                });
+            }
+        };
+        add_slots(PrintedCharacteristics::foretell, foretold);
+        add_slots(PrintedCharacteristics::morph, morphs);
+        add_slots(PrintedCharacteristics::disguise, disguises);
         // Remaining exile and manifest slots accept every unpinned printing.
         while slots.len() < pool.len() {
             slots.push(DealSlot {
@@ -1755,7 +1206,8 @@ impl Game {
             *self.state.suspended_decision_mut() = Some(suspended);
         }
         self.repin_library_inspections(commitments.viewer);
-        self.library_knowledge_holds(commitments.viewer)
+        self.view_for_seat(commitments.viewer)
+            .library_knowledge_holds()
     }
 
     fn rebind_suspended_selection(
@@ -1763,11 +1215,26 @@ impl Game {
         suspended: &mut SuspendedResolution,
         rebinding: &Rebinding<'_>,
     ) {
-        self.rebind_frame_selection(&mut suspended.frame, rebinding);
+        let stack = &mut suspended.execution;
+        for frame in stack.callers.iter_mut().chain([&mut stack.active]) {
+            self.rebind_frame_selection(frame, rebinding);
+            match &mut frame.return_to {
+                ReturnAction::Resume(decision)
+                | ReturnAction::DiscardDuringResolution(decision) => {
+                    self.rebind_decision_selection(decision, rebinding)
+                }
+                ReturnAction::ManaOutput(output) => {
+                    if let Some(resume) = &mut output.resume {
+                        self.rebind_decision_selection(resume, rebinding);
+                    }
+                }
+                _ => {}
+            }
+        }
         self.rebind_decision_selection(&mut suspended.decision, rebinding);
     }
 
-    fn rebind_frame_selection(&self, frame: &mut EffectFrame, rebinding: &Rebinding<'_>) {
+    fn rebind_frame_selection(&self, frame: &mut Frame, rebinding: &Rebinding<'_>) {
         // Eligibility belongs to the joint mapping, not this alias's selector.
         // A selection from Remembered has no zone marker of its own, and a
         // child may remember or otherwise alias a selected exact object.
@@ -1777,75 +1244,44 @@ impl Game {
             {
                 rebind(reordered.iter_mut(), objects);
             }
-            for pending in &mut batch.events {
+            batch.events.for_each_mut(|pending| {
                 if let ProposedEvent::ZoneMove { object_id, .. } = &mut pending.event {
                     rebind(std::iter::once(object_id), objects);
                 }
-            }
+            });
         }
-        rebind(frame.selected.iter_mut(), objects);
-        rebind(frame.unselected.iter_mut(), objects);
-        rebind(
-            frame
-                .remembered
-                .edit()
-                .iter_mut()
-                .map(|binding| &mut binding.object),
-            objects,
-        );
-        rebind(frame.moved.iter_mut(), objects);
-        if frame
-            .moved_from
-            .iter()
-            .any(|d| objects.get(&d.object).is_some_and(|&id| id != d.object))
-        {
-            frame.moved_from = frame
+        if let Some(scope) = &mut frame.scope {
+            rebind(scope.selected.iter_mut(), objects);
+            rebind(scope.unselected.iter_mut(), objects);
+            rebind(scope.created.iter_mut(), objects);
+            rebind(
+                scope
+                    .remembered
+                    .edit()
+                    .iter_mut()
+                    .map(|binding| &mut binding.object),
+                objects,
+            );
+        }
+        if let Some(results) = &mut frame.results {
+            rebind(results.moved.iter_mut(), objects);
+            rebind(results.this_way.iter_mut(), objects);
+            rebind(results.damaged.iter_mut(), objects);
+            if results
                 .moved_from
                 .iter()
-                .map(|departure| {
-                    super::decision::RetainedDeparture::new(
-                        *objects.get(&departure.object).unwrap_or(&departure.object),
-                    )
-                })
-                .collect();
-        }
-        rebind(frame.this_way.iter_mut(), objects);
-        rebind(frame.damaged.iter_mut(), objects);
-        rebind(frame.created.iter_mut(), objects);
-        self.rebind_completion_selection(&mut frame.completion, rebinding);
-    }
-
-    fn rebind_completion_selection(
-        &self,
-        completion: &mut FrameCompletion,
-        rebinding: &Rebinding<'_>,
-    ) {
-        match completion {
-            FrameCompletion::Pass(parent) => {
-                self.rebind_frame_selection(std::sync::Arc::make_mut(parent), rebinding)
+                .any(|d| objects.get(&d.object).is_some_and(|&id| id != d.object))
+            {
+                results.moved_from = results
+                    .moved_from
+                    .iter()
+                    .map(|departure| {
+                        super::decision::RetainedDeparture::new(
+                            *objects.get(&departure.object).unwrap_or(&departure.object),
+                        )
+                    })
+                    .collect();
             }
-            FrameCompletion::Frame(parent)
-            | FrameCompletion::Manifested(parent)
-            | FrameCompletion::Selection(parent)
-            | FrameCompletion::ResolutionPayment(parent)
-            | FrameCompletion::Connive { frame: parent, .. }
-            | FrameCompletion::Event { frame: parent, .. } => {
-                self.rebind_frame_selection(parent, rebinding)
-            }
-            FrameCompletion::Decision(parent)
-            | FrameCompletion::DiscardDuringResolution(parent) => {
-                self.rebind_suspended_selection(parent, rebinding)
-            }
-            FrameCompletion::ManaOutput(output) => {
-                self.rebind_frame_selection(&mut output.caller, rebinding);
-                if let Some(resume) = &mut output.resume {
-                    self.rebind_decision_selection(resume, rebinding);
-                }
-            }
-            FrameCompletion::StateBased { next } => {
-                self.rebind_completion_selection(next, rebinding)
-            }
-            _ => {}
         }
     }
 
@@ -1898,7 +1334,8 @@ impl Game {
                 match from.as_ref() {
                     Some(domain)
                         if domain.whole_zones().iter().any(|source| {
-                            hidden_from(self, source, rebinding.commitments.viewer)
+                            self.view_for_seat(rebinding.commitments.viewer)
+                                .selection_hidden(source)
                                 && self
                                     .state
                                     .zones
@@ -2202,5 +1639,337 @@ fn enumerate_names(
             out,
         );
         counts.remove(name);
+    }
+}
+
+impl<'a> View<'a> {
+    fn selection_hidden(&self, source: &ZoneSelection) -> bool {
+        matches!(source.zone, ZoneType::Hand | ZoneType::Library) && !self.shares(source.owner)
+    }
+
+    pub(super) fn unseen_with_pins(&self, owner: PlayerId, pinned: &[ObjectId]) -> Vec<ObjectId> {
+        let zones: &[ZoneType] = if owner == self.viewer {
+            &[ZoneType::Library]
+        } else {
+            &[ZoneType::Hand, ZoneType::Library]
+        };
+        let size = zones
+            .iter()
+            .map(|&zone| self.game.state.zones.size(zone, owner))
+            .sum();
+        let mut objects = Vec::with_capacity(size);
+        let unpinned = |object: &ObjectId| pinned.binary_search(object).is_err();
+        for &zone in zones {
+            let contents = self.game.state.zones.zone_objects(zone, owner);
+            let check_pins = zone == ZoneType::Library && !pinned.is_empty();
+            // After CR 704.5d–e, neither tokens nor copies remain in these zones.
+            if self.game.state.transients_checked && !check_pins {
+                debug_assert!(contents.iter().all(|&id| self.game.state[id].is_card()));
+                objects.extend(contents.iter().copied());
+                continue;
+            }
+            objects.extend(
+                contents
+                    .iter()
+                    .copied()
+                    .filter(|&object| self.game.state[object].is_card())
+                    .filter(|object| !check_pins || unpinned(object)),
+            );
+        }
+        objects.extend(
+            self.hidden_face_down_exile(owner)
+                .into_iter()
+                .filter(unpinned),
+        );
+        objects.extend(
+            self.hidden_face_down(owner)
+                .map(|(object, _)| object)
+                .filter(unpinned),
+        );
+        objects
+    }
+
+    /// `owner`'s face-down spells and permanents whose card `viewer` may not
+    /// look at (CR 708.5), each with whether it was cast face down.
+    fn hidden_face_down(
+        &self,
+        owner: PlayerId,
+    ) -> impl Iterator<Item = (ObjectId, bool)> + use<'_, 'a> {
+        let spells = self
+            .game
+            .state
+            .stack_objects
+            .iter()
+            .filter_map(move |item| {
+                let StackObject::Spell(spell) = item else {
+                    return None;
+                };
+                let object = spell.object;
+                (self.game.state[object].is_face_down()
+                    && self.game.state[object].owner == owner
+                    && !self.shares(spell.controller))
+                .then_some((object, true))
+            });
+        let permanents = (0..self.game.state.players.len()).flat_map(move |seat| {
+            self.game
+                .iter_battlefield_including_phased_out(PlayerId(seat))
+                .filter_map(move |id| {
+                    let permanent = self.game.state.permanents[id].as_ref()?;
+                    let object = permanent.object;
+                    (self.game.state[object].is_face_down()
+                        && self.game.state[object].owner == owner
+                        && self.observed_permanent_definition(permanent).is_none())
+                    .then_some((object, permanent.spell_entry.is_some()))
+                })
+        });
+        spells.chain(permanents)
+    }
+
+    /// The face-down objects that were not cast that way.
+    #[cfg(test)]
+    pub(super) fn hidden_manifests(
+        &self,
+        owner: PlayerId,
+    ) -> impl Iterator<Item = ObjectId> + use<'_, 'a> {
+        self.hidden_face_down(owner)
+            .filter_map(|(object, cast)| (!cast).then_some(object))
+    }
+
+    pub(crate) fn hidden_slots(
+        &self,
+        owner: PlayerId,
+        commitments: &HiddenCommitments,
+    ) -> HiddenSlots {
+        let unpinned = |object: &ObjectId| !commitments.pins(*object);
+        let (foretold, face_down_exile) = self
+            .hidden_face_down_exile(owner)
+            .into_iter()
+            .filter(unpinned)
+            .partition(|object| self.game.is_foretold(*object));
+        let mut morphs = Vec::new();
+        let mut disguises = Vec::new();
+        let mut manifests = Vec::new();
+        for (object, cast) in self
+            .hidden_face_down(owner)
+            .filter(|(object, _)| unpinned(object))
+        {
+            if cast && self.game.state[object].is_cloaked() {
+                disguises.push(object);
+            } else if cast {
+                morphs.push(object);
+            } else {
+                manifests.push(object);
+            }
+        }
+        HiddenSlots {
+            foretold,
+            face_down_exile,
+            morphs,
+            disguises,
+            manifests,
+        }
+    }
+
+    fn inspection_slots(&self) -> BTreeMap<ObjectId, Vec<InspectionSlot>> {
+        let mut slots: BTreeMap<ObjectId, Vec<InspectionSlot>> = BTreeMap::new();
+        let Some(suspended) = &self.game.state.suspended_decision else {
+            return slots;
+        };
+        for decision in suspended.decisions() {
+            if let Some((owner, objects)) = decision.library_inspection() {
+                if !self.shares(owner) {
+                    let facts = self.library_facts(owner);
+                    // OrderLibrary's inspection stays in its original places
+                    // while choices record the new order.
+                    for (position, object) in self
+                        .game
+                        .library_from_top(owner)
+                        .take(objects.len())
+                        .enumerate()
+                    {
+                        slots.entry(object).or_default().push(InspectionSlot {
+                            owner,
+                            positions: 0..objects.len(),
+                            definition: facts.get(&position).copied(),
+                        });
+                    }
+                }
+            }
+        }
+        let mut library_facts = [None, None];
+        for batch in self.game.pending_batches() {
+            // Top departures commit in proposal order. Count exposed movers
+            // too, since each consumes one rank before the next move.
+            let mut top_ranks = [0; 2];
+            for (object, zone, _, entry) in batch.pending_movers() {
+                if zone == ZoneType::Library && entry.library_departure == LibraryDeparture::Top {
+                    let Ok(record) = self.game.state.object(object) else {
+                        continue;
+                    };
+                    let owner = record.owner;
+                    let rank = &mut top_ranks[owner.0];
+                    let facts =
+                        library_facts[owner.0].get_or_insert_with(|| self.library_facts(owner));
+                    slots.entry(object).or_default().push(InspectionSlot {
+                        owner,
+                        positions: *rank..*rank + 1,
+                        definition: facts.get(rank).copied(),
+                    });
+                    *rank += 1;
+                }
+            }
+        }
+        slots
+    }
+
+    /// Read every retained commitment for `viewer` from this root. Slots are
+    /// collected before any hidden-zone reassignment; known exact captures are
+    /// pinned rather than slotted, even when another owner holds an unknown
+    /// alias of the same capture.
+    pub(crate) fn hidden_commitments(&self) -> HiddenCommitments {
+        let pinned = self.pinned_objects();
+        let mut slots = BTreeMap::<ObjectId, RetainedSlot>::new();
+        let mut minimums = Vec::new();
+        let mut retain = |source: Option<&ZoneSelection>, selected: &[ObjectId]| {
+            let Some(source) = source.filter(|source| self.selection_hidden(source)) else {
+                return;
+            };
+            for object in selected {
+                // Moved selections keep their old identity and no longer
+                // bind a hidden source slot. Public results must never be sampled.
+                if pinned.binary_search(object).is_err()
+                    && matches!(
+                        self.game.state.zones.zone_of(*object),
+                        Some(ZoneType::Hand | ZoneType::Library)
+                    )
+                {
+                    // Inherited child bindings repeat the same constraint;
+                    // retain each requirement once for the shared assignment.
+                    slots.entry(*object).or_default().require(source);
+                }
+            }
+        };
+        if let Some(suspended) = &self.game.state.suspended_decision {
+            for part in suspended.continuation() {
+                match part {
+                    ResolutionRef::Frame(frame) => retain(
+                        frame.scope().selected_from.as_deref(),
+                        &frame.scope().selected,
+                    ),
+                    ResolutionRef::Decision(Decision::SelectObjects {
+                        from,
+                        candidates,
+                        selected,
+                        min,
+                        walk,
+                        slots,
+                        ..
+                    }) => {
+                        // Earlier choosers' hidden-hand picks, and what they
+                        // passed over, stay cards in their owners' hands.
+                        for &object in walk
+                            .iter()
+                            .flat_map(|walk| walk.chosen.iter().chain(&walk.unchosen))
+                        {
+                            if self.game.state.zones.zone_of(object) == Some(ZoneType::Hand) {
+                                let source = ZoneSelection {
+                                    owner: self.game.state[object].owner,
+                                    zone: ZoneType::Hand,
+                                    predicate: CardPredicate::default(),
+                                };
+                                retain(Some(&source), &[object]);
+                            }
+                        }
+                        // Picks already made from a hidden pool keep
+                        // satisfying its predicate in every sampled world.
+                        // A slotted pick fills one of its slots, so a resampled
+                        // card must still match at least one.
+                        let Some(domain) = from else { continue };
+                        for source in domain.sources() {
+                            if let Some(slots) = slots {
+                                let mut source = source.clone();
+                                source.predicate = CardPredicate::default()
+                                    .with(|fields| fields.any_of = slots.to_vec());
+                                retain(Some(&source), selected);
+                            } else {
+                                retain(Some(source), selected);
+                            }
+                        }
+                        for source in domain.whole_zones() {
+                            // Public candidates already satisfy part of the shared quota.
+                            let other = if domain.whole_zones().len() == 1 {
+                                0
+                            } else {
+                                candidates
+                                    .iter()
+                                    .filter(|&&object| {
+                                        self.game.state.zones.zone_of(object) != Some(source.zone)
+                                            || self.game.state[object].owner != source.owner
+                                    })
+                                    .count()
+                            };
+                            minimums.push(SelectionMinimum {
+                                source: source.clone(),
+                                min: min.saturating_sub(other),
+                                hidden: self.selection_hidden(source)
+                                    && !self.inspects_zone(source.owner, source.zone),
+                            });
+                        }
+                    }
+                    ResolutionRef::Decision(_) => {}
+                }
+            }
+            for decision in suspended.decisions() {
+                let Some((owner, object_ids)) = decision.library_inspection() else {
+                    continue;
+                };
+                let source = ZoneSelection {
+                    owner,
+                    zone: ZoneType::Library,
+                    predicate: Default::default(),
+                };
+                let objects: Vec<_> = object_ids
+                    .iter()
+                    .filter_map(|object_id| self.game.state.live(*object_id))
+                    .collect();
+                retain(Some(&source), &objects);
+                // A private inspection can decline when no card qualifies.
+                // The inspection's positions survive without a match quota.
+            }
+        }
+        for binding in self.game.captured_bindings() {
+            retain(
+                binding.selection.as_ref(),
+                std::slice::from_ref(&binding.object),
+            );
+        }
+        // A hidden pending move retains its source zone. A top departure also
+        // retains its rank, as recorded in inspection_slots.
+        for batch in self.game.pending_batches() {
+            for (object, zone, ..) in batch.pending_movers() {
+                if !matches!(zone, ZoneType::Hand | ZoneType::Library)
+                    || pinned.binary_search(&object).is_ok()
+                    || self.game.state.zones.zone_of(object) != Some(zone)
+                {
+                    continue;
+                }
+                let owner = self.game.state[object].owner;
+                if zone == ZoneType::Hand && self.shares(owner) {
+                    continue;
+                }
+                slots.entry(object).or_default().require(&ZoneSelection {
+                    owner,
+                    zone,
+                    predicate: CardPredicate::default(),
+                });
+            }
+        }
+        HiddenCommitments {
+            viewer: self.viewer,
+            pinned,
+            slots,
+            minimums,
+            inspections: self.inspection_slots(),
+        }
     }
 }

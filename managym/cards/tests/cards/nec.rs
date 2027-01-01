@@ -196,7 +196,7 @@ fn swift_reconfiguration_strips_both_creature_subtypes_from_an_artifact() {
         .types
         .types
         .contains(&managym::state::card::CardType::Artifact));
-    assert_eq!(view.subtypes, ["Vehicle"]);
+    assert_eq!(view.subtypes.as_slice(), ["Vehicle"]);
 }
 
 /// Swift Reconfiguration (CR 205.1a, 613.1d): the enchanted creature is a
@@ -228,7 +228,7 @@ fn swift_reconfiguration_makes_a_vehicle_and_removes_an_attacker_from_combat() {
     let view = s.game().characteristics(ogre);
     assert!(view.types.types.contains(&CardType::Artifact));
     assert!(!view.types.types.contains(&CardType::Creature));
-    assert_eq!(view.subtypes, vec!["Vehicle".to_string()]);
+    assert_eq!(view.subtypes.as_slice(), ["Vehicle"]);
     assert!(view.activated_abilities.iter().any(|a| a
         .costs
         .contains(&managym::state::ability::PaymentCost::crew(5))));
@@ -272,7 +272,7 @@ fn swift_reconfiguration_on_an_equipment_creature_drops_equipment_and_crews_at_f
     settle(&mut s);
     let animated = s.game().characteristics(gear);
     assert!(animated.is_creature());
-    assert!(animated.subtypes.contains(&"Equipment".to_string()));
+    assert!(animated.subtypes.contains(&"Equipment".into()));
 
     let swift = move_to_hand(&mut s, "Swift Reconfiguration");
     assert!(crate::support::play::castable_with_pool(&mut s, "W", swift));
@@ -282,7 +282,7 @@ fn swift_reconfiguration_on_an_equipment_creature_drops_equipment_and_crews_at_f
     let view = s.game().characteristics(gear);
     assert!(view.types.types.contains(&CardType::Artifact));
     assert!(!view.is_creature());
-    assert_eq!(view.subtypes, vec!["Vehicle".to_string()]);
+    assert_eq!(view.subtypes.as_slice(), ["Vehicle"]);
 
     let crew = view
         .activated_abilities

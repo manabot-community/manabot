@@ -627,8 +627,18 @@ fn opposition_agent_chooses_and_exiles_what_an_opponent_finds() {
     assert!(offered_cards(&s).contains(&found));
     let owner = PlayerId(0);
     let chooser = PlayerId(1);
-    assert!(s.game().unseen_objects(owner, owner).contains(&found));
-    assert!(!s.game().unseen_objects(owner, chooser).contains(&found));
+    assert!(s
+        .game()
+        .view(owner)
+        .unwrap()
+        .unseen_objects(owner)
+        .contains(&found));
+    assert!(!s
+        .game()
+        .view(chooser)
+        .unwrap()
+        .unseen_objects(owner)
+        .contains(&found));
     let owner_id = s.game().state.players[owner.0].id.0 as i32;
     let visible = |s: &Scenario, viewer| {
         let observation = Observation::for_player(s.game(), viewer);
@@ -644,14 +654,24 @@ fn opposition_agent_chooses_and_exiles_what_an_opponent_finds() {
     let known = s.game().known_decklist(chooser).unwrap();
     s.restore(&snapshot);
     assert_eq!(s.game().known_decklist(chooser).unwrap(), known);
-    assert!(!s.game().unseen_objects(owner, chooser).contains(&found));
+    assert!(!s
+        .game()
+        .view(chooser)
+        .unwrap()
+        .unseen_objects(owner)
+        .contains(&found));
     assert!(!s.game().decision_offer_subjects(PlayerId(1)).is_empty());
     assert!(s.game().decision_offer_subjects(PlayerId(0)).is_empty());
     select_card(&mut s, found);
     settle(&mut s);
     assert!(!visible(&s, chooser));
     let unseen = library_card(&s, 0, "Bitterblossom");
-    assert!(s.game().unseen_objects(owner, chooser).contains(&unseen));
+    assert!(s
+        .game()
+        .view(chooser)
+        .unwrap()
+        .unseen_objects(owner)
+        .contains(&unseen));
     let found = now(&s, found);
     assert_eq!(zone_of(&s, found), Some(ZoneType::Exile));
     assert_eq!(s.game().decision_controller(PlayerId(0)), PlayerId(0));
@@ -1092,11 +1112,11 @@ fn an_aura_entering_attached_becomes_attached() {
                 subject: TriggerSubject::Matching {
                     whose: Default::default(),
                     another: false,
-                    predicate: Box::new(managym::state::predicate::CardPredicate {
-                        subtype: Some("Aura".into()),
-                        ..Default::default()
-                    }),
+                    predicate: Box::new(managym::state::predicate::CardPredicate::subtype("Aura")),
                 },
+                host_whose: Default::default(),
+                host: Default::default(),
+                host_mana_value_at_most_attachment: false,
             },
             program: vec![Effect::GainLife {
                 who: PlayerSelector::You,
@@ -1260,4 +1280,70 @@ fn fall_from_favor_with_an_illegal_target_never_enters_or_crowns() {
         .battlefield_permanents_named(0, "Fall from Favor")
         .is_empty());
     assert_eq!(s.game().state.monarch, None);
+}
+
+mod courts {
+    use super::*;
+    use crate::support::play::{enter_and_settle, pass_until};
+    use managym::flow::turn::StepKind;
+
+    #[test]
+    fn courts_make_their_controller_the_monarch_when_they_enter() {
+        for court in ["Court of Bounty", "Court of Grace"] {
+            let mut s = five_color_setup(&[court]);
+            assert_eq!(s.game().state.monarch, None);
+            enter_and_settle(&mut s, court);
+            assert_eq!(s.game().state.monarch, Some(PlayerId(0)), "{court}");
+        }
+    }
+
+    #[test]
+    fn court_of_grace_makes_a_spirit_without_the_crown_and_an_angel_with_it() {
+        for monarch in [None, Some(PlayerId(0)), Some(PlayerId(1))] {
+            let mut s = five_color_setup(&["Court of Grace"]);
+            s.force_permanent_on_battlefield(0, "Court of Grace");
+            s.game_mut().state.monarch = monarch;
+            s.advance_to_active_step(0, StepKind::Upkeep);
+            settle(&mut s);
+            let crowned = monarch == Some(PlayerId(0));
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Spirit Token").len(),
+                usize::from(!crowned)
+            );
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Angel Token").len(),
+                usize::from(crowned)
+            );
+        }
+    }
+
+    #[test]
+    fn court_of_bounty_only_offers_lands_unless_monarch() {
+        for monarch in [false, true] {
+            let mut s = five_color_setup(&["Court of Bounty", "Gray Ogre", "Forest"]);
+            s.force_permanent_on_battlefield(0, "Court of Bounty");
+            s.game_mut().state.monarch = monarch.then_some(PlayerId(0));
+            let ogre = move_to_hand(&mut s, "Gray Ogre");
+            let forest = move_to_hand(&mut s, "Forest");
+            s.advance_to_active_step(0, StepKind::Upkeep);
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            let offered = crate::support::inspect::offered_cards(&s);
+            assert!(offered.contains(&forest));
+            assert_eq!(offered.contains(&ogre), monarch);
+        }
+    }
+
+    /// Putting a land onto the battlefield is not a land play (ruling).
+    #[test]
+    fn court_of_bounty_land_does_not_use_the_land_drop() {
+        let mut s = five_color_setup(&["Court of Bounty", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Court of Bounty");
+        move_to_hand(&mut s, "Forest");
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+        assert_eq!(s.game().state.turn.lands_played, 0);
+    }
 }

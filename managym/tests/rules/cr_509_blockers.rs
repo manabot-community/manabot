@@ -142,10 +142,9 @@ fn cr_509_3f_recoloring_a_blocker_does_not_retroactively_trigger() {
         TriggeredAbility {
             condition: TriggerCondition::BecomesBlocked {
                 subject: TriggerSubject::This,
-                by: Some(CardPredicate {
-                    colors_any: vec![Color::White],
-                    ..Default::default()
-                }),
+                by: Some(
+                    CardPredicate::default().with(|fields| fields.colors_any = vec![Color::White]),
+                ),
             },
             intervening_if: None,
             program: vec![Effect::at_end_of_combat(
@@ -259,10 +258,7 @@ fn cr_509_3_blocks_distinguishes_plain_and_per_attacker_triggers() {
     let blocker_card = card_of(&setup, blocker);
     clear_summoning_sickness(&mut setup, attacker);
 
-    let white = CardPredicate {
-        colors_any: vec![Color::White],
-        ..Default::default()
-    };
+    let white = CardPredicate::default().with(|fields| fields.colors_any = vec![Color::White]);
     for (predicate, expected) in [
         (None, [blocker].as_slice()),
         (Some(CardPredicate::default()), [attacker].as_slice()),

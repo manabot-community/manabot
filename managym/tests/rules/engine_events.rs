@@ -179,6 +179,7 @@ fn combat_damage_to_a_creature_triggers_deals_damage() {
                 per: managym::state::ability::Per::Object,
                 min_amount: None,
                 max_amount: None,
+                equal_to_recipient_toughness: false,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(EffectValue::TriggeringAmount)].into(),
@@ -223,6 +224,7 @@ fn deals_damage_binds_source_as_triggering_object() {
                 per: managym::state::ability::Per::Object,
                 min_amount: None,
                 max_amount: None,
+                equal_to_recipient_toughness: false,
             },
             intervening_if: None,
             program: vec![Effect::put_counters(
@@ -514,11 +516,12 @@ fn block_restriction_respects_effective_power() {
     s.game_mut().state[attacker_card]
         .statics
         .push(StaticAbility::BlockRestriction(
-            StaticBlockRestriction::this(BlockRestriction::CantBeBlockedBy(CardPredicate {
-                card_type: Some(CardType::Creature),
-                max_power: Some(2),
-                ..Default::default()
-            })),
+            StaticBlockRestriction::this(BlockRestriction::CantBeBlockedBy(
+                CardPredicate::default().with(|fields| {
+                    fields.card_type = Some(CardType::Creature);
+                    fields.max_power = Some(2);
+                }),
+            )),
         ));
 
     let weak = s.force_permanent_on_battlefield(1, "Gray Ogre");

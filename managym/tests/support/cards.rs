@@ -560,7 +560,7 @@ pub fn assert_sets_juggernaut_characteristics(
         vec![CardType::Creature],
         "{aura}: no longer an artifact"
     );
-    assert_eq!(set.subtypes, vec![subtype.to_string()], "{aura}");
+    assert_eq!(set.subtypes.as_slice(), [subtype], "{aura}");
     assert_eq!(set.colors, colors.iter().copied().collect(), "{aura}");
     assert_eq!(set.pt(), (1, 1), "{aura}");
     assert!(
@@ -633,7 +633,10 @@ pub fn assert_vehicle_subtype_replaced(aura: &str, subtype: &str) {
     cast(&mut s, aura);
     assert!(s.choose_target(Target::Permanent(vehicle)));
     settle(&mut s);
-    assert_eq!(s.game().characteristics(vehicle).subtypes, [subtype]);
+    assert_eq!(
+        s.game().characteristics(vehicle).subtypes.as_slice(),
+        [subtype]
+    );
 }
 
 pub fn assert_optional_revealed_search(name: &str, eligible: &[&str], excluded: &[&str]) {
@@ -676,10 +679,7 @@ pub fn assert_optional_revealed_search(name: &str, eligible: &[&str], excluded: 
             event,
             GameEvent::CardRevealed { owner: PlayerId(0), definition: shown } if *shown == definition
         )));
-        assert_eq!(
-            fork.game().state.players[0].known_hand.get(&definition),
-            Some(&1)
-        );
+        assert_eq!(fork.game().state.fixture_hand(0).get(&definition), Some(&1));
     }
 
     // Finding nothing still shuffles, without asking for a choice.
@@ -726,9 +726,7 @@ pub fn assert_required_library_search(name: &str, destination: managym::state::z
             assert!(!fork.game().state.events.iter().skip(event_cursor).any(|event|
                 matches!(event,GameEvent::CardRevealed {definition:shown,..} if *shown==definition)
             ));
-            assert!(!fork.game().state.players[0]
-                .known_hand
-                .contains_key(&definition));
+            assert!(!fork.game().state.fixture_hand(0).contains_key(&definition));
         }
     }
 }
@@ -760,9 +758,7 @@ pub fn assert_revealed_discard(spell: &str, eligible: &[&str]) {
     for id in hand {
         let face = &s.game().state[id];
         assert_eq!(
-            s.game().state.players[1]
-                .known_hand
-                .get(&face.definition_id),
+            s.game().state.fixture_hand(1).get(&face.definition_id),
             Some(&1)
         );
         assert_eq!(
@@ -2189,4 +2185,70 @@ pub fn investigators(s: &Scenario) -> Vec<usize> {
             _ => None,
         })
         .collect()
+}
+
+#[derive(Debug)]
+pub enum OgreTarget {
+    Player,
+    Ajani,
+    Siege,
+}
+
+/// Declare one opposing Gray Ogre per target, stopping before triggers resolve.
+pub fn declare_ogres(defender: &str, targets: &[OgreTarget]) -> (Scenario, Vec<PermanentId>) {
+    use crate::game::{
+        clear_summoning_sickness, five_color_setup, planeswalker_with_loyalty, set_counters,
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{AttackTarget, PlayerId},
+            permanent::CounterKind,
+        },
+    };
+
+    let mut s = five_color_setup(&[
+        defender,
+        "Gray Ogre",
+        "Ajani, Caller of the Pride",
+        "Invasion of Gobakhan",
+    ]);
+    s.force_permanent_on_battlefield(0, defender);
+    let ajani = planeswalker_with_loyalty(&mut s, "Ajani, Caller of the Pride", 4);
+    let siege = s.force_permanent_on_battlefield(1, "Invasion of Gobakhan");
+    set_counters(&mut s, siege, CounterKind::Defense, 3);
+    let attacks: Vec<_> = targets
+        .iter()
+        .map(|target| {
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            let defender = match target {
+                OgreTarget::Player => AttackTarget::Player(PlayerId(0)),
+                OgreTarget::Ajani => {
+                    AttackTarget::Permanent(s.game().permanent_object(ajani).unwrap())
+                }
+                OgreTarget::Siege => {
+                    AttackTarget::Permanent(s.game().permanent_object(siege).unwrap())
+                }
+            };
+            (ogre, defender)
+        })
+        .collect();
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        let index = s.action_space().actions.iter().position(|action| {
+            matches!(action, Action::DeclareAttacker { permanent, attack: Some(attack), .. }
+                if attacks.contains(&(*permanent, *attack)))
+        });
+        match index {
+            Some(index) => s.step_action(index),
+            None => s.decline_attack(),
+        }
+    }
+    let combat = s.game().state.combat.as_ref().unwrap();
+    for &(ogre, target) in &attacks {
+        assert_eq!(combat.defender(ogre), Some(target));
+    }
+    (s, attacks.into_iter().map(|(ogre, _)| ogre).collect())
 }

@@ -4,11 +4,9 @@ use super::{
     AnswerLabel, EdgeKind, EventWord, NodeData, PolicyInputError, Program, Projection, Span,
 };
 use crate::{
-    cards::tokens::{name_value, TokenKind},
-    flow::{
-        decision::{Decision, EffectFrame, FrameCompletion, ResolutionTarget},
-        event::GameEvent,
-    },
+    agent::effect_execution::completion_terms,
+    flow::decision::{Decision, Execution, ResolutionTarget, ReturnAction, RootCompletion},
+    flow::event::GameEvent,
     state::{
         ability::{ContextMask, Effect},
         game_object::Target,
@@ -24,7 +22,7 @@ fn uses_target(effects: &[Effect]) -> bool {
 impl Projection<'_> {
     /// A cast or replacement can own the prompt while the ability resolves.
     pub(super) fn link_resolving_ability(&mut self, holder: usize) {
-        for id in self.game.resolving_abilities() {
+        for id in self.view.game.resolving_abilities() {
             if let Some(&ability) = self.targets.get(&Target::StackAbility(id)) {
                 self.edge(holder, ability, answer(AnswerLabel::Ability));
             }
@@ -63,7 +61,7 @@ impl Projection<'_> {
 
     pub(super) fn resolving_choice(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         choice: &Decision,
     ) -> Result<usize, PolicyInputError> {
         let node = self.resolving_node(frame, choice)?;
@@ -84,15 +82,15 @@ impl Projection<'_> {
 
     pub(super) fn resolving_node(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         choice: &Decision,
     ) -> Result<usize, PolicyInputError> {
-        let game = self.game;
+        let game = self.view.game;
         let source = frame.source_ref().or(frame.source());
-        let definition = source.and_then(|id| game.visible_reference(id, self.viewer).definition);
+        let definition = source.and_then(|id| self.view.reference(id).definition);
         let node = self.node(
             NodeData::Effect(EffectNode {
-                viewer_controls: (frame.controller == self.viewer).into(),
+                viewer_controls: (frame.actor == self.view.viewer).into(),
                 ..EffectNode::default()
             }),
             definition.map(crate::state::card::CardDefId),
@@ -121,20 +119,20 @@ impl Projection<'_> {
                 self.resolution_target(node, span, AnswerLabel::Remaining, *slot, operand);
             }
         }
-        // The rules lower clauses and player scopes into switches in the
-        // queue. Use those switches to bind each instruction to its subjects.
+        // A block resumes with the saved actor. Color bindings still occupy
+        // their original instruction spans in the 0.4.x token vocabulary.
         let mut requirement = frame.targets.active;
-        let mut actor = frame.controller;
-        for effect in &frame.queue {
+        let mut actor = frame.actor;
+        frame.wire_queue().try_for_each(|effect| {
             context = context | effect.context_reads();
             match effect {
+                Effect::RestoreController(player) => actor = *player,
                 Effect::SelectTargetRequirement { index } => {
                     requirement = frame
                         .targets
                         .clause_id(*index)
                         .ok_or_else(|| PolicyInputError::projection("unbound resolution cursor"))?
                 }
-                Effect::RestoreController(player) => actor = *player,
                 _ => {
                     let effects = std::slice::from_ref(effect);
                     let span = self.instruction_span(node, effect_program(effects)?);
@@ -148,7 +146,7 @@ impl Projection<'_> {
                             self.resolution_target(node, span, AnswerLabel::Target, *slot, 0);
                         }
                     }
-                    if actor != frame.controller {
+                    if actor != frame.actor {
                         let player = self.target(Target::Player(actor));
                         self.instruction_edge(
                             node,
@@ -160,7 +158,8 @@ impl Projection<'_> {
                     }
                 }
             }
-        }
+            Ok::<_, PolicyInputError>(())
+        })?;
         // Read the same value as the resolving instruction, including the
         // source's last known power after it leaves the battlefield.
         if source.is_some() && context.reads(ContextMask::SOURCE_POWER) {
@@ -173,48 +172,49 @@ impl Projection<'_> {
         if let Some(object) = source {
             self.object_edge(node, object, (EdgeKind::Source, None));
         }
-        if !frame.selected.is_empty()
+        if !frame.scope().selected.is_empty()
             && context.reads(ContextMask::SELECTED)
-            && (frame.selected_revealed
-                || frame.selected_from.as_ref().is_none_or(|from| {
+            && (frame.scope().selected_revealed
+                || frame.scope().selected_from.as_ref().is_none_or(|from| {
                     !matches!(from.zone, ZoneType::Library | ZoneType::Hand)
-                        || game.shares_information(self.viewer, from.owner)
+                        || self.view.shares(from.owner)
                 }))
         {
-            for &object in &frame.selected {
+            for &object in &frame.scope().selected {
                 self.object_edge(node, object, answer(AnswerLabel::Selected));
             }
         }
-        match &frame.completion {
-            FrameCompletion::Event { event, .. } => {
-                let (event, player) = match event {
-                    GameEvent::Scried { player } => ("GameEvent::Scried", player),
-                    GameEvent::Proliferated { player } => ("GameEvent::Proliferated", player),
-                    GameEvent::Surveilled { player } => ("GameEvent::Surveilled", player),
-                    GameEvent::Connived { player } => ("GameEvent::Connived", player),
-                    GameEvent::Investigated { player } => ("GameEvent::Investigated", player),
-                    GameEvent::LibrarySearched { player } => ("GameEvent::LibrarySearched", player),
-                    GameEvent::GaveGift { player } => ("GameEvent::GaveGift", player),
-                    _ => return Err(PolicyInputError::projection("unknown operation completion")),
-                };
-                self.nodes[node]
-                    .programs
-                    .push(vec![(TokenKind::Variant as u16, name_value(event))]);
-                let player = self.target(Target::Player(*player));
+        match (&frame.return_to, frame.active_root()) {
+            (ReturnAction::Event(event), _) => {
+                let (_, word, player) =
+                    completion_terms(event).map_err(|e| PolicyInputError::projection(e.0))?;
+                if let GameEvent::Explored {
+                    explorer, revealed, ..
+                } = event
+                {
+                    if let Some(subject) = self.replacement_object(*explorer) {
+                        self.edge(node, subject, answer(AnswerLabel::Remembered));
+                    }
+                    if let Some(card) = revealed.and_then(|id| self.replacement_object(id)) {
+                        self.edge(node, card, answer(AnswerLabel::Revealed));
+                    }
+                }
+                self.nodes[node].programs.push(vec![super::variant(word)]);
+                let player = self.target(Target::Player(player));
                 self.edge(node, player, answer(AnswerLabel::Player));
             }
-            FrameCompletion::TakeCompanion(_) => {
+            (_, Some(RootCompletion::TakeCompanion(_))) => {
                 self.nodes[node]
                     .programs
                     .push(vec![super::TextTerm::Companion.word()]);
             }
-            FrameCompletion::UnlockDoor { door, .. } => {
+            (_, Some(RootCompletion::UnlockDoor { door, .. })) => {
                 self.nodes[node].programs.push(vec![
                     EventWord::UnlocksDoor.word(),
                     super::designation_term(door.designation()).word(),
                 ]);
             }
-            FrameCompletion::TurnFaceUp(_) => {
+            (_, Some(RootCompletion::TurnFaceUp { .. })) => {
                 self.nodes[node]
                     .programs
                     .push(vec![EventWord::TurnsFaceUp.word()]);

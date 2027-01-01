@@ -209,7 +209,7 @@ fn manual_payment_eight_forests_and_one_mountain_folds_to_two_taps() {
         .filter_map(|a| match a {
             Action::TapForMana { permanent, .. } => {
                 let obj = game.permanent_object(*permanent).unwrap();
-                Some(game.state[obj].name.clone())
+                Some(game.state[obj].name.to_string())
             }
             _ => None,
         })
@@ -1706,9 +1706,12 @@ fn substitute_alias(game: &Game, action: &Action, alias_object: ObjectId) -> Act
             object: alias_object,
             ability_index,
         },
-        Action::Plot { player, .. } => Action::Plot {
+        Action::Plot {
+            player, granted, ..
+        } => Action::Plot {
             player,
             object: alias_object,
+            granted,
         },
         Action::Foretell { player, .. } => Action::Foretell {
             player,
@@ -1881,7 +1884,7 @@ fn snapshot_trace(game: &Game) -> TraceStep {
             .zones
             .zone_objects(ZoneType::Library, seat)
             .iter()
-            .map(|&o| game.state[o].name.clone())
+            .map(|&o| game.state[o].name.to_string())
             .collect();
         zones.push(lib);
     }
@@ -3156,7 +3159,7 @@ fn lands_that_paid_a_resolved_spell_stay_interchangeable() {
         .filter_map(|a| match a {
             Action::TapForMana { permanent, .. } => {
                 let obj = game.permanent_object(*permanent).unwrap();
-                Some(game.state[obj].name.clone())
+                Some(game.state[obj].name.to_string())
             }
             _ => None,
         })
