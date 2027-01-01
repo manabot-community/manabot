@@ -67,16 +67,7 @@ Casting a spell whose CR 601.2a move to the stack reduces available mana, disabl
 
 Pass 1 complete in `de747a3b91`. Both reported casts failed before the fix and pass through payment in Rust, including pre-floating and a spare exile card. The 51-test selection passed across focused runs (50 passed, then corrected the red mana choice in the test and 4/4 passed), fmt clean. Debug bench_steps matched the reference digest and had 0 production forks in 331057 candidates (cast-move-bench.log). Release budget deferred to CI. See questions.md for the debug extension build and begin_cast timing.
 
-### Pass 2 — Ring 2 matrix tests, Python verification & Ring 3–4 follow-up Tasks
-1. Add Rust regression tests covering the dynamic-mana × zone-move matrix:
-   - The two incident tests are already in `managym/src/flow/mana/tests/manual_payment/coupled_boards.rs`. Extend the matrix there.
-   - `Molt Tender`, `Thornvault Forager` (`Forage`), `Cryptex` (`CollectEvidence`) casting from graveyard.
-   - Hand-size CDA / static + power-dependent mana dork (`Hand -> Stack`).
-   - Exile-reading and library-reading mana/static (`Exile -> Stack`, `Library -> Stack`).
-   - Target legality shrinking across move (flashback spell targeting power ≥ 4 creature when `Dragonfly Swarm` drops 4 → 3).
-2. Rebuild `managym/_managym*.so` via the debug variant of `scripts/build_managym_extension.py` described in questions.md (under `/usr/bin/lockf`) and verify both the verbatim Python `#1348` repro and `24d3a8` (`SOS` sealed `game_seed=780738`, `HeuristicPlayer(max_actions=64)`).
-3. Run debug `cargo nextest` on affected engine + `tla` + `sos` card suites, `cargo fmt --all -- --check`, and defer workspace clippy to pre-PR checks per implement scope.
-4. File two follow-up engine Tasks via `lf work create` for Ring 3 (one-step offer-validity conformance probe) and Ring 4 (multi-set native rollout soak), and record the `24d3a8` finding and Ring 1–4 guardrail summary for the PR.
+Pass 2 complete in `1be002f14f`. All 11 focused engine and 40 card tests passed, as did fmt. The debug Python extension suppressed #1348's flashback until pre-floating and completed SOS 780738 in 251 steps using cfe5f9166's deck builder. See `.lf/scratch/pr-evidence.md` for the PR, including 24d3a8 and engine Tasks b6fd14 and 3bf0de (saved locally, Linear sync timed out). Workspace clippy and release performance remain for pre-PR and CI.
 
 ## Docs
 
