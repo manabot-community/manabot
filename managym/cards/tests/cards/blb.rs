@@ -17996,6 +17996,7 @@ fn heirloom_epic_needs_four_distinct_tapped_creatures_or_mana() {
         let mut deck = vec!["Heirloom Epic"];
         deck.extend(std::iter::repeat_n("Gray Ogre", ogres));
         deck.extend(extra.iter().copied());
+        deck.push("Ensoul Artifact");
         let mut s = five_color_unfunded_setup(&deck);
         let epic = s.force_permanent_on_battlefield(0, "Heirloom Epic");
         for _ in 0..ogres {
@@ -18017,13 +18018,26 @@ fn heirloom_epic_needs_four_distinct_tapped_creatures_or_mana() {
     assert!(!offers_ability(&mut s, epic, 0));
     let (mut s, epic) = setup(3, &["Llanowar Elves"]);
     assert!(offers_ability(&mut s, epic, 0));
-    // Tinder Wall's sacrifice ability has no tap cost, so the Wall is both a
-    // tap (1) and {R}{R} (2): one Ogre plus the Wall pays {4}; the Wall alone
-    // reaches only 3.
+    // CR 601.2g-h, ruling 87378af5e1cd: Tinder Wall is sacrificed for {R}{R} or
+    // tapped for one mana, never both. One Ogre plus the Wall reaches at most 3.
     let (mut s, epic) = setup(0, &["Tinder Wall"]);
     assert!(!offers_ability(&mut s, epic, 0));
     let (mut s, epic) = setup(1, &["Tinder Wall"]);
+    assert!(!offers_ability(&mut s, epic, 0));
+    let (mut s, epic) = setup(2, &["Tinder Wall"]);
     assert!(offers_ability(&mut s, epic, 0));
+    // An animated Epic's own {T} is part of the cost, so it cannot pay for it.
+    for (ogres, offered) in [(3, false), (4, true)] {
+        let (mut s, epic) = setup(ogres, &[]);
+        crate::support::game::clear_summoning_sickness(&mut s, epic);
+        let ensoul = crate::support::game::force_new_card_in_hand(&mut s, 0, "Ensoul Artifact");
+        s.set_player_mana_pool(0, "1U");
+        crate::support::play::cast_card(&mut s, ensoul);
+        assert!(s.choose_target(Target::Permanent(epic)));
+        crate::support::play::settle(&mut s);
+        assert!(s.game().characteristics(epic).types.is_creature());
+        assert_eq!(offers_ability(&mut s, epic, 0), offered, "{ogres} ogres");
+    }
 }
 
 /// CR 601.2f: a cost reduction applies before creature taps are counted, so

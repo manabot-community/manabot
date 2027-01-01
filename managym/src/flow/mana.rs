@@ -1650,6 +1650,10 @@ struct SearchState<M = Mana, C = ManaChoices> {
     obligations: Vec<Obligation<C>>,
     /// Fixed-source budget until the first Spend, or zero after a spend starts.
     prefix: Option<usize>,
+    /// CR 601.2g-h: once a cost tap (waterbend/convoke) is taken, mana abilities
+    /// may no longer be activated, so a permanent tapped for cost is not also
+    /// sacrificed or tapped for mana.
+    mana_abilities_closed: bool,
 }
 
 type PaymentSearchState = SearchState;
@@ -1664,6 +1668,7 @@ impl PaymentSearchState {
             life: self.life,
             obligations: self.obligations.clone(),
             prefix: self.prefix,
+            mana_abilities_closed: self.mana_abilities_closed,
         }
     }
 }
@@ -1768,6 +1773,7 @@ impl SearchEquivalence {
             life: state.life,
             obligations,
             prefix: state.prefix,
+            mana_abilities_closed: state.mana_abilities_closed,
         }))
     }
 }
@@ -3146,6 +3152,7 @@ impl PaymentModel<'_> {
                             resources: state.resources.clone(),
                             obligations: state.obligations[1..].to_vec(),
                             prefix: state.prefix,
+                            mana_abilities_closed: state.mana_abilities_closed,
                         },
                         policy,
                         visited,
@@ -3241,6 +3248,7 @@ impl PaymentModel<'_> {
                                     obligations: state.obligations.clone(),
                                     life: state.life,
                                     prefix: Some(0),
+                                    mana_abilities_closed: state.mana_abilities_closed,
                                 };
                                 next.obligations[0] = Obligation::Pay {
                                     cost: remaining.clone(),
@@ -3286,7 +3294,7 @@ impl PaymentModel<'_> {
                         continue;
                     }
                     for (ability_index, ability) in source.abilities.iter().enumerate() {
-                        if !needs_mana {
+                        if !needs_mana || state.mana_abilities_closed {
                             break;
                         }
                         if self.uses(&state.resources, index, ability_index) == 0
@@ -3331,6 +3339,7 @@ impl PaymentModel<'_> {
                             life: state.life,
                             obligations,
                             prefix: None,
+                            mana_abilities_closed: state.mana_abilities_closed,
                         };
                         if ability.tap_source {
                             next.resources.untapped[index] = false;
@@ -3386,6 +3395,7 @@ impl PaymentModel<'_> {
                                 cost: pip.remaining(cost),
                                 taps: *taps,
                             };
+                            next.mana_abilities_closed = true;
                             next.prefix = next.prefix.map(|n| n - 1);
                             if let Some(mut path) = self.search_path(next, policy, visited) {
                                 let step = if pip
@@ -4111,6 +4121,7 @@ impl PaymentModel<'_> {
                     life: self.life,
                     obligations,
                     prefix: None,
+                    mana_abilities_closed: false,
                 },
                 policy,
                 &mut search,
@@ -4126,6 +4137,7 @@ impl PaymentModel<'_> {
                     life: self.life,
                     obligations: obligations.clone(),
                     prefix: Some(budget),
+                    mana_abilities_closed: false,
                 },
                 policy,
                 &mut search,
