@@ -1030,6 +1030,85 @@ fn soul_partition_projects_cost_increase_of_the_owners_exile_permission() {
     }
 }
 
+/// CR 614.12, 616.1a: Recommission's "if it's a creature" counter is still
+/// pending while the returned Phantasmal Image chooses what to copy, so every
+/// consumer projection names it.
+#[test]
+fn recommission_conditional_counter_projects_while_the_copy_choice_waits() {
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&["Recommission", "Phantasmal Image", "Gray Ogre"]);
+    game.scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    let image = hand_card(&mut game, owner, "Phantasmal Image");
+    let image = game.move_object(image, ZoneType::Graveyard);
+    hand_card(&mut game, owner, "Recommission");
+    game.state
+        .mana_pool_mut(owner)
+        .add(&Mana::parse("1W"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    for _ in 0..8 {
+        if matches!(
+            game.action_space().unwrap().actions.first(),
+            Some(Action::ChooseTarget { .. })
+        ) {
+            break;
+        }
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    step_offer(&mut game, |a| matches!(a, Action::ChooseTarget { .. }));
+    let _ = image;
+    for _ in 0..8 {
+        if matches!(
+            game.action_space().unwrap().actions.first(),
+            Some(Action::ChooseTarget { .. })
+        ) {
+            break;
+        }
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert!(matches!(
+        game.action_space().unwrap().actions.first(),
+        Some(Action::ChooseTarget { .. })
+    ));
+    for card_frames in [false, true] {
+        for viewer in [owner, PlayerId(1)] {
+            let input = project_for_player(&game, viewer, 64, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            let kind = program(&(
+                crate::state::predicate::CardPredicate::card_type(
+                    crate::state::card::CardType::Creature,
+                ),
+                CounterKind::PlusOnePlusOne,
+                1i32,
+            ))
+            .unwrap();
+            let carries = input.nodes.iter().any(|node| {
+                node.programs
+                    .iter()
+                    .any(|p| p.windows(kind.len()).any(|w| w == kind))
+            });
+            // Suspended decision frames are acting-seat-only.
+            assert_eq!(
+                carries,
+                viewer == owner,
+                "viewer {viewer:?}, frames {card_frames}"
+            );
+        }
+    }
+    let frames = game.build_continuation_frames(owner, true);
+    let field_name = "entry conditional counters";
+    assert!(
+        frames.iter().any(|frame| frame
+            .effect_execution_description
+            .as_deref()
+            .is_some_and(|d| d.contains(field_name))),
+        "{frames:#?}"
+    );
+}
+
 #[test]
 fn over_the_top_copy_choice_projects_only_revealed_cards_under_both_layouts() {
     let owner = PlayerId(0);
