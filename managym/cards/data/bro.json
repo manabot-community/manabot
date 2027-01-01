@@ -622,6 +622,48 @@
     "text_box": "Equipped creature gets +1/+0 and has menace. (It can't be blocked except by two or more creatures.)\nWhenever a creature enters from your graveyard, you may attach this Equipment to it.\nEquip {1}{B} ({1}{B}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
+    "key": "bro.emergency_weld",
+    "scryfall_id": "ec94d440-3922-4588-bf7b-d8670f81ef4e",
+    "name": "Emergency Weld",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_types_any": ["Artifact", "Creature"]
+        },
+        "to": "Hand"
+      },
+      {"effect": "CreateToken", "token": "token.soldier_1_1_artifact", "count": 1}
+    ],
+    "text_box": "Return target artifact or creature card from your graveyard to your hand. Create a 1/1 colorless Soldier artifact creature token."
+  },
+  {
+    "key": "bro.excavation_explosion",
+    "scryfall_id": "a169612e-f5de-4653-bc31-9ede8c5bdc75",
+    "name": "Excavation Explosion",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      },
+      {"effect": "CreateToken", "token": "token.powerstone", "count": 1, "tapped": true}
+    ],
+    "text_box": "Excavation Explosion deals 3 damage to any target. Create a tapped Powerstone token. (It's an artifact with \"{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.\")"
+  },
+  {
     "key": "bro.fallaji_archaeologist",
     "scryfall_id": "b0eab397-25a6-4377-8e12-e8acef9675cf",
     "name": "Fallaji Archaeologist",
@@ -651,6 +693,43 @@
       }
     ],
     "text_box": "When this creature enters, mill three cards. You may put a noncreature, nonland card from among the cards milled this way into your hand. If you don't, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "bro.fallaji_excavation",
+    "scryfall_id": "ac75c41f-82dc-4b06-a233-9b74ea177a3d",
+    "name": "Fallaji Excavation",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.powerstone", "count": 3, "tapped": true},
+      {"effect": "GainLife", "amount": 3}
+    ],
+    "text_box": "Create three tapped Powerstone tokens. You gain 3 life. (The tokens are artifacts with \"{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.\")"
+  },
+  {
+    "key": "bro.flow_of_knowledge",
+    "scryfall_id": "5ea316f3-4a68-4cd4-a388-da9d0455d0a9",
+    "name": "Flow of Knowledge",
+    "mana_cost": "{4}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DrawCards",
+        "count": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "subtype": "Island"
+            }
+          }
+        }
+      },
+      {"effect": "Discard", "count": 2}
+    ],
+    "text_box": "Draw a card for each Island you control, then discard two cards."
   },
   {
     "key": "bro.fortified_beachhead",
@@ -717,6 +796,37 @@
       }
     ],
     "text_box": "As this land enters, you may reveal a Soldier card from your hand. This land enters tapped unless you revealed a Soldier card this way or you control a Soldier.\n{T}: Add {W} or {U}.\n{5}, {T}: Soldiers you control get +1/+1 until end of turn."
+  },
+  {
+    "key": "bro.gaeas_gift",
+    "scryfall_id": "5503186a-46fe-4956-8ae3-5ab3343f8a93",
+    "name": "Gaea's Gift",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "PutCounters", "on": "Targets", "kind": "plus_one_plus_one", "amount": 1},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["reach", "trample", "hexproof", "indestructible"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Put a +1/+1 counter on target creature you control. It gains reach, trample, hexproof, and indestructible until end of turn. (It can't be the target of spells or abilities your opponents control. Damage and effects that say \"destroy\" don't destroy it.)"
   },
   {
     "key": "bro.giant_cindermaw",
@@ -793,6 +903,28 @@
       }
     ],
     "text_box": "Whenever a creature deals combat damage to one of your opponents, its controller may pay 1 life. If they do, they draw a card.\n{4}{B}{B}{B}, Discard X cards: Exile the top X cards of target opponent's library. You may play lands and cast spells from among cards exiled this way without paying their mana costs."
+  },
+  {
+    "key": "bro.gixs_caress",
+    "scryfall_id": "f1140cb9-6c48-4054-966e-5cc02aa7d5a4",
+    "name": "Gix's Caress",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [
+          {
+            "effect": "RevealHandDiscardChosen",
+            "player": "Target",
+            "predicate": {"none_of": [{"card_type": "Land"}]}
+          }
+        ]
+      },
+      {"effect": "CreateToken", "token": "token.powerstone", "count": 1, "tapped": true}
+    ],
+    "text_box": "Target opponent reveals their hand. You choose a nonland card from it. That player discards that card.\nCreate a tapped Powerstone token. (It's an artifact with \"{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.\")"
   },
   {
     "key": "bro.gixs_command",
@@ -885,6 +1017,39 @@
       }
     ],
     "text_box": "Flash\n{7}, {T}, Sacrifice this artifact: Destroy target permanent."
+  },
+  {
+    "key": "bro.gruesome_realization",
+    "scryfall_id": "21cd0ece-a267-42ab-b95a-6e7931bd837a",
+    "name": "Gruesome Realization",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {"effect": "DrawCards", "count": 2},
+            {"effect": "LoseLife", "player": "You", "amount": 2}
+          ],
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• You draw two cards and you lose 2 life.\n• Creatures your opponents control get -1/-1 until end of turn."
   },
   {
     "key": "bro.hall_of_tagsin",
@@ -1092,6 +1257,72 @@
       }
     ],
     "text_box": "Vigilance\nWhen Loran enters, destroy up to one target artifact or enchantment.\n{T}: You and target opponent each draw a card."
+  },
+  {
+    "key": "bro.lorans_escape",
+    "scryfall_id": "3765610d-a0c1-4de9-a81b-ffa3eb06454b",
+    "name": "Loran's Escape",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["hexproof", "indestructible"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {"effect": "Scry", "count": 1}
+    ],
+    "text_box": "Target artifact or creature gains hexproof and indestructible until end of turn. Scry 1."
+  },
+  {
+    "key": "bro.machine_over_matter",
+    "scryfall_id": "d08eadf5-a86d-4e8d-b65d-79b4f88477b9",
+    "name": "Machine Over Matter",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+        "to": "Hand"
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature",
+                "card_types_any": ["Artifact"]
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast if you control an artifact creature.\nReturn target nonland permanent to its owner's hand."
   },
   {
     "key": "bro.mask_of_the_jadecrafter",

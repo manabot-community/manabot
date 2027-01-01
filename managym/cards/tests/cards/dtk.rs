@@ -1076,3 +1076,21 @@ fn dromokas_command_cannot_prevent_stomp_damage() {
     settle(&mut s);
     s.assert_life(1, 18);
 }
+
+#[test]
+fn epic_confrontation_pumps_then_fights() {
+    use crate::support::{game::five_color_setup, inspect::permanent_of};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Epic Confrontation", "Gray Ogre", "Bear Cub"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Bear Cub");
+    cast(&mut s, "Epic Confrontation");
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    // 3/4 Ogre deals 3 to the 2/2 Bear; the Bear deals 2 to the Ogre.
+    assert!(s.game().state.permanents[theirs].is_none());
+    assert!(s.game().state.permanents[mine].is_some());
+    let _ = permanent_of;
+}

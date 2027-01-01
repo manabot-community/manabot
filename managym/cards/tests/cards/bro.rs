@@ -3160,3 +3160,196 @@ mod rulings_1 {
         assert!(castable_with_pool(&mut s, "", second));
     }
 }
+
+/// Batch 3 instants and sorceries.
+mod bro_spells {
+    use super::{hand_size, powerstones, settle_targeting};
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, Scenario},
+        inspect::{find_owned_card, keywords, offered_targets, pt_modifications},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{
+        card::Keyword,
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    /// Choose the first offer of every non-priority decision until the stack drains.
+    fn drain(s: &mut Scenario) {
+        use managym::agent::action::ActionSpaceKind;
+        for _ in 0..60 {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+                && s.game().state.suspended_decision.is_none()
+            {
+                return;
+            }
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                s.pass_priority();
+            } else {
+                s.step_action(0);
+            }
+        }
+        panic!("did not drain");
+    }
+
+    fn auto(s: &mut Scenario) {
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    }
+
+    #[test]
+    fn excavation_explosion_damages_any_target_and_makes_a_tapped_powerstone() {
+        let mut s = five_color_setup(&["Excavation Explosion", "Gray Ogre"]);
+        auto(&mut s);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Excavation Explosion");
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(powerstones(&s, 0), vec![true]);
+    }
+
+    #[test]
+    fn excavation_explosion_can_hit_a_player() {
+        let mut s = five_color_setup(&["Excavation Explosion"]);
+        auto(&mut s);
+        cast(&mut s, "Excavation Explosion");
+        settle_targeting(&mut s, Target::Player(PlayerId(1)));
+        s.assert_life(1, 17);
+    }
+
+    #[test]
+    fn gixs_caress_discards_the_only_nonland_card_and_makes_a_tapped_powerstone() {
+        let mut s = five_color_setup(&["Gix's Caress", "Gray Ogre", "Plains"]);
+        auto(&mut s);
+        s.force_card_in_hand(1, "Gray Ogre");
+        s.force_card_in_hand(1, "Plains");
+        cast(&mut s, "Gix's Caress");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        drain(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
+        assert_eq!(powerstones(&s, 0), vec![true]);
+    }
+
+    #[test]
+    fn gixs_caress_still_makes_a_powerstone_against_an_all_land_hand() {
+        let mut s = five_color_setup(&["Gix's Caress", "Plains"]);
+        auto(&mut s);
+        crate::support::game::clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Plains");
+        cast(&mut s, "Gix's Caress");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        drain(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
+        assert_eq!(powerstones(&s, 0), vec![true]);
+    }
+
+    #[test]
+    fn fallaji_excavation_makes_three_tapped_powerstones_and_gains_three() {
+        let mut s = five_color_setup(&["Fallaji Excavation"]);
+        auto(&mut s);
+        cast(&mut s, "Fallaji Excavation");
+        settle(&mut s);
+        assert_eq!(powerstones(&s, 0), vec![true; 3]);
+        s.assert_life(0, 23);
+    }
+
+    #[test]
+    fn loran_s_escape_grants_hexproof_and_indestructible() {
+        let mut s = five_color_setup(&["Loran's Escape", "Gray Ogre"]);
+        auto(&mut s);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Loran's Escape");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        drain(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+        assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    }
+
+    #[test]
+    fn gaeas_gift_adds_a_counter_and_keywords_to_your_creature_only() {
+        let mut s = five_color_setup(&["Gaea's Gift", "Gray Ogre"]);
+        auto(&mut s);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Gaea's Gift");
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(ogre)));
+        assert!(!offered.contains(&Target::Permanent(theirs)));
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert_eq!(crate::support::inspect::counters(&s, ogre), 1);
+        for k in [
+            Keyword::Reach,
+            Keyword::Trample,
+            Keyword::Hexproof,
+            Keyword::Indestructible,
+        ] {
+            assert!(keywords(&s, ogre).has(k));
+        }
+    }
+
+    #[test]
+    fn gruesome_realization_draw_mode_draws_two_and_loses_two() {
+        let mut s = five_color_setup(&["Gruesome Realization"]);
+        auto(&mut s);
+        let before = hand_size(&s);
+        cast(&mut s, "Gruesome Realization");
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(hand_size(&s), before + 2);
+        s.assert_life(0, 18);
+    }
+
+    #[test]
+    fn gruesome_realization_shrink_mode_hits_only_opponents_creatures() {
+        let mut s = five_color_setup(&["Gruesome Realization", "Gray Ogre"]);
+        auto(&mut s);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Gruesome Realization");
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(pt_modifications(&s, theirs), (-1, -1));
+        assert_eq!(pt_modifications(&s, mine), (0, 0));
+    }
+
+    #[test]
+    fn emergency_weld_returns_an_artifact_or_creature_and_makes_a_soldier() {
+        let mut s = five_color_setup(&["Emergency Weld", "Gray Ogre"]);
+        auto(&mut s);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let before = hand_size(&s);
+        cast(&mut s, "Emergency Weld");
+        settle_targeting(&mut s, Target::GraveyardCard(ogre));
+        assert_eq!(hand_size(&s), before + 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 1);
+        let _ = find_owned_card(&s, 0, "Gray Ogre");
+    }
+
+    #[test]
+    fn flow_of_knowledge_with_no_islands_draws_nothing_and_discards_two() {
+        let mut s = five_color_setup(&["Flow of Knowledge", "Gray Ogre"]);
+        auto(&mut s);
+        for _ in 0..3 {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        let before = hand_size(&s);
+        assert!(before >= 3);
+        cast(&mut s, "Flow of Knowledge");
+        drain(&mut s);
+        assert_eq!(hand_size(&s), before - 2);
+    }
+
+    #[test]
+    fn machine_over_matter_bounces_a_nonland_permanent() {
+        let mut s = five_color_setup(&["Machine Over Matter", "Gray Ogre"]);
+        auto(&mut s);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Machine Over Matter");
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
+    }
+}
