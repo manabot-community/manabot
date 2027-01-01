@@ -1884,3 +1884,18 @@ fn heuristic_refuses_an_observation_that_lost_its_holder() {
     assert!(DecisionView::try_from(obs).is_ok());
     assert!(DecisionView::try_from(rebuilt).is_err());
 }
+
+#[test]
+fn heuristic_profile_resolves_fused_split_spell_on_combined_face() {
+    use crate::{agent::observation::spell_profile_code, state::card::SpellProfile};
+
+    let fused_code = spell_profile_code(SpellProfile::SplitFused);
+    let fused = profile(definition("Wear // Tear"), fused_code).expect("fused split profile");
+    assert_eq!(&*fused.printed.name, "Wear // Tear");
+    assert_eq!(
+        fused.printed.mana_cost.as_ref().map(|c| c.mana_value),
+        Some(3)
+    );
+    assert!(fused.spell(false).has_harm());
+    assert!(profile(definition("Lightning Bolt"), fused_code).is_none());
+}

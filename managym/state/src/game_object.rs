@@ -1447,7 +1447,7 @@ impl Object {
 
     /// Show an inset spell while keeping the underlying card for its next move.
     pub fn show_inset(&mut self, profile: SpellProfile) {
-        if profile.is_front() {
+        if matches!(profile, SpellProfile::Front | SpellProfile::SplitFused) {
             return;
         }
         let spell = Arc::clone(self.inset_definition(profile).expect("offered inset spell"));
@@ -1566,7 +1566,10 @@ impl Object {
     /// The shared characteristics used to announce, pay for and stack a spell.
     #[inline]
     pub fn front_or_inset(&self, profile: SpellProfile) -> Option<&Arc<PrintedCharacteristics>> {
-        if profile.is_front() || (profile == SpellProfile::Prototype && self.is_prototyped()) {
+        if profile.is_front()
+            || (profile == SpellProfile::SplitFused && self.has_fuse())
+            || (profile == SpellProfile::Prototype && self.is_prototyped())
+        {
             Some(&self.definition)
         } else {
             self.inset_definition(profile)

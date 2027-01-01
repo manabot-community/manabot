@@ -1450,3 +1450,41 @@ fn dismiss_draws_even_when_the_spell_cannot_be_countered() {
     assert_eq!(s.battlefield_permanents_named(0, "Howlpack Piper").len(), 1);
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
 }
+
+/// A Pool can read a land that itself reads nonlands. The artifact is
+/// outside the Pool's own predicate, and the Mountain also produces red.
+#[test]
+fn reflecting_pool_follows_nested_mana_sources() {
+    use crate::support::game::{five_color_unfunded_setup, until_end_of_turn};
+    use managym::state::{
+        ability::{Effect, ManaTypeSource},
+        card::{ActivatedAbilityDefinition, CardType},
+        effect::Modification,
+        mana::Mana,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Reflecting Pool", "Sol Ring"]);
+    let pool = s.force_permanent_on_battlefield(0, "Reflecting Pool");
+    let land = s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    until_end_of_turn(
+        &mut s,
+        land,
+        Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
+            effects: vec![Effect::AddManaOfType {
+                of: ManaTypeSource::CouldProduce(Box::new(CardPredicate::card_type(
+                    CardType::Artifact,
+                ))),
+            }]
+            .into(),
+            ..Default::default()
+        })),
+    );
+    assert_eq!(
+        s.game().characteristics(pool).activated_abilities[0]
+            .mana_choices()
+            .unwrap(),
+        ["R", "C"].map(Mana::parse)
+    );
+}
