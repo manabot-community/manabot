@@ -2289,3 +2289,122 @@ mod noncreature_permanents_1 {
         assert_eq!(s.life(1), before - 4);
     }
 }
+
+mod lands_1 {
+    use crate::support::game::{
+        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+    };
+    use crate::support::inspect::tapped;
+    use crate::support::play::{activate, animate_land, choose_mode, play_land, settle};
+    use managym::state::{game_object::Target, mana::Mana, zone::ZoneType};
+
+    /// Argoth enters tapped unless its controller controls a legendary green
+    /// creature; a legendary nongreen or nonlegendary green one is not enough.
+    #[test]
+    fn argoth_enters_tapped_unless_you_control_a_legendary_green_creature() {
+        for (creature, tapped_on_entry) in [
+            (None, true),
+            (Some("Llanowar Elves"), true),
+            (Some("Kari Zev, Skyship Raider"), true),
+            (Some("Loot, Exuberant Explorer"), false),
+        ] {
+            let mut s = five_color_setup(&[
+                "Argoth, Sanctum of Nature",
+                "Llanowar Elves",
+                "Kari Zev, Skyship Raider",
+                "Loot, Exuberant Explorer",
+            ]);
+            if let Some(name) = creature {
+                s.force_permanent_on_battlefield(0, name);
+            }
+            let land = play_land(&mut s, "Argoth, Sanctum of Nature");
+            assert_eq!(tapped(&s, land), tapped_on_entry, "{creature:?}");
+        }
+    }
+
+    /// CR 701.17a: the bear is created first, then three cards are milled.
+    #[test]
+    fn argoth_makes_a_bear_and_mills_three_at_sorcery_speed() {
+        let mut s = five_color_setup(&["Argoth, Sanctum of Nature"]);
+        let land = s.force_permanent_on_battlefield(0, "Argoth, Sanctum of Nature");
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        let library = s.zone_size(0, ZoneType::Library);
+        animate_land(&mut s, land, 0, "2GG");
+        assert_eq!(s.battlefield_permanents_named(0, "Bear Token").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 3);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
+        assert!(tapped(&s, land));
+    }
+
+    /// Each filter activation spends {1} and yields one chosen color; the
+    /// second ability makes a Powerstone that enters tapped.
+    #[test]
+    fn hall_of_tagsin_filters_any_color_and_makes_a_tapped_powerstone() {
+        for (mode, color) in ["W", "U", "B", "R", "G"].into_iter().enumerate() {
+            let mut s = five_color_unfunded_setup(&["Hall of Tagsin"]);
+            s.allow_priority_floats();
+            let hall = s.force_permanent_on_battlefield(0, "Hall of Tagsin");
+            s.set_player_mana_pool(0, "1");
+            activate(&mut s, hall, 0);
+            choose_mode(&mut s, mode);
+            assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(color));
+        }
+        let mut s = five_color_setup(&["Hall of Tagsin"]);
+        let hall = s.force_permanent_on_battlefield(0, "Hall of Tagsin");
+        animate_land(&mut s, hall, 1, "4");
+        let stones = s.battlefield_permanents_named(0, "Powerstone Token");
+        assert_eq!(stones.len(), 1);
+        assert!(tapped(&s, stones[0]));
+    }
+
+    /// Mishra's Foundry animates for {2} into a 2/2 Assembly-Worker artifact
+    /// land; a second Foundry's tap ability pumps it only while it attacks.
+    #[test]
+    fn mishras_foundry_pumps_only_an_attacking_assembly_worker() {
+        use crate::support::play::{attack_with, spend_colorless};
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Mishra's Foundry", "Mishra's Foundry"]);
+        let attacker = s.force_permanent_on_battlefield(0, "Mishra's Foundry");
+        let pumper = s.force_permanent_on_battlefield(0, "Mishra's Foundry");
+        clear_summoning_sickness(&mut s, attacker);
+        clear_summoning_sickness(&mut s, pumper);
+        animate_land(&mut s, attacker, 0, "2");
+        let view = s.game().characteristics(attacker);
+        assert!(view.is_creature() && view.is_land() && view.types.is_artifact());
+        assert!(view.has_subtype("Assembly-Worker"));
+        assert_eq!(view.pt(), (2, 2));
+        drop(view);
+
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !s.action_space().actions.iter().any(|a| matches!(
+                a,
+                managym::agent::action::Action::ActivateAbility { permanent, ability_index: 1, .. }
+                    if *permanent == pumper
+            )),
+            "no attacking Assembly-Worker, so the pump has no legal target"
+        );
+
+        let mut s = five_color_setup(&["Mishra's Foundry", "Mishra's Foundry"]);
+        let attacker = s.force_permanent_on_battlefield(0, "Mishra's Foundry");
+        let pumper = s.force_permanent_on_battlefield(0, "Mishra's Foundry");
+        clear_summoning_sickness(&mut s, attacker);
+        clear_summoning_sickness(&mut s, pumper);
+        animate_land(&mut s, attacker, 0, "2");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, attacker);
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, pumper, 1);
+        assert!(s.choose_target(Target::Permanent(attacker)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(attacker).pt(), (4, 4));
+    }
+
+    #[test]
+    fn mishras_foundry_summoning_sickness_binds_once_it_is_a_creature() {
+        crate::support::play::manland_summoning_sickness("Mishra's Foundry", 0, "2");
+    }
+}

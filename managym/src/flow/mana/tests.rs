@@ -2880,6 +2880,8 @@ fn registered_mana_activations_consume_finite_payment_resources() {
         suffixes,
         [
             "Ancient Tomb",
+            "Battlefield Forge",
+            "Brushland",
             "Codie, Vociferous Codex",
             "Cryptex",
             "Elves of Deep Shadow",
@@ -2888,6 +2890,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             "Foreboding Statue",
             "Gemstone Mine",
             "Grove of the Burnwillows",
+            "Llanowar Wastes",
             "Temple of Cyclical Time",
             "Rubble Rouser",
             "Strixhaven Stadium",

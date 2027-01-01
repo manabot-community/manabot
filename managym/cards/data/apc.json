@@ -1,5 +1,29 @@
 [
   {
+    "key": "apc.battlefield_forge",
+    "scryfall_id": "a9c25e71-0140-48fe-8b9e-33b4b50c5c12",
+    "name": "Battlefield Forge",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {R} or {W}. Battlefield Forge deals 1 damage to you."
+  },
+  {
     "key": "apc.fire_ice",
     "scryfall_id": "f98f4538-5b5b-475d-b98f-49d01dae6f04",
     "name": "Fire // Ice",
@@ -111,6 +135,30 @@
         }
       }
     }
+  },
+  {
+    "key": "apc.llanowar_wastes",
+    "scryfall_id": "610b7cd5-5532-45a9-acfe-24a818034d1c",
+    "name": "Llanowar Wastes",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {B} or {G}. Llanowar Wastes deals 1 damage to you."
   },
   {
     "key": "apc.mystic_snake",

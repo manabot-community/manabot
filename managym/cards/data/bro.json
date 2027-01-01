@@ -35,6 +35,49 @@
     "text_box": "Equipped creature gets +1/+0 and has flying.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
+    "key": "bro.argoth_sanctum_of_nature",
+    "scryfall_id": "b29c9e4f-7b98-4610-a681-ae6297e8fc72",
+    "name": "Argoth, Sanctum of Nature",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}{G}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "CreateToken", "token": "token.bear_2_2_g", "count": 1},
+          {"effect": "MillCards", "count": 3}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{G}"}],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "colors_any": ["Green"],
+                  "supertype": "Legendary",
+                  "card_type": "Creature"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control a legendary green creature.\n{T}: Add {G}.\n{2}{G}{G}, {T}: Create a 2/2 green Bear creature token, then mill three cards. Activate only as a sorcery.\nMeld with Titania, Voice of Gaea."
+  },
+  {
     "key": "bro.arms_race",
     "scryfall_id": "cd83b2c3-bb06-42db-83bf-8903a126512c",
     "name": "Arms Race",
@@ -777,6 +820,39 @@
     "text_box": "Flash\n{7}, {T}, Sacrifice this artifact: Destroy target permanent."
   },
   {
+    "key": "bro.hall_of_tagsin",
+    "scryfall_id": "a8007012-39c5-4247-ba77-1cfcaade37fa",
+    "name": "Hall of Tagsin",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{4}",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.powerstone", "count": 1, "tapped": true}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\n{4}, {T}: Create a tapped Powerstone token."
+  },
+  {
     "key": "bro.haywire_mite",
     "scryfall_id": "847a175e-ead1-4596-baf3-5f7f57859e0b",
     "name": "Haywire Mite",
@@ -1107,6 +1183,63 @@
       }
     ],
     "text_box": "Enchant creature\nAs long as you control enchanted creature, it gets +2/+2. Otherwise, it can't block."
+  },
+  {
+    "key": "bro.mishras_foundry",
+    "scryfall_id": "da7699b2-e1af-4bc0-8c5b-84ba3e868d7c",
+    "name": "Mishra's Foundry",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddTypes": ["Artifact"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Assembly-Worker"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 2, "toughness": 2}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "attacking": true,
+              "card_type": "Creature",
+              "subtype": "Assembly-Worker"
+            },
+            "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{2}: This land becomes a 2/2 Assembly-Worker artifact creature until end of turn. It's still a land.\n{1}, {T}: Target attacking Assembly-Worker gets +2/+2 until end of turn."
   },
   {
     "key": "bro.mishras_research_desk",

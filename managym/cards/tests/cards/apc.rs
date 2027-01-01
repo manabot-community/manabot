@@ -350,3 +350,14 @@ mod pernicious_deed {
         );
     }
 }
+
+/// Painlands tap for {C} freely and ping their controller only for colored mana.
+#[test]
+fn battlefield_forge_pings_only_for_colored_mana() {
+    crate::support::cards::talisman_pings_only_for_colored_mana("Battlefield Forge", ["R", "W"]);
+}
+
+#[test]
+fn llanowar_wastes_pings_only_for_colored_mana() {
+    crate::support::cards::talisman_pings_only_for_colored_mana("Llanowar Wastes", ["B", "G"]);
+}
