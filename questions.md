@@ -22,3 +22,12 @@
 
 6. **Training roster repeats all 45 `train` lists by their event weight (`113` entries across 22 clusters) rather than only 22 single representatives:**
    - Preserves exact cluster tier-weights (`sum = 113`) while giving RL flex-slot diversity within each training archetype and maintaining zero leakage (`min_dist >= 5` to `held_out_late`, `>= 36` to `held_out_archetype`). Evaluation still scores strictly on the deduplicated canonical representative per cluster so near-duplicates never inflate eval metrics.
+
+7. **Warm arms hold the parent's `tau` (`tau_scale=0.0067, tau_power=0`) instead of restarting at `tau_scale=0.1` (plan review, 2026-12-31; supersedes the `tau` half of #3; wants approval before launch):**
+   - A pretrained start zeroes `learner_transitions`, and `DampedPolicyLearning.rates` reads `tau` from that same clock, so "fresh LR schedule" as first planned also put warm weights back at `tau = 0.1`, about 15x the parent's endpoint. The brief asks for a fresh optimizer and a fresh LR schedule, and says nothing about `tau`.
+   - Best guess: keep the mature `tau` on warm arms. `archetype_league` Stage 1R reset both on this checkpoint and lost `-5.25 ± 3.87 pp` with more chump-blocking; the parent was still improving at the mature value; and the first hundred updates are a large share of a 4.0h run.
+   - The case for fresh `tau`: 4,105 new words start at zero and more entropy may help the policy try unseen cards. The Stage 1R evidence is one seed, in-distribution, and confounded with LR.
+   - Cost to flip: one line in `build_settings` before launch. After launch it is a rerun of the four warm runs (~$10).
+
+8. **Arms are compared at the largest common u50 update, with the 4.0h endpoint secondary (plan review, 2026-12-31):**
+   - Six 20 GiB jobs cannot share one host, so equal seconds do not mean equal compute across differently packed machines. Exact quota makes each update exactly 16,384 learner decisions, which is comparable anywhere. The 4.0h stop from the brief is unchanged.

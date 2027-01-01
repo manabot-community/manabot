@@ -1,0 +1,93 @@
+<h1>Concept review: Standard warm-start experiment (plan, before code)</h1>
+
+<p><strong>Area:</strong> the planned <code>experiments/standard_warm_start.py</code> and its Standard corpus, serving one concrete setup: six <code>W384L12_P6</code> self-play runs on a rented shared GPU through hosted Etude, scored for $0 on the M4 Max with MLX. No code exists on this branch yet, so this reviews the plan against the training code on <code>main</code> and the parent run's evidence.</p>
+
+<p><strong>Decision: advance.</strong> Four plan-level fixes are applied directly to <code>.lf/scratch/plan.md</code> as review targets. One of them (warm arms keep the parent's mature <code>tau</code>) is a best-guess call that wants approval before launch; it is one config line either way.</p>
+
+<h2>Domain vs code concepts</h2>
+
+<table>
+<thead><tr><th>Domain concept</th><th>Code on <code>main</code></th><th>Match?</th></tr></thead>
+<tbody>
+<tr><td>Weights-only warm start, fresh AdamW</td><td><code>SelfPlay.pretrained</code> with a published <code>-ema.safetensors</code>: <code>create()</code> binds rows by word and builds a fresh learner. Adam is restored only when the file is a <code>-learner</code> milestone.</td><td>Matches. No new code needed.</td></tr>
+<tr><td>Fresh LR schedule</td><td>A pretrained start zeroes <code>learner_transitions</code>, and that one clock drives warmup, WSD <em>and</em> <code>tau</code>.</td><td><strong>Mismatch</strong>: "fresh LR" silently means "fresh entropy regularization" too. See below.</td></tr>
+<tr><td>Matched compute (4.0 h per run)</td><td>Three independent stops: <code>max_training_seconds</code>, the <code>updates</code> ceiling, and Etude's <code>max_usd</code>.</td><td><strong>Mismatch</strong>: any of the three can end a run, and seconds are not comparable across differently packed hosts.</td></tr>
+<tr><td>Tier-weighted Standard field</td><td><code>UniformDecks</code> with repeated entries and unique <code>entry_ids</code></td><td>Matches. Plan omits <code>decklists="closed"</code>, which the parent and the standing recipe both use.</td></tr>
+<tr><td>80/20 Standard + Limited, no cross-format games</td><td><code>DeckSchedule(same_group_prob=1.0)</code> over <code>group_sizes</code></td><td>Matches.</td></tr>
+<tr><td>Near-duplicate cluster</td><td>Plan adds a <code>StandardCluster</code> type next to <code>StandardDeck.cluster_id</code></td><td>Two spellings of one fact. A cluster is a group-by on <code>cluster_id</code>.</td></tr>
+<tr><td>Smoke, zero-shot baseline, breakdown</td><td>Plan adds a bespoke CLI (<code>smoke</code>, <code>audit</code>, <code>summarize</code>) beside <code>etude smoke</code> / <code>etude eval</code></td><td>Mostly duplicates Etude. Only the overflow and token-error probe is new behavior.</td></tr>
+</tbody>
+</table>
+
+<h2>Biggest mismatch: "fresh schedule" also resets tau</h2>
+
+<p>The brief asks for a fresh AdamW optimizer and a fresh WSD learning-rate schedule. The plan gets there by starting <code>learner_transitions</code> at zero with <code>tau_scale=0.1</code>. In the code, that same clock sets <code>tau</code>:</p>
+
+<lf-file path="manabot/training/learning.py" lines="243-257"></lf-file>
+
+<p>The parent ended at <code>tau ≈ 0.0067</code>. A fresh clock puts the warm arms back at <code>tau = 0.1</code>, about 15 times higher, decaying to roughly <code>0.03</code> by update 25 and <code>0.02</code> by update 100. That pull toward the uniform reference lands while the warm weights are the only asset the arm has.</p>
+
+<p>This exact reset was tested on this exact checkpoint. The <code>archetype_league</code> report (Task <code>732aa6</code>, not yet on <code>main</code>) found the reset arm (<code>peak_lr=1e-4</code>, fresh <code>tau_scale=0.1</code>) lost <code>−5.25 ± 3.87</code> points on its own slice against conservative continuation, with chump-blocking up to 25.8%. Its recommendation reads: "Do NOT reset LR/<code>tau</code> to fresh early-training scales on warm <code>u2500</code> weights." That test was one seed, in-distribution Limited, and changed LR and tau together, so it does not separate the two.</p>
+
+<lf-component name="before-after">
+<div slot="before">
+<p><strong>Plan as written</strong> (all three arms)</p>
+<pre>learning = base.learning.model_copy(update={
+    "warmup_transitions": 25 * DECISIONS_PER_UPDATE,
+    "wsd_schedule": WsdSchedule(peak_lr=1e-4, final_lr=1e-5),
+})  # tau_scale=0.1, tau_power=0.3 from a zeroed clock</pre>
+<p>Warm arms restart entropy regularization at 15× the parent's level.</p>
+</div>
+<div slot="after">
+<p><strong>Proposed</strong> (warm arms only; cold unchanged)</p>
+<pre>PARENT_TAU = 0.0067  # geo-fast u2500 endpoint
+
+if config.arm != "cold-standard":
+    update |= {"tau_scale": PARENT_TAU, "tau_power": 0.0}</pre>
+<p>Fresh Adam, fresh warmup and fresh <code>1e-4</code> plateau as the brief asks. <code>tau</code> stays where the parent left it. No engine or loop change.</p>
+</div>
+</lf-component>
+
+<p><strong>The tension.</strong> Standard brings 4,105 zero-initialized words, and more entropy could help the policy try cards it has never seen. Against that: the parent kept improving at the mature <code>tau</code>, the reset has one recorded loss on these weights, and at 4.0 h (several hundred updates) a bad first hundred is a large share of the run. Warm and cold then differ in <code>tau</code> on purpose: each init runs at the regularization suited to its maturity. Cold cannot run at <code>0.0067</code>, and warm at <code>0.1</code> has recorded damage.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Warm arms keep the parent's tau" recommendation="Fix here">
+<p><em>This work.</em> Applied to the plan as a review target. Reversible until launch. Logged as question 7 in <code>questions.md</code> for approval, with the fresh-tau alternative spelled out.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Compare arms at matched updates, not at the 4.0 h endpoint" recommendation="Fix here">
+<p><em>This work.</em> Under <code>exact-quota</code> every update is exactly 16,384 learner decisions, so a shared update is a shared sample count. Seconds are not: six 20 GiB jobs do not fit one <code>rp-pro6000-s8</code> (four fit), so a 4+2 placement gives the last two runs a quieter host and more updates in the same 4.0 h. The plan's <code>updates=1_000</code> "safety ceiling" can also bind first. <code>W256L12_P6</code> reached u2670 in 5 h under exact quota, so a <code>W384L12_P6</code> run could plausibly pass u1000 inside 4 h, and then the arms are matched on neither clock.</p>
+<p>Plan now: keep the 4.0 h stop the brief asks for, raise the ceiling to 4,000 so it cannot bind, and score the primary comparison at the largest u50 checkpoint all six runs reached. Time endpoints are reported as secondary.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. The $2.45 per-run cap may end runs before 4.0 h" recommendation="Fix here">
+<p><em>This work.</em> Etude splits rental cost by dominant resource share. At the plan's own ceiling prices a 20 GiB job costs about <code>$0.68/h</code> on <code>rp-l40s-p2</code> (20 of 44 GiB at $1.50) and <code>$0.69/h</code> on <code>rp-pro6000-s8</code> (20 of 80 GiB at $2.75). Four hours is about $2.75 before boot time, over the $2.45 cap. At recently observed prices it fits. Plan now requires <code>etude launch --quote</code> to show every run under its cap for 4.5 h before launch, and treats an <code>over_budget</code> stop as an unmatched run.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Closed decklists and 64-deal panels" recommendation="Fix here">
+<p><em>This work.</em> Two quiet confounds against the parent and the strength bar:</p>
+<ul>
+<li>The Standard roster must pass <code>decklists="closed"</code>. <code>UniformDecks</code> defaults to open; the parent trained closed. The same holds for eval seatings.</li>
+<li>Panels were 32 deals. The bar is at least 50 per seed and checkpoint, and evals are $0 on the M4 Max. Plan now uses 64. Macro bucket (aggro, midrange/combo, control) is the resolution the report draws conclusions at. With 22 training clusters, a per-archetype row holds about a dozen games per seed and is labelled descriptive.</li>
+</ul>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Collapse the bespoke CLI and the cluster type" recommendation="Fix here">
+<p><em>This work.</em> Smaller surface, same behavior:</p>
+<ul>
+<li><code>smoke</code> becomes <code>etude smoke</code> with <code>use_pretrained=False</code> in the smoke config, the pattern <code>experiments/credit_assignment_forks.py</code> already uses. A "tiny synthetic <code>W384L12_P6</code>" checkpoint is 168 MB. The warm rebind is proved by one unit test in <code>tests/training/</code> instead.</li>
+<li>The zero-shot baseline is ordinary <code>eval_jobs</code> seatings of the pinned parent, played by <code>etude eval</code>. <code>audit</code> keeps only what is new: admission table plus the overflow and token-error probe.</li>
+<li><code>StandardCluster</code> goes; <code>cluster_id</code> on <code>StandardDeck</code> is the single spelling.</li>
+<li>Experiment tests shrink to what breaks when the feature breaks (split leakage, admission, warm rebind with empty Adam, group isolation). <code>experiments/AGENTS.md</code> rules out a per-experiment schedule test suite.</li>
+</ul>
+</lf-component>
+
+<h2>Notes and deferred items</h2>
+<ul>
+<li><em>Note.</em> <code>peak_lr=1e-4</code> on warm weights is the other half of the recorded reset. The brief asks for it explicitly and it keeps LR identical across arms, so it stays. A <code>5e-5</code> arm is a separate outcome (about $5 for two seeds).</li>
+<li><em>Note.</em> <code>checkpoint_learner=False</code> means later forks from these endpoints are weights-only. That is this experiment's own premise, and <code>etude continue</code> still works from the rolling save.</li>
+<li><em>Note.</em> <code>Resources(vram_gb=20, …)</code> departs from <code>tla_trophy.training_resources</code> (16 GiB). Justified by the parent's 17.19 GiB peak; worth promoting into <code>training_resources</code> as a separate outcome once this run records its own peak.</li>
+<li><em>Separate outcome.</em> <code>archetype_league</code>'s report is cited as evidence but lives only in Task <code>732aa6</code>'s checkout. The standing warm-continuation default belongs in a recipe once that lands.</li>
+<li><em>Irreversible:</em> publishing <code>corpus-v1</code> to R2 freezes split membership under that name. A later change is <code>corpus-v2</code>, not an edit.</li>
+</ul>
