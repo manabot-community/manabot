@@ -1,5 +1,20 @@
 [
   {
+    "key": "con.celestial_purge",
+    "scryfall_id": "31c404e8-1241-4675-b259-fbbf1dba15c4",
+    "name": "Celestial Purge",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "colors_any": ["Black", "Red"]},
+        "to": "Exile"
+      }
+    ],
+    "text_box": "Exile target black or red permanent."
+  },
+  {
     "key": "con.knight_of_the_reliquary",
     "scryfall_id": "ad8b8518-c09e-4cb7-95b2-08e4e370d89c",
     "name": "Knight of the Reliquary",

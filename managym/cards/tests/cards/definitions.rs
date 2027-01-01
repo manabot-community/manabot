@@ -3636,11 +3636,11 @@ mod oracle_lints {
     #[derive(Default)]
     pub struct Facts {
         /// `applies_when_unpreventable` of every `ModifyDamage`.
-        unpreventable: Vec<bool>,
-        replacement: bool,
-        targets: bool,
-        self_exclusion: bool,
-        batch: bool,
+        pub(super) unpreventable: Vec<bool>,
+        pub(super) replacement: bool,
+        pub(super) targets: bool,
+        pub(super) self_exclusion: bool,
+        pub(super) batch: bool,
     }
 
     impl Visitor for Facts {
@@ -4006,4 +4006,20 @@ fn oracle_lints_reject_text_that_disagrees_with_the_ast() {
         &none()
     )
     .is_empty());
+}
+
+#[test]
+fn could_produce_takes_a_mana_type_and_does_not_read_the_cast_move() {
+    use managym::state::{authoring::Definition, mana::Color};
+    let mut card = catalog_definition("Divination").unwrap().clone();
+    let mut each = managym::state::ability::EachSelector::new(ObjectClause::creature());
+    each.could_produce = Some(Color::Generic);
+    card.printed.spell_effects = vec![Effect::destroy(ObjectSelector::Each(Box::new(each)))].into();
+    assert!(card.validate().unwrap_err().contains("could_produce"));
+
+    let dragon = catalog_definition("Obsidian Charmaw").unwrap();
+    let StaticAbility::CostModification(discount) = &dragon.printed.statics[0] else {
+        panic!("expected Charmaw's discount")
+    };
+    assert!(!discount.reads_cast_move(ZoneType::Hand));
 }

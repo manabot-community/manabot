@@ -417,3 +417,145 @@ mod flametongue_kavu {
             .is_empty());
     }
 }
+
+mod orims_chant {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::{can_cast, permanent_named, top_spell, zone_of},
+        play::{attack_with, cast, cast_card, offers_attack, pay_or_decline, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::ActionType,
+        flow::turn::StepKind,
+        state::{
+            game_object::{ObjectId, PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    const CHANT: &str = "Orim's Chant";
+
+    fn chant(s: &mut Scenario, kick: bool) -> ObjectId {
+        s.set_player_mana_pool(0, "WW");
+        let spell = cast(s, CHANT);
+        pay_or_decline(s, kick);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert_eq!(top_spell(s).spent.total(), if kick { 2 } else { 1 });
+        spell
+    }
+
+    #[test]
+    fn only_the_target_stops_casting_and_only_kicker_stops_later_attackers() {
+        for kick in [false, true] {
+            let mut s = five_color_setup(&[CHANT, "Lightning Bolt", "Raging Goblin"]);
+            let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+            chant(&mut s, kick);
+            settle(&mut s);
+            s.set_player_mana_pool(0, "R");
+            cast(&mut s, "Raging Goblin");
+            s.pass_priority();
+            assert_eq!(s.action_space().player, Some(PlayerId(1)));
+            assert!(!can_cast(&s, bolt));
+            settle(&mut s);
+            let goblin = permanent_named(&s, "Raging Goblin");
+            assert_eq!(offers_attack(&mut s, goblin), !kick);
+            s.advance_to_active_step(1, StepKind::Main);
+            s.set_player_mana_pool(1, "R");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(can_cast(&s, bolt));
+        }
+    }
+
+    #[test]
+    fn illegal_player_target_cancels_both_restrictions() {
+        let mut s = five_color_setup(&[CHANT, "Dawn's Truce", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let truce = force_new_card_in_hand(&mut s, 1, "Dawn's Truce");
+        let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        chant(&mut s, true);
+        s.set_player_mana_pool(1, "CWR");
+        s.pass_priority();
+        cast_card(&mut s, truce);
+        pay_or_decline(&mut s, false);
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        s.pass_priority();
+        assert!(can_cast(&s, bolt));
+        assert!(offers_attack(&mut s, ogre));
+    }
+
+    #[test]
+    fn kicked_copy_prevents_attacks_after_the_original_returns_to_hand() {
+        let mut s = five_color_setup(&[CHANT, "Narset's Reversal", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let spell = chant(&mut s, true);
+        s.set_player_mana_pool(0, "UU");
+        cast(&mut s, "Narset's Reversal");
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        resolve_top(&mut s);
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        assert!(top_spell(&s).announced_costs.was_kicked());
+        settle(&mut s);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Hand));
+        assert!(!offers_attack(&mut s, ogre));
+    }
+
+    #[test]
+    fn leaves_earlier_spells_and_responses_on_the_stack() {
+        let mut s = five_color_setup(&[CHANT, "Lightning Bolt"]);
+        s.set_player_mana_pool(1, "RR");
+        let bolt = |s: &mut Scenario| {
+            let bolt = force_new_card_in_hand(s, 1, "Lightning Bolt");
+            s.pass_priority();
+            cast_card(s, bolt);
+            assert!(s.choose_target(Target::Player(PlayerId(0))));
+        };
+        bolt(&mut s);
+        s.pass_priority();
+        chant(&mut s, false);
+        bolt(&mut s);
+        settle(&mut s);
+        s.assert_life(0, 14);
+    }
+
+    #[test]
+    fn stops_suspend_but_allows_land_plays_and_cycling() {
+        use crate::support::{
+            game::move_to_hand,
+            inspect::has_action,
+            play::{activate_card, play_land},
+        };
+        use managym::agent::action::Action;
+
+        let mut s = five_color_setup(&[CHANT, "Greater Gargadon", "Censor"]);
+        let censor = move_to_hand(&mut s, "Censor");
+        move_to_hand(&mut s, "Greater Gargadon");
+        let suspend = |a: &Action| matches!(a, Action::Suspend { .. });
+        assert!(has_action(&s, suspend));
+        cast(&mut s, CHANT);
+        pay_or_decline(&mut s, false);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert!(!has_action(&s, suspend));
+        play_land(&mut s, "Mountain");
+        let library = s.zone_size(0, ZoneType::Library);
+        activate_card(&mut s, censor, 0);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+    }
+
+    #[test]
+    fn kicking_after_declaration_leaves_the_attacker_in_combat() {
+        let mut s = five_color_setup(&[CHANT, "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        chant(&mut s, true);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, 18);
+    }
+}
