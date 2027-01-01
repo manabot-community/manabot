@@ -3921,7 +3921,15 @@ mod the_temporal_anchor {
         cast(&mut s, "Preordain");
         pass_until(&mut s, ActionSpaceKind::Scry);
         for _ in 0..2 {
-            choose(&mut s, |a| matches!(a, Action::ScryCard { to_bottom: true, .. }));
+            choose(&mut s, |a| {
+                matches!(
+                    a,
+                    Action::ScryCard {
+                        to_bottom: true,
+                        ..
+                    }
+                )
+            });
         }
         settle(&mut s);
         // Preordain leaves the library to be cast, two bottom cards are exiled, and it draws one.
@@ -3938,9 +3946,15 @@ mod the_temporal_anchor {
         let anchor = crate::support::inspect::permanent_named(&s, "The Temporal Anchor");
         let object = crate::support::inspect::permanent(&s, anchor).object;
         crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
-        assert!(s.battlefield_permanents_named(0, "The Temporal Anchor").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "The Temporal Anchor")
+            .is_empty());
         s.force_permanent_on_battlefield(0, "The Temporal Anchor");
-        assert_eq!(s.battlefield_permanents_named(0, "The Temporal Anchor").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "The Temporal Anchor")
+                .len(),
+            1
+        );
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(!can_play_land(&s, scried));
     }
@@ -4199,11 +4213,11 @@ mod urza_planeswalker {
     //! CR 606.3 and CR 101.1: Urza activates loyalty abilities twice each turn; CR 613.1f: only
     //! while it has the ability.
     use super::settle_targeting;
+    use crate::support::game::Scenario;
     use crate::support::{
         game::{five_color_setup, planeswalker_with_loyalty, until_end_of_turn},
         play::{activate, offers_ability, settle},
     };
-    use crate::support::game::Scenario;
     use managym::{
         agent::action::ActionSpaceKind,
         state::{
