@@ -2205,6 +2205,7 @@ fn value_slots_report_unavailable_bindings_and_unknown_slots_at_their_json_point
                 Some(EntryCounters {
                     kind: CounterKind::Revival,
                     count: affected,
+                    if_entering: None,
                 }),
             ),
         ]

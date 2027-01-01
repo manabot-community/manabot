@@ -3289,7 +3289,9 @@ fn describe_selector(
                 }
                 Some(BoundController::ChosenPlayer) => " the chosen player controls",
                 Some(BoundController::TargetPlayer) => " target player controls",
-                Some(BoundController::AffectedPlayer) => " that player controls",
+                Some(BoundController::AffectedPlayer | BoundController::TargetClause(_)) => {
+                    " that player controls"
+                }
                 Some(BoundController::TriggeringPlayer) => " the triggering player controls",
             };
             let mut choices = Vec::new();
@@ -3454,6 +3456,12 @@ fn move_description(
                     text.push_str(&format!(
                         "{} {kind} counters",
                         value_description(triggering, &entry.count)
+                    ));
+                }
+                if let Some(predicate) = &entry.if_entering {
+                    text.push_str(&format!(
+                        " if it is {}",
+                        predicate_description(predicate, "permanent")
                     ));
                 }
                 if index + 1 == with_counters.len() {

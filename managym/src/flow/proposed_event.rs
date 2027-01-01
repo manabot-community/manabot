@@ -170,6 +170,11 @@ pub(crate) struct ZoneEntry {
     /// Battlefield or exile: enters with these counters ("exile it with a
     /// stash counter on it").
     pub counters: Counters,
+    /// Battlefield: counters that apply only if the permanent, as it would
+    /// exist on the battlefield, matches the predicate (CR 614.12). Shared
+    /// so forks clone it in O(1); empty for ordinary moves.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conditional_counters: Option<Arc<Vec<(CardPredicate, CounterKind, i32)>>>,
     /// A resolving permanent spell supplies its choices and payment. The
     /// stack and suspended frame already serialize these, except the entry's
     /// historical X projection.
@@ -7079,6 +7084,27 @@ impl Game {
                             players: false,
                         },
                     ));
+                }
+            }
+            // CR 614.12: counters that depend on what the permanent would be as
+            // it enters are read on the prospective permanent, after copy effects.
+            if let Some(conditional) = entry.conditional_counters.as_deref() {
+                for (index, (predicate, kind, count)) in conditional.iter().enumerate() {
+                    if entering.matches(predicate, object) {
+                        entries.push(ReplacementCandidate::rule(
+                            object,
+                            &face.replacement_effects,
+                            next_offset + 1 + index,
+                            ReplacementEffect::EntersWithCounters {
+                                tapped_if: None,
+                                on: EntryScope::This,
+                                kind: *kind,
+                                count: EffectValue::Fixed(*count),
+                                condition: None,
+                                extra_counters: Vec::new(),
+                            },
+                        ));
+                    }
                 }
             }
         }

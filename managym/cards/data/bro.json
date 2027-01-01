@@ -1694,6 +1694,71 @@
     "text_box": "You may look at the top card of your library any time.\nYou may play lands and cast spells from the top of your library.\nOnce during each of your turns, you may cast a spell from your hand or the top of your library without paying its mana cost."
   },
   {
+    "key": "bro.over_the_top",
+    "scryfall_id": "01eb9702-55c5-41b2-8bef-63d33dafa599",
+    "name": "Over the Top",
+    "mana_cost": "{5}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Reveal",
+        "what": {
+          "Union": [
+            {
+              "LibraryTop": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "none_of": [{"card_type": "Land"}]
+                  }
+                }
+              }
+            },
+            {
+              "select": "LibraryTopOf",
+              "player": "EachOpponent",
+              "count": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "none_of": [{"card_type": "Land"}]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Matching",
+          "of": "CardsThisWay",
+          "predicate": {
+            "card_types_any": [
+              "Artifact",
+              "Battle",
+              "Creature",
+              "Enchantment",
+              "Land",
+              "Planeswalker"
+            ]
+          }
+        },
+        "to": "Battlefield",
+        "under": "Owner"
+      },
+      {"effect": "Move", "what": {"select": "Matching", "of": "CardsThisWay"}, "to": "Graveyard"}
+    ],
+    "text_box": "Each player reveals a number of cards from the top of their library equal to the number of nonland permanents they control, puts all permanent cards they revealed this way onto the battlefield, and puts the rest into their graveyard."
+  },
+  {
     "key": "bro.overwhelming_remorse",
     "scryfall_id": "202cbfa4-3b3d-47fd-84a6-892692c906d6",
     "name": "Overwhelming Remorse",
@@ -2030,6 +2095,28 @@
     "text_box": "This creature can't block.\n{4}{B}{B}: Return this card from your graveyard to the battlefield with a +1/+1 counter on it. This ability costs {4} less to activate if an opponent controls four or more nonbasic lands."
   },
   {
+    "key": "bro.recommission",
+    "scryfall_id": "2a64e330-1257-4ec3-9a75-889cdcac3ade",
+    "name": "Recommission",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_types_any": ["Artifact", "Creature"],
+          "max_mana_value": 3
+        },
+        "to": "Battlefield",
+        "with_counters": [{"kind": "plus_one_plus_one", "if_entering": {"card_type": "Creature"}}]
+      }
+    ],
+    "text_box": "Return target artifact or creature card with mana value 3 or less from your graveyard to the battlefield. If a creature enters this way, it enters with an additional +1/+1 counter on it."
+  },
+  {
     "key": "bro.repair_and_recharge",
     "scryfall_id": "04ff4a4b-4e86-41d1-a6b6-312aac0d3e1a",
     "name": "Repair and Recharge",
@@ -2294,6 +2381,35 @@
     "text_box": "Exile target nonland permanent. For as long as that card remains exiled, its owner may play it. A spell cast by an opponent this way costs {2} more to cast."
   },
   {
+    "key": "bro.splitting_the_powerstone",
+    "scryfall_id": "569dab90-a0d8-4c0a-8e32-b2cb3aec39a6",
+    "name": "Splitting the Powerstone",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}}],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.powerstone", "count": 2, "tapped": true},
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Matching",
+              "of": {"Paid": "Sacrificed"},
+              "predicate": {"supertype": "Legendary"}
+            }
+          },
+          "op": "Gt",
+          "right": 0
+        },
+        "then": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice an artifact.\nCreate two tapped Powerstone tokens. If the sacrificed artifact was legendary, draw a card. (The tokens are artifacts with \"{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.\")"
+  },
+  {
     "key": "bro.steel_seraph",
     "scryfall_id": "1b6ef5f5-4058-4f89-a573-9e2da87a9f2e",
     "name": "Steel Seraph",
@@ -2477,6 +2593,48 @@
       }
     ],
     "text_box": "Put two +1/+1 counters on target artifact, creature, or land you control. Untap that permanent. If it isn't a creature, it becomes a 0/0 creature in addition to its other types."
+  },
+  {
+    "key": "bro.the_fall_of_kroog",
+    "scryfall_id": "f454583d-d227-4fc8-842e-128e025880e4",
+    "name": "The Fall of Kroog",
+    "mana_cost": "{4}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Land"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "Destroy", "what": "Target"}]
+      },
+      {
+        "effect": "Simultaneously",
+        "effects": [
+          {"effect": "DealDamage", "amount": 3, "what": {"ClauseTarget": 0}},
+          {
+            "effect": "DealDamage",
+            "amount": 1,
+            "what": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "controller": {"TargetClause": 0}
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Choose target opponent. Destroy target land that player controls. The Fall of Kroog deals 3 damage to that player and 1 damage to each creature they control."
   },
   {
     "key": "bro.the_mightstone_and_weakstone",

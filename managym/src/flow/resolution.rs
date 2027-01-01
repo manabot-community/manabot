@@ -640,6 +640,18 @@ impl<'a> GameValueEnv<'a> {
                         }
                         seats
                     }
+                    Some(BoundController::TargetClause(index)) => {
+                        // CR 608.2b: every still-legal player target of that clause.
+                        let frame = frame?;
+                        let clause = frame.targets.active.sibling(*index)?;
+                        let mut seats = [false; 2];
+                        for slot in frame.legal_slots(Some(clause)) {
+                            if let Target::Player(seat) = slot.target {
+                                seats[seat.0] |= game.target_is_present(slot.target);
+                            }
+                        }
+                        seats
+                    }
                     Some(BoundController::ChosenPlayer) => {
                         let chosen = self
                             .source
@@ -4615,9 +4627,20 @@ impl Game {
                 let host_missing =
                     attach_to.is_some() && attach_choice.is_none() && attached_to.is_none();
                 let mut counters = Counters::default();
+                let mut conditional = Vec::new();
                 for entry in with_counters {
-                    counters.change(entry.kind, self.effect_value(&entry.count, frame).max(0));
+                    let count = self.effect_value(&entry.count, frame).max(0);
+                    match &entry.if_entering {
+                        None => {
+                            counters.change(entry.kind, count);
+                        }
+                        Some(predicate) => {
+                            conditional.push(((**predicate).clone(), entry.kind, count));
+                        }
+                    }
                 }
+                let conditional_counters =
+                    (!conditional.is_empty()).then(|| std::sync::Arc::new(conditional));
                 let entry_modifications = (!entry_modifications.is_empty()).then(|| {
                     std::sync::Arc::new(super::proposed_event::EntryModifications {
                         modifications: entry_modifications
@@ -4683,9 +4706,17 @@ impl Game {
                     // A looked-at card leaving for a public zone leaves an
                     // identified position; one taken into the hand unrevealed
                     // keeps which looked-at card it was private.
+                    // CR 701.20a: a card revealed in its library and then moved
+                    // leaves its identified position, not the whole order.
+                    let revealed_departure = from == Some(ZoneType::Library)
+                        && matches!(
+                            super::value::selector_base(what),
+                            ObjectSelector::CardsThisWay
+                        )
+                        && self.was_revealed_in_library(self.state[object].owner, object);
                     let inspected_library_departure = !library_top_departure
                         && from == Some(ZoneType::Library)
-                        && inspected_selection;
+                        && (inspected_selection || revealed_departure);
                     let library_departure = if library_top_departure {
                         LibraryDeparture::Top
                     } else if inspected_library_departure {
@@ -4715,6 +4746,7 @@ impl Game {
                                 EntryFace::Front
                             },
                             counters: counters.clone(),
+                            conditional_counters: conditional_counters.clone(),
                             entry_modifications: entry_modifications.clone(),
                             controller,
                             attached_to,
@@ -6174,6 +6206,25 @@ impl Game {
                     {
                         let owner = self.library_top_owner(what, frame).unwrap_or(frame.actor);
                         self.remember_library_objects(owner, top, Audience::Public);
+                    }
+                    // Each player's top cards revealed together ("each player
+                    // reveals ... from the top of their library").
+                    (ObjectSelector::Union(members), _)
+                        if members.iter().all(|member| {
+                            matches!(
+                                member,
+                                ObjectSelector::LibraryTop(_) | ObjectSelector::LibraryTopOf { .. }
+                            )
+                        }) =>
+                    {
+                        for member in members {
+                            let top = self.select(member, frame);
+                            if !top.is_empty() {
+                                let owner =
+                                    self.library_top_owner(member, frame).unwrap_or(frame.actor);
+                                self.remember_library_objects(owner, &top, Audience::Public);
+                            }
+                        }
                     }
                     (ObjectSelector::Selected, [object])
                         if frame.scope().selected_library_top
@@ -8708,6 +8759,11 @@ impl Game {
         match super::value::selector_base(from) {
             ObjectSelector::CardsThisWay => {
                 self.card_this_way_matches(frame, object, predicate, asker)
+            }
+            // CR 608.2h: an object that left the battlefield to pay a cost is
+            // read as it last existed there.
+            ObjectSelector::Paid(_) | ObjectSelector::PaidToward(_) | ObjectSelector::Departed => {
+                self.recorded_object_matches_predicate(object, predicate, asker)
             }
             _ => self.object_matches_predicate(object, predicate, asker),
         }

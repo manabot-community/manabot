@@ -3173,8 +3173,8 @@ mod compositions {
         play::{castable, choose, next_precombat_main_of, pass_until, settle as settle_all},
     };
     use managym::agent::action::Action;
-    use managym::state::permanent::CounterKind;
     use managym::state::card::Keyword as K;
+    use managym::state::permanent::CounterKind;
 
     /// Fund exactly `mana`, cast `name`, aim it at `target`, and resolve.
     fn cast_at(s: &mut Scenario, name: &str, mana: &str, target: Option<Target>) {
@@ -3598,7 +3598,15 @@ mod compositions {
         choose_mode(&mut s, 0);
         choose_mode(&mut s, 3);
         pass_until(&mut s, ActionSpaceKind::Scry);
-        choose(&mut s, |a| matches!(a, Action::ScryCard { to_bottom: true, .. }));
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::ScryCard {
+                    to_bottom: true,
+                    ..
+                }
+            )
+        });
         settle_all(&mut s);
         assert_eq!(pt_modifications(&s, mine), (0, 0));
         assert_eq!(pt_modifications(&s, foe), (-2, 0));
@@ -3673,7 +3681,12 @@ mod compositions {
         let mut s = five_color_setup(&["Soul Partition", "Gray Ogre"]);
         let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let card = s.game().state.permanents[mine].as_ref().unwrap().object;
-        cast_at(&mut s, "Soul Partition", "1W", Some(Target::Permanent(mine)));
+        cast_at(
+            &mut s,
+            "Soul Partition",
+            "1W",
+            Some(Target::Permanent(mine)),
+        );
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
         s.set_player_mana_pool(0, "2R");
         assert!(castable(&mut s, card));
@@ -3720,5 +3733,99 @@ mod compositions {
         // One discard, one draw: the hand keeps its size (the spell itself left it).
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    }
+
+    #[test]
+    fn recommission_adds_a_counter_only_to_a_creature_that_enters() {
+        for (card, counters_expected) in [("Gray Ogre", 1), ("Goblin Firebomb", 0)] {
+            let mut s = five_color_setup(&["Recommission", card]);
+            let dead = plant_in_graveyard(&mut s, 0, card);
+            cast_at(
+                &mut s,
+                "Recommission",
+                "1W",
+                Some(Target::GraveyardCard(dead)),
+            );
+            let entered = s.battlefield_permanents_named(0, card);
+            assert_eq!(entered.len(), 1, "{card} returned");
+            assert_eq!(
+                counters_of(&s, entered[0], CounterKind::PlusOnePlusOne),
+                counters_expected,
+                "{card}"
+            );
+        }
+    }
+
+    #[test]
+    fn splitting_the_powerstone_draws_only_for_a_legendary_sacrifice() {
+        for (artifact, draws) in [
+            ("Goblin Firebomb", false),
+            ("The Mightstone and Weakstone", true),
+        ] {
+            let mut s = five_color_setup(&["Splitting the Powerstone", artifact]);
+            let fodder = s.force_permanent_on_battlefield(0, artifact);
+            s.set_player_mana_pool(0, "2U");
+            let hand = s.zone_size(0, ZoneType::Hand);
+            cast(&mut s, "Splitting the Powerstone");
+            pass_until_sacrifice(&mut s, fodder);
+            settle_all(&mut s);
+            assert_eq!(powerstones(&s, 0), vec![true, true], "{artifact}");
+            assert!(s.battlefield_permanents_named(0, artifact).is_empty());
+            assert_eq!(
+                s.zone_size(0, ZoneType::Hand),
+                hand + usize::from(draws),
+                "{artifact}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_fall_of_kroog_destroys_a_land_then_hits_the_player_and_their_creatures() {
+        let mut s = five_color_setup(&["The Fall of Kroog", "Mountain", "Gray Ogre"]);
+        let land = s.force_permanent_on_battlefield(1, "Mountain");
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "4RR");
+        cast(&mut s, "The Fall of Kroog");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Permanent(land)));
+        settle_all(&mut s);
+        assert!(s.game().state.permanents[land].is_none(), "land destroyed");
+        s.assert_life(1, 20 - 3);
+        assert_eq!(permanent(&s, foe).damage, 1);
+        assert_eq!(permanent(&s, mine).damage, 0);
+    }
+
+    #[test]
+    fn over_the_top_puts_revealed_permanents_onto_the_battlefield_and_the_rest_in_graveyards() {
+        let mut s = five_color_setup(&[
+            "Over the Top",
+            "Gray Ogre",
+            "Goblin Firebomb",
+            "Stern Lesson",
+        ]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        crate::support::game::pin_library_top(
+            &mut s,
+            0,
+            &["Goblin Firebomb", "Stern Lesson", "Gray Ogre"],
+        );
+        crate::support::game::pin_library_top(&mut s, 1, &["Stern Lesson", "Goblin Firebomb"]);
+        s.set_player_mana_pool(0, "5RR");
+        cast(&mut s, "Over the Top");
+        settle_all(&mut s);
+        // Player 0 revealed two cards, player 1 one.
+        assert_eq!(permanent_count(&s, 0, "Goblin Firebomb"), 1);
+        assert_eq!(permanent_count(&s, 1, "Goblin Firebomb"), 0);
+        assert_eq!(
+            permanent_count(&s, 0, "Gray Ogre"),
+            2,
+            "third card stays in the library"
+        );
+        // Over the Top itself plus the revealed sorcery in player 0's graveyard.
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
     }
 }

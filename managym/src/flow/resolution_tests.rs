@@ -11657,6 +11657,7 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
         *with_counters = vec![EntryCounters {
             kind: CounterKind::PlusOnePlusOne,
             count: count.clone(),
+            if_entering: None,
         }];
         stack(
             &mut game,

@@ -2056,6 +2056,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             tapped: _,
             entry_modifications: _,
             counters: _,
+            conditional_counters: _,
             spell,
             controller: _,
             face_down: _,

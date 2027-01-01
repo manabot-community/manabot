@@ -4623,6 +4623,12 @@ pub struct EntryCounters {
     pub kind: CounterKind,
     #[author(default = EffectValue::Fixed(1))]
     pub count: EffectValue,
+    /// CR 614.12: the counters apply only if the permanent, as it would exist
+    /// on the battlefield after copy effects and continuous effects, matches
+    /// ("If a creature enters this way, it enters with an additional +1/+1
+    /// counter").
+    #[author(default)]
+    pub if_entering: Option<Box<CardPredicate>>,
 }
 
 impl From<CounterKind> for EntryCounters {
@@ -4630,6 +4636,7 @@ impl From<CounterKind> for EntryCounters {
         Self {
             kind,
             count: EffectValue::Fixed(1),
+            if_entering: None,
         }
     }
 }
@@ -4956,6 +4963,10 @@ pub enum BoundController {
     /// evaluation (CR 608.2c): "each player ... equal to the number of
     /// nonbasic lands that player controls".
     AffectedPlayer,
+    /// The still-legal player targets of the separately declared (zero-based)
+    /// targeting clause (CR 115.3, 608.2b): "deals 1 damage to each
+    /// creature they control" after a later clause became active.
+    TargetClause(usize),
 }
 
 /// What a `Chosen` or `Each` selector leaves out.
@@ -8078,7 +8089,9 @@ impl ObjectSelector {
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
                     Some(BoundController::AffectedPlayer) => Needs::AFFECTED,
-                    Some(BoundController::TargetPlayer) => Needs::FRAME,
+                    Some(BoundController::TargetPlayer | BoundController::TargetClause(_)) => {
+                        Needs::FRAME
+                    }
                     Some(BoundController::TriggeringPlayer) => {
                         Needs::FRAME.union(Needs::TRIGGERING)
                     }
@@ -8214,7 +8227,7 @@ impl BoundController {
             Self::ChosenPlayer | Self::DamagedBySourceInCombat => {
                 ContextMask::SOURCE_RECORDED_STATE
             }
-            Self::TargetPlayer | Self::AffectedPlayer => ContextMask::NONE,
+            Self::TargetPlayer | Self::AffectedPlayer | Self::TargetClause(_) => ContextMask::NONE,
             Self::TriggeringPlayer => ContextMask::TRIGGERING_EVENT_VALUE,
         }
     }
@@ -11776,6 +11789,7 @@ mod tests {
             with_counters.push(EntryCounters {
                 kind: CounterKind::PlusOnePlusOne,
                 count: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                if_entering: None,
             });
         }
         assert!(counters.context_reads().reads(ContextMask::SOURCE_POWER));
