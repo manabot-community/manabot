@@ -1315,18 +1315,19 @@ impl DamageTransform {
         Self::AtLeast(Box::new(floor))
     }
 
-    /// Whether this is a prevention effect (CR 615.1).
-    pub fn prevents(&self) -> bool {
+    /// CR 615.12. Counter changes and milling still happen. Effects that
+    /// only prevent damage or depend on damage "prevented this way" do nothing.
+    pub fn applies_when_unpreventable(&self) -> bool {
         match self {
             Self::Prevent(_)
             | Self::PreventAll
-            | Self::PreventAndRemoveCounters { .. }
-            | Self::PreventAndAddCounters { .. }
             | Self::PreventAndRetaliate
-            | Self::PreventAndMill { .. }
             | Self::PreventNext { .. }
-            | Self::PreventNextAmount(_) => true,
-            Self::Double
+            | Self::PreventNextAmount(_) => false,
+            Self::PreventAndRemoveCounters { .. }
+            | Self::PreventAndAddCounters { .. }
+            | Self::PreventAndMill { .. }
+            | Self::Double
             | Self::Triple
             | Self::AtLeast(_)
             | Self::Add(_)
@@ -1334,20 +1335,8 @@ impl DamageTransform {
             | Self::RedirectToAttached
             | Self::ReplaceWithCounters(_)
             | Self::RedirectNext { .. }
-            | Self::HealPriorDamage => false,
+            | Self::HealPriorDamage => true,
         }
-    }
-
-    /// Counter changes and milling still happen when damage can't be
-    /// prevented. Effects that require damage "prevented this way" do
-    /// nothing (CR 615.12).
-    pub fn applies_when_unpreventable(&self) -> bool {
-        matches!(
-            self,
-            Self::PreventAndRemoveCounters { .. }
-                | Self::PreventAndMill { .. }
-                | Self::PreventAndAddCounters { .. }
-        )
     }
 }
 
@@ -1403,14 +1392,6 @@ impl ReplacementEffect {
             to: ReplacementZone::Exile,
             counter: None,
             linked: false,
-        }
-    }
-
-    /// Whether this replacement prevents damage (CR 615.1).
-    pub fn prevents_damage(&self) -> bool {
-        match self {
-            Self::ModifyDamage { transform, .. } => transform.prevents(),
-            _ => false,
         }
     }
 }

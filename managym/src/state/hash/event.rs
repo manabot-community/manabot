@@ -63,14 +63,9 @@ impl Serialize for CanonicalEvent<'_> {
         }
         // Destruction names its target. Damage prevention normally removes
         // counters from the replacement source itself, even after redirection.
-        if extra.counter_removals.iter().any(|r| {
-            r.target
-                != match node.event {
-                    ProposedEvent::Destroy { target, .. } => target,
-                    ProposedEvent::ZoneMove { object_id, .. } => object_id,
-                    _ => r.source,
-                }
-        }) {
+        if !matches!(node.event, ProposedEvent::Destroy { .. })
+            && extra.counter_removals.iter().any(|r| r.target != r.source)
+        {
             let targets: Vec<_> = extra.counter_removals.iter().map(|r| r.target).collect();
             map.serialize_entry("counter_removal_targets", &Exact(&targets))?;
         }

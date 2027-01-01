@@ -3544,16 +3544,13 @@ fn enchant_with_great_power(s: &mut Scenario, creature: PermanentId) {
 }
 
 fn make_damage_unpreventable(s: &mut Scenario) {
-    use managym::state::effect::{Affected, EffectDuration, Modification};
-    for player in [PlayerId(0), PlayerId(1)] {
-        s.game_mut().apply_continuous(
-            None,
-            player,
-            [Affected::Player(player)],
-            Modification::DamageCantBePrevented(DamageKind::Any),
-            EffectDuration::EndOfTurn,
-        );
-    }
+    use managym::state::effect::{EffectDuration, Modification};
+    crate::support::game::player_effect(
+        s,
+        0,
+        Modification::DamageCantBePrevented(DamageKind::Any),
+        EffectDuration::EndOfTurn,
+    );
 }
 
 fn bolt_target(s: &mut Scenario, target: managym::state::game_object::Target) {
@@ -3569,14 +3566,16 @@ fn bolt_target(s: &mut Scenario, target: managym::state::game_object::Target) {
 /// on him (CR 615.1a).
 #[test]
 fn anti_venom_turns_damage_into_counters() {
-    use crate::support::{game::five_color_setup, inspect::permanent};
-    use managym::state::{game_object::Target, permanent::CounterKind};
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, permanent},
+    };
+    use managym::state::game_object::Target;
     let mut s = five_color_setup(&["Anti-Venom, Horrifying Healer", "Lightning Bolt"]);
     let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
     bolt_target(&mut s, Target::Permanent(venom));
-    let venom = permanent(&s, venom);
-    assert_eq!(venom.damage, 0);
-    assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 3);
+    assert_eq!(permanent(&s, venom).damage, 0);
+    assert_eq!(counters(&s, venom), 3);
 }
 
 /// "That many" counts the proposed damage even when none is prevented (CR 615.12).
@@ -3584,10 +3583,10 @@ fn anti_venom_turns_damage_into_counters() {
 fn anti_venom_gains_counters_before_lethal_unpreventable_damage_is_checked() {
     use crate::support::{
         game::five_color_setup,
-        inspect::permanent,
+        inspect::{counters, permanent},
         play::{cast, settle},
     };
-    use managym::state::{game_object::Target, permanent::CounterKind};
+    use managym::state::game_object::Target;
     for (spell, damage) in [("Lightning Bolt", 3), ("Scorching Shot", 5)] {
         let mut s = five_color_setup(&["Anti-Venom, Horrifying Healer", spell]);
         let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
@@ -3596,10 +3595,7 @@ fn anti_venom_gains_counters_before_lethal_unpreventable_damage_is_checked() {
         assert!(s.choose_target(Target::Permanent(venom)));
         settle(&mut s);
         assert_eq!(permanent(&s, venom).damage, damage);
-        assert_eq!(
-            permanent(&s, venom).counter_count(CounterKind::PlusOnePlusOne),
-            damage
-        );
+        assert_eq!(counters(&s, venom), damage);
         assert_eq!(
             s.game().characteristics(venom).pt(),
             (5 + damage, 5 + damage)
@@ -3611,12 +3607,10 @@ fn anti_venom_gains_counters_before_lethal_unpreventable_damage_is_checked() {
 fn anti_venom_survives_unpreventable_combat_damage() {
     use crate::support::{
         game::{clear_summoning_sickness, combat_priority_setup},
-        inspect::permanent,
+        inspect::{counters, permanent},
         play::{attack_with, pass_until},
     };
-    use managym::{
-        agent::action::ActionSpaceKind, flow::turn::StepKind, state::permanent::CounterKind,
-    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
     let mut s = combat_priority_setup(&["Anti-Venom, Horrifying Healer", "Fire Elemental"]);
     let attacker = s.force_permanent_on_battlefield(0, "Fire Elemental");
     let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
@@ -3630,10 +3624,7 @@ fn anti_venom_survives_unpreventable_combat_damage() {
 
     assert!(s.game().state.permanents[attacker].is_none());
     assert_eq!(permanent(&s, venom).damage, 5);
-    assert_eq!(
-        permanent(&s, venom).counter_count(CounterKind::PlusOnePlusOne),
-        5
-    );
+    assert_eq!(counters(&s, venom), 5);
     assert_eq!(s.game().characteristics(venom).pt(), (10, 10));
 }
 
@@ -3700,50 +3691,30 @@ fn with_great_power_counts_every_attachment_on_the_host() {
     assert_eq!((ogre.power, ogre.toughness), (2 + 8, 2 + 8));
 }
 
-/// Redirected damage is re-evaluated against the host's own replacements:
-/// enchanting Anti-Venom turns the redirected bolt into counters.
 #[test]
-fn with_great_power_on_anti_venom_redirects_then_prevents() {
-    use crate::support::{game::five_color_setup, inspect::permanent};
-    use managym::state::{
-        game_object::{PlayerId, Target},
-        permanent::CounterKind,
+fn with_great_power_on_anti_venom_adds_counters_even_for_unpreventable_damage() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, permanent},
     };
-    let mut s = five_color_setup(&[
-        "With Great Power . . .",
-        "Anti-Venom, Horrifying Healer",
-        "Lightning Bolt",
-    ]);
-    let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
-    enchant_with_great_power(&mut s, venom);
-    bolt_target(&mut s, Target::Player(PlayerId(1)));
-    s.assert_life(1, 20);
-    let venom = permanent(&s, venom);
-    assert_eq!(venom.damage, 0);
-    assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 3);
-}
+    use managym::state::game_object::Target;
 
-/// Anti-Venom takes the redirected damage and gets that many counters.
-#[test]
-fn with_great_power_on_anti_venom_redirects_unpreventable_damage() {
-    use crate::support::{game::five_color_setup, inspect::permanent};
-    use managym::state::{
-        game_object::{PlayerId, Target},
-        permanent::CounterKind,
-    };
-    let mut s = five_color_setup(&[
-        "With Great Power . . .",
-        "Anti-Venom, Horrifying Healer",
-        "Lightning Bolt",
-    ]);
-    let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
-    enchant_with_great_power(&mut s, venom);
-    make_damage_unpreventable(&mut s);
-    bolt_target(&mut s, Target::Player(PlayerId(1)));
-    s.assert_life(1, 20);
-    let venom = permanent(&s, venom);
-    assert_eq!(venom.damage, 3);
-    assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 3);
+    for (unpreventable, marked) in [(false, 0), (true, 3)] {
+        let mut s = five_color_setup(&[
+            "With Great Power . . .",
+            "Anti-Venom, Horrifying Healer",
+            "Lightning Bolt",
+        ]);
+        let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
+        enchant_with_great_power(&mut s, venom);
+        if unpreventable {
+            make_damage_unpreventable(&mut s);
+        }
+        bolt_target(&mut s, Target::Player(PlayerId(1)));
+        s.assert_life(1, 20);
+        assert_eq!(permanent(&s, venom).damage, marked);
+        assert_eq!(counters(&s, venom), 3);
+    }
 }
 
 /// Anti-Venom's enters trigger needs "if he was cast": cast, he returns a

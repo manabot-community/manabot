@@ -3079,10 +3079,18 @@ fn magma_pummeler_reflexive_trigger_belongs_to_its_controller() {
     assert_eq!(s.life(0), 18);
 }
 
-/// CR 615.12: damage that can't be prevented is dealt, and the counters
-/// still come off at the same time, so lethal damage is checked against the
-/// shrunken creature. In either replacement order, only the +1/+1 counters
-/// removed by Pummeler count toward its trigger.
+fn unpreventable_bolt(s: &mut Scenario, target: PermanentId) {
+    player_effect(
+        s,
+        0,
+        Modification::DamageCantBePrevented(DamageKind::Any),
+        EffectDuration::EndOfTurn,
+    );
+    bolt(s, target);
+}
+
+/// CR 615.12. Check lethal damage against the shrunken creature. Only the
+/// +1/+1 counters count toward its trigger, whichever effect applies first.
 #[test]
 fn magma_pummeler_unpreventable_damage_is_dealt_and_counters_still_come_off() {
     for first in [None, Some(0), Some(1)] {
@@ -3092,13 +3100,7 @@ fn magma_pummeler_unpreventable_damage_is_dealt_and_counters_still_come_off() {
             if first.is_some() {
                 set_counters(&mut s, pummeler, CounterKind::Shield, 1);
             }
-            player_effect(
-                &mut s,
-                0,
-                Modification::DamageCantBePrevented(DamageKind::Any),
-                EffectDuration::EndOfTurn,
-            );
-            bolt(&mut s, pummeler);
+            unpreventable_bolt(&mut s, pummeler);
             if let Some(first) = first {
                 play::choose_replacement(&mut s, first);
             }
@@ -3121,20 +3123,14 @@ fn magma_pummeler_keeps_its_counter_removals_when_damage_is_redirected() {
     let pummeler = pummeler(&mut s, 0, 7);
     let turtle = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
     set_counters(&mut s, pummeler, CounterKind::Shield, 1);
-    player_effect(
-        &mut s,
-        0,
-        Modification::DamageCantBePrevented(DamageKind::Any),
-        EffectDuration::EndOfTurn,
-    );
-    bolt(&mut s, pummeler);
+    unpreventable_bolt(&mut s, pummeler);
     // Apply both of Pummeler's effects before Adamantoise redirects the hit.
     for _ in 0..2 {
-        let first = offer_labels(&s)
+        let removal = offer_labels(&s)
             .iter()
             .position(|label| label.starts_with("Magma Pummeler"))
-            .unwrap();
-        play::choose_replacement(&mut s, first);
+            .expect("Pummeler still has a counter removal to apply");
+        play::choose_replacement(&mut s, removal);
     }
     drive(&mut s, Target::Player(PlayerId(1)));
     assert_eq!(permanent(&s, turtle).damage, 3);
