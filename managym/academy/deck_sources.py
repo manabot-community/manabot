@@ -8,6 +8,7 @@ MTGO, 17Lands) into clean ``counted-lines-v1`` text while keeping native
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
 import html
@@ -458,7 +459,13 @@ def _url_cache_dir() -> Path:
     return root / "deck-url-imports"
 
 
-def _fetch_allowed_url(url: str, *, accept: str = "text/plain, text/html, application/json") -> str:
+def _fetch_allowed_url(
+    url: str,
+    *,
+    accept: str = "text/plain, text/html, application/json",
+    user_agent: str = "manabot-academy/1.0 (+https://play.manabot.gg)",
+    delay_seconds: float = 0,
+) -> str:
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
     if parsed.scheme != "https" or host not in _ALLOWED_HOSTS:
@@ -473,11 +480,12 @@ def _fetch_allowed_url(url: str, *, accept: str = "text/plain, text/html, applic
     except OSError:
         pass
 
-    opener = build_opener(_AllowlistedRedirectHandler())
+    if delay_seconds:
+        time.sleep(delay_seconds)
     req = Request(
         url,
         headers={
-            "User-Agent": "manabot-academy/1.0 (+https://play.manabot.gg)",
+            "User-Agent": user_agent,
             "Accept": accept,
         },
     )
@@ -514,8 +522,27 @@ def _extract_html_title(markup: str, suffix: str) -> str | None:
     return title[:120] or None
 
 
+def _mtggoldfish_archetype(slug: str, fetch: Callable[..., str]) -> tuple[str, str]:
+    page = fetch(f"https://www.mtggoldfish.com/archetype/{slug}", accept="text/html")
+    match = _MTGGOLDFISH_DOWNLOAD_HREF_RE.search(page)
+    if not match:
+        raise ValueError(f"Could not find a downloadable decklist for {slug}.")
+    return match.group(1), page
+
+
+def _download_mtggoldfish(
+    deck_id: str, title: str | None, fetch: Callable[..., str]
+) -> dict[str, Any]:
+    raw = fetch(f"https://www.mtggoldfish.com/deck/download/{deck_id}", accept="text/plain")
+    return inspect_decklist_source(
+        raw,
+        name=title or f"MTGGoldfish #{deck_id}",
+        filename=f"mtggoldfish-{deck_id}.txt",
+        blank_line_splits_sideboard=True,
+    )
+
+
 def _import_mtggoldfish(path: str, original_url: str) -> dict[str, Any]:
-    deck_id: str | None = None
     title: str | None = None
     deck_match = _MTGGOLDFISH_DECK_RE.match(path)
     if deck_match:
@@ -533,31 +560,17 @@ def _import_mtggoldfish(path: str, original_url: str) -> dict[str, Any]:
             raise ValueError(
                 "Expected an MTGGoldfish /deck/<id> or /archetype/<slug> link."
             )
-        page_html = _fetch_allowed_url(
-            f"https://www.mtggoldfish.com/archetype/{arch_match.group(1)}",
-            accept="text/html",
+        deck_id, page_html = _mtggoldfish_archetype(
+            arch_match.group(1), _fetch_allowed_url
         )
         title = _extract_html_title(page_html, "Deck")
-        dl_match = _MTGGOLDFISH_DOWNLOAD_HREF_RE.search(page_html)
-        if not dl_match:
-            raise ValueError("Could not find a downloadable decklist on that archetype page.")
-        deck_id = dl_match.group(1)
 
-    raw_text = _fetch_allowed_url(
-        f"https://www.mtggoldfish.com/deck/download/{deck_id}", accept="text/plain"
-    )
-    resolved_name = title or f"MTGGoldfish #{deck_id}"
-    inspection = inspect_decklist_source(
-        raw_text,
-        name=resolved_name,
-        filename=f"mtggoldfish-{deck_id}.txt",
-        blank_line_splits_sideboard=True,
-    )
+    inspection = _download_mtggoldfish(deck_id, title, _fetch_allowed_url)
     return {
         "status": "ok",
         "provider": "mtggoldfish",
         "source_url": original_url,
-        "name": inspection["name"] or resolved_name,
+        "name": inspection["name"],
         "source": inspection["normalized_source"],
         "inspection": inspection,
     }

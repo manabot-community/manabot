@@ -550,6 +550,31 @@ single action commits it ([controls below](#playing-on-the-board)). Decisions wi
 legal action are taken for you and never shown. Reloading the page restores the
 pending decision.
 
+#### Refresh the Constructed gauntlet
+
+From the repository root with the current Managym extension installed, run
+
+```sh
+uv run --no-sync python -m managym.academy.gauntlet_refresh
+```
+
+The command checks the first 60 archetypes on each full MTGGoldfish metagame
+page for Standard, Pioneer and Pauper. It reuses the deck importer's six-hour
+cache and waits one second before each uncached request. A cold run can take
+several minutes.
+
+Each opponent needs 60 main cards and 15 sideboard cards accepted together by
+`managym.admit_decklists`. The picker takes one deck per format each round, up
+to six per format and ten overall, with distinct archetypes within each format.
+Returning deck URLs get priority in their previous order, followed by new lists
+in metagame order. The date comes from the featured deck.
+
+Review the printed diff for `managym/academy/packs/constructed-gauntlet.json`.
+Each **Reject** line links to the list and names unsupported cards or other
+admission problems. **Skip** marks supported lists outside the roster.
+A failed fetch, a missing format or fewer than six eligible opponents leaves
+the file unchanged. Run the refresh manually when updating the frozen pack.
+
 ### Play a Pitfight battle
 
 Start Academy and open the Round 1 deep link (or switch to **Pitfight** on the
