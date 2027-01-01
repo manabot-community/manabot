@@ -715,7 +715,7 @@ pub(super) struct LayerBoard {
     static_kinds: StaticMask,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
-    reads: StateReads,
+    pub(super) reads: StateReads,
     /// Only boards that read the stack depend on this revision.
     stack_revision: Option<u32>,
     /// Finalization can inspect state beyond the raw layer view. Ordinary

@@ -1167,6 +1167,27 @@ fn exhaust_cost_modification_is_a_payment_read_but_equip_is_not() {
 
 #[cfg(test)]
 #[test]
+fn catalog_payment_rules_track_graveyard_costs_of_mana_abilities() {
+    let pack = crate::cards::content_pack::default_content_pack();
+    for name in [
+        "Rubble Rouser",
+        "Molt Tender",
+        "Thornvault Forager",
+        "Cryptex",
+    ] {
+        let card = pack.definition(pack.definition_id(name).unwrap()).unwrap();
+        assert!(
+            card.activated_abilities
+                .iter()
+                .filter_map(mana_ability_reads)
+                .any(|reads| reads.facts.has(FactMask::GRAVEYARD)),
+            "{name}"
+        );
+    }
+}
+
+#[cfg(test)]
+#[test]
 fn catalog_payment_rules_report_graveyard_and_exile_reads() {
     fn mentions_zone(value: &serde_json::Value) -> bool {
         use serde_json::Value;

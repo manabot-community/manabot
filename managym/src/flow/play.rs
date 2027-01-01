@@ -586,7 +586,7 @@ impl Game {
             || (cast.announced_costs.has_flash_surcharge()
                 && self.alternative_cost_available(player, object, &cast));
         let quote = (quote_required || matches!(route, PlayRoute::Grant(_)))
-            .then(|| self.fixed_cast_price(player, object, cast.clone()))
+            .then(|| self.fixed_cast_price(player, object, &cast))
             .flatten();
         let fixed = quote_required || quote.is_some();
         if fixed {
@@ -2416,7 +2416,68 @@ impl Game {
         self.probe_spell_cost(player, object, cast, targets, None)
     }
 
+    /// CR 601.2a precedes modes, targets, pricing and mana abilities. Share
+    /// one announcement across the entire probe when the move is observable.
+    pub(super) fn announced_cast<T>(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+        probe: impl FnOnce(&Game, ObjectId, &CastChoices) -> Option<T>,
+    ) -> Option<T> {
+        if cast.origin.is_some() || !self.cast_move_observed(player, object) {
+            return probe(self, object, cast);
+        }
+        let mut game = self.fork_unobserved();
+        let (spell, cast) = game
+            .announce_spell_on_stack(player, object, cast.clone())
+            .ok()?;
+        probe(&game, spell, &cast)
+    }
+
+    fn cast_move_observed(&self, player: PlayerId, object: ObjectId) -> bool {
+        let from = self.state.zones.zone_of(object);
+        if from == Some(ZoneType::Stack) {
+            return false;
+        }
+        let changes = FactMask::zone_move(from, ZoneType::Stack) | FactMask::STACK;
+        from == Some(ZoneType::Battlefield)
+            || self.with_layer_board(|board| {
+                (board.reads.facts | board.arithmetic.reads.facts).has(changes)
+                    || from.is_some_and(|zone| {
+                        self.spell_cost_reads_cast_move(
+                            player,
+                            object,
+                            zone,
+                            &board.play_rules[player.0],
+                        )
+                    })
+            })
+    }
+
     fn probe_spell_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+        targets: Option<&[Target]>,
+        sacrifices: Option<(&[PermanentId], usize)>,
+    ) -> Option<ManaCost> {
+        self.announced_cast(player, object, cast, |game, spell, cast| {
+            let cost = game.probe_cost_branches(player, spell, cast, targets, sacrifices);
+            debug_assert!(
+                cast.origin.is_some()
+                    || sacrifices.is_some()
+                    || game.state.zones.zone_of(spell) == Some(ZoneType::Stack)
+                    || cost == game.payable_announced_cost(player, spell, cast, targets),
+                "untracked cast move changed the cost of {}",
+                game.state[spell].name
+            );
+            cost
+        })
+    }
+
+    fn probe_cost_branches(
         &self,
         player: PlayerId,
         object: ObjectId,
@@ -2426,13 +2487,6 @@ impl Game {
     ) -> Option<ManaCost> {
         if cast.harmonize.is_unchosen() && self.cast_harmonizes(object, cast) {
             return self.payable_harmonize_cost(player, object, cast, targets);
-        }
-        let moves = cast
-            .origin
-            .is_none()
-            .then(|| self.spell_cost_reads_cast_move(player, object));
-        if moves == Some(Some(true)) {
-            return self.payable_announced_cost(player, object, cast, targets);
         }
         // CR 702.119a: try each legal sacrifice until one leaves a payable cost.
         if cast.emerge.is_none() {
@@ -2460,7 +2514,7 @@ impl Game {
                 }
             }
         }
-        let cost = match sacrifices {
+        match sacrifices {
             Some((ids, count)) if count > 0 => self.payable_spell_branch(
                 player,
                 object,
@@ -2469,20 +2523,10 @@ impl Game {
                 SpellPaymentProbe::Sacrifices(ids, count),
             ),
             _ => self.payable_spell_cost_where_it_is(player, object, cast, targets),
-        };
-        debug_assert!(
-            moves != Some(Some(false))
-                || cost == self.payable_announced_cost(player, object, cast, targets),
-            "a cost modifier read the spell's move to the stack"
-        );
-        cost
+        }
     }
 
-    /// CR 601.2f: the total cost is determined with the spell already on the
-    /// stack (CR 601.2a). Before it is announced, a modifier that reads what
-    /// its move changes (a graveyard count for a flashback spell, say) is read
-    /// on a fork where it has moved; the spell no longer counts toward its own
-    /// reduction.
+    /// Independent check of the in-place probe against an actual announcement.
     fn payable_announced_cost(
         &self,
         player: PlayerId,
@@ -2506,15 +2550,6 @@ impl Game {
         cast: &CastChoices,
         targets: Option<&[Target]>,
     ) -> Option<ManaCost> {
-        // CR 601.2a, f: the creature's power is read with the card on the
-        // stack, which a power that counts graveyard cards observes.
-        if cast.origin.is_none()
-            && (self
-                .with_layer_board(|board| board.arithmetic.reads.facts.has(FactMask::GRAVEYARD))
-                || self.spell_cost_reads_cast_move(player, object) == Some(true))
-        {
-            return self.payable_announced_cost(player, object, cast, targets);
-        }
         let tapping = |harmonize| {
             let tapped = CastChoices {
                 harmonize,
@@ -2540,13 +2575,7 @@ impl Game {
             }
             creatures.iter().find_map(first)
         };
-        let cost = tapping(HarmonizeTap::Declined).or_else(with_tap);
-        debug_assert!(
-            cast.origin.is_some()
-                || cost == self.payable_announced_cost(player, object, cast, targets),
-            "harmonize read the spell's move to the stack"
-        );
-        cost
+        tapping(HarmonizeTap::Declined).or_else(with_tap)
     }
 
     /// The total with `mode`'s cost added to those already chosen.
@@ -2606,38 +2635,24 @@ impl Game {
         )
     }
 
-    /// Whether a modifier of `object`'s cost reads something the spell's move
-    /// to the stack changes (CR 601.2a, f); `None` when no modifier applies
-    /// or the spell is already there. A count of graveyard cards or of
-    /// permanents does not change when the spell leaves a hand.
-    pub(super) fn spell_cost_reads_cast_move(
+    /// Spell-local and one-shot modifiers need not appear in the board's reads.
+    fn spell_cost_reads_cast_move(
         &self,
         player: PlayerId,
         object: ObjectId,
-    ) -> Option<bool> {
-        let from = self
-            .state
-            .zones
-            .zone_of(object)
-            .filter(|zone| *zone != ZoneType::Stack)?;
+        from: ZoneType,
+        rules: &PlayerPlayRules,
+    ) -> bool {
         let effects = &self.state.effects;
-        let mut modified = effects.has_spell_costs(player);
-        let mut reads = |modifier: &crate::state::cost_modification::CostModification| {
-            modified = true;
-            modifier.reads_cast_move(from)
-        };
-        let reads = self.with_layer_board(|board| {
-            let rules = &board.play_rules[player.0];
-            rules.spell_cost_modifiers
-                .iter()
-                .chain(rules.target_life_costs.values().flatten())
-                .any(|source| reads(&source.modifier))
-        }) || self.functioning_object_statics(object).any(|ability| {
-            matches!(ability, StaticAbility::CostModification(modifier) if reads(modifier))
+        rules.spell_cost_modifiers
+            .iter()
+            .chain(rules.target_life_costs.values().flatten())
+            .any(|source| source.modifier.reads_cast_move(from))
+        || self.functioning_object_statics(object).any(|ability| {
+            matches!(ability, StaticAbility::CostModification(modifier) if modifier.reads_cast_move(from))
         }) || effects.has_spell_costs(player)
             && effects.has_spell_cost(player, SpellCostRecord::ReadsCastMove)
-            && self.player_spell_modifiers(player).any(|(_, modifier)| reads(modifier));
-        modified.then_some(reads)
+            && self.player_spell_modifiers(player).any(|(_, modifier)| modifier.reads_cast_move(from))
     }
 
     /// [`Game::payable_spell_cost`] for `cast` with its selected additional
@@ -3488,33 +3503,35 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: CastChoices,
+        cast: &CastChoices,
     ) -> Option<ManaCost> {
-        let cast = self.settle_free_cast_choice(player, object, cast)?;
-        if self.cast_needs_x_before_costs(object, &cast) {
-            return None;
-        }
-        let cast =
-            self.fixed_cast_cost_choices(player, object, cast, CastChoiceStep::Alternative(0))?;
-        if (!cast.count_announced
-            && cast
-                .spell(&self.state[object])
-                .counted_additional_cost()
-                .is_some())
-            || self.spell_priced_by_targets(object, &cast)
-            || self.cast_harmonizes(object, &cast)
-            || self.cast_emerge_from(object, &cast).is_some()
-            || (cast.priced_modes == 0
+        self.announced_cast(player, object, cast, |game, object, cast| {
+            let cast = game.settle_free_cast_choice(player, object, cast.clone())?;
+            if game.cast_needs_x_before_costs(object, &cast) {
+                return None;
+            }
+            let cast =
+                game.fixed_cast_cost_choices(player, object, cast, CastChoiceStep::Alternative(0))?;
+            if (!cast.count_announced
                 && cast
-                    .spell(&self.state[object])
-                    .spell_modes()
-                    .is_some_and(Modes::has_mode_costs))
-            || self.spell_cost_branches(object, &cast).len() > 1
-            || self.hybrid_options(player, object, &cast).is_some()
-        {
-            return None;
-        }
-        self.effective_spell_cost(player, object, &cast, None)
+                    .spell(&game.state[object])
+                    .counted_additional_cost()
+                    .is_some())
+                || game.spell_priced_by_targets(object, &cast)
+                || game.cast_harmonizes(object, &cast)
+                || game.cast_emerge_from(object, &cast).is_some()
+                || (cast.priced_modes == 0
+                    && cast
+                        .spell(&game.state[object])
+                        .spell_modes()
+                        .is_some_and(Modes::has_mode_costs))
+                || game.spell_cost_branches(object, &cast).len() > 1
+                || game.hybrid_options(player, object, &cast).is_some()
+            {
+                return None;
+            }
+            game.effective_spell_cost(player, object, &cast, None)
+        })
     }
 
     pub(crate) fn fixed_cast_cost_choices(
@@ -3695,49 +3712,51 @@ impl Game {
     fn payable_cast_branch(
         &self,
         player: PlayerId,
-        object: ObjectId,
+        source: ObjectId,
         cast: &CastChoices,
     ) -> Option<ManaCost> {
-        let spell = cast.spell(&self.state[object]);
-        // Splice choices follow announcement, so they must pay the chosen X.
-        let spliced = cast.announced_costs.spliced().next().is_some();
-        let announced;
-        let cast = if !spliced && self.cast_needs_x_after_costs(object, cast) {
-            let x = self
-                .legal_x_values(player, object, cast, XAnnouncements::Scan(0..=u8::MAX))
-                .next()?;
-            announced = self.announced(object, cast.clone(), x);
-            &announced
-        } else {
-            cast
-        };
-        if (!spell.spell_effects.is_empty() || spliced)
-            && !self.spell_targets_available(
-                player,
-                object,
-                cast,
-                &candidate_clauses(spell, &[], &cast.announced_costs),
-            )
-        {
-            return None;
-        }
-        if let Some(rule) = spell.spell_modes() {
-            // For a choose-one tier, pricing can prove mode legality too.
-            let priced_by_mode = !rule.costs.is_empty()
-                && rule.up_to.is_none()
-                && rule.when_kicked.is_none()
-                && cast.priced_modes == 0
-                && self.spell_cost_reads_cast_move(player, object) != Some(true);
-            if !priced_by_mode
-                && matches!(
-                    self.spell_mode_selection(player, object, cast, &[]),
-                    ModeSelection::Impossible
+        self.announced_cast(player, source, cast, |game, object, cast| {
+            let spell = cast.spell(&game.state[object]);
+            // Splice choices follow announcement, so they must pay the chosen X.
+            let spliced = cast.announced_costs.spliced().next().is_some();
+            let announced;
+            let cast = if !spliced && game.cast_needs_x_after_costs(object, cast) {
+                let x = game
+                    .legal_x_values(player, object, cast, XAnnouncements::Scan(0..=u8::MAX))
+                    .next()?;
+                announced = game.announced(object, cast.clone(), x);
+                &announced
+            } else {
+                cast
+            };
+            if (!spell.spell_effects.is_empty() || spliced)
+                && !game.spell_targets_available(
+                    player,
+                    object,
+                    cast,
+                    &candidate_clauses(spell, &[], &cast.announced_costs),
                 )
             {
                 return None;
             }
-        }
-        self.payable_spell_cost(player, object, cast, None)
+            if let Some(rule) = spell.spell_modes() {
+                // For a choose-one tier, pricing can prove mode legality too.
+                let priced_by_mode = !rule.costs.is_empty()
+                    && rule.up_to.is_none()
+                    && rule.when_kicked.is_none()
+                    && cast.priced_modes == 0
+                    && object == source;
+                if !priced_by_mode
+                    && matches!(
+                        game.spell_mode_selection(player, object, cast, &[]),
+                        ModeSelection::Impossible
+                    )
+                {
+                    return None;
+                }
+            }
+            game.payable_spell_cost(player, object, cast, None)
+        })
     }
 
     pub(super) fn payable_cast_cost(
@@ -6845,7 +6864,7 @@ impl Game {
     }
 
     /// Legal targets for one targeting requirement of `object` with already
-    /// resolved `face`, excluding `object` itself from stack-spell targets.
+    /// resolved `face`. The casting card has left its origin and cannot target itself.
     pub(crate) fn legal_spell_targets<'a>(
         &'a self,
         player: PlayerId,
@@ -6864,7 +6883,12 @@ impl Game {
             None,
             None,
         )
-        .filter(move |target| *target != Target::StackSpell(object))
+        .filter(move |target| {
+            !matches!(target,
+                Target::StackSpell(id) | Target::GraveyardCard(id) | Target::ExiledCard(id)
+                    if *id == object
+            )
+        })
     }
 }
 

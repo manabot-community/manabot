@@ -611,7 +611,7 @@ impl<'game> Projection<'game> {
                 }
                 // Waiving the mana cost still leaves taxes and additional costs (CR 118.9d).
                 if let Some(cost) = game
-                    .fixed_cast_price(player, *object, cast.clone())
+                    .fixed_cast_price(player, *object, &cast)
                     .filter(|cost| !(free || nonmana_price) || cost.mana_value != 0)
                 {
                     append_term(

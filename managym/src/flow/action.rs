@@ -2767,26 +2767,29 @@ impl Game {
         {
             return None;
         }
-        if self.free_cast_offered(player, object, cast) {
-            return self
-                .cast_branch_cost(player, object, cast, prohibitions)
+        // Match begin_cast: ordinary restrictions govern starting the cast.
+        // A free alternative is settled on the stack with its own prohibitions.
+        if !prohibitions.is_empty() && !self.free_cast_offered(player, object, cast) {
+            self.check_cast_prohibitions(player, object, cast, prohibitions)
+                .ok()?;
+        }
+        self.announced_cast(player, object, cast, |game, spell, cast| {
+            if !game.free_cast_offered(player, spell, cast) {
+                return game.cast_branch_cost(player, spell, cast, &[]);
+            }
+            let board = game.layer_board();
+            let prohibitions = &board.play_rules[player.0].cast_prohibitions;
+            game.cast_branch_cost(player, spell, cast, prohibitions)
                 .or_else(|| {
-                    self.cast_branch_cost(
+                    game.cast_branch_cost(
                         player,
-                        object,
+                        spell,
                         &cast.clone().without_mana_cost()?,
                         prohibitions,
                     )
                 })
-                .map(|cost| cost.mana_value);
-        }
-        if !prohibitions.is_empty() {
-            self.check_cast_prohibitions(player, object, cast, prohibitions)
-                .ok()?;
-        }
-
-        self.cast_branch_cost(player, object, cast, &[])
-            .map(|cost| cost.mana_value)
+        })
+        .map(|cost| cost.mana_value)
     }
 
     fn activation_focus(&self, source: ActivationSource) -> Option<PublicId> {

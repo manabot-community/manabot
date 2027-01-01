@@ -25,7 +25,7 @@ use crate::{
             ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticScope,
         },
         effect::{EffectDuration, Modification},
-        game_object::{ObjectId, PermanentId, PlayerId},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, Mana, ManaCost},
         payment::{How, Toward},
         permanent::CounterKind,
@@ -121,6 +121,89 @@ fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
         .actions
         .iter()
         .position(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+}
+
+#[test]
+fn cast_move_shrinks_audience_output_unless_floated_first() {
+    let mut game = payment_game(
+        365,
+        [
+            ("Forest", 33),
+            ("Mountain", 1),
+            ("Dragonfly Swarm", 1),
+            ("Raucous Audience", 1),
+            ("Firebending Lesson", 3),
+            ("Fire Nation Attacks", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let card = only_card_in_main(&mut game, PAYER, "Fire Nation Attacks");
+    let spell = game.move_object(card, ZoneType::Graveyard);
+    for _ in 0..3 {
+        put_in_graveyard(&mut game, "Firebending Lesson");
+    }
+    let swarm = put(&mut game, "Dragonfly Swarm");
+    let audience = put(&mut game, "Raucous Audience");
+    put(&mut game, "Mountain");
+    for _ in 0..6 {
+        put(&mut game, "Forest");
+    }
+    game.scenario_refresh_priority().unwrap();
+    assert_eq!(game.characteristics(swarm).power, 4);
+    assert!(cast_offer(&game, spell).is_none());
+
+    game.mana_floats[0] = ManaFloats::All;
+    game.scenario_refresh_priority().unwrap();
+    assert!(cast_offer(&game, spell).is_none());
+    step_action(&mut game, activate(audience, 0)).unwrap();
+    choose_mana(&mut game, "GG");
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+    finish_payment(&mut game);
+    assert_eq!(game.characteristics(swarm).power, 3);
+    assert_eq!(game.state.stack_objects.len(), 1);
+}
+
+#[test]
+fn cast_move_cannot_fund_rubble_rouser_with_the_flashback_spell() {
+    let mut game = payment_game(
+        365,
+        [("Mountain", 38), ("Rubble Rouser", 1), ("Tome Blast", 1)],
+    );
+    game.keep_opening_hands();
+    let card = only_card_in_main(&mut game, PAYER, "Tome Blast");
+    let spell = game.move_object(card, ZoneType::Graveyard);
+    let rouser = put(&mut game, "Rubble Rouser");
+    for _ in 0..4 {
+        put(&mut game, "Mountain");
+    }
+    game.scenario_refresh_priority().unwrap();
+    assert!(cast_offer(&game, spell).is_none());
+    let spare = put_in_graveyard(&mut game, "Mountain");
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+    step_action(
+        &mut game,
+        Action::ChooseTarget {
+            player: PAYER,
+            target: Target::Player(PlayerId(1)),
+        },
+    )
+    .unwrap();
+    step_action(&mut game, activate(rouser, 0)).unwrap();
+    let exile = Action::SelectCard {
+        player: PAYER,
+        object: spare,
+    };
+    if offer(&game, &exile) {
+        step_action(&mut game, exile).unwrap();
+    }
+    choose_mana(&mut game, "R");
+    finish_payment(&mut game);
+    assert_eq!(game.state.zones.size(ZoneType::Exile, PAYER), 1);
+    assert!(matches!(
+        game.state.stack_objects.first(),
+        Some(StackObject::Spell(_))
+    ));
 }
 
 #[test]
@@ -4141,13 +4224,14 @@ fn compare_color_offers(
     payable: bool,
     case: impl std::fmt::Debug,
 ) -> Game {
-    // An inert type change forces the reference through exact search.
+    // An inert subtype change forces exact search without reading the
+    // hand, so the search counters stay on the game being inspected.
     let mut exact = game.clone();
     exact.apply_continuous(
         None,
         PAYER,
         [exact.affected_permanent(target).unwrap()],
-        Modification::AddTypes(vec![]),
+        Modification::AddSubtypes(vec![]),
         EffectDuration::Indefinite,
     );
     let before = game.payment_cache.borrow().coupled.states;
