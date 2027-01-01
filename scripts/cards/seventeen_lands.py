@@ -40,3 +40,15 @@ def trophy_pool_cards_path(code: str) -> str:
 
 def trophy_corpus_paths(code: str) -> TrophyCorpus:
     return _LEGACY.get(code) or _paths(f"{code}/corpus-v1", f"{code}/pools-v1")
+
+
+SEALED_CORPUS = "experiments/data/sealed/held-out/corpus.json"
+
+
+def canonical_names(collation: dict) -> dict[str, str]:
+    """17Lands column name to collation card name, where they differ."""
+    return CARD_NAMES | {
+        card["arena_name"]: card["name"]
+        for card in collation["cards"]
+        if "arena_name" in card
+    }

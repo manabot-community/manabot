@@ -26,10 +26,10 @@ import sys
 
 if __package__:
     from .limited_sheets import bonus_cards, collated_sets, load_collation
-    from .seventeen_lands import CARD_NAMES
+    from .seventeen_lands import canonical_names
 else:
     from limited_sheets import bonus_cards, collated_sets, load_collation
-    from seventeen_lands import CARD_NAMES
+    from seventeen_lands import canonical_names
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache/17lands"
@@ -55,15 +55,6 @@ def pack_filter(code: str) -> dict:
 def source_url(code: str) -> str:
     arena_set = load_collation(code).get("arena_set", code)
     return URL.format(arena_set.upper(), EVENTS.get(code, "PremierDraft"))
-
-
-def canonical_names(collation: dict) -> dict[str, str]:
-    """17Lands column name to collation card name, where they differ."""
-    return CARD_NAMES | {
-        card["arena_name"]: card["name"]
-        for card in collation["cards"]
-        if "arena_name" in card
-    }
 
 
 def cards_by_name(collation: dict) -> dict[str, dict]:
