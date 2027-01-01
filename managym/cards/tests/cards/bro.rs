@@ -4131,6 +4131,53 @@ mod compositions {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     }
 
+    /// Judge Q&A 3878#q14: sacrificing the targeted artifact in response makes
+    /// Raze's only target illegal, so it fizzles and draws nothing (CR 608.2b).
+    #[test]
+    fn raze_to_the_ground_draws_nothing_when_its_target_is_sacrificed_in_response() {
+        let mut s = five_color_setup(&["Raze to the Ground", "Goblin Firebomb", "Gray Ogre"]);
+        let bomb = s.force_permanent_on_battlefield(0, "Goblin Firebomb");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Raze to the Ground");
+        assert!(s.choose_target(Target::Permanent(bomb)));
+        crate::support::play::spend_colorless(&mut s);
+        s.set_player_mana_pool(0, "7");
+        crate::support::play::activate_first(&mut s, bomb);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle_all(&mut s);
+        assert!(s.game().state.permanents[bomb].is_none());
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand,
+            "Raze fizzled: the spell left the hand and nothing was drawn"
+        );
+    }
+
+    /// Judge Q&A 4170#q4: Imodane triggers when the chosen modes leave a single
+    /// creature as the spell's only target, but not when a player is also targeted.
+    #[test]
+    fn mishras_command_triggers_imodane_only_when_its_modes_target_one_creature() {
+        for (modes, triggers) in [(vec![1usize, 3], true), (vec![0, 1], false)] {
+            let mut s = five_color_setup(&[
+                "Mishra's Command",
+                "Imodane, the Pyrohammer",
+                "Gray Ogre",
+                "Craw Wurm",
+            ]);
+            s.force_permanent_on_battlefield(0, "Imodane, the Pyrohammer");
+            let foe = s.force_permanent_on_battlefield(1, "Craw Wurm");
+            let targets: Vec<Target> = if triggers {
+                vec![Target::Permanent(foe), Target::Permanent(foe)]
+            } else {
+                vec![Target::Player(PlayerId(0)), Target::Permanent(foe)]
+            };
+            cast_modes_with_x(&mut s, "Mishra's Command", "2R", Some(2), &modes, &targets);
+            s.assert_life(1, if triggers { 20 - 2 } else { 20 });
+        }
+    }
+
     /// CR 701.9c: Rest in Peace exiles the discards; Mishra's Command still draws.
     #[test]
     fn mishras_command_still_draws_when_rest_in_peace_exiles_the_discards() {
