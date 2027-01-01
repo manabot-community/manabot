@@ -4227,6 +4227,34 @@ mod compositions {
         assert_eq!(counters_of(&s, entered[0], CounterKind::PlusOnePlusOne), 1);
     }
 
+    /// CR 614.12 / 616.1a: while Phantasmal Image's copy choice is pending the
+    /// returned clone has no counter yet; it earns one once it is a creature.
+    /// Every catalog clone copies only creatures, so the no-counter branch is
+    /// witnessed by the noncreature-artifact test above.
+    #[test]
+    fn recommission_counter_waits_for_the_copy_choice_of_a_returned_clone() {
+        use crate::support::play::resolve_top;
+        use managym::agent::observation::Observation;
+
+        let mut s = five_color_setup(&["Recommission", "Phantasmal Image", "Gray Ogre"]);
+        let source = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let dead = plant_in_graveyard(&mut s, 0, "Phantasmal Image");
+        s.set_player_mana_pool(0, "1W");
+        cast(&mut s, "Recommission");
+        assert!(s.choose_target(Target::GraveyardCard(dead)));
+        resolve_top(&mut s);
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            Observation::for_player(s.game(), viewer);
+        }
+        for image in s.battlefield_permanents_named(0, "Phantasmal Image") {
+            assert_eq!(counters_of(&s, image, CounterKind::PlusOnePlusOne), 0);
+        }
+        assert!(s.choose_target(Target::Permanent(source)));
+        settle_all(&mut s);
+        let entered = s.battlefield_permanents_named(0, "Gray Ogre");
+        assert_eq!(counters_of(&s, entered[0], CounterKind::PlusOnePlusOne), 1);
+    }
+
     /// CR 122.6: counter doublers apply to the conditional counter; CR 115:
     /// only mana value 3 or less is targetable.
     #[test]
