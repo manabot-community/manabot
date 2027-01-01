@@ -173,6 +173,7 @@ impl Game {
         controller: PlayerId,
     ) -> DepartedObject {
         let object = object.into_id();
+        self.state.take_secret_choice(object);
         self.state.zones.remove_object(object);
         self.capture_object_move(object, from, None, controller);
         DepartedObject(object)

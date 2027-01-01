@@ -227,6 +227,9 @@ fn condition_reads_zones(condition: &Condition, zones: [ZoneType; 2]) -> bool {
             .iter()
             .any(|condition| condition_reads_zones(condition, zones)),
         Condition::Not(condition) => condition_reads_zones(condition, zones),
+        // Recorded spell types are stable. The pending cast joins history
+        // only after its cost has been paid (CR 601.2i).
+        Condition::CastThisTurn { spell, .. } => !spell.only_card_types(),
         Condition::HasMaxSpeed => false,
         _ => true,
     }
@@ -537,6 +540,37 @@ mod tests {
         assert_eq!(modifier.amount(), Some(&EffectValue::X));
         let live = Modification::NextSpellCost(modifier.clone()).resolve(|_| panic!());
         assert_eq!(live, Modification::NextSpellCost(modifier));
+    }
+
+    #[test]
+    fn reads_cast_move_distinguishes_recorded_types_from_live_zone_counts() {
+        let first = |spell| {
+            Condition::Not(Box::new(Condition::CastThisTurn {
+                who: Actor::You,
+                spell,
+                from_hand: false,
+            }))
+        };
+        let discount = CostModification::reduce(CostSubject::This, 1);
+        let history = first(CardPredicate::instant_or_sorcery());
+        let fixed = discount.clone().when(history.clone());
+        assert!(!fixed.reads_cast_move(ZoneType::Hand));
+        assert!(!fixed.reads_cast_move(ZoneType::Graveyard));
+        assert!(discount
+            .when(first(CardPredicate::colorless()))
+            .reads_cast_move(ZoneType::Hand));
+
+        let variable = CostModification::reduce(
+            CostSubject::This,
+            EffectValue::Player {
+                who: PlayerSelector::You,
+                quantity: PlayerQuantity::CardsInHand,
+                aggregate: Default::default(),
+            },
+        )
+        .when(history);
+        assert!(variable.reads_cast_move(ZoneType::Hand));
+        assert!(!variable.reads_cast_move(ZoneType::Graveyard));
     }
 
     #[test]

@@ -10115,6 +10115,49 @@
     "text_box": "Offspring {3} (You may pay an additional {3} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nWhen this creature enters, target opponent loses 3 life unless they sacrifice a nonland permanent of their choice or discard a card."
   },
   {
+    "key": "blb.thornvault_forager",
+    "scryfall_id": "8c2d6b02-a453-40f9-992a-5c5542987cfb",
+    "name": "Thornvault Forager",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Squirrel", "Ranger"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, "Forage"],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddManaCombination",
+            "amount": 2,
+            "colors": ["White", "Blue", "Black", "Red", "Green"]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}{G}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Squirrel"},
+            "max": 1,
+            "effects": [
+              {"effect": "Reveal", "what": "Selected"},
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{G}"}],
+    "text_box": "{T}: Add {G}.\n{T}, Forage: Add two mana in any combination of colors. (To forage, exile three cards from your graveyard or sacrifice a Food.)\n{3}{G}, {T}: Search your library for a Squirrel card, reveal it, put it into your hand, then shuffle."
+  },
+  {
     "key": "blb.thought_shucker",
     "scryfall_id": "44b0d83b-cc41-4f82-892c-ef6d3293228a",
     "name": "Thought Shucker",

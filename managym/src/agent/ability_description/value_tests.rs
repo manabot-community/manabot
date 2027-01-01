@@ -85,7 +85,7 @@ pub(crate) fn effect_value_witnesses(
             who: crate::state::ability::PlayerSelector::You,
         }, "the number of sources controlled by you that dealt damage this turn";
         SpellsCastThisTurn { .. } => SpellsCastThisTurn {
-            who: Actor::You,
+            who: crate::state::ability::PlayerSelector::You,
             predicate: Box::new(CardPredicate::creature()),
             another: false,
         }, "the number of creature spells you cast this turn";
@@ -102,6 +102,7 @@ pub(crate) fn effect_value_witnesses(
         CardsDrawnThisWay => CardsDrawnThisWay, "the number of cards drawn this way";
         CountersRemovedThisWay => CountersRemovedThisWay, "the number of counters removed this way";
         CountersMovedThisWay => CountersMovedThisWay, "the number of counters moved this way";
+        SurveilledOnTop => SurveilledOnTop, "the number of cards put back on top of your library";
         CoinsHeads => CoinsHeads, "the number of coins that came up heads";
         DieResult => DieResult, "the result";
         ManaSpentToCast { .. } => ManaSpentToCast { color: None, from: None }, "the amount of mana spent to cast it";
@@ -176,6 +177,7 @@ fn every_object_property_reaches_tokens_and_description() {
     for (property, token, noun) in witnesses!(ObjectProperty {
         Power => Power, "power";
         Toughness => Toughness, "toughness";
+        BasePower => BasePower, "base power";
         ManaValue => ManaValue, "mana value";
         AnnouncedX => AnnouncedX, "announced X";
         ManaSpent => ManaSpent, "mana spent to cast";
@@ -318,7 +320,7 @@ fn describes_batch_etb_and_second_main_phase() {
 #[test]
 fn another_spells_cast_this_turn_renders_other() {
     let value = EffectValue::SpellsCastThisTurn {
-        who: Actor::You,
+        who: crate::state::ability::PlayerSelector::You,
         predicate: Box::default(),
         another: true,
     };

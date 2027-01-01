@@ -381,6 +381,11 @@ impl Characteristics {
             .any(|s| matches!(s, StaticAbility::Disguise(_)))
     }
 
+    /// Unearth (CR 702.84a) among the abilities it has now (CR 613.1f).
+    pub(super) fn has_unearth(&self) -> bool {
+        self.details.activated_abilities.iter().any(|a| a.unearth)
+    }
+
     pub(super) fn has_abilities(
         &self,
         statics_present: Option<bool>,
@@ -2840,26 +2845,19 @@ impl Game {
 
     pub(super) fn spells_cast_this_turn(
         &self,
-        controller: PlayerId,
-        who: Actor,
+        seat: PlayerId,
         predicate: &CardPredicate,
         excluded: Option<ObjectId>,
         asker: Asker<'_>,
     ) -> usize {
-        [PlayerId(0), PlayerId(1)]
-            .into_iter()
-            .filter(|&seat| who.includes(controller, seat))
-            .map(|seat| {
-                let (unidentified, recorded) =
-                    self.matching_casts_this_turn(seat, predicate, excluded, asker);
-                let count = if excluded.is_none() && predicate.is_default() {
-                    self.state.turn.casts.this_turn[seat.0].len()
-                } else {
-                    recorded.count()
-                };
-                unidentified + count
-            })
-            .sum()
+        let (unidentified, recorded) =
+            self.matching_casts_this_turn(seat, predicate, excluded, asker);
+        let count = if excluded.is_none() && predicate.is_default() {
+            self.state.turn.casts.this_turn[seat.0].len()
+        } else {
+            recorded.count()
+        };
+        unidentified + count
     }
 
     /// Creature types a global addition gives a spell or card (CR 613.1d);
@@ -3890,12 +3888,7 @@ impl Game {
                 })
             }
             Condition::RememberedAttackersAtYou(at_least) => frame.is_none_or(|frame| {
-                let at_you = |target| match target {
-                    AttackTarget::Player(player) => player == controller,
-                    AttackTarget::Permanent(object) => {
-                        self.source_controller(object) == Some(controller)
-                    }
-                };
+                let at_you = |target| self.attack_target_is_player_or_planeswalker(target, controller);
                 let count = frame
                     .scope().remembered
                     .iter()
@@ -3910,6 +3903,7 @@ impl Game {
                                 .any(|&(row, target)| row == id && target.is_some_and(at_you))
                         }),
                     })
+                    .take(usize::from(*at_least))
                     .count();
                 count >= usize::from(*at_least)
             }),
@@ -4098,6 +4092,12 @@ impl Game {
             Condition::SourceAttacking => {
                 source_permanent().is_some_and(|permanent| permanent.attacking)
             }
+            Condition::SourceAttackedThisCombat => source.is_some_and(|object| {
+                self.state
+                    .combat
+                    .as_ref()
+                    .is_some_and(|combat| combat.attacked.contains(&object))
+            }),
             Condition::SourceOnBattlefield => source_permanent().is_some(),
             Condition::SourceSuspended => source.is_some_and(|object| self.is_suspended(object)),
             Condition::SourceTapped => source_permanent()
@@ -4911,7 +4911,7 @@ mod cache_tests {
             (seat, CardPredicate::instant_or_sorcery(), Some(object), 0),
         ] {
             assert_eq!(
-                game.spells_cast_this_turn(seat, Actor::You, &predicate, excluded, Asker::Rules),
+                game.spells_cast_this_turn(seat, &predicate, excluded, Asker::Rules),
                 expected
             );
             assert_eq!(
@@ -6168,11 +6168,11 @@ mod cache_tests {
 
     fn assert_cast_reuses_board(game: &mut Game) {
         let board = game.layer_board();
-        game.snapshot_trigger_sources();
+        game.snapshot_trigger_sources(|_| true);
         let triggers = game.derived.borrow().trigger_index.clone().unwrap();
         announce_from_hand(game);
         assert!(Arc::ptr_eq(&board, &game.layer_board()));
-        game.snapshot_trigger_sources();
+        game.snapshot_trigger_sources(|_| true);
         assert!(Arc::ptr_eq(
             &triggers,
             game.derived.borrow().trigger_index.as_ref().unwrap()

@@ -57,7 +57,7 @@
 {"rule":"302.3","n":1,"status":"tested","test":"rules::cr_205_types::cr_205_3b_302_3_305_5_subtypes_are_separate_entries","summary":"A Goblin Wizard creature has two separate creature subtypes."}
 {"rule":"305.5","n":1,"status":"tested","test":"rules::cr_205_types::cr_205_3b_302_3_305_5_subtypes_are_separate_entries","summary":"Mountain is the subtype on the basic land's type line."}
 {"rule":"400.6","n":1,"status":"needs","needs":["game-loss-replacement"],"summary":"A loss replacement can make the controller choose between two simultaneous destinations for Exquisite Archangel."}
-{"rule":"500.10","n":1,"status":"needs","needs":["additional-upkeep-steps"],"summary":"Obeka adds upkeep-only beginning phases after combat."}
+{"rule":"500.10","n":1,"status":"tested","test":"cards::otj::obeka_adds_an_upkeep_only_phase_per_damage_after_end_of_combat","summary":"Obeka adds upkeep-only beginning phases after combat."}
 {"rule":"508.1c","n":1,"status":"tested","test":"cards::vow::militia_rallier_never_attacks_alone","summary":"Two creatures that cannot attack alone can attack together."}
 {"rule":"508.1d","n":1,"status":"needs","needs":["coupled-attack-restrictions"],"summary":"An attacks-if-able requirement determines the one legal attacker under a one-attacker limit."}
 {"rule":"508.2a","n":1,"status":"tested","test":"rules::cr_508_attackers::cr_508_2a_recoloring_an_attacker_does_not_retroactively_trigger","summary":"A blue attacker turning green after declaration misses the green attack trigger."}

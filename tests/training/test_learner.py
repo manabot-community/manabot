@@ -38,6 +38,17 @@ from manabot.training.updates.selection import UpdateDiagnostics
 from tests.fixtures.self_play import captured_rollout
 
 
+def test_decoupled_decay_keeps_zero_gradient_moments_at_zero() -> None:
+    model = torch.nn.Linear(1, 1, bias=False)
+    model.weight.data.fill_(1.0)
+    learner = Learner(model, "cpu", minibatch_rows=1, adamw_weight_decay=0.1)
+    learner.set_learning_rate(0.25)
+    model.weight.grad = torch.zeros_like(model.weight)
+    learner.optimizer.step()
+    assert model.weight.item() == pytest.approx(0.975)
+    assert learner.optimizer.state[model.weight]["exp_avg"].item() == 0.0
+
+
 def test_checkpoint_admission_restores_training_mode(tmp_path: Path) -> None:
     space = PolicySpace()
     path = tmp_path / "policy.safetensors"

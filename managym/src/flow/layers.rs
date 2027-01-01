@@ -2989,11 +2989,10 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .count()
     }
 
-    fn spells_cast(&self, predicate: &CardPredicate, who: Actor, another: bool) -> usize {
+    fn spells_cast(&self, predicate: &CardPredicate, seat: PlayerId, another: bool) -> usize {
         let excluded = self.source.map(|source| source.object).filter(|_| another);
         self.eval.input.game().spells_cast_this_turn(
-            self.controller,
-            who,
+            seat,
             predicate,
             excluded,
             Asker::if_present(self.source.map(|source| source.object)),
@@ -5388,6 +5387,13 @@ impl DerivedStatus<'_> {
         }
     }
 
+    fn has_unearth(&self) -> bool {
+        match self {
+            Self::Live { view, .. } | Self::Entering { view, .. } => view.has_unearth(),
+            Self::Departed { .. } => false,
+        }
+    }
+
     fn has_disguise(&self) -> bool {
         match self {
             Self::Live { view, .. } | Self::Entering { view, .. } => view.has_disguise(),
@@ -5668,6 +5674,7 @@ impl PredicateTarget for CharacteristicView<'_> {
             Adventure => self.derived.has_adventure(),
             NoAbilities => !self.derived.has_abilities(self.statics_present),
             Disguise => self.derived.has_disguise(),
+            Unearth => self.derived.has_unearth(),
             HasActivatedAbility => self.derived.has_activated_ability(),
             Attacked => {
                 matches!(self.derived,DerivedStatus::Live{game,object,..} if game.state.turn.attack_count(object)>0)

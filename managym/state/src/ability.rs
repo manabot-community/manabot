@@ -878,6 +878,10 @@ pub enum TriggerCondition {
         #[author(default = Per::Object)]
         #[serde(default, skip_serializing_if = "Per::is_object")]
         per: Per,
+        /// Includes exiles by mana abilities during craft payment (CR 702.167a, 605.3a).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        while_activating_craft: bool,
     },
     /// "Whenever [subject] attacks" (CR 508.1, after the declare-attackers
     /// turn-based action). `per` says whether it triggers once for each
@@ -934,6 +938,10 @@ pub enum TriggerCondition {
     /// "Whenever [subject] becomes monstrous" (CR 701.37); the trigger's X is
     /// the monstrosity amount (CR 701.37c).
     BecomesMonstrous { subject: TriggerSubject },
+    /// "Whenever [subject] becomes saddled" (CR 702.171b): a Mount that was
+    /// not saddled becomes so. One already saddled does not become saddled
+    /// again, so "for the first time each turn" is this same event.
+    BecomesSaddled { subject: TriggerSubject },
     /// "Whenever [subject] enlists a creature" (CR 702.154c): the attacker
     /// tapped a nonattacking creature to pay its enlist cost.
     Enlists { subject: TriggerSubject },
@@ -1275,6 +1283,12 @@ pub enum TriggerCondition {
         /// exceed this.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max_amount: Option<u32>,
+        /// "deals damage to a creature equal to that creature's toughness"
+        /// (CR 120.3): the damage amount must equal the recipient's
+        /// toughness as the damage was dealt.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        equal_to_recipient_toughness: bool,
     },
     /// "Whenever [subject] is dealt [kind] damage" (CR 120.3): once for each
     /// matching permanent dealt damage in one simultaneous damage event,
@@ -1382,6 +1396,15 @@ pub enum TriggerCondition {
     /// puts it on the stack at most once (CR 400.7). A trigger that an
     /// intervening "if" (CR 603.4) keeps off the stack does not spend it.
     Once { condition: Box<TriggerCondition> },
+    /// "Whenever [subject] explores" (CR 701.44a), after the explore finishes,
+    /// even if the explorer left the battlefield (CR 701.44c). `revealed`
+    /// restricts the card revealed by that explore (CR 701.44d); an explore
+    /// that revealed nothing matches no `revealed` restriction.
+    Explores {
+        subject: TriggerSubject,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revealed: Option<CardPredicate>,
+    },
 }
 
 /// The one vocabulary for "if ..." and "as long as ...": a question asked
@@ -1622,6 +1645,10 @@ pub enum Condition {
     SourceAttackingAlone,
     /// The source permanent is an attacking creature.
     SourceAttacking,
+    /// The source was declared as an attacker this combat (CR 508.1a), even
+    /// after it left combat; a creature put onto the battlefield attacking
+    /// was never declared (CR 508.4).
+    SourceAttackedThisCombat,
     SourceUnprepared,
     /// "∞ —": the source is harnessed (CR 702.186a).
     SourceHarnessed,
@@ -2303,6 +2330,7 @@ impl Condition {
             | Self::SourceDealtDamage
             | Self::SourceDamagedCreatureThisTurn
             | Self::SourceAttackingAlone
+            | Self::SourceAttackedThisCombat
             | Self::SourceAttacking => ContextMask::SOURCE_OBJECT,
             Self::SourceUnprepared
             | Self::SourceHarnessed
@@ -2384,6 +2412,7 @@ impl Condition {
             | Self::SourceSuspended
             | Self::SourceAttackingAlone
             | Self::SourceAttacking
+            | Self::SourceAttackedThisCombat
             | Self::SourceSaddled
             | Self::SourceClassLevel(_)
             | Self::SourceClassLevelAtLeast(_)
@@ -2853,6 +2882,10 @@ pub enum TurnCount {
     /// activated or put on the stack that target an opponent, something an
     /// opponent controls, or a card in an opponent's graveyard.
     CrimesCommitted,
+    /// 1 if the player declared an attacker at a player or a planeswalker
+    /// this turn, else 0 (CR 508.1a); a battle or a creature put onto the
+    /// battlefield attacking (CR 508.4) does not count.
+    AttackedPlayerOrPlaneswalker,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -2876,7 +2909,7 @@ pub enum TurnOccurrence {
     Upkeep,
 }
 
-/// A step the turn can gain another of (CR 500.9).
+/// Repeat a step in this phase (CR 500.9) or after it (CR 500.10).
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
@@ -2891,6 +2924,7 @@ pub enum TurnOccurrence {
 pub enum AdditionalStep {
     Upkeep,
     End,
+    UpkeepAfterPhase,
 }
 
 /// The turn whose completed events a condition reads.
@@ -2949,6 +2983,8 @@ pub enum KeywordAction {
     Proliferate,
     /// "Whenever you face a dilemma" (CR 700.17).
     FaceDilemma,
+    /// Once per completed discover, even if parts were impossible (CR 701.57b).
+    Discover,
     /// Once per investigation, regardless of the tokens created (CR 701.16a).
     Investigate,
     /// A completed forage: a Food sacrificed or three graveyard cards exiled (CR 701.61a).
@@ -3397,6 +3433,10 @@ pub enum ObjectProperty {
     /// Its card types that are permanent types (CR 205.2a), as one set:
     /// instant, sorcery and kindred never count.
     PermanentTypes,
+    /// Its power before layer 7c modifiers and counters: the result of
+    /// characteristic-defining abilities and base-setting effects (CR 613.4a,
+    /// 613.4b). A card or object off the battlefield reads its printed power.
+    BasePower,
 }
 
 #[derive(
@@ -3816,6 +3856,9 @@ pub enum EffectValue {
     CountersRemovedThisWay,
     /// Counters actually moved by this scope's latest `MoveCounters` (CR 122.5).
     CountersMovedThisWay,
+    /// Kept cards the scope's latest surveil put back on top of the library
+    /// (CR 701.25a): those not put into the graveyard.
+    SurveilledOnTop,
     /// Coins that came up heads in the scope's latest flip (CR 705.1).
     CoinsHeads,
     /// The result of the scope's latest die roll (CR 706.2).
@@ -3925,7 +3968,7 @@ pub enum EffectValue {
     /// Matching spells `who` cast this turn, read as cast (CR 601.2i); copies
     /// are never cast (CR 707.10).
     SpellsCastThisTurn {
-        who: Actor,
+        who: PlayerSelector,
         #[author(default = Box::<CardPredicate>::default())]
         predicate: Box<CardPredicate>,
         /// "other spells": the ability's source spell is not counted
@@ -4087,6 +4130,8 @@ pub enum PaymentCost {
     /// "Discard your hand" (CR 118.3): every card in the payer's hand at
     /// once, with no choice; an empty hand pays it.
     DiscardHand,
+    /// Reveal the secret choice the payer made for this permanent.
+    RevealChosen,
     /// Pay with one named object rather than a choice (CR 602.2b, 118.3):
     /// tap ({T}, CR 107.5), sacrifice, exile, return to hand or discard the
     /// source (`This`), or exile or tap the permanent that granted the
@@ -4150,10 +4195,14 @@ pub enum PaymentCost {
     /// Craft (CR 702.167a): exile this permanent and `min` or more other
     /// permanents you control or cards in your graveyard matching
     /// `predicate`, chosen one at a time as the cost is paid; all are exiled
-    /// together.
+    /// together. When `slots` is nonempty each material fills a distinct slot
+    /// ("Craft with a Dinosaur, a Merfolk, a Pirate, and a Vampire"); `min`
+    /// is then the slot count and exactly that many are chosen.
     Craft {
         predicate: CardPredicate,
         min: u8,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        slots: Vec<CardPredicate>,
     },
     /// CR 608.2g, 202.1: pay the named object’s mana cost, reduced by
     /// up to this much generic mana. Read the cost during resolution.
@@ -4258,6 +4307,7 @@ impl PaymentCost {
             | Self::Choose(_)
             | Self::DiscardAtRandom
             | Self::DiscardHand
+            | Self::RevealChosen
             | Self::Tap(..)
             | Self::TapPower { .. }
             | Self::SacrificePower { .. }
@@ -4474,6 +4524,7 @@ impl PaymentCost {
             | Self::Choose(_)
             | Self::DiscardAtRandom
             | Self::DiscardHand
+            | Self::RevealChosen
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
@@ -4727,6 +4778,11 @@ pub enum ObjectSelector {
     /// The objects the resolution's latest `Move` or `Sacrifice` moved, as
     /// they now exist ("then return it to the battlefield").
     Moved,
+    /// The battlefield objects the resolution's latest `Move` or `Sacrifice`
+    /// moved, as they last existed there (CR 608.2h, 400.7): "the sacrificed
+    /// creature's power". Unlike `Moved` it never names the arrivals, so
+    /// later draws cannot widen it.
+    Departed,
     /// Cards moved by the latest mill, surveil or discard in this scope. Milled
     /// cards are tracked only to a public zone (CR 701.17c). Later moves do not
     /// replace this distinct instruction result.
@@ -5150,6 +5206,7 @@ impl ObjectSelector {
             | Self::ExiledWithSource
             | Self::Grantor
             | Self::Moved
+            | Self::Departed
             | Self::CountersPutThisWay
             | Self::CardsThisWay
             | Self::DamagedThisWay
@@ -5422,6 +5479,10 @@ pub struct CastWindow {
     /// ("If you don't [cast it], ...").
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub if_none_cast: Vec<Effect>,
+    /// Instructions that run once the window closes after a spell was cast
+    /// ("If you do", CR 608.2g, 601.2i).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub after_cast: Vec<Effect>,
     /// "Mana of any type can be spent to cast that spell" (CR 609.4b).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spending: Option<ManaSpending>,
@@ -5453,6 +5514,7 @@ impl CastWindow {
             cost: PlayCost::Normal,
             leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
+            after_cast: Vec::new(),
             spending: None,
             play_lands: false,
             max_casts: None,
@@ -5641,6 +5703,8 @@ pub enum Effect {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         unrevealed: bool,
         /// Exile face down (CR 406.3): hidden until a play grant reveals it.
+        /// Onto the battlefield, a plain face-down 2/2 creature (CR 708.2a)
+        /// that no special action turns up for its mana cost.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
         /// Enter the battlefield cloaked (CR 701.58a): face down as a 2/2
@@ -5988,9 +6052,12 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         after_main: bool,
     },
-    /// "There is an additional [step] after this step" (CR 500.9).
+    /// Repeat a step (CR 500.9) or add upkeep-only beginning phases (CR 500.10).
     AdditionalStep {
         step: AdditionalStep,
+        #[author(default = EffectValue::Fixed(1))]
+        #[serde(skip_serializing_if = "is_fixed_one")]
+        count: EffectValue,
     },
     /// Ask all players in APNAP order, then run the program for those accepting.
     EachPlayerMay {
@@ -6003,6 +6070,9 @@ pub enum Effect {
         token: String,
     },
     ChooseValue {
+        #[author(default)]
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        secret: bool,
         #[author(default)]
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         random: bool,
@@ -6680,6 +6750,15 @@ pub enum Effect {
         count: EffectValue,
     },
     ManifestDread,
+    /// Discover `value` (CR 701.57a): exile cards from the top of the library
+    /// until a nonland card with mana value `value` or less is exiled, cast it
+    /// without paying its mana cost or put it into hand, then put the rest on
+    /// the bottom in a random order. Completes with `GameEvent::Discovered`
+    /// (CR 701.57b) even when parts were impossible.
+    Discover {
+        #[serde(serialize_with = "serialize_fixed_as_count")]
+        value: EffectValue,
+    },
     /// Put the top card of the controller's library onto the battlefield
     /// face down as a 2/2 creature with ward {2} (CR 701.58a). The permanent
     /// is `Moved` for what follows.
@@ -6903,8 +6982,15 @@ pub enum Effect {
     },
     /// Add one mana of each color among matching permanents the controller
     /// controls, using their current colors (CR 105.2, 613.1e).
+    ///
+    /// With `of`, one mana of each type that source names instead (CR 105.2,
+    /// 607.2a, 702.167b): Sunbird Effigy adds one mana of each color among
+    /// the cards exiled with it; colorless adds nothing.
     AddManaPerColor {
+        // compatibility: remove in 0.5.0 (fold predicate into of: ManaTypeSource)
         predicate: Box<CardPredicate>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        of: Option<ManaTypeSource>,
     },
     /// Add one mana whose type is read from permanents as the mana is
     /// produced (CR 106.1b, 605.3b): Meteor Crater, Reflecting Pool. No
@@ -8032,6 +8118,7 @@ impl ObjectSelector {
             | Self::Amassed
             | Self::Grantor
             | Self::Moved
+            | Self::Departed
             | Self::CardsThisWay
             | Self::Selected
             | Self::Unselected
@@ -8103,6 +8190,7 @@ impl ObjectSelector {
             | Self::Amassed
             | Self::Grantor
             | Self::Moved
+            | Self::Departed
             | Self::CountersPutThisWay
             | Self::CardsThisWay
             | Self::DamagedThisWay
@@ -8192,6 +8280,7 @@ impl PaymentCost {
             | Self::Discard
             | Self::DiscardAtRandom
             | Self::DiscardHand
+            | Self::RevealChosen
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
@@ -8251,6 +8340,7 @@ impl PaymentCost {
             | Self::Choose(_)
             | Self::DiscardAtRandom
             | Self::DiscardHand
+            | Self::RevealChosen
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
@@ -8677,6 +8767,7 @@ impl Effect {
             | Self::EnterRoom { .. }
             | Self::Repeat { .. }
             | Self::Scry { .. }
+            | Self::Discover { .. }
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
@@ -8776,6 +8867,7 @@ impl Effect {
             | Self::AddManaCombination { amount, .. }
             | Self::AddSpellEntryCounters { amount, .. }
             | Self::MoveCounters { count: amount, .. }
+            | Self::AdditionalStep { count: amount, .. }
             | Self::DrawCards { count: amount, .. }
             | Self::Discard { count: amount, .. }
             | Self::MillCards { count: amount, .. }
@@ -8785,6 +8877,7 @@ impl Effect {
             | Self::Endure { count: amount, .. }
             | Self::Fabricate { count: amount, .. }
             | Self::Scry { count: amount }
+            | Self::Discover { value: amount }
             | Self::Surveil { count: amount }
             | Self::RemoveCounters { count: amount, .. }
             | Self::Connive { count: amount, .. }
@@ -8821,7 +8914,6 @@ impl Effect {
             | Self::Airbend { .. }
             | Self::BecomePlotted { .. }
             | Self::AdditionalCombatPhase { .. }
-            | Self::AdditionalStep { .. }
             | Self::Paradigm
             | Self::Vote { .. }
             | Self::EachPlayerMay { .. }
@@ -8953,7 +9045,11 @@ impl Effect {
     /// The first `Some` among this resolution's own instructions, in order.
     fn find_child_effect<'a, T>(&'a self, mut f: impl FnMut(&'a Effect) -> Option<T>) -> Option<T> {
         match self {
-            Self::MayCast(window) => window.if_none_cast.iter().find_map(f),
+            Self::MayCast(window) => window
+                .if_none_cast
+                .iter()
+                .chain(&window.after_cast)
+                .find_map(f),
             Self::Repeat { effect, .. } | Self::OnNthResolutionThisTurn { effect, .. } => f(effect),
             Self::If {
                 then, otherwise, ..
@@ -9088,6 +9184,7 @@ impl Effect {
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }
             | Self::Scry { .. }
+            | Self::Discover { .. }
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
@@ -9295,6 +9392,7 @@ impl Effect {
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
+            | Self::Discover { .. }
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
@@ -9478,6 +9576,7 @@ impl Effect {
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
+            | Self::Discover { .. }
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
@@ -9817,6 +9916,7 @@ impl Effect {
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
+            | Self::Discover { .. }
             | Self::Investigate { .. }
             | Self::GiveGift { .. }
             | Self::Proliferate
@@ -10772,6 +10872,7 @@ impl EffectValue {
             | Self::TurnHistory { who, .. }
             | Self::DamageDealtThisTurn { who, .. }
             | Self::DamageSourcesThisTurn { who }
+            | Self::SpellsCastThisTurn { who, .. }
             | Self::Devotion { who, .. } => who.context_reads(),
             Self::Arithmetic { left, right, .. } => left.context_reads() | right.context_reads(),
             Self::Objects { of, .. } => of.context_reads(),
@@ -10782,6 +10883,7 @@ impl EffectValue {
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
             | Self::CountersMovedThisWay
+            | Self::SurveilledOnTop
             | Self::CoinsHeads
             | Self::DieResult
             | Self::CounteredThisWay
@@ -10791,7 +10893,6 @@ impl EffectValue {
             | Self::MostPermanentsSharingName(_)
             | Self::AttackedThisTurn(_)
             | Self::AttackedThisTurnBy { .. }
-            | Self::SpellsCastThisTurn { .. }
             | Self::CreaturesDiedThisTurn { .. } => ContextMask::NONE,
         }
     }
@@ -10823,9 +10924,11 @@ impl EffectValue {
                 }
             }
             Self::SpellsCastThisTurn {
-                predicate, another, ..
+                who,
+                predicate,
+                another,
             } => {
-                let needs = Needs::predicate(predicate);
+                let needs = Needs::predicate(predicate).union(who.needs());
                 if *another {
                     needs.union(Needs::SOURCE)
                 } else {
@@ -10857,6 +10960,7 @@ impl EffectValue {
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
             | Self::CountersMovedThisWay
+            | Self::SurveilledOnTop
             | Self::CoinsHeads
             | Self::DieResult
             | Self::CounteredThisWay
@@ -11353,7 +11457,9 @@ impl TriggerCondition {
             | Self::Blocks { .. }
             | Self::BecomesBlocked { .. }
             | Self::BecomesMonstrous { .. }
+            | Self::BecomesSaddled { .. }
             | Self::Enlists { .. }
+            | Self::Explores { .. }
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
             | Self::TappedForMana { .. }

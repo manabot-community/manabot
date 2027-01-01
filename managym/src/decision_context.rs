@@ -900,6 +900,7 @@ impl Game {
                     "additional_cost",
                     "Pay to discard a card chosen at random.",
                 ),
+                CostComponent::RevealChosen => ("additional_cost", "Reveal the creature type you chose."),
                 CostComponent::DiscardHand => ("additional_cost", "Pay to discard your hand."),
                 CostComponent::Choose(_) => (
                     "additional_cost",
@@ -996,6 +997,10 @@ impl Game {
                 CostComponent::ExileFromGraveyardCardTypes { .. } => (
                     "additional_cost",
                     "Choose cards in your graveyard to exile as a cost, one at a time. Once the chosen cards hold the required number of card types you may finish paying or choose more. Chosen cards are reserved and exiled together, in one event, as the payment completes.",
+                ),
+                CostComponent::Craft { slots, .. } if !slots.is_empty() => (
+                    "additional_cost",
+                    "Choose permanents you control or cards in your graveyard to exile as craft materials, one at a time, each filling a different material. Chosen cards are reserved and exiled together as the payment completes.",
                 ),
                 CostComponent::Craft { .. } => (
                     "additional_cost",
@@ -1202,6 +1207,18 @@ impl Game {
                 Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => (
                     "tap_payment",
                     "Choose an untapped permanent to pay the ability's tap cost. Each selected tap is reserved until the mana ability pays its costs.",
+                ),
+                decision if decision.mana_forage_exiled() == Some(0) => (
+                    "additional_cost",
+                    "Forage to pay for this mana ability. Sacrifice a Food or exile three cards from your graveyard.",
+                ),
+                decision if decision.mana_forage_exiled().is_some() => (
+                    "additional_cost",
+                    "Choose another graveyard card. All three cards go to exile together.",
+                ),
+                decision if decision.mana_evidence_threshold().is_some() => (
+                    "additional_cost",
+                    "Choose cards to exile from your graveyard to collect evidence for this mana ability.",
                 ),
                 Decision::ManaUpfront { .. } => (
                     "mana_payment",

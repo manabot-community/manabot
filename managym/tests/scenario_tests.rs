@@ -67,6 +67,7 @@ fn observation_preserves_committed_card_move_zones() {
             face_down: false,
             discarded: false,
             madness_fallback: false,
+            craft_material: false,
             public_source: true,
             visible: true,
         }],

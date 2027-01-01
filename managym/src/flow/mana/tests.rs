@@ -633,6 +633,7 @@ pub(in crate::flow::mana) fn tapping_ability(outputs: Vec<Mana>) -> ManaActivati
         life_cost: 0,
         life_delta: 0,
         graveyard_exile: 0,
+        collect_evidence: None,
     }
 }
 
@@ -1076,6 +1077,39 @@ fn pinned_chosen_tap_cannot_also_produce_mana() {
     classes.insert(1, (), payable(1));
     assert_eq!(classes.get(2, ()), Some(true));
     assert_eq!(classes.get(0, ()), None);
+}
+
+#[test]
+fn reserved_sacrifices_keep_the_first_witness_in_source_order() {
+    let cache = std::cell::RefCell::new(super::PaymentCache::default());
+    let mut model = forests(4);
+    model.cache = Some(&cache);
+    for (index, s) in Arc::make_mut(&mut model.sources).iter_mut().enumerate() {
+        *s = modal_source(index, &["R", "U"], "");
+        s.abilities[0].source_departure = Some(How::Sacrificed);
+    }
+    let check = |model: &PaymentModel, index| {
+        let reserved = model.reserving_sacrifice(PermanentId(index));
+        let path = reserved.cached_search(Mana::default(), vec![pay("1U")], SourcePolicy::All);
+        assert_eq!(
+            path,
+            reserved.search(Mana::default(), vec![pay("1U")], SourcePolicy::All)
+        );
+        path.is_some()
+    };
+    for index in [2, 0, 3, 1] {
+        assert!(check(&model, index));
+    }
+    assert_eq!(cache.borrow().entries.len(), 1);
+
+    // The only blue source must survive, and a tapped copy cannot replace it.
+    for s in &mut Arc::make_mut(&mut model.sources)[1..] {
+        s.abilities[0].outputs = vec![Mana::parse("R")].into();
+    }
+    assert!(check(&model, 1));
+    assert!(!check(&model, 0));
+    Arc::make_mut(&mut model.sources)[0].untapped = false;
+    assert!(!check(&model, 1));
 }
 
 #[test]
@@ -2631,6 +2665,16 @@ fn payment_color_bound_keeps_payable_costs_at_the_bound() {
     ));
     herbalist.abilities[0].outputs = outputs.into();
     let cases: Vec<(Vec<ManaSource>, Mana, Vec<Obligation>)> = vec![
+        // Greedy U from the first tap strands R. Keep both modes for
+        // the subset check and let exact search choose R, then U.
+        (
+            vec![
+                modal_source(8, &["U", "R"], ""),
+                modal_source(9, &["U"], ""),
+            ],
+            Mana::default(),
+            vec![pay("UR")],
+        ),
         // Two U/R sources and a Forest pay two hybrid pips and green.
         (
             vec![
@@ -2846,13 +2890,18 @@ fn registered_mana_activations_consume_finite_payment_resources() {
         suffixes,
         [
             "Ancient Tomb",
+            "Battlefield Forge",
+            "Brushland",
             "Codie, Vociferous Codex",
+            "Cryptex",
             "Elves of Deep Shadow",
             "Ether",
             "Foraging Wickermaw",
             "Foreboding Statue",
             "Gemstone Mine",
             "Grove of the Burnwillows",
+            "Llanowar Wastes",
+            "Temple of Cyclical Time",
             "Rubble Rouser",
             "Strixhaven Stadium",
             "Talisman of Conviction",
@@ -3200,6 +3249,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         object,
         cast,
         next_spell_costs: Vec::new(),
+        latched_static: None,
     };
     let payment = Payment {
         stage: Default::default(),
@@ -3287,6 +3337,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         object,
         cast,
         next_spell_costs: Vec::new(),
+        latched_static: None,
     };
     let pay = Payment {
         stage: Default::default(),
@@ -3383,6 +3434,7 @@ fn indexed_filter_fees_and_useful_tap_offers_preserve_exact_semantics() {
         object,
         cast,
         next_spell_costs: Vec::new(),
+        latched_static: None,
     };
     let payment = Payment {
         stage: Default::default(),
@@ -3430,6 +3482,7 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
         life_cost: 0,
         life_delta: 0,
         graveyard_exile: 0,
+        collect_evidence: None,
     };
     let model = PaymentModel {
         scan: None,

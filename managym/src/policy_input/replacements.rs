@@ -15,9 +15,9 @@ use crate::{
     flow::{
         decision::{AfterNaming, Decision, Execution, RootCompletion},
         proposed_event::{
-            CandidateEffect, DiscardCause, EventBatch, EventBinding, MemberQuestion,
-            ProposedDamageTarget, ProposedEvent, ReplacementCandidate, ReplacementFocus,
-            TokenSource, ZoneEntry,
+            CandidateEffect, DiscardCause, EventBatch, EventBinding, LifeChangeCause,
+            MemberQuestion, ProposedDamageTarget, ProposedEvent, ReplacementCandidate,
+            ReplacementFocus, TokenSource, ZoneEntry,
         },
     },
     state::{
@@ -27,7 +27,6 @@ use crate::{
         game_object::{ObjectId, Target},
         mana::Color,
         permanent::ValueChoice,
-        subtype::creature_type_names,
         zone::ZoneType,
     },
 };
@@ -240,7 +239,8 @@ impl Projection<'_> {
             EntryFace::Melded { result, .. } => {
                 terms.push((TokenKind::DefinitionRef as u16, result.0 as i32))
             }
-            EntryFace::Front | EntryFace::FaceDown | EntryFace::Cloaked => {}
+            EntryFace::Front | EntryFace::FaceDown | EntryFace::Manifested | EntryFace::Cloaked => {
+            }
         }
         for counter in entry.counters.iter() {
             terms.extend(program(&counter)?);
@@ -342,17 +342,25 @@ impl Projection<'_> {
             ProposedEvent::LifeChange {
                 player,
                 delta,
-                lifelink,
+                cause,
             } => {
                 let mut terms = program(delta)?;
-                if lifelink.is_some() {
-                    terms.push(EventWord::Lifelink.word());
-                }
+                let source = match cause {
+                    LifeChangeCause::Lifelink(source) => {
+                        terms.push(EventWord::Lifelink.word());
+                        Some(*source)
+                    }
+                    LifeChangeCause::Damage => {
+                        terms.push(EventWord::Damage.word());
+                        frame.source()
+                    }
+                    LifeChangeCause::Effect => frame.source(),
+                };
                 (
                     EventWord::LifeChange,
                     terms,
                     Some(self.target(Target::Player(*player))),
-                    lifelink.or(frame.source()),
+                    source,
                 )
             }
             ProposedEvent::ZoneMove {
@@ -603,16 +611,13 @@ impl Projection<'_> {
                 (ValueChoiceKind::PlayerCountersToPay(_), Some(NameOption::Name(row))) => {
                     number(row as i32)
                 }
-                (ValueChoiceKind::CreatureType, Some(NameOption::Name(row))) => {
-                    program(&creature_type_names()[row])?
+                (kind, Some(NameOption::Name(row))) if !kind.creature_types().is_empty() => {
+                    program(&kind.creature_types()[row])?
                 }
-                (ValueChoiceKind::CreatureType, Some(NameOption::Group(group))) => {
-                    let types = creature_type_names();
+                (kind, Some(NameOption::Group(group))) if !kind.creature_types().is_empty() => {
+                    let types = kind.creature_types();
                     let bounds = (types[group.start], types[group.end - 1]);
                     literal(Some(TextTerm::Group.word()), program(&bounds)?)
-                }
-                (ValueChoiceKind::LorwynCreatureType, Some(NameOption::Name(row))) => {
-                    program(&crate::state::subtype::LORWYN_CREATURE_TYPES[row])?
                 }
                 (ValueChoiceKind::Opponent, Some(NameOption::Name(_))) => {
                     let opponent = projection

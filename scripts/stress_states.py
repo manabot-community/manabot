@@ -123,21 +123,48 @@ def read_catalog(binary: str, timeout_s: float) -> dict[str, str]:
     return catalog
 
 
-def select_states(catalog: dict[str, str], states: str, suites: str) -> list[str]:
+def select_states(
+    catalog: dict[str, str], config: dict[str, Any], args: argparse.Namespace
+) -> list[str]:
+    if args.sentinels:
+        if args.states is not None or args.suites is not None:
+            raise ValueError("--sentinels cannot be combined with --states or --suites")
+        return configured_sentinels(config, catalog)
+
+    if not any((args.states, args.suites, args.sizes, args.layers)):
+        configured_sentinels(config, catalog)
+        if unknown := set(config["known_heavy"]) - catalog.keys():
+            raise ValueError(f"unknown known_heavy states: {', '.join(sorted(unknown))}")
+        return list(catalog)
+
     def requested(value: str, choices: set[str], label: str) -> set[str]:
         names = {name.strip() for name in value.split(",") if name.strip()}
         if unknown := names - choices:
             raise ValueError(f"unknown {label}: {', '.join(sorted(unknown))}")
         return names or choices
 
-    names = requested(states, set(catalog), "states")
-    groups = requested(suites, set(catalog.values()), "suites")
+    names = requested(args.states or "", set(catalog), "states")
+    groups = requested(args.suites or "", set(catalog.values()), "suites")
     selected = [
         name for name, suite in catalog.items() if name in names and suite in groups
     ]
     if not selected:
         raise ValueError("no states match the requested filters")
     return selected
+
+
+def configured_sentinels(config: dict[str, Any], catalog: dict[str, str]) -> list[str]:
+    names = config.get("sentinels")
+    if not isinstance(names, list) or not names:
+        raise ValueError("sentinels must be a non-empty list")
+    if any(not isinstance(name, str) or not name.strip() for name in names):
+        raise ValueError("sentinels must contain non-empty state names")
+    unique = set(names)
+    if len(unique) != len(names):
+        raise ValueError("duplicate states in sentinels")
+    if unknown := unique - catalog.keys():
+        raise ValueError(f"unknown sentinel states: {', '.join(sorted(unknown))}")
+    return names
 
 
 def higher_peak(previous: Peak | None, value: int | float, cell: str) -> Peak:
@@ -368,8 +395,13 @@ def main(argv: list[str] | None = None) -> int:
         default=ROOT / "managym/target/release/examples/bench_states",
     )
     parser.add_argument("--artifact", type=Path)
-    parser.add_argument("--states", default="", help="comma-separated state names")
-    parser.add_argument("--suites", default="", help="comma-separated suite names")
+    parser.add_argument(
+        "--sentinels",
+        action="store_true",
+        help="run the sentinel states listed in stress_states.json",
+    )
+    parser.add_argument("--states", help="comma-separated state names")
+    parser.add_argument("--suites", help="comma-separated suite names")
     parser.add_argument("--sizes", default="", help="comma-separated board sizes")
     parser.add_argument("--layers", default="", help="comma-separated benchmark layers")
     args = parser.parse_args(argv)
@@ -390,18 +422,12 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("timeout_s must be positive and finite")
             binary = str(args.binary.resolve())
             catalog = read_catalog(binary, timeout_s)
-            if not any((args.states, args.suites, args.sizes, args.layers)):
-                unknown = set(config["known_heavy"]) - catalog.keys()
-                if unknown:
-                    raise ValueError(
-                        f"unknown known_heavy states: {', '.join(sorted(unknown))}"
-                    )
             options = []
             if args.sizes:
                 options.extend(("--sizes", args.sizes))
             if args.layers:
                 options.extend(("--layers", args.layers))
-            for state in select_states(catalog, args.states, args.suites):
+            for state in select_states(catalog, config, args):
                 identity = {"state": state, "suite": catalog[state]}
                 result = run_bounded([binary, state, *options], timeout_s, measure=True)
                 report = state_report(
