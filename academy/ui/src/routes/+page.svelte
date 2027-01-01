@@ -270,7 +270,7 @@
   const gameActive = $derived(gameStore.observation !== null && !gameStore.gameOver && !gameStore.stopped);
   const inputReady = $derived(!gameStore.commandPending && gameStore.work?.state !== 'running' && stopsPending === null && gameStore.connection === 'connected');
   const canSubmitLive = $derived(gameActive && !gameStore.newGamePending && inputReady);
-  const canPassTurn = $derived(canSubmitLive && decisionFrame?.action_space === 'PRIORITY' && (decisionFrame?.offers.length ?? 0) > 0);
+  const canPassTurn = $derived(gameActive && decisionFrame?.action_space === 'PRIORITY' && (decisionFrame?.offers.length ?? 0) > 0);
   // Boards kept this visit (frames and per-line boards, capped at 512) for the game shown.
   const stepBoards = $derived(decisionFrame && gameStore.keptBoards?.matchId === decisionFrame.match_id
     ? gameStore.keptBoards.boards : []);
@@ -416,7 +416,7 @@
   }
 
   function handlePassTurn(): void {
-    if (!canPassTurn || gameStore.fastForwarding) {
+    if (!canSubmitLive || !canPassTurn || gameStore.fastForwarding) {
       return;
     }
     if (!sendPassTurn()) {

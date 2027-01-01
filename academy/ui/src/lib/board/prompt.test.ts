@@ -327,7 +327,7 @@ function decisionPanel(frame: ExperienceFrame): string {
   const { body } = render(Rail, { props: {
     frame, view: boardView(frame, PLAYERS), line: 'Choose', hint: null,
     live: true, primaryText: null, status: '', whose: 'Your choice', thinking: null,
-    opponentChoosing: false, workStarted: null, interrupted: false, canPassTurn: false,
+    workStarted: null, interrupted: false, canPassTurn: false,
     history: [], opponentName: PLAYERS.opponent, onact: noop, onpassturn: noop, onstack: noop,
     oninspect: noop, onpointoffer: noop, paymentNote: null,
   } });

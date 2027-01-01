@@ -6,7 +6,7 @@ import { KAHEERA, PASS, companionFrame, takeCompanion } from '../../../tests/com
 import { cardRef } from '$lib/card-art';
 
 import type { CardState, ExperienceFrame, PermanentState } from '$lib/types';
-import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, fieldItems, outsideCards, NO_VISIBLE_ZONE_CARDS, openZoneCards, unpilePlanned, type ZoneSelection, type PermanentItem, type PileShape, type BoardView } from './view';
+import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, fieldItems, outsideCards, NO_VISIBLE_ZONE_CARDS, openZoneCards, unpilePlanned, type ZoneSelection, type PermanentItem, type PileShape, type BoardView } from './view';
 import { decidesBy, shortName } from '$lib/opponent-name';
 import { counterTerms, inspected, offeredCards, permissionTerms, stackInspection, type InspectBoard, type InspectSelection } from './inspect';
 import { subjectNamer } from './recent';
@@ -1048,32 +1048,6 @@ describe('the spell being cast', () => {
     expect(view.stack.map(item => [item.entry.label, item.card?.id])).toEqual([['Opt', 73], ['Opt', 23]]);
   });
 
-});
-
-describe('handStrip', () => {
-  const limits = {
-    gap: 6,
-    creatures: { gap: 8, minCard: 48, maxCard: 140, maxLines: 3 },
-    support: { gap: 6, minCard: 40, maxCard: 104, maxLines: 2 },
-  };
-  // The layout's range on a crowded board: its rows may take the hand down from 232 to 160.
-  const range = { min: 160, max: 232, step: 8 };
-  const half = (creatures: number, lands: number) => ({
-    creatures: Array.from({ length: creatures }, () => [false]), support: Array.from({ length: lands }, () => [false]), width: 830 });
-
-  it('keeps a crowded board\'s height for the board', () => {
-    expect(handStrip(720, [half(18, 12), half(18, 12)], limits, range)).toBeLessThanOrEqual(176);
-  });
-
-  it('never shrinks any row by more than 3% of its card width', () => {
-    const halves = [half(7, 7), half(8, 9)];
-    const hand = handStrip(720, halves, limits, range);
-    for (const h of halves) {
-      const at = (strip: number) => splitHalf(h.creatures, h.support, h.width - 22, (720 - strip) / 2 - 17, limits);
-      expect(at(hand).creatureFit.card).toBeGreaterThanOrEqual(at(range.min).creatureFit.card * 0.97);
-      expect(at(hand).supportFit.card).toBeGreaterThanOrEqual(at(range.min).supportFit.card * 0.97);
-    }
-  });
 });
 
 describe('names in sentences', () => {

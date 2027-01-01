@@ -1026,14 +1026,11 @@ then one cell per step, a line between
 phases, the current step shaded in that side's colour, and in each cell the stop for the opponent's turn above
 the step's name and the stop for your turn below it. Press a stop to
 change it (see [priority stops](#choosing-priority-stops)).
-Cards in hand are large, 136 to 150 px wide, and sit side by side while the
-strip has room; with 24 permanents or more on the battlefield the board may
-take the hand down to about 100 px wide. A hand too long for the strip first
-shrinks its cards toward that floor; only then do they overlap, left over
-right, and each covered card's visible slice gives its name the whole width,
-with its cost on the line beneath in place of the type line, so a nine-card
-hand reads every card's name and cost. Pointing at or focusing a covered card lifts it whole. An empty hand is a
-label.
+
+Your hand keeps the same space through combat and even when empty. Cards
+sit side by side while the strip has room. As your hand grows, the cards
+first shrink, then overlap. Each covered card shows its name and cost on
+separate lines. Point at a card or focus it to see the whole card.
 
 The rail flows from the past into the present:
 
@@ -1105,9 +1102,11 @@ The rail flows from the past into the present:
   grouped decision (combat or card arrangement) the raw single-step offers fold
   under a closed disclosure (see [Grouped decisions](#grouped-decisions)).
 
-While the opponent decides, the rail and the opponent's plate say so, with
-the seconds it has taken ("Search 64 is searching · 3 s"), and the rail's
-choice list reads "Waiting for Search 64" until there is a decision of yours.
+When the opponent takes more than 400 ms to decide, their plate lights up
+and the rail names the operation. After a second it also shows elapsed time
+("Search 64 is searching · 3 s"). Turn effects and damage summaries appear
+below floating mana so the zone counts stay in place.
+
 During combat, attackers move into lanes between the battlefields. Blockers
 sit beneath their attacker. Scroll across the lanes to see a wide attack.
 Cards move between zones (hand to stack, stack to battlefield, an opponent's new

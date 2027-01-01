@@ -197,21 +197,14 @@
   >
     <span class="type-title text-display block truncate">{name}</span>
     {#if caption}<span class="type-caption caption text-ink-2">{caption}</span>{/if}
-    {#if choosing}<span class="type-label choosing" data-testid="plate-choosing">Choosing…</span>{/if}
-    <span class="life"><span class="numeral">{player.life}</span><span class="type-caption text-ink-2">life</span>
+    <span class="life">
+      <span class="numeral">{player.life}</span>
+      {#if choosing && !damage && !stopLifeDelta}
+        <span class="type-label choosing" data-testid="plate-choosing">Choosing…</span>
+      {:else}
+        <span class="type-caption text-ink-2">life</span>
+      {/if}
       {#if damage}{#key damage}<span class="dealt" data-testid="player-damage">−{damage}<span class="sr-only"> since your last move</span></span>{/key}{:else if stopLifeDelta !== 0}{#key stopLifeDelta}<span class="dealt" class:gain={stopLifeDelta > 0} data-testid="stop-delta" data-delta-kind={stopLifeDelta > 0 ? 'gain' : 'damage'}>{stopLifeDelta > 0 ? `+${stopLifeDelta}` : `−${Math.abs(stopLifeDelta)}`}</span>{/key}{/if}</span>
-    {#if player.hexproof}<span class="type-caption">Hexproof</span>{/if}
-    {#if player.speed}<span class="type-caption" data-testid="player-speed">Speed {player.speed}</span>{/if}
-    {#if player.venture_marker}<span class="type-caption" data-testid="player-venture">{DUNGEONS[player.venture_marker[0]]}, {DUNGEON_ROOMS[player.venture_marker[0]][player.venture_marker[1]]}</span>{/if}
-    {#if player.completed_dungeons}<span class="type-caption" data-testid="player-completed-dungeons">Completed {DUNGEONS.filter((_, bit) => (player.completed_dungeons ?? 0) >> bit & 1).join(', ')}</span>{/if}
-    {#if player.spells_cast_from_hand}<span class="type-caption" data-testid="player-spells-cast-from-hand">{player.spells_cast_from_hand} cast from hand this turn</span>{/if}
-    {#if player.names_cast?.length}<span class="type-caption" data-testid="player-names-cast">Cast {player.names_cast.join(', ')}</span>{/if}
-    {#if player.monarch}<span class="type-caption" data-testid="player-monarch">Monarch</span>{/if}
-    {#if player.ring_temptations}<span class="type-caption" data-testid="player-ring">Ring tempted {player.ring_temptations}</span>{/if}
-    {#if player.citys_blessing}<span class="type-caption" data-testid="player-citys-blessing">City’s blessing</span>{/if}
-    {#if counters}<span class="type-caption">{counters}</span>{/if}
-    {#each statuses as status}<span class="type-caption effect-status">{status}</span>{/each}
-    {#each dealt as line (line)}<span class="type-caption effect-status" data-testid="player-damage-dealt">{line}</span>{/each}
   </button>
   {#if companion}
     <div class="companion" data-testid="plate-companion">
@@ -278,10 +271,24 @@
       {/each}
     {:else}No floating mana{/if}
   </p>
+  <div class="effects">
+    {#if player.hexproof}<span class="type-caption">Hexproof</span>{/if}
+    {#if player.speed}<span class="type-caption" data-testid="player-speed">Speed {player.speed}</span>{/if}
+    {#if player.venture_marker}<span class="type-caption" data-testid="player-venture">{DUNGEONS[player.venture_marker[0]]}, {DUNGEON_ROOMS[player.venture_marker[0]][player.venture_marker[1]]}</span>{/if}
+    {#if player.completed_dungeons}<span class="type-caption" data-testid="player-completed-dungeons">Completed {DUNGEONS.filter((_, bit) => (player.completed_dungeons ?? 0) >> bit & 1).join(', ')}</span>{/if}
+    {#if player.spells_cast_from_hand}<span class="type-caption" data-testid="player-spells-cast-from-hand">{player.spells_cast_from_hand} cast from hand this turn</span>{/if}
+    {#if player.names_cast?.length}<span class="type-caption" data-testid="player-names-cast">Cast {player.names_cast.join(', ')}</span>{/if}
+    {#if player.monarch}<span class="type-caption" data-testid="player-monarch">Monarch</span>{/if}
+    {#if player.ring_temptations}<span class="type-caption" data-testid="player-ring">Ring tempted {player.ring_temptations}</span>{/if}
+    {#if player.citys_blessing}<span class="type-caption" data-testid="player-citys-blessing">City’s blessing</span>{/if}
+    {#if counters}<span class="type-caption">{counters}</span>{/if}
+    {#each statuses as status}<span class="type-caption">{status}</span>{/each}
+    {#each dealt as line (line)}<span class="type-caption" data-testid="player-damage-dealt">{line}</span>{/each}
+  </div>
 </section>
 
 <style>
-  .plate { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; overflow-y: auto; padding: 10px 10px 8px; }
+  .plate { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; overflow-y: auto; overflow-anchor: none; padding: 10px 10px 8px; }
   /* A short half scrolls the plate; its parts keep their height rather than overlap. */
   .plate > * { flex-shrink: 0; }
   .who { display: block; text-align: left; border-radius: var(--radius-sm); padding: 2px 4px; margin: -2px -4px; background: none; border: 0; color: inherit; }
@@ -290,8 +297,9 @@
   .who.pointed { outline: 2px dashed var(--damage); outline-offset: 2px; box-shadow: 0 0 0 2px var(--accent); }
   /* Kind and deck wrap to a second line rather than cut a long deck name. */
   .caption { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-  .who .choosing { display: block; margin-top: 2px; color: var(--warning-text); }
-  .effect-status { display: block; }
+  .who .choosing { color: var(--warning-text); }
+  .effects { overflow-wrap: anywhere; }
+  .effects > span { display: block; }
   /* The seat choosing: a bar down its plate's outer edge. */
   .plate.choosing::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
   .life { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; }

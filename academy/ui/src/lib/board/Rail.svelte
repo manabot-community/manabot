@@ -37,8 +37,6 @@
     whose: string;
     /** "Search 64 is choosing" while someone else decides; the rail adds the seconds. */
     thinking: string | null;
-    /** The opponent is the one deciding: an empty choice list waits for them by name. */
-    opponentChoosing: boolean;
     /** When the awaited work started, epoch seconds. */
     workStarted: number | null;
     interrupted: boolean;
@@ -91,7 +89,7 @@
   }
 
   let {
-    view, stack: stackGiven, frame, live, line, hint, primaryText, status, whose, thinking, opponentChoosing, workStarted, interrupted, canPassTurn, history, opponentName,
+    view, stack: stackGiven, frame, live, line, hint, primaryText, status, whose, thinking, workStarted, interrupted, canPassTurn, history, opponentName,
     stackSources, drop, onact, onpassturn, onstack, oninspect, onpointoffer, paymentNote, notices, over = false,
     evidence = null, moveMarks = new Map(), shownMoves = new Set(), onjump, recording = false, currentMove = null, onselectline, cursorLineIds, cursorSourceSeq = null, draft, staged = false, groupKind = null,
     catchingUp = false, holdingResult = false, castSpells, walkProgress = null, onnow,
@@ -99,8 +97,6 @@
 
   const stack = $derived(stackGiven ?? view.stack);
 
-  /** No choices because the opponent is deciding: the list waits for them by name instead of counting 0. */
-  const waitingFor = $derived(frame.offers.length === 0 && opponentChoosing);
   const recordedP = (placed: PlacedOffer): number | undefined => evidence?.probability.get(placed.offer.id);
   const isChosen = (placed: PlacedOffer): boolean => evidence?.chosen === placed.offer.id;
   const estimateOf = (placed: PlacedOffer): number | undefined => evidence?.estimate.get(placed.offer.id);
@@ -147,14 +143,14 @@
   let stackList = $state<HTMLOListElement | null>(null);
   let expanded = $state<Set<string>>(new Set());
   let choicesOpen = $state(true);
-  const hasChoicesBlock = $derived((!over && !recording) || frame.offers.length > 0);
+  const hasChoicesBlock = $derived(frame.offers.length > 0);
   /**
    * Folding the list leaves the board's cards and the answer buttons to choose by. A live decision whose
    * every choice is a button (a mulligan, a mode, yes or no) has nothing else to show, so its list stays.
    */
   const choicesFold = $derived(recording || (!staged && view.list.length > view.buttons.length));
   /** The numbered list is on screen, so no other control repeats its rows. */
-  const choicesListed = $derived(hasChoicesBlock && (choicesOpen || !choicesFold) && !waitingFor);
+  const choicesListed = $derived(hasChoicesBlock && (choicesOpen || !choicesFold));
   const hasCursor = $derived((cursorLineIds?.size ?? 0) > 0);
   function isLineCurrent(entry: HistoryLine, fallbackId = false): boolean {
     if (hasCursor) return cursorLineIds!.has(entry.id);
@@ -387,7 +383,7 @@
         </p>
         {#if catchingUp && !over}
           {#if walkProgress}<span class="type-caption text-ink-3 walk-progress" data-testid="catching-up-progress">{walkProgress}</span>{/if}
-        {:else if hasChoicesBlock && !waitingFor}
+        {:else if hasChoicesBlock}
           {#snippet choicesHeading()}
             <span data-testid="choices-heading">{evidence?.heading ?? (interrupted || (!live && evidence) ? 'Recorded choices' : 'Choices')}</span>
             <span class="count" data-testid="legal-choice-count">{frame.offers.length}<span class="sr-only"> {interrupted ? 'recorded' : 'legal'} choices</span></span>
@@ -400,8 +396,6 @@
           {:else}
             <p class="choices-heading type-caption">{@render choicesHeading()}</p>
           {/if}
-        {:else if hasChoicesBlock && waitingFor}
-          <span class="type-caption text-ink-3" data-testid="choices-waiting">Waiting for {opponentName}</span>
         {/if}
       </div>
       {#if !over && catchingUp}
@@ -543,11 +537,11 @@
               {#if view.primary}
                 <button type="button" class="btn btn-primary primary" class:chosen={isChosen(view.primary)} data-testid="primary-action" data-offer-id={view.primary.offer.id} aria-label={primaryText?.description ?? view.primary.offer.label} title={primaryText?.description ?? view.primary.offer.label}
                   disabled={!live} onclick={() => onact(view.primary!)}>
-                  <span>{#if isChosen(view.primary)}✓ {/if}<ManaText text={primaryText?.text ?? offerText(view.primary.offer)} /></span>{#if recordedP(view.primary) !== undefined}<span class="p">{formatProbability(recordedP(view.primary)!)}</span>{:else if live}<kbd>Space</kbd>{/if}
+                  <span>{#if isChosen(view.primary)}✓ {/if}<ManaText text={primaryText?.text ?? offerText(view.primary.offer)} /></span>{#if recordedP(view.primary) !== undefined}<span class="p">{formatProbability(recordedP(view.primary)!)}</span>{:else}<kbd class:hidden-key={!live}>Space</kbd>{/if}
                 </button>
               {/if}
               {#if canPassTurn}
-                <button type="button" class="btn btn-secondary pass-turn type-caption" data-testid="pass-turn" onclick={onpassturn}
+                <button type="button" class="btn btn-secondary pass-turn type-caption" disabled={!live} data-testid="pass-turn" onclick={onpassturn}
                   title="Pass every priority window until the turn ends (Shift+Enter or F6)">Pass <kbd>⇧↵</kbd></button>
               {/if}
             </div>
@@ -634,14 +628,21 @@
   .entry-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 4px; min-width: 0; }
   .tag { max-width: 100%; overflow-wrap: anywhere; padding: 0 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); }
   .decision-dock { flex: none; padding: 10px 14px; border-top: 1px solid var(--border-strong); background: var(--bg-field); }
+  /* Keep History and the decision heading anchored as the walk replaces the choices. */
+  .rail:not(.recording) .decision-dock { height: 44%; }
+  .rail:not(.recording) .prompt { height: 100%; grid-template-rows: auto minmax(0, 1fr); align-items: start; }
+  .rail:not(.recording) .decision-body { max-height: 100%; overflow-y: auto; }
+  .rail:not(.recording) .dock-head { height: 32px; align-items: center; }
+  .rail:not(.recording) .choices { min-height: min-content; }
   .prompt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .decision-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; animation: decision-reveal var(--motion-fast) var(--ease); }
-  .walk-progress { font-variant-numeric: tabular-nums; }
+  .walk-progress { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .skip-now { flex: 1 1 auto; min-width: 0; height: 38px; padding-block: 6px; font-size: 14px; justify-content: center; white-space: nowrap; }
   @keyframes decision-reveal { from { opacity: 0; } to { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .decision-body { animation: none; } }
   .dock-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .whose { color: var(--text-secondary); }
+  .rail:not(.recording) .whose { min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
   .whose.yours { color: var(--text); }
   .choices-heading {
     display: inline-flex; align-items: baseline; gap: 5px; padding: 1px 5px; margin: -1px -5px;

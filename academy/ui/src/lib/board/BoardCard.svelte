@@ -113,6 +113,7 @@
   const recordedPolicy = getContext<(() => OfferEvidence | null) | undefined>(EVIDENCE);
   const recorded = $derived(cardEvidence(recordedPolicy?.() ?? null, offers.map(placed => placed.offer.id)));
 
+  const actionable = $derived(offers.length > 0 || draft === 'can');
   const lane = $derived(shape === 'lane');
   const field = $derived(shape === 'field' || lane);
   const tapped = $derived(permanent?.tapped ?? false);
@@ -216,7 +217,8 @@
     class:compact={shape === 'stage' && width < 80}
     class:bar-head={bar === 'head'}
     class:turned
-    class:legal={live && (offers.length > 0 || draft === 'can')}
+    class:actionable
+    class:legal={live && actionable}
     class:dim-hand={dim === 'hand'}
     class:dim-idle={dim === 'idle'}
     class:targeted
@@ -411,8 +413,9 @@
 
   .tcard.attacking { box-shadow: var(--lift-attacking); }
   /* Lift: what a legal offer acts on is raised; the selected card higher, with an ink edge. */
-  .tcard.legal { --rise: -6px; box-shadow: var(--lift); }
-  .tcard.legal:hover { --rise: -8px; }
+  /* A pending command disables input without dropping the cards in its frame. */
+  .tcard.legal, :global(:where(.game[data-thinking=true])) .tcard.actionable { --rise: -6px; box-shadow: var(--lift); }
+  .tcard.legal:hover, :global(:where(.game[data-thinking=true])) .tcard.actionable:hover { --rise: -8px; }
   .tcard.asked, .tcard.armed { --rise: -12px; box-shadow: var(--lift-selected); outline: 2px solid var(--accent); outline-offset: 0; }
   /* Quiet: what cannot act steps back by a filter, never opacity, so a pile stays solid. */
   .tcard.dim-hand { filter: var(--dim-hand); }

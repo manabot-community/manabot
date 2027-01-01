@@ -100,7 +100,7 @@
   import Strip from './Strip.svelte';
   import type { DecisionMark } from '$lib/analysis';
   import { decidesBy, shortName } from '$lib/opponent-name';
-  import { CARD_RATIO, fieldItems, footprint, handFan, handStrip, inspectableCards, NO_VISIBLE_ZONE_CARDS, openZoneCards, outsideCards, pileShapes, NO_RIBBON_OVERRIDES, possessive, ribbonIsOut, splitHalf, toggleRibbon, boardView, type HalfSplit, type HandItem, type PermanentItem, type PlacedOffer, type RibbonOverrides, type RowLimits, type SideView, type StackItem, type TrayItem, type ListedZone, type ZoneSelection } from './view';
+  import { CARD_RATIO, fieldItems, footprint, handFan, inspectableCards, NO_VISIBLE_ZONE_CARDS, openZoneCards, outsideCards, pileShapes, NO_RIBBON_OVERRIDES, possessive, ribbonIsOut, splitHalf, toggleRibbon, boardView, type HalfSplit, type HandItem, type PermanentItem, type PlacedOffer, type RibbonOverrides, type RowLimits, type SideView, type StackItem, type TrayItem, type ListedZone, type ZoneSelection } from './view';
 
   interface Props {
     frame: ExperienceFrame;
@@ -270,7 +270,16 @@
   const said = $derived(shortName(opponent.name));
   const players = $derived({ you: shortName(you.name), opponent: said });
   const projection = $derived(frame.projection);
-  const opponentChoosing = $derived(choosingSeat !== null && choosingSeat === projection.opponent.player_index);
+  // Work disables input immediately. A short operation never needs a visible announcement.
+  let announced = $state<string | null>(null);
+  $effect(() => {
+    const message = thinking;
+    announced = null;
+    if (!message) return;
+    const timer = setTimeout(() => { announced = message; }, 400);
+    return () => clearTimeout(timer);
+  });
+  const opponentChoosing = $derived((recording || announced !== null) && choosingSeat === projection.opponent.player_index);
   const names = $derived(new Map([...projection.agent.battlefield, ...projection.opponent.battlefield]
     .map(permanent => [permanent.id, permanent.name ?? 'permanent'])));
 
@@ -597,7 +606,7 @@
   const whose = $derived(heading ?? (frame.status === 'game_over' ? 'Game over'
     : !frame.prompt ? 'Waiting'
       : frame.prompt.actor === projection.agent.player_index
-        ? you.name === 'You' ? (live ? 'Your decision' : 'Your decision · waiting') : `${possessive(you.name)} decision`
+        ? you.name === 'You' ? (live || thinking ? 'Your decision' : 'Your decision · waiting') : `${possessive(you.name)} decision`
         : `${possessive(said)} decision`));
   const targeting = $derived(live && !combatGroup && (frame.action_space === 'CHOOSE_TARGET'
     || frame.action_space === 'DECLARE_BLOCKER' || frame.offers.some(offer => offer.subjects?.some(s => s.role === 'target'))));
@@ -757,7 +766,7 @@
   const activeBeat = $derived(selection?.scope === 'stop' ? scrubber.stops[activeStopIndex] : undefined);
   const turnMs = $derived(scrubber.stops.reduce((sum, beat) => sum + walkDelay(beat.briskMs, walkPace), 0));
   const isWalking = $derived(connection !== null ? walking : Boolean(replayWalk?.walking));
-  const showWalkBar = $derived(connection !== null ? (stopsAll.length > 0 || selection !== null) : replayWalk !== null);
+  const showWalkBar = $derived(connection !== null || replayWalk !== null);
 
   function blurHistoryControl(): void {
     const focused = typeof document !== 'undefined' ? document.activeElement : null;
@@ -953,8 +962,8 @@
         ? new Set([...board.asked, ...pointedObjectIds])
         : board.asked,
   );
-  /** The person may act on the drawn board now: what they cannot act on steps back. */
-  const acting = $derived(live && activeCursor === null && frame.prompt?.actor === projection.agent.player_index && (view.list.length > 0 || activeGroup !== null));
+  /** Keep the same emphasis on a decision while its command is in flight. */
+  const acting = $derived((live || thinking !== null) && activeCursor === null && frame.prompt?.actor === projection.agent.player_index && (view.list.length > 0 || activeGroup !== null));
   const boardNotice = $derived.by<{ testid: string; text: string } | null>(() => {
     if (activeCursor === null) return null;
     if (stepBoardsError) return { testid: 'board-unavailable', text: 'Board unavailable for this step' };
@@ -1140,7 +1149,7 @@
   }
 
   function passTurn(): void {
-    if (!canPassTurn) return;
+    if (!live || !canPassTurn) return;
     returnToNow();
     since = frame.revision;
     onpassturn();
@@ -1210,7 +1219,7 @@
   const stage = $derived.by(() => {
     if (finished || activeCursor !== null) return null;
     if (arrangeGroup && activeArrangeDraft) return 'arrange';
-    if (recording || (activeGroup && !bottomGroup) || !(live || pending) || !view.list.length || decision?.actor !== projection.agent.player_index) return null;
+    if (recording || (activeGroup && !bottomGroup) || !(live || pending || thinking) || !view.list.length || decision?.actor !== projection.agent.player_index) return null;
     switch (decision.stage) {
       case 'opening_hand':
       case 'opening_bottom':
@@ -1322,12 +1331,7 @@
 
   // ———————————————— Hand
 
-  // Your hand in play keeps one steady size across turns (~124 px wide, fitting
-  // a full 7-card hand on a laptop without pumping as cards are drawn/played or
-  // as permanents tap/untap). Only a genuinely crowded board (16+ permanents)
-  // reclaims height down toward `HAND_CROWDED`, and a short board (the docked
-  // Decisions chart open on a laptop) takes it down toward `HAND_SHORT`. An
-  // empty hand gives its depth back.
+  // The hand owns the same depth through draws, taps, empty hands and combat.
   /** The depth your rows keep clear for it, px: the card is that less 22 px of lift and padding, at 63:88. */
   const HAND_STEADY = 196;
   const HAND_CROWDED = 160;
@@ -1335,23 +1339,13 @@
   const HAND_CARD_MAX = 124;
   const HAND_SHARE = 0.30;
   const tucked = $derived(yourHand === 'tucked');
-  const liveBoardCount = $derived(frame.projection.agent.battlefield.length + frame.projection.opponent.battlefield.length);
   let boardHeight = $state(0);
   /**
    * The least a half needs, px: its ribbon's 46 px peek (`--peek-face`), the rows' padding and gaps, and one line each
    * of lands and creatures at their smallest cards. On a short board your hand gives up depth before a half clips its rows.
    */
   const HALF_FLOOR = 46 + 12 + 4 + ROW_GAP + Math.ceil(SUPPORT.minCard / CARD_RATIO) + Math.ceil(CREATURES.minCard / CARD_RATIO);
-  const steadyHandHeight = $derived(Math.max(HAND_SHORT, Math.min(HAND_STEADY, Math.round((boardHeight || 660) * HAND_SHARE), boardHeight ? boardHeight - 2 * HALF_FLOOR : Infinity)));
-  const handHeight = $derived(
-    exchange ? HAND_SHORT : !tucked && liveBoardCount >= 16
-      ? handStrip(boardHeight, [
-          { creatures: pileShapes(view.opponent.creatures), support: pileShapes(view.opponent.support), width: theirRows.width },
-          { creatures: pileShapes(view.you.creatures), support: pileShapes(view.you.support), width: yourRows.width },
-        ], { gap: ROW_GAP, creatures: CREATURES, support: SUPPORT },
-        { min: Math.min(liveBoardCount >= 24 ? HAND_CROWDED : 176, steadyHandHeight), max: steadyHandHeight, step: 8 })
-      : steadyHandHeight,
-  );
+  const handHeight = $derived(Math.max(HAND_SHORT, Math.min(HAND_STEADY, Math.round((boardHeight || 660) * HAND_SHARE), boardHeight ? boardHeight - 2 * HALF_FLOOR : Infinity)));
   /** The players' plates' column. */
   const PLATE_WIDTH = 148;
   /** A crowded hand's cards shrink to the width of a card at the crowded depth before they overlap. */
@@ -1369,15 +1363,11 @@
     void loadArt(CARD_BACK_URL).then(ok => { if (active && ok) cardBackArt = CARD_BACK_URL; });
     return () => { active = false; };
   });
-  /**
-   * Play keeps the whole hand's depth clear under your rows, so the hand that is always out covers no land.
-   * It is given back only with no card held: a last card being announced is on the stack, and still in hand.
-   */
-  const handWell = $derived(tucked || opening || board.you.player.hand.length === 0 ? 0 : handHeight);
+  const handWell = $derived(tucked || opening ? 0 : handHeight);
   let halfHeight = $state(Infinity);
   // When the strip leaves less than two rows, keep lands beside creatures.
   const sideBySide = $derived(exchange !== null && halfHeight < HALF_FLOOR);
-  const PLATE_COMPACT = 215;
+  const compactPlate = $derived(boardHeight / 2 < 215);
   const ribbonSide = $derived(ribbonSeat === null ? null : ribbonSeat === boardProjection.agent.player_index ? 'you' : 'opponent');
   /**
    * Each plate's Show hand / Tuck hand, for its own seat and this game only.
@@ -1876,7 +1866,7 @@
     <section use:region={{ across: connection !== null }} class="half opponent" bind:clientHeight={halfHeight} aria-label={`${possessive(said)} battlefield`}>
       <Plate player={boardProjection.opponent} controls={boardProjection.player_controls} otherName={you.name} definitionNames={boardProjection.definition_names} drop={snapped?.kind === 'player' && snapped.index === boardProjection.opponent.player_index} name={said} caption={[decidesBy(opponent.name), opponent.deck].filter(Boolean).join(' · ') || null} offers={board.opponent.offers} {live} damage={damage.players.get(boardProjection.opponent.player_index) ?? 0}
         stopLifeDelta={stopDeltas.players.get(boardProjection.opponent.player_index) ?? 0}
-        choosing={opponentChoosing} handToggle={handToggle('opponent', topSide)} pointed={pointedPlayerIndex === boardProjection.opponent.player_index} compact={halfHeight < PLATE_COMPACT} side="opponent" onactivate={element => activate(said, board.opponent.offers, element)}
+        choosing={opponentChoosing} handToggle={handToggle('opponent', topSide)} pointed={pointedPlayerIndex === boardProjection.opponent.player_index} compact={compactPlate} side="opponent" onactivate={element => activate(said, board.opponent.offers, element)}
         companion={board.opponent.companion} oncompanion={element => onCompanion(board.opponent, element)} oncompanionpreview={element => previewCompanion(board.opponent, element)} onzone={(zone, element) => openZone(boardProjection.opponent.player_index, zone, element)}
         ondeck={() => { oppDeckOpen = !oppDeckOpen; }} deckOpen={oppDeckOpen} />
       <div class="rows" class:sideBySide class:selectable={canMarquee} bind:clientWidth={theirRows.width} bind:clientHeight={theirRows.height} style:grid-template-rows={rowsStyle(theirSplit, theirRows, false)}>
@@ -1914,7 +1904,7 @@
       <Plate player={boardProjection.agent} controls={boardProjection.player_controls} otherName={said} definitionNames={boardProjection.definition_names} drop={snapped?.kind === 'player' && snapped.index === boardProjection.agent.player_index} name={you.name} caption={you.deck} offers={board.you.offers} {live} damage={damage.players.get(boardProjection.agent.player_index) ?? 0}
         stopLifeDelta={stopDeltas.players.get(boardProjection.agent.player_index) ?? 0}
         choosing={choosingSeat !== null && choosingSeat === boardProjection.agent.player_index} handToggle={handToggle('you', board.you)}
-        pointed={pointedPlayerIndex === boardProjection.agent.player_index} compact={halfHeight < PLATE_COMPACT}
+        pointed={pointedPlayerIndex === boardProjection.agent.player_index} compact={compactPlate}
         companion={board.you.companion} oncompanion={element => onCompanion(board.you, element)} oncompanionpreview={element => previewCompanion(board.you, element)}
         side="you" onactivate={element => activate(you.name, board.you.offers, element)} onzone={(zone, element) => openZone(boardProjection.agent.player_index, zone, element)}
         ondeck={selfTracker ? () => { myDeckOpen = !myDeckOpen; } : undefined} deckOpen={myDeckOpen} />
@@ -2169,7 +2159,7 @@
   </div>
 
   <div class="rail-slot" id="rail-choices">
-    <Rail staged={stage !== null} {view} stack={board.stack} {frame} {live} {line} {hint} {primaryText} {status} {whose} {thinking} {opponentChoosing} {workStarted} {interrupted} {canPassTurn} {history}
+    <Rail staged={stage !== null} {view} stack={board.stack} {frame} {live} {line} {hint} {primaryText} status={thinking ? '' : status} {whose} thinking={announced} {workStarted} {interrupted} {canPassTurn} {history}
       opponentName={said} onact={act} onpassturn={passTurn} {paymentNote} onpointoffer={placed => point(placed ? [placed] : null)}
       onstack={onStack} {stackSources} drop={snapped?.kind === 'entry' ? snapped.id : undefined} oninspect={show} {notices} over={finished}
       {evidence} {moveMarks} {shownMoves} {onjump} {recording} {currentMove}
@@ -2207,7 +2197,7 @@
     {@const out = ribbonOut(side, sideView.hand)}
     {#if count}
       <div class={`ribbon at-${edge}`} class:out class:steady class:open={side === 'opponent' && openShown} data-testid="hand-ribbon" data-ribbon={edge} data-out={out}
-        style:height={`${height + 16}px`} style:--card-height={`${height}px`}>
+        style:height={`${footprint(steady ? handFull : RIBBON_CARD.max, true) + 16}px`} style:--card-height={`${height}px`}>
         <div class="ribbon-cards" style:width={`${lay.card + (count - 1) * lay.step}px`}>
           {#if sideView.hand.length}
             <!-- The cards this viewer sees are a keyboard region; backs alone are only the plate's count. -->
@@ -2545,15 +2535,15 @@
   .sidebar > :global(* + *) { border-top: 1px solid var(--border-strong); }
   .sidebar > .dock { flex: none; height: 40%; padding: 10px 14px; }
   .topbar {
-    grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; padding: 0 14px;
+    grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 0 14px;
     border-bottom: 1px solid var(--border); background: var(--bg-surface); min-width: 0;
   }
   .brand { font-family: var(--font-serif); font-weight: 600; font-size: 20px; line-height: 28px; color: var(--accent-text); flex-shrink: 0; }
-  .matchup { min-width: 0; flex: 0 2 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* The matchup gives way first: the turn and the controls keep their width; a long cursor reading truncates cleanly before Esc for now. */
-  .turn { margin: 0 auto; flex-shrink: 0; font-size: 14px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+  .matchup { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Cursor readings and turn notes share one track, including when the turn has no note. */
+  .turn { min-width: 0; min-height: 20px; overflow: hidden; text-overflow: ellipsis; font-size: 14px; line-height: 20px; font-weight: 600; white-space: nowrap; }
   .turn.cursor-reading {
-    display: flex; align-items: baseline; min-width: 0; flex: 0 1 auto; overflow: hidden;
+    display: flex; align-items: baseline;
     color: var(--accent-text);
   }
   .cursor-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2569,11 +2559,16 @@
     --peek-face: 46px; --peek-back: 40px;
     grid-row: 2; grid-column: board;
     position: relative; min-height: 0; min-width: 0; display: grid;
-    transition: grid-template-rows var(--motion-move) var(--motion-move-ease);
+    padding-left: var(--plate);
   }
-  /* One row the half's own height: a tall plate scrolls inside it rather than growing the rows past the half. */
-  .half { display: grid; grid-template-columns: var(--plate) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; border-bottom: 1px solid var(--border); background: var(--bg-muted); }
-  .half :global(.plate) { border-right: 1px solid var(--border); }
+  /* Only the fields give up room to combat. Each plate owns half the full board edge. */
+  .half { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; border-bottom: 1px solid var(--border); background: var(--bg-muted); }
+  .half :global(.plate) {
+    position: absolute; left: 0; width: var(--plate); height: 50%; background: var(--bg-muted);
+    border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  }
+  .opponent :global(.plate) { top: 0; }
+  .you :global(.plate) { bottom: 0; }
   .rows { isolation: isolate; display: grid; min-height: 0; min-width: 0; padding: 6px 10px; gap: 6px; }
   /* Each half keeps its ribbon's depth clear, whatever the ribbon is doing; your half runs under your hand to the board's edge. */
   .half.you { grid-row: 3 / span 2; }
@@ -2871,7 +2866,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .ribbon-card, .board { transition: none; }
+    .ribbon-card { transition: none; }
     .menu, .preview, .result-card, .partition-panel, .keys { animation: none; }
   }
 </style>
