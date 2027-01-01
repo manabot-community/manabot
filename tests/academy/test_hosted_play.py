@@ -745,5 +745,5 @@ def test_hosted_sealed_deal_and_admission(
         msg = settled_message(ws)
         assert msg["type"] == "observation", msg
         assert msg["opponent"]["sha256"] == registry.descriptor("manabot").id
-        assert msg["setup"]["decklists"] == "closed"
+        assert msg["setup"]["decklists"] == "open"
         assert msg["setup"]["villain_deck_pool"] == "pool:held-out"
