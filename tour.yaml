@@ -1,0 +1,12 @@
+at: 1652d2fa63dbe391e7b4db465d6ee6a1435c3e4b
+first:
+  - path: docs/engine.md
+    why: Rules and routing behavior described
+  - path: managym/src/flow/proposed_event.rs
+    why: LifeChange cause and replacement candidates
+  - path: managym/src/flow/damage.rs
+    why: Damage now emits LifeChange
+  - path: managym/src/flow/statics/board_features.rs
+    why: Cold-board gate for fast path
+  - path: managym/tests/rules/cr_614_replacement.rs
+    why: CR 616 ordering scenarios
