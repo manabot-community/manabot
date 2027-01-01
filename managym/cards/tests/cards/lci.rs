@@ -15142,7 +15142,10 @@ mod review_fixes {
             "curator trigger above the spell".into(),
         );
         let stack = &s.game().state.stack_objects;
-        assert!(matches!(stack.last(), Some(StackObject::TriggeredAbility(_))));
+        assert!(matches!(
+            stack.last(),
+            Some(StackObject::TriggeredAbility(_))
+        ));
         assert!(stack.iter().any(|o| matches!(o, StackObject::Spell(_))));
     }
 
@@ -15162,7 +15165,9 @@ mod review_fixes {
         );
         move_card(&mut s, id, ZoneType::Graveyard);
         drain_to_priority(&mut s);
-        assert!(s.battlefield_permanents_named(0, "Armored Kincaller").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Armored Kincaller")
+            .is_empty());
         assert_eq!(s.life(0), before + 3);
     }
 
@@ -15242,7 +15247,10 @@ mod review_fixes {
             offers.push(offered);
         }
         assert!(offers[0].contains(&0));
-        assert!(offers[1].contains(&0), "second Breeches offers mode 0 again");
+        assert!(
+            offers[1].contains(&0),
+            "second Breeches offers mode 0 again"
+        );
     }
 
     /// Mode 1 stops the targeted creature from blocking.
