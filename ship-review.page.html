@@ -1,0 +1,184 @@
+<h1>Ship review: inline Forage mana abilities &amp; Thornvault Forager</h1>
+
+<p><strong>What ships:</strong> Inline <abbr title="Comprehensive Rules 605.3b and 701.61a: a mana ability resolves immediately without using the stack; foraging sacrifices a Food or exiles three graveyard cards">Forage</abbr> mana-ability support inside <code>Decision::ManaUpfront</code> and the coupled mana solver, plus card admission for <strong>Thornvault Forager</strong> (<code>blb.thornvault_forager</code>, Bloomburrow #197). Branch <code>jack-heart/99daf6-thornvault-forager-forageupfront</code> at <code>51667ea4a1</code> against base <code>3dc4f8fc0c</code> (<a href="https://github.com/manabot-community/manabot/pull/1350">PR #1350</a>).</p>
+
+<p><strong>Scope note up front:</strong> This moves Bloomburrow to <strong>276/277</strong> counted non-starter cards (278/279 including starter exclusives Bria and Byrke), <em>not</em> 277/277. <strong>Heirloom Epic</strong> (BLB #246, oracle <code data-no-check>43037ef5-09e8-4881-beff-ed38cf7574c6</code>) is absent from <code>main</code> and needs its own Task (see Decision 2 below). PR #1350's title and body already report 276/277 accurately.</p>
+
+<p><strong>Recommendation:</strong> <strong>Advance</strong> (ready for review/merge once remaining CI jobs finish; 19/23 checks are green with 0 failing, including <code>Engine Budget</code>, <code>Stress States Sentinel</code>, <code>Python Unit Tests</code>, <code>Protocol v1 Conformance</code>, and <code>Semantic Kernel Conformance</code>).</p>
+
+<h2>What changes for the person</h2>
+
+<ul>
+  <li><strong>Casting &amp; priority floating:</strong> Thornvault Forager's <code>{T}: Add {G}</code> stays a normal fixed mana tap (no forage). Its <code>{T}, Forage: Add two mana in any combination of colors</code> now pays inline during spell/ability casting and at priority (with floats enabled) without using the stack or opening an opponent response window mid-payment.</li>
+  <li><strong>Branch choice:</strong> Activating the ability enters <code>Decision::ManaUpfront</code> and offers <code>Sacrifice &lt;Name&gt; (forage)</code> for each eligible Food and <code>Exile &lt;Name&gt; (forage)</code> for eligible graveyard cards. Picking a Food finishes upfront cost payment immediately; picking a graveyard card commits you to three exiles (reserved on the payment receipt and exiled together on the third pick). Either path emits <code>GameEvent::Foraged</code> before the 15-option color-pair choice.</li>
+  <li><strong>Manual vs. automatic payment:</strong> In manual payment, only Food/card picks and color pairs that still let you finish paying the outer spell or ability are offered (coordinating with Delve, Collect Evidence, Food-creature mana taps, and Ygra self-sacrifice). In <code>ManaPayment::Auto</code>, the engine can activate Forager and choose colors, while leaving the Food-vs-graveyard pick to the player (subject to <code>skip_trivial</code>). Only the paying seat sees pending forage progress or offers.</li>
+</ul>
+
+<p>Try the directed end-to-end suite locally (serialized with the repo native lock):</p>
+<pre><code>/usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 RUSTC_WRAPPER=sccache \
+  cargo test --no-run --manifest-path managym/Cargo.toml -p managym-cards --test a_c &amp;&amp; \
+perl -e 'alarm 285; exec @ARGV' -- \
+  cargo test --manifest-path managym/Cargo.toml -p managym-cards --test a_c -- --test-threads 2 thornvault_forager</code></pre>
+
+<h2>How it works</h2>
+
+<p>Inline payment flows through four layers. Click any node in the map to inspect its diff and notes.</p>
+
+<div class="lf-split">
+  <div class="lf-sticky">
+    <lf-map group="layer">
+      <lf-node key="card" title="Card &amp; Cost Gate" kicker="managym/state" delta="mana_parts()" diff="changed">Admits single unmixed Forage as an inline mana ability; mixed costs stay on the stack.</lf-node>
+      <lf-node key="decision" title="Upfront Decision &amp; Receipt" kicker="flow/decision.rs" delta="forage: bool" diff="changed">Flags Forage on ManaUpfrontActivation; reads exile progress from the shared PaymentReceipt.</lf-node>
+      <lf-node key="solver" title="Scan, Coupled Solver &amp; Commit" kicker="flow/mana/*" delta="ForageObject" diff="changed">Emits one ManaActivation with ActivationFacts::forage; solves both branches in CoupledSearch.</lf-node>
+      <lf-node key="surfaces" title="Views, PolicyInput &amp; Card" kicker="surfaces + blb.json" delta="blb.thornvault_forager" diff="added">Payer-only CostComponent::Forage offers, labels, heuristic cost penalty, and card catalog.</lf-node>
+      <lf-tier label="Definition">card</lf-tier>
+      <lf-tier label="Payment state">decision</lf-tier>
+      <lf-tier label="Solver">solver</lf-tier>
+      <lf-tier label="Surfaces">surfaces</lf-tier>
+      <lf-edge from="card" to="decision" diff="changed"/>
+      <lf-edge from="decision" to="solver" diff="changed"/>
+      <lf-edge from="solver" to="surfaces" diff="changed"/>
+    </lf-map>
+  </div>
+
+  <div>
+    <section data-panel="layer:card">
+      <h3>1. Card &amp; Cost Gate (<code>managym/state/src/card.rs</code>)</h3>
+      <p><code>mana_parts()</code> decides whether an activated mana ability runs inline (CR 605.3b) or falls back to the stack. Forage joins <code>sole_graveyard_cost()</code> and the single chosen-permanent-cost slot so a single unmixed Forage pays inline while double-Forage or Forage combined with Collect Evidence, graveyard exile, or a chosen tap/sacrifice/exile stays on the stack.</p>
+      <lf-diff path="managym/state/src/card.rs" lines="3115-3150">
+        <lf-note line="3125">Forage occupies the same chosen-permanent slot as tap, sacrifice, and mana exile; <code>choices &gt; 1</code> keeps mixed abilities on the stack.</lf-note>
+        <lf-note line="3131"><code>sole_graveyard_cost()</code> rejects Forage paired with another Forage, Collect Evidence, Craft, or graveyard exile.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="layer:decision">
+      <h3>2. Upfront Decision &amp; Receipt (<code>managym/src/flow/decision.rs</code>)</h3>
+      <p><strong>PaymentReceipt</strong> (<code>activation.chosen</code>) already records every object chosen to pay a suspended activation's costs. Instead of duplicating progress in a separate enum, <code>ManaUpfrontActivation</code> carries only <code>forage: bool</code> (omitted from JSON when false) and counts <code>Toward::Forage</code> exiles directly from the receipt via <code>graveyard_cards()</code>.</p>
+      <lf-diff path="managym/src/flow/decision.rs" lines="91-97">
+        <lf-note line="94">Wire shape on 0.4.x suspended-decision JSON: <code>"forage": true</code> when active, omitted otherwise.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/decision.rs" lines="131-146">
+        <lf-note line="138"><code>graveyard_cards()</code> unifies the receipt reader for Collect Evidence (<code>Toward::GraveyardExile</code>) and Forage (<code>Toward::Forage</code>).</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/decision.rs" lines="2107-2120">
+        <lf-note line="2112">Forage runs only after any mana fee, X announcement, tap cost, and departure cost are funded (CR 601.2g–h), so a fee-paying sacrifice can supply the third graveyard card.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="layer:solver">
+      <h3>3. Scan, Coupled Solver &amp; Commit (<code>flow/mana.rs</code>, <code>coupled.rs</code>, <code>coupled/memo.rs</code>)</h3>
+      <p><strong>Flat model vs. CoupledSearch:</strong> Simple boards use a fast flat mana model; boards where one cost can consume another ability's resources route through exact search (<code>CoupledSearch</code>). Scanning a Forage ability emits <strong>one</strong> <code>ManaActivation</code> marked with <code>ActivationFacts::forage = true</code>, routing Forage boards to <code>CoupledSearch</code> while leaving non-Forage boards untouched via <code>LazyCell</code> guards.</p>
+      <lf-diff path="managym/src/flow/mana.rs" lines="4984-4994">
+        <lf-note line="4985"><code>foods</code> is lazy: zero work on boards without a Forage mana ability.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/mana/coupled.rs" lines="2212-2260">
+        <lf-note line="2234">Interchangeable Food tokens probe once via <code>interchangeable_permanent_reps</code>.</lf-note>
+        <lf-note line="2248">Graveyard cards collapse to 1 probe when no Collect Evidence competes, or lowest-MV-first per distinct mana value when evidence competes.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/mana.rs" lines="9467-9479">
+        <lf-note line="9470">Graveyard exile proposals join the same batch as any Food sacrifice so replacement effects run together, and <code>emit_foraged</code> fires before mana color choice.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/mana/coupled/memo.rs" lines="175-183">
+        <lf-note line="176">Solver memo hashes <code>forage</code> and reserved graveyard picks directly (skipped when <code>forage == false</code>).</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="layer:surfaces">
+      <h3>4. Surfaces &amp; Card Admission (<code>policy_input/choices.rs</code>, <code>action.rs</code>, <code>blb.json</code>)</h3>
+      <p>No new <code>DecisionKind</code>, <code>Action</code> variant, or vocabulary token was needed: <code>PolicyInput</code> reuses <code>PaymentCost::Forage</code> and <code>CostComponent::Forage { exiled }</code> (already admitted in <code>record_vocabulary.rs</code>), keeping waiting-seat observations zero-leak.</p>
+      <lf-diff path="managym/src/policy_input/choices.rs" lines="1070-1076">
+        <lf-note line="1071">Exposes <code>PaymentCost::Forage</code> on the upfront subject node for the paying seat.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/policy_input/choices.rs" lines="1173-1179">
+        <lf-note line="1174">Delegates directly to the stack-paid <code>CostComponent::Forage { exiled }</code> offer projector.</lf-note>
+      </lf-diff>
+    </section>
+  </div>
+</div>
+
+<h3>Contracts future work builds on</h3>
+<table>
+  <thead>
+    <tr><th>Contract / symbol</th><th>Shape</th><th>Owner</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>ManaUpfrontActivation.forage</code></td><td><code>bool</code>, <code>skip_serializing_if = "Not::not"</code> (wire JSON: <code>"forage": true</code>)</td><td><code>managym/src/flow/decision.rs</code></td></tr>
+    <tr><td><code>ActivationFacts::forage</code></td><td><code>bool</code>; included in <code>chooses_graveyard()</code> and <code>activation_mutates()</code></td><td><code>managym/src/flow/mana/profile.rs</code></td></tr>
+    <tr><td><code>PaymentCandidate::ForageObject(ObjectId)</code></td><td>Food permanent (completes upfront) or graveyard card (0→1→2→complete)</td><td><code>managym/src/flow/mana/coupled.rs</code></td></tr>
+    <tr><td><code>FORAGE_FOOD</code> / <code>forage_food_candidates</code></td><td>Shared <code>LazyLock&lt;SacrificeCost&gt;</code> used by both stack and inline forage</td><td><code>managym/src/flow/payment.rs</code></td></tr>
+    <tr><td><code>blb.thornvault_forager</code></td><td>BLB #197, Scryfall <code data-no-check>8c2d6b02-a453-40f9-992a-5c5542987cfb</code>, Oracle <code data-no-check>7b18cfad-a1cf-46c2-bcdd-7762c13d50e5</code> (5 rulings)</td><td><code>managym/cards/data/blb.json</code></td></tr>
+  </tbody>
+</table>
+
+<h2>Engine Budget &amp; hot-path audit</h2>
+
+<p>Measured in CI <a href="https://github.com/manabot-community/manabot/actions/runs/53069045237">run 53069045237</a> (candidate <code>51667ea4a1</code> vs. paired reference <code>e57d1d57b</code> rebuilt on the same <code>AMD EPYC 9V45</code> 4-vCPU runner; 10% tolerance):</p>
+
+<table>
+  <thead>
+    <tr><th>Metric</th><th>Reference (<code>e57d1d57b</code>)</th><th>Candidate (<code>51667ea4a1</code>)</th><th>Delta vs. ref</th><th>Recent <code>main</code> vs. ref</th><th>Digest</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>bench_steps</code> throughput (512 games, 119,452 steps)</td><td>35,049.8/s</td><td>37,563.1/s</td><td>+7.2%</td><td>+8.8% (run 52924387601)</td><td><code>143573614047661880</code> (unchanged)</td></tr>
+    <tr><td><code>bench_search</code> total (seeds 1–3)</td><td>54.810 s</td><td>39.275 s</td><td>-28.3%</td><td>-22.8%</td><td>all 3 unchanged</td></tr>
+    <tr><td><code>bench_search</code> worst reply (seed 1)</td><td>1.325 s</td><td>0.941 s</td><td>-29.0%</td><td>-23.3%</td><td><code>315857608085864485</code> (unchanged)</td></tr>
+    <tr><td><code>bench_search</code> seed 2 (total / worst)</td><td>19.841 s / 0.915 s</td><td>14.279 s / 0.666 s</td><td>-28.0% / -27.2%</td><td>—</td><td><code>4742163620004439216</code> (unchanged)</td></tr>
+    <tr><td><code>bench_search</code> seed 3 (total / worst)</td><td>13.130 s / 1.001 s</td><td>9.430 s / 0.728 s</td><td>-28.2% / -27.3%</td><td>—</td><td><code>17561986124750677614</code> (unchanged)</td></tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><strong>No non-mechanic slowdown:</strong> Every new check on hot non-Forage paths is guarded behind <code>LazyCell</code> (<code>foods</code> in <code>payment_sources</code>, <code>can_forage</code> in <code>source_bounds</code>) or a single boolean (<code>facts.forage</code> / <code>activation.forage</code>). Stack-paid forage also drops a per-call <code>SacrificeCost</code> allocation by sharing <code>static FORAGE_FOOD</code>. Note: the speedup vs. <code>e57d1d57b</code> comes from earlier <code>main</code> optimizations; this PR tracks <code>main</code> within normal runner variance with zero digest drift.</li>
+  <li><strong>Stress States Sentinel:</strong> Passed 9/9 states across 7 suites (<code>brewmaster-food[16]</code> 644.91 ms, <code>rockets-split[16]</code> 163.58 ms, <code>pentad-prisms[16]</code> 187.52 ms). Caveat: no dedicated Forage stress cell exists yet; scaling on large Food/graveyard boards relies on <code>interchangeable_permanent_reps</code> and MV/single-card pruning in <code>CoupledSearch::forage</code>.</li>
+</ul>
+
+<h2>Trade-offs &amp; security</h2>
+
+<ul>
+  <li><strong><code>forage: bool</code> + receipt vs. <code>ForageUpfront</code> enum (settled default; irreversible on 0.4.x once merged):</strong> The Task brief mentioned <code>ForageUpfront</code>, which would duplicate <code>CostComponent::Forage { exiled }</code> and store a second copy of progress beside <code>activation.chosen</code> (plus an unreachable <code>Paid</code> state). Keeping <code>forage: bool</code> serializes as <code>"forage": true</code> and is omitted when false.</li>
+  <li><strong>One <code>ManaActivation</code> vs. two sharing <code>ability_index</code> (settled default):</strong> The Task brief referenced a prototype (<code data-no-check>7124f909</code>, not present in this repo) emitting two activations. Because the solver identifies activations by <code>(permanent, kind)</code>, two entries would duplicate every <code>Produce</code> candidate and require deduplication everywhere; branching inside <code>ManaUpfront</code> via <code>ForageObject</code> matches <code>collect_evidence</code> cleanly.</li>
+  <li><strong>Single unmixed Forage only in <code>mana_parts()</code>:</strong> Multi-Forage or Forage combined with other graveyard or chosen-departure costs stay on the stack; no printed card uses them.</li>
+  <li><strong>Auto-payment prompts for forage picks:</strong> <code>ManaPayment::Auto</code> yields at <code>mana_forage_exiled().is_some()</code> (subject to <code>skip_trivial</code>) so auto-payment never silently sacrifices a Food or exiles a needed graveyard card.</li>
+  <li><strong>Security &amp; tech review:</strong> <code>lf security-review</code> is not needed (pure local Rust rules engine and card catalog; no auth, network, or untrusted input paths). <code>lf tech-review</code> is optional — <code>PUBLIC_MODULES</code>, <code>DecisionKind</code>, <code>Action</code>, <code>Observation</code>, and <code>Experience</code> are unchanged (<code>Python Unit Tests</code> and <code>Protocol v1 Conformance</code> green); only suspended <code>ManaUpfront</code> JSON adds optional <code>"forage": true</code>.</li>
+</ul>
+
+<h2>Outside findings</h2>
+
+<lf-component name="decision" id="f1" title="Admit Heirloom Epic (BLB #246) to finish 100% Bloomburrow (276/277 → 277/277)" recommendation="File Task">
+  <p><code>origin/main</code> (<code>3dc4f8fc0c</code>) lacks <strong>Heirloom Epic</strong> (oracle <code data-no-check>43037ef5-09e8-4881-beff-ed38cf7574c6</code>), so Bloomburrow stops at 276/277 counted non-starter cards (278/279 including Bria and Byrke) after this PR. A prototype exists on <code data-no-check>origin/jack-heart/7124f9-cube-blb-100</code> but carries unrelated Squandered Resources edits and lacks printing/fixture updates, so it should not be merged directly.</p>
+  <p><strong>Cost / effect:</strong> One small standalone card Task (definition, engine support if needed, printing row, fixtures, tests) closes Bloomburrow to 100% without holding up Thornvault Forager.</p>
+  <button data-lf='{"kind":"work.create","title":"Admit Heirloom Epic (BLB #246) to close 100% Bloomburrow"}'>File Heirloom Epic Task</button>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="Unify count-based graveyard_exile mana costs onto ManaUpfront receipt &amp; audit evidence memo hashing" recommendation="Drop">
+  <p>Count-based <code>graveyard_exile</code> mana abilities still pick cards at completion through an <code>Effect::select_cards</code> frame, whereas Collect Evidence and Forage pick upfront into <code>ManaUpfrontActivation.chosen</code>. Separately, <code>coupled/memo.rs</code> hashes Forage's <code>graveyard_cards()</code> directly while pre-existing Collect Evidence picks in the same receipt remain unhashed.</p>
+  <p><strong>Cost / effect:</strong> Roughly 1 day across <code>complete_mana_upfront</code>, <code>Obligation::Exile</code>, <code>PaymentCandidate::ManaExile</code>, and <code>coupled/memo.rs</code> plus a replay-digest check. Both existing paths are tested and green, so dropping avoids churn unless a third upfront graveyard mana cost arrives.</p>
+  <button data-lf='{"kind":"work.create","title":"Unify count-based graveyard_exile mana costs onto ManaUpfront receipt and audit evidence memo hashing"}'>File cleanup Task</button>
+</lf-component>
+
+<h3>Clear drops</h3>
+<ul>
+  <li><strong><code>ActivationFacts::chooses_graveyard()</code> is also true for Food-only forage:</strong> every caller wants "upfront object choice the flat model cannot price"; rename only if a third upfront cost joins.</li>
+  <li><strong><code>ManaActivation.collect_evidence</code> overlaps <code>ActivationFacts::collect_evidence</code>:</strong> flat screens already read <code>chooses_graveyard()</code>; leave the threshold field alone until touching evidence.</li>
+  <li><strong>Local rerun of <code>thornvault_forager</code> card tests &amp; <code>.so</code> rebuild:</strong> queued locally behind another Task's build on <code>/tmp/manabot-local-native.lock</code>; <code>Python Unit Tests</code> (incl. <code>public_api.py check</code>), <code>Protocol v1 Conformance</code>, <code>Engine Budget</code>, and <code>Stress States Sentinel</code> passed on CI, and <code>Rust Tests</code> is completing on CI.</li>
+</ul>
+
+<h2>Open questions</h2>
+
+<div data-choice="q1" data-label="1. Suspended-decision wire shape (&quot;forage&quot;: true + one ManaActivation)">
+  <p><strong>1. Keep <code>"forage": true</code> + one <code>ManaActivation</code> on 0.4.x?</strong> (Sticky once merged because suspended-decision JSON is part of 0.4.x checkpoints.)</p>
+  <button data-value="1a">1a. Keep "forage": true and one ManaActivation (Recommended — minimal wire shape, zero dedupe, ships now)</button>
+  <button data-value="1b">1b. Switch to ForageUpfront enum / two activations before merge (adds enum + dedupe churn; delays merge)</button>
+</div>
+
+<div data-choice="q2" data-label="2. File Task for Heirloom Epic (BLB #246)">
+  <p><strong>2. File a follow-up Task for Heirloom Epic to close Bloomburrow 276/277 → 277/277?</strong></p>
+  <button data-value="2a">2a. File Task for Heirloom Epic (Recommended — finishes 100% BLB independently)</button>
+  <button data-value="2b">2b. Drop for now (leave BLB at 276/277 until the next coverage batch)</button>
+</div>
+
+<div data-choice="q3" data-label="3. Count-based graveyard_exile unification &amp; evidence memo audit">
+  <p><strong>3. Unify count-based <code>graveyard_exile</code> onto the upfront receipt and audit evidence memo hashing?</strong></p>
+  <button data-value="3a">3a. Drop for now (Recommended — saves ~1 day + replay-digest check while current paths are green)</button>
+  <button data-value="3b">3b. File one bundled cleanup Task</button>
+</div>
