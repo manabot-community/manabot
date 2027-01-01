@@ -607,7 +607,7 @@
           <button data-testid="game-result-deal-new" class="btn btn-primary" disabled={!canContinue} onclick={() => sendRematch('rematch', { hero_deck: heroPool ?? gameStore.setup?.hero_deck, villain_deck: villainPool ?? gameStore.setup?.villain_deck, seed: null })}>Deal new decks</button>
         {/if}
         {#if hosted && gameStore.gameId}
-          <a data-testid="game-result-review-btn" class="btn btn-secondary" href={`/replay?trace=${encodeURIComponent(gameStore.gameId)}&review=1&strip=1`}>Review with Manabot</a>
+          <a data-testid="game-result-review-btn" class="btn btn-secondary" href={`/replay?trace=${encodeURIComponent(gameStore.gameId)}&review=1`}>Review with Manabot</a>
         {/if}
         <button data-testid="game-result-action" class={(heroPool || villainPool) ? 'btn btn-secondary' : 'btn btn-primary'} disabled={!canContinue} onclick={() => sendRematch('rematch')}>Rematch</button>
         <button data-testid="game-result-swap" class="btn btn-secondary" disabled={!canContinue} onclick={() => sendRematch('swap_sides')}>Swap play/draw</button>

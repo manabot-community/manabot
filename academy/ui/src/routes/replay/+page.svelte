@@ -22,8 +22,10 @@
   import { page } from '$app/state';
   import { tick, untrack, type Snippet } from 'svelte';
   import WorkStatus from '$lib/components/WorkStatus.svelte';
+  import ReviewSheet from '$lib/components/ReviewSheet.svelte';
   import Board from '$lib/board/Board.svelte';
   import Transport from '$lib/board/Transport.svelte';
+  import { buildDecisionComparison, buildReviewCurve, buildReviewMoments } from '$lib/review-sheet';
   import { buildHistory, hasTrackHistory, legacyMoveHistory, type CursorScope, type HistoryTurn } from '$lib/board/history';
   import { prefersReducedMotion } from '$lib/board/motion';
   import { gameResult } from '$lib/board/result';
@@ -44,6 +46,7 @@
   let perspective = $state<Perspective>(0);
   let replayMode = $state<ReplayMode>('step');
   let stripOpen = $state(page.url.searchParams.get('strip') === '1');
+  let reviewSheetOpen = $state(page.url.searchParams.has('review'));
   let loaded = '';
   let lastHistoryKey = '';
   /** Sub-step cursor (event seq) inside a recorded `consequences` transition's kept `boards`. */
@@ -341,7 +344,30 @@
   const moments = $derived(analysis ? keyMoments(analysis, seatSwaps) : []);
   const positionOf = (event: number): number => positions.findIndex(position => position.kind === 'choice' && position.event === event);
   const momentHere = $derived(current?.kind === 'choice' ? moments.find(moment => moment.event === current.event) ?? null : null);
+  const prevMoment = $derived(moments.map(moment => positionOf(moment.event)).findLast(at => at >= 0 && at < replayStore.selected) ?? null);
   const nextMoment = $derived(moments.map(moment => positionOf(moment.event)).find(at => at > replayStore.selected) ?? null);
+  const canShowReviewSheet = $derived(Boolean(played && index && !index.watch && !index.pitfight && !hasArenaAsk));
+  const reviewMoments = $derived(buildReviewMoments(moments, positions, analysed));
+  const reviewCurve = $derived(analysis ? buildReviewCurve(marks, replayStore.selected, reviewMoments) : null);
+  const decisionOptions = $derived(
+    !branched && analysedHere && recorded
+      ? buildDecisionComparison(recorded, analysedHere, current?.decision?.offer_id ?? null)
+      : [],
+  );
+  const reviewHeadline = $derived.by(() => {
+    if (!index) return 'Review';
+    if (index.status !== 'completed') return 'In progress';
+    if (index.winner === null) return 'Draw';
+    return saidOf(index.winner) === 'You' ? 'Victory' : 'Defeat';
+  });
+  const reviewSubtitle = $derived.by(() => {
+    if (!index) return '';
+    return [
+      numbers ? `${numbers.turns} ${numbers.turns === 1 ? 'turn' : 'turns'}` : null,
+      playOrDraw(heroSeat, startingHeroSeat),
+      duration(index.started_at, index.ended_at),
+    ].filter(Boolean).join(' · ');
+  });
   const lineEnd = $derived.by(() => {
     if (!line) return '';
     const { end, winner } = line.line;
@@ -450,6 +476,7 @@
     pendingAnimateForward = false;
     // Review starts the game from its first position, whatever was read last.
     const review = params.has('review');
+    reviewSheetOpen = review;
     // The address, then what was last chosen here, then the recording's default (both hands in a Watch).
     const view = params.get('view');
     replayStore.reveal = view !== null ? view === 'spectator' : saved.reveal ?? null;
@@ -947,6 +974,43 @@
     {/if}
     {#if current.description}<p class="type-caption text-ink-2" data-testid="position-description">After · {current.description}</p>{/if}
     {#if momentHere}<p class="type-caption text-ink-2" data-testid="key-moment">Key moment · {momentHere.reason}</p>{/if}
+    {#if decisionOptions.length > 1}
+      <section class="compare-panel" aria-label="Decision comparison" data-testid="decision-comparison">
+        <div class="compare-head">
+          <span class="type-label text-ink-2">{analysisName || 'Manabot'}’s reading</span>
+          {#if moments.length > 0}
+            <span class="compare-nav">
+              <button type="button" class="btn btn-ghost btn-sm" disabled={prevMoment === null || replayStore.busy} onclick={() => { if (prevMoment !== null) seek(prevMoment); }}>← Prev</button>
+              <button type="button" class="btn btn-ghost btn-sm" disabled={nextMoment === null || replayStore.busy} onclick={() => { if (nextMoment !== null) seek(nextMoment); }}>Next →</button>
+            </span>
+          {/if}
+        </div>
+        <ol class="compare-options">
+          {#each decisionOptions as option (option.offerId)}
+            {@const pct = option.probability !== null ? Math.round(option.probability * 100) : null}
+            <li class:top={option.isTop}>
+              <div class="compare-row">
+                <span class="compare-label">{option.label}</span>
+                <span class="compare-nums type-caption">
+                  {#if pct !== null}<span class="text-ink font-medium">{pct}%</span>{/if}
+                  {#if option.afterScore !== null}<span class="text-ink-3">→ {Math.round(option.afterScore * 100)}%</span>{/if}
+                </span>
+              </div>
+              {#if option.probability !== null}
+                <div class="compare-bar-track" aria-hidden="true">
+                  <div class="compare-bar-fill" style:width={`${Math.max(1, Math.min(100, option.probability * 100))}%`}></div>
+                </div>
+              {/if}
+              {#if option.isTop || option.isPlayed}
+                <span class="type-caption text-ink-3">
+                  {[option.isTop ? (analysisName || 'Manabot') : null, option.isPlayed ? 'You' : null].filter(Boolean).join(' · ')}
+                </span>
+              {/if}
+            </li>
+          {/each}
+        </ol>
+      </section>
+    {/if}
     {@const canSeeLine = analysedHere !== null && firstChoice(analysedHere) !== null}
     {#if canSeeLine || playOnHref}
       <p class="analysis-actions">
@@ -967,6 +1031,15 @@
 {/snippet}
 
 {#snippet bar()}
+  {#if canShowReviewSheet}
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      data-testid="toggle-review-sheet"
+      aria-pressed={reviewSheetOpen}
+      onclick={() => (reviewSheetOpen = !reviewSheetOpen)}
+    >{reviewSheetOpen ? 'Hide review' : 'Review sheet'}</button>
+  {/if}
   <label class="perspective type-caption">
     <span class="sr-only">Perspective</span>
     <select aria-label="Perspective" data-testid="perspective" value={String(perspective)} disabled={locked} onchange={event => setPerspective(event.currentTarget.value)}>
@@ -1063,6 +1136,30 @@
   {/if}
 {/snippet}
 
+{#snippet reviewSidebar()}
+  <ReviewSheet
+    headline={reviewHeadline}
+    subtitle={reviewSubtitle}
+    {analysis}
+    {analysisName}
+    {analysisChoices}
+    {agreed}
+    {arc}
+    scoreLabel={analysisScoreName ? `${analysisName}’s ${analysisScoreName}` : null}
+    curve={reviewCurve}
+    moments={reviewMoments}
+    selectedPosition={replayStore.selected}
+    {numbersRows}
+    youColumnLabel={seatColumnLabel(numbersFirstSeat, saidOf(numbersFirstSeat), deckOf(numbersFirstSeat), seatSwaps.length > 0)}
+    opponentColumnLabel={seatColumnLabel(otherSeat(numbersFirstSeat), saidOf(otherSeat(numbersFirstSeat)), deckOf(otherSeat(numbersFirstSeat)), seatSwaps.length > 0)}
+    disabled={locked || replayStore.busy}
+    onselect={pos => seek(pos)}
+    onanalyse={analyseWith ? () => void analyse(analyseWith) : undefined}
+    onclose={() => (reviewSheetOpen = false)}
+    playAgainHref="/"
+  />
+{/snippet}
+
 {#snippet bottomEdge(walkInline?: Snippet)}
   {#if index}
     <Transport selected={replayStore.selected} total={positions.length} {marks} playing={replayStore.playing} speed={replayStore.speed} mode={replayMode}
@@ -1128,6 +1225,7 @@
     result={ending ? result : undefined}
     menu={{ game: gameSettings }}
     {bar}
+    sidebar={canShowReviewSheet && reviewSheetOpen ? reviewSidebar : undefined}
     brandHref={hosted ? '/' : '/games'}
     showHistoryLink={!hosted}
     historyHref={hosted ? '/' : (page.url.searchParams.get('from')?.startsWith('/games?') ? page.url.searchParams.get('from')! : '/games')}
@@ -1258,5 +1356,70 @@
   }
   .ask-links {
     margin-left: auto;
+  }
+  .compare-panel {
+    display: grid;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--bg-surface);
+  }
+  .compare-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .compare-nav {
+    display: inline-flex;
+    gap: 4px;
+  }
+  .compare-options {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .compare-options li {
+    display: grid;
+    gap: 3px;
+    padding: 6px 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-field);
+  }
+  .compare-options li.top {
+    border-color: var(--accent);
+  }
+  .compare-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .compare-label {
+    font-family: var(--font-serif);
+    font-weight: 600;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--text);
+  }
+  .compare-nums {
+    display: inline-flex;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .compare-bar-track {
+    height: 3px;
+    border-radius: 2px;
+    background: var(--bg-muted);
+    overflow: hidden;
+  }
+  .compare-bar-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
   }
 </style>

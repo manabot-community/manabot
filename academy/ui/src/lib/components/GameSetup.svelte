@@ -671,7 +671,7 @@
                   {#if item.status === 'active' && onResume}
                     <button type="button" class="btn btn-secondary btn-sm" {disabled} onclick={() => onResume(item.id)}>Resume</button>
                   {/if}
-                  <a class="btn btn-ghost btn-sm" href={`/replay?trace=${encodeURIComponent(item.id)}&review=1&strip=1`}>Review</a>
+                  <a class="btn btn-ghost btn-sm" href={`/replay?trace=${encodeURIComponent(item.id)}&review=1`}>Review</a>
                 </div>
               </li>
             {/each}

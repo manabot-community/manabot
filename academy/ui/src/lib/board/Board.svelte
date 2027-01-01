@@ -224,6 +224,8 @@
     brandHref?: string;
     /** Show the History link in the top bar (hidden when global history is disabled). */
     showHistoryLink?: boolean;
+    /** Optional caller-owned left sidebar content (e.g. Replay's collapsible Review Sheet). */
+    sidebar?: Snippet;
   }
 
   let {
@@ -231,7 +233,7 @@
     presentation, thinking, choosingSeat, ribbonSeat = null, openHand = null, openHands = false, workStarted, interrupted, branch = '', payment = null, onpreview = () => {}, onact, pending = false, onpassturn = () => {},
     since: sinceGiven, history: historyGiven, onjump, currentMove = null, cursorSeq = null, cursorScope = 'line', replayWalk = null, stepBoardsError = null, onclearcursor,
     evidence = null, moveMarks, shownMoves, heading = null, bottom, strip, notices, result, menu, bar, chips = [], historyHref = '/games',
-    brandHref = '/games', showHistoryLink = true,
+    brandHref = '/games', showHistoryLink = true, sidebar,
     group = null, groupPreview, ongroupact, groupRejection = null, ondismissgrouprejection, stepBoards = [],
     autoTap = false, fullControl = 'off', ontoggleautotap, onfullcontrol, onautotap,
     walkPace = 'study', onwalkpace,
@@ -1590,7 +1592,7 @@
   const oppTracker = $derived(buildOpponentTracker(boardProjection.opponent, trackerFaces, trackerDefNames));
   const anyTrackerOpen = $derived(myDeckOpen || oppDeckOpen);
   /** The reference column left of the board: the docked inspect pane, then the open deck trackers. */
-  const sidebarOpen = $derived(anyTrackerOpen || inspectMode === 'dock');
+  const sidebarOpen = $derived(anyTrackerOpen || inspectMode === 'dock' || Boolean(sidebar));
 
   function toggleBothTrackers(): void {
     const next = !anyTrackerOpen;
@@ -1731,7 +1733,7 @@
     if (sheet?.open && !(event.target instanceof Node && sheet.contains(event.target))) sheet.open = false;
   }} />
 
-<div class="game" class:dragging class:with-sidebar={sidebarOpen} data-testid="game" data-action-space={frame.action_space} data-live={live} data-thinking={thinking !== null}
+<div class="game" class:dragging class:with-sidebar={sidebarOpen} class:with-review-sidebar={Boolean(sidebar)} data-testid="game" data-action-space={frame.action_space} data-live={live} data-thinking={thinking !== null}
   data-turn={turnNumber} data-step={turnStep} data-turn-owner={yourTurn ? 'you' : 'opponent'} style:--plate={`${PLATE_WIDTH}px`} bind:this={root}>
   <header class="topbar chrome-bar">
     <a href={brandHref} class="brand" aria-label={brandHref === '/' ? 'Manabot · Play' : 'Manabot Academy · Games'}>{brandHref === '/' ? 'Manabot' : 'Manabot Academy'}</a>
@@ -1797,7 +1799,8 @@
   </header>
 
   {#if sidebarOpen}
-    <aside class="sidebar" aria-label="Inspected card and deck trackers" data-testid="reference-sidebar">
+    <aside class="sidebar" aria-label="Review sheet, inspected card, and deck trackers" data-testid="reference-sidebar">
+      {#if sidebar}{@render sidebar()}{/if}
       {#if inspectMode === 'dock'}{@render dock()}{/if}
       {#if oppDeckOpen}
         <DeckTracker title={oppTracker.mode === 'opponent-open' ? (opponent.deck ?? `${said}'s deck`) : `${said} · seen`} view={oppTracker} faces={trackerFaces} side="opponent" onclose={() => { oppDeckOpen = false; }} />
@@ -2331,6 +2334,9 @@
   /* Reference on the left (the inspected card, the decks), the board in the middle, the game's present on the right. */
   .game.with-sidebar {
     grid-template-columns: 256px minmax(0, 1fr) clamp(250px, 21vw, 300px);
+  }
+  .game.with-sidebar.with-review-sidebar {
+    grid-template-columns: 300px minmax(0, 1fr) clamp(250px, 21vw, 300px);
   }
   .sidebar {
     grid-row: 2 / span 2;
