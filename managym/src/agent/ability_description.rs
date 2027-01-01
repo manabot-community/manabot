@@ -134,7 +134,8 @@ impl<'a> TriggerDescriptions<'a> {
         };
         let Some(face) = face.filter(|face| {
             !face.name.is_empty()
-                && rule.modes().is_none()
+                // CR 700.2: even an empty selection differs from the full menu.
+                && (modes.is_none() || rule.modes().is_none())
                 && (trigger.inline.is_none() || matches!(rule.event, TriggerCarrier::Delayed))
         }) else {
             return Cow::Owned(render());
