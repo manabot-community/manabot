@@ -173,12 +173,13 @@
           "keywords": ["fuse"],
           "spell_effects": [
             {
-              "effect": "Destroy",
-              "what": {
-                "select": "Target",
-                "zones": ["Battlefield"],
-                "card_types_any": ["Artifact"]
-              }
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
             }
           ],
           "text_box": "Destroy target artifact.\nFuse (You may cast one or both halves of this card from your hand.)"
@@ -190,12 +191,13 @@
           "keywords": ["fuse"],
           "spell_effects": [
             {
-              "effect": "Destroy",
-              "what": {
-                "select": "Target",
-                "zones": ["Battlefield"],
-                "card_types_any": ["Enchantment"]
-              }
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Enchantment"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
             }
           ],
           "text_box": "Destroy target enchantment.\nFuse (You may cast one or both halves of this card from your hand.)"
