@@ -3,10 +3,7 @@
 use super::*;
 use crate::agent::ability_description::cost_description;
 use crate::experience::{PooledManaView, SubjectRef};
-use crate::flow::{
-    game::{CastChoiceStep, CastChoices},
-    payment::CostComponent,
-};
+use crate::flow::{game::CastChoiceStep, payment::CostComponent};
 use crate::state::card::AdditionalCost;
 use crate::state::stack_object::AnnouncedCosts;
 
@@ -207,7 +204,7 @@ impl Game {
                         "Choose X or replicate count before previewing payment.",
                     ));
                 }
-                let Some(cast) = position.fixed_cast_cost_choices(
+                let Some(mut cast) = position.fixed_cast_cost_choices(
                     player,
                     object,
                     cast,
@@ -232,19 +229,13 @@ impl Game {
                 {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
-                let cast = if position.spell_cost_branches(object, &cast).len() > 1 {
+                if position.spell_cost_branches(object, &cast).len() > 1 {
                     let options = position.spell_cost_options(player, object, &cast);
                     let [index] = options.as_slice() else {
                         return Ok(PaymentPreview::needs_additional_cost());
                     };
-                    CastChoices {
-                        additional_cost: Some(*index),
-                        ..cast
-                    }
-                } else {
-                    cast
-                };
-                let mut cast = cast;
+                    cast.additional_cost = Some(*index);
+                }
                 while position.hybrid_options(player, object, &cast).is_some() {
                     let mode = match position.payable_hybrid_options(player, object, &cast) {
                         [false, true] => 1,

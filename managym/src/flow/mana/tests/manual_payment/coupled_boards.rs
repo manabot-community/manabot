@@ -125,9 +125,17 @@ fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
         .position(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
 }
 
+fn graveyard_spell<const N: usize>(name: &str, deck: [(&str, usize); N]) -> (Game, ObjectId) {
+    let mut game = payment_game(365, deck);
+    game.keep_opening_hands();
+    let card = only_card_in_main(&mut game, PAYER, name);
+    let spell = game.move_object(card, ZoneType::Graveyard);
+    (game, spell)
+}
+
 fn audience_flashback(forests: usize) -> (Game, ObjectId, PermanentId, PermanentId) {
-    let mut game = payment_game(
-        365,
+    let (mut game, spell) = graveyard_spell(
+        "Fire Nation Attacks",
         [
             ("Forest", 33),
             ("Mountain", 1),
@@ -137,9 +145,6 @@ fn audience_flashback(forests: usize) -> (Game, ObjectId, PermanentId, Permanent
             ("Fire Nation Attacks", 1),
         ],
     );
-    game.keep_opening_hands();
-    let card = only_card_in_main(&mut game, PAYER, "Fire Nation Attacks");
-    let spell = game.move_object(card, ZoneType::Graveyard);
     for _ in 0..3 {
         put_in_graveyard(&mut game, "Firebending Lesson");
     }
@@ -159,11 +164,10 @@ fn cast_move_shrinks_audience_output_unless_floated_first() {
     let (mut game, spell, swarm, audience) = audience_flashback(6);
     assert!(cast_offer(&game, spell).is_none());
 
-    game.mana_floats[0] = ManaFloats::All;
+    game.mana_floats[PAYER.0] = ManaFloats::All;
     game.scenario_refresh_priority().unwrap();
     assert!(cast_offer(&game, spell).is_none());
-    step_action(&mut game, activate(audience, 0)).unwrap();
-    choose_mana(&mut game, "GG");
+    activate_for(&mut game, audience, 0, "GG");
     game.step(cast_offer(&game, spell).unwrap()).unwrap();
     finish_payment(&mut game);
     assert_eq!(game.characteristics(swarm).power, 3);
@@ -215,7 +219,7 @@ fn cast_move_preview_taps_audience_for_one_green_after_announcement() {
         .unwrap();
     assert_eq!(source.output.amounts, Mana::parse("G").mana.map(u16::from));
     let produced = preview.pool_after_production.unwrap().amounts;
-    assert_eq!(produced, [0, 0, 0, 1, 8, 0]);
+    assert_eq!(produced, Mana::parse("RGGGGGGGG").mana.map(u16::from));
     assert_eq!(game.characteristics(swarm).power, 4);
 
     game.step(index).unwrap();
@@ -233,13 +237,10 @@ fn cast_move_preview_taps_audience_for_one_green_after_announcement() {
 
 #[test]
 fn cast_move_cannot_fund_rubble_rouser_with_the_flashback_spell() {
-    let mut game = payment_game(
-        365,
+    let (mut game, spell) = graveyard_spell(
+        "Tome Blast",
         [("Mountain", 38), ("Rubble Rouser", 1), ("Tome Blast", 1)],
     );
-    game.keep_opening_hands();
-    let card = only_card_in_main(&mut game, PAYER, "Tome Blast");
-    let spell = game.move_object(card, ZoneType::Graveyard);
     let rouser = put(&mut game, "Rubble Rouser");
     for _ in 0..4 {
         put(&mut game, "Mountain");
@@ -281,8 +282,8 @@ fn cast_move_leaves_only_other_cards_for_mana_ability_costs() {
         ("Thornvault Forager", 7, 2),
         ("Cryptex", 8, 0),
     ] {
-        let mut game = payment_game(
-            365,
+        let (mut game, spell) = graveyard_spell(
+            "Fire Nation Attacks",
             [
                 ("Mountain", 37),
                 (source, 1),
@@ -290,9 +291,6 @@ fn cast_move_leaves_only_other_cards_for_mana_ability_costs() {
                 ("Fire Nation Attacks", 1),
             ],
         );
-        game.keep_opening_hands();
-        let card = only_card_in_main(&mut game, PAYER, "Fire Nation Attacks");
-        let spell = game.move_object(card, ZoneType::Graveyard);
         put(&mut game, source);
         for _ in 0..lands {
             put(&mut game, "Mountain");
@@ -376,8 +374,7 @@ fn cast_move_from_exile_or_library_changes_zone_count_before_tapping() {
         game.scenario_refresh_priority().unwrap();
         assert!(cast_offer(&game, spell).is_none(), "{zone:?}");
 
-        step_action(&mut game, activate(reader, 0)).unwrap();
-        choose_mana(&mut game, "GG");
+        activate_for(&mut game, reader, 0, "GG");
         game.step(cast_offer(&game, spell).unwrap()).unwrap();
         finish_payment(&mut game);
         assert_eq!(game.state.zones.size(zone, PAYER) as i32, count - 1);
@@ -397,10 +394,7 @@ fn grant_flashback(game: &mut Game, spell: ObjectId) {
 
 #[test]
 fn cast_move_prevents_regrowth_from_targeting_itself() {
-    let mut game = payment_game(365, [("Forest", 39), ("Regrowth", 1)]);
-    game.keep_opening_hands();
-    let card = only_card_in_main(&mut game, PAYER, "Regrowth");
-    let spell = game.move_object(card, ZoneType::Graveyard);
+    let (mut game, spell) = graveyard_spell("Regrowth", [("Forest", 39), ("Regrowth", 1)]);
     grant_flashback(&mut game, spell);
     put(&mut game, "Forest");
     put(&mut game, "Forest");
@@ -414,8 +408,8 @@ fn cast_move_prevents_regrowth_from_targeting_itself() {
 
 #[test]
 fn cast_move_removes_the_only_legal_flashback_mode_when_swarm_shrinks() {
-    let mut game = payment_game(
-        365,
+    let (mut game, spell) = graveyard_spell(
+        "Sandbenders' Storm",
         [
             ("Forest", 34),
             ("Dragonfly Swarm", 1),
@@ -423,9 +417,6 @@ fn cast_move_removes_the_only_legal_flashback_mode_when_swarm_shrinks() {
             ("Sandbenders' Storm", 1),
         ],
     );
-    game.keep_opening_hands();
-    let card = only_card_in_main(&mut game, PAYER, "Sandbenders' Storm");
-    let spell = game.move_object(card, ZoneType::Graveyard);
     grant_flashback(&mut game, spell);
     // No land to earthbend, so the destroy mode needs a creature with power 4.
     game.state

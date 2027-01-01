@@ -2762,32 +2762,17 @@ impl Game {
         cast: &CastChoices,
         prohibitions: &[CastProhibition],
     ) -> Option<u8> {
-        if self.cast_source_prohibited(player, object)
-            || self.aftermath_prohibits(object, cast.spell(&self.state[object]))
-        {
-            return None;
-        }
-        // Match begin_cast: ordinary restrictions govern starting the cast.
-        // A free alternative is settled on the stack with its own prohibitions.
-        if !prohibitions.is_empty() && !self.free_cast_offered(player, object, cast) {
-            self.check_cast_prohibitions(player, object, cast, prohibitions)
-                .ok()?;
-        }
+        self.check_cast_start(player, object, cast, prohibitions)
+            .ok()?;
         self.announced_cast(player, object, cast, |game, spell, cast| {
             if !game.free_cast_offered(player, spell, cast) {
                 return game.cast_branch_cost(player, spell, cast, &[]);
             }
             let board = game.layer_board();
             let prohibitions = &board.play_rules[player.0].cast_prohibitions;
-            game.cast_branch_cost(player, spell, cast, prohibitions)
-                .or_else(|| {
-                    game.cast_branch_cost(
-                        player,
-                        spell,
-                        &cast.clone().without_mana_cost()?,
-                        prohibitions,
-                    )
-                })
+            let price =
+                |choice: &CastChoices| game.cast_branch_cost(player, spell, choice, prohibitions);
+            price(cast).or_else(|| price(&cast.clone().without_mana_cost()?))
         })
         .map(|cost| cost.mana_value)
     }

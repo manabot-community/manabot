@@ -501,6 +501,7 @@ impl PlayerPlayRules {
 
 struct AdditionalCountBounds {
     max: u8,
+    only_reduces_mana: bool,
     sacrifices: Option<Vec<PermanentId>>,
 }
 
@@ -2020,6 +2021,26 @@ impl Game {
         self.begin_cast(player, object, cast)
     }
 
+    /// Ordinary restrictions apply before announcement. A free alternative
+    /// is checked alongside the paid branch once the spell is on the stack.
+    pub(super) fn check_cast_start(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+        prohibitions: &[CastProhibition],
+    ) -> Result<(), AgentError> {
+        if self.cast_source_prohibited(player, object)
+            || self.aftermath_prohibits(object, cast.spell(&self.state[object]))
+        {
+            return Err(AgentError("casting this spell is prohibited".into()));
+        }
+        if prohibitions.is_empty() || self.free_cast_offered(player, object, cast) {
+            return Ok(());
+        }
+        self.check_cast_prohibitions(player, object, cast, prohibitions)
+    }
+
     /// CR 601.2b — choose the free cast before announcing X (or a replicate
     /// count), then choose other costs before modes and targets.
     pub(super) fn begin_cast(
@@ -2028,23 +2049,15 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
-        if self.nonmana_priority_locked(player)
-            || self.cast_source_prohibited(player, object)
-            || self.aftermath_prohibits(object, cast.spell(&self.state[object]))
-        {
+        if self.nonmana_priority_locked(player) {
             return Err(AgentError("casting this spell is prohibited".into()));
         }
-        if self.with_layer_board(|board| !board.play_rules[player.0].cast_prohibitions.is_empty())
-            && !self.free_cast_offered(player, object, &cast)
-        {
-            let board = self.layer_board();
-            self.check_cast_prohibitions(
-                player,
-                object,
-                &cast,
-                &board.play_rules[player.0].cast_prohibitions,
-            )?;
-        }
+        self.check_cast_start(
+            player,
+            object,
+            &cast,
+            &self.layer_board().play_rules[player.0].cast_prohibitions,
+        )?;
         self.announce(Announcement::Spell, |game| {
             let (object, cast) = game.announce_spell_on_stack(player, object, cast)?;
             match game.settle_free_cast_choice(player, object, cast.clone()) {
@@ -2284,6 +2297,11 @@ impl Game {
         };
         Some(AdditionalCountBounds {
             max: u8::try_from(count).unwrap_or(u8::MAX),
+            // A lone hand exile reduces the price without competing for
+            // cards with other costs or sacrificing a mana source.
+            only_reduces_mana: matches!(cost, PaymentCost::ExileFromHand(_))
+                && cast.alternative.is_none()
+                && cast.spell(&self.state[object]).additional_costs.len() == 1,
             sacrifices: shared,
         })
     }
@@ -2309,13 +2327,7 @@ impl Game {
                     self.probe_spell_cost(player, object, &choice(n), None, bounds.reservation(n))
                         .is_some()
                 };
-                // A hand exile only reduces generic mana and consumes no mana sources.
-                // A second cost can compete for cards, and a sacrifice can compete
-                // with mana sources, breaking monotonicity.
-                if cast.alternative.is_some()
-                    || spell.additional_costs.len() > 1
-                    || matches!(cost, PaymentCost::Sacrifice(_))
-                {
+                if !bounds.only_reduces_mana {
                     return (0..=max).filter(payable).collect();
                 }
                 let mut counts: Vec<_> = (0..=max).collect();
@@ -2382,40 +2394,6 @@ impl Game {
         self.begin_mode_selection(player, object, choice)
     }
 
-    pub(super) fn payable_spell_cost(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: &CastChoices,
-        targets: Option<&[Target]>,
-    ) -> Option<ManaCost> {
-        if !cast.count_announced {
-            let spell = cast.spell(&self.state[object]);
-            if let Some((slot, AdditionalCost::AnyNumber(cost))) = spell.counted_additional_cost() {
-                let bounds = self.additional_count_bounds(player, object, cast, slot, cost)?;
-                let max = bounds.max;
-                let min = if cast.alternative.is_some()
-                    || spell.additional_costs.len() > 1
-                    || matches!(cost, PaymentCost::Sacrifice(_))
-                {
-                    0
-                } else {
-                    max
-                };
-                return (min..=max).rev().find_map(|n| {
-                    self.probe_spell_cost(
-                        player,
-                        object,
-                        &self.with_additional_count(object, cast, slot, n),
-                        targets,
-                        bounds.reservation(n),
-                    )
-                });
-            }
-        }
-        self.probe_spell_cost(player, object, cast, targets, None)
-    }
-
     /// CR 601.2a precedes modes, targets, pricing and mana abilities. Keep
     /// the fork and its stack identity together for the entire payment plan.
     pub(super) fn fork_for_cast(
@@ -2469,6 +2447,20 @@ impl Game {
             })
     }
 
+    pub(super) fn payable_spell_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+        targets: Option<&[Target]>,
+    ) -> Option<ManaCost> {
+        self.announced_cast(player, object, cast, |game, spell, cast| {
+            game.probe_spell_cost(player, spell, cast, targets, None)
+        })
+    }
+
+    /// The caller has already accounted for the move to the stack. Reuse
+    /// that position across additional counts, sacrifices and taps.
     fn probe_spell_cost(
         &self,
         player: PlayerId,
@@ -2477,18 +2469,36 @@ impl Game {
         targets: Option<&[Target]>,
         sacrifices: Option<(&[PermanentId], usize)>,
     ) -> Option<ManaCost> {
-        self.announced_cast(player, object, cast, |game, spell, cast| {
-            let cost = game.probe_cost_branches(player, spell, cast, targets, sacrifices);
-            debug_assert!(
-                cast.origin.is_some()
-                    || sacrifices.is_some()
-                    || game.state.zones.zone_of(spell) == Some(ZoneType::Stack)
-                    || cost == game.payable_announced_cost(player, spell, cast, targets),
-                "untracked cast move changed the cost of {}",
-                game.state[spell].name
-            );
-            cost
-        })
+        if !cast.count_announced {
+            let spell = cast.spell(&self.state[object]);
+            if let Some((slot, AdditionalCost::AnyNumber(cost))) = spell.counted_additional_cost() {
+                let bounds = self.additional_count_bounds(player, object, cast, slot, cost)?;
+                let min = if bounds.only_reduces_mana {
+                    bounds.max
+                } else {
+                    0
+                };
+                return (min..=bounds.max).rev().find_map(|n| {
+                    self.probe_spell_cost(
+                        player,
+                        object,
+                        &self.with_additional_count(object, cast, slot, n),
+                        targets,
+                        bounds.reservation(n),
+                    )
+                });
+            }
+        }
+        let cost = self.probe_cost_branches(player, object, cast, targets, sacrifices);
+        debug_assert!(
+            cast.origin.is_some()
+                || sacrifices.is_some()
+                || self.state.zones.zone_of(object) == Some(ZoneType::Stack)
+                || cost == self.payable_announced_cost(player, object, cast, targets),
+            "untracked cast move changed the cost of {}",
+            self.state[object].name
+        );
+        cost
     }
 
     fn probe_cost_branches(
@@ -2512,32 +2522,53 @@ impl Game {
                             emerge: Some(permanent),
                             ..cast.clone()
                         };
-                        self.payable_spell_cost(player, object, &sacrificing, targets)
+                        self.probe_spell_cost(player, object, &sacrificing, targets, None)
                     });
             }
         }
         if cast.priced_modes == 0 {
-            if let Some(rule) = cast.spell(&self.state[object]).spell_modes() {
-                if rule.has_mode_costs() {
-                    // CR 702.120a, 702.172a, 702.183a: at least one priced bullet is
-                    // chosen, so the cast is possible when some bullet has
-                    // targets and a payable total.
-                    return (0..rule.modes.len()).find_map(|mode| {
-                        self.payable_mode_cost(player, object, cast, mode, targets)
-                    });
-                }
+            if let Some(rule) = cast
+                .spell(&self.state[object])
+                .spell_modes()
+                .filter(|rule| rule.has_mode_costs())
+            {
+                // CR 702.120a, 702.172a, 702.183a require at least one
+                // priced mode with legal targets and a payable total.
+                return (0..rule.modes.len())
+                    .find_map(|mode| self.payable_mode_cost(player, object, cast, mode, targets));
             }
         }
-        match sacrifices {
-            Some((ids, count)) if count > 0 => self.payable_spell_branch(
+        if let Some((ids, count @ 1..)) = sacrifices {
+            return self.payable_spell_branch(
                 player,
                 object,
                 cast,
                 targets,
                 SpellPaymentProbe::Sacrifices(ids, count),
-            ),
-            _ => self.payable_spell_cost_where_it_is(player, object, cast, targets),
+            );
         }
+
+        let branches = self.spell_cost_branches_targeting(object, cast, targets);
+        let payable = |choice: &CastChoices, extra: &[CostComponent]| {
+            self.payable_spell_branch(
+                player,
+                object,
+                choice,
+                targets,
+                SpellPaymentProbe::Parts(extra),
+            )
+        };
+        if cast.additional_cost.is_none() && branches.len() > 1 {
+            return branches.iter().enumerate().find_map(|(index, extra)| {
+                let choice = CastChoices {
+                    additional_cost: Some(index),
+                    ..cast.clone()
+                };
+                payable(&choice, extra)
+            });
+        }
+        let extra = branches.get(cast.additional_cost.unwrap_or(0));
+        payable(cast, extra.map_or(&[], Vec::as_slice))
     }
 
     /// Independent check of the in-place probe against an actual announcement.
@@ -2552,7 +2583,7 @@ impl Game {
         let (spell, cast) = announced
             .announce_spell_on_stack(player, object, cast.clone())
             .ok()?;
-        announced.payable_spell_cost(player, spell, &cast, targets)
+        announced.probe_spell_cost(player, spell, &cast, targets, None)
     }
 
     /// The first payable cost of a harmonize cast whose tap is unannounced:
@@ -2569,7 +2600,7 @@ impl Game {
                 harmonize,
                 ..cast.clone()
             };
-            self.payable_spell_cost(player, object, &tapped, targets)
+            self.probe_spell_cost(player, object, &tapped, targets, None)
         };
         let with_tap = || {
             let creatures = self.harmonize_creatures(player, object, cast);
@@ -2611,44 +2642,6 @@ impl Game {
         self.payable_spell_cost(player, object, &added, targets)
     }
 
-    fn payable_spell_cost_where_it_is(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: &CastChoices,
-        targets: Option<&[Target]>,
-    ) -> Option<ManaCost> {
-        // The alternatives are compiled once per query; each branch is
-        // tried in printed order and passed through affordability and
-        // pricing without being recomputed.
-        let branches = self.spell_cost_branches_targeting(object, cast, targets);
-        if cast.additional_cost.is_none() && branches.len() > 1 {
-            return branches.iter().enumerate().find_map(|(index, extra)| {
-                self.payable_spell_branch(
-                    player,
-                    object,
-                    &CastChoices {
-                        additional_cost: Some(index),
-                        ..cast.clone()
-                    },
-                    targets,
-                    SpellPaymentProbe::Parts(extra),
-                )
-            });
-        }
-        let extra = branches
-            .into_iter()
-            .nth(cast.additional_cost.unwrap_or(0))
-            .unwrap_or_default();
-        self.payable_spell_branch(
-            player,
-            object,
-            cast,
-            targets,
-            SpellPaymentProbe::Parts(&extra),
-        )
-    }
-
     /// Spell-local and one-shot modifiers need not appear in the board's reads.
     fn spell_cost_reads_cast_move(
         &self,
@@ -2657,16 +2650,25 @@ impl Game {
         from: ZoneType,
         rules: &PlayerPlayRules,
     ) -> bool {
-        let effects = &self.state.effects;
-        rules.spell_cost_modifiers
+        if rules
+            .spell_cost_modifiers
             .iter()
             .chain(rules.target_life_costs.values().flatten())
             .any(|source| source.modifier.reads_cast_move(from))
-        || self.functioning_object_statics(object).any(|ability| {
+        {
+            return true;
+        }
+        if self.functioning_object_statics(object).any(|ability| {
             matches!(ability, StaticAbility::CostModification(modifier) if modifier.reads_cast_move(from))
-        }) || effects.has_spell_costs(player)
+        }) {
+            return true;
+        }
+        let effects = &self.state.effects;
+        effects.has_spell_costs(player)
             && effects.has_spell_cost(player, SpellCostRecord::ReadsCastMove)
-            && self.player_spell_modifiers(player).any(|(_, modifier)| modifier.reads_cast_move(from))
+            && self
+                .player_spell_modifiers(player)
+                .any(|(_, modifier)| modifier.reads_cast_move(from))
     }
 
     /// [`Game::payable_spell_cost`] for `cast` with its selected additional
@@ -3526,19 +3528,13 @@ impl Game {
             }
             let cast =
                 game.fixed_cast_cost_choices(player, object, cast, CastChoiceStep::Alternative(0))?;
-            if (!cast.count_announced
-                && cast
-                    .spell(&game.state[object])
-                    .counted_additional_cost()
-                    .is_some())
+            let spell = cast.spell(&game.state[object]);
+            if (!cast.count_announced && spell.counted_additional_cost().is_some())
                 || game.spell_priced_by_targets(object, &cast)
                 || game.cast_harmonizes(object, &cast)
                 || game.cast_emerge_from(object, &cast).is_some()
                 || (cast.priced_modes == 0
-                    && cast
-                        .spell(&game.state[object])
-                        .spell_modes()
-                        .is_some_and(Modes::has_mode_costs))
+                    && spell.spell_modes().is_some_and(Modes::has_mode_costs))
                 || game.spell_cost_branches(object, &cast).len() > 1
                 || game.hybrid_options(player, object, &cast).is_some()
             {
@@ -3726,10 +3722,10 @@ impl Game {
     fn payable_cast_branch(
         &self,
         player: PlayerId,
-        source: ObjectId,
+        object: ObjectId,
         cast: &CastChoices,
     ) -> Option<ManaCost> {
-        self.announced_cast(player, source, cast, |game, object, cast| {
+        self.announced_cast(player, object, cast, |game, object, cast| {
             let spell = cast.spell(&game.state[object]);
             // Splice choices follow announcement, so they must pay the chosen X.
             let spliced = cast.announced_costs.spliced().next().is_some();
@@ -3758,8 +3754,7 @@ impl Game {
                 let priced_by_mode = !rule.costs.is_empty()
                     && rule.up_to.is_none()
                     && rule.when_kicked.is_none()
-                    && cast.priced_modes == 0
-                    && object == source;
+                    && cast.priced_modes == 0;
                 if !priced_by_mode
                     && matches!(
                         game.spell_mode_selection(player, object, cast, &[]),
@@ -3769,11 +3764,11 @@ impl Game {
                     return None;
                 }
             }
-            game.payable_spell_cost(player, object, cast, None)
+            game.probe_spell_cost(player, object, cast, None, None)
         })
     }
 
-    pub(super) fn payable_cast_cost(
+    fn payable_cast_cost(
         &self,
         player: PlayerId,
         object: ObjectId,
