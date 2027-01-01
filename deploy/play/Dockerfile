@@ -27,6 +27,8 @@ COPY managym/cards/Cargo.toml managym/cards/build.rs managym/cards/
 COPY managym/cards/src/ managym/cards/src/
 COPY managym/cards/data/ managym/cards/data/
 COPY managym/tests/support/ managym/tests/support/
+# The scenario vocabulary is compiled into the engine with include_str!.
+COPY managym/tests/fixtures/naming_vocabulary.json managym/tests/fixtures/
 COPY managym/examples/ managym/examples/
 COPY content/semantic/ content/semantic/
 RUN sed -i 's|manifest-path = "Cargo.toml"|manifest-path = "managym/Cargo.toml"|; s|python-source = ".."|python-source = "."|' pyproject.toml \
