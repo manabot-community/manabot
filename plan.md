@@ -90,17 +90,9 @@ Demonstrates end-to-end: (1) at 3 life with Angel's Grace and Bloodletter of Acl
 
 ### Pass 1 complete — 0b37c95d0 unified damage life loss, proved all four regressions and real card orderings. The assumption that Angel’s Grace already kept source_object failed in the real Bolt test. effects.rs now retains it and state/hash.rs preserves the v61 end-of-turn projection. Pass 2 should exercise that identity on cold replay.
 
-### Pass 2: Cross-card interactions, PolicyInput (`card_frames` both), hidden-info, forks, and replay verification
-- **Cross-card tests** (in `managym/cards/tests/cards/lci.rs` and `managym/tests/rules/cr_614_replacement.rs`):
-  - `ModifyDamage` (Twinflame Tyrant) + Bloodletter of Aclazotz (+ lifelink): damage doubles first (CR 120.4b), life loss doubles second (CR 120.4c), lifelink sees doubled damage not quadrupled life loss.
-  - Paying life on Bloodletter controller's turn (doubled) and painland damage at 1 life under Angel's Grace (stays at 1, `PaymentMask::LIFE_REPLACEMENTS`).
-  - Setting opponent's life total lower on Bloodletter controller's turn (CR 119.5, loss doubled).
-  - Infect (CR 120.3b) and `LifeTotalCantChange` (CR 119.7/119.8) negative cases: damage dealt, zero life loss, no `OrderReplacement`.
-- **PolicyInput, visibility, fork & replay tests** (in `managym/src/policy_input/tests.rs` and `managym/tests/rules/cr_614_replacement.rs`):
-  - Suspended `Decision::OrderReplacement` for (a) Bloodletter vs Angel's Grace and (b) non-commutative `ModifyLifeLoss` on damage: assert `admit()` passes for both `card_frames=False` and `card_frames=True`, distinct offer texts and focus nodes, waiting-seat hidden-info equivalence, and exact `state_digest()` across clone/fork and cold replay.
-- **Locked bounded check:** Run combined filters across `managym-engine` (`policy_input`), `rules_tests` (`cr_614_replacement`), and `managym-cards` (`lci`, `tsp`, `observability`, `definitions`) in bounded commands under both locks in order.
+### Pass 2 complete — 1ca73d7c8 and bcd2e332d cover cross-card outcomes, both policy layouts, hidden hands, forks and cold Angel’s Grace replay, and fix resolved floors missing from the mana profile. The scenario-only +1 modifier uses semantic replay. 15 distinct focused tests passed.
 
-### Pass 3: Benchmarks, full workspace compile/clippy/fmt, Python extension & bounded QA
+### Pass 3 deferred to pre-PR review and CI per implement scope — benchmarks, full workspace compile/clippy/fmt, Python extension & bounded QA
 - **Performance & digest check** (under both locks in order, bounded):
   - Run `bench_steps`, `bench_search`, and `lci_first` stress boards (specifically verifying the 16 unblocked hits + 16 Dauntless Dismantlers control improves or stays within budget, and unaffected step/search digests match `main`).
 - **Workspace quality gates** (under both locks in order):
