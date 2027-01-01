@@ -10,7 +10,7 @@ use crate::{
         cast_permission::PlayGrant,
         decision::{Decision, Frame},
         game::Game,
-        mana::{PaymentMask, PaymentModel},
+        mana::{preview_action, PaymentMask, PaymentModel, PaymentPreviewState},
         payment::{
             CostComponent, CostPermissionContext, CostPip, Help, PaymentProgress, TapPayment,
         },
@@ -125,8 +125,7 @@ fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
         .position(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
 }
 
-#[test]
-fn cast_move_shrinks_audience_output_unless_floated_first() {
+fn audience_flashback(forests: usize) -> (Game, ObjectId, PermanentId, PermanentId) {
     let mut game = payment_game(
         365,
         [
@@ -147,11 +146,17 @@ fn cast_move_shrinks_audience_output_unless_floated_first() {
     let swarm = put(&mut game, "Dragonfly Swarm");
     let audience = put(&mut game, "Raucous Audience");
     put(&mut game, "Mountain");
-    for _ in 0..6 {
+    for _ in 0..forests {
         put(&mut game, "Forest");
     }
     game.scenario_refresh_priority().unwrap();
     assert_eq!(game.characteristics(swarm).power, 4);
+    (game, spell, swarm, audience)
+}
+
+#[test]
+fn cast_move_shrinks_audience_output_unless_floated_first() {
+    let (mut game, spell, swarm, audience) = audience_flashback(6);
     assert!(cast_offer(&game, spell).is_none());
 
     game.mana_floats[0] = ManaFloats::All;
@@ -163,6 +168,67 @@ fn cast_move_shrinks_audience_output_unless_floated_first() {
     finish_payment(&mut game);
     assert_eq!(game.characteristics(swarm).power, 3);
     assert_eq!(game.state.stack_objects.len(), 1);
+}
+
+#[test]
+fn cast_move_preview_prices_flashback_after_the_graveyard_reduction_shrinks() {
+    let (mut game, spell, _, _) = audience_flashback(6);
+    game.state[spell]
+        .statics
+        .push(StaticAbility::from(CostModification::reduce(
+            CostSubject::This,
+            ObjectSelector::Zone(ZoneType::Graveyard).count(),
+        )));
+    game.scenario_refresh_priority().unwrap();
+    let index = cast_offer(&game, spell).unwrap();
+    let action = &game.action_space().unwrap().actions[index];
+    let Action::CastSpell { profile, route, .. } = action else {
+        unreachable!()
+    };
+    let cast = game
+        .selected_priority_cast(
+            PAYER,
+            spell,
+            *profile,
+            *route,
+            action.flash_cleanup_sacrifice(),
+        )
+        .unwrap();
+    let quote = game.fixed_cast_price(PAYER, spell, &cast).unwrap();
+    let price = crate::agent::ability_description::cost_description(&quote);
+    assert_eq!(price, "{5}{R}");
+    let preview = preview_action(&game, index);
+    assert_eq!(preview.state, PaymentPreviewState::Exact);
+    assert_eq!(preview.cost, Some(price));
+}
+
+#[test]
+fn cast_move_preview_taps_audience_for_one_green_after_announcement() {
+    let (mut game, spell, swarm, audience) = audience_flashback(7);
+    let index = cast_offer(&game, spell).unwrap();
+    let preview = preview_action(&game, index);
+    assert_eq!(preview.state, PaymentPreviewState::Exact);
+    let source = preview
+        .sources
+        .iter()
+        .find(|source| source.label == "Raucous Audience")
+        .unwrap();
+    assert_eq!(source.output.amounts, Mana::parse("G").mana.map(u16::from));
+    let produced = preview.pool_after_production.unwrap().amounts;
+    assert_eq!(produced, [0, 0, 0, 1, 8, 0]);
+    assert_eq!(game.characteristics(swarm).power, 4);
+
+    game.step(index).unwrap();
+    finish_payment(&mut game);
+    assert!(game.live_permanent(audience).tapped);
+    let Some(StackObject::Spell(paid)) = game.state.stack_objects.last() else {
+        panic!("expected the paid flashback spell");
+    };
+    assert_eq!(paid.spent.amounts().map(u16::from), produced);
+    for player in [PAYER, PlayerId(1)] {
+        step_action(&mut game, Action::PassPriority { player }).unwrap();
+    }
+    assert_eq!(game.state.zones.size(ZoneType::Exile, PAYER), 1);
 }
 
 #[test]

@@ -2416,8 +2416,23 @@ impl Game {
         self.probe_spell_cost(player, object, cast, targets, None)
     }
 
-    /// CR 601.2a precedes modes, targets, pricing and mana abilities. Share
-    /// one announcement across the entire probe when the move is observable.
+    /// CR 601.2a precedes modes, targets, pricing and mana abilities. Keep
+    /// the fork and its stack identity together for the entire payment plan.
+    pub(super) fn fork_for_cast(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+        fork: impl FnOnce(&Self) -> Self,
+    ) -> Result<Option<(Self, ObjectId, CastChoices)>, AgentError> {
+        if cast.origin.is_some() || !self.cast_move_observed(player, object) {
+            return Ok(None);
+        }
+        let mut game = fork(self);
+        let (spell, cast) = game.announce_spell_on_stack(player, object, cast.clone())?;
+        Ok(Some((game, spell, cast)))
+    }
+
     pub(super) fn announced_cast<T>(
         &self,
         player: PlayerId,
@@ -2425,14 +2440,13 @@ impl Game {
         cast: &CastChoices,
         probe: impl FnOnce(&Game, ObjectId, &CastChoices) -> Option<T>,
     ) -> Option<T> {
-        if cast.origin.is_some() || !self.cast_move_observed(player, object) {
-            return probe(self, object, cast);
+        match self
+            .fork_for_cast(player, object, cast, Self::fork_unobserved)
+            .ok()?
+        {
+            Some((game, spell, cast)) => probe(&game, spell, &cast),
+            None => probe(self, object, cast),
         }
-        let mut game = self.fork_unobserved();
-        let (spell, cast) = game
-            .announce_spell_on_stack(player, object, cast.clone())
-            .ok()?;
-        probe(&game, spell, &cast)
     }
 
     fn cast_move_observed(&self, player: PlayerId, object: ObjectId) -> bool {
