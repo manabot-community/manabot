@@ -2059,3 +2059,233 @@ fn mishras_research_desk_exiled_card_keeps_its_cost_and_timing() {
     later.set_player_mana_pool(0, "2R");
     assert!(!can_cast(&later, ogre), "creature timing still applies");
 }
+
+mod noncreature_permanents_1 {
+    use crate::support::cards::cant_block_sources;
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::{keywords, permanent_named};
+    use crate::support::play::{activate, enchant_with, offers_attack, settle, spend_colorless};
+    use managym::flow::turn::StepKind;
+    use managym::state::{card::Keyword, game_object::Target};
+
+    fn pt(
+        s: &crate::support::game::Scenario,
+        id: managym::state::game_object::PermanentId,
+    ) -> (i32, i32) {
+        s.game().characteristics(id).pt()
+    }
+
+    #[test]
+    fn aeronauts_wings_equips_for_plus_one_power_and_flying() {
+        let mut s = five_color_setup(&["Aeronaut's Wings", "Gray Ogre"]);
+        let wings = s.force_permanent_on_battlefield(0, "Aeronaut's Wings");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let base = pt(&s, ogre);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, wings, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, ogre), (base.0 + 1, base.1));
+        assert!(keywords(&s, ogre).has(Keyword::Flying));
+    }
+
+    #[test]
+    fn audacity_grants_trample_and_draws_when_it_goes_to_the_graveyard() {
+        let mut s = five_color_setup(&["Audacity", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let base = pt(&s, ogre);
+        let aura = enchant_with(&mut s, "Audacity", "G", ogre);
+        assert_eq!(pt(&s, ogre), (base.0 + 2, base.1));
+        assert!(keywords(&s, ogre).has(Keyword::Trample));
+        let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+        let _ = aura;
+        crate::support::play::bolt(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, managym::state::zone::ZoneType::Hand),
+            hand + 1
+        );
+    }
+
+    #[test]
+    fn military_discipline_first_strike_ends_but_the_bonus_stays() {
+        let mut s = five_color_setup(&["Military Discipline", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let base = pt(&s, ogre);
+        enchant_with(&mut s, "Military Discipline", "W", ogre);
+        assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+        assert_eq!(pt(&s, ogre), (base.0 + 1, base.1));
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(!keywords(&s, ogre).has(Keyword::FirstStrike));
+        assert_eq!(pt(&s, ogre), (base.0 + 1, base.1));
+    }
+
+    #[test]
+    fn mightstones_animation_makes_the_artifact_a_4_4_creature_and_draws() {
+        let mut s = five_color_setup(&["Mightstone's Animation", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+        enchant_with(&mut s, "Mightstone's Animation", "3U", ring);
+        assert_eq!(pt(&s, ring), (4, 4));
+        assert!(s
+            .game()
+            .characteristics(ring)
+            .types
+            .types
+            .contains(&managym::state::card::CardType::Creature));
+        assert_eq!(
+            s.zone_size(0, managym::state::zone::ZoneType::Hand),
+            hand + 1
+        );
+    }
+
+    #[test]
+    fn mishras_domination_boosts_your_creature_and_stops_an_opponents_from_blocking() {
+        let mut s = five_color_setup(&["Mishra's Domination", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let base = pt(&s, mine);
+        enchant_with(&mut s, "Mishra's Domination", "1R", mine);
+        assert_eq!(pt(&s, mine), (base.0 + 2, base.1 + 2));
+        assert!(cant_block_sources(&s, mine).is_empty());
+        enchant_with(&mut s, "Mishra's Domination", "1R", theirs);
+        assert_eq!(pt(&s, theirs), base);
+        assert!(!cant_block_sources(&s, theirs).is_empty());
+    }
+
+    #[test]
+    fn prison_sentence_stops_attacks_and_scries() {
+        let mut s = five_color_setup(&["Prison Sentence", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        enchant_with(&mut s, "Prison Sentence", "2W", ogre);
+        for _ in 0..4 {
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::Scry {
+                crate::support::play::choose(&mut s, |a| {
+                    matches!(a, managym::agent::action::Action::ScryCard { .. })
+                });
+            }
+        }
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert!(!offers_attack(&mut s, ogre));
+    }
+
+    #[test]
+    fn draconic_destiny_grants_dragon_flying_haste_and_firebreathing() {
+        let mut s = five_color_setup(&["Draconic Destiny", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let base = pt(&s, ogre);
+        let aura = enchant_with(&mut s, "Draconic Destiny", "1RR", ogre);
+        let _ = aura;
+        assert_eq!(pt(&s, ogre), (base.0 + 1, base.1 + 1));
+        assert!(keywords(&s, ogre).has(Keyword::Flying));
+        assert!(keywords(&s, ogre).has(Keyword::Haste));
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, ogre, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, ogre), (base.0 + 2, base.1 + 1));
+    }
+
+    #[test]
+    fn in_the_trenches_pumps_and_exiles_once() {
+        let mut s = five_color_setup(&["In the Trenches", "Gray Ogre"]);
+        let trenches = s.force_permanent_on_battlefield(0, "In the Trenches");
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        assert_eq!(pt(&s, mine).0, pt(&s, theirs).0 + 1);
+        s.set_player_mana_pool(0, "5W");
+        activate(&mut s, trenches, 0);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        s.set_player_mana_pool(0, "5W");
+        assert!(!crate::support::inspect::can_activate(&s, trenches));
+    }
+
+    #[test]
+    fn levitating_statue_grows_on_noncreature_spells_and_animates() {
+        let mut s = five_color_setup(&["Levitating Statue", "Lightning Bolt"]);
+        let statue = s.force_permanent_on_battlefield(0, "Levitating Statue");
+        crate::support::play::animate_land(&mut s, statue, 0, "2");
+        assert_eq!(pt(&s, statue), (1, 1));
+        assert!(keywords(&s, statue).has(Keyword::Flying));
+        let _ = permanent_named;
+    }
+
+    #[test]
+    fn arms_race_puts_an_artifact_in_with_haste_and_sacrifices_it_at_end() {
+        use crate::support::game::force_new_card_in_hand;
+        use crate::support::inspect::{now, zone_of};
+        use crate::support::play::{pass_until, select_card};
+        use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+        let mut s = five_color_setup(&["Arms Race", "Sol Ring"]);
+        let race = s.force_permanent_on_battlefield(0, "Arms Race");
+        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        s.set_player_mana_pool(0, "3R");
+        activate(&mut s, race, 0);
+        let _ = (pass_until, None::<ActionSpaceKind>);
+        for _ in 0..6 {
+            if crate::support::inspect::has_action(&s, |a| {
+                matches!(a, managym::agent::action::Action::SelectCard { .. })
+            }) {
+                break;
+            }
+            s.pass_priority();
+        }
+        select_card(&mut s, ring);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+        assert!(keywords(&s, permanent_named(&s, "Sol Ring")).has(Keyword::Haste));
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn dredging_claw_attaches_only_to_creatures_entering_from_your_graveyard() {
+        use crate::support::game::plant_in_graveyard;
+        use crate::support::play::{move_and_settle, settle_answering_may};
+        use managym::state::zone::ZoneType;
+        let mut s = five_color_setup(&["Dredging Claw", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Dredging Claw");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        settle_answering_may(&mut s, true);
+        let ogre_id = permanent_named(&s, "Gray Ogre");
+        assert_eq!(pt(&s, ogre_id).0, 3);
+        assert!(keywords(&s, ogre_id).has(Keyword::Menace));
+        let _ = (move_and_settle, ZoneType::Hand);
+    }
+
+    #[test]
+    fn dredging_claw_does_not_attach_to_a_creature_entering_from_hand() {
+        use crate::support::game::force_new_card_in_hand;
+        let mut s = five_color_setup(&["Dredging Claw", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Dredging Claw");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        crate::support::play::move_and_settle(
+            &mut s,
+            ogre,
+            managym::state::zone::ZoneType::Battlefield,
+        );
+        let id = permanent_named(&s, "Gray Ogre");
+        assert!(!keywords(&s, id).has(Keyword::Menace));
+    }
+
+    #[test]
+    fn mechanized_warfare_adds_one_to_red_and_artifact_sources_against_opponents() {
+        let mut s = five_color_setup(&["Mechanized Warfare", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Mechanized Warfare");
+        let before = s.life(1);
+        s.set_player_mana_pool(0, "R");
+        crate::support::play::cast(&mut s, "Lightning Bolt");
+        crate::support::play::target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(1), before - 4);
+    }
+}

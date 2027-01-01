@@ -1,5 +1,109 @@
 [
   {
+    "key": "bro.aeronauts_wings",
+    "scryfall_id": "fcc65821-e4e7-471c-941c-9d3e25ae8bb9",
+    "name": "Aeronaut's Wings",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}, {"AddKeywords": ["flying"]}]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+0 and has flying.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "bro.arms_race",
+    "scryfall_id": "cd83b2c3-bb06-42db-83bf-8903a126512c",
+    "name": "Arms Race",
+    "mana_cost": "{3}{R}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{R}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "predicate": {"card_type": "Artifact"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Moved",
+                "modification": {"AddKeywords": ["haste"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "CreateDelayedTrigger",
+                "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                "frequency": "Once",
+                "expiry": "Never",
+                "remember": "Moved",
+                "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{3}{R}: You may put an artifact card from your hand onto the battlefield. That artifact gains haste. Sacrifice it at the beginning of the next end step."
+  },
+  {
+    "key": "bro.audacity",
+    "scryfall_id": "40b0813a-38cf-4a07-81d6-91d24af8b549",
+    "name": "Audacity",
+    "mana_cost": "{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"AddKeywords": ["trample"]}, {"ModifyPt": {"power": 2, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets +2/+0 and has trample. (It can deal excess combat damage to the player or planeswalker it's attacking.)\nWhen this Aura is put into a graveyard from the battlefield, draw a card."
+  },
+  {
     "key": "bro.awaken_the_woods",
     "scryfall_id": "1c95f8b8-faba-4412-8d8f-093e2ec903f0",
     "name": "Awaken the Woods",
@@ -335,6 +439,54 @@
     "text_box": "{T}: Add {C}.\n{2}, {T}, Sacrifice this land: Destroy target nonbasic land an opponent controls. That land's controller may search their library for a basic land card, put it onto the battlefield, then shuffle. You may search your library for a basic land card, put it onto the battlefield, then shuffle."
   },
   {
+    "key": "bro.draconic_destiny",
+    "scryfall_id": "f71240ad-1daf-419a-aaeb-5f9d5079c3dd",
+    "name": "Draconic Destiny",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "Attached"},
+          "program": [{"effect": "Move", "what": "This", "to": "Hand"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["flying", "haste"]},
+          {
+            "GrantActivated": {
+              "mana_cost": "{1}",
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {"static": "TypeGrant", "scope": "Attached", "subtypes": ["Dragon"]}
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets +1/+1 and has flying, haste, and \"{1}: This creature gets +1/+0 until end of turn.\" It's a Dragon in addition to its other types.\nWhen enchanted creature dies, return this card to its owner's hand."
+  },
+  {
     "key": "bro.dreams_of_steel_and_oil",
     "scryfall_id": "261ac92e-c61a-4c11-aa6a-9ae1cb703e5c",
     "name": "Dreams of Steel and Oil",
@@ -368,6 +520,62 @@
       {"effect": "Move", "what": "Remembered", "to": "Exile"}
     ],
     "text_box": "Target opponent reveals their hand. You choose an artifact or creature card from it, then choose an artifact or creature card from their graveyard. Exile the chosen cards."
+  },
+  {
+    "key": "bro.dredging_claw",
+    "scryfall_id": "c8e133a2-631f-43f6-9fdd-e542d4d15e10",
+    "name": "Dredging Claw",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "FromZone",
+            "zone": "Graveyard",
+            "owner": "You",
+            "condition": {
+              "when": "EntersTheBattlefield",
+              "subject": {"Matching": {"predicate": {"card_type": "Creature"}}}
+            }
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [{"effect": "Attach", "attachment": "This", "what": "Triggering"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}, {"AddKeywords": ["menace"]}]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+0 and has menace. (It can't be blocked except by two or more creatures.)\nWhenever a creature enters from your graveyard, you may attach this Equipment to it.\nEquip {1}{B} ({1}{B}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
     "key": "bro.fallaji_archaeologist",
@@ -611,6 +819,94 @@
     "text_box": "When this creature dies, you gain 2 life.\n{G}, Sacrifice this creature: Exile target noncreature artifact or noncreature enchantment."
   },
   {
+    "key": "bro.in_the_trenches",
+    "scryfall_id": "71ff86e9-1ce6-43cc-8135-f2adb1b6c5a7",
+    "name": "In the Trenches",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{5}{W}",
+        "restrictions": {"sorcery_timing": true, "once_only": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "none_of": [{"card_type": "Land"}]
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Creatures you control get +1/+1.\n{5}{W}: Exile target nonland permanent you don't control until this enchantment leaves the battlefield. Activate only as a sorcery and only once."
+  },
+  {
+    "key": "bro.levitating_statue",
+    "scryfall_id": "9c0a17e2-e019-4686-9795-651da2d2955c",
+    "name": "Levitating Statue",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Construct"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhenever you cast a noncreature spell, put a +1/+1 counter on this artifact.\n{2}: This artifact becomes a 1/1 Construct artifact creature until end of turn."
+  },
+  {
     "key": "bro.loran_of_the_third_path",
     "scryfall_id": "59faa45d-868b-4bc7-934c-0e077642e129",
     "name": "Loran of the Third Path",
@@ -655,6 +951,103 @@
     "text_box": "Vigilance\nWhen Loran enters, destroy up to one target artifact or enchantment.\n{T}: You and target opponent each draw a card."
   },
   {
+    "key": "bro.mechanized_warfare",
+    "scryfall_id": "ba2d026f-bdca-4376-9d70-c81c707598e8",
+    "name": "Mechanized Warfare",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Enchantment"],
+    "replacement_effects": [
+      {
+        "replace": "ModifyDamage",
+        "source": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"any_of": [{"colors_any": ["Red"]}, {"card_type": "Artifact"}]}
+          }
+        },
+        "recipient": {
+          "Matching": {
+            "players": "Opponent",
+            "whose": {"controlled_by": "Opponent"},
+            "permanents": {}
+          }
+        },
+        "transform": {"Add": 1}
+      }
+    ],
+    "text_box": "If a red or artifact source you control would deal damage to an opponent or a permanent an opponent controls, it deals that much damage plus 1 instead."
+  },
+  {
+    "key": "bro.mightstones_animation",
+    "scryfall_id": "8c540e42-22e2-4127-bbd9-2e9200023fec",
+    "name": "Mightstone's Animation",
+    "mana_cost": "{3}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": ["BecomeCreature", {"SetBasePt": {"power": 4, "toughness": 4}}]
+      }
+    ],
+    "text_box": "Enchant artifact\nWhen this Aura enters, draw a card.\nEnchanted artifact is a creature with base power and toughness 4/4 in addition to its other types."
+  },
+  {
+    "key": "bro.military_discipline",
+    "scryfall_id": "94778e17-87c4-4765-b2f0-40455069f2c4",
+    "name": "Military Discipline",
+    "mana_cost": "{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Attached",
+              "modification": {"AddKeywords": ["first_strike"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Flash\nEnchant creature\nWhen this Aura enters, enchanted creature gains first strike until end of turn.\nEnchanted creature gets +1/+0."
+  },
+  {
     "key": "bro.miserys_shadow",
     "scryfall_id": "514c5e77-9ecc-41c9-b104-76343601fafb",
     "name": "Misery's Shadow",
@@ -684,6 +1077,36 @@
       }
     ],
     "text_box": "If a creature an opponent controls would die, exile it instead.\n{1}: This creature gets +1/+1 until end of turn."
+  },
+  {
+    "key": "bro.mishras_domination",
+    "scryfall_id": "87c71fb1-a30b-4e0e-a6d6-4656cfff2da1",
+    "name": "Mishra's Domination",
+    "mana_cost": "{1}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "condition": {"if": "AttachedTo", "attachment": "This", "host": {"controlled_by": "You"}},
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      },
+      {
+        "static": "Restriction",
+        "scope": "Attached",
+        "kind": "CantBlock",
+        "unless": {"if": "AttachedTo", "attachment": "This", "host": {"controlled_by": "You"}}
+      }
+    ],
+    "text_box": "Enchant creature\nAs long as you control enchanted creature, it gets +2/+2. Otherwise, it can't block."
   },
   {
     "key": "bro.mishras_research_desk",
@@ -919,6 +1342,34 @@
       }
     ],
     "text_box": "When this artifact enters, each opponent sacrifices three creatures of their choice.\nAt the beginning of your upkeep, put target creature card from a graveyard onto the battlefield under your control. It's a Phyrexian in addition to its other types."
+  },
+  {
+    "key": "bro.prison_sentence",
+    "scryfall_id": "76832ca8-95b2-4bc8-a191-9e2f50b77626",
+    "name": "Prison Sentence",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Scry", "count": 2}]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "Restriction", "scope": "Attached", "kind": "CantAttackOrBlock"},
+      {"static": "Restriction", "scope": "Attached", "kind": "CantActivateAbilities"}
+    ],
+    "text_box": "Enchant creature\nWhen this Aura enters, scry 2.\nEnchanted creature can't attack or block, and its activated abilities can't be activated."
   },
   {
     "key": "bro.razorlash_transmogrant",
