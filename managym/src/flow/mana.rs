@@ -3589,6 +3589,14 @@ impl PaymentModel<'_> {
         if owed_kinds.is_empty() || (owed_kinds.len() < 2 && pays < 2) {
             return true;
         }
+        let pool = search.usable_for(&demand.purposes, &state.pool);
+        // A partial matching can prove every subset bound at once. Assign
+        // at most one pip per tap, keeping all modes for the full check if
+        // a greedy choice strands a pip. This never selects a payment.
+        let mut unmatched = pips;
+        for (owed, available) in unmatched.iter_mut().zip(pool) {
+            *owed = owed.saturating_sub(available);
+        }
         // Each group is one exclusive choice: the supply of S is the pool
         // plus, per group, its best member counted inside S.
         let mut choices: Vec<[u64; KINDS]> = Vec::new();
@@ -3634,6 +3642,19 @@ impl PaymentModel<'_> {
             }
             let free = tap_group..choices.len();
             if !free.is_empty() {
+                if hybrid.is_empty() {
+                    for kind in owed_kinds.iter() {
+                        if unmatched[kind] > 0
+                            && choices[free.clone()].iter().any(|mode| mode[kind] > 0)
+                        {
+                            unmatched[kind] -= 1;
+                            break;
+                        }
+                    }
+                    if unmatched == [0; KINDS] {
+                        return true;
+                    }
+                }
                 groups.push(free.end);
             }
             for (uses, ability) in separate.drain(..) {
@@ -3672,7 +3693,6 @@ impl PaymentModel<'_> {
                 groups.push(choices.len());
             }
         }
-        let pool = search.usable_for(&demand.purposes, &state.pool);
         let within = |amounts: &[u64; KINDS], set: ManaTypeSet| -> u64 {
             set.iter()
                 .fold(0_u64, |sum, kind| sum.saturating_add(amounts[kind]))

@@ -2665,6 +2665,16 @@ fn payment_color_bound_keeps_payable_costs_at_the_bound() {
     ));
     herbalist.abilities[0].outputs = outputs.into();
     let cases: Vec<(Vec<ManaSource>, Mana, Vec<Obligation>)> = vec![
+        // Greedy U from the first tap strands R. Keep both modes for
+        // the subset check and let exact search choose R, then U.
+        (
+            vec![
+                modal_source(8, &["U", "R"], ""),
+                modal_source(9, &["U"], ""),
+            ],
+            Mana::default(),
+            vec![pay("UR")],
+        ),
         // Two U/R sources and a Forest pay two hybrid pips and green.
         (
             vec![
