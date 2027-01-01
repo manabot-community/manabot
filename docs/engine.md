@@ -2178,6 +2178,51 @@ permanents controlled by the target player, the triggering player (in
 triggered abilities), the chosen player, or a player dealt combat damage by
 the source this turn. Cards in graveyards and exile have no controller and
 cannot match that restriction.
+
+Set `"could_produce"` on an `Each` selector to filter battlefield permanents
+by CR 106.7 mana capability. For example,
+[Obsidian Charmaw](../managym/cards/data/mh2.json) reduces its `{3}{R}{R}` cost
+by `{1}` for each land an opponent controls that could produce `{C}`:
+
+```json
+{
+  "static": "CostModification",
+  "subject": "This",
+  "change": {
+    "Reduce": {
+      "amount": {
+        "Generic": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "Opponent"},
+              "card_type": "Land"
+            },
+            "could_produce": "Colorless"
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+Against an opponent controlling Wastes, a tapped painland, and Reflecting Pool
+(with Wastes on the battlefield), all three lands count — reducing Obsidian
+Charmaw by `{3}` to `{R}{R}`. Under Blood Moon, nonbasic lands lose their `{C}`
+abilities and only Wastes counts; two Reflecting Pools with no `{C}` source
+count as zero without looping. `"could_produce"` is omitted when absent and
+accepts one of the six CR 106.1b mana types (`"White"`, `"Blue"`, `"Black"`,
+`"Red"`, `"Green"`, `"Colorless"` — not `"Generic"`). Non-battlefield objects
+never match it, and layer-time evaluation ignores `Each` selectors that set it
+(matching `max_toughness` and `min_power`). Both `Each.could_produce` and
+`ManaTypeSource::CouldProduce`
+([Reflecting Pool](../managym/cards/data/tmp.json)) share one cycle-safe
+evaluator on the active `LayerBoard`, checking printed mana abilities and
+battlefield activated mana abilities (ignoring tap state and activation costs)
+and following nested `CouldProduce` abilities across permanents.
 [Catalog zone checks](../managym/cards/tests/cards/definitions.rs)
 
 ### Player selectors in object slots
@@ -3866,8 +3911,10 @@ plays. Cycling and suspend still require a card in hand.
   source leaves (CR 702.75a, 406.3).
   [Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 - **Faces and costs.** `FrontOnly` excludes Adventures, Omens, back faces and
-  cleaved, overloaded, or bestowed casts. It admits either split half, subject to that
-  half's casting restrictions. `TransformedBack` admits the back face of a transforming
+  cleaved, overloaded, or bestowed casts. It admits either split half and a
+  fused cast (`SpellProfile::SplitFused`), subject to that cast's restrictions
+  (such as Aftermath's graveyard-only rule and Fuse's hand-only rule).
+  `TransformedBack` admits the back face of a transforming
   card, `AdventureOnly` admits only an Adventure face, and `BestowOnly` admits only
   a card's bestowed Aura profile (`SpellProfile::Swapped(TextSwap::Bestow)`).
   Only `PlayCost::Normal` allows another alternative cost, including
@@ -3882,6 +3929,33 @@ plays. Cycling and suspend still require a card in hand.
   for its profile. The keyword restricts casting to a graveyard and exiles
   the spell whenever it leaves the stack, regardless of the permission used
   to cast it (CR 702.127a).
+- **Fuse (CR 702.102).** With [Wear // Tear](../managym/cards/data/dgm.json) in
+  hand, the player is offered `Cast Wear` (`SplitLeft`, `{1}{R}`, mana value 2,
+  red), `Cast Tear` (`SplitRight`, `{W}`, mana value 1, white), and
+  `Cast Wear // Tear (fused)` (`SplitFused`, `{1}{R}{W}`, mana value 3, red and
+  white). Casting it fused targets an artifact for Wear and an enchantment for
+  Tear independently (including targeting the same artifact enchantment with
+  both), resolves Wear before Tear (CR 702.102d), still resolves the remaining
+  half if only one target becomes illegal, and fizzles if every target becomes
+  illegal (CR 608.2b). Copies of a fused spell keep both halves, retarget both
+  independently, and resolve left then right; splicing onto a fused spell
+  appends after both halves.
+
+  Author a Fuse split card with `"keywords": ["fuse"]` on both halves of
+  `inset: {"Split": {"left": ..., "right": ...}}` (non-modal `Program::Effects`
+  halves only; modal Fuse halves fail catalog build).
+  `PrintedCharacteristics::combine_split_halves()` compiles the combined face's
+  `spell_effects` as left followed by right, scoping each half's lone inferred
+  target into its own `Effect::TargetClause` so the two halves never merge into
+  one target clause (CR 709.4d); non-Fuse split cards keep an empty combined
+  spell program. Per CR 702.102a, a fused cast is legal only from the caster's
+  own hand — hand-cast permissions such as Omniscience or Miracle can offer it,
+  whereas casts from a graveyard (flashback, Snapcaster Mage), exile (cascade,
+  impulse), library, or an opponent's hand offer only the individual halves.
+  Observations report `spell_profile = 9` (`SpellProfile::SplitFused`), priority
+  offers append ` (fused)`, policy inputs emit the `split_fused` inset word,
+  and the non-evergreen `fuse` keyword travels as a fact row without widening
+  observation columns.
 - **Flash and land timing.** After Scout's Warning resolves, you can play
   Dryad Arbor whenever you have priority on your turn and a land play left,
   including in the end step or with a spell on the stack. At any timing, this
