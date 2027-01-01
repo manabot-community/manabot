@@ -635,6 +635,57 @@
     "text_box": "When Golos enters, you may search your library for a land card, put that card onto the battlefield tapped, then shuffle.\n{2}{W}{U}{B}{R}{G}: Exile the top three cards of your library. You may play them this turn without paying their mana costs."
   },
   {
+    "key": "m20.knight_of_the_ebon_legion",
+    "scryfall_id": "29425426-7bf2-4872-aa35-c12c22801edd",
+    "name": "Knight of the Ebon Legion",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Knight"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "TurnHistory",
+              "who": "EachPlayer",
+              "count": "LifeLost",
+              "aggregate": "Max"
+            },
+            "op": "Ge",
+            "right": 4
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": 3, "toughness": 3}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["deathtouch"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "{2}{B}: This creature gets +3/+3 and gains deathtouch until end of turn.\nAt the beginning of your end step, if a player lost 4 or more life this turn, put a +1/+1 counter on this creature."
+  },
+  {
     "key": "m20.lotus_field",
     "scryfall_id": "0e013033-3995-4ba8-b0c3-0614c79aaaab",
     "name": "Lotus Field",
@@ -1135,5 +1186,60 @@
       }
     ],
     "text_box": "Draw a card if an opponent has cast a blue or black spell this turn. Spells you control can't be countered this turn. You and permanents you control gain hexproof from blue and from black until end of turn. (You and they can't be the targets of blue or black spells or abilities your opponents control.)"
+  },
+  {
+    "key": "m20.voracious_hydra",
+    "scryfall_id": "74bbe44f-864a-446c-bfc9-5f5188e663b8",
+    "name": "Voracious Hydra",
+    "mana_cost": "{X}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Hydra"],
+    "power": 0,
+    "toughness": 1,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "PutCounters",
+                    "on": "This",
+                    "kind": "plus_one_plus_one",
+                    "amount": {
+                      "value": "Property",
+                      "of": "This",
+                      "property": {"Counters": "plus_one_plus_one"}
+                    }
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "Opponent"},
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "Fight", "first": "This", "second": "Target"}]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "Trample\nThis creature enters with X +1/+1 counters on it.\nWhen this creature enters, choose one —\n• Double the number of +1/+1 counters on this creature.\n• This creature fights target creature you don't control."
   }
 ]

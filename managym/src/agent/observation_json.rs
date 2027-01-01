@@ -405,6 +405,9 @@ impl Serialize for CastPermissionJson<'_> {
         if value.until_your_next_end_step {
             map.serialize_entry("until_your_next_end_step", &true)?;
         }
+        if let Some(player) = &value.until_next_turn_of {
+            map.serialize_entry("until_next_turn_of", player)?;
+        }
         if value.one_of {
             map.serialize_entry("one_of", &true)?;
         }
@@ -478,6 +481,9 @@ impl Serialize for StackObjectJson<'_> {
         }
         if value.evidence_collected {
             map.serialize_entry("evidence_collected", &true)?;
+        }
+        if value.cast_condition_met {
+            map.serialize_entry("cast_condition_met", &true)?;
         }
         if value.from_prepared {
             map.serialize_entry("from_prepared", &true)?;
@@ -1155,6 +1161,10 @@ pub(super) struct WirePermanentData {
     pub class_level: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chosen_modes: Vec<usize>,
+    /// "Triggers only once" abilities of this object already put on the
+    /// stack (CR 603.2h).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub once_triggers_used: i32,
     /// "Once each turn" abilities this object has used this turn: activated
     /// abilities, once-each-turn triggers that fired and "do this only once
     /// each turn" options taken.
@@ -1242,6 +1252,8 @@ pub(super) struct WirePermanentData {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub crewed_vehicles: Vec<i32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub saddled_mounts: Vec<i32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chosen_permanents: Vec<i32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ability_resolutions: Vec<(usize, u32)>,
@@ -1251,6 +1263,13 @@ pub(super) struct WirePermanentData {
     /// marked.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dealt_damage_this_turn: bool,
+    /// Total damage dealt to it this turn (CR 120.3), when a card reads it.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub damage_received_this_turn: u32,
+    /// Creatures that crewed it this turn (CR 702.122a), departed crewers
+    /// included, when a card reads it.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub crewers_this_turn: u32,
     /// It has dealt damage since entering, when tracked by the match.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_dealt_damage: bool,
@@ -1346,6 +1365,8 @@ pub(super) struct WireStackObjectData {
     pub buyback: bool,
     #[serde(default)]
     pub evidence_collected: bool,
+    #[serde(default)]
+    pub cast_condition_met: bool,
     #[serde(default)]
     pub flash_cleanup_sacrifice: bool,
     #[serde(default)]
@@ -1447,6 +1468,7 @@ impl TryFrom<WirePermanentData> for PermanentData {
             noted_mana_types: crate::state::mana::ManaTypeSet::from_names(&w.noted_mana_types)?,
             class_level: w.class_level,
             chosen_modes: w.chosen_modes,
+            once_triggers_used: w.once_triggers_used,
             once_each_turn_used: w.once_each_turn_used,
             loyalty_activated_this_turn: w.loyalty_activated_this_turn,
             further_loyalty_activations_this_turn: w.further_loyalty_activations_this_turn,
@@ -1477,6 +1499,7 @@ impl TryFrom<WirePermanentData> for PermanentData {
             combat_damage_to_players: w.combat_damage_to_players,
             damaged_permanents: w.damaged_permanents,
             crewed_vehicles: w.crewed_vehicles,
+            saddled_mounts: w.saddled_mounts,
             chosen_permanents: w.chosen_permanents,
             ability_resolutions: w.ability_resolutions,
             activation_resolutions: w.activation_resolutions,
@@ -1486,6 +1509,8 @@ impl TryFrom<WirePermanentData> for PermanentData {
             kicked: w.kicked,
             cast_with: w.cast_with,
             dealt_damage_this_turn: w.dealt_damage_this_turn,
+            damage_received_this_turn: w.damage_received_this_turn,
+            crewers_this_turn: w.crewers_this_turn,
             has_dealt_damage: w.has_dealt_damage,
             has_dealt_damage_this_turn: w.has_dealt_damage_this_turn,
             tapped_this_turn: w.tapped_this_turn,
@@ -1571,6 +1596,7 @@ impl Serialize for PermanentData {
             noted_mana_types: self.noted_mana_types.names().map(str::to_owned).collect(),
             class_level: self.class_level,
             chosen_modes: self.chosen_modes.clone(),
+            once_triggers_used: self.once_triggers_used,
             once_each_turn_used: self.once_each_turn_used,
             loyalty_activated_this_turn: self.loyalty_activated_this_turn,
             further_loyalty_activations_this_turn: self.further_loyalty_activations_this_turn,
@@ -1599,6 +1625,7 @@ impl Serialize for PermanentData {
             combat_damage_to_players: self.combat_damage_to_players.clone(),
             damaged_permanents: self.damaged_permanents.clone(),
             crewed_vehicles: self.crewed_vehicles.clone(),
+            saddled_mounts: self.saddled_mounts.clone(),
             chosen_permanents: self.chosen_permanents.clone(),
             ability_resolutions: self.ability_resolutions.clone(),
             activation_resolutions: self.activation_resolutions.clone(),
@@ -1608,6 +1635,8 @@ impl Serialize for PermanentData {
             kicked: self.kicked,
             cast_with: self.cast_with.clone(),
             dealt_damage_this_turn: self.dealt_damage_this_turn,
+            damage_received_this_turn: self.damage_received_this_turn,
+            crewers_this_turn: self.crewers_this_turn,
             has_dealt_damage: self.has_dealt_damage,
             has_dealt_damage_this_turn: self.has_dealt_damage_this_turn,
             tapped_this_turn: self.tapped_this_turn,
@@ -1652,6 +1681,7 @@ impl From<WireStackObjectData> for StackObjectData {
             from_prepared: w.from_prepared,
             buyback: w.buyback,
             evidence_collected: w.evidence_collected,
+            cast_condition_met: w.cast_condition_met,
             flash_cleanup_sacrifice: w.flash_cleanup_sacrifice,
             flashback: w.flashback,
             chosen_creature_type: w.chosen_creature_type,

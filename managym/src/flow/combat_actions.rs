@@ -6,7 +6,7 @@ use crate::{
     agent::action::AgentError,
     flow::{
         combat::{AttackTarget, CombatState, DeclarationKind},
-        decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution},
+        decision::{Decision, Frame, RootCompletion},
         event::{BlockAssignment, BlockerStatus, GameEvent},
         functioning_abilities::StaticSource,
         game::{CombatDamagePass, Game},
@@ -24,10 +24,11 @@ use crate::{
 /// The declarations checked on a fork, in the order they must be made.
 pub(super) type AttackCompletion = std::collections::VecDeque<(PermanentId, Option<AttackTarget>)>;
 
-/// The next blocker whose share of the attacker’s damage is still a choice.
+/// The next combat damage choice, before or during assignment to blockers.
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct CombatDamageSplit {
     pub attacker: ObjectId,
-    pub blocker: ObjectId,
+    pub blocker: Option<ObjectId>,
     pub minimum: i32,
     pub remaining: i32,
     pub last: bool,
@@ -90,7 +91,6 @@ impl Game {
         mut visit: impl FnMut(CreatureRule) -> std::ops::ControlFlow<()>,
     ) -> std::ops::ControlFlow<()> {
         let board = self.layer_board();
-        let kinds = &board.static_kinds;
         let mut visit_rule = |source: StaticSource, ability: &StaticAbility| {
             if let StaticAbility::CreatureRule {
                 scope,
@@ -121,10 +121,10 @@ impl Game {
             }
             std::ops::ControlFlow::Continue(())
         };
-        if kinds.shared_creature_rules {
+        if board.has_feature(BoardFeature::SharedCreatureRules) {
             return self.try_for_each_functioning_static(None, visit_rule);
         }
-        if !kinds.self_creature_rules {
+        if !board.has_feature(BoardFeature::SelfCreatureRules) {
             return std::ops::ControlFlow::Continue(());
         }
         // Only "this creature" rules function, and those reach only their
@@ -389,7 +389,7 @@ impl Game {
 
     fn has_permitted_attack(&self, attacker: PermanentId) -> bool {
         // The opposing player is always among the declaration targets.
-        !self.may_have_restriction(Restriction::CantAttackYou)
+        !self.may_have_attack_you_restriction()
             || self
                 .declaration_targets(self.active_player())
                 .any(|target| self.attack_permitted(attacker, target))
@@ -403,17 +403,24 @@ impl Game {
     /// The mana that must be paid for one creature to attack `target`: the
     /// sum of the attack taxes the defending player's permanents and player
     /// effects impose (CR 508.1d), `None` when attacking it is free.
-    /// Planeswalkers and battles are never taxed by "can't attack you"
-    /// (CR 506.2).
+    /// Planeswalkers are taxed only by a static that names them
+    /// (`include_planeswalkers`); battles never are (CR 506.2).
     pub(crate) fn attack_tax(&self, target: AttackTarget) -> Option<ManaCost> {
-        let AttackTarget::Player(defender) = target else {
-            return None;
-        };
         if !self.may_have_attack_tax() {
             return None;
         }
+        let (defender, planeswalker) = match target {
+            AttackTarget::Player(defender) => (defender, false),
+            AttackTarget::Permanent(object) => {
+                let id = self.state.permanent_of(object)?;
+                if !self.characteristics(id).types.is_planeswalker() {
+                    return None;
+                }
+                (self.live_permanent(id).controller, true)
+            }
+        };
         let mut total: Option<ManaCost> = None;
-        if self.state.effects.has_attack_tax() {
+        if !planeswalker && self.state.effects.has_attack_tax() {
             for effect in self.player_effects(defender) {
                 if let crate::state::effect::Modification::AttackTax(cost) = &effect.modification {
                     total = Some(
@@ -425,16 +432,23 @@ impl Game {
             }
         }
         let _ = self.try_for_each_functioning_static(Some(defender), |source, ability| {
-            if let StaticAbility::AttackTax { cost, condition } = ability {
-                if condition.as_ref().is_none_or(|condition| {
-                    self.condition_holds(
-                        condition,
-                        source.controller,
-                        None,
-                        Some(source.object),
-                        None,
-                    )
-                }) {
+            if let StaticAbility::AttackTax {
+                cost,
+                condition,
+                include_planeswalkers,
+            } = ability
+            {
+                if (!planeswalker || *include_planeswalkers)
+                    && condition.as_ref().is_none_or(|condition| {
+                        self.condition_holds(
+                            condition,
+                            source.controller,
+                            None,
+                            Some(source.object),
+                            None,
+                        )
+                    })
+                {
                     total = Some(
                         total
                             .as_ref()
@@ -472,21 +486,51 @@ impl Game {
             .reduce(|total, cost| total.plus(&cost))
     }
 
+    fn may_have_attack_you_restriction(&self) -> bool {
+        self.may_have_restriction(Restriction::CantAttackYou)
+            || self.may_have_restriction(Restriction::CantAttackYouOrPlaneswalkers)
+    }
+
     /// Whether no "can't attack you" effect bars `attacker` from `target`
-    /// (CR 508.1c). Only the player is barred; a planeswalker or battle that
-    /// player controls stays attackable (CR 506.3).
+    /// (CR 508.1c). `CantAttackYou` bars only the player; a planeswalker or
+    /// battle that player controls stays attackable (CR 506.3).
+    /// `CantAttackYouOrPlaneswalkers` also bars their planeswalkers.
     pub(super) fn attack_permitted(&self, attacker: PermanentId, target: AttackTarget) -> bool {
-        let AttackTarget::Player(defender) = target else {
-            return true;
-        };
-        if !self.may_have_restriction(Restriction::CantAttackYou) {
+        if !self.may_have_attack_you_restriction() {
             return true;
         }
+        let (defender, planeswalker) = match target {
+            AttackTarget::Player(defender) => (defender, false),
+            AttackTarget::Permanent(object) => {
+                let Some(id) = self.state.permanent_of(object) else {
+                    return true;
+                };
+                if !self.characteristics(id).types.is_planeswalker() {
+                    return true;
+                }
+                (self.live_permanent(id).controller, true)
+            }
+        };
         let board = self.layer_board();
-        let barred = self
-            .restriction_sources(&board, attacker, Restriction::CantAttackYou)
-            .any(|source| self.live_permanent(source).controller == defender);
-        !barred
+        // A player-scoped record (a resolved ability's "can't attack you or
+        // planeswalkers you control this turn") outlives its source and also
+        // reaches creatures that enter later (CR 611.2c).
+        let player_bars = self
+            .player_effects(self.live_permanent(attacker).controller)
+            .any(|record| {
+                record.controller == defender
+                    && record.modification
+                        == crate::state::effect::Modification::Restriction(
+                            Restriction::CantAttackYouOrPlaneswalkers,
+                        )
+            });
+        let bars = |restriction| {
+            self.restriction_sources(&board, attacker, restriction)
+                .any(|source| self.live_permanent(source).controller == defender)
+        };
+        !(player_bars
+            || bars(Restriction::CantAttackYouOrPlaneswalkers)
+            || !planeswalker && bars(Restriction::CantAttackYou))
     }
 
     /// Whether the active player could still pay every attack tax if
@@ -547,16 +591,21 @@ impl Game {
         };
         let needs_partner =
             lone.is_some_and(|id| self.has_restriction(id, Restriction::CantAttackAlone));
-        let opponent = AttackTarget::Player(self.non_active_player());
-        let owes_tax = target == Some(opponent)
-            || declared.iter().any(|&(_, target)| target == Some(opponent));
+        let owes_tax = target.is_some_and(|t| self.attack_tax(t).is_some())
+            || declared
+                .iter()
+                .any(|&(_, t)| t.is_some_and(|t| self.attack_tax(t).is_some()));
         let needs_untaxed_attack = owes_tax
             && combat
                 .attackers_to_declare
                 .iter()
                 .any(|&id| self.must_attack(id))
             && self.untaxed_attack_exists();
-        (needs_partner || needs_untaxed_attack) && self.attack_tax(opponent).is_some()
+        (needs_partner
+            && self
+                .declaration_targets(self.active_player())
+                .any(|target| self.attack_tax(target).is_some()))
+            || needs_untaxed_attack
     }
 
     // Each candidate already meets its obligation and can pay at this prefix.
@@ -608,29 +657,221 @@ impl Game {
         }
     }
 
-    /// CR 508.1h: once every creature has answered, the active player pays
-    /// the declaration's total attack tax through the resolution payment.
-    /// Each declaration was offered only while the total stayed payable, so
-    /// the payment can't be declined.
-    pub(crate) fn charge_attack_tax(&mut self, active: PlayerId) -> bool {
-        let Some(owed) = self.declared_attack_tax() else {
+    /// CR 508.1h, 509.1d: each declaration was offered only while payable.
+    /// Commit the total once, before suspending for mana choices.
+    pub(super) fn charge_declaration_tax(&mut self, kind: DeclarationKind) -> bool {
+        let (player, owed) = match kind {
+            DeclarationKind::Attackers => (self.active_player(), self.declared_attack_tax()),
+            DeclarationKind::Blockers => (self.non_active_player(), self.declared_block_tax()),
+        };
+        let Some(owed) = owed else {
             return false;
         };
-        self.state.mark_attack_tax_charged();
+        self.state.mark_tax_charged(kind);
         let mut payment = crate::flow::payment::PaymentProgress::new(
-            active,
+            player,
             vec![crate::flow::payment::CostComponent::mana(owed)],
             Vec::new(),
             Vec::new(),
         );
         payment.committed = true;
-        let mut frame = EffectFrame::new(active, Vec::new());
-        frame.completion = FrameCompletion::Continue;
-        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-            frame,
-            decision: payment.decision(),
-        });
+        self.suspend_rule_decision(payment.decision());
         true
+    }
+
+    /// Sum of all functioning taxes on one blocker (CR 509.1c).
+    fn block_tax(&self) -> Option<ManaCost> {
+        if !self.may_have_board_feature(BoardFeature::BlockTax) {
+            return None;
+        }
+        let mut total: Option<ManaCost> = None;
+        let _ = self.try_for_each_functioning_static(None, |source, ability| {
+            if let StaticAbility::BlockTax { cost, condition } = ability {
+                if condition.as_ref().is_none_or(|condition| {
+                    self.condition_holds(
+                        condition,
+                        source.controller,
+                        None,
+                        Some(source.object),
+                        None,
+                    )
+                }) {
+                    total = Some(
+                        total
+                            .as_ref()
+                            .map_or_else(|| cost.clone(), |t| t.plus(cost)),
+                    );
+                }
+            }
+            std::ops::ControlFlow::Continue(())
+        });
+        total
+    }
+
+    /// The blockers declared so far this step, each counted once however many
+    /// attackers it blocks (CR 509.1d).
+    fn declared_blocker_count(&self) -> usize {
+        let Some(combat) = self.state.combat.as_ref() else {
+            return 0;
+        };
+        let mut seen: Vec<PermanentId> = Vec::new();
+        for &blocker in combat.attacker_to_blockers.values().flatten() {
+            if !seen.contains(&blocker) {
+                seen.push(blocker);
+            }
+        }
+        seen.len()
+    }
+
+    /// The total block tax owed by the creatures declared so far, `None`
+    /// when blocking is free.
+    fn declared_block_tax(&self) -> Option<ManaCost> {
+        let per = self.block_tax()?;
+        let count = self.declared_blocker_count();
+        (count > 0).then(|| (1..count).fold(per.clone(), |total, _| total.plus(&per)))
+    }
+
+    /// Additional affordable blockers, or None when blocking is free.
+    /// A blocking mana creature can pay its own tax.
+    pub(super) fn block_budget(&self, remaining: usize) -> Option<usize> {
+        let per = self.block_tax()?;
+        let declared = self.declared_blocker_count();
+        let defender = self.non_active_player();
+        let pool = self.pooled_mana(defender);
+        let permissions =
+            crate::flow::payment::CostPermissionContext::from_help(Default::default());
+        let mut owed = (0..declared).fold(per.clone(), |total, _| total.plus(&per));
+        for additional in 0..remaining {
+            if !self.payable_with_help(defender, &pool, &owed, permissions) {
+                return Some(additional);
+            }
+            owed = owed.plus(&per);
+        }
+        Some(remaining)
+    }
+
+    /// CR 702.154a, 508.1g: once every attacker is declared, the active
+    /// player may pay each Enlist instance's optional cost, before attack
+    /// costs are paid. Suspends on the first offer that has a candidate.
+    pub(crate) fn offer_enlist(&mut self, active: PlayerId) -> bool {
+        let Some(combat) = self.state.combat.as_ref() else {
+            return false;
+        };
+        // Each attacker occurs once. Only earlier calls can have asked
+        // about an attacker we haven't reached yet.
+        let prior = combat.enlist_asked.len();
+        let mut no_helpers = false;
+        let mut index = combat.already_attacking;
+        while let Some(combat) = self.state.combat.as_ref() {
+            let Some(&(attacker, _)) = combat.attack_targets.get(index) else {
+                break;
+            };
+            index += 1;
+            let instances = self.enlist_instances(attacker);
+            if instances == 0 {
+                continue;
+            }
+            let asked = combat.enlist_asked[..prior]
+                .iter()
+                .filter(|&&a| a == attacker)
+                .count();
+            let remaining = instances.saturating_sub(asked);
+            if remaining == 0 {
+                continue;
+            }
+            if no_helpers {
+                self.state.record_enlist_questions(attacker, remaining);
+                continue;
+            }
+            let Some(object) = self.permanent_object(attacker) else {
+                self.state.record_enlist_questions(attacker, remaining);
+                continue;
+            };
+            let mut frame = Frame::new(active, Vec::new());
+            frame.bind_source(Some(object), Some(object));
+            let frame = frame.with_root(RootCompletion::Continue);
+            let decision = Decision::ChooseObject {
+                player: active,
+                clause: crate::state::ability::ObjectClause::creature_you_control(),
+                excluded: vec![attacker],
+                optional: true,
+                effect: Box::new(crate::state::ability::Effect::Enlist),
+            };
+            if self
+                .choice_candidates(&decision, Asker::Frame(&frame))
+                .is_empty()
+            {
+                // Every attacker is already excluded by the nonattacking
+                // requirement. Control, tap eligibility and tax are identical
+                // until a choice resumes the declaration.
+                no_helpers = true;
+                self.state.record_enlist_questions(attacker, remaining);
+                continue;
+            }
+            self.state.record_enlist_questions(attacker, 1);
+            self.suspend_resolution(frame, decision);
+            return true;
+        }
+        false
+    }
+
+    fn enlist_instances(&self, id: PermanentId) -> usize {
+        let Some(permanent) = self.state.permanents[id].as_ref() else {
+            return 0;
+        };
+        self.with_layer_board(|board| {
+            board.get(id).map_or(0, |own| {
+                self.functioning_battlefield_statics(permanent.object, &own.static_abilities)
+                    .filter(|(_, ability)| matches!(ability, StaticAbility::Enlist))
+                    .count()
+            })
+        })
+    }
+
+    /// CR 702.154a–b: `attacker` taps `enlisted`; the "when you do" trigger
+    /// adds the enlisted creature's power as it resolves (CR 608.2h).
+    pub(crate) fn enlist(&mut self, attacker: PermanentId, enlisted: PermanentId) {
+        use crate::state::{
+            ability::{
+                Aggregate, Effect, InlineTrigger, ObjectProperty, ObjectSelector, TriggerCarrier,
+            },
+            effect::Modification,
+        };
+        self.break_simultaneous_batch();
+        let tapper = self.state.permanents[attacker]
+            .as_ref()
+            .map(|p| p.controller);
+        self.tap_in_batch(enlisted, false, tapper);
+        self.emit(GameEvent::CreatureEnlisted { attacker, enlisted });
+        let (Some(object), Some(controller)) = (
+            self.permanent_object(attacker),
+            self.state.permanents[attacker]
+                .as_ref()
+                .map(|p| p.controller),
+        ) else {
+            return;
+        };
+        let pump = Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::ModifyPt {
+                // CR 107.1b: a negative power adds 0.
+                power: crate::state::ability::EffectValue::Arithmetic {
+                    op: crate::state::ability::ArithmeticOp::Max,
+                    left: Box::new(crate::state::ability::EffectValue::Fixed(0)),
+                    right: Box::new(
+                        ObjectSelector::Triggering.property(ObjectProperty::Power, Aggregate::Sum),
+                    ),
+                },
+                toughness: crate::state::ability::EffectValue::Fixed(0),
+            },
+        );
+        let inline = InlineTrigger::new(TriggerCarrier::Reflexive, vec![pump]);
+        self.enqueue_inline_trigger(
+            crate::state::game_object::AbilitySource::exact(object),
+            controller,
+            inline,
+            Some(crate::state::game_object::Target::Permanent(enlisted)),
+        );
     }
 
     pub(crate) fn declare_attacker(
@@ -744,7 +985,10 @@ impl Game {
         if !has_vigilance {
             // CR 508.1f — Attackers without vigilance become tapped, which
             // fires "becomes tapped" triggers.
-            self.tap_in_batch(permanent_id, false);
+            let attacker = self.state.permanents[permanent_id]
+                .as_ref()
+                .map(|p| p.controller);
+            self.tap_in_batch(permanent_id, false, attacker);
         }
         if let Some(combat) = self.state.combat_mut() {
             combat.attack_targets.push((permanent_id, Some(target)));
@@ -907,9 +1151,9 @@ impl Game {
             })
     }
 
-    pub(crate) fn resolve_combat_damage(&mut self) {
+    pub(crate) fn resolve_combat_damage(&mut self) -> Result<(), AgentError> {
         let Some(combat) = &self.state.combat else {
-            return;
+            return Ok(());
         };
         let pass = if combat.regular_damage_step {
             CombatDamagePass::NormalWithFirstStrike
@@ -922,17 +1166,46 @@ impl Game {
                 CombatDamagePass::FirstStrike
             }
         };
-        let mut frame = EffectFrame::new(self.active_player(), Vec::new());
-        frame.completion = FrameCompletion::Continue;
-        self.assign_combat_damage(frame, pass, Vec::new());
+        let frame =
+            Frame::new(self.active_player(), Vec::new()).with_root(RootCompletion::Continue);
+        self.assign_combat_damage(frame, pass, Vec::new(), None)
     }
 
     pub(crate) fn assign_combat_damage(
         &mut self,
-        mut frame: EffectFrame,
+        mut frame: super::decision::Execution,
         pass: CombatDamagePass,
         assigned: Vec<i32>,
-    ) {
+        unblocked_answer: Option<ObjectId>,
+    ) -> Result<(), AgentError> {
+        // The binary choice is always this attacker's first assignment. A
+        // decline can still prompt for a split on the very same attacker.
+        let start = unblocked_answer.and_then(|attacker| {
+            let permanent = self.state.permanent_of(attacker)?;
+            self.state
+                .combat
+                .as_ref()?
+                .attackers()
+                .position(|id| id == permanent)
+        });
+        if let (Some(start), Some(answer)) = (start, assigned.last()) {
+            let next = self.visit_combat_damage_from(
+                start,
+                pass,
+                std::slice::from_ref(answer),
+                |_, _, _| {},
+            );
+            debug_assert_eq!(
+                next,
+                self.visit_combat_damage(pass, &assigned, |_, _, _| {})
+            );
+            if let Some(split) = next {
+                self.suspend_combat_damage(frame, pass, assigned, split);
+                return Ok(());
+            }
+        }
+
+        // CR 510.2 deals all assignments together, including earlier attackers.
         let mut events = Vec::new();
         let result = self.visit_combat_damage(pass, &assigned, |source, target, amount| {
             events.push(ProposedEvent::Damage {
@@ -946,24 +1219,33 @@ impl Game {
         match result {
             None => {
                 frame.batch = Some(self.event_batch(EventBinding::Combat, events));
-                self.run_frame(frame);
+                self.run_execution(frame)?;
             }
-            Some(split) => {
-                *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                    frame,
-                    decision: Decision::AssignCombatDamage {
-                        player: self.active_player(),
-                        attacker: split.attacker,
-                        blocker: split.blocker,
-                        minimum: split.minimum,
-                        remaining: split.remaining,
-                        last: split.last,
-                        pass,
-                        assigned,
-                    },
-                });
-            }
+            Some(split) => self.suspend_combat_damage(frame, pass, assigned, split),
         }
+        Ok(())
+    }
+
+    fn suspend_combat_damage(
+        &mut self,
+        frame: super::decision::Execution,
+        pass: CombatDamagePass,
+        assigned: Vec<i32>,
+        split: CombatDamageSplit,
+    ) {
+        self.suspend_resolution(
+            frame,
+            Decision::AssignCombatDamage {
+                player: self.active_player(),
+                attacker: split.attacker,
+                blocker: split.blocker,
+                minimum: split.minimum,
+                remaining: split.remaining,
+                last: split.last,
+                pass,
+                assigned,
+            },
+        );
     }
 
     /// Whether a creature recorded in combat still takes part: one that
@@ -971,6 +1253,24 @@ impl Game {
     /// attacker it blocked stays blocked (CR 506.4).
     pub(crate) fn still_in_combat(&self, permanent_id: PermanentId) -> bool {
         self.state.permanents[permanent_id].is_some() && !self.is_phased_out(permanent_id)
+    }
+
+    /// Whether an attack at `target` is at `controller` or a planeswalker they
+    /// control; a Battle or another player's planeswalker is not (CR 506.2).
+    pub(crate) fn attack_target_is_player_or_planeswalker(
+        &self,
+        target: AttackTarget,
+        controller: PlayerId,
+    ) -> bool {
+        match target {
+            AttackTarget::Player(player) => player == controller,
+            AttackTarget::Permanent(object) => {
+                self.lookup_current_permanent(object).is_ok_and(|id| {
+                    self.live_permanent(id).controller == controller
+                        && self.characteristics(id).types.is_planeswalker()
+                })
+            }
+        }
     }
 
     /// The attacker this creature blocks, if the attacker is still in combat.
@@ -1022,14 +1322,24 @@ impl Game {
         &self,
         pass: CombatDamagePass,
         assignments: &[i32],
+        assign: impl FnMut(ObjectId, ProposedDamageTarget, i32),
+    ) -> Option<CombatDamageSplit> {
+        self.visit_combat_damage_from(0, pass, assignments, assign)
+    }
+
+    fn visit_combat_damage_from(
+        &self,
+        start: usize,
+        pass: CombatDamagePass,
+        assignments: &[i32],
         mut assign: impl FnMut(ObjectId, ProposedDamageTarget, i32),
     ) -> Option<CombatDamageSplit> {
         let combat = self.state.combat.as_ref().expect("combat damage step");
         let board = self.layer_board();
         let mut choices = assignments.iter().copied();
 
-        for attacker_id in combat.attackers() {
-            let defender = match combat.defender(attacker_id) {
+        for &(attacker_id, target) in &combat.attack_targets[start..] {
+            let defender = match target {
                 Some(AttackTarget::Player(player)) => Some(ProposedDamageTarget::Player(player)),
                 Some(AttackTarget::Permanent(object))
                     if self.is_valid_permanent_defender(object) =>
@@ -1077,6 +1387,35 @@ impl Game {
             if !attacker_deals {
                 continue;
             }
+            // CR 510.1c: a blocked creature that may assign as though
+            // unblocked chooses once per damage step, all or nothing. The
+            // choice is skipped when both answers deal the same damage.
+            if combat.is_blocked(attacker_id)
+                && attacker_damage > 0
+                && (!blockers.is_empty() || (!attacker_has_trample && defender.is_some()))
+                && self.creature_rule(
+                    attacker_id,
+                    board.view(attacker_id),
+                    self.live_permanent(attacker_id).controller,
+                    CreatureRule::AssignDamageAsUnblocked,
+                )
+            {
+                let Some(answer) = choices.next() else {
+                    return Some(CombatDamageSplit {
+                        attacker: attacker_ref,
+                        blocker: None,
+                        minimum: 0,
+                        remaining: attacker_damage,
+                        last: false,
+                    });
+                };
+                if answer == 1 {
+                    if let Some(target) = defender {
+                        assign(attacker_ref, target, attacker_damage);
+                    }
+                    continue;
+                }
+            }
             let mut remaining_damage = attacker_damage;
             let mut can_trample = attacker_has_trample && defender.is_some();
             for (index, &blocker_id) in blockers.iter().enumerate() {
@@ -1112,7 +1451,7 @@ impl Game {
                 } else {
                     return Some(CombatDamageSplit {
                         attacker: attacker_ref,
-                        blocker: blocker.object,
+                        blocker: Some(blocker.object),
                         minimum,
                         remaining: remaining_damage,
                         last,
@@ -1363,6 +1702,10 @@ impl Game {
         }
         // CR 702.28b: shadow blocks and is blocked only across shadow.
         if attacker_keywords.has(Keyword::Shadow) != blocker_keywords.has(Keyword::Shadow) {
+            return false;
+        }
+        // CR 702.118b: skulk can't be blocked by creatures with greater power.
+        if attacker_keywords.has(Keyword::Skulk) && blocker_view.power > attacker_view.power {
             return false;
         }
         // CR 702.36b.

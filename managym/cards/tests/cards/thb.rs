@@ -448,6 +448,22 @@ fn underworld_breach_grants_escape_for_mana_plus_three_other_cards() {
     cast_card(&mut s, bolt);
     crate::support::play::target_opponent(&mut s);
     assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Graveyard));
+
+    // CR 601.2g–i. Losing Breach during payment cannot change the chosen keyword.
+    let mut departed = s.clone();
+    crate::support::game::move_card(&mut departed, breach_card, ZoneType::Graveyard);
+    for viewer in [0, 1] {
+        let view = managym::agent::observation::Observation::for_player(
+            departed.game(),
+            managym::state::game_object::PlayerId(viewer),
+        );
+        assert_eq!(view.stack_objects[0].cast_with.as_deref(), Some("Escape"));
+    }
+    pay_rest(&mut departed);
+    assert!(top_spell(&departed)
+        .spent
+        .was_cast_with(managym::state::permission::PlayKeyword::Escape));
+
     for card in [ogre, wurm, giant] {
         select_card(&mut s, card);
     }
@@ -1040,6 +1056,77 @@ fn thassas_oracle_counts_a_blue_aura_you_control_on_an_opponents_permanent() {
     assert!(s.game().is_game_over(), "devotion 3 reaches library size 3");
 }
 
+/// Aphemia exiles an enchantment card from its controller's graveyard at their
+/// end step to make a 2/2 Zombie, and makes nothing when declined.
+#[test]
+fn aphemia_the_cacophony_trades_graveyard_enchantments_for_zombies() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::{offered_cards, zone_of};
+    use crate::support::play::{choose, select_card, settle};
+    use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Aphemia, the Cacophony",
+        "Aphemia, the Cacophony",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Aphemia, the Cacophony");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let other = plant_in_graveyard(&mut s, 0, "Aphemia, the Cacophony");
+
+    s.advance_to_active_step(0, StepKind::End);
+    crate::support::play::resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Zombie Token").is_empty());
+    assert_eq!(zone_of(&s, other), Some(ZoneType::Graveyard));
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::End);
+    crate::support::play::resolve_top(&mut s);
+    assert!(
+        !offered_cards(&s).contains(&ogre),
+        "only enchantment cards qualify"
+    );
+    select_card(&mut s, other);
+    settle(&mut s);
+    let zombies = s.battlefield_permanents_named(0, "Zombie Token");
+    assert_eq!(zombies.len(), 1);
+    assert_eq!(s.game().characteristics(zombies[0]).pt(), (2, 2));
+    assert_eq!(zone_of(&s, other), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// Oracle rulings (2020-01-24): at most one enchantment card is exiled, and
+/// Aphemia dying in response may exile itself.
+#[test]
+fn aphemia_exiles_at_most_one_card_and_may_exile_itself_after_dying() {
+    use crate::support::game::{five_color_setup, move_card, plant_in_graveyard};
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{resolve_top, select_card, settle};
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Aphemia, the Cacophony"]);
+    s.force_permanent_on_battlefield(0, "Aphemia, the Cacophony");
+    let a = plant_in_graveyard(&mut s, 0, "Aphemia, the Cacophony");
+    let b = plant_in_graveyard(&mut s, 0, "Aphemia, the Cacophony");
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    select_card(&mut s, a);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
+    assert_eq!(zone_of(&s, b), Some(ZoneType::Graveyard));
+
+    let mut s = five_color_setup(&["Aphemia, the Cacophony"]);
+    let aphemia_perm = s.force_permanent_on_battlefield(0, "Aphemia, the Cacophony");
+    let card = card_of(&s, aphemia_perm);
+    s.advance_to_active_step(0, StepKind::End);
+    let dead = move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    select_card(&mut s, dead);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, dead), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
+}
+
 mod the_akroan_war {
     use crate::support::{
         game::{
@@ -1610,6 +1697,146 @@ fn woe_strider_escapes_with_counters_only_when_escaped_and_cannot_sacrifice_itse
     assert_eq!(s.battlefield_permanents_named(0, "Woe Strider").len(), 1);
 }
 
+mod polukranos_unchained {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, set_counters},
+        inspect::{can_cast, counters_of, offered_cards, permanent_named},
+        play::{
+            activate_named, cast, cast_card, pay_rest, resolve_everything, select_card, settle,
+        },
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    /// Hard cast: six counters. Escaped: twelve (CR 614.1c "instead").
+    #[test]
+    fn enters_with_six_counters_or_twelve_when_escaped() {
+        let mut s = five_color_setup(&["Polukranos, Unchained"]);
+        cast(&mut s, "Polukranos, Unchained");
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        let hard = permanent_named(&s, "Polukranos, Unchained");
+        assert_eq!(counters_of(&s, hard, CounterKind::PlusOnePlusOne), 6);
+        assert_eq!(s.game().characteristics(hard).pt(), (6, 6));
+
+        let mut s = five_color_setup(&[
+            "Polukranos, Unchained",
+            "Gray Ogre",
+            "Hill Giant",
+            "Craw Wurm",
+            "Forest",
+            "Llanowar Elves",
+            "Shivan Dragon",
+        ]);
+        let card = plant_in_graveyard(&mut s, 0, "Polukranos, Unchained");
+        for name in [
+            "Gray Ogre",
+            "Hill Giant",
+            "Craw Wurm",
+            "Forest",
+            "Llanowar Elves",
+            "Shivan Dragon",
+        ] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, card));
+        cast_card(&mut s, card);
+        for c in offered_cards(&s) {
+            select_card(&mut s, c);
+        }
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        let escaped = permanent_named(&s, "Polukranos, Unchained");
+        assert_eq!(counters_of(&s, escaped, CounterKind::PlusOnePlusOne), 12);
+        assert_eq!(s.game().characteristics(escaped).pt(), (12, 12));
+    }
+
+    /// "Another target creature" is mandatory (CR 602.2b, 115.1c): with no
+    /// other creature on the battlefield the fight is not offered.
+    #[test]
+    fn fight_is_not_offered_without_another_creature() {
+        let mut s = five_color_setup(&["Polukranos, Unchained"]);
+        let hydra = s.force_permanent_on_battlefield(0, "Polukranos, Unchained");
+        set_counters(&mut s, hydra, CounterKind::PlusOnePlusOne, 6);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!crate::support::inspect::can_activate(&s, hydra));
+    }
+
+    /// Damage dealt to it is prevented and removes that many counters; fighting
+    /// a bigger creature prevents all of it and removes every counter, so it
+    /// dies as a 0/0 (rulings 2020-01-24).
+    #[test]
+    fn fight_damage_is_prevented_and_removes_that_many_counters() {
+        for (foe, counters_left, survives) in [("Gray Ogre", 4, true), ("Craw Wurm", 0, false)] {
+            let mut s = five_color_setup(&["Polukranos, Unchained", foe]);
+            let hydra = s.force_permanent_on_battlefield(0, "Polukranos, Unchained");
+            set_counters(&mut s, hydra, CounterKind::PlusOnePlusOne, 6);
+            let foe_id = s.force_permanent_on_battlefield(1, foe);
+            activate_named(&mut s, "Polukranos, Unchained", 0);
+            assert!(s.choose_target(Target::Permanent(foe_id)));
+            settle(&mut s);
+            assert!(s.game().state.permanents[foe_id].is_none(), "{foe} dies");
+            let left = s.game().state.permanents[hydra].as_ref();
+            assert_eq!(left.is_some(), survives, "{foe}");
+            if let Some(left) = left {
+                assert_eq!(left.damage, 0, "all damage was prevented");
+                assert_eq!(
+                    left.counter_count(CounterKind::PlusOnePlusOne),
+                    counters_left
+                );
+            }
+        }
+    }
+
+    /// If the target is gone when the fight resolves, or Polukranos is, no
+    /// damage is dealt (ruling 2020-01-24).
+    #[test]
+    fn fight_does_nothing_when_a_fighter_left_before_resolution() {
+        use crate::support::{game::move_card, inspect::card_of};
+        use managym::state::zone::ZoneType;
+        for target_leaves in [true, false] {
+            let mut s = five_color_setup(&["Polukranos, Unchained", "Gray Ogre"]);
+            let hydra = s.force_permanent_on_battlefield(0, "Polukranos, Unchained");
+            set_counters(&mut s, hydra, CounterKind::PlusOnePlusOne, 6);
+            let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let hydra_card = card_of(&s, hydra);
+            let foe_card = card_of(&s, foe);
+            activate_named(&mut s, "Polukranos, Unchained", 0);
+            assert!(s.choose_target(Target::Permanent(foe)));
+            pay_rest(&mut s);
+            let gone = if target_leaves { foe_card } else { hydra_card };
+            move_card(&mut s, gone, ZoneType::Graveyard);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            settle(&mut s);
+            if target_leaves {
+                let left = s.game().state.permanents[hydra].as_ref().unwrap();
+                assert_eq!(left.damage, 0);
+                assert_eq!(left.counter_count(CounterKind::PlusOnePlusOne), 6);
+            } else {
+                let foe = s.game().state.permanents[foe].as_ref().unwrap();
+                assert_eq!(foe.damage, 0, "Polukranos left, so nothing dealt damage");
+            }
+        }
+    }
+
+    /// Damage that can't be prevented is dealt and removes that many counters
+    /// at once, so 3 damage on a 6/6 leaves a 3/3 with 3 damage: it dies.
+    #[test]
+    fn unpreventable_damage_is_dealt_while_removing_counters() {
+        let mut s = five_color_setup(&["Polukranos, Unchained", "Impractical Joke"]);
+        let hydra = s.force_permanent_on_battlefield(0, "Polukranos, Unchained");
+        set_counters(&mut s, hydra, CounterKind::PlusOnePlusOne, 6);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Impractical Joke");
+        assert!(s.choose_target(Target::Permanent(hydra)));
+        settle(&mut s);
+        assert!(
+            s.game().state.permanents[hydra].is_none(),
+            "dealt 3 damage and lost 3 counters together"
+        );
+    }
+}
+
 mod heliod_sun_crowned {
     use crate::support::{
         game::five_color_setup,
@@ -1913,4 +2140,82 @@ fn akroan_war_forces_an_attack_then_kills_the_attacker_and_returns_the_stolen_cr
     assert_eq!(zone_of(&s, attacker), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, war), Some(ZoneType::Graveyard));
     assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
+}
+
+#[test]
+fn setessan_champion_triggers_on_enchantments_only() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Setessan Champion", "Honor of the Pure", "Sol Ring"]);
+    let champion = s.force_permanent_on_battlefield(0, "Setessan Champion");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Sol Ring");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, champion, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    cast(&mut s, "Honor of the Pure");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, champion, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Oracle ruling: the constellation draw still happens when Setessan Champion
+/// has left the battlefield before its trigger resolves.
+#[test]
+fn setessan_champion_still_draws_after_it_leaves_with_its_trigger_on_the_stack() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{bolt, cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Setessan Champion", "Honor of the Pure", "Lightning Bolt"]);
+    let champion = s.force_permanent_on_battlefield(0, "Setessan Champion");
+    cast(&mut s, "Honor of the Pure");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    bolt(&mut s, champion);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Setessan Champion")
+        .is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Oracle ruling: an Aura spell whose target is gone is put into the graveyard
+/// without entering, so constellation does not trigger.
+#[test]
+fn setessan_champion_ignores_an_aura_with_an_illegal_target() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{bolt, cast, pay_rest, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Setessan Champion",
+        "Pacifism",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let champion = s.force_permanent_on_battlefield(0, "Setessan Champion");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Pacifism").is_empty());
+    assert_eq!(counters_of(&s, champion, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }

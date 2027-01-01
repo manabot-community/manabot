@@ -121,6 +121,8 @@ impl<'a> Fighter<'a> {
                 || self.body.keywords.has(Keyword::Reach))
             // CR 702.28b: shadow creatures block and are blocked only by shadow.
             && attacker.body.keywords.has(Keyword::Shadow) == self.body.keywords.has(Keyword::Shadow)
+            // CR 702.118b: skulk isn't blocked by greater power.
+            && (!attacker.body.keywords.has(Keyword::Skulk) || self.power <= attacker.power)
             // CR 702.36b: fear is blocked only by artifact and/or black creatures.
             && (!attacker.body.keywords.has(Keyword::Fear)
                 || self.body.card_types.is_artifact
@@ -268,7 +270,14 @@ pub(super) fn assign_damage(
     board: &Board<'_>,
     plan: &mut Option<DamageAssignment>,
 ) -> Option<usize> {
-    let [attacker_id, blocker_id, ..] = board.actions.first()?.focus.as_slice() else {
+    let focus = board.actions.first()?.focus.as_slice();
+    if let [_attacker_only] = focus {
+        // CR 510.1c: the unblocked choice names no blocker. Mode 1 sends
+        // all damage to the defender; take it as a blocked attacker that
+        // may do so is usually better off than splitting among blockers.
+        return board.actions.iter().position(|a| a.mode_index == Some(1));
+    }
+    let [attacker_id, blocker_id, ..] = focus else {
         return None;
     };
     let attacker = Fighter::new(board.permanent(*attacker_id)?);
@@ -850,6 +859,15 @@ mod tests {
         artifact.colors = Some(vec![]);
         artifact.card_types.is_artifact = true;
         assert!(Fighter::new(&artifact).can_block(Fighter::new(&fear)));
+
+        let mut skulk = creature(7, 10, 2, 2);
+        skulk.characteristics.keywords.0.insert(Keyword::Skulk);
+        let greater = creature(8, 20, 3, 3);
+        let equal = creature(9, 20, 2, 2);
+        let lesser = creature(10, 20, 1, 1);
+        assert!(!Fighter::new(&greater).can_block(Fighter::new(&skulk)));
+        assert!(Fighter::new(&equal).can_block(Fighter::new(&skulk)));
+        assert!(Fighter::new(&lesser).can_block(Fighter::new(&skulk)));
     }
 
     #[test]

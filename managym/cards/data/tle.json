@@ -553,6 +553,32 @@
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)"
   },
   {
+    "key": "tle.fire_nation_occupation",
+    "scryfall_id": "3455d55e-aef5-4eb1-bcd9-1ff9d1ab3698",
+    "name": "Fire Nation Occupation",
+    "mana_cost": "{2}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.soldier", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"Not": "YourTurn"},
+            "condition": {"when": "Casts", "who": "You"}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.soldier", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, create a 2/2 red Soldier creature token with firebending 1. (Whenever it attacks, add {R}. This mana lasts until end of combat.)\nWhenever you cast a spell during an opponent's turn, create a 2/2 red Soldier creature token with firebending 1."
+  },
+  {
     "key": "tle.fire_nation_s_conquest",
     "scryfall_id": "b6fcdc4c-547a-4df4-93c8-911fd400c837",
     "name": "Fire Nation's Conquest",
@@ -1162,6 +1188,54 @@
       }
     ],
     "text_box": "Whenever an opponent casts a noncreature spell, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nWhenever a creature deals combat damage to you, sacrifice a Food token.\nTap two untapped Foods you control: Add one mana of any color."
+  },
+  {
+    "key": "tle.the_duke_rebel_sentry",
+    "scryfall_id": "cd9d91a8-7315-4355-af99-941f3cf7398c",
+    "name": "The Duke, Rebel Sentry",
+    "mana_cost": "{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rebel", "Ally"],
+    "power": 0,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "RemoveCounters", "from": "This", "count": 1}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["hexproof"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": 1}
+    ],
+    "text_box": "The Duke enters with a +1/+1 counter on him.\n{T}, Remove a counter from The Duke: Put a +1/+1 counter on another target creature you control. It gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)"
   },
   {
     "key": "tle.the_terror_of_serpent_s_pass",

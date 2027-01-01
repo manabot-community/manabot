@@ -249,7 +249,7 @@ fn formidable_activation_checks_power_only_when_activated() {
         play::activate,
     };
     use managym::state::{
-        ability::{Ability, Effect},
+        ability::{Effect, TriggeredAbility},
         card::{ActivatedAbilityDefinition, ActivationRestrictions},
         effect::Modification,
         permanent::CounterKind,
@@ -258,8 +258,7 @@ fn formidable_activation_checks_power_only_when_activated() {
     let mut s = five_color_setup(&[name, "Gray Ogre"]);
     let surrak = s.force_permanent_on_battlefield(0, name);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let Ability::Triggered { intervening_if, .. } =
-        &s.game().state[card_of(&s, surrak)].abilities[0];
+    let TriggeredAbility { intervening_if, .. } = &s.game().state[card_of(&s, surrak)].abilities[0];
     let ability = ActivatedAbilityDefinition {
         restrictions: ActivationRestrictions {
             condition: intervening_if.clone().map(Box::new),
@@ -602,7 +601,7 @@ fn kolaghans_command_copy_keeps_the_modes_and_chooses_new_targets() {
     resolve_top(&mut s);
     assert!(s.choose_target(Target::GraveyardCard(bear)));
     assert!(s.choose_target(Target::Player(PlayerId(0))));
-    assert_eq!(top_spell(&s).chosen_modes, [0, 3]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [0, 3]);
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, bear), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
@@ -969,7 +968,7 @@ fn dromokas_command_copy_keeps_the_bullets_and_chooses_new_targets() {
     resolve_top(&mut s);
     assert!(s.choose_target(Target::Player(PlayerId(0))));
     assert!(s.choose_target(Target::Permanent(bear)));
-    assert_eq!(top_spell(&s).chosen_modes, [1, 2]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [1, 2]);
     resolve_everything(&mut s);
     assert_eq!(counters(&s, ogre), 1);
     assert_eq!(counters(&s, bear), 1);

@@ -150,6 +150,20 @@ def index_data(census_checkout):
     }
 
 
+def test_nested_card_witness_reports_ignored_divergence(tmp_path, monkeypatch):
+    monkeypatch.setattr(census, "ROOT", tmp_path)
+    source = tmp_path / "managym/cards/tests/cards/dsk.rs"
+    source.parent.mkdir(parents=True)
+    source.write_text(
+        'mod rooms {\n    #[test]\n    #[ignore = "a0123f: divergence"]\n    fn example() {}\n}\n',
+        encoding="utf-8",
+    )
+    path = "cards::dsk::rooms::example"
+    assert census.ignored_witnesses([{"status": "tested", "test": path}]) == {
+        path: "a0123f: divergence"
+    }
+
+
 def test_check_covers_every_question_and_rejects_drift(index_data, tmp_path, capsys):
     census.INDEX.write_text(json.dumps(index_data), encoding="utf-8")
     ledger = census.LEDGER

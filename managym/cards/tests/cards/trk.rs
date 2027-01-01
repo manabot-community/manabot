@@ -1,6 +1,6 @@
 //! Tests for cards filed in `data/trk.json`.
 
-use crate::support::cards::{lifelink_combat, offers_tap_for_mana};
+use crate::support::cards::{answer_explore, lifelink_combat, offers_tap_for_mana};
 use crate::support::{
     game::{
         clear_summoning_sickness, enter_battlefield, five_color_setup, five_color_unfunded_setup,
@@ -266,7 +266,7 @@ fn two_modal_triggers_in_one_batch_each_face_a_dilemma() {
         .stack_objects
         .iter()
         .map(|object| match object {
-            StackObject::TriggeredAbility(trigger) => !trigger.chosen_modes.is_empty(),
+            StackObject::TriggeredAbility(trigger) => trigger.bound.mode_count() != 0,
             other => panic!("unexpected {other:?}"),
         })
         .collect();
@@ -3329,7 +3329,7 @@ fn vger_looks_without_revealing_and_draws_even_from_an_empty_hand() {
         s.assert_zone_size(0, ZoneType::Hand, drawn + 1);
         s.assert_zone_size(1, ZoneType::Hand, secret.iter().len());
         // Only the looker learns the hand; the card stays where it was.
-        let known = |p: usize| s.game().state.players[p].known_hand.values().sum::<u32>();
+        let known = |p: usize| s.game().state.fixture_hand(p).values().sum::<u32>();
         assert_eq!(known(1), cards);
         assert_eq!(known(0), 0);
     }
@@ -6856,7 +6856,7 @@ fn equipment_named(s: &Scenario, equipment: &[PermanentId], name: &str) -> usize
 }
 
 fn name_of(s: &Scenario, id: PermanentId) -> String {
-    s.game().characteristics(id).name.clone()
+    s.game().characteristics(id).name.to_string()
 }
 
 fn gwyndala_copies(s: &mut Scenario, gwyndala: PermanentId, equipment: PermanentId) {
@@ -9131,8 +9131,7 @@ fn janeway_explores_each_creature_that_enters_and_may_bin_a_nonland() {
         s.force_permanent_on_battlefield(0, JANEWAY);
         let top = pin_library_top(&mut s, 0, &["Craw Wurm"])[0];
         let ogre = enter_from_library(&mut s, "Gray Ogre");
-        pass_until(&mut s, ActionSpaceKind::Modal);
-        choose_mode(&mut s, if bin { 0 } else { 1 });
+        answer_explore(&mut s, bin);
         settle(&mut s);
         assert_eq!(s.game().characteristics(ogre).power, 3, "a +1/+1 counter");
         let expected = if bin {
@@ -9175,8 +9174,7 @@ fn janeway_explores_with_a_creature_turned_into_a_land() {
     spend_colorless(&mut s);
     resolve_top(&mut s);
     assert!(!s.game().characteristics(ogre).is_creature());
-    pass_until(&mut s, ActionSpaceKind::Modal);
-    choose_mode(&mut s, 0);
+    answer_explore(&mut s, true);
     settle(&mut s);
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
     assert_eq!(zone_of(&s, top), Some(ZoneType::Graveyard));
@@ -9203,8 +9201,7 @@ fn janeway_explores_after_the_creature_leaves() {
         resolve_top(&mut s);
         assert_eq!(zone_of(&s, explorer), Some(ZoneType::Graveyard));
         if reveal == "Craw Wurm" {
-            pass_until(&mut s, ActionSpaceKind::Modal);
-            choose_mode(&mut s, usize::from(expected == ZoneType::Library));
+            answer_explore(&mut s, expected == ZoneType::Graveyard);
         }
         settle(&mut s);
         assert_eq!(zone_of(&s, top), Some(expected));
@@ -9237,6 +9234,11 @@ fn janeway_explore_with_an_empty_library_still_adds_the_counter() {
         }
     }
     let ogre = enter_from_library(&mut s, "Gray Ogre");
+    assert_eq!(
+        s.action_space().kind,
+        ActionSpaceKind::Priority,
+        "no card is revealed, so nothing is offered (CR 701.44b)"
+    );
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).power, 3);
 }
@@ -10105,7 +10107,12 @@ fn nog_level(s: &mut Scenario, nog: PermanentId, index: usize) {
 }
 
 fn nog_types(s: &Scenario, nog: PermanentId) -> Vec<String> {
-    s.game().characteristics(nog).subtypes.to_vec()
+    s.game()
+        .characteristics(nog)
+        .subtypes
+        .iter()
+        .map(ToString::to_string)
+        .collect()
 }
 
 /// Each ability checks Nog's creature type as it resolves: the Officer

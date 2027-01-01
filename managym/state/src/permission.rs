@@ -2,7 +2,7 @@
 //! supplies a scope and usage limit, while a resolving effect binds exact objects.
 
 use crate::{
-    ability::{Actor, Condition, ContextRead, EffectValue, PaymentCost},
+    ability::{Actor, Condition, ContextMask, EffectValue, PaymentCost},
     effect::Modification,
     mana::{ManaCost, ManaSpending},
     permanent::CounterKind,
@@ -75,7 +75,7 @@ pub struct PlayTerms {
 
 impl PlayTerms {
     /// What using these terms reads from the granting ability's context.
-    pub fn reads(&self, read: ContextRead) -> bool {
+    pub(crate) fn context_reads(&self) -> ContextMask {
         let Self {
             predicate: _,
             max_mana_value,
@@ -96,18 +96,22 @@ impl PlayTerms {
             sorcery_only: _,
             entry_modifications,
         } = self;
-        max_mana_value
+        let mut reads = max_mana_value
             .as_ref()
-            .is_some_and(|value| value.reads(read))
-            || condition
+            .map_or(ContextMask::NONE, |v| v.context_reads())
+            | condition
                 .as_ref()
-                .is_some_and(|condition| condition.reads(read))
-            || additional_costs.iter().any(|cost| cost.reads(read))
-            || entry_modifications.iter().any(|modification| {
-                modification
-                    .find_amount(|v| v.reads(read).then_some(()))
-                    .is_some()
-            })
+                .map_or(ContextMask::NONE, |c| c.context_reads());
+        for cost in additional_costs {
+            reads = reads | cost.context_reads();
+        }
+        for modification in entry_modifications {
+            modification.find_amount(|v| {
+                reads = reads | v.context_reads();
+                None::<()>
+            });
+        }
+        reads
     }
 
     pub fn flashback(cost: PlayCost) -> Self {
@@ -240,6 +244,9 @@ pub enum PlayDuration {
     /// Ends as the permitted player's next end step begins (CR 513.1); a
     /// grant made during that player's end step lasts until their next one.
     UntilYourNextEndStep,
+    /// Ends as the next turn of the grant's `expires_on_turn_of` player begins
+    /// (CR 502.1, 611.2a): the effect's controller, not the permitted player.
+    UntilYourNextTurn,
     WhileInZone,
     /// Ends when the grant's source exiles another card with the same
     /// effect; a new grant from that source replaces the old one.
@@ -253,17 +260,18 @@ pub enum PlayDuration {
 
 impl PlayDuration {
     /// Whether the grant lasts only while its exact source stays as it was.
-    pub fn reads_source(self, read: ContextRead) -> bool {
+    pub(crate) fn source_reads(self) -> ContextMask {
         match self {
             Self::UntilAnotherExiledWithSource
             | Self::WhileControllingSource
             | Self::WhileSourceOnBattlefield
-            | Self::WhileSourceFunctions => read == ContextRead::SourceObject,
+            | Self::WhileSourceFunctions => ContextMask::SOURCE_OBJECT,
             Self::ThisTurn
             | Self::ThroughYourNextTurn
             | Self::UntilYourNextEndStep
+            | Self::UntilYourNextTurn
             | Self::WhileInZone
-            | Self::WhileInExileAfterThisTurn => false,
+            | Self::WhileInExileAfterThisTurn => ContextMask::NONE,
         }
     }
 }
@@ -450,6 +458,10 @@ pub enum PlayCost {
     GrantedBeamMeUp,
     /// Replace mana with player counters during resolution (CR 118.9).
     PayCountersManaValue(CounterKind),
+    /// Discard a card rather than pay the spell's mana cost, cast during
+    /// resolution (CR 118.9, 701.9a). Additional costs and cost increases
+    /// still apply (CR 118.9d).
+    Discard,
 }
 
 impl PlayCost {
@@ -462,6 +474,7 @@ impl PlayCost {
             | Self::WithoutPayingManaCost
             | Self::Mana(_)
             | Self::PayCountersManaValue(_)
+            | Self::Discard
             | Self::Miracle(_) => true,
             Self::Sneak(_)
             | Self::BeamMeUp(_)
@@ -491,12 +504,14 @@ impl PlayCost {
     }
 
     /// The non-mana cost this alternative pays with its mana.
-    pub fn nonmana(&self) -> Option<crate::ability::PaymentCost> {
-        matches!(
-            self,
-            Self::Sneak(_) | Self::BeamMeUp(_) | Self::GrantedBeamMeUp
-        )
-        .then(crate::card::AlternativeCost::creature_return)
+    pub fn nonmana(&self) -> Option<PaymentCost> {
+        match self {
+            Self::Discard => Some(PaymentCost::Discard),
+            Self::Sneak(_) | Self::BeamMeUp(_) | Self::GrantedBeamMeUp => {
+                Some(crate::card::AlternativeCost::creature_return())
+            }
+            _ => None,
+        }
     }
 }
 
@@ -520,4 +535,7 @@ pub enum LeaveStack {
     Exile,
     /// Exile instead of moving from the stack to a graveyard.
     ExileInsteadOfGraveyard,
+    /// "Put it on the bottom of its owner's library instead of into a
+    /// graveyard" (CR 614.1a).
+    BottomOfLibraryInsteadOfGraveyard,
 }

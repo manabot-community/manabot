@@ -122,9 +122,19 @@ def test_player_rule_effect_text_without_native_description(
     assert effect_phrase(effect) == phrase
 
 
+def test_until_next_end_step_duration_is_phrased() -> None:
+    from manabot.semantic.text_observation import _Renderer
+
+    effect = managym.ContinuousEffect()
+    effect.modification = "CantBeBlocked"
+    effect.duration = "UntilNextEndStep"
+    effect.source_registry_key = None
+    assert _Renderer._effect(object(), effect).startswith("until the next end step: ")  # type: ignore[arg-type]
+
+
 # Modifications whose records always arrive with a native description.
 NATIVELY_DESCRIBED = frozenset(
-    """AddChosenColor AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan
+    """AddChosenColor AddChosenCreatureType AddColors AddTypes CantActivate CantCast CantCastMoreThan
     CantDrawMoreThan Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
     GrantStatic GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
     ModifyCounters ModifyDamage MultiplyTokens OpponentEffectsCantCauseDiscard OpponentEffectsCantCauseSacrifice Regenerate RemoveTypes
@@ -2372,7 +2382,7 @@ def test_an_ally_is_cast_from_the_visible_top_of_the_library() -> None:
     env = priority_root((), ("Hakoda, Selfless Commander",) + ("Plains",) * 4)
     decision = capture_text_decision(env)
     assert decision.actions[0].description == (
-        "Cast C1 (Hakoda, Selfless Commander). "
+        "Cast C1 (Hakoda, Selfless Commander), P1 (Hakoda, Selfless Commander). "
         "Native description: Cast Hakoda, Selfless Commander from library"
     )
     assert "; zone library; " in _card_line(decision.text, "C1")
@@ -2462,6 +2472,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "designations": "harnessed, suspected, prepared, monstrous, ring-bearer",
         "class_level": "class level",
         "chosen_modes": "modes already chosen",
+        "once_triggers_used": "once-only triggers used",
         "once_each_turn_used": "once-each-turn abilities used this turn",
         "granted_firebending": "firebending",
         "toxic": "toxic",
@@ -2476,9 +2487,12 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "combat_damage_to_players": "seats dealt combat damage by the source this turn",
         "damaged_permanents": "dealt damage to each named permanent this turn",
         "crewed_vehicles": "crewed each named Vehicle this turn",
+        "saddled_mounts": "saddled each named Mount this turn",
         "chosen_permanents": "chose each named permanent",
         "used_abilities": "used-up abilities",
         "dealt_damage_this_turn": "dealt damage this turn",
+        "damage_received_this_turn": "was dealt N damage this turn",
+        "crewers_this_turn": "was crewed by N creatures this turn",
         "has_dealt_damage": "has dealt damage",
         "has_dealt_damage_this_turn": "has dealt damage this turn",
         "tapped_this_turn": "tapped this turn",
@@ -2515,6 +2529,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "pay_life": "paying life equal to mana value instead of the mana cost",
         "put_lore_counter_on_source": "they put a lore counter on its source this turn",
         "until_your_next_end_step": "until their next end step",
+        "until_next_turn_of": "until <player>'s next turn begins",
         "condition": "if <condition>",
         "cost_increase": "which costs <mana> more to cast",
         "lands_enter_tapped": "a land played this way enters tapped",
@@ -2578,6 +2593,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "gift_recipient": "gift promised to",
         "buyback": "buyback paid",
         "evidence_collected": "evidence collected",
+        "cast_condition_met": "cast condition held",
         "from_prepared": "prepare spell",
         "flash_cleanup_sacrifice": "sacrifice at the beginning of the next cleanup step",
         "flashback": "cast with flashback",
@@ -2585,6 +2601,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
     },
     managym.PlayerTurnHistory: {
         "attacked": "This turn: attacked",
+        "attacked_player_or_planeswalker": "attacked a player or planeswalker",
         "permanents_sacrificed": "sacrificed",
         "land_entered": "had a land enter",
         "cards_drawn": "drew",
@@ -2601,6 +2618,15 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "dilemmas_faced": "faced N dilemmas",
         "permanents_returned_to_hand": "had N permanents returned to their hand",
         "creatures_left": "had N creatures leave the battlefield",
+        "creatures_exiled": "had N creatures exiled from the battlefield",
+        "foods_sacrificed": "sacrificed N Foods",
+        "artifacts_sacrificed": "sacrificed N artifacts",
+        "descended": "descended N times",
+        "face_down_permanents_entered": "had N permanents enter the battlefield face down",
+        "permanents_turned_face_up": "turned N permanents face up",
+        "artifacts_died": "had N artifacts put into their graveyard from the battlefield",
+        "creature_cards_put_into_graveyard": "had N creature cards put into their graveyard",
+        "crimes_committed": "committed N crimes",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "counters_put_on_creatures": "put N counters on creatures",
         "searched_library": "searched their library",
@@ -2619,6 +2645,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "equip_abilities_activated": "activated N equip abilities",
         "max_attack_batch_power": "attacked with up to N total power at once",
         "combat_phases": "began N combat phases",
+        "postcombat_mains": "began N postcombat main phases",
         "end_steps": "began N end steps",
         "mana_spent_casting": "spent N mana casting spells",
         "life_gains": "gained life N times",
@@ -2654,6 +2681,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "turn_history": "This turn:",
         "noncombat_damage_taken_last_turn": "Took N noncombat damage last turn.",
         "spells_cast": "cast N spells",
+        "spells_cast_from_hand": "(N from hand)",
         "spells_cast_last_turn": "Last turn: cast N spells",
         "extra_turns": "extra turn",
         "extra_turns_begun": "Has begun N extra turn(s)",
@@ -2667,6 +2695,8 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "pooled_mana_sources": "Floating mana from",
         "spent_graveyard_types": "graveyard play this turn",
         "combat_damage_sources": "Dealt combat damage this turn by",
+        "damage_dealt_this_turn": "Sources dealt",
+        "damage_sources_this_turn": "dealt damage this turn.",
         "hand_only_until": "Can cast spells only from hand",
         "venture_marker": "Venture marker is in",
         "completed_dungeons": "Has completed",
@@ -2867,12 +2897,25 @@ def test_permanent_history_survives_capture_and_reaches_text_and_experience() ->
     successor["tapped_this_turn"] = True
     decision = render_decision(_redigest(payload))
     assert "has dealt damage this turn" in decision.text
+    assert "was dealt" not in decision.text
     assert "opponent put counters on it this turn: stun" in decision.text
     assert "tapped this turn" in decision.text
     board = serialize_observation(_viewer_observation(decision))["agent"]["battlefield"]
     assert board[0]["has_dealt_damage"] and board[0]["has_dealt_damage_this_turn"]
     assert board[1]["opponent_counters_put_this_turn"] == ["stun"]
     assert board[1]["tapped_this_turn"]
+
+    successor["damage_received_this_turn"] = 3
+    received = render_decision(_redigest(payload))
+    assert "was dealt 3 damage this turn" in received.text
+    board = serialize_observation(_viewer_observation(received))["agent"]["battlefield"]
+    assert board[1]["damage_received_this_turn"] == 3
+
+    successor["crewers_this_turn"] = 2
+    crewed = render_decision(_redigest(payload))
+    assert "was crewed by 2 creatures this turn" in crewed.text
+    board = serialize_observation(_viewer_observation(crewed))["agent"]["battlefield"]
+    assert board[1]["crewers_this_turn"] == 2
 
 
 def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
@@ -2906,8 +2949,10 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         "names_cast": ["Approach of the Second Sun", "Approach of the Second Sun"],
         "cast_in_earlier_turn": True,
         "spells_cast": 2,
+        "spells_cast_from_hand": 1,
         "turn_history": {
             "attacked": True,
+            "attacked_player_or_planeswalker": True,
             "permanents_sacrificed": 2,
             "land_entered": True,
             "cards_drawn": 1,
@@ -2922,6 +2967,10 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         ],
     }
     decision = render_decision(_redigest(payload))
+    assert "cast 2 spells (1 from hand)" in decision.text
+    assert serialize_observation(_viewer_observation(decision))["agent"][
+        "spells_cast_from_hand"
+    ] == 1
     observation = _viewer_observation(decision)
     battlefield = serialize_observation(observation)["agent"]["battlefield"]
     assert battlefield[0]["combat_damage_to_players"] == [1]
@@ -2940,6 +2989,8 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     assert observation.agent.turn_history.life_gains == 2
     assert observation.agent.turn_history.life_gained == 5
     assert "gained 5 life" in decision.text
+    assert "attacked a player or planeswalker" in decision.text
+    assert observation.agent.turn_history.attacked_player_or_planeswalker
     text = decision.text
     assert "; blocking P2 (Gray Ogre);" in text
     assert "dealt damage to P2 (Gray Ogre) this turn" in text
@@ -2956,9 +3007,10 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     assert "Has begun 2 extra turn(s) this game." in text
     assert "Has cast a spell in an earlier turn of this game." in text
     assert (
-        "This turn: attacked; sacrificed 2 permanents; had a land enter under "
+        "This turn: attacked; attacked a player or planeswalker; sacrificed 2 "
+        "permanents; had a land enter under "
         "their control; drew 1 card; gained life 2 times; gained 5 life; had 1 "
-        "creature they controlled die; lost 3 life; cast 2 spells." in text
+        "creature they controlled die; lost 3 life; cast 2 spells (1 from hand)." in text
     )
     assert "Restricted mana for anything but nonartifact spells: C 2." in text
 
@@ -2986,6 +3038,23 @@ def test_turn_and_lifetime_history_reaches_text() -> None:
         "scried; surveilled; searched their library; took 3 noncombat damage; "
         "took 2 combat damage." in decision.text
     )
+
+
+def test_damage_dealt_this_turn_reaches_text() -> None:
+    env = priority_root((), ("Gray Ogre",))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    agent = payload["observation"]["viewer_state"]["agent"]
+    assert "damage_dealt_this_turn" not in agent
+    assert "Sources dealt" not in render_decision(_redigest(payload)).text
+
+    agent["damage_dealt_this_turn"] = [[False, 0b01000, 4], [True, 0, 2]]
+    text = render_decision(_redigest(payload)).text
+    assert "Sources dealt 4 noncombat damage this turn (red then)." in text
+    assert "Sources dealt 2 combat damage this turn (colorless then)." in text
+
+    del agent["damage_dealt_this_turn"]
+    agent["damage_sources_this_turn"] = 2
+    assert "2 sources dealt damage this turn." in render_decision(_redigest(payload)).text
 
 
 def test_pooled_mana_text_puts_amounts_before_optional_qualifiers() -> None:
@@ -3511,6 +3580,11 @@ def test_protection_doubled_damage_and_land_type_loss_records_reach_llm_text() -
             "timestamp": 92,
         },
         {
+            "modification": "CantBlock",
+            "duration": "WhileAffectedHasDesignation(Suspected)",
+            "timestamp": 95,
+        },
+        {
             "modification": "CantPhaseIn",
             "duration": "WhileSourceTapped",
             "timestamp": 94,
@@ -3523,6 +3597,7 @@ def test_protection_doubled_damage_and_land_type_loss_records_reach_llm_text() -
     assert "protection from opponents" in text
     assert "until end of turn: damage it would be dealt is doubled" in text
     assert "while it has a blight counter: loses all land types" in text
+    assert "while it is suspected: can't block" in text
 
 
 @pytest.mark.parametrize("frequency", [None, 1, 2])
@@ -3626,6 +3701,44 @@ def test_a_wait_for_your_next_turn_survives_a_saved_decision() -> None:
     frame["decision"] = 0
     with pytest.raises(ValueError, match="invalid continuation frame relationship"):
         managym.parse_continuation_frames_json(json.dumps(payload["frames"]))
+
+
+def test_a_wait_until_the_end_of_your_next_turn_survives_a_saved_decision() -> None:
+    env = priority_root((), ("Mountain", "Gray Ogre"))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    payload["frames"].append(
+        {
+            "kind": 10,
+            "decision": 1,
+            "parent": None,
+            "controller": payload["observation"]["viewer_state"]["agent"][
+                "player_index"
+            ],
+            "source": {"object": None, "definition": None, "player": None},
+            "mode": None,
+            "ability": None,
+            "kicked": False,
+            "active_clause": None,
+            "targets": [],
+            "context": None,
+            "sacrifice": None,
+            "cost": None,
+            "hybrid": [],
+            "lesson": False,
+            "waterbend": False,
+            "can_decline": False,
+            "mana_outputs": [],
+            "resolutions_this_turn": 0,
+            "until_end_of_next_turn": True,
+        }
+    )
+    managym.parse_continuation_frames_json(json.dumps(payload["frames"]))
+    relation = next(
+        line
+        for line in render_decision(_redigest(payload)).text.splitlines()
+        if "waiting delayed trigger" in line
+    )
+    assert "waiting ends at the end of your next turn" in relation
 
 
 @pytest.mark.parametrize("frequency,kind", [(0, 10), (3, 10), (1, 3)])
@@ -3773,7 +3886,8 @@ def test_joo_dee_surveil_and_copy_play_through_the_text_decision() -> None:
     assert (
         "This turn: sacrificed 1 permanent; had 1 creature they controlled die; "
         "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled; "
-        "created 1 token; had 1 creature leave the battlefield." in text
+        "created 1 token; had 1 creature leave the battlefield; descended 1 time; had 1 creature card put into their graveyard."
+        in text
     )
 
 
@@ -6850,3 +6964,40 @@ def test_energy_cast_payment_and_reflexive_target_replay() -> None:
         [guide] = [card for card in battlefield if card["name"] == "Guide of Souls"]
         assert guide["plus1_counters"] == 2
         assert guide["counters"]["flying"] == 1
+
+
+def test_discard_cast_payment_reaches_every_consumer_and_replays() -> None:
+    env = priority_root(("Gray Ogre",), ("The Infamous Cruelclaw",))
+    for _ in range(40):
+        decision = capture_text_decision(env)
+        if decision_surface_view(env, 0)["decision_context"]["stage"] == (
+            "resolution_cast"
+        ):
+            break
+        wanted = next(
+            (
+                a
+                for wording in ("Attack with", "Pass priority")
+                for a in decision.actions
+                if wording in a.description
+            ),
+            decision.actions[0],
+        )
+        submit_response(env, decision, wanted.reference)
+    else:
+        raise AssertionError("Cruelclaw's cast window never opened")
+
+    decision = capture_text_decision(env)
+    [choice] = [a for a in decision.actions if "by discarding a card" in a.description]
+    assert choice.description in decision.text
+    context = decision_surface_view(env, 0)["decision_context"]
+    assert "by discarding a card" in context["instruction"]
+    waiting = decision_surface_view(env, 1)["decision_context"]
+    assert waiting["instruction"].startswith("Waiting for Seat 1")
+    assert not waiting.get("pending") and not waiting["targets"]
+    for frames in (False, True):
+        graph = _policy_input(env, viewer=0, card_frames=frames)
+        assert word("variant", "PlayCost::Discard") in ask_text(graph)
+        assert not offer_edges(_policy_input(env, viewer=1, card_frames=frames))
+
+    _replay_text_choice(env, choice.reference)

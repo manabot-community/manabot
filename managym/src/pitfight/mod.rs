@@ -211,7 +211,11 @@ pub fn build_list(env: &Env, owner: usize, viewer: usize) -> Option<BuildList> {
     use crate::{cards::content_pack::default_content_pack, state::game_object::CardId};
     let game = env.game.as_ref()?;
     let format = game.state.format.as_ref()?;
-    if viewer >= 2 || owner >= 2 || !game.decklist_known(PlayerId(owner), PlayerId(viewer)) {
+    if !game
+        .view(PlayerId(viewer))
+        .ok()?
+        .decklist_known(PlayerId(owner))
+    {
         return None;
     }
     let player = game.state.players.get(owner)?;
@@ -348,7 +352,7 @@ impl FightResult {
             let Some(kind) = UpgradeKind::VARIANTS
                 .iter()
                 .copied()
-                .find(|kind| kind.card_name() == object.name)
+                .find(|kind| object.name == kind.card_name())
             else {
                 continue;
             };

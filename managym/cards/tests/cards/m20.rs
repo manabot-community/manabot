@@ -184,7 +184,7 @@ fn brineborn_cutthroat_grows_only_from_spells_cast_on_an_opponents_turn() {
     };
     use managym::{
         flow::turn::StepKind,
-        state::{game_object::PlayerId, permanent::CounterKind, player::ManaPayment},
+        state::{permanent::CounterKind, player::ManaPayment},
     };
     let bolt = |s: &mut Scenario| {
         let card = force_new_card_in_hand(s, 0, "Lightning Bolt");
@@ -221,7 +221,7 @@ fn brineborn_cutthroat_cannot_see_its_own_cast_and_grows_if_the_next_is_countere
     };
     use managym::{
         flow::turn::StepKind,
-        state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
+        state::{player::ManaPayment, zone::ZoneType},
     };
     let mut s = five_color_setup(&["Brineborn Cutthroat", "Lightning Bolt", "Counterspell"]);
     s.game_mut().mana_payment = [ManaPayment::Auto; 2];
@@ -1048,7 +1048,6 @@ fn pridemate_paladin_and_angel_count_lifelink_by_damage_source() {
 #[test]
 fn pridemate_paladin_and_angel_apply_once_to_a_life_gain_amount() {
     use crate::support::{inspect::counters, play::enter_and_settle};
-    use managym::state::game_object::PlayerId;
     let mut s = five_color_setup(&[
         "Ajani's Pridemate",
         "Twinblade Paladin",
@@ -2428,6 +2427,79 @@ fn cavalier_of_thorns_may_decline_to_exile_itself() {
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
 }
 
+/// Knight of the Ebon Legion pumps +3/+3 with deathtouch until end of turn.
+#[test]
+fn knight_of_the_ebon_legion_pump_grants_deathtouch() {
+    use crate::support::{
+        inspect::{keywords, pt_modifications},
+        play::{activate, resolve_everything},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Knight of the Ebon Legion"]);
+    let knight = s.force_permanent_on_battlefield(0, "Knight of the Ebon Legion");
+    activate(&mut s, knight, 0);
+    resolve_everything(&mut s);
+    assert_eq!(pt_modifications(&s, knight), (3, 3));
+    assert!(keywords(&s, knight).has(Keyword::Deathtouch));
+}
+
+/// Rulings 2019-07-12: the Knight sums every life loss in the turn (paying
+/// life counts), and life gained afterward does not undo it.
+#[test]
+fn knight_of_the_ebon_legion_sums_life_lost_across_the_turn() {
+    use crate::support::{
+        inspect::counters,
+        play::{activate, settle},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+    // (bolts at the opponent, pay life with Griselbrand, counter expected)
+    for (bolts, pays_life, counter) in [(1, false, 0), (2, false, 1), (0, true, 1)] {
+        let mut s =
+            five_color_setup(&["Knight of the Ebon Legion", "Lightning Bolt", "Griselbrand"]);
+        let knight = s.force_permanent_on_battlefield(0, "Knight of the Ebon Legion");
+        for _ in 0..bolts {
+            s.set_player_mana_pool(0, "R");
+            cast(&mut s, "Lightning Bolt");
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            settle(&mut s);
+            s.game_mut().state.players[1].life += 6;
+        }
+        if pays_life {
+            let g = s.force_permanent_on_battlefield(0, "Griselbrand");
+            activate(&mut s, g, 0);
+            settle(&mut s);
+            s.game_mut().state.players[0].life += 7;
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            counters(&s, knight),
+            counter,
+            "{bolts} bolts, pay {pays_life}"
+        );
+    }
+}
+
+/// The Knight's end-step trigger needs one player to have lost 4 life, not
+/// the total across players: a 2 + 2 split puts no counter on it.
+#[test]
+fn knight_of_the_ebon_legion_ignores_life_lost_split_across_players() {
+    use crate::support::{inspect::counters, play::settle};
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+    let mut s = five_color_setup(&["Knight of the Ebon Legion", "Shock"]);
+    let knight = s.force_permanent_on_battlefield(0, "Knight of the Ebon Legion");
+    for player in [0, 1] {
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Shock");
+        assert!(s.choose_target(Target::Player(PlayerId(player))));
+        settle(&mut s);
+    }
+    assert_eq!((s.life(0), s.life(1)), (18, 18));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters(&s, knight), 0);
+}
+
 /// Mystic Forge casts only artifact and colorless spells from the top of the
 /// library, and `{T}`, pay 1 life exiles the top card.
 #[test]
@@ -2536,4 +2608,79 @@ fn mystic_forge_keeps_timing_costs_and_land_plays_from_the_top() {
     s.set_player_mana_pool(0, "3");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert_eq!(cast_profiles(&mut s, haruspex), [SpellProfile::FaceDown]);
+}
+
+fn hydra_enters(x: usize, mode: usize) -> crate::support::game::Scenario {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, choose_mode},
+    };
+    let mut s = five_color_unfunded_setup(&["Voracious Hydra", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Voracious Hydra");
+    s.set_player_mana_pool(0, &format!("{}GG", x));
+    cast_card(&mut s, card);
+    choose_mode(&mut s, x);
+    crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+    choose_mode(&mut s, mode);
+    s
+}
+
+#[test]
+fn voracious_hydra_doubles_its_counters() {
+    use crate::support::inspect::{counters_of, permanent_named};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = hydra_enters(2, 0);
+    crate::support::play::settle(&mut s);
+    let hydra = permanent_named(&s, "Voracious Hydra");
+    assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 4);
+}
+
+/// Fighting is not combat damage, so trample sends nothing to the player.
+#[test]
+fn voracious_hydra_fight_tramples_nothing_over() {
+    use managym::state::game_object::Target;
+
+    let mut s = hydra_enters(3, 1);
+    let ogre = s.battlefield_permanents_named(1, "Gray Ogre")[0];
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+    assert_eq!(s.game().state.players[1].life, 20);
+}
+
+#[test]
+fn voracious_hydra_fights_a_creature_you_dont_control() {
+    use crate::support::inspect::{counters_of, permanent_named};
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    let mut s = hydra_enters(3, 1);
+    let ogre = s.battlefield_permanents_named(1, "Gray Ogre")[0];
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+    let hydra = permanent_named(&s, "Voracious Hydra");
+    assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 3);
+}
+
+/// Oracle ruling: if the fight target is gone as the ability resolves, neither
+/// creature deals or is dealt damage, and the ability does not switch modes.
+#[test]
+fn voracious_hydra_fight_does_nothing_when_its_target_is_gone() {
+    use crate::support::{
+        inspect::{counters_of, permanent_named},
+        play::{bolt, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    let mut s = hydra_enters(3, 1);
+    let ogre = s.battlefield_permanents_named(1, "Gray Ogre")[0];
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    let hydra = permanent_named(&s, "Voracious Hydra");
+    assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 3);
+    assert_eq!(s.game().state.permanents[hydra].as_ref().unwrap().damage, 0);
 }

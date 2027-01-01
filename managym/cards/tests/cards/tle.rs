@@ -1860,6 +1860,35 @@ mod water_whip_and_whirlwind_technique {
     }
 }
 
+/// Fire Nation Occupation makes a firebending Soldier on entering, and another
+/// for each spell its controller casts on an opponent's turn but not their own.
+#[test]
+fn fire_nation_occupation_makes_soldiers_when_entering_and_on_opponents_turn_casts() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Fire Nation Occupation", "Lightning Bolt", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Fire Nation Occupation");
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 1);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "R");
+    let own = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    crate::support::play::cast_card(&mut s, own);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 1);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "R");
+    let theirs = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    crate::support::play::cast_card(&mut s, theirs);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 2);
+}
+
 mod katara_waterbending_master {
     use super::*;
     use managym::state::permanent::CounterKind;
@@ -2040,5 +2069,31 @@ fn experience_counters_project_to_both_viewers() {
             o.opponent.counters.get("experience").copied(),
             seen_opponent
         );
+    }
+}
+
+mod the_duke_rebel_sentry {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{counters, keywords, now, permanent_of, tapped},
+        play::{activate, enter_and_settle, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    #[test]
+    fn taps_and_removes_its_counter_to_pump_another_creature_with_hexproof() {
+        let mut s = five_color_setup(&["The Duke, Rebel Sentry", "Gray Ogre"]);
+        let duke = enter_and_settle(&mut s, "The Duke, Rebel Sentry");
+        let duke = permanent_of(&s, now(&s, duke)).expect("Duke on the battlefield");
+        assert_eq!(counters(&s, duke), 1);
+        clear_summoning_sickness(&mut s, duke);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        activate(&mut s, duke, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(counters(&s, duke), 0);
+        assert!(tapped(&s, duke));
+        assert_eq!(counters(&s, ogre), 1);
+        assert!(keywords(&s, ogre).has(Keyword::Hexproof));
     }
 }

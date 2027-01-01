@@ -167,13 +167,16 @@ pub(crate) fn public_activation(
 pub(crate) fn public_modification(value: &Modification) -> Cow<'_, Modification> {
     use crate::state::{
         ability::{ObjectSelector, PlayerSelector},
-        effect::{EnchantCreature, RequiredDefender},
+        effect::{EnchantCreature, RequiredAttacker, RequiredDefender},
     };
 
     match value {
         Modification::AttackRequirement(_) => Cow::Owned(Modification::AttackRequirement(
             Box::new(RequiredDefender::Player(PlayerSelector::ChosenPlayer)),
         )),
+        Modification::BlockRequirement(_) => Cow::Owned(Modification::BlockRequirement(Box::new(
+            RequiredAttacker::Object(ObjectSelector::Moved),
+        ))),
         Modification::SetEnchant(_) => Cow::Owned(Modification::SetEnchant(Box::new(
             EnchantCreature::Selected(ObjectSelector::Moved),
         ))),
@@ -206,7 +209,7 @@ pub(crate) fn public_replacement(
     let pinned_dest = matches!(
         transform,
         DamageTransform::RedirectNext {
-            to: RedirectTarget::Exact(_),
+            to: RedirectTarget::Exact(_) | RedirectTarget::ExactPlayer(_),
             ..
         }
     );
@@ -826,9 +829,9 @@ impl<'a, 'p, N: TokenNames> ser::Serializer for &'a mut TokenWriter<'p, N> {
         name: &'static str,
         _: usize,
     ) -> Result<Compound<'a, 'p, N>, ContentError> {
-        // A modal variant already delimits these fields. Keep the printed
+        // A modal or each-selector variant already delimits these fields. Keep the printed
         // program identical when a spell or trigger still chooses one mode.
-        if name != "Modes" {
+        if !matches!(name, "Modes" | "EachSelector") {
             self.open(name);
         }
         self.depth += 1;
@@ -903,7 +906,7 @@ impl<'a, 'p, N: TokenNames> Compound<'a, 'p, N> {
 
     fn end_struct(self) -> Result<(), ContentError> {
         self.writer.depth -= 1;
-        if self.name != "Modes" {
+        if !matches!(self.name, "Modes" | "EachSelector") {
             self.writer.close(self.name, self.variant);
         }
         Ok(())
@@ -1158,10 +1161,10 @@ mod tests {
         values.copy_overrides_faces = true;
         omitted(&values);
         values.copy_overrides_faces = false;
-        values.faces.as_mut().unwrap().back_up = true;
+        values.faces.as_mut().unwrap().orientation = crate::state::game_object::Orientation::Back;
         omitted(&values);
         let faces = values.faces.as_mut().unwrap();
-        faces.back_up = false;
+        faces.orientation = crate::state::game_object::Orientation::Front;
         faces.back.0 = CardDefId(u32::MAX - 1);
         assert!(pack.catalog_copiable_row(&values).is_none());
         assert!(encode(&values).is_err());

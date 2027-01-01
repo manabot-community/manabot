@@ -16,18 +16,29 @@
 //     control, then their untap step phases their permanents in (CR 702.26a).
 
 use crate::{
+    agent::action::AgentError,
     experience::PresentationRule,
-    flow::{game::Game, resolution::TargetingSource, turn::NextTurn},
+    flow::{
+        game::Game,
+        proposed_event::{EventBinding, ZoneEntry},
+        resolution::{GameValueEnv, TargetingSource},
+        turn::NextTurn,
+        value::evaluate_value,
+    },
     state::{
-        ability::DamageKind,
+        ability::{DamageKind, DelayedExpiry},
         card::{
             BlockRestriction, CardDefId, GraveyardMover, Keyword, Keywords, ReplacementEffect,
             ReplacementZone, Restriction, Skipped, StaticAbility,
         },
-        effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
+        effect::{
+            Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification,
+            PlayerEffectRecord,
+        },
         game_object::{AttachmentTarget, ObjectId, PermanentId, PermanentVec, PlayerId, Timestamp},
         mana::Color,
         permanent::Permanent,
+        zone::ZoneType,
     },
 };
 
@@ -126,6 +137,25 @@ impl Game {
                     _ => false,
                 })
                 .collect(),
+            // CR 611.2b: and for a permanent that isn't tapped.
+            EffectDuration::WhileAffectedTapped => affected
+                .into_iter()
+                .filter(|affected| match *affected {
+                    Affected::Object(object) => {
+                        present_permanent(object).is_some_and(|permanent| permanent.tapped)
+                    }
+                    _ => false,
+                })
+                .collect(),
+            // CR 611.2b: likewise for a designation.
+            EffectDuration::WhileAffectedHasDesignation(designation) => affected
+                .into_iter()
+                .filter(|affected| match *affected {
+                    Affected::Object(object) => present_permanent(object)
+                        .is_some_and(|permanent| permanent.has_designation(designation)),
+                    _ => false,
+                })
+                .collect(),
             _ => affected.into_iter().collect(),
         };
         let source_object = match duration {
@@ -183,6 +213,22 @@ impl Game {
             }
         }
         let changes_control = modification == Modification::Control;
+        // CR 702.171b: a Mount already saddled does not become saddled again.
+        let newly_saddled: Vec<PermanentId> = if modification == Modification::Saddled {
+            affected
+                .iter()
+                .filter_map(|affected| match *affected {
+                    Affected::Object(object) => self
+                        .lookup_current_permanent(object)
+                        .ok()
+                        .filter(|&id| !self.is_phased_out(id)),
+                    _ => None,
+                })
+                .filter(|&id| !self.permanent_has_modification(id, &Modification::Saddled))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let source = source.and_then(|object| self.observed_source_definition(object));
         let timestamp = self.state.id_gen_mut().next_timestamp();
         let pt_delta = self
@@ -204,7 +250,8 @@ impl Game {
         );
         let keeps_player_source = matches!(
             modification,
-            Modification::Replacement(_)
+            Modification::DamageLifeFloor
+                | Modification::Replacement(_)
                 | Modification::GrantStatic(_)
                 | Modification::PayLifeToAddMana
         );
@@ -235,6 +282,9 @@ impl Game {
         }
         if changes_control {
             self.refresh_control_with(Some(false), None);
+        }
+        for permanent in newly_saddled {
+            self.emit(super::event::GameEvent::PermanentSaddled { permanent });
         }
     }
 
@@ -453,6 +503,61 @@ impl Game {
         self.has_restriction(permanent_id, Restriction::CantActivateAbilities)
     }
 
+    /// Whether a functioning static bars `player` from activating abilities,
+    /// mana abilities included (CR 605.3a), of some battlefield permanents
+    /// ("can't activate abilities of artifacts, creatures, or enchantments").
+    pub(super) fn has_activation_bars(
+        &self,
+        board: &super::statics::LayerBoard,
+        player: PlayerId,
+    ) -> bool {
+        board.player_modifications[player.0]
+            .iter()
+            .any(|rule| matches!(rule.modification, Modification::CantActivate(_)))
+            || self
+                .player_effects(player)
+                .any(|effect| matches!(effect.modification, Modification::CantActivate(_)))
+    }
+
+    /// Whether such a static bars `player` from activating `permanent_id`'s
+    /// abilities. Cards in other zones are never barred (CR 109.2).
+    pub(super) fn activation_barred_for(
+        &self,
+        board: &super::statics::LayerBoard,
+        player: PlayerId,
+        permanent_id: PermanentId,
+    ) -> bool {
+        board.player_modifications[player.0]
+            .iter()
+            .any(|rule| match &rule.modification {
+                Modification::CantActivate(permanents) => {
+                    rule.applies(self)
+                        && self.permanent_matches_predicate_on_board(
+                            permanent_id,
+                            permanents,
+                            super::statics::Asker::Source(rule.source),
+                            board,
+                        )
+                }
+                _ => false,
+            })
+            || self
+                .player_effects(player)
+                .any(|effect| match &effect.modification {
+                    Modification::CantActivate(permanents) => self
+                        .permanent_matches_predicate_on_board(
+                            permanent_id,
+                            permanents,
+                            effect.source_object.map_or(
+                                super::statics::Asker::Rules,
+                                super::statics::Asker::Source,
+                            ),
+                            board,
+                        ),
+                    _ => false,
+                })
+    }
+
     pub(super) fn activations_prohibited_on(
         &self,
         board: &super::statics::LayerBoard,
@@ -476,6 +581,7 @@ impl Game {
                 what: GraveyardMover::This | GraveyardMover::ThisPermanent,
                 to: ReplacementZone::Exile,
                 counter: None,
+                linked: false,
             }))
     }
 
@@ -502,14 +608,20 @@ impl Game {
                 who,
                 modification,
                 condition,
+                enchanted,
             } = ability
             else {
                 return;
             };
-            let Modification::MaxHandSize(change) = **modification else {
+            let Modification::MaxHandSize(change) = &**modification else {
                 return;
             };
-            if !who.includes(source.controller, player)
+            let applies = if *enchanted {
+                self.enchanted_player(source.object) == Some(player)
+            } else {
+                who.includes(source.controller, player)
+            };
+            if !applies
                 || condition.as_ref().is_some_and(|condition| {
                     !self.check_source_condition(condition, source.controller, source.object)
                 })
@@ -523,6 +635,12 @@ impl Game {
                     || Timestamp::entered_at(self.state[source.object].id),
                     |permanent| permanent.timestamp,
                 );
+            let change = change.map_amount(|value| {
+                evaluate_value(
+                    &GameValueEnv::bound(self, source.controller, Some(source.object), None),
+                    value,
+                )
+            });
             changes.push((timestamp, change));
         });
         changes.extend(self.player_effects(player).filter_map(|effect| {
@@ -542,6 +660,7 @@ impl Game {
             .fold(Some(i64::from(base)), |maximum, (_, change)| match change {
                 MaxHandSize::Set(size) => Some(i64::from(size)),
                 MaxHandSize::Adjust(delta) => maximum.map(|size| size + i64::from(delta)),
+                MaxHandSize::SetTo(size) => Some(i64::from(size)),
                 MaxHandSize::Unlimited => None,
             });
         maximum.map(|size| size.max(0) as usize)
@@ -595,8 +714,9 @@ impl Game {
 
     /// Whether `player` may play their next creature card with flash timing.
     pub(crate) fn has_next_creature_cast_flash(&self, player: PlayerId, is_land: bool) -> bool {
-        self.player_effects(player)
-            .any(|effect| effect.modification == Modification::NextCreatureCastFlash)
+        self.state
+            .effects
+            .has_player_effect(player, PlayerEffectRecord::NextCreatureCastFlash)
             || (!is_land
                 && self
                     .state
@@ -695,8 +815,9 @@ impl Game {
 
     /// Whether `player`'s life total can't change (CR 119.7).
     pub fn life_total_cant_change(&self, player: PlayerId) -> bool {
-        self.player_effects(player)
-            .any(|effect| effect.modification == Modification::LifeTotalCantChange)
+        self.state
+            .effects
+            .has_player_effect(player, PlayerEffectRecord::LifeTotalCantChange)
     }
 
     /// Whether `player` has protection from `source` (CR 702.16b, 702.16j-k).
@@ -888,17 +1009,54 @@ impl Game {
         super::mana::CostBudget {
             life: self.state.players[player.0].life,
             cant_change: self.life_total_cant_change(player),
-            graveyard: self
-                .state
-                .zone_cards(crate::state::zone::ZoneType::Graveyard, player)
-                .count() as u32,
+            graveyard: self.state.zone_cards(ZoneType::Graveyard, player).count() as u32,
+            library_for_life: self.library_for_life(player),
         }
+    }
+
+    fn library_for_life(&self, player: PlayerId) -> Option<u32> {
+        (self
+            .state
+            .effects
+            .has_player_effect(player, PlayerEffectRecord::ExileLibraryInsteadOfPayLife)
+            || self.static_player_rules(player, &Modification::ExileLibraryInsteadOfPayLife) > 0)
+            .then(|| self.state.zones.size(ZoneType::Library, player) as u32)
     }
 
     /// CR 119.4: paying zero is always legal. Positive payments require life
     /// that can change (CR 119.8), at least equal to the amount.
     pub(crate) fn can_pay_life(&self, player: PlayerId, life: u32) -> bool {
         life == 0 || self.life_budget(player).can_pay(life)
+    }
+
+    /// CR 119.4, 118.11: callers have already checked the life total.
+    pub(crate) fn pay_life(&mut self, player: PlayerId, life: u32) -> Result<(), AgentError> {
+        if life == 0 {
+            return Ok(());
+        }
+        if self
+            .library_for_life(player)
+            .is_some_and(|size| size >= life)
+        {
+            self.exile_for_life(player, life)?;
+        } else {
+            self.change_life(player, -(life as i32))?;
+        }
+        Ok(())
+    }
+
+    /// CR 614.1a, 701.10: exile the top cards simultaneously.
+    pub(super) fn exile_for_life(&mut self, player: PlayerId, life: u32) -> Result<(), AgentError> {
+        let moves = self
+            .library_top_objects(player, life as usize)
+            .into_iter()
+            .map(|object| {
+                self.zone_move_proposal(object, ZoneType::Exile, ZoneEntry::library_top())
+            });
+        let batch = self.event_batch(EventBinding::None, moves);
+        self.complete_immediate_batch(batch)?;
+        self.refresh_visible_cards();
+        Ok(())
     }
 
     /// Whether the permanent is phased out (CR 702.26b): the one authority
@@ -936,7 +1094,7 @@ impl Game {
             | EffectDuration::WhileSourceTapped => {
                 effect.source_object.is_some_and(|id| objects.contains(&id))
             }
-            EffectDuration::WhileAffectedHasCounter(_) => {
+            EffectDuration::WhileAffectedHasCounter(_) | EffectDuration::WhileAffectedTapped => {
                 matches!(effect.affected, Affected::Object(id) if objects.contains(&id))
             }
             _ => false,
@@ -1099,23 +1257,42 @@ impl Game {
         self.state.effects.begin_controllers_next_turn(&due);
     }
 
+    /// CR 611.2a, 513.1a: the next end step begins, ending every "until the
+    /// next end step" record before its beginning-of-end-step triggers look.
+    pub(crate) fn end_next_end_step_effects(&mut self) {
+        if self.end_effects(|effect| effect.duration == EffectDuration::UntilNextEndStep) {
+            self.refresh_control();
+        }
+    }
+
     /// `player`'s turn begins: their "until your next turn" records and
     /// delayed triggers end.
     pub(crate) fn end_until_your_next_turn_effects(&mut self, player: PlayerId) {
         self.end_effects(|effect| {
             effect.duration == EffectDuration::UntilYourNextTurn && effect.controller == player
         });
+        self.expire_next_turn_cast_grants(player);
         self.begin_controllers_next_turn(player);
         if self.state.effects.has_end_of_your_next_turn(player) {
             self.state.effects.begin_end_of_your_next_turn(player);
         }
-        if self.state.delayed_triggers.iter().any(|trigger| {
-            trigger.expiry == crate::state::ability::DelayedExpiry::UntilYourNextTurn
-                && trigger.controller == player
-        }) {
-            self.state.delayed_triggers_mut().retain(|trigger| {
-                !(trigger.expiry == crate::state::ability::DelayedExpiry::UntilYourNextTurn
-                    && trigger.controller == player)
+        let due = |trigger: &crate::flow::trigger::DelayedTrigger| {
+            trigger.controller == player
+                && matches!(
+                    trigger.expiry,
+                    DelayedExpiry::UntilYourNextTurn | DelayedExpiry::UntilEndOfYourNextTurn
+                )
+        };
+        if self.state.delayed_triggers.iter().any(due) {
+            self.state.delayed_triggers_mut().retain_mut(|trigger| {
+                if !due(trigger) {
+                    return true;
+                }
+                if trigger.expiry == DelayedExpiry::UntilYourNextTurn {
+                    return false;
+                }
+                trigger.expiry = DelayedExpiry::ThisTurn;
+                true
             });
         }
     }

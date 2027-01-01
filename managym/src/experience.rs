@@ -336,6 +336,9 @@ pub struct LegacyCastPermissionView {
     /// Ends as the permitted player's next end step begins.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub until_your_next_end_step: bool,
+    /// Ends as this player's next turn begins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until_next_turn_of: Option<i32>,
     /// Playing a card through this grant ends the rest of its group.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub one_of: bool,
@@ -437,6 +440,7 @@ pub enum PermanentRestriction {
     CantBeBeamedUp,
     CantBlockAlone,
     CantTurnFaceUp,
+    CantBecomeSuspected,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema, Serialize)]
@@ -516,6 +520,9 @@ pub struct LegacyPermanentView {
     /// Modes a modal trigger already chose on this permanent.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chosen_modes: Vec<usize>,
+    /// "Triggers only once" abilities already put on the stack (CR 603.2h).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub once_triggers_used: u32,
     /// "Once each turn" abilities this object has used this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub once_each_turn_used: u32,
@@ -629,6 +636,8 @@ pub struct LegacyPermanentView {
     pub damaged_permanents: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub crewed_vehicles: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub saddled_mounts: Vec<u32>,
     /// The permanents this one chose, for its linked abilities.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chosen_permanents: Vec<u32>,
@@ -640,6 +649,13 @@ pub struct LegacyPermanentView {
     /// It was dealt damage this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dealt_damage_this_turn: bool,
+    /// Total damage dealt to it this turn (CR 120.3), when a card reads it.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub damage_received_this_turn: u32,
+    /// Creatures that crewed it this turn (CR 702.122a), departed crewers
+    /// included, when a card reads it.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub crewers_this_turn: u32,
     /// It has dealt damage since entering, when tracked by the match.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_dealt_damage: bool,
@@ -719,6 +735,16 @@ pub struct LegacyPlayerView {
     /// then: its shown definition's registry key and whether it was legendary.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub combat_damage_sources: Vec<(Option<u32>, bool)>,
+    /// Damage this player's sources dealt this turn, summed by whether it was
+    /// combat damage and the source's color bits when it dealt it
+    /// (`(combat, colors, amount)`, CR 120.2, 608.2h). Present only while a
+    /// card in the game reads it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub damage_dealt_this_turn: Vec<(bool, u8, u32)>,
+    /// Distinct sources that dealt damage this turn (CR 120.2, 608.2h);
+    /// present only while a card in the game reads it.
+    #[serde(default, skip_serializing_if = "managym_state::is_zero")]
+    pub damage_sources_this_turn: u32,
     /// Player id whose next turn ends this player's hand-only casting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hand_only_until: Option<u32>,
@@ -791,6 +817,10 @@ pub struct LegacyPlayerView {
     /// Spells this player cast this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast: u32,
+    /// Spells this player cast this turn from their hand (CR 601.2a); zero unless a
+    /// card in the game reads it.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub spells_cast_from_hand: u32,
     /// Spells this player cast during the preceding turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast_last_turn: u32,
@@ -960,6 +990,9 @@ pub struct StackEntryView {
     /// Evidence was collected as an additional cost (CR 701.59a).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub evidence_collected: bool,
+    /// The "as you cast this spell" condition held as it was cast (CR 601.2i).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cast_condition_met: bool,
     /// The spell used its own flash permission with a cleanup sacrifice.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flash_cleanup_sacrifice: bool,
@@ -1133,7 +1166,7 @@ pub struct ScheduleView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current_combat: Option<CombatView>,
     pub additional_combats: Vec<CombatView>,
-    /// Additional upkeep steps to follow the current one (CR 500.9).
+    /// Additional upkeep steps still to come this turn (CR 500.9–10).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_upkeep_steps: u32,
     /// Additional end steps to follow the current one (CR 500.9).

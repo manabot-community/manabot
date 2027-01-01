@@ -242,12 +242,7 @@ fn time_stop_exiles_the_stack_during_opposing_combat() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(AdditionalCombat::default());
     s.game_mut()
         .state
         .turn
@@ -270,7 +265,7 @@ fn time_stop_exiles_the_stack_during_opposing_combat() {
     assert!(s.game().state.stack_objects.is_empty());
     assert!(s.game().state.combat.is_none());
     assert!(!permanent(&s, ogre).attacking);
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
     assert_eq!(s.current_step(), StepKind::Cleanup);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
@@ -666,7 +661,7 @@ fn godo_first_attack_untaps_samurai_and_adds_a_combat_phase() {
     resolve_top(&mut s);
     assert!(!tapped(&s, godo));
     assert!(!tapped(&s, isshin));
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
 }
 
 /// Whether the blocker declaration offers any block at all.
@@ -996,7 +991,7 @@ fn through_the_breach_and_goryos_vengeance_splice_ordered_reveal_payment() {
             let vengeance = force_new_card_in_hand(&mut s, 0, VENGEANCE);
             let breach = force_new_card_in_hand(&mut s, 0, BREACH);
             let known = |s: &Scenario, id: ObjectId| {
-                s.game().state.players[0].known_hand.contains_key(
+                s.game().state.fixture_hand(0).contains_key(
                     &s.game().state[crate::support::inspect::now(s, id)].definition_id,
                 )
             };
@@ -1487,4 +1482,47 @@ fn senseis_divining_top_still_goes_on_top_when_hullbreacher_replaces_the_draw() 
         s.game().state[library_top(&s, 0)].name,
         "Sensei's Divining Top"
     );
+}
+
+/// Commune with Nature puts a chosen creature from the top five into hand
+/// and the rest on the bottom; declining puts all five on the bottom.
+#[test]
+fn commune_with_nature_takes_a_creature_and_bottoms_the_rest() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, pin_top},
+        inspect::{library, now, offered_cards, zone_of},
+        play::{cast_card, choose, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+    for take in [true, false] {
+        let mut s = five_color_setup(&["Commune with Nature", "Gray Ogre", "Hill Giant"]);
+        let top = pin_top(
+            &mut s,
+            &["Gray Ogre", "Hill Giant", "Forest", "Forest", "Forest"],
+        );
+        let card = force_new_card_in_hand(&mut s, 0, "Commune with Nature");
+        cast_card(&mut s, card);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(offered_cards(&s).len(), 2);
+        if take {
+            select_card(&mut s, top[0]);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        let lib = library(&s, 0);
+        for (i, id) in top.iter().enumerate() {
+            let object = now(&s, *id);
+            if take && i == 0 {
+                assert_eq!(zone_of(&s, object), Some(ZoneType::Hand));
+            } else {
+                assert_eq!(zone_of(&s, object), Some(ZoneType::Library));
+                assert!(lib[lib.len() - 5..].contains(&object) || lib[..5].contains(&object));
+            }
+        }
+    }
 }

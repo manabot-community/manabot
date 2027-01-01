@@ -100,7 +100,7 @@ fn entry_choice_secluded_courtyard() {
                 restriction.allows(&SpendingContext::Activate {
                     zone,
                     source: SpendingObject::new(
-                        ["Elf"],
+                        ["Elf".into()],
                         false,
                         &if creature {
                             CardTypes::new([CardType::Creature])
@@ -183,7 +183,12 @@ fn a_land_with_no_entry_choice_makes_no_spendable_colored_mana() {
         .unwrap();
     assert!(!restriction.allows(&SpendingContext::Activate {
         zone: ZoneType::Battlefield,
-        source: SpendingObject::new(["Elf"], false, &CardTypes::new([CardType::Creature]), 0),
+        source: SpendingObject::new(
+            ["Elf".into()],
+            false,
+            &CardTypes::new([CardType::Creature]),
+            0
+        ),
         equip: false,
     }));
 }
@@ -668,14 +673,12 @@ fn cr_702_151_another_effect_attaches_lion_sash_and_it_stops_being_a_creature() 
     let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
     let spell = move_to_hand(&mut s, "Unsummon");
     s.game_mut().state[spell].spell_effects = vec![Effect::Attach {
-        attachment: ObjectSelector::each_you_control(CardPredicate {
-            named: Some(LION_SASH.into()),
-            ..Default::default()
-        }),
-        what: ObjectSelector::each_you_control(CardPredicate {
-            named: Some("Gray Ogre".into()),
-            ..Default::default()
-        }),
+        attachment: ObjectSelector::each_you_control(
+            CardPredicate::default().with(|fields| fields.named = Some(LION_SASH.into())),
+        ),
+        what: ObjectSelector::each_you_control(
+            CardPredicate::default().with(|fields| fields.named = Some("Gray Ogre".into())),
+        ),
         optional: false,
         to_player: None,
     }]
@@ -1396,7 +1399,7 @@ fn boseiju_lets_the_target_controller_search_for_any_land_with_a_basic_type() {
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     let names: Vec<String> = offered_cards(&s)
         .iter()
-        .map(|c| s.game().state[*c].name.clone())
+        .map(|c| s.game().state[*c].name.to_string())
         .collect();
     assert!(names.iter().any(|n| n == "Watery Grave"), "{names:?}");
     assert!(names.iter().all(|n| n != "Azorius Guildgate"), "{names:?}");
@@ -2156,6 +2159,23 @@ fn march_of_wretched_sorrow_overpays_for_a_planeswalker_without_changing_x() {
     s.assert_life(0, 21);
 }
 
+/// Spirited Companion draws a card when it enters.
+#[test]
+fn spirited_companion_draws_when_it_enters() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::hand;
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Spirited Companion"]);
+    let before = hand(&s, 0).len();
+    let id = enter_and_settle(&mut s, "Spirited Companion");
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    let view = s
+        .game()
+        .characteristics(crate::support::inspect::permanent_of(&s, id).unwrap());
+    assert!(view.is_creature());
+    assert_eq!((view.power, view.toughness), (1, 1));
+}
+
 /// Michiko's Reign of Truth: chapters I and II pump by artifacts and
 /// enchantments counted at resolution; chapter III returns Portrait of Michiko
 /// transformed, which counts itself.
@@ -2731,6 +2751,82 @@ fn oni_cult_anvil_sacrifices_artifacts_for_drain_and_a_single_construct() {
     );
 }
 
+mod tatsunari_toad_rider {
+    use crate::support::{game::five_color_setup, play::cast};
+
+    /// The first enchantment spell makes Keimi; while a creature named Keimi
+    /// is controlled, further enchantment spells make no second one, and
+    /// Keimi itself drains for each enchantment cast.
+    #[test]
+    fn first_enchantment_makes_keimi_then_keimi_drains() {
+        let mut s = five_color_setup(&[
+            "Tatsunari, Toad Rider",
+            "Kumano Faces Kakkazan",
+            "Michiko's Reign of Truth",
+        ]);
+        s.force_permanent_on_battlefield(0, "Tatsunari, Toad Rider");
+        s.set_player_mana_pool(0, "RRWW");
+        cast(&mut s, "Kumano Faces Kakkazan");
+        super::settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Keimi").len(), 1);
+        let opp = s.life(1);
+        cast(&mut s, "Michiko's Reign of Truth");
+        super::settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Keimi").len(), 1);
+        assert_eq!(s.life(1), opp - 1);
+        assert_eq!(s.life(0), 21);
+    }
+
+    /// The rewritten `{1}{G/U}` ability: Tatsunari and the targeted Frog can
+    /// only be blocked by flying or reach creatures this turn.
+    #[test]
+    fn activation_restricts_blockers_to_flying_or_reach() {
+        use crate::support::{
+            game::clear_summoning_sickness,
+            play::{activate, attack_with},
+        };
+        use managym::{agent::action::Action, flow::turn::StepKind, state::game_object::Target};
+        let mut s = five_color_setup(&[
+            "Tatsunari, Toad Rider",
+            "Kumano Faces Kakkazan",
+            "Gray Ogre",
+            "Serra Angel",
+        ]);
+        s.game_mut().skip_trivial = false;
+        let tatsunari = s.force_permanent_on_battlefield(0, "Tatsunari, Toad Rider");
+        clear_summoning_sickness(&mut s, tatsunari);
+        s.set_player_mana_pool(0, "RRWW");
+        cast(&mut s, "Kumano Faces Kakkazan");
+        super::settle(&mut s);
+        let keimi = s.battlefield_permanents_named(0, "Keimi")[0];
+        clear_summoning_sickness(&mut s, keimi);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+        s.set_player_mana_pool(0, "1U");
+        activate(&mut s, tatsunari, 0);
+        assert!(s.choose_target(Target::Permanent(keimi)));
+        super::settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, tatsunari);
+        s.advance_to_step(StepKind::DeclareBlockers);
+        let blockers: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::DeclareBlocker {
+                    blocker,
+                    attacker: Some(_),
+                    ..
+                } => Some(*blocker),
+                _ => None,
+            })
+            .collect();
+        assert!(blockers.contains(&angel));
+        assert!(!blockers.contains(&ogre));
+    }
+}
+
 /// Tamiyo's Safekeeping protects any permanent you control, gains 2 life, and
 /// cannot target an opponent's permanent.
 #[test]
@@ -2751,4 +2847,69 @@ fn tamiyos_safekeeping_protects_a_noncreature_permanent_and_gains_two() {
     assert!(keywords(&s, land).has(Keyword::Hexproof));
     assert!(keywords(&s, land).has(Keyword::Indestructible));
     s.assert_life(0, 22);
+}
+
+/// Ruling 2022-02-18 (e8f751e27096): the discarded card is a legal target of
+/// the reflexive trigger, which goes on the stack after the discard.
+#[test]
+fn the_restoration_of_eiganjo_chapter_two_can_return_the_card_it_discarded() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{reach_chapter, resolve_top},
+    };
+    let mut s = five_color_setup(&[
+        "The Restoration of Eiganjo",
+        "Savannah Lions",
+        "Lightning Bolt",
+    ]);
+    let saga = s.force_permanent_on_battlefield(0, "The Restoration of Eiganjo");
+    let lions = crate::support::game::force_new_card_in_hand(&mut s, 0, "Savannah Lions");
+    reach_chapter(&mut s, saga, 2);
+    resolve_top(&mut s);
+    crate::support::play::choose_mode(&mut s, 0);
+    crate::support::play::select_card(&mut s, lions);
+    // The reflexive trigger is on the stack and the discarded card (new object
+    // in the graveyard) is its only target.
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            managym::agent::action::Action::ChooseTarget { target, .. } => Some(*target),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered.len(), 1);
+    assert!(matches!(
+        offered[0],
+        managym::state::game_object::Target::GraveyardCard(_)
+    ));
+    assert!(s.choose_target(offered[0]));
+    resolve_top(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Savannah Lions").len() == 1);
+}
+
+/// CR 712.14: The Restoration of Eiganjo's chapter III returns it as Architect
+/// of Restoration, a 3/4 vigilance creature.
+#[test]
+fn the_restoration_of_eiganjo_transforms_into_architect_of_restoration() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named},
+        play::enter_and_settle,
+    };
+    use managym::state::card::CardType;
+    let mut s = five_color_setup(&["The Restoration of Eiganjo"]);
+    enter_and_settle(&mut s, "The Restoration of Eiganjo");
+    let permanent = permanent_named(&s, "The Restoration of Eiganjo");
+    s.game_mut()
+        .transform_permanent(permanent, managym::flow::zones::TransformCause::Instruction);
+    let object = card_of(&s, permanent);
+    assert_eq!(s.game().state[object].name, "Architect of Restoration");
+    assert!(s
+        .game()
+        .characteristics(permanent)
+        .types
+        .types
+        .contains(&CardType::Creature));
 }

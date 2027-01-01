@@ -9,6 +9,7 @@ use managym::{
     flow::decision::Decision,
     state::{
         ability::{Effect, ObjectClause, ObjectSelector},
+        bound_program::BoundProgram,
         mana::Mana,
         predicate::CardPredicate,
         stack_object::StackObject,
@@ -233,9 +234,14 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             else {
                 unreachable!()
             };
-            ability.effects = vec![Effect::connive(ObjectSelector::each(
-                ObjectClause::permanent(CardPredicate::subtype("Ogre")),
-            ))];
+            ability.bound = BoundProgram::captured(
+                vec![Effect::connive(ObjectSelector::each(
+                    ObjectClause::permanent(CardPredicate::subtype("Ogre")),
+                ))]
+                .into(),
+                &[],
+            )
+            .unwrap();
             ability.program = true;
             env = follow(&resolution, &[("resolve", 0)]);
             points.push(("resolution".into(), resolution));

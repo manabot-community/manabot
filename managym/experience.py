@@ -254,6 +254,9 @@ class LegacyCastPermissionView(ProtocolModel):
     until_your_next_end_step: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    until_next_turn_of: int | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     one_of: bool = Field(default=False, exclude_if=lambda value: not value)
     condition: str | None = Field(default=None, exclude_if=lambda value: value is None)
     cost_increase: str | None = Field(
@@ -276,6 +279,9 @@ class LegacyRestrictedManaView(ProtocolModel):
 
 class PlayerTurnHistoryView(ProtocolModel):
     attacked: bool = Field(default=False, exclude_if=lambda value: not value)
+    attacked_player_or_planeswalker: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
     permanents_sacrificed: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     land_entered: bool = Field(default=False, exclude_if=lambda value: not value)
     cards_drawn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
@@ -315,6 +321,17 @@ class PlayerTurnHistoryView(ProtocolModel):
         default=0, exclude_if=lambda value: not value
     )
     creatures_left: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    creatures_exiled: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    foods_sacrificed: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    artifacts_sacrificed: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    descended: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    face_down_permanents_entered: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    permanents_turned_face_up: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    artifacts_died: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    creature_cards_put_into_graveyard: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
+    crimes_committed: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -335,6 +352,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     )
     combat_phases: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     end_steps: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    postcombat_mains: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
 
 
@@ -463,6 +481,7 @@ class PermanentRestriction(str, Enum):
     CANT_BE_BEAMED_UP = "cant_be_beamed_up"
     CANT_BLOCK_ALONE = "cant_block_alone"
     CANT_TURN_FACE_UP = "cant_turn_face_up"
+    CANT_BECOME_SUSPECTED = "cant_become_suspected"
 
 
 class RestrictionView(ProtocolModel):
@@ -541,6 +560,7 @@ class LegacyPermanentView(ProtocolModel):
         default=False, exclude_if=lambda value: not value
     )
     further_loyalty_activations_this_turn: UInt8 = Field(default=0, exclude_if=lambda value: not value)
+    once_triggers_used: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     once_each_turn_used: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     granted_firebending: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     toxic: UInt32 = Field(default=0, exclude_if=lambda value: not value)
@@ -627,6 +647,9 @@ class LegacyPermanentView(ProtocolModel):
     crewed_vehicles: list[UInt32] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    saddled_mounts: list[UInt32] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     chosen_permanents: list[UInt32] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
@@ -646,6 +669,10 @@ class LegacyPermanentView(ProtocolModel):
     dealt_damage_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    damage_received_this_turn: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
+    crewers_this_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     has_dealt_damage: bool = Field(default=False, exclude_if=lambda value: not value)
     has_dealt_damage_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
@@ -721,6 +748,12 @@ class LegacyPlayerView(ProtocolModel):
     combat_damage_sources: list[tuple[UInt32 | None, bool]] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    damage_dealt_this_turn: list[tuple[bool, UInt32, UInt32]] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    damage_sources_this_turn: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     hand_only_until: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -788,6 +821,7 @@ class LegacyPlayerView(ProtocolModel):
         default=0, exclude_if=lambda value: not value
     )
     spells_cast: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    spells_cast_from_hand: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     spells_cast_last_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns_begun: UInt32 = Field(default=0, exclude_if=lambda value: not value)
@@ -883,6 +917,8 @@ class StackEntryView(ProtocolModel):
     )
     buyback: bool = Field(default=False, exclude_if=lambda value: not value)
     evidence_collected: bool = Field(default=False, exclude_if=lambda value: not value)
+    # CR 601.2i: the "as you cast this spell" condition held.
+    cast_condition_met: bool = Field(default=False, exclude_if=lambda value: not value)
     # A prepare spell, including copies of a prepare spell.
     from_prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     flash_cleanup_sacrifice: bool = Field(

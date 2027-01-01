@@ -172,7 +172,7 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Points {
                         managym::state::game_object::PlayerId(0),
                     )
                     .iter()
-                    .map(|&o| g.state[o].name.clone())
+                    .map(|&o| g.state[o].name.to_string())
                     .find(|n| n != "Lightning Bolt")
                     .expect("a creature in hand")
             };

@@ -1,9 +1,9 @@
-use super::ability::Effect;
 use super::card::{AbilityGrant, CardDefId};
 use super::game_object::{
     AbilitySource, Exact, ObjectId, PermanentLki, PlayerId, PublicId, Target,
 };
 use crate::binding::ObjectBinding;
+use crate::bound_program::{BoundProgram, ClauseId, ClauseLayout};
 use crate::card::{AdditionalCost, GiftKind, PrintedCharacteristics, SpellProfile};
 use crate::payment::PaymentReceipt;
 
@@ -124,12 +124,16 @@ impl AnnouncedCosts {
     ) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
         let mut map = serializer.serialize_map(Some(1))?;
-        if self.is_empty() {
-            map.serialize_entry("kicked", &false)?;
-        } else {
-            map.serialize_entry("announced_costs", self)?;
-        }
+        self.write_choices(&mut map)?;
         map.end()
+    }
+
+    fn write_choices<M: serde::ser::SerializeMap>(&self, map: &mut M) -> Result<(), M::Error> {
+        if self.is_empty() {
+            map.serialize_entry("kicked", &false)
+        } else {
+            map.serialize_entry("announced_costs", self)
+        }
     }
 
     pub fn printed(&self) -> impl Iterator<Item = (usize, AnnouncedPrintedCost, u8)> + '_ {
@@ -351,30 +355,35 @@ impl AnnouncedCosts {
 
 /// The target, clause and division answers of one announcement (CR 601.2c-d),
 /// held the same way while it is being announced and once it is on the stack.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, crate::walk::Walk)]
 pub struct TargetAnswers {
-    /// In selection order.
     pub chosen: Vec<Target>,
-    /// The targeting clause each entry of `chosen` answers. An activated
-    /// ability on the stack leaves it empty when every target is clause 0.
-    pub clauses: Vec<usize>,
-    /// Announced divided amounts aligned with `chosen`; empty when undivided.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    /// One segment-local identity per chosen slot, even for activations.
+    pub clauses: Vec<ClauseId>,
     pub divisions: Vec<i32>,
+    pub layout: ClauseLayout,
 }
 
 impl TargetAnswers {
-    /// The keys a spell or triggered ability on the stack has always recorded.
-    fn serialize_stacked<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeMap;
-        let mut map = serializer.serialize_map(None)?;
-        self.write_stacked(&mut map)?;
-        map.end()
+    /// Preserve the list indices used by v61 and public observations.
+    pub fn indices(&self) -> smallvec::SmallVec<[usize; 4]> {
+        self.clauses
+            .iter()
+            .filter_map(|&id| self.layout.flat(id))
+            .collect()
     }
 
-    fn write_stacked<M: serde::ser::SerializeMap>(&self, map: &mut M) -> Result<(), M::Error> {
+    pub fn activation_indices(&self) -> smallvec::SmallVec<[usize; 4]> {
+        let mut indices = self.indices();
+        if indices.iter().all(|&i| i == 0) {
+            indices.clear();
+        }
+        indices
+    }
+
+    pub fn write_stacked<M: serde::ser::SerializeMap>(&self, map: &mut M) -> Result<(), M::Error> {
         map.serialize_entry("targets", &self.chosen)?;
-        map.serialize_entry("target_req_indices", &self.clauses)?;
+        map.serialize_entry("target_req_indices", self.indices().as_slice())?;
         if !self.divisions.is_empty() {
             map.serialize_entry("target_divisions", &self.divisions)?;
         }
@@ -389,8 +398,9 @@ impl TargetAnswers {
         use serde::ser::SerializeMap;
         let mut map = serializer.serialize_map(None)?;
         map.serialize_entry("targets", &self.chosen)?;
-        if !self.clauses.is_empty() {
-            map.serialize_entry("target_req_indices", &self.clauses)?;
+        let indices = self.activation_indices();
+        if !indices.is_empty() {
+            map.serialize_entry("target_req_indices", indices.as_slice())?;
         }
         if !self.divisions.is_empty() {
             map.serialize_entry("target_divisions", &self.divisions)?;
@@ -399,77 +409,126 @@ impl TargetAnswers {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct SpellOnStack {
     /// CR 603.7a: this cast used the spell's own conditional flash permission.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub flash_cleanup_sacrifice: bool,
-    #[serde(skip_serializing_if = "crate::is_zero")]
     pub leave_stack: crate::permission::LeaveStack,
     /// The casting zone (CR 601.2a, 707.12). A stack copy (CR 707.10)
     /// or a cast from outside the game (CR 400.11) has no casting zone.
     pub cast_from: Option<super::zone::ZoneType>,
     /// A prepare spell, including copies of a prepare spell (CR 723.3d).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
-    #[serde(rename = "adventure", skip_serializing_if = "SpellProfile::is_front")]
     pub profile: SpellProfile,
     pub id: PublicId,
-    #[serde(rename = "card")]
     pub object: ObjectId,
     pub controller: PlayerId,
     /// Immutable meaning of the source card. The serialized field name stays
     /// legacy-compatible for benchmark snapshots and observation adapters.
-    #[serde(rename = "source_card_registry_key")]
     pub source_definition_id: CardDefId,
-    /// Clauses index the card's `target_requirements()`. Copies retain the
-    /// divided amounts through retargeting.
-    #[serde(flatten, serialize_with = "TargetAnswers::serialize_stacked")]
+    /// Copies retain the selected clauses and divided amounts through retargeting.
     pub answers: TargetAnswers,
-    #[serde(flatten, serialize_with = "AnnouncedCosts::serialize_choices")]
     pub announced_costs: AnnouncedCosts,
     /// The value of X announced while casting (CR 107.3); its mana value
     /// on the stack includes it only for printed {X} symbols (CR 202.3e).
-    #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: u8,
     /// How many instances of storm the spell was cast with (CR 702.40a):
     /// its own keyword plus each granted by a resolved effect.
-    #[serde(skip_serializing_if = "crate::is_zero")]
     pub storm: u8,
-    #[serde(flatten, serialize_with = "serialize_spell_modes")]
-    pub chosen_modes: Vec<usize>,
+    pub bound: BoundProgram,
     /// The mana actually spent to cast it (CR 601.2h), for "mana spent to
     /// cast" and converge; empty for a spell cast without paying mana.
-    #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub spent: PaymentReceipt,
     /// Additional counters this spell enters with from resolved triggers or
     /// effects targeting/referencing it on the stack (e.g., Wildgrowth Archaic).
     /// Non-copiable (CR 707.10) and dropped if the spell leaves the stack (CR 400.7).
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub extra_entry_counters: Option<Box<super::permanent::Counters>>,
     /// The defender of the attacker returned to pay Sneak (CR 702.190b); the
     /// permanent spell enters tapped and attacking it if still legal.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub sneak_defender: Option<super::game_object::AttackTarget>,
     /// The opponent promised the gift as this spell was cast (CR 702.174a);
     /// a copy keeps the same recipient (CR 707.10).
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gift_recipient: Option<PlayerId>,
+}
+
+impl SpellOnStack {
+    pub fn cast_condition_met(&self) -> bool {
+        self.bound.cast_conditions.met()
+    }
+}
+
+// The v61 stream puts the capture first and the modes after storm. Both
+// now belong to the same bound program.
+impl serde::Serialize for SpellOnStack {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        if self.cast_condition_met() {
+            map.serialize_entry("cast_condition_met", &true)?;
+        }
+        if self.flash_cleanup_sacrifice {
+            map.serialize_entry("flash_cleanup_sacrifice", &true)?;
+        }
+        if !crate::is_zero(&self.leave_stack) {
+            map.serialize_entry("leave_stack", &self.leave_stack)?;
+        }
+        map.serialize_entry("cast_from", &self.cast_from)?;
+        if self.from_prepared {
+            map.serialize_entry("from_prepared", &true)?;
+        }
+        if !self.profile.is_front() {
+            map.serialize_entry("adventure", &self.profile)?;
+        }
+        map.serialize_entry("id", &self.id)?;
+        map.serialize_entry("card", &self.object)?;
+        map.serialize_entry("controller", &self.controller)?;
+        map.serialize_entry("source_card_registry_key", &self.source_definition_id)?;
+        self.answers.write_stacked(&mut map)?;
+        self.announced_costs.write_choices(&mut map)?;
+        if self.x != 0 {
+            map.serialize_entry("x", &self.x)?;
+        }
+        if self.storm != 0 {
+            map.serialize_entry("storm", &self.storm)?;
+        }
+        write_spell_modes(&self.bound, &mut map)?;
+        if !self.spent.is_empty() {
+            map.serialize_entry("spent", &self.spent)?;
+        }
+        if let Some(counters) = &self.extra_entry_counters {
+            map.serialize_entry("extra_entry_counters", counters)?;
+        }
+        if let Some(defender) = &self.sneak_defender {
+            map.serialize_entry("sneak_defender", defender)?;
+        }
+        if let Some(recipient) = &self.gift_recipient {
+            map.serialize_entry("gift_recipient", recipient)?;
+        }
+        map.end()
+    }
 }
 
 /// Preserve the v16 scalar field for positions expressible by a single mode.
 pub fn serialize_spell_modes<S: serde::Serializer>(
-    chosen: &[usize],
+    bound: &BoundProgram,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     use serde::ser::SerializeMap;
     let mut map = serializer.serialize_map(Some(1))?;
-    if chosen.len() > 1 {
-        map.serialize_entry("chosen_modes", chosen)?;
-    } else {
-        map.serialize_entry("mode", &chosen.first())?;
-    }
+    write_spell_modes(bound, &mut map)?;
     map.end()
+}
+
+fn write_spell_modes<M: serde::ser::SerializeMap>(
+    bound: &BoundProgram,
+    map: &mut M,
+) -> Result<(), M::Error> {
+    let chosen = bound.chosen_modes();
+    if chosen.len() > 1 {
+        map.serialize_entry("chosen_modes", chosen.as_slice())
+    } else {
+        map.serialize_entry("mode", &chosen.first())
+    }
 }
 
 fn cast_from_hand(zone: &Option<super::zone::ZoneType>) -> bool {
@@ -537,14 +596,8 @@ pub struct SpellLki {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ActivatedAbilityOnStack {
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub chosen_modes: Vec<usize>,
-    /// Chosen effects, captured before costs; resolution never re-reads a source.
-    pub effects: Vec<Effect>,
-    /// A modal ability's `ClauseTarget(i)` is local to its bullet: the global
-    /// requirement index where each requirement's bullet starts (CR 700.2).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub requirement_bases: Option<Box<[usize]>>,
+    #[serde(flatten, serialize_with = "serialize_activation_program")]
+    pub bound: BoundProgram,
     /// The exact activated ability when its effect makes it a copiable value.
     #[serde(rename = "copy_ability", skip_serializing_if = "Option::is_none")]
     pub copiable_ability: Option<std::sync::Arc<crate::effect::CopyException>>,
@@ -594,6 +647,43 @@ pub struct ActivatedAbilityOnStack {
     pub paid: PaymentReceipt,
 }
 
+impl BoundProgram {
+    pub fn write_ability_modes<M: serde::ser::SerializeMap>(
+        &self,
+        map: &mut M,
+    ) -> Result<(), M::Error> {
+        let modes = self.chosen_modes();
+        if !modes.is_empty() {
+            map.serialize_entry("chosen_modes", modes.as_slice())?;
+        }
+        Ok(())
+    }
+}
+
+pub fn serialize_ability_modes<S: serde::Serializer>(
+    bound: &BoundProgram,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeMap;
+    let mut map = serializer.serialize_map(None)?;
+    bound.write_ability_modes(&mut map)?;
+    map.end()
+}
+
+fn serialize_activation_program<S: serde::Serializer>(
+    bound: &BoundProgram,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeMap;
+    let mut map = serializer.serialize_map(None)?;
+    bound.write_ability_modes(&mut map)?;
+    map.serialize_entry("effects", &bound.displayed())?;
+    if let Some(bases) = ClauseLayout::new(bound.segments()).requirement_bases() {
+        map.serialize_entry("requirement_bases", &bases)?;
+    }
+    map.end()
+}
+
 fn serialize_activation_source<S: serde::Serializer>(
     source: &ObjectId,
     serializer: S,
@@ -636,11 +726,8 @@ pub struct TriggerOccurrence {
     /// The mana spent to cast the permanent whose entering triggered this,
     /// for its own "mana spent to cast" (`PendingTrigger::spent`).
     pub spent: PaymentReceipt,
-    /// The modes chosen for a modal trigger (CR 700.2b); empty for
-    /// any other trigger, or when "up to" chose none.
-    pub chosen_modes: Vec<usize>,
     /// The complete rule when this is not a slot on the source's face.
-    pub inline: Option<Box<super::ability::InlineTrigger>>,
+    pub inline: Option<std::sync::Arc<super::ability::InlineTrigger>>,
     pub inherited_from: Option<CardDefId>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// triggered ability, or `None` for printed / Layer-1 copied abilities.
@@ -650,6 +737,7 @@ pub struct TriggerOccurrence {
 #[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct TriggeredAbilityOnStack {
     pub occurrence: TriggerOccurrence,
+    pub bound: BoundProgram,
     /// Captured characteristics if the catalog row alone cannot identify the
     /// triggering face. Forks and copied abilities share this immutable value.
     pub source_face: Option<std::sync::Arc<super::card::PrintedCharacteristics>>,
@@ -728,9 +816,7 @@ impl serde::Serialize for TriggeredAbilityOnStack {
         if !self.spent.is_empty() {
             map.serialize_entry("spent", &self.spent)?;
         }
-        if !self.chosen_modes.is_empty() {
-            map.serialize_entry("chosen_modes", &self.chosen_modes)?;
-        }
+        self.bound.write_ability_modes(&mut map)?;
         map.serialize_entry("inline_effects", &self.inline)?;
         if self.inherited_from.is_some() {
             map.serialize_entry("inherited_from", &self.inherited_from)?;
@@ -862,21 +948,20 @@ impl StackObject {
         }
     }
 
+    pub fn bound(&self) -> &BoundProgram {
+        match self {
+            Self::Spell(spell) => &spell.bound,
+            Self::ActivatedAbility(ability) => &ability.bound,
+            Self::TriggeredAbility(trigger) => &trigger.bound,
+        }
+    }
+
     pub fn answers(&self) -> &TargetAnswers {
         match self {
             Self::Spell(spell) => &spell.answers,
             Self::ActivatedAbility(ability) => &ability.answers,
             Self::TriggeredAbility(trigger) => &trigger.answers,
         }
-    }
-
-    pub fn target_req_indices(&self) -> &[usize] {
-        &self.answers().clauses
-    }
-
-    /// Single-clause activations omit the per-slot indices.
-    pub fn target_clause(&self, slot: usize) -> usize {
-        self.target_req_indices().get(slot).copied().unwrap_or(0)
     }
 
     pub fn target_divisions(&self) -> &[i32] {
@@ -953,7 +1038,6 @@ impl TriggerOccurrence {
             program: false,
             follows_departure: false,
             remembered: Vec::new(),
-            chosen_modes: Vec::new(),
             context: None,
             departed: None,
             player: None,
@@ -973,6 +1057,7 @@ impl TriggerOccurrence {
             Some(TriggerCarrier::Condition(_)) => AbilitySet::Acquired(self.acquired?),
             Some(
                 TriggerCarrier::Delayed
+                | TriggerCarrier::Intrinsic(_)
                 | TriggerCarrier::Madness
                 | TriggerCarrier::Reflexive
                 | TriggerCarrier::DungeonRoom(..),

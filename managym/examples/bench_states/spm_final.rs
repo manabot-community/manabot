@@ -346,8 +346,7 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 copies
                     .fixture_game_mut()
                     .state
-                    .cast_permissions
-                    .face_down
+                    .fixture_face_down_exile()
                     .len(),
                 2 * n.div_ceil(2)
             );

@@ -99,3 +99,121 @@ fn jacked_rabbit_attack_uses_current_or_last_known_power() {
         );
     }
 }
+
+/// Hazel's Brewmaster: exiled creature cards lend their activated abilities
+/// to Foods, and a lone illegal target fizzles the Food too.
+mod hazels_brewmaster {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard},
+        play::{enter_and_settle, enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    #[test]
+    fn foods_gain_activated_abilities_of_creatures_exiled_with_it() {
+        let mut s = five_color_setup(&["Hazel's Brewmaster", "Shivan Dragon"]);
+        let dragon = plant_in_graveyard(&mut s, 1, "Shivan Dragon");
+        enter_until_target(&mut s, "Hazel's Brewmaster");
+        assert!(s.choose_target(Target::GraveyardCard(dragon)));
+        settle(&mut s);
+        let food = s.battlefield_permanents_named(0, "Food Token");
+        assert_eq!(food.len(), 1);
+        // Food's own sacrifice ability plus Shivan Dragon's firebreathing.
+        assert_eq!(
+            s.game().characteristics(food[0]).activated_abilities.len(),
+            2
+        );
+    }
+
+    /// Ruling 2024-07-26: Foods gain activated abilities only, not keywords
+    /// or triggered abilities.
+    #[test]
+    fn the_grant_covers_activated_abilities_only() {
+        use crate::support::inspect::keywords;
+        use managym::state::card::Keyword;
+        let mut s = five_color_setup(&["Hazel's Brewmaster", "Shivan Dragon"]);
+        let dragon = plant_in_graveyard(&mut s, 1, "Shivan Dragon");
+        enter_until_target(&mut s, "Hazel's Brewmaster");
+        assert!(s.choose_target(Target::GraveyardCard(dragon)));
+        settle(&mut s);
+        let food = s.battlefield_permanents_named(0, "Food Token")[0];
+        assert!(!keywords(&s, food).has(Keyword::Flying));
+        assert!(s
+            .game()
+            .characteristics(food)
+            .triggered_abilities
+            .is_empty());
+    }
+
+    /// Ruling 2024-07-26: a creature with triggered and static abilities
+    /// lends the Food nothing, so only the Food's own ability remains.
+    #[test]
+    fn exiling_a_creature_without_activated_abilities_grants_nothing() {
+        use crate::support::inspect::keywords;
+        use managym::state::card::Keyword;
+        const ELAS: &str = "Elas il-Kor, Sadistic Pilgrim";
+        let mut s = five_color_setup(&["Hazel's Brewmaster", ELAS]);
+        let elas = plant_in_graveyard(&mut s, 1, ELAS);
+        enter_until_target(&mut s, "Hazel's Brewmaster");
+        assert!(s.choose_target(Target::GraveyardCard(elas)));
+        settle(&mut s);
+        let food = s.battlefield_permanents_named(0, "Food Token")[0];
+        let characteristics = s.game().characteristics(food);
+        assert_eq!(characteristics.activated_abilities.len(), 1);
+        assert!(characteristics.triggered_abilities.is_empty());
+        assert!(!keywords(&s, food).has(Keyword::Deathtouch));
+    }
+
+    /// Ruling 2024-07-26: a granted ability is the Food's own, so activating
+    /// it puts an ability from the Food on the stack.
+    #[test]
+    fn a_granted_ability_is_activated_as_the_foods_own() {
+        use crate::support::play::activate;
+        use managym::state::stack_object::StackObject;
+        let mut s = five_color_setup(&["Hazel's Brewmaster", "Shivan Dragon"]);
+        let dragon = plant_in_graveyard(&mut s, 1, "Shivan Dragon");
+        enter_until_target(&mut s, "Hazel's Brewmaster");
+        assert!(s.choose_target(Target::GraveyardCard(dragon)));
+        settle(&mut s);
+        let food = s.battlefield_permanents_named(0, "Food Token")[0];
+        s.set_player_mana_pool(0, "R");
+        activate(&mut s, food, 1);
+        let object = s.game().state.permanents[food].as_ref().unwrap().object;
+        let top = s
+            .game()
+            .state
+            .stack_objects
+            .last()
+            .expect("ability stacked");
+        assert!(
+            matches!(top, StackObject::ActivatedAbility(a)
+                if a.source_object == object && a.ability_index == 1),
+            "{top:?}"
+        );
+    }
+
+    /// Ruling 2024-11-08: an illegal chosen target means the ability does
+    /// not resolve and no Food is created.
+    #[test]
+    fn an_illegal_target_makes_no_food() {
+        let mut s = five_color_setup(&["Hazel's Brewmaster", "Shivan Dragon"]);
+        let dragon = plant_in_graveyard(&mut s, 1, "Shivan Dragon");
+        enter_until_target(&mut s, "Hazel's Brewmaster");
+        assert!(s.choose_target(Target::GraveyardCard(dragon)));
+        move_card(&mut s, dragon, ZoneType::Exile);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+    }
+
+    #[test]
+    fn no_target_still_makes_a_plain_food() {
+        let mut s = five_color_setup(&["Hazel's Brewmaster"]);
+        enter_and_settle(&mut s, "Hazel's Brewmaster");
+        let food = s.battlefield_permanents_named(0, "Food Token");
+        assert_eq!(food.len(), 1);
+        assert_eq!(
+            s.game().characteristics(food[0]).activated_abilities.len(),
+            1
+        );
+    }
+}

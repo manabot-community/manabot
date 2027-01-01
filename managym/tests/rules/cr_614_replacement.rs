@@ -169,6 +169,52 @@ fn cr_614_6_damage_substitution_uses_the_remaining_amount() {
     }
 }
 
+/// CR 614.1a, 120.8 — a damage floor raises only damage below it.
+#[test]
+fn cr_614_damage_floor_raises_only_damage_below_it() {
+    use managym::state::ability::EffectValue;
+
+    for (floor, life) in [(5, 15), (3, 17), (2, 17)] {
+        let (after, events) = resolve_bolt_with_drivers(
+            614_020 + floor as u64,
+            &[Some(DamageTransform::at_least(EffectValue::Fixed(floor)))],
+            PlayerId(0),
+            None,
+        );
+        assert_eq!(after, life, "floor {floor}");
+        assert_eq!(
+            committed_damage(&events, PlayerId(0)),
+            Some((20 - life) as u32)
+        );
+    }
+}
+
+/// CR 616.1 — the floor does not commute with other replacements: its
+/// applicability is rechecked after each, so the chosen order matters.
+#[test]
+fn cr_616_damage_floor_order_matters_with_prevention() {
+    use managym::state::ability::EffectValue;
+
+    let drivers = &[
+        Some(DamageTransform::at_least(EffectValue::Fixed(5))),
+        Some(DamageTransform::Prevent(1)),
+    ];
+    let (floor_first, _) = resolve_bolt_with_drivers(
+        614_030,
+        drivers,
+        PlayerId(0),
+        Some("Gray Ogre: Raise the damage to the minimum"),
+    );
+    let (prevent_first, _) = resolve_bolt_with_drivers(
+        614_031,
+        drivers,
+        PlayerId(0),
+        Some("Gray Ogre: Prevent 1 damage"),
+    );
+    assert_eq!(floor_first, 16, "3 -> 5 -> 4");
+    assert_eq!(prevent_first, 15, "3 -> 2 -> 5");
+}
+
 /// CR 616.1: the affected player chooses an order on the same battlefield.
 /// The chosen order is replayable; source insertion does not choose for them.
 #[test]
@@ -247,6 +293,7 @@ fn cr_614_1c_enters_tapped_and_with_counters_before_card_moved_commits() {
             count: 2.into(),
             condition: None,
             kind: CounterKind::PlusOnePlusOne,
+            extra_counters: Vec::new(),
         },
     ];
     let _ = s.drain_events();
@@ -281,6 +328,7 @@ fn cr_614_1c_enters_tapped_and_with_counters_before_card_moved_commits() {
         face_down: false,
         discarded: false,
         madness_fallback: false,
+        craft_material: false,
         public_source: true,
         visible: true,
     }));
@@ -302,6 +350,7 @@ fn entry_replacements_do_not_modify_other_objects_or_nonbattlefield_moves() {
             count: 2.into(),
             condition: None,
             kind: CounterKind::PlusOnePlusOne,
+            extra_counters: Vec::new(),
         },
     ];
     let driver = move_card(&mut s, driver, ZoneType::Graveyard);
@@ -494,6 +543,7 @@ fn cr_614_shielded_destruction_does_not_offer_graveyard_replacements() {
             what: GraveyardMover::This,
             to,
             counter: None,
+            linked: false,
         }),
     );
     cast(&mut s, "Hero's Downfall");
@@ -545,6 +595,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
             what: GraveyardMover::all_cards(CardPredicate::default()),
             to: ReplacementZone::Exile,
             counter: None,
+            linked: false,
         });
     let creature = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let card = card_of(&s, creature);
@@ -557,6 +608,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
                 reveal: false,
             },
             counter: None,
+            linked: false,
         });
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::target(
@@ -991,4 +1043,148 @@ fn cr_611_2c_prevention_checks_creature_sources_at_damage_time() {
     attack_with_group(&mut s, &[land, giant]);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.assert_life(1, 17);
+}
+
+fn bolt_under_grace(life: i32, copies: usize) -> Scenario {
+    use crate::support::play::{cast, cast_card, settle};
+    let mut s = five_color_setup(&["Bloodletter of Aclazotz", "Angel's Grace", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Bloodletter of Aclazotz");
+    for _ in 0..copies {
+        let grace = force_new_card_in_hand(&mut s, 1, "Angel's Grace");
+        s.pass_priority();
+        cast_card(&mut s, grace);
+        settle(&mut s);
+    }
+    s.game_mut().scenario_set_life(PlayerId(1), life);
+    s.drain_events();
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    s.pass_priority();
+    s
+}
+
+#[test]
+fn cr_616_damage_life_loss_bloodletter_and_angels_grace() {
+    for (first, expected) in [
+        ("Bloodletter of Aclazotz: Lose 2 times as much life", 1),
+        ("Angel's Grace: Reduce life total to 1 instead", -1),
+    ] {
+        let mut s = bolt_under_grace(3, 1);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        s.assert_life(1, 3);
+        let labels = crate::support::inspect::mode_labels(&s);
+        assert_eq!(labels.len(), 2);
+        s.step_action(labels.iter().position(|label| label == first).unwrap());
+        s.assert_life(1, expected);
+        assert_eq!(committed_damage(&s.drain_events(), PlayerId(1)), Some(3));
+        assert!(!s.game().is_game_over());
+    }
+}
+
+#[test]
+fn cr_616_damage_life_loss_rechecks_floor_after_doubling() {
+    for (life, copies, expected) in [(5, 1, 1), (5, 2, 1), (-1, 1, -7)] {
+        let mut s = bolt_under_grace(life, copies);
+        s.assert_life(1, expected);
+        assert_eq!(committed_damage(&s.drain_events(), PlayerId(1)), Some(3));
+    }
+    let mut s = bolt_under_grace(1, 1);
+    let labels = crate::support::inspect::mode_labels(&s);
+    s.step_action(
+        labels
+            .iter()
+            .position(|label| label == "Angel's Grace: Reduce life total to 1 instead")
+            .unwrap(),
+    );
+    s.assert_life(1, 1);
+    let events = s.drain_events();
+    assert_eq!(committed_damage(&events, PlayerId(1)), Some(3));
+    assert!(!events
+        .iter()
+        .any(|event| matches!(event, GameEvent::LifeChanged { .. })));
+}
+
+#[test]
+fn cr_616_damage_life_loss_simultaneous_attackers() {
+    use crate::support::play::attack_with_group;
+    for (controller, expected, changes) in [(None, 16, 2), (Some(1), 16, 1), (Some(0), 12, 1)] {
+        let mut s = five_color_setup(&["Gray Ogre", "Bloodletter of Aclazotz"]);
+        if let Some(seat) = controller {
+            s.force_permanent_on_battlefield(seat, "Bloodletter of Aclazotz");
+        }
+        let attackers = [0, 1].map(|_| {
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            ogre
+        });
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        s.drain_events();
+        attack_with_group(&mut s, &attackers);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, expected);
+        let events = s.drain_events();
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| matches!(
+                    event,
+                    GameEvent::LifeChanged {
+                        player: PlayerId(1),
+                        ..
+                    }
+                ))
+                .count(),
+            changes
+        );
+    }
+}
+
+#[test]
+fn cr_616_damage_life_loss_infect_only_gives_poison() {
+    use crate::support::play::attack_with;
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+
+    let mut s = five_color_setup(&["Bloodletter of Aclazotz", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Bloodletter of Aclazotz");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Infect])),
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.drain_events();
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(committed_damage(&s.drain_events(), PlayerId(1)), Some(2));
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        2
+    );
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn cr_616_damage_life_loss_ancient_tomb_under_grace() {
+    use crate::support::play::{cast_card, settle};
+    let mut s = five_color_unfunded_setup(&["Angel's Grace", "Ancient Tomb", "Divination"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.game_mut().scenario_set_life(PlayerId(0), 1);
+    let grace = force_new_card_in_hand(&mut s, 0, "Angel's Grace");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, grace);
+    settle(&mut s);
+    s.force_permanent_on_battlefield(0, "Ancient Tomb");
+    let spell = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.set_player_mana_pool(0, "U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.drain_events();
+    cast_card(&mut s, spell);
+    assert_eq!(committed_damage(&s.drain_events(), PlayerId(0)), Some(2));
+    s.assert_life(0, 1);
 }

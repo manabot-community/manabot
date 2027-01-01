@@ -4,7 +4,7 @@
 # `--all` selects every job; `--only <job>...` selects exactly the named jobs.
 # `--by-path` emits one line of selected job IDs per input path, in input order.
 set -euo pipefail
-jobs=(rust python_unit integration academy_integration protocol_v1 semantic_conformance frontend clean_machine_play engine_budget)
+jobs=(rust python_unit integration academy_integration protocol_v1 semantic_conformance frontend clean_machine_play engine_budget stress_states)
 reset_jobs() { local job; for job in "${jobs[@]}"; do printf -v "$job" false; done; }
 select_jobs() { local job; for job in "$@"; do printf -v "$job" true; done; }
 all() { select_jobs "${jobs[@]}"; }
@@ -21,10 +21,12 @@ select_path() {
       .github/workflows/stress-states-nightly.yml|.github/workflows/ability-coverage-nightly.yml|.github/workflows/macos-nightly.yml)
         select_jobs python_unit ;;
       pitfight/*) select_jobs rust ;;
-      managym/examples/bench_footprint.rs|managym/examples/bench_states.rs|managym/examples/bench_states/*)
-        select_jobs rust ;;
+      managym/examples/bench_footprint.rs) select_jobs rust ;;
+      managym/examples/bench_states.rs|managym/examples/bench_states/*)
+        select_jobs rust stress_states ;;
       managym/examples/bench_*.rs|managym/examples/curated/*) select_jobs rust engine_budget ;;
-      managym/perf/stress_states.json|scripts/nightly_report.py|scripts/select_changed_cards.py|scripts/stress_states.py)
+      managym/perf/stress_states.json|scripts/stress_states.py) select_jobs python_unit stress_states ;;
+      scripts/nightly_report.py|scripts/select_changed_cards.py)
         select_jobs python_unit ;;
       managym/perf/*) select_jobs engine_budget ;;
       scripts/engine_budget.py) select_jobs python_unit engine_budget ;;

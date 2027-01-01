@@ -554,7 +554,7 @@ fn imprisoned_in_the_moon_keeps_a_forest_a_forest_that_taps_only_for_colorless()
     assert!(s.choose_target(Target::Permanent(forest)));
     settle(&mut s);
     let view = s.game().characteristics(forest);
-    assert_eq!(view.subtypes, vec!["Forest".to_string()]);
+    assert_eq!(view.subtypes.as_slice(), ["Forest"]);
     let row = observed(&s, forest);
     assert_eq!(row.creature_types, None, "it had none to replace");
     assert!(row.temp_subtypes.is_empty(), "Forest is printed");
@@ -983,7 +983,9 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
     use managym::{
         flow::{event::GameEvent, turn::StepKind},
         state::{
-            ability::{Ability, Actor, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
+            ability::{
+                Actor, Effect, ObjectSelector, TriggerCondition, TriggerSubject, TriggeredAbility,
+            },
             predicate::CardPredicate,
             zone::ZoneType,
         },
@@ -1012,7 +1014,7 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
         inject_ability(
             &mut s,
             card,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition,
                 intervening_if: None,
                 program: vec![effect].into(),
@@ -1313,7 +1315,10 @@ fn collective_brutality_charges_each_additional_mode() {
         }
 
         let stacked = top_spell(&s);
-        assert_eq!(stacked.chosen_modes, (0..modes).collect::<Vec<_>>());
+        assert_eq!(
+            stacked.bound.chosen_modes().as_slice(),
+            (0..modes).collect::<Vec<_>>()
+        );
         assert_eq!(stacked.spent.total(), if free { 0 } else { 2 });
         assert_eq!(s.game().state[stacked.object].mana_value_with_x(0), 2);
         assert_eq!(
@@ -1523,6 +1528,121 @@ mod cryptbreaker {
     }
 }
 
+mod thalia_heretic_cathar {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::{permanent, permanent_of},
+        play::{play_land_as, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    /// Creatures and nonbasic lands an opponent controls enter tapped; basic
+    /// lands do not.
+    #[test]
+    fn opponents_creatures_and_nonbasic_lands_enter_tapped_but_basics_do_not() {
+        let mut s = five_color_setup(&["Thalia, Heretic Cathar", "Gray Ogre", "Rishadan Port"]);
+        s.force_permanent_on_battlefield(0, "Thalia, Heretic Cathar");
+        s.advance_to_active_step(1, StepKind::Main);
+        let basic = play_land_as(&mut s, 1, "Forest");
+        assert!(!permanent(&s, basic).tapped, "basic land enters untapped");
+        // Only one land drop per turn, so move the nonbasic land directly.
+        let cove = force_new_card_in_hand(&mut s, 1, "Rishadan Port");
+        let cove = move_card(&mut s, cove, ZoneType::Battlefield);
+        settle(&mut s);
+        let cove = permanent_of(&s, cove).expect("land entered");
+        assert!(permanent(&s, cove).tapped, "nonbasic land enters tapped");
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let ogre = move_card(&mut s, ogre, ZoneType::Battlefield);
+        settle(&mut s);
+        let ogre = permanent_of(&s, ogre).expect("creature entered");
+        assert!(
+            permanent(&s, ogre).tapped,
+            "opponent creature enters tapped"
+        );
+    }
+
+    /// Thalia only taps opponents' permanents.
+    #[test]
+    fn your_own_creatures_and_nonbasic_lands_enter_untapped() {
+        let mut s = five_color_setup(&["Thalia, Heretic Cathar", "Gray Ogre", "Tranquil Cove"]);
+        s.force_permanent_on_battlefield(0, "Thalia, Heretic Cathar");
+        let cove = force_new_card_in_hand(&mut s, 0, "Tranquil Cove");
+        let cove = move_card(&mut s, cove, ZoneType::Battlefield);
+        settle(&mut s);
+        let cove = permanent_of(&s, cove).expect("land entered");
+        assert!(
+            permanent(&s, cove).tapped,
+            "Tranquil Cove is itself a tapland"
+        );
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let ogre = move_card(&mut s, ogre, ZoneType::Battlefield);
+        settle(&mut s);
+        let ogre = permanent_of(&s, ogre).expect("creature entered");
+        assert!(!permanent(&s, ogre).tapped, "own creature enters untapped");
+    }
+
+    /// Ruling 2a01b6a1: permanents entering at the same time as Thalia are
+    /// not affected by her (Living End returns both graveyards together).
+    #[test]
+    fn permanents_entering_with_thalia_are_not_affected() {
+        use crate::support::{game::plant_in_graveyard, play::spend_colorless};
+        let mut s = five_color_setup(&["Thalia, Heretic Cathar", "Gray Ogre", "Living End"]);
+        plant_in_graveyard(&mut s, 0, "Thalia, Heretic Cathar");
+        plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 0, "Living End");
+        s.set_player_mana_pool(0, "2BB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let suspend = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::Suspend { .. }))
+            .expect("Living End can be suspended");
+        s.step_action(suspend);
+        spend_colorless(&mut s);
+        s.advance_until(
+            |s| {
+                s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+            },
+            "free cast never offered".into(),
+        );
+        s.step_action(0);
+        settle(&mut s);
+        let thalia = s.battlefield_permanents_named(0, "Thalia, Heretic Cathar");
+        assert_eq!(thalia.len(), 1);
+        let ogre = s.battlefield_permanents_named(1, "Gray Ogre");
+        assert_eq!(ogre.len(), 1);
+        assert!(!permanent(&s, ogre[0]).tapped, "entered simultaneously");
+    }
+
+    /// A land that enters tapped "unless" its condition holds still enters
+    /// tapped under Thalia even when the condition is true.
+    #[test]
+    fn a_fastland_enters_tapped_even_when_its_condition_holds() {
+        let mut s = five_color_setup(&["Thalia, Heretic Cathar", "Spirebluff Canal"]);
+        s.force_permanent_on_battlefield(0, "Thalia, Heretic Cathar");
+        let own = force_new_card_in_hand(&mut s, 0, "Spirebluff Canal");
+        let own = move_card(&mut s, own, ZoneType::Battlefield);
+        settle(&mut s);
+        let own = permanent_of(&s, own).expect("land entered");
+        assert!(
+            !permanent(&s, own).tapped,
+            "own fastland keeps its condition"
+        );
+        let theirs = force_new_card_in_hand(&mut s, 1, "Spirebluff Canal");
+        let theirs = move_card(&mut s, theirs, ZoneType::Battlefield);
+        settle(&mut s);
+        let theirs = permanent_of(&s, theirs).expect("land entered");
+        assert!(
+            permanent(&s, theirs).tapped,
+            "opponent's fastland enters tapped with no other lands"
+        );
+    }
+}
+
 /// [2016-07-13] The searched creature's mana value may be at most the sacrificed
 /// creature's plus two; Eldritch Evolution exiles itself on resolution.
 #[test]
@@ -1547,7 +1667,7 @@ fn eldritch_evolution_searches_up_to_two_more_mana_value_and_exiles_itself() {
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let names: Vec<_> = offered_cards(&s)
         .iter()
-        .map(|id| s.game().state[*id].name.clone())
+        .map(|id| s.game().state[*id].name.to_string())
         .collect();
     assert!(names.iter().any(|n| n == "Serra Angel"), "{names:?}");
     assert!(!names.iter().any(|n| n == "Craw Wurm"), "{names:?}");
@@ -1611,7 +1731,7 @@ mod eldritch_evolution_mana_value {
     fn offered_names(s: &Scenario) -> Vec<String> {
         offered_cards(s)
             .iter()
-            .map(|id| s.game().state[*id].name.clone())
+            .map(|id| s.game().state[*id].name.to_string())
             .collect()
     }
 
@@ -1681,4 +1801,158 @@ mod eldritch_evolution_mana_value {
         assert!(names.iter().any(|n| n == "Gray Ogre"), "{names:?}");
         assert!(!names.iter().any(|n| n == "Craw Wurm"), "{names:?}");
     }
+}
+
+/// XMage `SpellQuellerTest`, Forge `spell_queller.txt`: the Queller exiles a
+/// spell with mana value 4 or less on entering; when it leaves, the exiled
+/// card's owner (not the Queller's controller) may cast it for free.
+#[test]
+fn spell_queller_exiles_a_spell_and_returns_it_castable_when_it_leaves() {
+    use crate::support::play::{bolt, resolve_top};
+
+    let mut s = five_color_setup(&["Divination", "Spell Queller", "Lightning Bolt"]);
+    let divination = cast(&mut s, "Divination");
+    spend_colorless(&mut s);
+    queller_exiles(&mut s);
+    assert_eq!(zone_of(&s, divination), Some(ZoneType::Exile));
+    let queller = s.battlefield_permanents_named(1, "Spell Queller")[0];
+    bolt(&mut s, queller);
+    resolve_top(&mut s);
+    // Player 0 owns the exiled card and is offered the free cast.
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    assert_eq!(zone_of(&s, now(&s, divination)), Some(ZoneType::Stack));
+}
+
+/// Player 1 responds to player 0's spell and exiles it with Spell Queller.
+fn queller_exiles(s: &mut Scenario) {
+    s.pass_priority();
+    let queller = force_new_card_in_hand(s, 1, "Spell Queller");
+    cast_card(s, queller);
+    spend_colorless(s);
+    crate::support::play::resolve_top(s);
+    choose(s, |a| matches!(a, Action::ChooseTarget { .. }));
+    crate::support::play::resolve_top(s);
+}
+
+/// Oracle ruling: a spell that can't be countered can still be exiled by Spell
+/// Queller, and then it doesn't resolve.
+#[test]
+fn spell_queller_exiles_an_uncounterable_spell_before_it_resolves() {
+    let mut s = five_color_setup(&["Abrupt Decay", "Spell Queller", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let decay = cast(&mut s, "Abrupt Decay");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    queller_exiles(&mut s);
+    assert_eq!(zone_of(&s, decay), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// Oracle ruling: if Spell Queller leaves before its enters ability resolves,
+/// the leaves trigger does nothing and the spell stays exiled forever.
+#[test]
+fn spell_queller_leaving_before_its_enters_ability_resolves_exiles_forever() {
+    use crate::support::play::{bolt, resolve_top};
+    let mut s = five_color_setup(&["Divination", "Spell Queller", "Lightning Bolt"]);
+    let divination = cast(&mut s, "Divination");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    let queller = force_new_card_in_hand(&mut s, 1, "Spell Queller");
+    cast_card(&mut s, queller);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    let queller = s.battlefield_permanents_named(1, "Spell Queller")[0];
+    bolt(&mut s, queller);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, divination), Some(ZoneType::Exile));
+    assert!(s
+        .battlefield_permanents_named(1, "Spell Queller")
+        .is_empty());
+}
+
+/// Oracle rulings: a free cast must choose X = 0; the original spell's choices
+/// (here X = 2) do not carry over to the new spell.
+#[test]
+fn spell_queller_free_cast_of_an_x_spell_uses_x_zero() {
+    use crate::support::play::{bolt, choose_mode, resolve_top};
+    let mut s = five_color_setup(&["Walking Ballista", "Spell Queller", "Lightning Bolt"]);
+    let ballista = force_new_card_in_hand(&mut s, 0, "Walking Ballista");
+    s.set_player_mana_pool(0, "4");
+    cast_card(&mut s, ballista);
+    choose_mode(&mut s, 2);
+    queller_exiles(&mut s);
+    assert_eq!(zone_of(&s, ballista), Some(ZoneType::Exile));
+    let queller = s.battlefield_permanents_named(1, "Spell Queller")[0];
+    bolt(&mut s, queller);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ballista), Some(ZoneType::Graveyard));
+}
+
+/// Oracle ruling: the chosen X counts toward the mana value limit, so an X = 3
+/// Walking Ballista (mana value 6) is not a legal target for Spell Queller.
+#[test]
+fn spell_queller_cannot_exile_an_x_spell_whose_chosen_x_exceeds_the_limit() {
+    use crate::support::play::{choose_mode, resolve_top};
+    let mut s = five_color_setup(&["Walking Ballista", "Spell Queller"]);
+    let ballista = force_new_card_in_hand(&mut s, 0, "Walking Ballista");
+    s.set_player_mana_pool(0, "6");
+    cast_card(&mut s, ballista);
+    choose_mode(&mut s, 3);
+    s.pass_priority();
+    let queller = force_new_card_in_hand(&mut s, 1, "Spell Queller");
+    cast_card(&mut s, queller);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseTarget { .. })),
+        "no legal target"
+    );
+    assert_eq!(zone_of(&s, ballista), Some(ZoneType::Stack));
+}
+
+/// Oracle ruling: the free cast is part of the leaves ability's resolution, so
+/// declining it leaves the card in exile with no later cast offered.
+#[test]
+fn spell_queller_free_cast_cannot_wait_until_later() {
+    use crate::support::play::{bolt, resolve_top};
+    let mut s = five_color_setup(&["Divination", "Spell Queller", "Lightning Bolt"]);
+    let divination = cast(&mut s, "Divination");
+    spend_colorless(&mut s);
+    queller_exiles(&mut s);
+    let queller = s.battlefield_permanents_named(1, "Spell Queller")[0];
+    bolt(&mut s, queller);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let card = now(&s, divination);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(!castable(&mut s, card));
+}
+
+/// Oracle ruling: a free cast cannot use an alternative cost, so Snuff Out
+/// cast from the Queller's exile never pays 4 life.
+#[test]
+fn spell_queller_free_cast_ignores_alternative_costs() {
+    use crate::support::play::{bolt, resolve_top};
+    let mut s = five_color_setup(&["Snuff Out", "Spell Queller", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let snuff = cast(&mut s, "Snuff Out");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    queller_exiles(&mut s);
+    let queller = s.battlefield_permanents_named(1, "Spell Queller")[0];
+    bolt(&mut s, queller);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    let life = s.life(0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, snuff), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(0), life);
 }

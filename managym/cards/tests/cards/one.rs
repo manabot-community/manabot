@@ -1102,6 +1102,7 @@ fn nissa_ascended_animist_permission_to_pay_life_for_green_does_not_add_to_compl
                 who: Actor::You,
                 modification: Box::new(Modification::PayLifeForMana(Color::Green)),
                 condition: None,
+                enchanted: false,
             }],
             ..Default::default()
         },
@@ -1732,7 +1733,7 @@ fn vraska_betrayals_sting_treasure_keeps_supertypes_and_drops_other_types() {
     let c = s.game().characteristics(thalia);
     assert!(c.types.is_artifact() && !c.types.is_creature());
     assert!(c.is_legendary, "supertypes survive the type change");
-    assert_eq!(c.subtypes, ["Treasure"]);
+    assert_eq!(c.subtypes.as_slice(), ["Treasure"]);
 }
 
 #[test]
@@ -2074,6 +2075,68 @@ fn the_eternal_wanderer_is_offered_to_only_one_attacker() {
             .filter(|a| at_wanderer(a))
             .count();
         assert_eq!(remaining, 0, "second attacker cannot also attack her");
+    }
+}
+
+/// Evolved Spinoderm: hexproof with three or more oil counters, trample with two or fewer.
+mod evolved_spinoderm {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{counters_of, keywords},
+        play::{enter_and_settle, resolve_everything},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, permanent::CounterKind},
+    };
+
+    #[test]
+    fn it_enters_with_four_oil_and_hexproof_then_gains_trample_at_two() {
+        let mut s = five_color_setup(&["Evolved Spinoderm"]);
+        enter_and_settle(&mut s, "Evolved Spinoderm");
+        let d = s.battlefield_permanents_named(0, "Evolved Spinoderm")[0];
+        assert_eq!(counters_of(&s, d, CounterKind::Oil), 4);
+        assert!(keywords(&s, d).has(Keyword::Hexproof));
+        assert!(!keywords(&s, d).has(Keyword::Trample));
+        set_counters(&mut s, d, CounterKind::Oil, 2);
+        resolve_everything(&mut s);
+        assert!(keywords(&s, d).has(Keyword::Trample));
+        assert!(!keywords(&s, d).has(Keyword::Hexproof));
+    }
+
+    /// Ruling 2023-02-04: losing every oil counter other than through the
+    /// upkeep ability sacrifices nothing until that ability next resolves.
+    #[test]
+    fn losing_all_oil_elsewhere_sacrifices_only_when_the_upkeep_ability_resolves() {
+        let mut s = five_color_setup(&["Evolved Spinoderm"]);
+        enter_and_settle(&mut s, "Evolved Spinoderm");
+        let d = s.battlefield_permanents_named(0, "Evolved Spinoderm")[0];
+        set_counters(&mut s, d, CounterKind::Oil, 0);
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Evolved Spinoderm").len(),
+            1
+        );
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        resolve_everything(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Evolved Spinoderm")
+            .is_empty());
+    }
+
+    #[test]
+    fn removing_the_last_oil_at_upkeep_sacrifices_it() {
+        let mut s = five_color_setup(&["Evolved Spinoderm"]);
+        enter_and_settle(&mut s, "Evolved Spinoderm");
+        let d = s.battlefield_permanents_named(0, "Evolved Spinoderm")[0];
+        set_counters(&mut s, d, CounterKind::Oil, 1);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        resolve_everything(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Evolved Spinoderm")
+            .is_empty());
     }
 }
 

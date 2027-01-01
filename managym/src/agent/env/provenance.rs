@@ -287,7 +287,7 @@ mod setup_tests {
 
     #[test]
     fn closed_graveyard_order_replays_the_recorded_rule() {
-        use crate::flow::history_reads::HistoryReads;
+        use crate::flow::history_reads::HistoryMask;
 
         let mut trace = provenance(40);
         Arc::make_mut(&mut trace.setup).decklists = DecklistDisclosure::Closed.into();
@@ -311,7 +311,7 @@ mod setup_tests {
 
         for recording in [off, enabled] {
             let env = recording.replay_prefix(419, 0, BTreeSet::new()).unwrap();
-            let expected = HistoryReads::closed(recording.setup.closed_graveyard_order);
+            let expected = HistoryMask::closed(recording.setup.closed_graveyard_order);
             assert_eq!(env.game.as_ref().unwrap().history_reads(), expected);
             let raw = env.snapshot().unwrap().to_replay_json().unwrap();
             let restored = GameSnapshot::from_replay_json(&raw)

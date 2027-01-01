@@ -13,12 +13,15 @@
     CantActivatePowerUp: "Can't power up",
     NextCreatureCastFlash: 'Next creature has flash',
     PayLifeToAddMana: 'May pay 1 life to add {C} this turn',
+    ExileLibraryInsteadOfPayLife: 'Exiles library cards instead of paying life',
     EachCreatureAttacksAndAvoidsController: 'Creatures must attack other players',
     NothingCanBeCountered: "Spells and abilities can't be countered",
     CantGainLife: "Can't gain life",
     CantDraw: "Can't draw cards",
+    LookAtOpponentFaceDownCreatures: 'May look at opponents’ face-down creatures',
     LifeTotalCantChange: "Life total can't change",
     CastOnlyFromHand: 'Can cast spells only from hand',
+    CantPlayFromHand: "Can't play cards from hand",
     CastOnlyAsSorcery: 'Can cast spells only at sorcery speed',
     CantCastOrActivate: "Can't cast spells or activate abilities",
     CantCastOrActivateNonmana: "Can't cast spells or activate nonmana abilities",
@@ -42,6 +45,8 @@
     Hexproof: 'Hexproof',
     NextSpellCost: 'Next spell costs less',
   };
+
+  const COLOR_NAMES = ['white', 'blue', 'black', 'red', 'green'];
 
   function playerEffectStatuses(player: PlayerState): string[] {
     const counts = new Map<string, number>();
@@ -166,7 +171,14 @@
     if (player.extra_turns) lines.push(`${player.extra_turns} extra turn${player.extra_turns === 1 ? '' : 's'} queued`);
     return lines;
   });
-  const label = $derived([name, `${player.life} life`, declared ?? '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', player.ring_temptations ? `Ring tempted ${player.ring_temptations}` : '', player.monarch ? 'monarch' : '', player.citys_blessing ? 'city’s blessing' : '', counters, ...statuses]
+  const dealt = $derived((player.damage_dealt_this_turn ?? []).map(([combat, colors, amount]) => {
+    const names = COLOR_NAMES.filter((_, bit) => colors & (1 << bit));
+    return `Sources dealt ${amount} ${combat ? 'combat' : 'noncombat'} damage this turn (${names.join(' ') || 'colorless'} then).`;
+  }));
+  const sources = $derived(player.damage_sources_this_turn
+    ? [`${player.damage_sources_this_turn} source${player.damage_sources_this_turn === 1 ? '' : 's'} dealt damage this turn.`]
+    : []);
+  const label = $derived([name, `${player.life} life`, declared ?? '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', player.spells_cast_from_hand ? `${player.spells_cast_from_hand} ${player.spells_cast_from_hand === 1 ? 'spell' : 'spells'} cast from hand this turn` : '', player.ring_temptations ? `Ring tempted ${player.ring_temptations}` : '', player.monarch ? 'monarch' : '', player.citys_blessing ? 'city’s blessing' : '', counters, ...statuses, ...dealt, ...sources]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>
 
@@ -192,12 +204,14 @@
     {#if player.speed}<span class="type-caption" data-testid="player-speed">Speed {player.speed}</span>{/if}
     {#if player.venture_marker}<span class="type-caption" data-testid="player-venture">{DUNGEONS[player.venture_marker[0]]}, {DUNGEON_ROOMS[player.venture_marker[0]][player.venture_marker[1]]}</span>{/if}
     {#if player.completed_dungeons}<span class="type-caption" data-testid="player-completed-dungeons">Completed {DUNGEONS.filter((_, bit) => (player.completed_dungeons ?? 0) >> bit & 1).join(', ')}</span>{/if}
+    {#if player.spells_cast_from_hand}<span class="type-caption" data-testid="player-spells-cast-from-hand">{player.spells_cast_from_hand} cast from hand this turn</span>{/if}
     {#if player.names_cast?.length}<span class="type-caption" data-testid="player-names-cast">Cast {player.names_cast.join(', ')}</span>{/if}
     {#if player.monarch}<span class="type-caption" data-testid="player-monarch">Monarch</span>{/if}
     {#if player.ring_temptations}<span class="type-caption" data-testid="player-ring">Ring tempted {player.ring_temptations}</span>{/if}
     {#if player.citys_blessing}<span class="type-caption" data-testid="player-citys-blessing">City’s blessing</span>{/if}
     {#if counters}<span class="type-caption">{counters}</span>{/if}
     {#each statuses as status}<span class="type-caption effect-status">{status}</span>{/each}
+    {#each dealt as line (line)}<span class="type-caption effect-status" data-testid="player-damage-dealt">{line}</span>{/each}
   </button>
   {#if companion}
     <div class="companion" data-testid="plate-companion">

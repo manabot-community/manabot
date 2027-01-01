@@ -132,7 +132,7 @@ fn devour_intellect_chooses_the_spent_source_from_either_pool_order() {
             assert!(offered.contains(&ogre) && offered.contains(&giant));
             assert_eq!(offered.contains(&land), !spend_treasure);
             assert_eq!(
-                branch.game().state.players[1].known_hand.len(),
+                branch.game().state.fixture_hand(1).len(),
                 if spend_treasure { 3 } else { 0 }
             );
             let discarded = if spend_treasure { giant } else { land };
@@ -452,7 +452,7 @@ fn cr_111_4_minsc_names_the_hamster_boo() {
     let original = s.game().characteristics(boo);
     assert_eq!(s.game().state[card_of(&s, boo)].kind(), ObjectKind::Token);
     assert_eq!(original.name, "Boo");
-    assert_eq!(original.subtypes, ["Hamster"]);
+    assert_eq!(original.subtypes.as_slice(), ["Hamster"]);
     assert_eq!(original.pt(), (1, 1));
     assert_eq!(original.colors, Colors::from_iter([Color::Red]));
     assert!(original.is_legendary);
@@ -1097,8 +1097,11 @@ mod nadaar {
         );
         enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
         assert_eq!(marker(&s).current, Some((D::DungeonOfTheMadMage, 7)));
-        assert_eq!(D::DungeonOfTheMadMage.room(7).unwrap().name, "Deep Mines");
-        assert_eq!(D::DungeonOfTheMadMage.room(7).unwrap().next, &[8]);
+        let room = managym::cards::content_pack::default_content_pack()
+            .dungeon_room(D::DungeonOfTheMadMage, 7)
+            .unwrap();
+        assert_eq!(room.name, "Deep Mines");
+        assert_eq!(room.next, &[8]);
     }
 
     /// CR 309.4: Mad Wizard's Lair draws three cards, then completes the
@@ -1168,7 +1171,7 @@ mod nadaar {
         assert_eq!(offered.len(), 2);
         let mut names: Vec<_> = offered
             .iter()
-            .map(|o| s.game().state[*o].name.clone())
+            .map(|o| s.game().state[*o].name.to_string())
             .collect();
         names.sort();
         assert_eq!(names, ["Gray Ogre", "Llanowar Elves"]);

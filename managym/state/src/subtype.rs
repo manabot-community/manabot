@@ -1,8 +1,7 @@
 //! Subtype categories (CR 205.3): each subtype belongs to exactly one card
 //! type's list, so "Cave" is a land type, "Shrine" an enchantment type and
-//! "Lesson" a spell type wherever it appears. Definitions, modifications and
-//! predicates keep subtypes as their printed names; this table is the one
-//! authority that says which list a name is on. Rules that read creature
+//! "Lesson" a spell type wherever it appears. A catalog SubtypeId indexes
+//! this table by its printed name. Rules that read creature
 //! types (CR 205.3m: a creature's creature types, a creature-type replacement
 //! that keeps other subtypes) ask `is_creature_type`, never infer it by
 //! excluding a partial list of other categories.
@@ -36,6 +35,7 @@ pub enum SubtypeCategory {
     Spell,
 }
 
+use crate::symbol::SubtypeId;
 use SubtypeCategory::{Artifact, Battle, Creature, Enchantment, Land, Planeswalker, Spell};
 
 /// Sorted by name for binary search; `subtype_table_is_sorted` checks it.
@@ -58,6 +58,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Armadillo", Creature),
     ("Army", Creature),
     ("Artificer", Creature),
+    ("Ashiok", Planeswalker),
     ("Assassin", Creature),
     ("Assembly-Worker", Creature),
     ("Astartes", Creature),
@@ -88,6 +89,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Blood", Artifact),
     ("Boar", Creature),
     ("Bobblehead", Artifact),
+    ("Bolas", Planeswalker),
     ("Bolian", Creature),
     ("Book", Artifact),
     ("Borg", Creature),
@@ -356,6 +358,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Processor", Creature),
     ("Q", Creature),
     ("Qu", Creature),
+    ("Quintorius", Planeswalker),
     ("Rabbit", Creature),
     ("Raccoon", Creature),
     ("Ral", Planeswalker),
@@ -534,18 +537,24 @@ pub(crate) fn subtype_index(subtype: &str) -> Option<usize> {
 /// (CR 205.3d): kindred uses creature types (CR 205.3m), and instants and
 /// sorceries share spell types (CR 205.3k).
 pub fn subtype_corresponds_to(subtype: &str, card_type: crate::card::CardType) -> bool {
-    use crate::card::CardType as T;
-    let wanted = match card_type {
-        T::Creature | T::Kindred => Creature,
-        T::Land => Land,
-        T::Artifact => Artifact,
-        T::Enchantment => Enchantment,
-        T::Instant | T::Sorcery => Spell,
-        T::Battle => Battle,
-        T::Planeswalker => Planeswalker,
-        T::Conspiracy => return false,
-    };
-    subtype_category(subtype) == Some(wanted)
+    subtype_category(subtype).is_some_and(|category| category.corresponds_to(card_type))
+}
+
+impl SubtypeCategory {
+    pub fn corresponds_to(self, card_type: crate::card::CardType) -> bool {
+        use crate::card::CardType as T;
+        let wanted = match card_type {
+            T::Creature | T::Kindred => Creature,
+            T::Land => Land,
+            T::Artifact => Artifact,
+            T::Enchantment => Enchantment,
+            T::Instant | T::Sorcery => Spell,
+            T::Battle => Battle,
+            T::Planeswalker => Planeswalker,
+            T::Conspiracy => return false,
+        };
+        self == wanted
+    }
 }
 
 /// The basic land types in WUBRG order (CR 205.3i); `PropertyValue::basic_land_types`
@@ -572,7 +581,7 @@ pub fn is_basic_land_type(name: &str) -> bool {
 }
 
 /// A land with any basic land type has an intrinsic mana ability (CR 305.6).
-pub(crate) fn has_basic_land_type(subtypes: &[String]) -> bool {
+pub(crate) fn has_basic_land_type(subtypes: &[SubtypeId]) -> bool {
     subtypes.iter().any(|name| is_basic_land_type(name))
 }
 
@@ -591,7 +600,7 @@ pub fn is_creature_type(subtype: &str) -> bool {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, crate::walk::Walk)]
 pub enum CreatureTypes {
     /// Sorted and distinct.
-    Listed(Vec<String>),
+    Listed(Vec<SubtypeId>),
     All,
 }
 
@@ -603,11 +612,11 @@ impl Default for CreatureTypes {
 
 impl CreatureTypes {
     /// The distinct creature types among `subtypes`.
-    pub fn among<'a>(subtypes: impl IntoIterator<Item = &'a String>) -> Self {
-        let mut listed: Vec<String> = subtypes
+    pub fn among<'a>(subtypes: impl IntoIterator<Item = &'a SubtypeId>) -> Self {
+        let mut listed: Vec<SubtypeId> = subtypes
             .into_iter()
-            .filter(|subtype| is_creature_type(subtype))
-            .cloned()
+            .filter(|subtype| subtype.is_creature_type())
+            .copied()
             .collect();
         listed.sort();
         listed.dedup();
@@ -616,7 +625,7 @@ impl CreatureTypes {
 
     /// The listed creature types; none for all creature types.
     #[inline]
-    pub fn listed(&self) -> &[String] {
+    pub fn listed(&self) -> &[SubtypeId] {
         match self {
             Self::Listed(listed) => listed,
             Self::All => &[],
@@ -654,7 +663,7 @@ impl CreatureTypes {
         match (self, other) {
             (Self::All, other) | (other, Self::All) => other.clone(),
             (Self::Listed(a), Self::Listed(b)) => {
-                Self::Listed(a.iter().filter(|t| b.contains(t)).cloned().collect())
+                Self::Listed(a.iter().filter(|t| b.contains(t)).copied().collect())
             }
         }
     }
@@ -690,24 +699,32 @@ pub struct SubtypeSet {
 
 impl SubtypeSet {
     pub fn new<'a>(
-        subtypes: impl IntoIterator<Item = &'a String>,
+        subtypes: impl IntoIterator<Item = &'a SubtypeId>,
         all_creature_types: bool,
     ) -> Self {
         let mut set = Self {
             all_creature_types,
             ..Self::default()
         };
-        for index in subtypes.into_iter().filter_map(|name| subtype_index(name)) {
+        for index in subtypes.into_iter().filter_map(SubtypeId::index) {
             set.words[index / 64] |= 1 << (index % 64);
         }
         set
     }
 
     pub fn contains(&self, subtype: &str) -> bool {
-        subtype_index(subtype).is_some_and(|index| {
-            self.words[index / 64] & (1 << (index % 64)) != 0
-                || (self.all_creature_types && SUBTYPES[index].1 == Creature)
-        })
+        subtype_index(subtype).is_some_and(|index| self.contains_index(index))
+    }
+
+    pub fn contains_id(&self, subtype: SubtypeId) -> bool {
+        subtype
+            .index()
+            .is_some_and(|index| self.contains_index(index))
+    }
+
+    fn contains_index(&self, index: usize) -> bool {
+        self.words[index / 64] & (1 << (index % 64)) != 0
+            || (self.all_creature_types && SUBTYPES[index].1 == Creature)
     }
 }
 
@@ -722,7 +739,7 @@ mod tests {
 
     #[test]
     fn subtype_set_counts_changeling_as_every_creature_type() {
-        let vampire = SubtypeSet::new(&["Vampire".to_string()], false);
+        let vampire = SubtypeSet::new(&["Vampire".into()], false);
         assert!(vampire.contains("Vampire"));
         assert!(!vampire.contains("Spirit"));
         let changeling = SubtypeSet::new(&[], true);

@@ -943,6 +943,7 @@ class Player:
     noncombat_damage_taken_last_turn: int
     # Spells this player cast this turn.
     spells_cast: int
+    spells_cast_from_hand: int
     spells_cast_last_turn: int
     # Extra turns this player will take after this one (CR 500.7).
     extra_turns: int
@@ -968,6 +969,12 @@ class Player:
     # Each source that dealt this player combat damage this turn, as it was
     # then: its shown definition's registry key and whether it was legendary.
     combat_damage_sources: list[tuple[Optional[int], bool]]
+    # Damage this player's sources dealt this turn: (combat, source color
+    # bits, amount), present only while a card in the game reads it.
+    damage_dealt_this_turn: list[tuple[bool, int, int]]
+    # Distinct sources that dealt damage this turn, present only while a card
+    # in the game reads it.
+    damage_sources_this_turn: int
     hand_only_until: Optional[int]
     # Continuous effects on this player, in timestamp order.
     effects: list[ContinuousEffect]
@@ -976,6 +983,7 @@ class PlayerTurnHistory:
     """What one player has done this turn."""
 
     attacked: bool
+    attacked_player_or_planeswalker: bool
     permanents_sacrificed: int
     land_entered: bool
     cards_drawn: int
@@ -987,6 +995,10 @@ class PlayerTurnHistory:
     life_gained: int
     creatures_died: int
     creatures_left: int
+    creatures_exiled: int
+    foods_sacrificed: int
+    artifacts_sacrificed: int
+    descended: int
     nontoken_creatures_died: int
     permanents_left: int
     nonland_permanents_left: int
@@ -1005,6 +1017,11 @@ class PlayerTurnHistory:
     cards_put_into_exile: int
     tokens_created: int
     dilemmas_faced: int
+    face_down_permanents_entered: int
+    permanents_turned_face_up: int
+    artifacts_died: int
+    creature_cards_put_into_graveyard: int
+    crimes_committed: int
     permanents_returned_to_hand: int
     plus_one_counters_put_on_creatures: int
     counters_put_on_creatures: int
@@ -1015,6 +1032,7 @@ class PlayerTurnHistory:
     max_attack_batch_power: int
     combat_phases: int
     end_steps: int
+    postcombat_mains: int
     life_lost: int
 
 class RestrictedMana:
@@ -1067,6 +1085,8 @@ class CastPermission:
     put_lore_counter_on_source: bool
     # Ends as the permitted player's next end step begins.
     until_your_next_end_step: bool
+    # Ends as this player's next turn begins.
+    until_next_turn_of: Optional[int]
     # Playing a card through this grant ends the rest of its group.
     one_of: bool
     condition: Optional[str]
@@ -1242,6 +1262,7 @@ class Permanent:
     opponent_counters_put_this_turn: list[str]
     targeted_this_turn: bool
     opponent_targeted_this_turn: bool
+    once_triggers_used: int
     once_each_turn_used: int
     granted_firebending: int
     toxic: int
@@ -1268,6 +1289,7 @@ class Permanent:
     combat_damage_to_players: list[int]
     damaged_permanents: list[int]
     crewed_vehicles: list[int]
+    saddled_mounts: list[int]
     chosen_permanents: list[int]
     ability_resolutions: list[tuple[int, int]]
     activation_resolutions: list[tuple[int, int]]
@@ -1276,6 +1298,8 @@ class Permanent:
     attacked_this_turn: bool
     kicked: bool
     dealt_damage_this_turn: bool
+    damage_received_this_turn: int
+    crewers_this_turn: int
     has_dealt_damage: bool
     has_dealt_damage_this_turn: bool
     tapped_this_turn: bool
@@ -1388,6 +1412,8 @@ class StackObject:
     def buyback(self) -> bool: ...
     @property
     def evidence_collected(self) -> bool: ...
+    @property
+    def cast_condition_met(self) -> bool: ...
     # A prepare spell, including copies of a prepare spell.
     @property
     def from_prepared(self) -> bool: ...
@@ -1523,6 +1549,7 @@ class ContinuationFrame:
     delayed_frequency: int | None
     this_turn: bool
     until_next_turn: bool
+    until_end_of_next_turn: bool
 
 def validate_observation_json(text: str, *, schema_version: int = 8) -> None: ...
 def parse_continuation_frames_json(text: str) -> list[ContinuationFrame]: ...

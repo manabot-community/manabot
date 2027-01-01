@@ -144,6 +144,146 @@
     "text_box": "Target creature you control gets +0/+3 and gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)"
   },
   {
+    "key": "xln.gishath_suns_avatar",
+    "scryfall_id": "7335e500-342d-476d-975c-817512e6e3d6",
+    "name": "Gishath, Sun's Avatar",
+    "mana_cost": "{5}{W}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur", "Avatar"],
+    "power": 7,
+    "toughness": 6,
+    "keywords": ["haste", "vigilance", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "Reveal", "what": {"LibraryTop": "TriggeringAmount"}},
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": "TriggeringAmount"},
+              "predicate": {"card_type": "Creature", "subtype": "Dinosaur"},
+              "max": "TriggeringAmount",
+              "may": true,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance, trample, haste\nWhenever Gishath deals combat damage to a player, reveal that many cards from the top of your library. Put any number of Dinosaur creature cards from among them onto the battlefield and the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "xln.growing_rites_of_itlimoc",
+    "scryfall_id": "b3b87bfc-f97f-4734-94f6-e3e2f335fc4d",
+    "name": "Growing Rites of Itlimoc",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 4},
+              "predicate": {"card_type": "Creature"},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+              ],
+              "if_declined": [
+                {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 4
+          },
+          "program": [{"effect": "Transform", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "When Growing Rites of Itlimoc enters, look at the top four cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in any order.\nAt the beginning of your end step, if you control four or more creatures, transform Growing Rites of Itlimoc.",
+    "back_face": {
+      "name": "Itlimoc, Cradle of the Sun",
+      "supertypes": ["Legendary"],
+      "types": ["Land"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{0}",
+          "effects": [{"effect": "AddMana", "mana": "{G}"}]
+        },
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "AddMana",
+              "mana": "{G}",
+              "amount": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "text_box": "{T}: Add {G}.\n{T}: Add {G} for each creature you control."
+    }
+  },
+  {
     "key": "xln.heartless_pillage",
     "scryfall_id": "c5e791ce-1380-4de0-b314-246ea6dfc3cc",
     "name": "Heartless Pillage",
@@ -247,6 +387,57 @@
       }
     ],
     "text_box": "Flying\nWhen this creature enters, target opponent reveals their hand. You choose a noncreature, nonland card from it. Exile that card until this creature leaves the battlefield."
+  },
+  {
+    "key": "xln.legions_landing",
+    "scryfall_id": "05e2a5e6-3aaa-4096-bdd0-fcc1afe5a36c",
+    "name": "Legion's Landing",
+    "mana_cost": "{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.vampire_1_1_w_lifelink", "count": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": {"AtLeast": 3}
+          },
+          "program": [{"effect": "Transform", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "When Legion's Landing enters, create a 1/1 white Vampire creature token with lifelink.\nWhen you attack with three or more creatures, transform Legion's Landing.",
+    "back_face": {
+      "name": "Adanto, the First Fort",
+      "supertypes": ["Legendary"],
+      "types": ["Land"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{2}{W}",
+          "effects": [
+            {"effect": "CreateToken", "token": "token.vampire_1_1_w_lifelink", "count": 1}
+          ]
+        }
+      ],
+      "mana_abilities": [{"mana": "{W}"}],
+      "text_box": "(Transforms from Legion's Landing.)\n{T}: Add {W}.\n{2}{W}, {T}: Create a 1/1 white Vampire creature token with lifelink."
+    }
   },
   {
     "key": "xln.new_horizons",
@@ -426,6 +617,71 @@
     "text_box": "Return all nonland permanents target player controls to their owner's hand."
   },
   {
+    "key": "xln.search_for_azcanta",
+    "scryfall_id": "1a7e242e-bb48-4134-a1c2-6033713d658f",
+    "name": "Search for Azcanta",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {"effect": "Surveil", "count": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                  }
+                },
+                "op": "Ge",
+                "right": 7
+              },
+              "then": [{"effect": "Transform", "what": "This", "may": true}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, surveil 1. Then if you have seven or more cards in your graveyard, you may transform Search for Azcanta. (Look at the top card of your library. You may put that card into your graveyard.)",
+    "back_face": {
+      "name": "Azcanta, the Sunken Ruin",
+      "supertypes": ["Legendary"],
+      "types": ["Land"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{2}{U}",
+          "effects": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 4},
+              "predicate": {"none_of": [{"card_type": "Creature"}, {"card_type": "Land"}]},
+              "max": 1,
+              "may": true,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+              ],
+              "if_declined": [
+                {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+              ]
+            }
+          ]
+        }
+      ],
+      "mana_abilities": [{"mana": "{U}"}],
+      "text_box": "(Transforms from Search for Azcanta.)\n{T}: Add {U}.\n{2}{U}, {T}: Look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in any order."
+    }
+  },
+  {
     "key": "xln.settle_the_wreckage",
     "scryfall_id": "9cbd346e-098a-4cf6-a72f-468376fd2e8f",
     "notes": [
@@ -472,6 +728,52 @@
       }
     ],
     "text_box": "Exile all attacking creatures target player controls. That player may search their library for that many basic land cards, put those cards onto the battlefield tapped, then shuffle."
+  },
+  {
+    "key": "xln.skulduggery",
+    "scryfall_id": "ba30343b-1637-490f-810e-d614219789e3",
+    "name": "Skulduggery",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 1},
+        "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, target creature you control gets +1/+1 and target creature an opponent controls gets -1/-1."
   },
   {
     "key": "xln.sorcerous_spyglass",

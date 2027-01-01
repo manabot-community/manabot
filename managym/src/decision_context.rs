@@ -8,6 +8,7 @@
 
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
+use crate::flow::view::View;
 use crate::state::permission::PlayCost;
 use crate::{
     agent::{
@@ -27,7 +28,7 @@ use crate::{
         RetargetView, StackRenderId, SubjectRef,
     },
     flow::{
-        decision::{Decision, DecisionKind},
+        decision::{Decision, DecisionKind, PaymentXKind},
         game::{Game, PendingChoice},
         payment::CostComponent,
         retarget::Retargeted,
@@ -105,13 +106,13 @@ impl Game {
     /// What `viewer` can see now of an object that paid toward a cost: the
     /// appearance that paid, or the one it became by its one move since (the
     /// exiled or discarded card).
-    fn paid_object(&self, paid: ObjectId, viewer: PlayerId) -> Option<DecisionObjectView> {
+    fn paid_object(&self, paid: ObjectId, visible: &View<'_>) -> Option<DecisionObjectView> {
         let now = if self.state.live(paid).is_some() {
             paid
         } else {
             self.state.zones.successor(paid)?
         };
-        self.visible_reference(now, viewer).object?;
+        visible.reference(now).object?;
         self.decision_object(now)
     }
 
@@ -127,8 +128,8 @@ impl Game {
         }
     }
 
-    fn decision_target(&self, target: Target, viewer: PlayerId) -> Option<DecisionObjectView> {
-        let visible = self.visible_target(target, viewer);
+    fn decision_target(&self, target: Target, visible: &View<'_>) -> Option<DecisionObjectView> {
+        let visible = visible.target(target);
         if let Some(entry) = visible.stack {
             return Some(self.decision_stack_entry(entry));
         }
@@ -155,7 +156,7 @@ impl Game {
 
     pub(crate) fn stack_decision_label(&self, stacked: &StackObject) -> String {
         match stacked {
-            StackObject::Spell(spell) => self.state[spell.object].name.clone(),
+            StackObject::Spell(spell) => self.state[spell.object].name.to_string(),
             ability => match ability.source_object() {
                 Some(source) => format!("Ability of {}", self.observed_object_name(source)),
                 None => "Player ability".to_string(),
@@ -175,11 +176,11 @@ impl Game {
         }
     }
 
-    fn retarget_subject(&self, object: &Retargeted, viewer: PlayerId) -> RetargetSubjectView {
+    fn retarget_subject(&self, object: &Retargeted, visible: &View<'_>) -> RetargetSubjectView {
         match object {
             Retargeted::Stack(target) => {
-                let stacked = self
-                    .visible_target(*target, viewer)
+                let stacked = visible
+                    .target(*target)
                     .stack
                     .expect("a pending target change has a live stack entry");
                 RetargetSubjectView::Stack {
@@ -190,10 +191,10 @@ impl Game {
             Retargeted::Copy(copy) => RetargetSubjectView::Copy {
                 label: copy.face.as_ref().map_or_else(
                     || self.stack_decision_label(&copy.stacked),
-                    |face| face.name.clone(),
+                    |face| face.name.to_string(),
                 ),
-                original: self
-                    .visible_target(copy.original(), viewer)
+                original: visible
+                    .target(copy.original())
                     .stack
                     .map(|entry| StackRenderId(entry.id().0.into())),
             },
@@ -203,24 +204,26 @@ impl Game {
     /// Exact subjects for each one-action offer, in native offer order.
     /// Only already-visible focus objects are eligible for this projection.
     pub fn decision_offer_subjects(&self, viewer: PlayerId) -> Vec<Vec<OfferSubjectView>> {
-        self.try_decision_offer_subjects(viewer)
+        let Ok(visible) = self.view(viewer) else {
+            return Vec::new();
+        };
+        self.try_decision_offer_subjects(&visible)
             .expect("valid decision offer subjects")
     }
 
     pub(crate) fn try_decision_offer_subjects(
         &self,
-        viewer: PlayerId,
+        visible: &View<'_>,
     ) -> Result<Vec<Vec<OfferSubjectView>>, AgentError> {
         use crate::agent::{action::Action, observation::Observation};
         let Some(space) = self.action_space() else {
             return Ok(Vec::new());
         };
-        if space.player != Some(viewer) {
+        if space.player != Some(visible.viewer) {
             return Ok(Vec::new());
         }
         let pending = self.state.suspended_decision.as_ref().map(|s| &s.decision);
         let mut observation: Option<Observation> = None;
-        let visible = self.visible_objects(viewer);
         let mut subjects = Vec::with_capacity(space.actions.len());
         for action in &space.actions {
             let target = match (action, pending) {
@@ -233,7 +236,7 @@ impl Game {
             if let Some(target) = target {
                 subjects.push(
                     target
-                        .and_then(|target| self.decision_target(target, viewer))
+                        .and_then(|target| self.decision_target(target, visible))
                         .into_iter()
                         .map(|object| OfferSubjectView {
                             role: "target".into(),
@@ -244,7 +247,7 @@ impl Game {
                 continue;
             }
             let mut action_subjects = Vec::new();
-            for (index, id) in Observation::action_focus(&visible, action)
+            for (index, id) in Observation::action_focus(visible, action)
                 .iter()
                 .enumerate()
             {
@@ -268,11 +271,11 @@ impl Game {
                 {
                     self.decision_target(
                         Target::Permanent(crate::state::game_object::PermanentId(permanent)),
-                        viewer,
+                        visible,
                     )
                 } else {
                     if observation.is_none() {
-                        observation = Some(Observation::try_board(self, viewer)?);
+                        observation = Some(Observation::try_board(visible)?);
                     }
                     observation
                         .as_ref()
@@ -296,6 +299,7 @@ impl Game {
                     | Action::ActivateCardAbility { .. }
                     | Action::TurnFaceUp { .. }
                     | Action::UnlockDoor { .. }
+                    | Action::LockDoor { .. }
                     | Action::TakeCompanion { .. }
                     | Action::Foretell { .. }
                     | Action::Plot { .. }
@@ -324,10 +328,17 @@ impl Game {
     /// sideboard entries (`LearnTakeLesson`, which stay in
     /// `Game::action_aliases` for lowering) are not emitted.
     pub fn decision_offer_aliases(&self, viewer: PlayerId) -> Vec<Vec<SubjectRef>> {
+        let Ok(visible) = self.view(viewer) else {
+            return Vec::new();
+        };
+        self.offer_aliases(&visible)
+    }
+
+    pub(crate) fn offer_aliases(&self, visible: &View<'_>) -> Vec<Vec<SubjectRef>> {
         let Some(space) = self.action_space() else {
             return Vec::new();
         };
-        if space.player != Some(viewer) {
+        if space.player != Some(visible.viewer) {
             return Vec::new();
         }
         let mut by_offer = vec![Vec::new(); space.actions.len()];
@@ -339,11 +350,7 @@ impl Game {
             let Some(slot) = by_offer.get_mut(offer_index) else {
                 continue;
             };
-            if self
-                .visible_reference(alias_object, viewer)
-                .object
-                .is_none()
-            {
+            if visible.reference(alias_object).object.is_none() {
                 continue;
             }
             if self.state.live(alias_object).is_none() {
@@ -449,8 +456,9 @@ impl Game {
         &self,
         viewer: PlayerId,
     ) -> Result<Option<DecisionContextView>, AgentError> {
-        let (holder, _) = self.try_decision_holder(viewer)?;
-        let Some(mut view) = self.decision_context_from_holder(viewer, &holder)? else {
+        let visible = self.view(viewer)?;
+        let (holder, _) = visible.try_decision_holder()?;
+        let Some(mut view) = self.decision_context_from_holder(&visible, &holder)? else {
             return Ok(None);
         };
         view.recent_facts = self
@@ -509,9 +517,9 @@ impl Game {
 
     /// Project current facts without the presentation-only event suffix.
     /// Capture separately admits policy history.
-    pub(crate) fn decision_context_from_holder(
-        &self,
-        viewer: PlayerId,
+    pub(crate) fn decision_context_from_holder<'a>(
+        &'a self,
+        visible: &View<'a>,
         holder: &DecisionHolder,
     ) -> Result<Option<DecisionContextView>, AgentError> {
         let Some(space) = self.action_space() else {
@@ -549,14 +557,14 @@ impl Game {
         if let Some(opening) = self.state.opening() {
             let (stage, instruction) = opening.instruction();
             view.stage = stage.into();
-            view.instruction = if viewer == actor {
+            view.instruction = if visible.viewer == actor {
                 instruction.into()
             } else {
                 format!("Waiting for Seat {}.", actor.0 + 1)
             };
             return Ok(Some(view));
         }
-        if actor != viewer {
+        if actor != visible.viewer {
             view.stage = format!("{:?}", space.kind).to_lowercase();
             view.instruction = format!(
                 "Waiting for Seat {}. Private continuation details are available only to that player.",
@@ -565,7 +573,7 @@ impl Game {
             return Ok(Some(view));
         }
         let miracle = self.pending_miracle_cost();
-        view.pending = self.pending_lines(viewer)?;
+        view.pending = self.pending_lines(visible)?;
         // A mana ability being paid for names itself and its own cost (CR
         // 605.3a); the spell or ability it pays toward waits underneath.
         let mana_activation = holder
@@ -641,7 +649,7 @@ impl Game {
                                 })
                         };
                         if let Some(spell) = shown {
-                            view.label = spell.name.clone();
+                            view.label = spell.name.to_string();
                         }
                         view
                     })
@@ -674,19 +682,39 @@ impl Game {
                             .as_ref()
                             .and_then(PendingChoice::activation_program)
                             .map(|body| body.selected(&program.chosen_modes).into_owned())
+                    } else if let Some(PendingChoice::SpellMode {
+                        object,
+                        cast,
+                        chosen_modes,
+                        ..
+                    }) = self.pending_choice.as_ref()
+                    {
+                        let face = cast.spell(&self.state[*object]);
+                        Some(face.spell_effects.selected(chosen_modes).into_owned())
                     } else {
-                        self.pending_spell_cast().map(|(spell, cast)| {
-                            crate::flow::spell_program::SpellProgram::new(
-                                cast.spell(&self.state[spell]),
-                                &program.chosen_modes,
-                                &cast.announced_costs,
-                            )
-                            .effects()
-                        })
+                        self.pending_spell_cast()
+                            .map(|(object, _)| self.announced_spell(object))
+                            .transpose()?
+                            .map(|spell| spell.bound.displayed().into_owned())
                     };
                     if let Some(effects) = effects.filter(|e| !e.is_empty()) {
                         view.pending
                             .push(format!("Chosen modes: {}", effects_description(&effects)));
+                    }
+                }
+                if let Some(PendingChoice::SpellMode {
+                    object,
+                    cast,
+                    chosen_modes,
+                    ..
+                }) = self.pending_choice.as_ref()
+                {
+                    let face = cast.spell(&self.state[*object]);
+                    if let Some(left) = face
+                        .spell_modes()
+                        .and_then(|rule| rule.remaining_pawprints(chosen_modes))
+                    {
+                        view.pending.push(format!("{left} {{P}} remaining"));
                     }
                 }
                 if view.source.0.is_some() {
@@ -731,27 +759,26 @@ impl Game {
         );
         // Chosen objects and actually spent mana, in receipt order. Floating
         // mana is not part of this receipt.
-        let visible = self.visible_objects(viewer);
         view.paid = self
             .pending_receipt()
             .iter()
             .flat_map(|(receipt, pending)| receipt.in_order().map(move |paid| (paid, *pending)))
             .map(|(paid, pending)| match paid {
                 PaidWith::Object(paid) => PaidView {
-                    phrase: contribution_phrase(&visible, paid, pending),
+                    phrase: contribution_phrase(visible, paid, pending),
                     object: if paid.how == crate::state::payment::How::Discarded {
                         self.state
                             .paid_discard(paid.object)
-                            .and_then(|id| self.paid_object(id, viewer))
+                            .and_then(|id| self.paid_object(id, visible))
                     } else {
-                        self.paid_object(paid.object, viewer)
+                        self.paid_object(paid.object, visible)
                     },
                 },
                 PaidWith::Mana(unit) => PaidView {
-                    phrase: spent_mana_phrase(&visible, unit),
+                    phrase: spent_mana_phrase(visible, unit),
                     object: unit
                         .source
-                        .and_then(|origin| self.paid_object(origin.object, viewer)),
+                        .and_then(|origin| self.paid_object(origin.object, visible)),
                 },
             })
             .collect();
@@ -759,7 +786,7 @@ impl Game {
             self.paying().filter(|_| mana_activation.is_none())
         {
             view.paid.extend(selected.iter().filter_map(|&selected| {
-                let object = self.paid_object(selected, viewer)?;
+                let object = self.paid_object(selected, visible)?;
                 let duplicate = [PlayerId(0), PlayerId(1)]
                     .into_iter()
                     .flat_map(|player| self.iter_battlefield_permanents(player))
@@ -873,6 +900,7 @@ impl Game {
                     "additional_cost",
                     "Pay to discard a card chosen at random.",
                 ),
+                CostComponent::RevealChosen => ("additional_cost", "Reveal the creature type you chose."),
                 CostComponent::DiscardHand => ("additional_cost", "Pay to discard your hand."),
                 CostComponent::Choose(_) => (
                     "additional_cost",
@@ -970,6 +998,14 @@ impl Game {
                     "additional_cost",
                     "Choose cards in your graveyard to exile as a cost, one at a time. Once the chosen cards hold the required number of card types you may finish paying or choose more. Chosen cards are reserved and exiled together, in one event, as the payment completes.",
                 ),
+                CostComponent::Craft { slots, .. } if !slots.is_empty() => (
+                    "additional_cost",
+                    "Choose permanents you control or cards in your graveyard to exile as craft materials, one at a time, each filling a different material. Chosen cards are reserved and exiled together as the payment completes.",
+                ),
+                CostComponent::Craft { .. } => (
+                    "additional_cost",
+                    "Choose permanents you control or cards in your graveyard to exile as craft materials, one at a time. Once you have chosen the required number you may finish paying or choose more. Chosen cards are reserved and exiled together as the payment completes.",
+                ),
                 CostComponent::RemoveCounters {
                     choosing_from: None,
                     ..
@@ -994,10 +1030,13 @@ impl Game {
                 | CostComponent::GetCounters(..)
                 | CostComponent::Loyalty(_)
                 | CostComponent::Source(_)
-                | CostComponent::ExileGrantor(_)
-                | CostComponent::TapGrantor(_) => {
+                | CostComponent::Grantor(..) => {
                     unreachable!("paid as the payment completes, after its mana")
                 }
+                CostComponent::ExileTotalManaValue { .. } => (
+                    "additional_cost",
+                    "Choose one or more permanents with total mana value X. They go into exile together when payment completes.",
+                ),
                 CostComponent::SacrificePower { .. } => (
                     "additional_cost",
                     "Choose creatures to sacrifice. When their total power is enough, you can finish or choose more. They are sacrificed together when you finish.",
@@ -1037,6 +1076,10 @@ impl Game {
             Some(PendingChoice::ActivationUnattach { .. }) => (
                 "announcement",
                 "Choose the Equipment to unattach as the cost. Its mana value is the amount to divide among the targets.",
+            ),
+            Some(PendingChoice::TurnFaceUpX { .. }) => (
+                "announcement",
+                "Choose the value of X for the turn-up cost. Each choice is a value you can pay.",
             ),
             Some(PendingChoice::ActivationX { .. }) => (
                 "announcement",
@@ -1123,9 +1166,13 @@ impl Game {
                 Decision::ChooseEntryValue { .. } => {
                     ("entry_choice", "Choose for the entering permanent.")
                 }
-                Decision::AttachOnEntry { .. } => (
+                Decision::AttachOnEntry { aura, .. } if self.state.entry_object(*aura).has_subtype("Aura") => (
                     "attach_on_entry",
                     "Choose what the Aura enters attached to.",
+                ),
+                Decision::AttachOnEntry { .. } => (
+                    "attach_on_entry",
+                    "Choose what the Equipment enters attached to.",
                 ),
                 Decision::Vote { .. } => (
                     "vote",
@@ -1160,6 +1207,18 @@ impl Game {
                 Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => (
                     "tap_payment",
                     "Choose an untapped permanent to pay the ability's tap cost. Each selected tap is reserved until the mana ability pays its costs.",
+                ),
+                decision if decision.mana_forage_exiled() == Some(0) => (
+                    "additional_cost",
+                    "Forage to pay for this mana ability. Sacrifice a Food or exile three cards from your graveyard.",
+                ),
+                decision if decision.mana_forage_exiled().is_some() => (
+                    "additional_cost",
+                    "Choose another graveyard card. All three cards go to exile together.",
+                ),
+                decision if decision.mana_evidence_threshold().is_some() => (
+                    "additional_cost",
+                    "Choose cards to exile from your graveyard to collect evidence for this mana ability.",
                 ),
                 Decision::ManaUpfront { .. } => (
                     "mana_payment",
@@ -1199,6 +1258,10 @@ impl Game {
                         "Choose which remaining card to draw next. Earlier choices stay above later choices; the last card is placed automatically.",
                     ),
                 },
+                Decision::ChooseRoomDoor { .. } => (
+                    "choose_room_door",
+                    "Choose which door of the Room to lock or unlock.",
+                ),
                 Decision::OrderGraveyard {..} => ("order_graveyard","Order the cards in your graveyard, top card first."),
                 Decision::OrderSpellCopies {
                     recipients, next, ..
@@ -1206,7 +1269,7 @@ impl Game {
                     view.copy_order = recipients[..*next]
                         .iter()
                         .filter_map(|&recipient| {
-                            self.visible_reference(recipient, viewer).object?;
+                            visible.reference(recipient).object?;
                             self.decision_object(recipient)
                         })
                         .collect();
@@ -1231,6 +1294,12 @@ impl Game {
                     "order_melded_cards",
                     "Choose the relative order of the two cards leaving the battlefield.",
                 ),
+                Decision::AssignCombatDamage {
+                    blocker: None, ..
+                } => (
+                    "assign_combat_damage",
+                    "Choose whether the attacker assigns all its combat damage to the defender as though it weren't blocked, or among its blockers.",
+                ),
                 Decision::AssignCombatDamage { .. } => (
                     "assign_combat_damage",
                     "Assign combat damage from the attacker.",
@@ -1245,13 +1314,27 @@ impl Game {
                         "Choose the next replacement to apply to the proposed event, or decline the optional one.",
                     )
                 }
+                Decision::AllocateRedirection(_) => (
+                    "allocate_redirection",
+                    "Choose how much of the redirected damage to move away from this recipient.",
+                ),
                 Decision::OrderReplacement { .. } => (
                     "order_replacement",
                     "Choose the next replacement to apply to the proposed event.",
                 ),
-                Decision::ChoosePaymentX { unit: Some(_), .. } => (
+                Decision::ChoosePaymentX {
+                    kind: PaymentXKind::Repeat(_),
+                    ..
+                } => (
                     "resolution_payment",
                     "Choose how many times to pay the displayed cost, or decline.",
+                ),
+                Decision::ChoosePaymentX {
+                    kind: PaymentXKind::CollectEvidence,
+                    ..
+                } => (
+                    "resolution_payment",
+                    "Choose X, the mana value to exile from your graveyard as evidence, or decline.",
                 ),
                 Decision::ChoosePaymentX { .. } => (
                     "resolution_payment",
@@ -1448,6 +1531,10 @@ impl Game {
                     "resolution_cast",
                     "Choose a spell and pay counters equal to its mana value plus any additional costs, or decline.",
                 ),
+                Decision::CastDuringResolution { offer, .. } if offer.cost == PlayCost::Discard => (
+                    "resolution_cast",
+                    "Choose a spell to cast now by discarding a card rather than paying its mana cost, or decline.",
+                ),
                 Decision::CastDuringResolution { .. } => (
                     "resolution_cast",
                     "Choose a spell to cast now, paying its costs, or decline.",
@@ -1461,15 +1548,15 @@ impl Game {
                         matches!(action, crate::agent::action::Action::Decline { .. })
                     });
                     view.retarget = Some(RetargetView {
-                        subject: self.retarget_subject(object, viewer),
+                        subject: self.retarget_subject(object, visible),
                         chosen: chosen
                             .iter()
-                            .map(|target| self.decision_target(*target, viewer))
+                            .map(|target| self.decision_target(*target, visible))
                             .collect(),
                         keep: keep.then(|| KeepTargetView {
                             target: RequiredNullable(
                                 self.inherited_target(object, chosen.len())
-                                    .and_then(|target| self.decision_target(target, viewer)),
+                                    .and_then(|target| self.decision_target(target, visible)),
                             ),
                         }),
                     });
@@ -1503,7 +1590,7 @@ impl Game {
                 ),
                 Decision::PartitionPiles { public: true, .. } => (
                     "partition_piles",
-                    "Put the indicated card into one of the two revealed piles. The library's owner chooses which pile to put into their hand.",
+                    "Put the indicated card into one of the two revealed piles. The pile chosen by the other player goes to the library owner's hand.",
                 ),
                 Decision::PartitionPiles { .. } => (
                     "partition_piles",
@@ -1604,7 +1691,7 @@ impl Game {
             view.instruction = if let Some(trigger) = &placement.placing {
                 let mut descriptions =
                     crate::agent::ability_description::TriggerDescriptions::default();
-                let Some(description) = descriptions.pending(self, trigger) else {
+                let Some(description) = descriptions.pending(visible, trigger) else {
                     return Ok(None);
                 };
                 if choosing_mode {

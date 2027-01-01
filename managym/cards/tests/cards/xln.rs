@@ -173,7 +173,7 @@ fn check_cutlass_entry(source: &str, filter: NameFilter) {
         .game_mut()
         .create_token("token.ballistic_boulder", PlayerId(0))
         .unwrap();
-    let token_name = s.game().characteristics(boulder).name.clone();
+    let token_name = s.game().characteristics(boulder).name.to_string();
     cast(&mut s, source);
     spend_colorless(&mut s);
     resolve_top(&mut s);
@@ -226,6 +226,44 @@ fn spyglass_stops_nonmana_activation_in_the_graveyard() {
     assert!(!has_action(&s, is_recovery));
 }
 
+/// Ruling 2021-03-19: the activation restriction follows the named card into
+/// exile; a suspended Greater Gargadon can no longer remove time counters.
+#[test]
+fn spyglass_stops_nonmana_activation_in_exile() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::now,
+        play::{cast, choose_entry_value, resolve_top, spend_colorless},
+    };
+    use managym::agent::action::Action;
+    let name = "Greater Gargadon";
+    let mut s = five_color_setup(&["Sorcerous Spyglass", name, "Sol Ring"]);
+    let card = move_to_hand(&mut s, name);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let suspend = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::Suspend { .. }))
+        .expect("suspend offered");
+    s.step_action(suspend);
+    let offered = |s: &crate::support::game::Scenario| {
+        s.action_space().actions.iter().any(
+            |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == now(s, card)),
+        )
+    };
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offered(&s), "suspended Gargadon activates from exile");
+    s.set_player_mana_pool(0, "1");
+    cast(&mut s, "Sorcerous Spyglass");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, name);
+    assert!(!offered(&s), "Spyglass stops the exile activation");
+}
+
 /// Resolve Brought Back to the first of two pending entry choices.
 fn spyglass_and_banner_entry() -> crate::support::game::Scenario {
     use crate::support::{
@@ -261,15 +299,12 @@ fn entry_choice_simultaneous_spyglass_and_banner() {
     for first in [0, 1] {
         let mut fork = s.clone();
         assert_eq!(fork.action_space().actions.len(), 2);
-        assert!(fork.game().state.players[1].known_hand.is_empty());
+        assert!(fork.game().state.fixture_hand(1).is_empty());
         choose_entry_value(
             &mut fork,
             ["for Sorcerous Spyglass", "for Heraldic Banner"][first],
         );
-        assert_eq!(
-            fork.game().state.players[1].known_hand.is_empty(),
-            first == 1
-        );
+        assert_eq!(fork.game().state.fixture_hand(1).is_empty(), first == 1);
         for i in [first, 1 - first] {
             assert!(fork
                 .battlefield_permanents_named(0, "Heraldic Banner")
@@ -1310,5 +1345,481 @@ mod rampaging_ferocidon {
         );
         settle(&mut s);
         s.assert_life(0, 19);
+    }
+}
+
+/// CR 603.2, 701.27: attacking with three creatures transforms Legion's Landing
+/// into Adanto; two attackers do not.
+#[test]
+fn legions_landing_transforms_when_you_attack_with_three_creatures() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::{card_of, permanent_named},
+        play::{attack_with_group, enter_and_settle, settle},
+    };
+    use managym::flow::turn::StepKind;
+    for (count, transformed) in [(2, false), (3, true)] {
+        let mut s = combat_priority_setup(&["Legion's Landing", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Legion's Landing");
+        let landing = permanent_named(&s, "Legion's Landing");
+        let ogres: Vec<_> = (0..count)
+            .map(|_| {
+                let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+                clear_summoning_sickness(&mut s, ogre);
+                ogre
+            })
+            .collect();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &ogres);
+        settle(&mut s);
+        assert_eq!(
+            s.game().state[card_of(&s, landing)].is_transformed(),
+            transformed,
+            "attackers={count}"
+        );
+    }
+}
+
+/// Ruling 2017-09-29: the trigger is already on the stack once three creatures
+/// are declared, so losing one of them before it resolves changes nothing.
+#[test]
+fn legions_landing_transforms_even_if_an_attacker_leaves_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, move_card},
+        inspect::{card_of, permanent_named},
+        play::{attack_with_group, enter_and_settle, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = combat_priority_setup(&["Legion's Landing", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Legion's Landing");
+    let landing = permanent_named(&s, "Legion's Landing");
+    let ogres: Vec<_> = (0..3)
+        .map(|_| {
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            ogre
+        })
+        .collect();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &ogres);
+    assert!(!s.game().state.stack_objects.is_empty(), "trigger waiting");
+    let gone = card_of(&s, ogres[0]);
+    move_card(&mut s, gone, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.game().state[card_of(&s, landing)].is_transformed());
+}
+
+/// Ruling 2017-09-29 (CR 508.4): creatures put onto the battlefield attacking
+/// were never declared, so Hero of Bladehold's two Soldiers leave two declared
+/// attackers (Hero and one Ogre) short of three.
+#[test]
+fn legions_landing_does_not_count_attackers_that_enter_attacking() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::{card_of, permanent_named},
+        play::{attack_with_group, enter_and_settle, settle_targeting_opponent},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = combat_priority_setup(&["Legion's Landing", "Hero of Bladehold", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Legion's Landing");
+    let landing = permanent_named(&s, "Legion's Landing");
+    let hero = s.force_permanent_on_battlefield(0, "Hero of Bladehold");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, hero);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[hero, ogre]);
+    settle_targeting_opponent(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 2);
+    assert!(!s.game().state[card_of(&s, landing)].is_transformed());
+}
+
+/// CR 111.1: Legion's Landing enters with a 1/1 lifelink Vampire.
+#[test]
+fn legions_landing_creates_a_lifelink_vampire() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Legion's Landing"]);
+    enter_and_settle(&mut s, "Legion's Landing");
+    assert_eq!(s.battlefield_permanents_named(0, "Vampire Token").len(), 1);
+}
+
+/// CR 712.8, 701.27: Search for Azcanta transforms into Azcanta, the Sunken
+/// Ruin, a land that is no longer an enchantment.
+#[test]
+fn search_for_azcanta_transforms_into_a_land() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named},
+        play::enter_and_settle,
+    };
+    use managym::state::card::CardType;
+    let mut s = five_color_setup(&["Search for Azcanta"]);
+    enter_and_settle(&mut s, "Search for Azcanta");
+    let permanent = permanent_named(&s, "Search for Azcanta");
+    s.game_mut()
+        .transform_permanent(permanent, managym::flow::zones::TransformCause::Instruction);
+    let object = card_of(&s, permanent);
+    assert_eq!(s.game().state[object].name, "Azcanta, the Sunken Ruin");
+    let characteristics = s.game().characteristics(permanent);
+    assert!(characteristics.types.types.contains(&CardType::Land));
+    assert!(!characteristics.types.types.contains(&CardType::Enchantment));
+}
+
+/// Rulings 2017-09-29: Search for Azcanta's threshold is checked as its upkeep
+/// trigger resolves, and the surveil that precedes it is optional.
+mod search_for_azcanta {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top, plant_in_graveyard, Scenario},
+        inspect::zone_of,
+        play::{pass_until, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{game_object::ObjectId, zone::ZoneType},
+    };
+
+    /// Azcanta in play with `graveyard` cards below it, stopped at its surveil.
+    fn at_surveil(graveyard: usize) -> (Scenario, ObjectId) {
+        let mut s = five_color_setup(&["Search for Azcanta"]);
+        s.force_permanent_on_battlefield(0, "Search for Azcanta");
+        for _ in 0..graveyard {
+            plant_in_graveyard(&mut s, 0, "Forest");
+        }
+        let top = pin_library_top(&mut s, 0, &["Forest"])[0];
+        s.game_mut().skip_trivial = false;
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        (s, top)
+    }
+
+    fn transformed(s: &Scenario) -> bool {
+        !s.battlefield_permanents_named(0, "Azcanta, the Sunken Ruin")
+            .is_empty()
+    }
+
+    fn decline(s: &mut Scenario) {
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .expect("decline offered");
+        s.step_action(index);
+    }
+
+    fn transform_is_offered(s: &Scenario) -> bool {
+        s.action_space().kind == ActionSpaceKind::PayOrNot
+    }
+
+    /// A seventh card arriving outside the trigger transforms nothing; the
+    /// count is read when the next trigger resolves.
+    #[test]
+    fn a_seventh_card_from_elsewhere_does_not_transform_it_yet() {
+        let mut s = five_color_setup(&["Search for Azcanta"]);
+        s.force_permanent_on_battlefield(0, "Search for Azcanta");
+        for _ in 0..7 {
+            plant_in_graveyard(&mut s, 0, "Forest");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!transformed(&s));
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 7);
+
+        let (mut s, top) = at_surveil(5);
+        select_card(&mut s, top);
+        assert!(!transform_is_offered(&s), "six cards: no transform choice");
+        assert!(!transformed(&s));
+    }
+
+    #[test]
+    fn surveiling_the_seventh_card_offers_the_transform() {
+        let (mut s, top) = at_surveil(6);
+        select_card(&mut s, top);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Graveyard));
+        assert!(transform_is_offered(&s));
+        let pay = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PayCost { .. }))
+            .unwrap();
+        s.step_action(pay);
+        assert!(transformed(&s));
+    }
+
+    #[test]
+    fn declining_the_surveil_leaves_the_card_on_top() {
+        let (mut s, top) = at_surveil(5);
+        decline(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+        assert_eq!(crate::support::inspect::library_top(&s, 0), top);
+        assert!(!transformed(&s));
+    }
+
+    #[test]
+    fn seven_cards_already_there_transform_without_milling() {
+        let (mut s, top) = at_surveil(7);
+        decline(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+        assert!(transform_is_offered(&s));
+        let pay = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PayCost { .. }))
+            .unwrap();
+        s.step_action(pay);
+        assert!(transformed(&s));
+    }
+}
+
+mod skulduggery {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::observed,
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Both targets are chosen on cast; each gets its own half of the effect.
+    #[test]
+    fn pumps_one_creature_and_shrinks_another() {
+        let mut s = five_color_setup(&["Skulduggery", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Skulduggery");
+        assert!(!s.choose_target(Target::Permanent(theirs)));
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(!s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert_eq!(observed(&s, mine).power, 3);
+        assert_eq!(observed(&s, theirs).power, 1);
+    }
+
+    /// CR 601.2c: without a creature you control and one you don't, there is no
+    /// legal pair of targets, so the spell cannot be cast.
+    #[test]
+    fn requires_both_targets_to_cast() {
+        use crate::support::play::castable;
+        for (mine, theirs) in [(true, false), (false, true), (false, false), (true, true)] {
+            let mut s = five_color_setup(&["Skulduggery", "Gray Ogre"]);
+            if mine {
+                s.force_permanent_on_battlefield(0, "Gray Ogre");
+            }
+            if theirs {
+                s.force_permanent_on_battlefield(1, "Gray Ogre");
+            }
+            let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Skulduggery");
+            assert_eq!(castable(&mut s, spell), mine && theirs, "{mine} {theirs}");
+        }
+    }
+
+    /// CR 608.2b: when one target is gone on resolution the spell still affects
+    /// the other.
+    #[test]
+    fn resolves_for_the_surviving_target() {
+        for mine_leaves in [false, true] {
+            let mut s = five_color_setup(&["Skulduggery", "Gray Ogre"]);
+            let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            cast(&mut s, "Skulduggery");
+            assert!(s.choose_target(Target::Permanent(mine)));
+            assert!(s.choose_target(Target::Permanent(theirs)));
+            let gone = if mine_leaves { mine } else { theirs };
+            let object = s.game().permanent_object(gone).unwrap();
+            crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+            settle(&mut s);
+            if mine_leaves {
+                assert_eq!(observed(&s, theirs).power, 1);
+            } else {
+                assert_eq!(observed(&s, mine).power, 3);
+            }
+        }
+    }
+}
+
+mod growing_rites {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, pin_top, put_onto_battlefield, Scenario},
+        inspect::{card_of, permanent_named, zone_of},
+        play::{pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{game_object::PermanentId, zone::ZoneType},
+    };
+
+    const ITLIMOC: &str = "Itlimoc, Cradle of the Sun";
+
+    #[test]
+    fn growing_rites_of_itlimoc_finds_a_creature_and_flips_with_four_creatures() {
+        let mut s = five_color_setup(&["Growing Rites of Itlimoc", "Gray Ogre", "Forest"]);
+        let ids = pin_top(&mut s, &["Forest", "Gray Ogre"]);
+        let rites = enter_battlefield(&mut s, "Growing Rites of Itlimoc");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, ids[1]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ids[1]), Some(ZoneType::Hand));
+        for _ in 0..4 {
+            put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        }
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(rites).name, ITLIMOC);
+    }
+
+    fn rites_with_creatures(count: usize) -> (Scenario, PermanentId) {
+        let mut s = five_color_setup(&[
+            "Growing Rites of Itlimoc",
+            "Gray Ogre",
+            "Scrapwork Mutt",
+            "Mishra's Factory",
+        ]);
+        let rites = s.force_permanent_on_battlefield(0, "Growing Rites of Itlimoc");
+        for _ in 0..count {
+            put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        }
+        (s, rites)
+    }
+
+    #[test]
+    fn growing_rites_does_not_trigger_below_four_creatures_at_end_step() {
+        let (mut s, rites) = rites_with_creatures(3);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            s.game().characteristics(rites).name,
+            "Growing Rites of Itlimoc"
+        );
+    }
+
+    #[test]
+    fn growing_rites_does_nothing_if_below_four_creatures_on_resolution() {
+        let (mut s, rites) = rites_with_creatures(4);
+        s.advance_to_step(StepKind::End);
+        assert!(
+            !s.game().state.stack_objects.is_empty(),
+            "the end-step trigger should be on the stack"
+        );
+        let victim = card_of(&s, permanent_named(&s, "Gray Ogre"));
+        s.game_mut().move_object(victim, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(
+            s.game().characteristics(rites).name,
+            "Growing Rites of Itlimoc"
+        );
+    }
+
+    /// Ruling 2017-09-29: a noncreature permanent that became a creature until
+    /// end of turn is still a creature through the entire end step, so it counts
+    /// toward the four creatures when the trigger checks and resolves.
+    #[test]
+    fn growing_rites_counts_a_land_animated_until_end_of_turn_through_the_end_step() {
+        use crate::support::{game::clear_summoning_sickness, play::animate_land};
+        let (mut s, rites) = rites_with_creatures(3);
+        let factory = s.force_permanent_on_battlefield(0, "Mishra's Factory");
+        clear_summoning_sickness(&mut s, factory);
+        animate_land(&mut s, factory, 0, "1");
+        s.advance_to_step(StepKind::End);
+        assert!(
+            !s.game().state.stack_objects.is_empty(),
+            "three Ogres plus the animated land trigger Growing Rites"
+        );
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(rites).name, ITLIMOC);
+    }
+
+    /// Ruling 2017-09-29: when a creature will leave at the beginning of the
+    /// next end step, its controller can order Growing Rites to resolve first,
+    /// while that creature still counts; the other order loses the count.
+    #[test]
+    fn growing_rites_resolves_before_a_next_end_step_removal_when_ordered_first() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            play::{activate_card, choose_mode},
+        };
+        let outcome = |choice: usize| {
+            let (mut s, rites) = rites_with_creatures(3);
+            let mutt = plant_in_graveyard(&mut s, 0, "Scrapwork Mutt");
+            s.set_player_mana_pool(0, "1R");
+            activate_card(&mut s, mutt, 0);
+            if s.action_space().kind == ActionSpaceKind::Modal {
+                choose_mode(&mut s, 1);
+            }
+            settle(&mut s);
+            s.advance_to_step(StepKind::End);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+            s.step_action(choice);
+            settle(&mut s);
+            s.game().characteristics(rites).name == ITLIMOC
+        };
+        assert_ne!(
+            outcome(0),
+            outcome(1),
+            "only one trigger order keeps the fourth creature"
+        );
+    }
+}
+
+mod gishath {
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_top},
+        inspect::{library, now, offered_cards, zone_of},
+        play::{attack_with, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    /// CR 510.2: reveals as many cards as combat damage dealt; chosen
+    /// Dinosaur creature cards enter, the rest go to the library's bottom.
+    #[test]
+    fn gishath_reveals_one_card_per_damage_and_puts_dinosaurs_onto_the_battlefield() {
+        let mut s = five_color_setup(&[
+            "Gishath, Sun's Avatar",
+            "Hulking Raptor",
+            "Gray Ogre",
+            "Forest",
+        ]);
+        let gishath = s.force_permanent_on_battlefield(0, "Gishath, Sun's Avatar");
+        let ids = pin_top(&mut s, &["Hulking Raptor", "Gray Ogre", "Forest"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, gishath);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&ids[0]), "the Dinosaur is offered");
+        assert!(
+            !offered.contains(&ids[1]) && !offered.contains(&ids[2]),
+            "non-Dinosaurs are not offered"
+        );
+        select_card(&mut s, ids[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Battlefield));
+        for id in &ids[1..] {
+            assert_eq!(zone_of(&s, now(&s, *id)), Some(ZoneType::Library));
+        }
+    }
+
+    #[test]
+    fn gishath_with_a_short_library_reveals_what_remains_and_does_not_lose() {
+        let mut s = five_color_setup(&["Gishath, Sun's Avatar", "Hulking Raptor", "Gray Ogre"]);
+        let gishath = s.force_permanent_on_battlefield(0, "Gishath, Sun's Avatar");
+        let ids = pin_top(&mut s, &["Gray Ogre", "Hulking Raptor"]);
+        for card in library(&s, 0) {
+            if !ids.contains(&card) {
+                move_card(&mut s, card, ZoneType::Graveyard);
+            }
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, gishath);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(offered_cards(&s), [ids[1]]);
+        select_card(&mut s, ids[1]);
+        settle(&mut s);
+        assert_eq!(s.life(1), 13);
+        assert!(!s.game().is_game_over());
+        assert_eq!(s.zone_size(0, ZoneType::Library), 1);
+        assert_eq!(zone_of(&s, now(&s, ids[1])), Some(ZoneType::Battlefield));
     }
 }

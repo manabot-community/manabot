@@ -327,13 +327,11 @@ fn carth_modifiers_stack_and_the_combined_payment_is_replaced_once() {
                     controlled_by: managym::state::ability::Actor::You,
                     effects_only: false,
                     kind: Some(CounterKind::Loyalty),
-                    predicate: CardPredicate {
-                        card_type: Some(CardType::Planeswalker),
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::card_type(CardType::Planeswalker),
                     multiplier: 2,
                     additional: 1,
                     who: managym::state::ability::Actor::AnyPlayer,
+                    divisor: 1,
                     players: false,
                 },
             );
@@ -1839,7 +1837,7 @@ fn endurance_puts_a_graveyard_on_the_bottom_of_its_owners_library() {
     assert_eq!(cards.len(), before + 2);
     let mut bottom: Vec<_> = cards[..2]
         .iter()
-        .map(|id| s.game().state[*id].name.clone())
+        .map(|id| s.game().state[*id].name.to_string())
         .collect();
     bottom.sort();
     assert_eq!(bottom, ["Gray Ogre", "Hill Giant"]);
@@ -4830,6 +4828,101 @@ fn monoskelion_enters_with_a_counter_and_removes_it_to_ping() {
     assert_eq!(s.life(1), 19);
 }
 
+mod tourach_dread_cantor {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::{counters_of, permanent_named},
+        play::{cast, cast_card, choose, pass_until, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    fn opponent_with_hand(s: &mut Scenario, n: usize) {
+        clear_hand(s, 1);
+        for _ in 0..n {
+            force_new_card_in_hand(s, 1, "Gray Ogre");
+        }
+    }
+
+    /// Kicker `{B}{B}`: the kicked ETB makes the opponent discard two at
+    /// random, and each discard puts a +1/+1 counter on Tourach.
+    #[test]
+    fn kicked_entry_discards_two_and_grows() {
+        let mut s = five_color_setup(&["Tourach, Dread Cantor", "Gray Ogre"]);
+        opponent_with_hand(&mut s, 3);
+        s.set_player_mana_pool(0, "BBBB");
+        let card = force_new_card_in_hand(&mut s, 0, "Tourach, Dread Cantor");
+        cast_card(&mut s, card);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_zone_size(1, ZoneType::Hand, 1);
+        s.assert_zone_size(1, ZoneType::Graveyard, 2);
+        let t = permanent_named(&s, "Tourach, Dread Cantor");
+        assert_eq!(counters_of(&s, t, CounterKind::PlusOnePlusOne), 2);
+    }
+
+    /// Unkicked entry discards nothing.
+    #[test]
+    fn unkicked_entry_discards_nothing() {
+        let mut s = five_color_setup(&["Tourach, Dread Cantor", "Gray Ogre"]);
+        opponent_with_hand(&mut s, 3);
+        cast(&mut s, "Tourach, Dread Cantor");
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_zone_size(1, ZoneType::Hand, 3);
+        let t = permanent_named(&s, "Tourach, Dread Cantor");
+        assert_eq!(counters_of(&s, t, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// Ruling 5edd745b: triggers go on the stack in turn order, so on your
+    /// turn an opponent's madness trigger resolves before Tourach's counter.
+    #[test]
+    fn a_madness_trigger_resolves_before_tourach_on_your_turn() {
+        use crate::support::{inspect::offer_labels, play::resolve_top};
+        let mut s = five_color_setup(&["Tourach, Dread Cantor", "Hymn to Tourach", "Fiery Temper"]);
+        let t = s.force_permanent_on_battlefield(0, "Tourach, Dread Cantor");
+        clear_hand(&mut s, 1);
+        force_new_card_in_hand(&mut s, 1, "Fiery Temper");
+        s.set_player_mana_pool(0, "1BB");
+        cast(&mut s, "Hymn to Tourach");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        resolve_top(&mut s);
+        assert_eq!(counters_of(&s, t, CounterKind::PlusOnePlusOne), 0);
+        assert!(offer_labels(&s)
+            .iter()
+            .any(|l| l.contains("Cast Fiery Temper with madness")));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, t, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Only the opponent's discards count: Hymn to Tourach on yourself adds nothing.
+    #[test]
+    fn own_discard_adds_nothing() {
+        let mut s = five_color_setup(&["Tourach, Dread Cantor", "Hymn to Tourach", "Gray Ogre"]);
+        let t = s.force_permanent_on_battlefield(0, "Tourach, Dread Cantor");
+        for _ in 0..2 {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        cast(&mut s, "Hymn to Tourach");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, t, CounterKind::PlusOnePlusOne), 0);
+    }
+}
+
 #[test]
 fn primeval_bounty_sees_grist_as_a_creature_only_on_the_stack() {
     use crate::support::{inspect::permanent_of, play::play_and_settle};
@@ -4987,4 +5080,43 @@ fn a_countered_faithless_salvaging_does_not_rebound() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.advance_to_active_step(0, StepKind::Upkeep);
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn timeless_witness_returns_a_card_to_hand() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Timeless Witness", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    enter_until_target(&mut s, "Timeless Witness");
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+}
+
+#[test]
+fn timeless_witness_eternalizes_from_the_graveyard_into_a_four_four_zombie() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{permanent_named, zone_of},
+        play::{activate_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Timeless Witness", "Gray Ogre"]);
+    let witness = plant_in_graveyard(&mut s, 0, "Timeless Witness");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "5GG");
+    activate_card(&mut s, witness, 0);
+    settle(&mut s);
+    let token = permanent_named(&s, "Timeless Witness");
+    let stats = s.game().characteristics(token);
+    assert_eq!((stats.power, stats.toughness), (4, 4));
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
 }

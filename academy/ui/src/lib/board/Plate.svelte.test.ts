@@ -145,6 +145,23 @@ it("shows a player's damage shield with its sentence", () => {
   expect(body).toContain('>Prevent the next 3 damage from the chosen source to you</span>');
 });
 
+it('shows spells cast from hand this turn and omits it at none', () => {
+  const player: PlayerState = {
+    id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
+    hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
+    spells_cast_from_hand: 2,
+  };
+  const props = {
+    player, name: 'You', caption: null, offers: [], live: true, side: 'you' as const,
+    onactivate: () => {}, onzone: () => {},
+  };
+  const { body } = render(Plate, { props });
+  expect(body).toContain('data-testid="player-spells-cast-from-hand">2 cast from hand this turn</span>');
+  expect(body).toContain('2 spells cast from hand this turn');
+  expect(render(Plate, { props: { ...props, player: { ...player, spells_cast_from_hand: undefined } } }).body)
+    .not.toContain('player-spells-cast-from-hand');
+});
+
 it('shows a player speed and omits it at no speed', () => {
   const player: PlayerState = {
     id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
@@ -319,4 +336,21 @@ it('hands a promised extra turn off to the queue when control begins', () => {
   expect(active).toContain('>Controlled by Ada</span>');
   expect(active).toContain('>1 extra turn queued</span>');
   expect(active).not.toContain('then an extra turn');
+});
+
+it('lists the damage a player\'s sources dealt this turn and omits it when none was', () => {
+  const player: PlayerState = {
+    id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
+    hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
+    damage_dealt_this_turn: [[false, 1 << 3, 4], [true, 0, 2]],
+  };
+  const props = {
+    player, name: 'You', caption: null, offers: [], live: true, side: 'you' as const,
+    onactivate: () => {}, onzone: () => {},
+  };
+  const { body } = render(Plate, { props });
+  expect(body).toContain('>Sources dealt 4 noncombat damage this turn (red then).</span>');
+  expect(body).toContain('>Sources dealt 2 combat damage this turn (colorless then).</span>');
+  expect(render(Plate, { props: { ...props, player: { ...player, damage_dealt_this_turn: [] } } }).body)
+    .not.toContain('player-damage-dealt');
 });

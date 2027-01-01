@@ -93,6 +93,14 @@ pub struct CombatState {
     /// once the declaration finishes.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attack_tax_charged: bool,
+    /// Attackers whose enlist cost (CR 702.154a, 508.1g) was already offered
+    /// this declaration, once per Enlist instance (CR 702.154d).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub enlist_asked: Vec<PermanentId>,
+    /// This declaration's block tax payment has begun (CR 509.1d); cleared
+    /// once the declaration finishes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub block_tax_charged: bool,
 }
 
 impl CombatState {

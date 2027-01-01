@@ -1522,6 +1522,7 @@
       },
       {
         "zone": "Graveyard",
+        "unearth": true,
         "mana_cost": "{3}{W}{B}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
@@ -2178,6 +2179,51 @@
     "text_box": "Flying\nPlainscycling {2} ({2}, Discard this card: Search your library for a Plains card, reveal it, put it into your hand, then shuffle.)\nEternalize {2}{W}{W} ({2}{W}{W}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie Dragon with no mana cost. Eternalize only as a sorcery.)"
   },
   {
+    "key": "mh2.timeless_witness",
+    "scryfall_id": "f22c07e2-91d2-4edb-bd2b-cca6d4cefcc9",
+    "name": "Timeless Witness",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Shaman"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {"select": "Target", "zones": ["Graveyard"], "whose": {"owned_by": "You"}},
+              "to": "Hand"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{5}{G}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "CreateTokenCopy",
+            "of": {"Paid": "Exiled"},
+            "exceptions": [
+              {"SetColors": ["Black"]},
+              {"AddSubtypes": ["Zombie"]},
+              {"SetBasePt": {"power": 4, "toughness": 4}},
+              "NoManaCost"
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, return target card from your graveyard to your hand.\nEternalize {5}{G}{G} ({5}{G}{G}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie Human Shaman with no mana cost. Eternalize only as a sorcery.)"
+  },
+  {
     "key": "mh2.tireless_provisioner",
     "scryfall_id": "5c5be54d-660e-42ab-b5ea-5e1cf3bad0bc",
     "name": "Tireless Provisioner",
@@ -2208,6 +2254,57 @@
       }
     ],
     "text_box": "Landfall — Whenever a land you control enters, create a Food token or a Treasure token. (Food is an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\" Treasure is an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "mh2.tourach_dread_cantor",
+    "scryfall_id": "f3526751-0101-4d91-a496-c53cd92326e0",
+    "name": "Tourach, Dread Cantor",
+    "mana_cost": "{1}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 2,
+    "toughness": 1,
+    "additional_costs": [{"Kicker": {"Mana": "{B}{B}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "Kicked",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"select": "ZoneOf", "player": "Target", "zone": "Hand"},
+                  "min": 2,
+                  "max": 2,
+                  "random": true,
+                  "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Discards",
+            "who": "Opponent",
+            "per": "Object",
+            "card": {"Matching": {}}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "statics": [{"Protection": {"Color": "White"}}],
+    "text_box": "Kicker {B}{B}\nProtection from white\nWhenever an opponent discards a card, put a +1/+1 counter on Tourach.\nWhen Tourach enters, if it was kicked, target opponent discards two cards at random."
   },
   {
     "key": "mh2.unholy_heat",

@@ -66,6 +66,7 @@ RESOLVING_STAGES = frozenset(
         "order_library_bottom",
         "order_library_top",
         "order_graveyard",
+        "choose_room_door",
         "order_spell_copies",
         "choose_damage_source",
         "as_enters_exile",
@@ -75,6 +76,7 @@ RESOLVING_STAGES = frozenset(
         "entry_choice",
         "order_entry_choices",
         "order_replacement",
+        "allocate_redirection",
         "order_melded_cards",
         "manifest_dread",
         "resolution_payment",
@@ -1374,7 +1376,7 @@ def _resolution(own: Sequence[OwnStep]) -> str:
             cards = [_ORDERED.sub(r"\1", offer) for offer in placed]
             end = "on the bottom" if step.stage == "order_library_bottom" else "on top"
             phrases.append(f"put {_in_order(cards)} {end}")
-        elif step.stage in ("assign_combat_damage", "order_replacement"):
+        elif step.stage in ("assign_combat_damage", "order_replacement", "allocate_redirection"):
             # These offer labels start with the name of their source.
             phrases.append(step.chosen)
         else:

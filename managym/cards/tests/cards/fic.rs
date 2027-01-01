@@ -24,7 +24,7 @@ fn counters_with_party(roles: &[&[&str]]) -> i32 {
             ogre,
             Modification::SetTypes {
                 types: vec![CardType::Creature],
-                subtypes: subtypes.iter().map(|s| s.to_string()).collect(),
+                subtypes: subtypes.iter().map(|&s| s.into()).collect(),
             },
         );
     }
@@ -1263,6 +1263,30 @@ fn gau_feral_youth_end_step_damage_needs_a_card_to_leave_your_graveyard() {
     resolve_everything(&mut s);
     assert!(s.battlefield_permanents_named(0, GAU).is_empty());
     s.assert_life(1, 18);
+}
+
+mod shelinda_yevon_acolyte {
+    use crate::support::{game::five_color_setup, inspect::counters, play::enter_and_settle};
+
+    #[test]
+    fn counter_goes_on_a_lower_power_entrant() {
+        let mut s = five_color_setup(&["Shelinda, Yevon Acolyte", "Llanowar Elves"]);
+        let shelinda = s.force_permanent_on_battlefield(0, "Shelinda, Yevon Acolyte");
+        enter_and_settle(&mut s, "Llanowar Elves");
+        let elves = s.battlefield_permanents_named(0, "Llanowar Elves")[0];
+        assert_eq!(counters(&s, elves), 1);
+        assert_eq!(counters(&s, shelinda), 0);
+    }
+
+    #[test]
+    fn counter_goes_on_shelinda_when_power_is_not_lower() {
+        let mut s = five_color_setup(&["Shelinda, Yevon Acolyte", "Gray Ogre"]);
+        let shelinda = s.force_permanent_on_battlefield(0, "Shelinda, Yevon Acolyte");
+        enter_and_settle(&mut s, "Gray Ogre");
+        let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        assert_eq!(counters(&s, ogre), 0);
+        assert_eq!(counters(&s, shelinda), 1);
+    }
 }
 
 /// Yuna's Decision: "Find Another Way" returns up to two permanent cards.
