@@ -1080,22 +1080,34 @@ fn over_the_top_copy_choice_projects_only_revealed_cards_under_both_layouts() {
         game.action_space().unwrap().actions.first(),
         Some(Action::ChooseTarget { .. })
     ));
-    // The reveal is public: every pinned card it exposed projects for both
-    // viewers under both layouts, and the seat's own view matches the opponent's.
-    let revealed: Vec<u32> = top.iter().map(|o| game.state[*o].definition_id.0).collect();
+    // The reveal is public: the revealed cards project as the owner's library
+    // objects for both viewers under both layouts; the unrevealed third card
+    // neither projects as a library object nor leaks into a known decklist.
+    let def = |i: usize| game.state[top[i]].definition_id.0;
+    let (clone, giant, firebomb) = (def(0), def(1), def(2));
     for card_frames in [false, true] {
-        let seen = |viewer| {
+        for viewer in [owner, PlayerId(1)] {
             let input = project_for_player(&game, viewer, 64, card_frames)
                 .unwrap()
                 .admit()
                 .unwrap();
-            revealed
-                .iter()
-                .map(|def| input.nodes.iter().any(|n| n.definition == Some(*def)))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(seen(owner), seen(PlayerId(1)), "frames={card_frames}");
-        assert!(seen(PlayerId(1)).iter().all(|&shown| shown));
+            let library = |definition: u32| {
+                input
+                    .nodes
+                    .iter()
+                    .filter(|n| {
+                        n.definition == Some(definition)
+                            && matches!(&n.data, NodeData::Object(o)
+                                if o.zone == ZoneType::Library as i32 + 1
+                                    && o.viewer_owns == i32::from(viewer == owner))
+                    })
+                    .count()
+            };
+            let ctx = format!("viewer {viewer:?}, frames {card_frames}");
+            assert_eq!(library(clone), 1, "Clone revealed: {ctx}");
+            assert_eq!(library(giant), 1, "Hill Giant revealed: {ctx}");
+            assert_eq!(library(firebomb), 0, "Firebomb stays hidden: {ctx}");
+        }
     }
 }
 
