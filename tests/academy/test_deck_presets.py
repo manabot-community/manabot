@@ -1,5 +1,10 @@
 """Every Academy preset must work through the same import path as pasted text."""
 
+from datetime import date
+import json
+from pathlib import Path
+import re
+
 from fastapi.testclient import TestClient
 import pytest
 
@@ -7,6 +12,24 @@ import managym
 from managym.academy import server
 from managym.academy.deck_presets import DECK_PRESETS, DeckPreset
 from managym.academy.deck_sources import inspect_decklist_source
+
+
+def test_gauntlet_admits_complete_lists() -> None:
+    path = Path(server.__file__).parent / "packs" / "constructed-gauntlet.json"
+    decks = json.loads(path.read_text(encoding="utf-8"))
+    assert 6 <= len(decks) == len({d["source_url"] for d in decks}) <= 10
+    assert len({(d["archetype"], d["format"]) for d in decks}) == len(decks)
+    for deck in decks:
+        assert deck["archetype"].strip()
+        assert deck["format"] in {"Standard", "Pioneer", "Pauper"}
+        assert re.fullmatch(r"https://www\.mtggoldfish\.com/deck/\d+", deck["source_url"])
+        assert date.fromisoformat(deck["date"]).isoformat() == deck["date"]
+        source = "\n".join(deck["lines"]) + "\n"
+        (opponent,) = managym.admit_decklists(
+            [("villain", managym.Decklist(source, deck["archetype"] + ".txt"))]
+        )
+        assert sum(opponent.deck.main.values()) == 60
+        assert sum(opponent.deck.sideboard.values()) == 15
 
 
 @pytest.mark.parametrize("preset", DECK_PRESETS, ids=lambda preset: preset.id)

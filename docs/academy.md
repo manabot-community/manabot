@@ -510,9 +510,12 @@ or a **Mirror match**. Changing the set or colors deals a new pool.
 
 Choose **Import deck** to start from a 60-card preset or paste your own
 list. You can edit the cards and check the mana curve before you
-play. A 60-card list defaults to a mirror match. To play against another
-list, choose **Import opponent deck…** under **Manabot's deck**, pick a
-preset or paste a list, then select **Start game**.
+play. With 60 cards in your main deck, **Manabot's deck** defaults to
+**Gauntlet** for both imported and saved lists. Choose an opponent by
+archetype and format. The dated MTGGoldfish link opens the original list.
+For a mirror match, choose **Mirror match** instead. To bring a second list,
+choose **Import opponent deck…**, pick a preset or paste a list, then
+select **Start game**.
 
 In local setup, expand **Import decklist files**
 and check **Use imported decks for the next game**. Upload a UTF-8 `.txt` or

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import gauntlet from '$packs/constructed-gauntlet.json';
   import { policyChoice, type DeckFilePayload, type GameStore, type PlayerChoice } from '$lib/game.svelte';
   import { DECK_CHOICES, ELEMENTAL_DECK_CHOICES, isPoolDeckChoice, poolKeyWithColors, type DeckChoice, type DeckPoolSummary, type PoolDeckChoice } from '$lib/decks';
   import { isKeptDeckChoice, keptDeckChoice, loadKeptDecks, removeKeptDeck, type KeptDeck } from '$lib/kept-decks';
@@ -184,7 +185,13 @@
   }
 
   type HostedTab = HostedSetup['tab'];
-  type HostedOpponentMode = 'same_pool' | 'mirror' | 'other_pool' | 'saved' | 'import';
+  type HostedOpponentMode = 'same_pool' | 'mirror' | 'gauntlet' | 'other_pool' | 'saved' | 'import';
+
+  const gauntletDecks = gauntlet.map(deck => ({
+    ...deck,
+    name: `${deck.archetype} · ${deck.format}`,
+  }));
+  let gauntletDeck = $state.raw(gauntletDecks[0]);
 
   const PIP_META: Record<(typeof WUBRG)[number], { name: string; bg: string }> = {
     W: { name: 'White', bg: 'var(--pip-w)' },
@@ -246,7 +253,7 @@
 
   const setupUrl = $derived.by(() => {
     if (!hosted || hostedTab !== 'limited' || !selectedPool?.set_code) return null;
-    if (opponentMode === 'saved' || opponentMode === 'import') return null;
+    if (opponentMode === 'saved' || opponentMode === 'import' || opponentMode === 'gauntlet') return null;
     const opponent = opponentMode === 'other_pool'
       ? deckPools.find(pool => pool.key === opponentPoolKey)?.set_code
       : opponentMode;
@@ -305,23 +312,31 @@
 
     const heroPoolWithColor = poolKeyWithColors(selectedPoolKey, selectedColor);
     const nextImport: { hero?: DeckFilePayload; villain?: DeckFilePayload } = {};
+    let defaultMode: HostedOpponentMode = 'same_pool';
 
     if (hostedTab === 'limited') {
       setup.setHeroDeck(heroPoolWithColor);
     } else if (hostedTab === 'import' || hostedTab === 'builder') {
       const deck = hostedTab === 'builder' ? builtDeck : importedHero;
       if (deck && hostedHeroReady) nextImport.hero = deck;
+      if (hostedTab === 'import' && importedHeroInspection?.admitted) {
+        const count = importedHeroInspection.main_count;
+        if (count === 60) defaultMode = 'gauntlet';
+        else if (count >= 50) defaultMode = 'mirror';
+      }
       setup.setHeroDeck(selectedPoolKey);
     } else {
       const savedHero = keptDecks.find(d => d.id === selectedSavedHeroId) ?? keptDecks[0] ?? null;
       if (savedHero) {
         selectedSavedHeroId = savedHero.id;
+        if (summarizeDeckSource(savedHero.source).main === 60) defaultMode = 'gauntlet';
         setup.setHeroDeck(keptDeckChoice(savedHero.id));
       } else {
         setup.setHeroDeck(selectedPoolKey);
       }
     }
 
+    if (!opponentModeEdited) opponentMode = defaultMode;
     if (hostedTab === 'builder' && opponentMode !== 'mirror') opponentMode = 'same_pool';
     if (opponentMode === 'mirror') {
       setup.setVillainDeck('mirror');
@@ -335,12 +350,17 @@
       } else {
         setup.setVillainDeck(selectedPoolKey);
       }
-    } else if (opponentMode === 'import') {
-      if (importedVillain) nextImport.villain = importedVillain;
-      setup.setVillainDeck(selectedPoolKey);
     } else {
-      // same_pool: match the selected Limited format (unfiltered so you face a real variety of trophies).
       setup.setVillainDeck(selectedPoolKey);
+      if (opponentMode === 'gauntlet') {
+        nextImport.villain = {
+          name: gauntletDeck.name,
+          filename: `${gauntletDeck.archetype}.txt`,
+          source: gauntletDeck.lines.join('\n') + '\n',
+        };
+      } else if (opponentMode === 'import' && importedVillain) {
+        nextImport.villain = importedVillain;
+      }
     }
 
     setup.deckImport = Object.keys(nextImport).length > 0 ? nextImport : null;
@@ -349,11 +369,6 @@
   function selectHostedTab(next: HostedTab): void {
     tabEdited = true;
     hostedTab = next;
-    if (next === 'limited' && !opponentModeEdited) {
-      opponentMode = 'same_pool';
-    } else if (next === 'saved' && !selectedSavedHeroId && keptDecks[0]) {
-      selectedSavedHeroId = keptDecks[0].id;
-    }
     syncHostedSetup();
   }
 
@@ -368,9 +383,6 @@
   function handleHeroImportReady(deck: DeckFilePayload | null, inspection: DeckInspection | null): void {
     heroDraft = deck;
     importedHeroInspection = inspection;
-    if (inspection?.admitted && !opponentModeEdited) {
-      opponentMode = inspection.main_count >= 50 ? 'mirror' : 'same_pool';
-    }
     syncHostedSetup();
   }
 
@@ -756,6 +768,7 @@
                 </option>
                 <option value="mirror">Mirror match (same list as yours)</option>
                 {#if hostedTab !== 'builder'}
+                  <option value="gauntlet">Gauntlet</option>
                   {#if deckPools.length > 1}
                     <option value="other_pool">Different 17Lands format…</option>
                   {/if}
@@ -767,7 +780,25 @@
               </select>
             </label>
 
-            {#if opponentMode === 'other_pool'}
+            {#if opponentMode === 'gauntlet'}
+              <label class="flex min-w-52 max-w-full flex-col gap-1">
+                <span class="type-label text-ink-2">Gauntlet opponent</span>
+                <select
+                  class="rounded border border-line bg-field px-2.5 py-1.5 text-sm text-ink"
+                  value={gauntletDeck.source_url}
+                  {disabled}
+                  onchange={e => {
+                    opponentModeEdited = true;
+                    gauntletDeck = gauntletDecks[e.currentTarget.selectedIndex];
+                    syncHostedSetup();
+                  }}
+                >
+                  {#each gauntletDecks as deck (deck.source_url)}
+                    <option value={deck.source_url}>{deck.name}</option>
+                  {/each}
+                </select>
+              </label>
+            {:else if opponentMode === 'other_pool'}
               <label class="flex min-w-52 flex-col gap-1">
                 <span class="type-label text-ink-2">Opponent format</span>
                 <select
@@ -828,7 +859,12 @@
             >{startLabel}</button>
           </div>
 
-          {#if opponentMode === 'import'}
+          {#if opponentMode === 'gauntlet'}
+            <p class="type-caption text-ink-3">
+              <a class="underline" href={gauntletDeck.source_url} target="_blank" rel="noreferrer">MTGGoldfish decklist</a>
+              · <time datetime={gauntletDeck.date}>{gauntletDeck.date}</time>
+            </p>
+          {:else if opponentMode === 'import'}
             <div class="border-t border-line pt-3">
               <DeckImportPanel
                 label="Opponent deck"
