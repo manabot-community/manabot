@@ -190,6 +190,7 @@ from manabot.training.update_metrics import (
 )
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.ppo import update_iteration
+from manabot.training.updates.search_target import SearchAuxSampler, SearchTargetBuffer
 from manabot.training.updates.selection import UpdateDiagnostics
 from manabot.training.updates.targets import BatchTargets, compute_batch_targets
 
@@ -907,6 +908,7 @@ def learn(
     targets: BatchTargets | None = None,
     teacher: Policy | None = None,
     row_cohorts: np.ndarray | None = None,
+    search_aux: SearchAuxSampler | None = None,
 ) -> UpdateDiagnostics:
     """Learn from one batch in place: the update its learning record selects, then EMA.
 
@@ -925,6 +927,7 @@ def learn(
             targets=targets,
             learner_transitions=counts.learner_transitions,
             row_cohorts=row_cohorts,
+            search_aux=search_aux,
         )
     else:
         assert settings.learning.horizon is not None
@@ -959,6 +962,7 @@ def step(
     teacher: Policy | None = None,
     deck_belief: deck_hypothesis_fit.DeckHypothesisTrainer | None = None,
     hand_belief: hand_prediction_fit.HandPredictionTrainer | None = None,
+    search_aux: SearchAuxSampler | None = None,
 ) -> dict[str, object]:
     """Collect one batch, learn from it, and return its metric row; update learner, EMA and counts in place.
 
@@ -1020,6 +1024,7 @@ def step(
                     rng,
                     targets=targets,
                     row_cohorts=row_cohorts,
+                    **({"search_aux": search_aux} if search_aux is not None else {}),
                     **({"teacher": teacher} if teacher is not None else {}),
                 )
                 runtime.synchronize(device)
@@ -1506,7 +1511,16 @@ def run_training(
     )
     has_rl = search_exit is None or search_exit.hybrid_rl_steps > 0
     rl_settings = settings
-    if search_exit is not None and has_rl:
+    buffer = None
+    if search_exit is not None and search_exit.aux_distillation is not None:
+        aux = search_exit.aux_distillation
+        buffer = SearchTargetBuffer(
+            search_exit.target_learning,
+            weight=aux.weight,
+            capacity=aux.capacity,
+            max_age_updates=aux.max_age_updates,
+        )
+    elif search_exit is not None and has_rl:
         learning = settings.learning
         assert isinstance(learning, DampedPolicyLearning)
         # The first ExIt generation has already warmed the shared Adam.
@@ -1754,6 +1768,7 @@ def run_training(
                         check=check_stop,
                         game_errors=errors,
                         record_attempt=record_attempt,
+                        buffer=buffer,
                     )
                     row = dict(metrics)
                     if collector is not None:
@@ -1769,6 +1784,15 @@ def run_training(
                         rng,
                         out=run.out,
                         settings_digest=settings_digest,
+                        **(
+                            {
+                                "search_aux": partial(
+                                    buffer.sample, update=update, rng=rng
+                                )
+                            }
+                            if buffer is not None and buffer.size(update)
+                            else {}
+                        ),
                         **({"teacher": teacher} if teacher is not None else {}),
                         **(
                             {"deck_belief": belief_trainer}
@@ -1778,6 +1802,9 @@ def run_training(
                         **({"hand_belief": hands} if hands is not None else {}),
                     )
                     errors = collector.game_error_state
+                if buffer is not None:
+                    row["aux_buffer/size"] = buffer.size(update)
+                    row.setdefault("aux_buffer/exposures", 0)
                 if teacher is not None and not kickstart_active(settings, counts):
                     teacher = None
                 if update == first_update and restored is not None:
