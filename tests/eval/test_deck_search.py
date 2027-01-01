@@ -30,7 +30,7 @@ from manabot.eval.deck_search import (
 )
 from manabot.pools import Pool
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _make_synthetic_pool(pool_id: str = "synth-pool-1", *, seed: int = 11) -> Pool:
