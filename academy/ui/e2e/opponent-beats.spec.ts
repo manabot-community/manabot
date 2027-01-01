@@ -112,6 +112,11 @@ test('the board walks the opponent turn with a steady-height caption and scrubbe
   await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
   const sent = await startAgainstRandom(page);
 
+  // Keep the 500 ms land on screen while Playwright inspects it. A later
+  // upkeep trigger can occupy a turn of its own with no move-start tick.
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(start + 1000);
   const main = page.locator('main');
   const board = page.getByTestId('game-board');
   let seen: WalkSnapshot | null = null;
@@ -174,6 +179,7 @@ test('the board walks the opponent turn with a steady-height caption and scrubbe
 
   // Clicking a scrubber tick puts the cursor on that stop and holds (walking = false).
   await page.getByTestId('walk-tick').first().click();
+  await page.clock.resume();
   await expect(page.getByTestId('walk-bar')).toHaveAttribute('data-walking', 'false');
   await expect(board).toHaveAttribute('data-board', 'step');
   await expect(page.getByTestId('turn-number')).toContainText('Esc for now');
@@ -343,6 +349,7 @@ test('your attack goes straight to their land, then a longer multi-attacker beat
   const caption = page.getByTestId('walk-caption');
   const blocks = page.getByTestId('combat-draft');
   await expect(caption).toContainText('played Forest');
+  await expect(page.getByTestId('walk-pace').getByText('Brisk')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('beat-tag')).toHaveText('Played');
   await expect(page.getByTestId('walk-tick')).toHaveCount(4);
   await page.clock.fastForward(500);

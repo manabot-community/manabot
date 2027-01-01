@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { gameReply } from './game';
+import { defaultStops } from '../../src/lib/stops';
 import boltFixtureJson from '../../../../protocol/fixtures/bolt-target.json' with { type: 'json' };
 import type {
   DeclareAttackersDecisionGroup,
@@ -99,6 +100,7 @@ function frameAt(stage: Stage, moreTigers = 0): ExperienceFrame {
   }[stage];
   return {
     ...base,
+    stops: defaultStops(),
     match_id: 'combat-prompt-proof',
     revision,
     frame_hash: `combat-frame-${revision}`,
