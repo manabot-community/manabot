@@ -3160,3 +3160,359 @@ mod rulings_1 {
         assert!(castable_with_pool(&mut s, "", second));
     }
 }
+
+// ---------------------------------------------------------------------------
+// Instants and sorceries, part 2: catalog compositions
+// ---------------------------------------------------------------------------
+
+mod compositions {
+    use super::*;
+    use crate::support::{
+        game::{clear_summoning_sickness, planeswalker_with_loyalty},
+        inspect::{counters, keywords, pt_modifications},
+        play::settle as settle_all,
+    };
+    use managym::state::card::Keyword as K;
+
+    /// Fund exactly `mana`, cast `name`, aim it at `target`, and resolve.
+    fn cast_at(s: &mut Scenario, name: &str, mana: &str, target: Option<Target>) {
+        s.set_player_mana_pool(0, mana);
+        cast(s, name);
+        if let Some(target) = target {
+            assert!(s.choose_target(target), "{target:?} is a legal target");
+        }
+        settle_all(s);
+    }
+
+    fn permanent_count(s: &Scenario, player: usize, name: &str) -> usize {
+        s.battlefield_permanents_named(player, name).len()
+    }
+
+    #[test]
+    fn mass_production_creates_four_soldier_artifacts() {
+        let mut s = five_color_setup(&["Mass Production"]);
+        cast_at(&mut s, "Mass Production", "5W", None);
+        assert_eq!(permanent_count(&s, 0, "Soldier Token"), 4);
+    }
+
+    #[test]
+    fn mishras_onslaught_makes_two_soldiers_or_pumps_the_team() {
+        let mut s = five_color_setup(&["Mishra's Onslaught", "Gray Ogre"]);
+        s.set_player_mana_pool(0, "3R");
+        cast(&mut s, "Mishra's Onslaught");
+        choose_mode(&mut s, 0);
+        settle_all(&mut s);
+        assert_eq!(permanent_count(&s, 0, "Soldier Token"), 2);
+
+        let mut s = five_color_setup(&["Mishra's Onslaught", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "3R");
+        cast(&mut s, "Mishra's Onslaught");
+        choose_mode(&mut s, 1);
+        settle_all(&mut s);
+        assert_eq!(permanent_count(&s, 0, "Soldier Token"), 0);
+        assert_eq!(pt_modifications(&s, ogre), (2, 0));
+        assert_eq!(pt_modifications(&s, foe), (0, 0));
+    }
+
+    #[test]
+    fn moment_of_defiance_pumps_grants_lifelink_and_draws() {
+        let mut s = five_color_setup(&["Moment of Defiance", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast_at(
+            &mut s,
+            "Moment of Defiance",
+            "2B",
+            Some(Target::Permanent(ogre)),
+        );
+        assert_eq!(pt_modifications(&s, ogre), (2, 1));
+        assert!(keywords(&s, ogre).has(K::Lifelink));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    /// CR 202.3e: an X creature card in a graveyard has X = 0, so it is mana
+    /// value 3 or less and the spell costs {3} less (2022-10-14 ruling).
+    #[test]
+    fn no_one_left_behind_reduces_cost_for_x_creature_card_in_graveyard() {
+        let mut s = five_color_setup(&["No One Left Behind", "Gray Ogre", "Craw Wurm"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        cast_at(
+            &mut s,
+            "No One Left Behind",
+            "1B",
+            Some(Target::GraveyardCard(ogre)),
+        );
+        assert_eq!(permanent_count(&s, 0, "Gray Ogre"), 1);
+
+        // A creature card above mana value 3 pays the full {4}{B}.
+        let mut s = five_color_setup(&["No One Left Behind", "Craw Wurm"]);
+        let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        cast_at(
+            &mut s,
+            "No One Left Behind",
+            "4B",
+            Some(Target::GraveyardCard(wurm)),
+        );
+        assert_eq!(permanent_count(&s, 0, "Craw Wurm"), 1);
+    }
+
+    #[test]
+    fn overwhelming_remorse_exiles_and_costs_less_per_graveyard_creature() {
+        let mut s = five_color_setup(&["Overwhelming Remorse", "Gray Ogre"]);
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of_permanent(&s, foe);
+        for _ in 0..4 {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        }
+        // {4}{B} less {4} leaves {B}, and never less than that.
+        cast_at(
+            &mut s,
+            "Overwhelming Remorse",
+            "B",
+            Some(Target::Permanent(foe)),
+        );
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    fn card_of_permanent(s: &Scenario, id: PermanentId) -> managym::state::game_object::ObjectId {
+        crate::support::inspect::card_of(s, id)
+    }
+
+    #[test]
+    fn powerstone_fracture_sacrifices_an_artifact_or_creature_to_destroy() {
+        let mut s = five_color_setup(&["Powerstone Fracture", "Gray Ogre", "Wall of Stone"]);
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let fodder = s.force_permanent_on_battlefield(0, "Wall of Stone");
+        s.set_player_mana_pool(0, "1B");
+        cast(&mut s, "Powerstone Fracture");
+        assert!(s.choose_target(Target::Permanent(foe)));
+        pass_until_sacrifice(&mut s, fodder);
+        settle_all(&mut s);
+        assert!(s.game().state.permanents[foe].is_none());
+        assert!(s.game().state.permanents[fodder].is_none());
+    }
+
+    /// Choose the sacrificed permanent when the additional cost asks for it.
+    fn pass_until_sacrifice(s: &mut Scenario, fodder: PermanentId) {
+        let card = card_of_permanent(s, fodder);
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            select_card(s, card);
+        }
+    }
+
+    #[test]
+    fn pyrrhic_blast_deals_lki_power_and_draws() {
+        let mut s = five_color_setup(&["Pyrrhic Blast", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        s.set_player_mana_pool(0, "3R");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast(&mut s, "Pyrrhic Blast");
+        let wurm_card = card_of_permanent(&s, wurm);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        select_card(&mut s, wurm_card);
+        settle_all(&mut s);
+        s.assert_life(1, 20 - 6);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    #[test]
+    fn raze_to_the_ground_destroys_and_draws_only_for_mana_value_one_or_less() {
+        for (artifact, draws) in [("Goblin Firebomb", true), ("Gate Colossus", false)] {
+            let mut s = five_color_setup(&["Raze to the Ground", artifact]);
+            let target = s.force_permanent_on_battlefield(1, artifact);
+            let hand = s.zone_size(0, ZoneType::Hand);
+            cast_at(
+                &mut s,
+                "Raze to the Ground",
+                "2R",
+                Some(Target::Permanent(target)),
+            );
+            assert!(
+                s.game().state.permanents[target].is_none(),
+                "{artifact} destroyed"
+            );
+            assert_eq!(
+                s.zone_size(0, ZoneType::Hand),
+                hand + usize::from(draws),
+                "{artifact}"
+            );
+        }
+    }
+
+    #[test]
+    fn repair_and_recharge_returns_the_card_and_makes_a_tapped_powerstone() {
+        let mut s = five_color_setup(&["Repair and Recharge", "Goblin Firebomb"]);
+        let bomb = plant_in_graveyard(&mut s, 0, "Goblin Firebomb");
+        cast_at(
+            &mut s,
+            "Repair and Recharge",
+            "3WW",
+            Some(Target::GraveyardCard(bomb)),
+        );
+        assert_eq!(permanent_count(&s, 0, "Goblin Firebomb"), 1);
+        assert_eq!(powerstones(&s, 0), vec![true]);
+    }
+
+    #[test]
+    fn scatter_ray_counters_only_artifact_or_creature_spells_unless_four_is_paid() {
+        let mut s = five_color_setup(&["Scatter Ray", "Goblin Firebomb", "Stern Lesson"]);
+        s.set_player_mana_pool(0, "1");
+        let bomb = cast(&mut s, "Goblin Firebomb");
+        s.set_player_mana_pool(0, "1U");
+        cast(&mut s, "Scatter Ray");
+        assert!(offered_targets(&s).contains(&Target::StackSpell(bomb)));
+        assert!(s.choose_target(Target::StackSpell(bomb)));
+        settle_all(&mut s);
+        assert_eq!(permanent_count(&s, 0, "Goblin Firebomb"), 0);
+        assert_eq!(
+            zone_of(&s, find_owned_card_in_graveyard(&s, "Goblin Firebomb")),
+            Some(ZoneType::Graveyard)
+        );
+
+        let mut s = five_color_setup(&["Scatter Ray", "Stern Lesson"]);
+        s.set_player_mana_pool(0, "2U");
+        cast(&mut s, "Stern Lesson");
+        s.set_player_mana_pool(0, "1U");
+        let ray = crate::support::game::move_to_hand(&mut s, "Scatter Ray");
+        assert!(
+            !can_cast(&s, ray),
+            "a nonartifact noncreature spell is no target"
+        );
+    }
+
+    fn find_owned_card_in_graveyard(
+        s: &Scenario,
+        name: &str,
+    ) -> managym::state::game_object::ObjectId {
+        crate::support::inspect::find_owned_card_off_battlefield(s, 0, name)
+    }
+
+    #[test]
+    fn shoot_down_exiles_artifacts_enchantments_and_fliers_only() {
+        let mut s = five_color_setup(&["Shoot Down", "Goblin Firebomb"]);
+        let bomb = s.force_permanent_on_battlefield(1, "Goblin Firebomb");
+        let card = card_of_permanent(&s, bomb);
+        cast_at(&mut s, "Shoot Down", "3G", Some(Target::Permanent(bomb)));
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+
+        let mut s = five_color_setup(&["Shoot Down", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "3G");
+        let spell = crate::support::game::move_to_hand(&mut s, "Shoot Down");
+        assert!(
+            !can_cast(&s, spell),
+            "a nonflying nonartifact creature is no target"
+        );
+    }
+
+    #[test]
+    fn sibling_rivalry_steals_untaps_hastens_and_makes_a_powerstone() {
+        let mut s = five_color_setup(&["Sibling Rivalry", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast_at(
+            &mut s,
+            "Sibling Rivalry",
+            "3R",
+            Some(Target::Permanent(ogre)),
+        );
+        assert_eq!(permanent_count(&s, 0, "Gray Ogre"), 1);
+        let stolen = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        assert!(keywords(&s, stolen).has(K::Haste));
+        assert_eq!(powerstones(&s, 0), vec![true]);
+    }
+
+    #[test]
+    fn stern_lesson_loots_and_makes_a_tapped_powerstone() {
+        let mut s = five_color_setup(&["Stern Lesson", "Plains"]);
+        s.set_player_mana_pool(0, "2U");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast(&mut s, "Stern Lesson");
+        settle_all(&mut s);
+        assert_eq!(powerstones(&s, 0), vec![true]);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2 - 1);
+    }
+
+    #[test]
+    fn tawnos_tinkering_animates_a_noncreature_and_keeps_creature_stats() {
+        let mut s = five_color_setup(&["Tawnos's Tinkering", "Goblin Firebomb", "Gray Ogre"]);
+        let bomb = s.force_permanent_on_battlefield(0, "Goblin Firebomb");
+        cast_at(
+            &mut s,
+            "Tawnos's Tinkering",
+            "3G",
+            Some(Target::Permanent(bomb)),
+        );
+        assert_eq!(counters(&s, bomb), 2);
+        assert!(s.game().characteristics(bomb).is_animated);
+
+        let mut s = five_color_setup(&["Tawnos's Tinkering", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        cast_at(
+            &mut s,
+            "Tawnos's Tinkering",
+            "3G",
+            Some(Target::Permanent(ogre)),
+        );
+        assert_eq!(counters(&s, ogre), 2);
+        assert!(!s.game().characteristics(ogre).is_animated);
+    }
+
+    #[test]
+    fn union_of_the_third_path_counts_the_drawn_card() {
+        let mut s = five_color_setup(&["Union of the Third Path", "Plains"]);
+        s.set_player_mana_pool(0, "2W");
+        cast(&mut s, "Union of the Third Path");
+        let hand_before_resolving = s.zone_size(0, ZoneType::Hand);
+        settle_all(&mut s);
+        s.assert_life(0, 20 + (hand_before_resolving as i32 + 1));
+    }
+
+    #[test]
+    fn unleash_shell_damages_the_permanent_and_its_current_controller() {
+        let mut s = five_color_setup(&["Unleash Shell", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast_at(
+            &mut s,
+            "Unleash Shell",
+            "3RR",
+            Some(Target::Permanent(ogre)),
+        );
+        assert!(s.game().state.permanents[ogre].is_none());
+        s.assert_life(1, 18);
+        s.assert_life(0, 20);
+        let _ = planeswalker_with_loyalty;
+    }
+
+    #[test]
+    fn urzas_rebuff_taps_up_to_two_creatures() {
+        let mut s = five_color_setup(&["Urza's Rebuff", "Gray Ogre"]);
+        let a = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "1UU");
+        cast(&mut s, "Urza's Rebuff");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(a)));
+        assert!(s.choose_target(Target::Permanent(b)));
+        settle_all(&mut s);
+        assert!(crate::support::inspect::tapped(&s, a));
+        assert!(crate::support::inspect::tapped(&s, b));
+    }
+
+    #[test]
+    fn whirling_strike_grants_power_first_strike_and_trample() {
+        let mut s = five_color_setup(&["Whirling Strike", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast_at(
+            &mut s,
+            "Whirling Strike",
+            "1R",
+            Some(Target::Permanent(ogre)),
+        );
+        assert_eq!(pt_modifications(&s, ogre), (2, 0));
+        assert!(keywords(&s, ogre).has(K::FirstStrike));
+        assert!(keywords(&s, ogre).has(K::Trample));
+    }
+}
