@@ -1,0 +1,3271 @@
+warning: this `if` has identical blocks
+   --> state/derive/src/lib.rs:114:43
+    |
+114 |               if meta.path.is_ident("skip") {
+    |  ___________________________________________^
+115 | |                 out.skip = true;
+116 | |             } else if meta.path.is_ident("skip_serializing") && !walk {
+    | |_____________^
+    |
+note: same as this
+   --> state/derive/src/lib.rs:116:71
+    |
+116 |               } else if meta.path.is_ident("skip_serializing") && !walk {
+    |  _______________________________________________________________________^
+117 | |                 out.skip = true;
+118 | |             } else if meta.path.is_ident("flatten") {
+    | |_____________^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#if_same_then_else
+    = note: `#[warn(clippy::if_same_then_else)]` on by default
+
+warning: `managym-state-derive` (lib) generated 1 warning
+    Checking managym-state v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/0d0113-fix-empty-payornot/managym/state)
+warning: method `not` can be confused for the standard trait method `std::ops::Not::not`
+    --> state/src/ability.rs:2161:5
+     |
+2161 | /     pub fn not(condition: Condition) -> Self {
+2162 | |         Self::Not(Box::new(condition))
+2163 | |     }
+     | |_____^
+     |
+     = help: consider implementing the trait `std::ops::Not` or choosing a less ambiguous method name
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#should_implement_trait
+     = note: `#[warn(clippy::should_implement_trait)]` on by default
+
+warning: struct update has no effect, all the fields in the struct have already been specified
+    --> state/src/card.rs:2594:19
+     |
+2594 |                 ..ManaClass::default()
+     |                   ^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_update
+     = note: `#[warn(clippy::needless_update)]` on by default
+
+warning: name `SOURCE` contains a capitalized acronym
+   --> state/src/predicate.rs:366:5
+    |
+366 |     SOURCE,
+    |     ^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Source`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+    = note: `#[warn(clippy::upper_case_acronyms)]` on by default
+
+warning: name `ABILITIES` contains a capitalized acronym
+   --> state/src/predicate.rs:368:5
+    |
+368 |     ABILITIES,
+    |     ^^^^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Abilities`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `EQUIPPED` contains a capitalized acronym
+   --> state/src/predicate.rs:369:5
+    |
+369 |     EQUIPPED,
+    |     ^^^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Equipped`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `ENCHANTED` contains a capitalized acronym
+   --> state/src/predicate.rs:370:5
+    |
+370 |     ENCHANTED,
+    |     ^^^^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Enchanted`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `MODIFIED` contains a capitalized acronym
+   --> state/src/predicate.rs:371:5
+    |
+371 |     MODIFIED,
+    |     ^^^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Modified`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `COLORS` contains a capitalized acronym
+   --> state/src/predicate.rs:372:5
+    |
+372 |     COLORS,
+    |     ^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Colors`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `WARPED` contains a capitalized acronym
+   --> state/src/predicate.rs:373:5
+    |
+373 |     WARPED,
+    |     ^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Warped`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `NAME` contains a capitalized acronym
+   --> state/src/predicate.rs:376:5
+    |
+376 |     NAME,
+    |     ^^^^ help: consider making the acronym lowercase, except the initial letter: `Name`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `TYPES` contains a capitalized acronym
+   --> state/src/predicate.rs:377:5
+    |
+377 |     TYPES,
+    |     ^^^^^ help: consider making the acronym lowercase, except the initial letter: `Types`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `SUBTYPES` contains a capitalized acronym
+   --> state/src/predicate.rs:378:5
+    |
+378 |     SUBTYPES,
+    |     ^^^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Subtypes`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `SUPERTYPES` contains a capitalized acronym
+   --> state/src/predicate.rs:379:5
+    |
+379 |     SUPERTYPES,
+    |     ^^^^^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Supertypes`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `CONTROL` contains a capitalized acronym
+   --> state/src/predicate.rs:380:5
+    |
+380 |     CONTROL,
+    |     ^^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Control`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `KEYWORDS` contains a capitalized acronym
+   --> state/src/predicate.rs:381:5
+    |
+381 |     KEYWORDS,
+    |     ^^^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Keywords`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `TAPPED` contains a capitalized acronym
+   --> state/src/predicate.rs:382:5
+    |
+382 |     TAPPED,
+    |     ^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Tapped`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `COMBAT` contains a capitalized acronym
+   --> state/src/predicate.rs:383:5
+    |
+383 |     COMBAT,
+    |     ^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Combat`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `COUNTERS` contains a capitalized acronym
+   --> state/src/predicate.rs:384:5
+    |
+384 |     COUNTERS,
+    |     ^^^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Counters`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `EXILED` contains a capitalized acronym
+   --> state/src/predicate.rs:385:5
+    |
+385 |     EXILED,
+    |     ^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Exiled`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `ADVENTURE` contains a capitalized acronym
+   --> state/src/predicate.rs:386:5
+    |
+386 |     ADVENTURE,
+    |     ^^^^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Adventure`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `TOKEN` contains a capitalized acronym
+   --> state/src/predicate.rs:387:5
+    |
+387 |     TOKEN,
+    |     ^^^^^ help: consider making the acronym lowercase, except the initial letter: `Token`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `CREWED` contains a capitalized acronym
+   --> state/src/predicate.rs:391:5
+    |
+391 |     CREWED,
+    |     ^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Crewed`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `SADDLED` contains a capitalized acronym
+   --> state/src/predicate.rs:392:5
+    |
+392 |     SADDLED,
+    |     ^^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Saddled`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `ATTACKS` contains a capitalized acronym
+   --> state/src/predicate.rs:393:5
+    |
+393 |     ATTACKS,
+    |     ^^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Attacks`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `ENTRY` contains a capitalized acronym
+   --> state/src/predicate.rs:394:5
+    |
+394 |     ENTRY,
+    |     ^^^^^ help: consider making the acronym lowercase, except the initial letter: `Entry`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `DISCARDED` contains a capitalized acronym
+   --> state/src/predicate.rs:396:5
+    |
+396 |     DISCARDED,
+    |     ^^^^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Discarded`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `OTHER` contains a capitalized acronym
+   --> state/src/predicate.rs:399:5
+    |
+399 |     OTHER,
+    |     ^^^^^ help: consider making the acronym lowercase, except the initial letter: `Other`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `BRANCH` contains a capitalized acronym
+   --> state/src/predicate.rs:400:5
+    |
+400 |     BRANCH,
+    |     ^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Branch`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: name `ATTACHMENT` contains a capitalized acronym
+   --> state/src/predicate.rs:402:5
+    |
+402 |     ATTACHMENT,
+    |     ^^^^^^^^^^ help: consider making the acronym lowercase, except the initial letter: `Attachment`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#upper_case_acronyms
+
+warning: `managym-state` (lib) generated 29 warnings
+   Compiling proc-macro2 v1.0.106
+    Checking unicode-ident v1.0.24
+   Compiling quote v1.0.46
+    Checking syn v2.0.119
+    Checking managym-state-derive v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/0d0113-fix-empty-payornot/managym/state/derive)
+warning: `managym-state-derive` (lib) generated 1 warning (1 duplicate)
+warning: `managym-state-derive` (lib test) generated 1 warning (1 duplicate)
+warning: `managym-state` (lib) generated 29 warnings (29 duplicates)
+    Checking managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/0d0113-fix-empty-payornot/managym/src)
+warning: items after a test module
+    --> state/src/mana.rs:2833:1
+     |
+2833 | mod tests {
+     | ^^^^^^^^^
+...
+3606 | impl crate::walk::Walk for SpendPredicates {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+3613 | impl crate::walk::Walk for PooledUnits {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+3622 | impl crate::walk::Walk for SpellSnapshot {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#items_after_test_module
+     = note: `#[warn(clippy::items_after_test_module)]` on by default
+     = help: move the items to before the test module was defined
+
+warning: `managym-state` (lib test) generated 30 warnings (29 duplicates) (run `cargo clippy --fix --lib -p managym-state --tests -- ` to apply 1 suggestion)
+    Checking managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/0d0113-fix-empty-payornot/managym/cards)
+warning: unnecessary `>= y + 1` or `x - 1 >=`
+   --> src/agent/decision_surface.rs:332:32
+    |
+332 | ...                   if per_class[class] >= index + 1 {
+    |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: change it to: `per_class[class] > index`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#int_plus_one
+    = note: `#[warn(clippy::int_plus_one)]` on by default
+
+warning: digits grouped inconsistently by underscores
+    --> src/agent/effect_execution.rs:4785:34
+     |
+4785 |         let game = mountain_game(712_11);
+     |                                  ^^^^^^ help: consider: `71_211`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#inconsistent_digit_grouping
+     = note: `#[warn(clippy::inconsistent_digit_grouping)]` on by default
+
+warning: digits grouped inconsistently by underscores
+   --> src/decision_capture.rs:444:13
+    |
+444 |             708_2,
+    |             ^^^^^ help: consider: `7_082`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#inconsistent_digit_grouping
+
+warning: digits grouped inconsistently by underscores
+   --> src/decision_capture.rs:579:13
+    |
+579 |             708_2,
+    |             ^^^^^ help: consider: `7_082`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#inconsistent_digit_grouping
+
+warning: digits grouped inconsistently by underscores
+   --> src/decision_capture.rs:649:13
+    |
+649 |             608_2,
+    |             ^^^^^ help: consider: `6_082`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#inconsistent_digit_grouping
+
+warning: operator precedence might not be obvious
+    --> src/flow/block_requirements.rs:1193:30
+     |
+1193 |                     limited: flags / 9 & (1 << i) != 0,
+     |                              ^^^^^^^^^^^^^^^^^^^^ help: consider parenthesizing your expression: `(flags / 9) & (1 << i)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#precedence
+     = note: `#[warn(clippy::precedence)]` on by default
+
+warning: operator precedence might not be obvious
+    --> src/flow/block_requirements.rs:1378:34
+     |
+1378 |                         limited: flags / 9 & (1 << i) != 0,
+     |                                  ^^^^^^^^^^^^^^^^^^^^ help: consider parenthesizing your expression: `(flags / 9) & (1 << i)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#precedence
+
+warning: digits grouped inconsistently by underscores
+   --> src/flow/dungeon.rs:109:13
+    |
+109 |             701_49,
+    |             ^^^^^^ help: consider: `70_149`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#inconsistent_digit_grouping
+
+warning: these patterns are unneeded as the `..` pattern can match those elements
+    --> src/flow/interchangeable.rs:1928:21
+     |
+1928 | /                     amount: _,
+1929 | |                     combat: _,
+1930 | |                     ..
+     | |____________________^ help: remove them
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unneeded_wildcard_pattern
+     = note: `#[warn(clippy::unneeded_wildcard_pattern)]` on by default
+
+warning: digits grouped inconsistently by underscores
+    --> src/policy_input/tests.rs:4595:13
+     |
+4595 |             401_2,
+     |             ^^^^^ help: consider: `4_012`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#inconsistent_digit_grouping
+
+warning: digits grouped inconsistently by underscores
+    --> src/policy_input/tests.rs:4684:9
+     |
+4684 |         401_3,
+     |         ^^^^^ help: consider: `4_013`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#inconsistent_digit_grouping
+
+warning: this function has too many arguments (9/7)
+    --> src/agent/ability_description.rs:3399:1
+     |
+3399 | / fn move_description(
+3400 | |     triggering: TriggerText,
+3401 | |     what: &ObjectSelector,
+3402 | |     to: ZoneType,
+...    |
+3408 | |     linked: Option<LinkedExile>,
+3409 | | ) -> String {
+     | |___________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+     = note: `#[warn(clippy::too_many_arguments)]` on by default
+
+warning: using `clone` on type `VisibleReference` which implements the `Copy` trait
+   --> src/agent/continuation.rs:935:44
+    |
+935 | ...                   frame.source = frames[parent].source.clone();
+    |                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `frames[parent].source`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+    = note: `#[warn(clippy::clone_on_copy)]` on by default
+
+warning: using `clone` on type `KeywordData` which implements the `Copy` trait
+    --> src/agent/observation_json.rs:1648:23
+     |
+1648 |             keywords: self.characteristics.keywords.clone(),
+     |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `self.characteristics.keywords`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: useless conversion to the same type: `agent::action::AgentError`
+   --> src/agent/vector_env.rs:810:24
+    |
+810 |               return Err(AgentError(format!(
+    |  ________________________^
+811 | |                 "expected {} observation players, got {}",
+812 | |                 self.len(),
+813 | |                 players.len()
+814 | |             ))
+815 | |             .into());
+    | |___________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+    = note: `#[warn(clippy::useless_conversion)]` on by default
+help: consider removing `.into()`
+    |
+810 ~             return Err(AgentError(format!(
+811 +                 "expected {} observation players, got {}",
+812 +                 self.len(),
+813 +                 players.len()
+814 ~             )));
+    |
+
+warning: useless conversion to the same type: `agent::action::AgentError`
+   --> src/agent/vector_env.rs:818:24
+    |
+818 |             return Err(AgentError("observation player must be 0 or 1".into()).into());
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider removing `.into()`: `AgentError("observation player must be 0 or 1".into())`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: consider using `sort_by_key`
+   --> src/cards/content_pack.rs:405:17
+    |
+405 |                 definitions.sort_by(|left, right| left.name.cmp(&right.name));
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_sort_by
+    = note: `#[warn(clippy::unnecessary_sort_by)]` on by default
+help: try
+    |
+405 -                 definitions.sort_by(|left, right| left.name.cmp(&right.name));
+405 +                 definitions.sort_by_key(|left| left.name);
+    |
+
+warning: struct pattern is not needed for a unit variant
+   --> src/compiler/facts.rs:625:32
+    |
+625 |             | Condition::Always { .. }
+    |                                ^^^^^^^ help: remove the struct pattern
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unneeded_struct_pattern
+    = note: `#[warn(clippy::unneeded_struct_pattern)]` on by default
+
+warning: struct pattern is not needed for a unit variant
+   --> src/compiler/facts.rs:626:42
+    |
+626 |             | Condition::HasEnduringStory { .. }
+    |                                          ^^^^^^^ help: remove the struct pattern
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unneeded_struct_pattern
+
+warning: struct pattern is not needed for a unit variant
+   --> src/compiler/facts.rs:629:32
+    |
+629 |             | Condition::Kicked { .. }
+    |                                ^^^^^^^ help: remove the struct pattern
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unneeded_struct_pattern
+
+warning: struct pattern is not needed for a unit variant
+   --> src/compiler/facts.rs:637:41
+    |
+637 |             | Condition::AllTargetsLegal { .. }
+    |                                         ^^^^^^^ help: remove the struct pattern
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unneeded_struct_pattern
+
+warning: struct pattern is not needed for a unit variant
+   --> src/compiler/facts.rs:640:42
+    |
+640 |             | Condition::SourceUnprepared { .. }
+    |                                          ^^^^^^^ help: remove the struct pattern
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unneeded_struct_pattern
+
+warning: struct pattern is not needed for a unit variant
+   --> src/compiler/facts.rs:641:41
+    |
+641 |             | Condition::SourceHarnessed { .. }
+    |                                         ^^^^^^^ help: remove the struct pattern
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unneeded_struct_pattern
+
+warning: struct pattern is not needed for a unit variant
+   --> src/compiler/facts.rs:642:39
+    |
+642 |             | Condition::SourceSaddled { .. }
+    |                                       ^^^^^^^ help: remove the struct pattern
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unneeded_struct_pattern
+
+warning: struct pattern is not needed for a unit variant
+   --> src/compiler/facts.rs:647:47
+    |
+647 |             | Condition::TriggeringHadCounters { .. }
+    |                                               ^^^^^^^ help: remove the struct pattern
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unneeded_struct_pattern
+
+warning: struct pattern is not needed for a unit variant
+   --> src/compiler/facts.rs:654:31
+    |
+654 |             | Condition::Moved { .. }
+    |                               ^^^^^^^ help: remove the struct pattern
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unneeded_struct_pattern
+
+warning: struct pattern is not needed for a unit variant
+   --> src/compiler/facts.rs:655:33
+    |
+655 |             | Condition::WonFlip { .. }
+    |                                 ^^^^^^^ help: remove the struct pattern
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unneeded_struct_pattern
+
+warning: struct pattern is not needed for a unit variant
+   --> src/compiler/facts.rs:657:37
+    |
+657 |             | Condition::CountersPut { .. } => {}
+    |                                     ^^^^^^^ help: remove the struct pattern
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unneeded_struct_pattern
+
+warning: large size difference between variants
+   --> src/conformance/bounded.rs:221:1
+    |
+221 | / pub(super) enum Execution {
+222 | |     Native(Game),
+    | |     ------------ the second-largest variant contains at least 4752 bytes
+223 | |     Paired(ConformancePair),
+    | |     ----------------------- the largest variant contains at least 9504 bytes
+224 | | }
+    | |_^ the entire enum is at least 9504 bytes
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#large_enum_variant
+    = note: `#[warn(clippy::large_enum_variant)]` on by default
+help: consider boxing the large fields or introducing indirection in some other way to reduce the total size of the enum
+    |
+223 -     Paired(ConformancePair),
+223 +     Paired(Box<ConformancePair>),
+    |
+
+warning: you seem to be trying to use `match` for destructuring a single pattern. Consider using `if let`
+    --> src/conformance/coverage.rs:1157:5
+     |
+1157 | /     match condition {
+1158 | |         Condition::PerformedThisTurn { who, any_of } => {
+1159 | |             return any_of
+1160 | |                 .iter()
+...    |
+1164 | |         _ => {}
+1165 | |     }
+     | |_____^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#single_match
+     = note: `#[warn(clippy::single_match)]` on by default
+help: try
+     |
+1157 ~     if let Condition::PerformedThisTurn { who, any_of } = condition {
+1158 +         return any_of
+1159 +             .iter()
+1160 +             .find_map(LibraryEvent::for_keyword)
+1161 +             .map(|event| Need::LibraryEvent { who: *who, event });
+1162 +     }
+     |
+
+warning: this function has too many arguments (9/7)
+    --> src/conformance/coverage.rs:2608:1
+     |
+2608 | / fn coverage_with(
+2609 | |     scope: CoverageScope<'_>,
+2610 | |     seed: u64,
+2611 | |     max_commands: usize,
+...    |
+2617 | |     mut after_step: impl FnMut(&mut Execution),
+2618 | | ) -> Result<CoverageSummary, String> {
+     | |____________________________________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: this function has too many arguments (9/7)
+   --> src/flow/block_requirements.rs:419:1
+    |
+419 | / fn general_best_choices(
+420 | |     rules: &[BlockRequirements],
+421 | |     edges: &[Vec<usize>],
+422 | |     decline_edges: Option<&[Vec<usize>]>,
+...   |
+428 | |     pairs: Option<&PairRequirements>,
+429 | | ) -> Vec<Option<usize>> {
+    | |_______________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: manual checked division
+   --> src/flow/block_requirements.rs:715:28
+    |
+715 |             let bonus = if first_slots > 0 {
+    |                            ^^^^^^^^^^^^^^^ check performed here
+716 |                 r.first * (scale / first_slots)
+    |                           --------------------- division performed here
+    |
+    = help: consider using `checked_div`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#manual_checked_ops
+    = note: `#[warn(clippy::manual_checked_ops)]` on by default
+
+warning: this function has too many arguments (8/7)
+   --> src/flow/block_requirements.rs:748:1
+    |
+748 | / fn block_requirement_bound(
+749 | |     rules: &[BlockRequirements],
+750 | |     edges: &[Vec<usize>],
+751 | |     counts: &[usize],
+...   |
+756 | |     max_matched: Option<usize>,
+757 | | ) -> Option<usize> {
+    | |__________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: this function has too many arguments (9/7)
+   --> src/flow/block_requirements.rs:892:1
+    |
+892 | / fn pair_requirement_bound(
+893 | |     rules: &[BlockRequirements],
+894 | |     edges: &[Vec<usize>],
+895 | |     rewards: &[usize],
+...   |
+901 | |     blocks: &mut [usize],
+902 | | ) -> Option<usize> {
+    | |__________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: this `if` has identical blocks
+   --> src/flow/combat_actions.rs:203:11
+    |
+203 |           ) {
+    |  ___________^
+204 | |             view.toughness.max(0)
+205 | |         } else if view.toughness > view.power
+    | |_________^
+    |
+note: same as this
+   --> src/flow/combat_actions.rs:212:9
+    |
+212 | /         {
+213 | |             view.toughness.max(0)
+214 | |         } else if view.power < 0
+    | |_________^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#if_same_then_else
+    = note: `#[warn(clippy::if_same_then_else)]` on by default
+
+warning: useless conversion to the same type: `impl std::iter::DoubleEndedIterator + std::iter::Iterator<Item = managym_state::game_object::ObjectId>`
+    --> src/flow/decision.rs:3971:62
+     |
+3971 | ...                   self.miracle_reveals(player, result.arrivals().into_iter().next()?)
+     |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider removing `.into_iter()`: `result.arrivals()`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: usage of `Iterator::fold` on a type that implements `Try`
+   --> src/flow/effects.rs:660:14
+    |
+660 |               .fold(Some(i64::from(base)), |maximum, (_, change)| match change {
+    |  ______________^
+661 | |                 MaxHandSize::Set(size) => Some(i64::from(size)),
+662 | |                 MaxHandSize::Adjust(delta) => maximum.map(|size| size + i64::from(delta)),
+663 | |                 MaxHandSize::SetTo(size) => Some(i64::from(size)),
+664 | |                 MaxHandSize::Unlimited => None,
+665 | |             });
+    | |______________^ help: use `try_fold` instead: `try_fold(i64::from(base), |maximum, (_, change)| ...)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#manual_try_fold
+    = note: `#[warn(clippy::manual_try_fold)]` on by default
+
+warning: you seem to be trying to use `Box<BTreeSet<..>>`. Consider using just `BTreeSet<..>`
+   --> src/flow/game.rs:182:42
+    |
+182 |     pub(crate) madness_fallbacks: Option<Box<BTreeSet<ObjectId>>>,
+    |                                          ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: `BTreeSet<..>` is already on the heap, `Box<BTreeSet<..>>` makes an extra allocation
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#box_collection
+    = note: `#[warn(clippy::box_collection)]` on by default
+
+warning: you seem to be trying to use `Box<BTreeMap<..>>`. Consider using just `BTreeMap<..>`
+   --> src/flow/game.rs:187:16
+    |
+187 |         Option<Box<BTreeMap<ObjectId, crate::state::game_object::Timestamp>>>,
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: `BTreeMap<..>` is already on the heap, `Box<BTreeMap<..>>` makes an extra allocation
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#box_collection
+
+warning: using `clone` on type `DecklistDisclosure` which implements the `Copy` trait
+   --> src/flow/game.rs:259:25
+    |
+259 |             disclosure: disclosure.clone(),
+    |                         ^^^^^^^^^^^^^^^^^^ help: try dereferencing it: `*disclosure`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: using `clone` on type `u64` which implements the `Copy` trait
+   --> src/flow/game.rs:293:38
+    |
+293 |             trigger_enqueue_counter: trigger_enqueue_counter.clone(),
+    |                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try dereferencing it: `*trigger_enqueue_counter`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: using `clone` on type `Option<SbaReads>` which implements the `Copy` trait
+    --> src/flow/game.rs:1339:25
+     |
+1339 |             stable_sba: self.stable_sba.clone(),
+     |                         ^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `self.stable_sba`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: you seem to be trying to use `Box<Vec<..>>`. Consider using just `Vec<..>`
+    --> src/flow/game.rs:2594:17
+     |
+2594 |     ) -> Option<Box<Vec<super::turn::SkippedTurnAction>>> {
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: `Vec<..>` is already on the heap, `Box<Vec<..>>` makes an extra allocation
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#box_collection
+
+warning: using `clone` on type `NameId` which implements the `Copy` trait
+    --> src/flow/game.rs:2682:28
+     |
+2682 |                 let name = name.clone();
+     |                            ^^^^^^^^^^^^ help: try dereferencing it: `*name`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+    --> src/flow/interchangeable.rs:2570:6
+     |
+2570 |   ) -> (
+     |  ______^
+2571 | |     bool,
+2572 | |     &[crate::state::stack_object::AnnouncedCost],
+2573 | |     u8,
+...    |
+2576 | |     Option<PlayerId>,
+2577 | | ) {
+     | |_^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#type_complexity
+     = note: `#[warn(clippy::type_complexity)]` on by default
+
+warning: using `clone` on type `SubtypeId` which implements the `Copy` trait
+    --> src/flow/layers.rs:1926:64
+     |
+1926 | ...                   known.push(t.clone());
+     |                                  ^^^^^^^^^ help: try dereferencing it: `*t`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: redundant closure
+    --> src/flow/layers.rs:4563:58
+     |
+4563 |                     if self.view(id).subtypes.iter().any(|s| is_land_type(s)) {
+     |                                                          ^^^^^^^^^^^^^^^^^^^ help: replace the closure with the function itself: `is_land_type`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#redundant_closure
+     = note: `#[warn(clippy::redundant_closure)]` on by default
+
+warning: this function has too many arguments (9/7)
+   --> src/flow/mana/coupled.rs:159:5
+    |
+159 | /     pub(super) fn new(
+160 | |         game: &'a Game,
+161 | |         player: PlayerId,
+162 | |         profile: BoardArithmeticProfile,
+...   |
+168 | |         mana_abilities_closed: bool,
+169 | |     ) -> Option<Box<Self>> {
+    | |__________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: using `contains()` instead of `iter().any()` is more efficient
+    --> src/flow/mana/coupled.rs:1700:28
+     |
+1700 |                           && abilities
+     |  ____________________________^
+1701 | |                             .iter()
+1702 | |                             .any(|&role| role == PaymentCoupling::Mutator)
+     | |__________________________________________________________________________^ help: try: `abilities.contains(&PaymentCoupling::Mutator)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#manual_contains
+     = note: `#[warn(clippy::manual_contains)]` on by default
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> src/flow/mana/coupled.rs:1845:46
+     |
+1845 | ...                   fork_for_payment(&game),
+     |                                        ^^^^^ help: change this to: `game`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_borrow
+     = note: `#[warn(clippy::needless_borrow)]` on by default
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> src/flow/mana/coupled.rs:1853:38
+     |
+1853 |                     fork_for_payment(&game),
+     |                                      ^^^^^ help: change this to: `game`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_borrow
+
+warning: this function has too many arguments (12/7)
+   --> src/flow/mana/help.rs:255:5
+    |
+255 | /     pub(in crate::flow) fn payable_with_help_and_life(
+256 | |         &self,
+257 | |         player: PlayerId,
+258 | |         pool: &Mana,
+...   |
+267 | |         taps: Option<(&[PermanentId], usize)>,
+268 | |     ) -> bool {
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: this `if` statement can be collapsed
+  --> src/flow/mana/interchangeable.rs:74:13
+   |
+74 | /             if payable_without(taps[group[0]].source) {
+75 | |                 if optional.replace(group).is_some() {
+76 | |                     return None;
+77 | |                 }
+78 | |             }
+   | |_____________^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#collapsible_if
+   = note: `#[warn(clippy::collapsible_if)]` on by default
+help: collapse nested if block
+   |
+74 ~             if payable_without(taps[group[0]].source)
+75 ~                 && optional.replace(group).is_some() {
+76 |                     return None;
+77 ~                 }
+   |
+
+warning: using `chunks_exact` with a constant chunk size
+    --> src/flow/mana/matcher.rs:1355:29
+     |
+1355 |             .zip(self.edges.chunks_exact(2))
+     |                             ^^^^^^^^^^^^^^^
+     |
+help: consider using `as_chunks::<2>()` instead
+    --> src/flow/mana/matcher.rs:1355:29
+     |
+1355 |             .zip(self.edges.chunks_exact(2))
+     |                             ^^^^^^^^^^^^^^^
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#chunks_exact_to_as_chunks
+     = note: `#[warn(clippy::chunks_exact_to_as_chunks)]` on by default
+
+warning: this function has too many arguments (8/7)
+  --> src/flow/mana/problem.rs:75:5
+   |
+75 | /     pub(super) fn for_cost(
+76 | |         game: &'a Game,
+77 | |         player: PlayerId,
+78 | |         sacrifice: Option<PermanentId>,
+...  |
+83 | |         choosing_sacrifice: bool,
+84 | |     ) -> Self {
+   | |_____________^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: casting to the same type is unnecessary (`usize` -> `usize`)
+    --> src/flow/mana.rs:1152:65
+     |
+1152 |         chosen.how == How::Tapped && chosen.candidates.len() >= chosen.remaining as usize
+     |                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `chosen.remaining`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_cast
+     = note: `#[warn(clippy::unnecessary_cast)]` on by default
+
+warning: this block may be rewritten with the `?` operator
+    --> src/flow/mana.rs:1752:9
+     |
+1752 | /         if self.projection.is_none() {
+1753 | |             return None;
+1754 | |         }
+     | |_________^ help: replace it with: `self.projection.as_ref()?;`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#question_mark
+     = note: `#[warn(clippy::question_mark)]` on by default
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+    --> src/flow/mana.rs:4918:10
+     |
+4918 |     ) -> (Vec<(i64, Vec<PermanentId>)>, Vec<(PermanentId, i64)>) {
+     |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#type_complexity
+
+warning: this `.filter_map(..)` can be written more simply using `.filter(..)`
+    --> src/flow/mana.rs:5463:18
+     |
+5463 |                   .filter_map(|id| {
+     |  __________________^
+5464 | |                     self.permanent_matches_clause_on_board(id, clause, player, asker, board)
+5465 | |                         .then_some(id)
+5466 | |                 })
+     | |__________________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_filter_map
+     = note: `#[warn(clippy::unnecessary_filter_map)]` on by default
+
+warning: this `if let` can be collapsed into the outer `if let`
+    --> src/flow/mana.rs:7585:17
+     |
+7585 | /                 if let Some(steps) = path {
+7586 | |                     ExileMana::bind(sources, steps, permanent);
+7587 | |                 }
+     | |_________________^
+     |
+help: the outer pattern can be modified to include the inner pattern
+    --> src/flow/mana.rs:7582:54
+     |
+7582 |             if let Some(ExileMana::Shared { sources, path }) = &mut mana {
+     |                                                      ^^^^ replace this binding
+...
+7585 |                 if let Some(steps) = path {
+     |                        ^^^^^^^^^^^ with this pattern, prefixed by `path: `
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#collapsible_match
+     = note: `#[warn(clippy::collapsible_match)]` on by default
+
+warning: this `if` statement can be collapsed
+    --> src/flow/mana.rs:9121:9
+     |
+9121 | /         if activation.mana_cost.mana_value > 0 {
+9122 | |             if self.has_mana_floats(player)
+9123 | |                 || self.current_hand_mana(player).is_some()
+9124 | |                 || self.life_to_mana_permission(player).is_some()
+...    |
+9133 | |         }
+     | |_________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#collapsible_if
+help: collapse nested if block
+     |
+9121 ~         if activation.mana_cost.mana_value > 0
+9122 ~             && (self.has_mana_floats(player)
+9123 |                 || self.current_hand_mana(player).is_some()
+ ...
+9128 |                         .upfront_life_payments(player, &PaymentModel::current(self, player, None))
+9129 ~                         .is_empty())
+9130 |             {
+9131 |                 return Ok(());
+9132 ~             }
+     |
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+     --> src/flow/mana.rs:10762:60
+      |
+10762 |                 let receipt = self.spend_mana_unit(player, &choice, &cost);
+      |                                                            ^^^^^^^ help: change this to: `choice`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_borrow
+
+warning: this function has too many arguments (9/7)
+  --> src/flow/modes.rs:35:5
+   |
+35 | /     pub(crate) fn mode_selection(
+36 | |         &self,
+37 | |         player: PlayerId,
+38 | |         rule: &Modes,
+...  |
+44 | |         legal: impl Fn(usize) -> bool,
+45 | |     ) -> ModeSelection {
+   | |______________________^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: you seem to be trying to use `Box<Vec<..>>`. Consider using just `Vec<..>`
+  --> src/flow/opening.rs:61:33
+   |
+61 |     pub(crate) revealed: Option<Box<Vec<ObjectId>>>,
+   |                                 ^^^^^^^^^^^^^^^^^^
+   |
+   = help: `Vec<..>` is already on the heap, `Box<Vec<..>>` makes an extra allocation
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#box_collection
+
+warning: this `if` can be collapsed into the outer `match`
+    --> src/flow/payment.rs:2827:21
+     |
+2827 | /                     if !self.can_pay_component(
+2828 | |                         payment.player,
+2829 | |                         source,
+2830 | |                         resolving,
+...    |
+2834 | |                         return false;
+2835 | |                     }
+     | |_____________________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#collapsible_match
+help: collapse nested if block
+     |
+2826 ~                 | CostComponent::CollectEvidence { .. }
+2827 |                     if !self.can_pay_component(
+ ...
+2832 |                         &receipt,
+2833 ~                     ) => {
+2834 |                         return false;
+2835 ~                     }
+     |
+
+warning: this function has too many arguments (8/7)
+   --> src/flow/play.rs:658:5
+    |
+658 | /     fn priority_cast_choices(
+659 | |         &self,
+660 | |         player: PlayerId,
+661 | |         object: ObjectId,
+...   |
+666 | |         flash_cleanup_sacrifice: bool,
+667 | |     ) -> Option<CastChoices> {
+    | |____________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: useless conversion to the same type: `i64`
+    --> src/flow/play.rs:2732:23
+     |
+2732 |             } => Some(i64::from(*power)),
+     |                       ^^^^^^^^^^^^^^^^^ help: consider removing `i64::from()`: `(*power)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: this function has too many arguments (8/7)
+    --> src/flow/play.rs:5012:5
+     |
+5012 | /     fn begin_activation_hybrid(
+5013 | |         &mut self,
+5014 | |         player: PlayerId,
+5015 | |         source: ActivationSource,
+...    |
+5020 | |         mut hybrid: HybridAnnouncement,
+5021 | |     ) -> Result<(), AgentError> {
+     | |_______________________________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: this function has too many arguments (8/7)
+    --> src/flow/play.rs:6740:5
+     |
+6740 | /     pub(super) fn prepare_activated_ability(
+6741 | |         &mut self,
+6742 | |         player: PlayerId,
+6743 | |         permanent_id: PermanentId,
+...    |
+6748 | |         tap: bool,
+6749 | |     ) -> Result<ActivatedAbilityOnStack, AgentError> {
+     | |____________________________________________________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: this function has too many arguments (8/7)
+    --> src/flow/play.rs:6820:5
+     |
+6820 | /     pub(super) fn prepare_card_activated_ability(
+6821 | |         &mut self,
+6822 | |         player: PlayerId,
+6823 | |         card: CardId,
+...    |
+6828 | |         x: i32,
+6829 | |     ) -> Result<ActivatedAbilityOnStack, AgentError> {
+     | |____________________________________________________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: casting to the same type is unnecessary (`u32` -> `u32`)
+   --> src/flow/presentation_lines.rs:613:30
+    |
+613 |                 turn_number: *turn_number as u32,
+    |                              ^^^^^^^^^^^^^^^^^^^ help: try: `*turn_number`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_cast
+
+warning: you seem to be trying to use `Box<Vec<..>>`. Consider using just `Vec<..>`
+   --> src/flow/proposed_event.rs:629:23
+    |
+629 |         added: Option<Box<Vec<(TokenSource, i32)>>>,
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: `Vec<..>` is already on the heap, `Box<Vec<..>>` makes an extra allocation
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#box_collection
+
+warning: usage of `bool::then` in `filter_map`
+    --> src/flow/proposed_event.rs:2472:13
+     |
+2472 |       sources.filter_map(move |(source, seat, index, effect)| {
+     |  _____________^
+2473 | |         applies(source, seat, effect)
+2474 | |             .then(|| ReplacementCandidate::printed(source, index, effect.clone()))
+2475 | |     })
+     | |______^ help: use `filter` then `map` instead: `filter(|&(source, seat, index, effect)| applies(source, seat, effect)).map(|(source, seat, index, effect)| ReplacementCandidate::printed(source, index, effect.clone()))`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#filter_map_bool_then
+     = note: `#[warn(clippy::filter_map_bool_then)]` on by default
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+    --> src/flow/proposed_event.rs:4635:10
+     |
+4635 |       ) -> Option<(
+     |  __________^
+4636 | |         &ObjectClause,
+4637 | |         How,
+4638 | |         Option<&EffectValue>,
+4639 | |         Option<(CounterKind, u8)>,
+4640 | |     )> {
+     | |______^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#type_complexity
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+    --> src/flow/proposed_event.rs:6055:10
+     |
+6055 |     ) -> (VecDeque<(PlayerId, usize)>, Vec<(PlayerId, ReplacementId)>) {
+     |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#type_complexity
+
+warning: using `clone` on type `CardTypes` which implements the `Copy` trait
+    --> src/flow/proposed_event.rs:6905:21
+     |
+6905 |           let types = self
+     |  _____________________^
+6906 | |             .characteristics(self.lookup_current_permanent(dest).ok()?)
+6907 | |             .types
+6908 | |             .clone();
+     | |____________________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+help: try removing the `clone` call
+     |
+6905 ~         let types = self
+6906 +             .characteristics(self.lookup_current_permanent(dest).ok()?)
+6907 ~             .types;
+     |
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+   --> src/flow/resolution.rs:791:30
+    |
+791 |                   let collect: &mut dyn FnMut(
+    |  ______________________________^
+792 | |                     ObjectId,
+793 | |                     Option<(PermanentId, &super::statics::Characteristics)>,
+794 | |                 ) = &mut |object, _| named.push(object);
+    | |_________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#type_complexity
+
+warning: creating a new box
+    --> src/flow/resolution.rs:3833:25
+     |
+3833 |                         *value = Box::new(EffectValue::Fixed(locked));
+     |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace existing content with inner value instead: `**value = EffectValue::Fixed(locked)`
+     |
+     = note: this creates a needless allocation
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#replace_box
+     = note: `#[warn(clippy::replace_box)]` on by default
+
+warning: this function has too many arguments (10/7)
+    --> src/flow/resolution.rs:9755:5
+     |
+9755 | /     pub(super) fn targets_for_characteristics<'a>(
+9756 | |         &'a self,
+9757 | |         requirement: impl Into<BoundClause<'a>>,
+9758 | |         source: Option<AbilitySource>,
+...    |
+9765 | |         triggering_player: Option<PlayerId>,
+9766 | |     ) -> impl Iterator<Item = Target> + 'a {
+     | |__________________________________________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: this function has too many arguments (12/7)
+    --> src/flow/resolution.rs:9791:5
+     |
+9791 | /     pub(crate) fn target_fits_clause<'a>(
+9792 | |         &self,
+9793 | |         target: Target,
+9794 | |         requirement: impl Into<BoundClause<'a>>,
+...    |
+9803 | |         remembered: &[crate::state::binding::ObjectBinding],
+9804 | |     ) -> bool {
+     | |_____________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: this function has too many arguments (10/7)
+    --> src/flow/resolution.rs:9842:5
+     |
+9842 | /     fn target_clause_filter<'a>(
+9843 | |         &'a self,
+9844 | |         requirement: BoundClause<'a>,
+9845 | |         targeting: TargetingSource,
+...    |
+9852 | |         remembered: &'a [crate::state::binding::ObjectBinding],
+9853 | |     ) -> impl FnMut(&Target, Asker<'_>) -> bool + 'a {
+     | |____________________________________________________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: this `map_or` can be simplified
+    --> src/flow/statics.rs:3847:24
+     |
+3847 |                       && casts.this_turn[controller.0]
+     |  ________________________^
+3848 | |                         .first()
+3849 | |                         .map_or(true, |cast| Some(cast.object) == source)
+     | |_________________________________________________________________________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_map_or
+     = note: `#[warn(clippy::unnecessary_map_or)]` on by default
+help: use `is_none_or` instead
+     |
+3849 -                         .map_or(true, |cast| Some(cast.object) == source)
+3849 +                         .is_none_or(|cast| Some(cast.object) == source)
+     |
+
+warning: using `clone` on type `CardTypeSet` which implements the `Copy` trait
+    --> src/flow/statics.rs:4227:28
+     |
+4227 |                         || self.state[object].types.types.clone(),
+     |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `self.state[object].types.types`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: using `clone` on type `CardTypeSet` which implements the `Copy` trait
+    --> src/flow/statics.rs:4228:37
+     |
+4228 |                         |permanent| self.layer_view(permanent).types.types.clone(),
+     |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `self.layer_view(permanent).types.types`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: this function has too many arguments (8/7)
+   --> src/flow/targeting.rs:619:5
+    |
+619 | /     pub(super) fn activation_selection_available(
+620 | |         &self,
+621 | |         player: PlayerId,
+622 | |         source: ActivationSource,
+...   |
+627 | |         hint: &mut Option<Target>,
+628 | |     ) -> bool {
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: this function has too many arguments (8/7)
+   --> src/flow/targeting.rs:871:5
+    |
+871 | /     fn select_clause_target<T>(
+872 | |         &self,
+873 | |         context: TargetContext,
+874 | |         bound: &BoundProgram,
+...   |
+879 | |         read: impl FnMut(&mut dyn Iterator<Item = Target>, usize) -> Option<T>,
+880 | |     ) -> Result<TargetStep<T>, AgentError> {
+    | |__________________________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#too_many_arguments
+
+warning: using `clone` on type `StaticSource` which implements the `Copy` trait
+    --> src/flow/triggers.rs:3658:30
+     |
+3658 |                     grantor: grantor.clone(),
+     |                              ^^^^^^^^^^^^^^^ help: try dereferencing it: `*grantor`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: casting to the same type is unnecessary (`u32` -> `u32`)
+    --> src/flow/triggers.rs:5878:57
+     |
+5878 |                         || (min_amount.is_none_or(|min| *amount as u32 >= min)
+     |                                                         ^^^^^^^^^^^^^^ help: try: `*amount`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_cast
+
+warning: casting to the same type is unnecessary (`u32` -> `u32`)
+    --> src/flow/triggers.rs:5879:60
+     |
+5879 | ...                   && max_amount.is_none_or(|max| *amount as u32 <= max)))
+     |                                                      ^^^^^^^^^^^^^^ help: try: `*amount`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_cast
+
+warning: this `repeat().take()` can be written more concisely
+   --> src/format/collation.rs:225:41
+    |
+225 |             .flat_map(|&(card, copies)| std::iter::repeat(card).take(copies as usize))
+    |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider using `repeat_n()` instead: `std::iter::repeat_n(card, copies as usize)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#manual_repeat_n
+    = note: `#[warn(clippy::manual_repeat_n)]` on by default
+
+warning: you seem to be trying to use `Box<BTreeSet<..>>`. Consider using just `BTreeSet<..>`
+   --> src/state/hash.rs:557:35
+    |
+557 |     madness_fallbacks: &'a Option<Box<BTreeSet<ObjectId>>>,
+    |                                   ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: `BTreeSet<..>` is already on the heap, `Box<BTreeSet<..>>` makes an extra allocation
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#box_collection
+
+warning: `managym-engine` (lib) generated 83 warnings (2 duplicates) (run `cargo clippy --fix --lib -p managym-engine -- ` to apply 45 suggestions)
+    Checking managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/0d0113-fix-empty-payornot/managym/tests/support)
+    Checking managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/0d0113-fix-empty-payornot/managym)
+warning: empty line after doc comment
+    --> cards/tests/cards/dft.rs:4047:1
+     |
+4047 | / /// Chitin Gravestalker counts an artifact creature card once and never
+4048 | |
+     | |_^
+...
+4051 |   fn chitin_gravestalker_counts_artifact_creature_once_and_keeps_its_black() {
+     |   ------------------------------------------------------------------------ the comment documents this function
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#empty_line_after_doc_comments
+     = note: `#[warn(clippy::empty_line_after_doc_comments)]` on by default
+     = help: if the empty line is unintentional, remove it
+help: if the documentation should include the empty line include it in the comment
+     |
+4048 | ///
+     |
+
+warning: empty line after doc comment
+    --> cards/tests/cards/dft.rs:4084:1
+     |
+4084 | / /// Boommobile's mana stays in the pool for any activated ability and may
+4085 | |
+     | |_^
+...
+4088 |   fn boommobile_mana_pays_for_several_abilities() {
+     |   --------------------------------------------- the comment documents this function
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#empty_line_after_doc_comments
+     = help: if the empty line is unintentional, remove it
+help: if the documentation should include the empty line include it in the comment
+     |
+4085 | ///
+     |
+
+warning: empty line after doc comment
+    --> cards/tests/cards/dft.rs:4110:1
+     |
+4110 | / /// Guidelight Optimizer's mana pays for any activated ability, not only an
+4111 | |
+     | |_^
+...
+4114 |   fn guidelight_optimizer_mana_pays_for_a_nonartifact_ability() {
+     |   ----------------------------------------------------------- the comment documents this function
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#empty_line_after_doc_comments
+     = help: if the empty line is unintentional, remove it
+help: if the documentation should include the empty line include it in the comment
+     |
+4111 | ///
+     |
+
+warning: empty line after doc comment
+    --> cards/tests/cards/dft.rs:4142:1
+     |
+4142 | / /// Howlsquad Heavy's max-speed ability is a mana ability: the mana arrives
+4143 | |
+     | |_^
+...
+4146 |   fn howlsquad_heavy_mana_ability_does_not_use_the_stack() {
+     |   ------------------------------------------------------ the comment documents this function
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#empty_line_after_doc_comments
+     = help: if the empty line is unintentional, remove it
+help: if the documentation should include the empty line include it in the comment
+     |
+4143 | ///
+     |
+
+warning: empty line after doc comment
+    --> cards/tests/cards/dft.rs:4171:1
+     |
+4171 | / /// Cards exiled by Endrider Spikespitter follow normal timing: a creature
+4172 | |
+     | |_^
+...
+4175 |   fn endrider_spikespitter_exiled_card_follows_timing_and_cost() {
+     |   ------------------------------------------------------------ the comment documents this function
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#empty_line_after_doc_comments
+     = help: if the empty line is unintentional, remove it
+help: if the documentation should include the empty line include it in the comment
+     |
+4172 | ///
+     |
+
+warning: empty line after doc comment
+    --> cards/tests/cards/dft.rs:4238:1
+     |
+4238 | / /// Once blocked, a creature granted "can't be blocked" stays blocked, and
+4239 | |
+     | |_^
+...
+4242 |   fn hazoret_unblockability_does_not_unblock_and_survives_a_power_boost() {
+     |   --------------------------------------------------------------------- the comment documents this function
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#empty_line_after_doc_comments
+     = help: if the empty line is unintentional, remove it
+help: if the documentation should include the empty line include it in the comment
+     |
+4239 | ///
+     |
+
+warning: useless conversion to the same type: `i32`
+    --> cards/tests/cards/dft.rs:4275:28
+     |
+4275 |                     power: 2.into(),
+     |                            ^^^^^^^^ help: consider removing `.into()`: `2`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+     = note: `#[warn(clippy::useless_conversion)]` on by default
+
+warning: useless conversion to the same type: `i32`
+    --> cards/tests/cards/dft.rs:4276:32
+     |
+4276 |                     toughness: 0.into(),
+     |                                ^^^^^^^^ help: consider removing `.into()`: `0`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: using `clone` on type `NameId` which implements the `Copy` trait
+   --> cards/tests/cards/dsk.rs:181:36
+    |
+181 |                 .map(|(_, object)| object.retained_base().1.name.clone())
+    |                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `object.retained_base().1.name`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+    = note: `#[warn(clippy::clone_on_copy)]` on by default
+
+warning: used `assert_eq!` with a literal bool
+    --> cards/tests/cards/dsk.rs:7344:9
+     |
+7344 |         assert_eq!(permanent(&s, id).tapped, false);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#bool_assert_comparison
+     = note: `#[warn(clippy::bool_assert_comparison)]` on by default
+help: replace it with `assert!(..)`
+     |
+7344 -         assert_eq!(permanent(&s, id).tapped, false);
+7344 +         assert!(!permanent(&s, id).tapped);
+     |
+
+warning: using `contains()` instead of `iter().any()` is more efficient
+     --> cards/tests/cards/dsk.rs:12848:13
+      |
+12848 |     assert!(targets.iter().any(|t| *t == Target::Permanent(ogre)));
+      |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `targets.contains(&Target::Permanent(ogre))`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#manual_contains
+      = note: `#[warn(clippy::manual_contains)]` on by default
+
+warning: using `clone` on type `NameId` which implements the `Copy` trait
+     --> cards/tests/cards/dsk.rs:13389:19
+      |
+13389 |         .map(|id| s.game().state[*id].name.clone())
+      |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `s.game().state[*id].name`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: useless conversion to the same type: `i32`
+   --> cards/tests/cards/dst.rs:138:20
+    |
+138 |             power: 0.into(),
+    |                    ^^^^^^^^ help: consider removing `.into()`: `0`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: useless conversion to the same type: `i32`
+   --> cards/tests/cards/dst.rs:139:24
+    |
+139 |             toughness: (-7).into(),
+    |                        ^^^^^^^^^^^ help: consider removing `.into()`: `(-7)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: useless conversion to the same type: `i32`
+   --> cards/tests/cards/dst.rs:151:20
+    |
+151 |             power: 0.into(),
+    |                    ^^^^^^^^ help: consider removing `.into()`: `0`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: useless conversion to the same type: `i32`
+   --> cards/tests/cards/dst.rs:152:24
+    |
+152 |             toughness: (-4).into(),
+    |                        ^^^^^^^^^^^ help: consider removing `.into()`: `(-4)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: used `assert_eq!` with a literal bool
+    --> cards/tests/cards/ecl.rs:2513:5
+     |
+2513 |     assert_eq!(s.game().state.permanents[giant].is_some(), true);
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#bool_assert_comparison
+help: replace it with `assert!(..)`
+     |
+2513 -     assert_eq!(s.game().state.permanents[giant].is_some(), true);
+2513 +     assert!(s.game().state.permanents[giant].is_some());
+     |
+
+warning: useless conversion to the same type: `managym_state::game_object::ObjectId`
+    --> cards/tests/cards/ecl.rs:7200:31
+     |
+7200 |             move_card(&mut s, object.into(), ZoneType::Graveyard);
+     |                               ^^^^^^^^^^^^^ help: consider removing `.into()`: `object`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: used `assert_eq!` with a literal bool
+    --> cards/tests/cards/ecl.rs:7204:9
+     |
+7204 |         assert_eq!(s.game().state.permanents[other].is_some(), false);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#bool_assert_comparison
+help: replace it with `assert!(..)`
+     |
+7204 -         assert_eq!(s.game().state.permanents[other].is_some(), false);
+7204 +         assert!(!s.game().state.permanents[other].is_some());
+     |
+
+warning: useless conversion to the same type: `managym_state::game_object::ObjectId`
+    --> cards/tests/cards/ecl.rs:7215:23
+     |
+7215 |     move_card(&mut s, object.into(), ZoneType::Graveyard);
+     |                       ^^^^^^^^^^^^^ help: consider removing `.into()`: `object`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: useless conversion to the same type: `managym_state::game_object::ObjectId`
+    --> cards/tests/cards/ecl.rs:7283:31
+     |
+7283 |             move_card(&mut s, object.into(), ZoneType::Graveyard);
+     |                               ^^^^^^^^^^^^^ help: consider removing `.into()`: `object`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: useless conversion to the same type: `managym_state::game_object::ObjectId`
+    --> cards/tests/cards/ecl.rs:7327:31
+     |
+7327 |             move_card(&mut s, object.into(), ZoneType::Graveyard);
+     |                               ^^^^^^^^^^^^^ help: consider removing `.into()`: `object`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: using `clone` on type `SubjectRef` which implements the `Copy` trait
+   --> cards/tests/cards/emn.rs:761:22
+    |
+761 |           let chosen = offered_subjects
+    |  ______________________^
+762 | |             .iter()
+763 | |             .flatten()
+764 | |             .find(|offer| {
+...   |
+774 | |             .subject
+775 | |             .clone();
+    | |____________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+help: try removing the `clone` call
+    |
+761 ~         let chosen = offered_subjects
+762 +             .iter()
+763 +             .flatten()
+764 +             .find(|offer| {
+765 +                 offer.object.display_id
+766 +                     == line.game().state.permanents[mine[first]]
+767 +                         .as_ref()
+768 +                         .unwrap()
+769 +                         .id
+770 +                         .0
+771 +             })
+772 +             .unwrap()
+773 +             .object
+774 ~             .subject;
+    |
+
+warning: useless conversion to the same type: `i32`
+    --> cards/tests/cards/eoe.rs:1578:29
+     |
+1578 |                 power: Some(2.into()),
+     |                             ^^^^^^^^ help: consider removing `.into()`: `2`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: useless conversion to the same type: `i32`
+    --> cards/tests/cards/eoe.rs:1579:33
+     |
+1579 |                 toughness: Some(4.into()),
+     |                                 ^^^^^^^^ help: consider removing `.into()`: `4`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: this creates an owned instance just for comparison
+    --> cards/tests/cards/eoe.rs:8571:33
+     |
+8571 |                     .any(|held| held.to_string() == subtype),
+     |                                 ^^^^^^^^^^^^^^^^ help: try: `held`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#cmp_owned
+     = note: `#[warn(clippy::cmp_owned)]` on by default
+
+warning: useless conversion to the same type: `i32`
+     --> cards/tests/cards/eoe.rs:11624:29
+      |
+11624 |                 power: Some(7.into()),
+      |                             ^^^^^^^^ help: consider removing `.into()`: `7`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: useless conversion to the same type: `i32`
+     --> cards/tests/cards/eoe.rs:11625:33
+      |
+11625 |                 toughness: Some(7.into()),
+      |                                 ^^^^^^^^ help: consider removing `.into()`: `7`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: useless conversion to the same type: `i32`
+   --> cards/tests/cards/gpt.rs:123:33
+    |
+123 |                     power: Some(2.into()),
+    |                                 ^^^^^^^^ help: consider removing `.into()`: `2`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: useless conversion to the same type: `i32`
+   --> cards/tests/cards/gpt.rs:124:37
+    |
+124 |                     toughness: Some(2.into()),
+    |                                     ^^^^^^^^ help: consider removing `.into()`: `2`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: casting to the same type is unnecessary (`i32` -> `i32`)
+  --> cards/tests/cards/gs1.rs:30:61
+   |
+30 |         assert_eq!(s.game().state.players[0].life - before, declared as i32);
+   |                                                             ^^^^^^^^^^^^^^^ help: try: `declared`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_cast
+   = note: `#[warn(clippy::unnecessary_cast)]` on by default
+
+warning: `managym-cards` (test "d_g") generated 31 warnings (run `cargo clippy --fix --test "d_g" -p managym-cards -- ` to apply 25 suggestions)
+warning: casting to the same type is unnecessary (`u32` -> `u32`)
+    --> cards/tests/cards/vow.rs:1728:5
+     |
+1728 |     s.game().state.permanents[id].as_ref().unwrap().transforms as u32
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `s.game().state.permanents[id].as_ref().unwrap().transforms`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_cast
+     = note: `#[warn(clippy::unnecessary_cast)]` on by default
+
+warning: items after a test module
+    --> src/agent/ability_description.rs:7174:1
+     |
+7174 | mod tests {
+     | ^^^^^^^^^
+...
+8793 | fn creature_rule_description(rule: crate::state::card::CreatureRule, singular: bool) -> String {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+8840 | pub(crate) fn behold_description(predicate: &CardPredicate, count: u8, exile: bool) -> String {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#items_after_test_module
+     = note: `#[warn(clippy::items_after_test_module)]` on by default
+     = help: move the items to before the test module was defined
+
+warning: `managym-cards` (test "vow") generated 1 warning (run `cargo clippy --fix --test "vow" -p managym-cards -- ` to apply 1 suggestion)
+warning: called `.err().expect()` on a `Result` value
+   --> src/agent/env/snapshot/replay.rs:237:42
+    |
+237 |             let error = restore(invalid).err().expect("invalid replay");
+    |                                          ^^^^^^^^^^^^ help: try: `expect_err`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#err_expect
+    = note: `#[warn(clippy::err_expect)]` on by default
+
+warning: called `.err().expect()` on a `Result` value
+   --> src/agent/env/snapshot/replay.rs:275:46
+    |
+275 |                 let error = restore(invalid).err().expect("invalid replay");
+    |                                              ^^^^^^^^^^^^ help: try: `expect_err`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#err_expect
+
+warning: using `chunks_exact` with a constant chunk size
+   --> src/agent/public_facts/tests.rs:661:34
+    |
+661 |     for (ordinal, pair) in roles.chunks_exact(2).enumerate() {
+    |                                  ^^^^^^^^^^^^^^^ help: consider using `as_chunks` instead: `as_chunks::<2>().0.iter()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#chunks_exact_to_as_chunks
+    = note: `#[warn(clippy::chunks_exact_to_as_chunks)]` on by default
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+   --> src/agent/vector_env/slots.rs:247:10
+    |
+247 |     ) -> Result<(Vec<(SlotLoadResult, InfoDict)>, Vec<Output>), Error> {
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#type_complexity
+    = note: `#[warn(clippy::type_complexity)]` on by default
+
+warning: unnecessary use of `get("game_error").is_none()`
+    --> src/agent/vector_env.rs:1679:25
+     |
+1679 |         assert!(info[1].get("game_error").is_none());
+     |                 --------^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |                 |
+     |                 help: replace it with: `!info[1].contains_key("game_error")`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_get_then_check
+     = note: `#[warn(clippy::unnecessary_get_then_check)]` on by default
+
+warning: useless conversion to the same type: `agent::action::AgentError`
+    --> src/agent/vector_env.rs:2352:28
+     |
+2352 |                 |_, _| Err(AgentError("injected admission".into()).into()),
+     |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider removing `.into()`: `AgentError("injected admission".into())`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: large size difference between variants
+   --> src/conformance/bounded.rs:221:1
+    |
+221 | / pub(super) enum Execution {
+222 | |     Native(Game),
+    | |     ------------ the second-largest variant contains at least 4768 bytes
+223 | |     Paired(ConformancePair),
+    | |     ----------------------- the largest variant contains at least 9536 bytes
+224 | | }
+    | |_^ the entire enum is at least 9536 bytes
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#large_enum_variant
+    = note: `#[warn(clippy::large_enum_variant)]` on by default
+help: consider boxing the large fields or introducing indirection in some other way to reduce the total size of the enum
+    |
+223 -     Paired(ConformancePair),
+223 +     Paired(Box<ConformancePair>),
+    |
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+   --> src/conformance/bounded.rs:748:20
+    |
+748 |         let cases: [(fn(&mut Execution), &str); 2] = [
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#type_complexity
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+   --> src/conformance/differential.rs:888:21
+    |
+888 |         let faults: [(&str, fn(&mut Game)); _] = [
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#type_complexity
+
+warning: deref which would be done by auto-deref
+   --> src/decision.rs:897:26
+    |
+897 |                     .get(*address)
+    |                          ^^^^^^^^ help: try: `address`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#explicit_auto_deref
+    = note: `#[warn(clippy::explicit_auto_deref)]` on by default
+
+warning: unnecessary use of `clone` to create a slice from a reference
+    --> src/flow/decision.rs:9001:13
+     |
+9001 |             assert_eq!(game.action_space().unwrap().actions, [decline.clone()]);
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#cloned_ref_to_slice_refs
+     = note: `#[warn(clippy::cloned_ref_to_slice_refs)]` on by default
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> src/flow/external_position.rs:1456:62
+     |
+1456 | ...                   announced_costs: announced.costs(&source_base),
+     |                                                        ^^^^^^^^^^^^ help: change this to: `source_base`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_borrow
+     = note: `#[warn(clippy::needless_borrow)]` on by default
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+    --> src/flow/interchangeable.rs:2570:6
+     |
+2570 |   ) -> (
+     |  ______^
+2571 | |     bool,
+2572 | |     &[crate::state::stack_object::AnnouncedCost],
+2573 | |     u8,
+...    |
+2576 | |     Option<PlayerId>,
+2577 | | ) {
+     | |_^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#type_complexity
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> src/flow/mana/coupled.rs:1845:46
+     |
+1845 | ...                   fork_for_payment(&game),
+     |                                        ^^^^^ help: change this to: `game`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_borrow
+
+warning: using `chunks_exact` with a constant chunk size
+    --> src/flow/mana/matcher.rs:1355:29
+     |
+1355 |             .zip(self.edges.chunks_exact(2))
+     |                             ^^^^^^^^^^^^^^^
+     |
+help: consider using `as_chunks::<2>()` instead
+    --> src/flow/mana/matcher.rs:1355:29
+     |
+1355 |             .zip(self.edges.chunks_exact(2))
+     |                             ^^^^^^^^^^^^^^^
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#chunks_exact_to_as_chunks
+
+warning: creating a new box with default content
+    --> src/flow/mana/tests/manual_payment/coupled_boards.rs:1216:5
+     |
+1216 |     fee.payment_cache.borrow_mut().coupled = Default::default();
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace existing content with default instead: `*fee.payment_cache.borrow_mut().coupled = Default::default()`
+     |
+     = note: this creates a needless allocation
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#replace_box
+     = note: `#[warn(clippy::replace_box)]` on by default
+
+warning: casting to the same type is unnecessary (`i32` -> `i32`)
+    --> cards/tests/cards/fdn.rs:1708:61
+     |
+1708 |         assert_eq!(s.game().state.players[0].life - before, declared as i32);
+     |                                                             ^^^^^^^^^^^^^^^ help: try: `declared`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_cast
+     = note: `#[warn(clippy::unnecessary_cast)]` on by default
+
+warning: casting to the same type is unnecessary (`i32` -> `i32`)
+    --> cards/tests/cards/fdn.rs:1727:17
+     |
+1727 |                 declared as i32
+     |                 ^^^^^^^^^^^^^^^ help: try: `declared`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_cast
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> src/flow/mana/tests/manual_payment/coupled_boards.rs:4996:35
+     |
+4996 |     assert!(PaymentModel::current(&game, PAYER, None).coupled.is_some());
+     |                                   ^^^^^ help: change this to: `game`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_borrow
+
+warning: creating a new box with default content
+    --> src/flow/mana/tests/manual_payment.rs:1665:5
+     |
+1665 |     game.payment_cache.borrow_mut().coupled = Default::default();
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace existing content with default instead: `*game.payment_cache.borrow_mut().coupled = Default::default()`
+     |
+     = note: this creates a needless allocation
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#replace_box
+
+warning: creating a new box with default content
+    --> src/flow/mana/tests/manual_payment.rs:1680:5
+     |
+1680 |     game.payment_cache.borrow_mut().coupled = Default::default();
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace existing content with default instead: `*game.payment_cache.borrow_mut().coupled = Default::default()`
+     |
+     = note: this creates a needless allocation
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#replace_box
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> src/flow/mana/tests/manual_payment.rs:2677:47
+     |
+2677 |             let model = PaymentModel::current(&game, player, None);
+     |                                               ^^^^^ help: change this to: `game`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_borrow
+
+warning: unnecessary use of `clone` to create a slice from a reference
+    --> src/flow/mana/tests/manual_payment.rs:2962:5
+     |
+2962 | /     assert_eq!(
+2963 | |         game.mana_chosen_cost_actions(player, None),
+2964 | |         [payable.clone()]
+2965 | |     );
+     | |_____^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#cloned_ref_to_slice_refs
+
+warning: unnecessary use of `clone` to create a slice from a reference
+    --> src/flow/mana/tests/manual_payment.rs:3726:9
+     |
+3726 |         assert_eq!(game.action_space().unwrap().actions, [pick.clone()]);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#cloned_ref_to_slice_refs
+
+warning: unnecessary use of `clone` to create a slice from a reference
+    --> src/flow/mana/tests/manual_payment.rs:3772:9
+     |
+3772 |         assert_eq!(game.action_space().unwrap().actions, [pick.clone()]);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#cloned_ref_to_slice_refs
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> src/flow/mana/tests/manual_payment.rs:4175:43
+     |
+4175 |         let model = PaymentModel::current(&game, player, None);
+     |                                           ^^^^^ help: change this to: `game`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_borrow
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+   --> src/flow/mana/tests.rs:458:77
+    |
+458 |     let tiers = |game: &Game| game.source_reluctance(&PaymentModel::current(&game, player, None));
+    |                                                                             ^^^^^ help: change this to: `game`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_borrow
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> src/flow/mana/tests.rs:1671:31
+     |
+1671 |         PaymentModel::current(&game, player, None)
+     |                               ^^^^^ help: change this to: `game`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_borrow
+
+warning: `managym-cards` (test "fdn") generated 2 warnings (run `cargo clippy --fix --test "fdn" -p managym-cards -- ` to apply 2 suggestions)
+warning: redundant closure
+    --> src/flow/proposed_event.rs:9453:36
+     |
+9453 |             [melded, creature].map(|target| ProposedEvent::destroy(target)),
+     |                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace the closure with the associated function itself: `ProposedEvent::destroy`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#redundant_closure
+
+warning: creating a new box
+    --> src/flow/resolution.rs:3833:25
+     |
+3833 |                         *value = Box::new(EffectValue::Fixed(locked));
+     |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace existing content with inner value instead: `**value = EffectValue::Fixed(locked)`
+     |
+     = note: this creates a needless allocation
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#replace_box
+
+warning: casting to the same type is unnecessary (`i32` -> `i32`)
+    --> src/flow/resolution_tests.rs:4565:34
+     |
+4565 |                     Effect::scry(count as i32)
+     |                                  ^^^^^^^^^^^^ help: try: `count`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_cast
+
+warning: casting to the same type is unnecessary (`i32` -> `i32`)
+    --> src/flow/resolution_tests.rs:4567:37
+     |
+4567 |                     Effect::surveil(count as i32)
+     |                                     ^^^^^^^^^^^^ help: try: `count`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_cast
+
+warning: casting to the same type is unnecessary (`u32` -> `u32`)
+    --> src/flow/resolution_tests.rs:5218:29
+     |
+5218 |         BTreeMap::from([(1, public.0 as u32)])
+     |                             ^^^^^^^^^^^^^^^ help: try: `public.0`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_cast
+
+warning: redundant closure
+     --> src/flow/resolution_tests.rs:10774:28
+      |
+10774 |         [source, ally].map(|target| ProposedEvent::destroy(target)),
+      |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace the closure with the associated function itself: `ProposedEvent::destroy`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#redundant_closure
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+    --> src/flow/sba.rs:1404:9
+     |
+1404 |         printed.name = "Emblem — Test".into();
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+note: consider initializing the variable with `managym_state::card::PrintedCharacteristics { name: "Emblem — Test".into(), statics: vec![StaticAbility::continuous(
+                  StaticScope::you_control(CardPredicate::card_type(CardType::Planeswalker)),
+                  None,
+                  vec![Modification::StateBasedActionDoesntApply(
+                      StateBasedAction::ZeroLoyalty,
+                  )],
+              )], ..Default::default() }` and removing relevant reassignments
+    --> src/flow/sba.rs:1403:9
+     |
+1403 |         let mut printed = PrintedCharacteristics::default();
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#field_reassign_with_default
+     = note: `#[warn(clippy::field_reassign_with_default)]` on by default
+
+warning: unnecessary use of `clone` to create a slice from a reference
+    --> src/flow/target_authority_tests.rs:1233:9
+     |
+1233 |         assert_eq!(choice.actions, [select.clone()]);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#cloned_ref_to_slice_refs
+
+warning: unnecessary use of `clone` to create a slice from a reference
+    --> src/flow/target_authority_tests.rs:1290:5
+     |
+1290 |     assert_eq!(choice.actions, [select.clone()]);
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#cloned_ref_to_slice_refs
+
+warning: unnecessary use of `clone` to create a slice from a reference
+    --> src/flow/target_authority_tests.rs:1348:9
+     |
+1348 |         assert_eq!(choice.actions, [select.clone()]);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#cloned_ref_to_slice_refs
+
+warning: unnecessary use of `clone` to create a slice from a reference
+    --> src/flow/target_authority_tests.rs:1406:13
+     |
+1406 |             assert_eq!(choice.actions, [select.clone()]);
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#cloned_ref_to_slice_refs
+
+warning: unnecessary use of `clone` to create a slice from a reference
+    --> src/flow/target_authority_tests.rs:3905:5
+     |
+3905 |     assert_eq!(game.action_space().unwrap().actions, [first.clone()]);
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#cloned_ref_to_slice_refs
+
+warning: using `chunks_exact` with a constant chunk size
+   --> src/known_decklist/tests.rs:319:27
+    |
+319 |         for pair in moves.chunks_exact(2) {
+    |                           ^^^^^^^^^^^^^^^ help: consider using `as_chunks` instead: `as_chunks::<2>().0`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#chunks_exact_to_as_chunks
+
+warning: using a reference to `Cow` is not recommended
+   --> src/policy_input/choices.rs:411:18
+    |
+411 |         effects: &'a Cow<'_, AbilityProgram>,
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: change this to: `&AbilityProgram`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#ptr_arg
+    = note: `#[warn(clippy::ptr_arg)]` on by default
+
+warning: using a reference to `Cow` is not recommended
+   --> src/policy_input/choices.rs:425:18
+    |
+425 |         effects: &'a Cow<'_, AbilityProgram>,
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: change this to: `&AbilityProgram`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#ptr_arg
+
+warning: casting to the same type is unnecessary (`u16` -> `u16`)
+   --> src/policy_input/replacements.rs:100:40
+    |
+100 |                         .map(|(k, v)| (k as u16, v)),
+    |                                        ^^^^^^^^ help: try: `k`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_cast
+
+warning: unnecessary use of `clone` to create a slice from a reference
+    --> src/policy_input/tests.rs:2692:5
+     |
+2692 |     assert_eq!(row.granted_mana_activations, [finalized.clone()]);
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#cloned_ref_to_slice_refs
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+    --> src/policy_input/tests.rs:6296:16
+     |
+6296 |     let cases: [(&str, TextTerm, fn(&mut Game, PermanentId)); 3] = [
+     |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#type_complexity
+
+warning: the function `crate::agent::observation::Observation::for_player` doesn't need a mutable reference
+    --> src/policy_input/tests.rs:7973:75
+     |
+7973 |         let observed = crate::agent::observation::Observation::for_player(&mut activated, player);
+     |                                                                           ^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+     = note: `#[warn(clippy::unnecessary_mut_passed)]` on by default
+help: remove this `mut`
+     |
+7973 -         let observed = crate::agent::observation::Observation::for_player(&mut activated, player);
+7973 +         let observed = crate::agent::observation::Observation::for_player(&activated, player);
+     |
+
+warning: redundant closure
+     --> src/policy_input/tests.rs:13619:31
+      |
+13619 |         step_offer(&mut game, |a| pass_priority(a));
+      |                               ^^^^^^^^^^^^^^^^^^^^ help: replace the closure with the function itself: `pass_priority`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#redundant_closure
+
+warning: redundant closure
+     --> src/policy_input/tests.rs:13629:31
+      |
+13629 |         step_offer(&mut game, |a| pass_priority(a));
+      |                               ^^^^^^^^^^^^^^^^^^^^ help: replace the closure with the function itself: `pass_priority`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#redundant_closure
+
+warning: casting to the same type is unnecessary (`u32` -> `u32`)
+     --> src/policy_input/tests.rs:15571:27
+      |
+15571 |     let ogre_definition = game.state[ogre].definition_id.0 as u32;
+      |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `game.state[ogre].definition_id.0`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_cast
+
+warning: useless conversion to the same type: `i32`
+   --> src/policy_input/mod.rs:725:24
+    |
+725 |                     x: cast.map_or(0, |entry| i32::from(entry.x)).into(),
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider removing `.into()`: `cast.map_or(0, |entry| i32::from(entry.x))`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: casting to the same type is unnecessary (`u16` -> `u16`)
+   --> src/policy_input/mod.rs:906:51
+    |
+906 | ...                   .map(|(kind, value)| (kind as u16, value)),
+    |                                             ^^^^^^^^^^^ help: try: `kind`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_cast
+
+warning: useless use of `vec!`
+     --> src/flow/resolution_tests.rs:14040:19
+      |
+14040 |       let program = vec![
+      |  ___________________^
+14041 | |         clause(vec![Effect::deal_damage(
+14042 | |             1,
+14043 | |             ObjectSelector::ClauseTarget(0),
+...     |
+14046 | |         clause(vec![]),
+14047 | |     ];
+      | |_____^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_vec
+      = note: `#[warn(clippy::useless_vec)]` on by default
+help: you can use an array directly
+      |
+14040 ~     let program = [clause(vec![Effect::deal_damage(
+14041 +             1,
+14042 +             ObjectSelector::ClauseTarget(0),
+14043 +         )]),
+14044 +         clause(vec![]),
+14045 ~         clause(vec![])];
+      |
+
+warning: unused import: `force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:2198:43
+     |
+2198 |         game::{five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+     |                                           ^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:2906:13
+     |
+2906 |             game::force_new_card_in_hand,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:8601:13
+     |
+8601 |             game::force_new_card_in_hand,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:8653:30
+     |
+8653 |         use crate::support::{game::force_new_card_in_hand, play::cast_card};
+     |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `managym-engine` (lib test) generated 139 warnings (76 duplicates) (run `cargo clippy --fix --lib -p managym-engine --tests -- ` to apply 35 suggestions)
+warning: the function `library_card` doesn't need a mutable reference
+   --> cards/tests/cards/mat.rs:689:31
+    |
+689 |         let id = library_card(&mut s, 0, "Tranquil Frillback");
+    |                               ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+    = note: `#[warn(clippy::unnecessary_mut_passed)]` on by default
+help: remove this `mut`
+    |
+689 -         let id = library_card(&mut s, 0, "Tranquil Frillback");
+689 +         let id = library_card(&s, 0, "Tranquil Frillback");
+    |
+
+warning: casting to the same type is unnecessary (`u32` -> `u32`)
+  --> cards/tests/cards/mbc.rs:65:27
+   |
+65 |             .map(|&count| count as u32)
+   |                           ^^^^^^^^^^^^ help: try: `count`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_cast
+   = note: `#[warn(clippy::unnecessary_cast)]` on by default
+
+warning: using `clone` on type `Target` which implements the `Copy` trait
+    --> cards/tests/cards/mh1.rs:1720:37
+     |
+1720 |             assert!(s.choose_target(aim.clone()));
+     |                                     ^^^^^^^^^^^ help: try removing the `clone` call: `aim`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+     = note: `#[warn(clippy::clone_on_copy)]` on by default
+
+warning: using `clone` on type `Target` which implements the `Copy` trait
+    --> cards/tests/cards/mh2.rs:3983:33
+     |
+3983 |         assert!(s.choose_target(targets[0].clone()));
+     |                                 ^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `targets[0]`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: this `map_or` can be simplified
+    --> cards/tests/cards/mh3.rs:1411:13
+     |
+1411 |     assert!(colors.map_or(true, |c| c.is_empty()), "colorless in hand");
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_map_or
+     = note: `#[warn(clippy::unnecessary_map_or)]` on by default
+help: use `is_none_or` instead
+     |
+1411 -     assert!(colors.map_or(true, |c| c.is_empty()), "colorless in hand");
+1411 +     assert!(colors.is_none_or(|c| c.is_empty()), "colorless in hand");
+     |
+
+warning: manually reimplementing `div_ceil`
+    --> cards/tests/cards/mh3.rs:3195:17
+     |
+3195 |     let drawn = (library_before + 1) / 2;
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^ help: consider using `.div_ceil()`: `library_before.div_ceil(2)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#manual_div_ceil
+     = note: `#[warn(clippy::manual_div_ceil)]` on by default
+
+warning: the function `library_card` doesn't need a mutable reference
+   --> cards/tests/cards/mid.rs:777:31
+    |
+777 |         let id = library_card(&mut s, 0, "Bloodthirsty Adversary");
+    |                               ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+777 -         let id = library_card(&mut s, 0, "Bloodthirsty Adversary");
+777 +         let id = library_card(&s, 0, "Bloodthirsty Adversary");
+    |
+
+warning: using `clone` on type `NameId` which implements the `Copy` trait
+     --> cards/tests/cards/mkm.rs:11808:59
+      |
+11808 |                 Action::SelectCard { object, .. } => Some(s.game().state[*object].name.clone()),
+      |                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `s.game().state[*object].name`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: the function `crate::support::inspect::library_card` doesn't need a mutable reference
+     --> cards/tests/cards/mkm.rs:15351:59
+      |
+15351 |         let giant = crate::support::inspect::library_card(&mut s, 0, "Hill Giant");
+      |                                                           ^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+      |
+15351 -         let giant = crate::support::inspect::library_card(&mut s, 0, "Hill Giant");
+15351 +         let giant = crate::support::inspect::library_card(&s, 0, "Hill Giant");
+      |
+
+warning: the function `crate::support::inspect::library_card` doesn't need a mutable reference
+     --> cards/tests/cards/mkm.rs:15375:63
+      |
+15375 |             let giant = crate::support::inspect::library_card(&mut s, 0, "Hill Giant");
+      |                                                               ^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+      |
+15375 -             let giant = crate::support::inspect::library_card(&mut s, 0, "Hill Giant");
+15375 +             let giant = crate::support::inspect::library_card(&s, 0, "Hill Giant");
+      |
+
+warning: the function `crate::support::inspect::library_card` doesn't need a mutable reference
+     --> cards/tests/cards/mkm.rs:15399:58
+      |
+15399 |         let wall = crate::support::inspect::library_card(&mut s, 0, "Wall of Stone");
+      |                                                          ^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+      |
+15399 -         let wall = crate::support::inspect::library_card(&mut s, 0, "Wall of Stone");
+15399 +         let wall = crate::support::inspect::library_card(&s, 0, "Wall of Stone");
+      |
+
+warning: the function `crate::support::inspect::library_card` doesn't need a mutable reference
+     --> cards/tests/cards/mkm.rs:15428:66
+      |
+15428 |         let entrant_card = crate::support::inspect::library_card(&mut s, 0, "Sample Collector");
+      |                                                                  ^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+      |
+15428 -         let entrant_card = crate::support::inspect::library_card(&mut s, 0, "Sample Collector");
+15428 +         let entrant_card = crate::support::inspect::library_card(&s, 0, "Sample Collector");
+      |
+
+warning: useless conversion to the same type: `usize`
+     --> cards/tests/cards/mkm.rs:16489:67
+      |
+16489 |             |a| matches!(a, Action::ChooseMode { mode: m, .. } if usize::from(*m) == mode),
+      |                                                                   ^^^^^^^^^^^^^^^ help: consider removing `usize::from()`: `(*m)`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+      = note: `#[warn(clippy::useless_conversion)]` on by default
+
+warning: useless conversion to the same type: `std::vec::Vec<managym_state::card::ReplacementEffect>`
+   --> cards/tests/cards/mmq.rs:404:17
+    |
+404 | /                 vec![ReplacementEffect::ModifyLifeGain {
+405 | |                     who: Actor::You,
+406 | |                     multiplier: 0,
+407 | |                     additional: 0,
+408 | |                 }]
+409 | |                 .into();
+    | |_______________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+help: consider removing `.into()`
+    |
+404 ~                 vec![ReplacementEffect::ModifyLifeGain {
+405 +                     who: Actor::You,
+406 +                     multiplier: 0,
+407 +                     additional: 0,
+408 ~                 }];
+    |
+
+warning: using `clone` on type `Target` which implements the `Copy` trait
+    --> cards/tests/cards/msh.rs:3816:64
+     |
+3816 |                 assert!(targets.iter().any(|t| s.choose_target(t.clone())));
+     |                                                                ^^^^^^^^^ help: try dereferencing it: `*t`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: the function `crate::support::inspect::can_cast` doesn't need a mutable reference
+     --> cards/tests/cards/msh.rs:12366:48
+      |
+12366 |     assert!(!crate::support::inspect::can_cast(&mut s, pinned[2]));
+      |                                                ^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+      |
+12366 -     assert!(!crate::support::inspect::can_cast(&mut s, pinned[2]));
+12366 +     assert!(!crate::support::inspect::can_cast(&s, pinned[2]));
+      |
+
+warning: the function `can_cast` doesn't need a mutable reference
+     --> cards/tests/cards/msh.rs:12377:22
+      |
+12377 |     assert!(can_cast(&mut s, pinned[2]), "any mana type pays for it");
+      |                      ^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+      |
+12377 -     assert!(can_cast(&mut s, pinned[2]), "any mana type pays for it");
+12377 +     assert!(can_cast(&s, pinned[2]), "any mana type pays for it");
+      |
+
+warning: the function `can_cast` doesn't need a mutable reference
+     --> cards/tests/cards/msh.rs:12378:23
+      |
+12378 |     assert!(!can_cast(&mut s, pinned[0]), "lands are not offered");
+      |                       ^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+      |
+12378 -     assert!(!can_cast(&mut s, pinned[0]), "lands are not offered");
+12378 +     assert!(!can_cast(&s, pinned[0]), "lands are not offered");
+      |
+
+warning: the function `can_cast` doesn't need a mutable reference
+     --> cards/tests/cards/msh.rs:12411:22
+      |
+12411 |     assert!(can_cast(&mut s, pinned[1]), "the cast is still granted");
+      |                      ^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+      |
+12411 -     assert!(can_cast(&mut s, pinned[1]), "the cast is still granted");
+12411 +     assert!(can_cast(&s, pinned[1]), "the cast is still granted");
+      |
+
+warning: `managym-cards` (test "m") generated 23 warnings (run `cargo clippy --fix --test "m" -p managym-cards -- ` to apply 23 suggestions)
+warning: casting to the same type is unnecessary (`usize` -> `usize`)
+   --> cards/tests/cards/iko.rs:718:40
+    |
+718 |     let pool = &s.game().state.players[PlayerId(0).0 as usize].mana_pool;
+    |                                        ^^^^^^^^^^^^^^^^^^^^^^ help: try: `PlayerId(0).0`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_cast
+    = note: `#[warn(clippy::unnecessary_cast)]` on by default
+
+warning: the loop variable `rest` is only used to index `top`
+    --> cards/tests/cards/kld.rs:2509:21
+     |
+2509 |         for rest in 1..5 {
+     |                     ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_range_loop
+     = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator
+     |
+2509 -         for rest in 1..5 {
+2509 +         for <item> in top.iter().take(5).skip(1) {
+     |
+
+warning: using `clone` on type `Target` which implements the `Copy` trait
+     --> cards/tests/cards/lci.rs:11146:37
+      |
+11146 |             assert!(s.choose_target(target.clone()), "{name} offers {target:?}");
+      |                                     ^^^^^^^^^^^^^^ help: try dereferencing it: `*target`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+      = note: `#[warn(clippy::clone_on_copy)]` on by default
+
+warning: using `clone` on type `AttackTarget` which implements the `Copy` trait
+     --> cards/tests/cards/lci.rs:13670:27
+      |
+13670 |                 } => Some(t.clone()),
+      |                           ^^^^^^^^^ help: try dereferencing it: `*t`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: the function `library_card` doesn't need a mutable reference
+     --> cards/tests/cards/lci.rs:14818:31
+      |
+14818 |         let id = library_card(&mut s, 1, "Attentive Sunscribe");
+      |                               ^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+      = note: `#[warn(clippy::unnecessary_mut_passed)]` on by default
+help: remove this `mut`
+      |
+14818 -         let id = library_card(&mut s, 1, "Attentive Sunscribe");
+14818 +         let id = library_card(&s, 1, "Attentive Sunscribe");
+      |
+
+warning: the function `library_card` doesn't need a mutable reference
+     --> cards/tests/cards/lci.rs:15000:31
+      |
+15000 |         let id = library_card(&mut s, 0, "Armored Kincaller");
+      |                               ^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+      |
+15000 -         let id = library_card(&mut s, 0, "Armored Kincaller");
+15000 +         let id = library_card(&s, 0, "Armored Kincaller");
+      |
+
+warning: `managym-cards` (test "h_l") generated 6 warnings (run `cargo clippy --fix --test "h_l" -p managym-cards -- ` to apply 5 suggestions)
+warning: useless conversion to the same type: `i32`
+    --> tests/rules/cr_614_replacement.rs:1035:25
+     |
+1035 |             power: Some(2.into()),
+     |                         ^^^^^^^^ help: consider removing `.into()`: `2`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+     = note: `#[warn(clippy::useless_conversion)]` on by default
+
+warning: useless conversion to the same type: `i32`
+    --> tests/rules/cr_614_replacement.rs:1036:29
+     |
+1036 |             toughness: Some(2.into()),
+     |                             ^^^^^^^^ help: consider removing `.into()`: `2`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+
+warning: the function `has_action` doesn't need a mutable reference
+   --> cards/tests/cards/5dn.rs:125:20
+    |
+125 |         has_action(&mut s, |a| matches!(a, Action::ActivateAbility { .. })),
+    |                    ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+    = note: `#[warn(clippy::unnecessary_mut_passed)]` on by default
+help: remove this `mut`
+    |
+125 -         has_action(&mut s, |a| matches!(a, Action::ActivateAbility { .. })),
+125 +         has_action(&s, |a| matches!(a, Action::ActivateAbility { .. })),
+    |
+
+warning: the function `has_action` doesn't need a mutable reference
+   --> cards/tests/cards/5dn.rs:129:24
+    |
+129 |     assert!(has_action(&mut s, |a| matches!(a, Action::PayCost { .. })));
+    |                        ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+129 -     assert!(has_action(&mut s, |a| matches!(a, Action::PayCost { .. })));
+129 +     assert!(has_action(&s, |a| matches!(a, Action::PayCost { .. })));
+    |
+
+warning: the function `can_cast` doesn't need a mutable reference
+   --> cards/tests/cards/afr.rs:651:19
+    |
+651 |         !can_cast(&mut s, top),
+    |                   ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+651 -         !can_cast(&mut s, top),
+651 +         !can_cast(&s, top),
+    |
+
+warning: the function `can_cast` doesn't need a mutable reference
+   --> cards/tests/cards/afr.rs:666:23
+    |
+666 |     assert!(!can_cast(&mut s, top), "level 1 cannot cast from the top");
+    |                       ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+666 -     assert!(!can_cast(&mut s, top), "level 1 cannot cast from the top");
+666 +     assert!(!can_cast(&s, top), "level 1 cannot cast from the top");
+    |
+
+warning: the function `can_cast` doesn't need a mutable reference
+   --> cards/tests/cards/afr.rs:676:18
+    |
+676 |         can_cast(&mut s, top),
+    |                  ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+676 -         can_cast(&mut s, top),
+676 +         can_cast(&s, top),
+    |
+
+warning: the function `can_cast` doesn't need a mutable reference
+   --> cards/tests/cards/afr.rs:680:23
+    |
+680 |     assert!(!can_cast(&mut s, noncreature), "only creature spells");
+    |                       ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+680 -     assert!(!can_cast(&mut s, noncreature), "only creature spells");
+680 +     assert!(!can_cast(&s, noncreature), "only creature spells");
+    |
+
+warning: the function `can_cast` doesn't need a mutable reference
+   --> cards/tests/cards/afr.rs:727:19
+    |
+727 |         !can_cast(&mut s, top),
+    |                   ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+727 -         !can_cast(&mut s, top),
+727 +         !can_cast(&s, top),
+    |
+
+warning: the function `can_cast` doesn't need a mutable reference
+   --> cards/tests/cards/afr.rs:732:22
+    |
+732 |     assert!(can_cast(&mut s, top));
+    |                      ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+732 -     assert!(can_cast(&mut s, top));
+732 +     assert!(can_cast(&s, top));
+    |
+
+warning: the function `can_cast` doesn't need a mutable reference
+   --> cards/tests/cards/afr.rs:738:23
+    |
+738 |     assert!(!can_cast(&mut s, top), "no flash: still sorcery timing");
+    |                       ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+738 -     assert!(!can_cast(&mut s, top), "no flash: still sorcery timing");
+738 +     assert!(!can_cast(&s, top), "no flash: still sorcery timing");
+    |
+
+warning: `managym` (test "rules_tests") generated 2 warnings (run `cargo clippy --fix --test "rules_tests" -p managym -- ` to apply 2 suggestions)
+warning: the function `crate::support::inspect::library_card` doesn't need a mutable reference
+    --> cards/tests/cards/blb.rs:8615:52
+     |
+8615 |     let id = crate::support::inspect::library_card(&mut s, 0, "Flamecache Gecko");
+     |                                                    ^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+     |
+8615 -     let id = crate::support::inspect::library_card(&mut s, 0, "Flamecache Gecko");
+8615 +     let id = crate::support::inspect::library_card(&s, 0, "Flamecache Gecko");
+     |
+
+warning: using `clone` on type `NameId` which implements the `Copy` trait
+     --> cards/tests/cards/blb.rs:13524:29
+      |
+13524 |             let card_name = s.game().state[card].name.clone();
+      |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `s.game().state[card].name`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+      = note: `#[warn(clippy::clone_on_copy)]` on by default
+
+warning: using `clone` on type `NameId` which implements the `Copy` trait
+     --> cards/tests/cards/blb.rs:14664:27
+      |
+14664 |                 let top = s.game().state[after[0]].name.clone();
+      |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `s.game().state[after[0]].name`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: using `clone` on type `NameId` which implements the `Copy` trait
+     --> cards/tests/cards/blb.rs:14705:32
+      |
+14705 |                     let name = s.game().state[id].name.clone();
+      |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `s.game().state[id].name`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: using `clone` on type `NameId` which implements the `Copy` trait
+     --> cards/tests/cards/blb.rs:14936:23
+      |
+14936 |             .map(|id| s.game().state[*id].name.clone())
+      |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `s.game().state[*id].name`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: `managym-cards` (test "a_c") generated 14 warnings (run `cargo clippy --fix --test "a_c" -p managym-cards -- ` to apply 14 suggestions)
+warning: used `assert_eq!` with a literal bool
+    --> cards/tests/cards/hob.rs:1121:5
+     |
+1121 |     assert_eq!(playable(&mut response).1, false);
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#bool_assert_comparison
+     = note: `#[warn(clippy::bool_assert_comparison)]` on by default
+help: replace it with `assert!(..)`
+     |
+1121 -     assert_eq!(playable(&mut response).1, false);
+1121 +     assert!(!playable(&mut response).1);
+     |
+
+warning: used `assert_eq!` with a literal bool
+    --> cards/tests/cards/hob.rs:1144:5
+     |
+1144 |     assert_eq!(playable(&mut s).1, false);
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#bool_assert_comparison
+help: replace it with `assert!(..)`
+     |
+1144 -     assert_eq!(playable(&mut s).1, false);
+1144 +     assert!(!playable(&mut s).1);
+     |
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> cards/tests/cards/hob.rs:1216:48
+     |
+1216 |             .filter(|grant| face_down_in_exile(&game, grant.object))
+     |                                                ^^^^^ help: change this to: `game`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_borrow
+     = note: `#[warn(clippy::needless_borrow)]` on by default
+
+warning: `managym-cards` (test "hob") generated 3 warnings (run `cargo clippy --fix --test "hob" -p managym-cards -- ` to apply 3 suggestions)
+warning: using `clone` on type `CardTypes` which implements the `Copy` trait
+     --> cards/tests/cards/fin.rs:10503:25
+      |
+10503 |         fixture.types = types.clone();
+      |                         ^^^^^^^^^^^^^ help: try removing the `clone` call: `types`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+      = note: `#[warn(clippy::clone_on_copy)]` on by default
+
+warning: this let-binding has unit value
+     --> cards/tests/cards/fin.rs:11665:5
+      |
+11665 |     let _ = target_opponent(&mut s);
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#let_unit_value
+      = note: `#[warn(clippy::let_unit_value)]` on by default
+help: omit the `let` binding
+      |
+11665 -     let _ = target_opponent(&mut s);
+11665 +     target_opponent(&mut s);
+      |
+
+warning: this let-binding has unit value
+     --> cards/tests/cards/fin.rs:11790:5
+      |
+11790 |     let _ = target_opponent(&mut s);
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#let_unit_value
+help: omit the `let` binding
+      |
+11790 -     let _ = target_opponent(&mut s);
+11790 +     target_opponent(&mut s);
+      |
+
+warning: the function `crate::support::inspect::library_card` doesn't need a mutable reference
+     --> cards/tests/cards/fin.rs:18870:57
+      |
+18870 |     let entered = crate::support::inspect::library_card(&mut s, 0, "Clive's Hideaway");
+      |                                                         ^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+      = note: `#[warn(clippy::unnecessary_mut_passed)]` on by default
+help: remove this `mut`
+      |
+18870 -     let entered = crate::support::inspect::library_card(&mut s, 0, "Clive's Hideaway");
+18870 +     let entered = crate::support::inspect::library_card(&s, 0, "Clive's Hideaway");
+      |
+
+warning: the function `crate::support::inspect::library_card` doesn't need a mutable reference
+     --> cards/tests/cards/fin.rs:19054:57
+      |
+19054 |     let entered = crate::support::inspect::library_card(&mut s, 0, "Clive's Hideaway");
+      |                                                         ^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+      |
+19054 -     let entered = crate::support::inspect::library_card(&mut s, 0, "Clive's Hideaway");
+19054 +     let entered = crate::support::inspect::library_card(&s, 0, "Clive's Hideaway");
+      |
+
+warning: used `assert_eq!` with a literal bool
+     --> cards/tests/cards/fin.rs:20154:9
+      |
+20154 |         assert_eq!(library(&s, 1).len() > 0, true);
+      |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#bool_assert_comparison
+      = note: `#[warn(clippy::bool_assert_comparison)]` on by default
+help: replace it with `assert!(..)`
+      |
+20154 -         assert_eq!(library(&s, 1).len() > 0, true);
+20154 +         assert!(library(&s, 1).len() > 0);
+      |
+
+warning: length comparison to zero
+     --> cards/tests/cards/fin.rs:20154:20
+      |
+20154 |         assert_eq!(library(&s, 1).len() > 0, true);
+      |                    ^^^^^^^^^^^^^^^^^^^^^^^^ help: using `!is_empty` is clearer and more explicit: `!library(&s, 1).is_empty()`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#len_zero
+      = note: `#[warn(clippy::len_zero)]` on by default
+
+warning: `managym-cards` (test "fin") generated 7 warnings (run `cargo clippy --fix --test "fin" -p managym-cards -- ` to apply 7 suggestions)
+warning: struct update has no effect, all the fields in the struct have already been specified
+    --> cards/tests/cards/definitions.rs:1265:27
+     |
+1265 |                         ..scope
+     |                           ^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_update
+     = note: `#[warn(clippy::needless_update)]` on by default
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+    --> cards/tests/cards/definitions.rs:3020:9
+     |
+3020 |         definition.spell_effects = vec![effect].into();
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+note: consider initializing the variable with `managym_state::card::PrintedCharacteristics { spell_effects: vec![effect].into(), ..Default::default() }` and removing relevant reassignments
+    --> cards/tests/cards/definitions.rs:3019:9
+     |
+3019 |         let mut definition = PrintedCharacteristics::default();
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#field_reassign_with_default
+     = note: `#[warn(clippy::field_reassign_with_default)]` on by default
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+    --> cards/tests/cards/definitions.rs:3066:5
+     |
+3066 | /     definition.spell_effects =
+3067 | |         Effect::exile_and_return_transformed(Some(EntersUnder::Player(PlayerSelector::You)), None)
+3068 | |             .into();
+     | |____________________^
+     |
+note: consider initializing the variable with `managym_state::card::PrintedCharacteristics { spell_effects: Effect::exile_and_return_transformed(Some(EntersUnder::Player(PlayerSelector::You)), None)
+                  .into(), ..Default::default() }` and removing relevant reassignments
+    --> cards/tests/cards/definitions.rs:3065:5
+     |
+3065 |     let mut definition = PrintedCharacteristics::default();
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#field_reassign_with_default
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+    --> cards/tests/cards/definitions.rs:3075:5
+     |
+3075 | /     definition.statics = vec![StaticAbility::Continuous(StaticContinuous {
+3076 | |         scope: StaticScope::This,
+3077 | |         condition: Some(Condition::YourTurn),
+3078 | |         characteristic_defining: true,
+3079 | |         in_zone: None,
+3080 | |         modifications: vec![Modification::CantGainLife],
+3081 | |     })];
+     | |________^
+     |
+note: consider initializing the variable with `managym_state::card::PrintedCharacteristics { statics: vec![StaticAbility::Continuous(StaticContinuous {
+              scope: StaticScope::This,
+              condition: Some(Condition::YourTurn),
+              characteristic_defining: true,
+              in_zone: None,
+              modifications: vec![Modification::CantGainLife],
+          })], ..Default::default() }` and removing relevant reassignments
+    --> cards/tests/cards/definitions.rs:3074:5
+     |
+3074 |     let mut definition = PrintedCharacteristics::default();
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#field_reassign_with_default
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+    --> cards/tests/cards/definitions.rs:3101:5
+     |
+3101 |     spell.spell_effects = Program::from(rule());
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+note: consider initializing the variable with `managym_state::card::PrintedCharacteristics { spell_effects: Program::from(rule()), ..Default::default() }` and removing relevant reassignments
+    --> cards/tests/cards/definitions.rs:3100:5
+     |
+3100 |     let mut spell = PrintedCharacteristics::default();
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#field_reassign_with_default
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+    --> cards/tests/cards/definitions.rs:3105:5
+     |
+3105 | /     trigger.abilities = vec![TriggeredAbility {
+3106 | |         condition: TriggerCondition::Chapter { chapter: 1 },
+3107 | |         intervening_if: None,
+3108 | |         program: Program::from(rule()),
+3109 | |     }];
+     | |_______^
+     |
+note: consider initializing the variable with `managym_state::card::PrintedCharacteristics { abilities: vec![TriggeredAbility {
+              condition: TriggerCondition::Chapter { chapter: 1 },
+              intervening_if: None,
+              program: Program::from(rule()),
+          }], ..Default::default() }` and removing relevant reassignments
+    --> cards/tests/cards/definitions.rs:3104:5
+     |
+3104 |     let mut trigger = PrintedCharacteristics::default();
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#field_reassign_with_default
+
+warning: `managym-cards` (test "catalog") generated 6 warnings
+warning: the function `can_activate_card` doesn't need a mutable reference
+    --> cards/tests/cards/fra.rs:5047:36
+     |
+5047 |         assert!(!can_activate_card(&mut s, gallia));
+     |                                    ^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+     = note: `#[warn(clippy::unnecessary_mut_passed)]` on by default
+help: remove this `mut`
+     |
+5047 -         assert!(!can_activate_card(&mut s, gallia));
+5047 +         assert!(!can_activate_card(&s, gallia));
+     |
+
+warning: the function `can_activate_card` doesn't need a mutable reference
+    --> cards/tests/cards/fra.rs:5567:31
+     |
+5567 |     assert!(can_activate_card(&mut s, proft));
+     |                               ^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+     |
+5567 -     assert!(can_activate_card(&mut s, proft));
+5567 +     assert!(can_activate_card(&s, proft));
+     |
+
+warning: `managym-cards` (test "fra") generated 2 warnings (run `cargo clippy --fix --test "fra" -p managym-cards -- ` to apply 2 suggestions)
+warning: redundant closure
+    --> cards/tests/cards/sos.rs:8440:28
+     |
+8440 |     s.assert_exact_restore(|s| settle(s));
+     |                            ^^^^^^^^^^^^^ help: replace the closure with the function itself: `settle`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#redundant_closure
+     = note: `#[warn(clippy::redundant_closure)]` on by default
+
+warning: redundant closure
+     --> cards/tests/cards/sos.rs:12084:32
+      |
+12084 |         s.assert_exact_restore(|s| settle(s));
+      |                                ^^^^^^^^^^^^^ help: replace the closure with the function itself: `settle`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#redundant_closure
+
+warning: `managym-cards` (test "sos") generated 2 warnings (run `cargo clippy --fix --test "sos" -p managym-cards -- ` to apply 2 suggestions)
+warning: for loop over a single element
+    --> cards/tests/cards/observability.rs:3929:5
+     |
+3929 | /     for subject in [TriggerSubject::Attached] {
+3930 | |         expected.push(format!("TriggerSubject::{subject:?}"));
+3931 | |         conditions.push(TriggerCondition::DealsCombatDamage {
+3932 | |             subject,
+...    |
+3935 | |         });
+3936 | |     }
+     | |_____^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#single_element_loop
+     = note: `#[warn(clippy::single_element_loop)]` on by default
+help: try
+     |
+3929 ~     {
+3930 +         let subject = TriggerSubject::Attached;
+3931 +         expected.push(format!("TriggerSubject::{subject:?}"));
+3932 +         conditions.push(TriggerCondition::DealsCombatDamage {
+3933 +             subject,
+3934 +             to: Some(Actor::AnyPlayer),
+3935 +             per: Per::Object,
+3936 +         });
+3937 +     }
+     |
+
+warning: redundant closure
+    --> cards/tests/cards/observability.rs:5003:64
+     |
+5003 |             .retain(|ability| granted_cost(ability).is_none_or(|cost| differs(cost)));
+     |                                                                ^^^^^^^^^^^^^^^^^^^^ help: replace the closure with the function itself: `&differs`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#redundant_closure
+     = note: `#[warn(clippy::redundant_closure)]` on by default
+
+warning: `managym-cards` (test "observability") generated 2 warnings (run `cargo clippy --fix --test "observability" -p managym-cards -- ` to apply 2 suggestions)
+warning: used `assert_eq!` with a literal bool
+   --> cards/tests/cards/neo.rs:689:5
+    |
+689 |     assert_eq!(permanent(&s, sash).attached_to.is_some(), true);
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#bool_assert_comparison
+    = note: `#[warn(clippy::bool_assert_comparison)]` on by default
+help: replace it with `assert!(..)`
+    |
+689 -     assert_eq!(permanent(&s, sash).attached_to.is_some(), true);
+689 +     assert!(permanent(&s, sash).attached_to.is_some());
+    |
+
+warning: useless conversion to the same type: `std::vec::Vec<managym::state::card::AlternativeCost>`
+   --> cards/tests/cards/ogw.rs:844:9
+    |
+844 |         vec![AlternativeCost::Surge(ManaCost::parse("{0}"))].into();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider removing `.into()`: `vec![AlternativeCost::Surge(ManaCost::parse("{0}"))]`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+    = note: `#[warn(clippy::useless_conversion)]` on by default
+
+warning: this creates an owned instance just for comparison
+    --> cards/tests/cards/otj.rs:8122:20
+     |
+8122 |         .find(|id| s.game().state[*id].name.to_string() == "Gray Ogre")
+     |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `s.game().state[*id].name`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#cmp_owned
+     = note: `#[warn(clippy::cmp_owned)]` on by default
+
+warning: `managym-cards` (test "n_r") generated 3 warnings (run `cargo clippy --fix --test "n_r" -p managym-cards -- ` to apply 3 suggestions)
+warning: unnecessary `>= y + 1` or `x - 1 >=`
+    --> cards/tests/cards/tdm.rs:1680:13
+     |
+1680 |     assert!(hand(&s, 0).len() >= before + 1);
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: change it to: `hand(&s, 0).len() > before`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#int_plus_one
+     = note: `#[warn(clippy::int_plus_one)]` on by default
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+    --> cards/tests/cards/tdm.rs:2584:16
+     |
+2584 |     let cards: [(&str, &str, &[(CounterKind, i32)]); 6] = [
+     |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#type_complexity
+     = note: `#[warn(clippy::type_complexity)]` on by default
+
+warning: unnecessary `>= y + 1` or `x - 1 >=`
+    --> cards/tests/cards/spm.rs:8014:13
+     |
+8014 |     assert!(after_first >= before + 1);
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^ help: change it to: `after_first > before`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#int_plus_one
+     = note: `#[warn(clippy::int_plus_one)]` on by default
+
+warning: `managym-cards` (test "tdm") generated 2 warnings (run `cargo clippy --fix --test "tdm" -p managym-cards -- ` to apply 1 suggestion)
+warning: useless conversion to the same type: `std::vec::Vec<managym_state::card::CardType>`
+   --> cards/tests/cards/sld.rs:210:33
+    |
+210 |           fields.card_types_any = vec![
+    |  _________________________________^
+211 | |             managym::state::card::CardType::Instant,
+212 | |             managym::state::card::CardType::Sorcery,
+213 | |         ]
+214 | |         .into()
+    | |_______________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#useless_conversion
+    = note: `#[warn(clippy::useless_conversion)]` on by default
+help: consider removing `.into()`
+    |
+210 ~         fields.card_types_any = vec![
+211 +             managym::state::card::CardType::Instant,
+212 +             managym::state::card::CardType::Sorcery,
+213 +         ]
+    |
+
+warning: for loop over a single element
+    --> cards/tests/cards/spm.rs:2378:5
+     |
+2378 | /     for target in [ogre] {
+2379 | |         let sting = force_new_card_in_hand(&mut s, 0, "Scorpion's Sting");
+2380 | |         cast_card(&mut s, sting);
+2381 | |         assert!(s.choose_target(Target::Permanent(target)));
+...    |
+2384 | |         settle(&mut s);
+2385 | |     }
+     | |_____^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#single_element_loop
+     = note: `#[warn(clippy::single_element_loop)]` on by default
+help: try
+     |
+2378 ~     {
+2379 +         let target = ogre;
+2380 +         let sting = force_new_card_in_hand(&mut s, 0, "Scorpion's Sting");
+2381 +         cast_card(&mut s, sting);
+2382 +         assert!(s.choose_target(Target::Permanent(target)));
+2383 +         s.pass_priority();
+2384 +         s.pass_priority();
+2385 +         settle(&mut s);
+2386 +     }
+     |
+
+warning: the loop variable `round` is only used to index `cards`
+    --> cards/tests/cards/spm.rs:6928:18
+     |
+6928 |     for round in 0..2 {
+     |                  ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_range_loop
+     = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator
+     |
+6928 -     for round in 0..2 {
+6928 +     for <item> in cards.iter().take(2) {
+     |
+
+warning: the function `crate::support::inspect::library_card` doesn't need a mutable reference
+    --> cards/tests/cards/spm.rs:7390:52
+     |
+7390 |     let id = crate::support::inspect::library_card(&mut s, 0, "Mysterio, Master of Illusion");
+     |                                                    ^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+     = note: `#[warn(clippy::unnecessary_mut_passed)]` on by default
+help: remove this `mut`
+     |
+7390 -     let id = crate::support::inspect::library_card(&mut s, 0, "Mysterio, Master of Illusion");
+7390 +     let id = crate::support::inspect::library_card(&s, 0, "Mysterio, Master of Illusion");
+     |
+
+warning: the function `now` doesn't need a mutable reference
+    --> cards/tests/cards/spm.rs:8350:26
+     |
+8350 |         let object = now(&mut s, cards[0]);
+     |                          ^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+     |
+8350 -         let object = now(&mut s, cards[0]);
+8350 +         let object = now(&s, cards[0]);
+     |
+
+warning: using `clone` on type `CardTypes` which implements the `Copy` trait
+    --> cards/tests/cards/spm.rs:8553:17
+     |
+8553 |     let types = s.game().characteristics(hydro).types.clone();
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `s.game().characteristics(hydro).types`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+     = note: `#[warn(clippy::clone_on_copy)]` on by default
+
+warning: using `clone` on type `CardTypes` which implements the `Copy` trait
+    --> cards/tests/cards/spm.rs:8588:17
+     |
+8588 |     let types = s.game().characteristics(hydro).types.clone();
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `s.game().characteristics(hydro).types`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: length comparison to one
+    --> cards/tests/cards/spm.rs:9252:13
+     |
+9252 |     assert!(hand(&s, 0).len() >= 1);
+     |             ^^^^^^^^^^^^^^^^^^^^^^ help: using `!is_empty` is clearer and more explicit: `!hand(&s, 0).is_empty()`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#len_zero
+     = note: `#[warn(clippy::len_zero)]` on by default
+
+warning: using `clone` on type `Target` which implements the `Copy` trait
+    --> cards/tests/cards/stx.rs:1543:29
+     |
+1543 |     assert!(s.choose_target(offered[0].clone()));
+     |                             ^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `offered[0]`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: using `clone` on type `Option<PlayRoute>` which implements the `Copy` trait
+   --> cards/tests/cards/thb.rs:562:53
+    |
+562 |             Action::CastSpell { route, .. } => Some(route.clone()),
+    |                                                     ^^^^^^^^^^^^^ help: try dereferencing it: `*route`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#clone_on_copy
+
+warning: the loop variable `first` is used to index `outcomes`
+    --> cards/tests/cards/trk.rs:1700:18
+     |
+1700 |     for first in 0..2 {
+     |                  ^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+1700 -     for first in 0..2 {
+1700 +     for (first, <item>) in outcomes.iter_mut().enumerate() {
+     |
+
+warning: length comparison to one
+    --> cards/tests/cards/war.rs:1750:13
+     |
+1750 |     assert!(s.battlefield_permanents_named(0, "Forest").len() >= 1);
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: using `!is_empty` is clearer and more explicit: `!s.battlefield_permanents_named(0, "Forest").is_empty()`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#len_zero
+
+warning: the function `has_action` doesn't need a mutable reference
+     --> cards/tests/cards/woe.rs:10198:24
+      |
+10198 |             has_action(&mut s, |a| matches!(a, Action::PayCost { .. })),
+      |                        ^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+      |
+10198 -             has_action(&mut s, |a| matches!(a, Action::PayCost { .. })),
+10198 +             has_action(&s, |a| matches!(a, Action::PayCost { .. })),
+      |
+
+warning: this operation has no effect
+     --> cards/tests/cards/woe.rs:10306:56
+      |
+10306 |             assert_eq!(s.zone_size(0, ZoneType::Hand), hand + drew - 0, "{card}");
+      |                                                        ^^^^^^^^^^^^^^^ help: consider reducing it to: `(hand + drew)`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#identity_op
+      = note: `#[warn(clippy::identity_op)]` on by default
+
+warning: `managym-cards` (test "s_z") generated 15 warnings (run `cargo clippy --fix --test "s_z" -p managym-cards -- ` to apply 13 suggestions)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 1m 01s
