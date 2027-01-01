@@ -83,7 +83,7 @@
 
     {#if analysis && agreed && agreed.of > 0}
       <p class="type-caption text-ink-2" data-testid="review-agreement">
-        Chose as {analysisName} would: <span class="text-ink font-medium">{agreed.same} of {agreed.of}</span>{#if agreementPct !== null} ({agreementPct}%){/if}
+        Chose as {analysisName} would: <span class="text-ink font-medium">{agreed.same} of {agreed.of}</span>{#if agreementPct !== null}{' '}({agreementPct}%){/if}
       </p>
       {#if arc && scoreLabel}
         <p class="type-caption text-ink-3">
@@ -141,7 +141,7 @@
 
   <div class="sheet-block moments-block">
     <div class="section-head">
-      <span class="type-label text-ink-2">Key moments{#if moments.length} ({moments.length}){/if}</span>
+      <span class="type-label text-ink-2">Key moments{#if moments.length}{' '}({moments.length}){/if}</span>
       {#if moments.length > 1}
         <div class="sort-toggle" role="group" aria-label="Sort key moments">
           <button type="button" class:active={sortBy === 'turn'} onclick={() => (sortBy = 'turn')}>Turn</button>

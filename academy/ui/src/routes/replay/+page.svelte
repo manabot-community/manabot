@@ -974,10 +974,13 @@
     {/if}
     {#if current.description}<p class="type-caption text-ink-2" data-testid="position-description">After · {current.description}</p>{/if}
     {#if momentHere}<p class="type-caption text-ink-2" data-testid="key-moment">Key moment · {momentHere.reason}</p>{/if}
-    {#if decisionOptions.length > 1}
+    {@const topOption = decisionOptions.find(opt => opt.isTop) ?? null}
+    {@const playedOption = decisionOptions.find(opt => opt.isPlayed) ?? null}
+    {@const differsHere = Boolean(topOption && playedOption && topOption.offerId !== playedOption.offerId)}
+    {#if differsHere && topOption && playedOption}
       <section class="compare-panel" aria-label="Decision comparison" data-testid="decision-comparison">
         <div class="compare-head">
-          <span class="type-label text-ink-2">{analysisName || 'Manabot'}’s reading</span>
+          <span class="type-label text-ink-2">Played vs {analysisName || 'Manabot'}</span>
           {#if moments.length > 0}
             <span class="compare-nav">
               <button type="button" class="btn btn-ghost btn-sm" disabled={prevMoment === null || replayStore.busy} onclick={() => { if (prevMoment !== null) seek(prevMoment); }}>← Prev</button>
@@ -986,28 +989,26 @@
           {/if}
         </div>
         <ol class="compare-options">
-          {#each decisionOptions as option (option.offerId)}
-            {@const pct = option.probability !== null ? Math.round(option.probability * 100) : null}
-            <li class:top={option.isTop}>
-              <div class="compare-row">
-                <span class="compare-label">{option.label}</span>
-                <span class="compare-nums type-caption">
-                  {#if pct !== null}<span class="text-ink font-medium">{pct}%</span>{/if}
-                  {#if option.afterScore !== null}<span class="text-ink-3">→ {Math.round(option.afterScore * 100)}%</span>{/if}
-                </span>
-              </div>
-              {#if option.probability !== null}
-                <div class="compare-bar-track" aria-hidden="true">
-                  <div class="compare-bar-fill" style:width={`${Math.max(1, Math.min(100, option.probability * 100))}%`}></div>
-                </div>
-              {/if}
-              {#if option.isTop || option.isPlayed}
-                <span class="type-caption text-ink-3">
-                  {[option.isTop ? (analysisName || 'Manabot') : null, option.isPlayed ? 'You' : null].filter(Boolean).join(' · ')}
-                </span>
-              {/if}
-            </li>
-          {/each}
+          <li class="top">
+            <div class="compare-row">
+              <span class="compare-label">{topOption.label}</span>
+              <span class="compare-nums type-caption">
+                {#if topOption.probability !== null}<span class="text-ink font-medium">{Math.round(topOption.probability * 100)}%</span>{/if}
+                {#if topOption.afterScore !== null}<span class="text-ink-3">→ {Math.round(topOption.afterScore * 100)}%</span>{/if}
+              </span>
+            </div>
+            <span class="type-caption text-ink-3">{analysisName || 'Manabot'}’s first choice</span>
+          </li>
+          <li>
+            <div class="compare-row">
+              <span class="compare-label">{playedOption.label}</span>
+              <span class="compare-nums type-caption">
+                {#if playedOption.probability !== null}<span class="text-ink font-medium">{Math.round(playedOption.probability * 100)}%</span>{/if}
+                {#if playedOption.afterScore !== null}<span class="text-ink-3">→ {Math.round(playedOption.afterScore * 100)}%</span>{/if}
+              </span>
+            </div>
+            <span class="type-caption text-ink-3">Your play</span>
+          </li>
         </ol>
       </section>
     {/if}
@@ -1178,7 +1179,7 @@
     yourHand="tucked"
     status={replayStore.busy || atLiveEdge ? status : ''}
     you={{ name: nameOf(pilotAt(viewerSeat)), deck: deckOf(viewerSeat) }}
-    opponent={{ name: nameOf(pilotAt(otherSeat(viewerSeat))), deck: deckOf(otherSeat(viewerSeat)), description: identity(pilotAt(otherSeat(viewerSeat))).description }}
+    opponent={{ name: hosted ? 'Manabot' : nameOf(pilotAt(otherSeat(viewerSeat))), deck: deckOf(otherSeat(viewerSeat)), description: identity(pilotAt(otherSeat(viewerSeat))).description }}
     stops={frame.stops}
     canPassTurn={false}
     {presentation}
@@ -1410,16 +1411,5 @@
     display: inline-flex;
     gap: 6px;
     white-space: nowrap;
-  }
-  .compare-bar-track {
-    height: 3px;
-    border-radius: 2px;
-    background: var(--bg-muted);
-    overflow: hidden;
-  }
-  .compare-bar-fill {
-    height: 100%;
-    background: var(--accent);
-    border-radius: 2px;
   }
 </style>

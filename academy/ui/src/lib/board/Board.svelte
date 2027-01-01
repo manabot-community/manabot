@@ -2336,7 +2336,7 @@
     grid-template-columns: 256px minmax(0, 1fr) clamp(250px, 21vw, 300px);
   }
   .game.with-sidebar.with-review-sidebar {
-    grid-template-columns: 300px minmax(0, 1fr) clamp(250px, 21vw, 300px);
+    grid-template-columns: 272px minmax(0, 1fr) clamp(250px, 21vw, 300px);
   }
   .sidebar {
     grid-row: 2 / span 2;
