@@ -1276,6 +1276,7 @@ impl ValueEnv for GameValueEnv<'_> {
             EffectValue::TriggeringAmount => frame.env.triggering_amount,
             EffectValue::TriggeringSpellModes => i32::from(frame.env.triggering_modes),
             EffectValue::ExcessDamage => frame.results().excess_damage,
+            EffectValue::DamageDealtThisWay => frame.results().damage_dealt,
             EffectValue::LifeLostThisWay => frame.results().life_lost,
             EffectValue::CardsDrawnThisWay => frame.results().cards_drawn,
             EffectValue::CountersRemovedThisWay => frame.results().counters_removed,
@@ -6482,6 +6483,7 @@ impl Game {
                 frame.results_mut().damaged.clear();
                 frame.results_mut().damaged_players = [false; 2];
                 frame.results_mut().excess_damage = 0;
+                frame.results_mut().damage_dealt = 0;
                 let damage = |source, affected, amount| ProposedEvent::Damage {
                     source,
                     target: match affected {
@@ -6607,6 +6609,7 @@ impl Game {
             Effect::Fight { first, second } => {
                 // Both exact creatures must still be present (CR 701.14b).
                 frame.results_mut().excess_damage = 0;
+                frame.results_mut().damage_dealt = 0;
                 frame.results_mut().damaged.clear();
                 frame.results_mut().damaged_players = [false; 2];
                 let fighter = |what| {

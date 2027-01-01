@@ -1498,3 +1498,49 @@ fn turnabout_untaps_only_the_chosen_type_of_the_target_player() {
     assert!(!tapped(&s, land));
     assert!(tapped(&s, ogre));
 }
+
+/// Corrupt gains life equal to the damage it dealt (CR 120.3), not the
+/// target's toughness: 3 Swamps deal 3 to a 2/2 and the caster gains 3.
+#[test]
+fn corrupt_gains_life_equal_to_the_damage_dealt() {
+    use managym::state::{game_object::Target, player::ManaPayment};
+    let mut s = five_color_setup(&["Corrupt", "Swamp", "Gray Ogre"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Swamp");
+    }
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Corrupt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    for _ in 0..10 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    s.assert_life(0, 23);
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
+#[test]
+fn corrupt_to_a_player_drains_the_swamp_count() {
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+    };
+    let mut s = five_color_setup(&["Corrupt", "Swamp"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Swamp");
+    }
+    crate::support::play::cast(&mut s, "Corrupt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    for _ in 0..10 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    s.assert_life(1, 18);
+    s.assert_life(0, 22);
+}

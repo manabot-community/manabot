@@ -676,6 +676,9 @@ pub struct FrameResults {
     /// Excess damage (CR 120.4a) the latest damage instruction dealt to its
     /// creature, read by a later "the excess damage dealt this way".
     pub excess_damage: i32,
+    /// Damage the scope's latest damage instruction dealt (CR 120.3), read by
+    /// "the damage dealt this way".
+    pub damage_dealt: i32,
     /// Committed loss across all players in the scope's latest LoseLife.
     pub life_lost: i32,
     pub cards_drawn: i32,
@@ -1186,6 +1189,16 @@ fn reads_damaged_players(frame: &Frame) -> bool {
         matches!(
             node.downcast_ref::<PlayerSelector>(),
             Some(PlayerSelector::DamagedThisWay)
+        )
+    })
+}
+
+/// "The damage dealt this way".
+fn reads_damage_dealt(frame: &Frame) -> bool {
+    queue_reads(frame, |node| {
+        matches!(
+            node.downcast_ref::<crate::state::ability::EffectValue>(),
+            Some(crate::state::ability::EffectValue::DamageDealtThisWay)
         )
     })
 }
@@ -3885,6 +3898,20 @@ impl Game {
                     .filter_map(|(_, result)| result.excess_damage)
                     .next_back()
                     .unwrap_or(0);
+                // Kept only for an instruction that asks, like `damaged_players`.
+                frame.results_mut().damage_dealt = if reads_damage_dealt(frame) {
+                    batch
+                        .events
+                        .iter()
+                        .zip(results)
+                        .filter(|(pending, _)| {
+                            measured.is_none_or(|index| index == pending.ordinal)
+                        })
+                        .map(|(_, result)| result.damage_dealt)
+                        .sum()
+                } else {
+                    0
+                };
                 frame.results_mut().damaged = batch
                     .events
                     .iter()

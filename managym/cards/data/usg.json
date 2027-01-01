@@ -195,6 +195,37 @@
     "text_box": "Enchant permanent\nYou control enchanted permanent."
   },
   {
+    "key": "usg.corrupt",
+    "scryfall_id": "32e1c65c-ced6-484d-b3b4-db913c6bf84b",
+    "name": "Corrupt",
+    "mana_cost": "{5}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "subtype": "Swamp"
+            }
+          }
+        },
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      },
+      {"effect": "GainLife", "amount": "DamageDealtThisWay"}
+    ],
+    "text_box": "Corrupt deals damage to any target equal to the number of Swamps you control. You gain life equal to the damage dealt this way."
+  },
+  {
     "key": "usg.duress",
     "scryfall_id": "ca367f49-0f4a-4b7f-8104-851893fbcd8a",
     "name": "Duress",

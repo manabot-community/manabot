@@ -3842,6 +3842,10 @@ pub enum EffectValue {
     /// Excess damage (CR 120.4a) the resolution's latest damage instruction
     /// dealt to its permanent; 0 outside a resolution.
     ExcessDamage,
+    /// Damage the resolution's latest damage instruction actually dealt,
+    /// after prevention (CR 120.3), read by "equal to the damage dealt this
+    /// way"; 0 outside a resolution.
+    DamageDealtThisWay,
     /// Amount from the event that triggered this ability (damage dealt or life lost).
     TriggeringAmount,
     /// Modes chosen for the modal spell that fired this cast trigger (CR 700.2d);
@@ -10879,6 +10883,7 @@ impl EffectValue {
             Self::Fixed(_)
             | Self::ChosenNumber
             | Self::ExcessDamage
+            | Self::DamageDealtThisWay
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
@@ -10956,6 +10961,7 @@ impl EffectValue {
             | Self::ChosenNumber
             | Self::TargetDivision
             | Self::ExcessDamage
+            | Self::DamageDealtThisWay
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay

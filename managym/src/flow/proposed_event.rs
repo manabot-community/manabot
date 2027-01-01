@@ -2317,6 +2317,8 @@ pub(crate) struct EventResult {
     /// Draw order for library placement is independent of which card carried the meld.
     pub meld_partner_first: bool,
     pub excess_damage: Option<i32>,
+    /// Damage actually dealt by a committed Damage member (CR 120.3).
+    pub damage_dealt: i32,
     pub combat_damage: Option<(ObjectId, u32)>,
     pub combat_hit: Option<crate::flow::event::CombatPlayerHit>,
 }

@@ -1741,6 +1741,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
         let FrameResults {
             times_paid: _,
             excess_damage: _,
+            damage_dealt: _,
             damaged_players: _,
             life_lost: _,
             cards_drawn: _,

@@ -3802,6 +3802,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of spells and abilities countered this way".into()
         }
         EffectValue::ExcessDamage => "the excess damage dealt this way".into(),
+        EffectValue::DamageDealtThisWay => "the damage dealt this way".into(),
         EffectValue::TriggeringAmount if triggering.amount > 0 => {
             format!("that many ({})", triggering.amount)
         }
