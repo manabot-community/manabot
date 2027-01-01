@@ -346,7 +346,11 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             library_top_announcement: _, // timing only
             library_top_exposure,
             face_down_exile,
+            secret_choices,
         } = knowledge;
+        for choice in secret_choices {
+            self.mark_object(choice.object);
+        }
         for FaceDownExile {
             object,
             viewer,
@@ -1607,6 +1611,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | CostComponent::GetCounters(..)
             | CostComponent::DiscardAtRandom
             | CostComponent::DiscardHand
+            | CostComponent::RevealChosen
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileTotalManaValue { .. }
@@ -1722,6 +1727,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
         let FrameScope {
             remembered,
             chosen_value: _,
+            secret_kind: _,
             accepting: _,
             selected,
             unselected,

@@ -2274,7 +2274,10 @@ Two objects in the same zone (or outside-game sideboard entries for
   that only copies the spell keeps its targets and choices and allows
   equivalent lands to share a payment offer.
 - **No layer-ordering timestamp or hidden identity.** Face-down objects never
-  fold in any zone. Battlefield permanents with any keyword counter, or with
+  fold in any zone, and battlefield permanents carrying an unrevealed
+  [secret choice](../docs/engine.md#secret-permanent-choices) never fold for
+  either seat (so multi-copy target offers never leak whether two copies chose
+  the same value). Battlefield permanents with any keyword counter, or with
   a layered static ability (printed or granted) that does more than grant
   their own triggered ability, never fold; equal ordinary counters (such as
   three tokens each carrying one `+1/+1` counter) still fold.
@@ -2611,6 +2614,12 @@ chooses counters. Announcing X turns `RemoveCountersX` into a fixed
 [counter-removal cost](../docs/engine.md#counter-removal-costs) on the source
 (The Astonishing Ant-Man) or player (Chthonian Nightmare). At X = 0, any
 other costs still apply.
+
+`RevealChosen` (A Killer Among Us) requires the activating player to be the
+player who secretly chose for that permanent. Paying it reveals the choice onto
+the permanent right before any co-occurring sacrifice commits so last known
+information carries it into resolution and both seats see the revealed creature
+type on the stack ([secret permanent choices](../docs/engine.md#secret-permanent-choices)).
 
 ### Mana taps at priority and during payment
 

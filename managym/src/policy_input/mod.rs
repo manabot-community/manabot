@@ -830,7 +830,7 @@ impl Projection<'_> {
                 TextTerm::EffectiveCharacteristics,
                 program(&(&view.types.types, view.keywords))?,
             ));
-            if let Some(choice) = perm.chosen.as_deref() {
+            if let Some(choice) = self.view.permanent_chosen(perm) {
                 self.entry_answer(node, choice)?;
             }
             self.targets.insert(Target::Permanent(id), node);
@@ -1238,6 +1238,9 @@ impl Projection<'_> {
             StackObject::ActivatedAbility(a) => {
                 self.object_edge(node, a.source_object, (EdgeKind::Source, None));
                 self.cost_objects(node, &a.paid)?;
+                if let Some(name) = a.paid.creature_type() {
+                    self.entry_answer(node, &ValueChoice::CreatureType(name.to_owned()))?;
+                }
                 if let Some(defender) = a
                     .paid
                     .returned_attack_target()

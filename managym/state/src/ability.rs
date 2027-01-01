@@ -4128,6 +4128,8 @@ pub enum PaymentCost {
     /// "Discard your hand" (CR 118.3): every card in the payer's hand at
     /// once, with no choice; an empty hand pays it.
     DiscardHand,
+    /// Reveal the secret choice the payer made for this permanent.
+    RevealChosen,
     /// Pay with one named object rather than a choice (CR 602.2b, 118.3):
     /// tap ({T}, CR 107.5), sacrifice, exile, return to hand or discard the
     /// source (`This`), or exile or tap the permanent that granted the
@@ -4303,6 +4305,7 @@ impl PaymentCost {
             | Self::Choose(_)
             | Self::DiscardAtRandom
             | Self::DiscardHand
+            | Self::RevealChosen
             | Self::Tap(..)
             | Self::TapPower { .. }
             | Self::SacrificePower { .. }
@@ -4519,6 +4522,7 @@ impl PaymentCost {
             | Self::Choose(_)
             | Self::DiscardAtRandom
             | Self::DiscardHand
+            | Self::RevealChosen
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
@@ -6064,6 +6068,9 @@ pub enum Effect {
         token: String,
     },
     ChooseValue {
+        #[author(default)]
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        secret: bool,
         #[author(default)]
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         random: bool,
@@ -8262,6 +8269,7 @@ impl PaymentCost {
             | Self::Discard
             | Self::DiscardAtRandom
             | Self::DiscardHand
+            | Self::RevealChosen
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
@@ -8321,6 +8329,7 @@ impl PaymentCost {
             | Self::Choose(_)
             | Self::DiscardAtRandom
             | Self::DiscardHand
+            | Self::RevealChosen
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }

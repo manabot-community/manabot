@@ -14463,3 +14463,38 @@ fn only_manifested_and_cloaked_creatures_turn_up_for_their_mana_cost() {
         );
     }
 }
+
+#[test]
+fn reveal_chosen_legality_tracks_only_the_secret_write() {
+    use crate::state::{card::ValueChoiceKind, permanent::ValueChoice};
+
+    let mut game = preparation_position(&["Gray Ogre"]);
+    let player = game.active_player();
+    let permanent = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let object = game.permanent_object(permanent).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::RevealChosen],
+        effects: vec![Effect::exile(ObjectSelector::This)].into(),
+        ..Default::default()
+    }];
+    let offered = |game: &Game| {
+        game.priority_actions(player, false)
+            .contains(&Action::ActivateAbility {
+                player,
+                permanent,
+                ability_index: 0,
+            })
+    };
+    assert!(!offered(&game));
+    game.state.set_secret_choice(crate::flow::SecretChoice {
+        object,
+        chooser: player,
+        kind: ValueChoiceKind::CreatureTypes(vec!["Human", "Goblin"]),
+        value: ValueChoice::CreatureType("Goblin".into()).into(),
+    });
+    assert!(offered(&game));
+    game.state.take_secret_choice(object);
+    assert!(!offered(&game));
+}

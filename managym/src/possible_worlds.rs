@@ -602,6 +602,9 @@ impl HiddenHandConstraints {
 
         let source = view.game;
         let mut branch = source.clone();
+        branch
+            .resample_hidden_secret_choices(view.viewer, seed)
+            .map_err(|_| MaterializeError::InconsistentWorld)?;
         let opponent = self.opponent;
 
         let mut rng = ChaCha8Rng::seed_from_u64(seed);

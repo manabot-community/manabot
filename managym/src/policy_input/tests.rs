@@ -2720,6 +2720,7 @@ fn random_opponent_binds_attack_requirement_without_a_decision_or_rng_draw() {
     let mut frame = Frame::new(
         actor,
         vec![Effect::ChooseValue {
+            secret: false,
             random: true,
             kind: ValueChoiceKind::Opponent,
             effects: vec![Effect::ApplyContinuous {
@@ -2799,6 +2800,7 @@ fn life_payment_input_keeps_the_highest_payable_amount() {
     game.run_execution(Frame::new(
         chooser,
         vec![Effect::ChooseValue {
+            secret: false,
             random: false,
             kind: ValueChoiceKind::LifeToPay,
             effects: vec![],
@@ -2837,6 +2839,7 @@ fn anchor_word_input_offers_each_word() {
     game.run_execution(Frame::new(
         chooser,
         vec![Effect::ChooseValue {
+            secret: false,
             random: false,
             kind: ValueChoiceKind::AnchorWord(vec!["Abzan".into(), "Mardu".into()]),
             effects: vec![],
@@ -4790,6 +4793,115 @@ fn zenos_input_links_chosen_permanent() {
     );
     assert_eq!(after.nodes[edges[0].source].definition, Some(zenos_def));
     assert_eq!(after.nodes[edges[0].target].definition, Some(ogre_def));
+}
+
+#[test]
+fn secret_permanent_choice_is_private_and_sampled_from_its_domain() {
+    use crate::{
+        flow::decision::Frame,
+        state::{card::ValueChoiceKind, permanent::ValueChoice},
+    };
+    let chooser = PlayerId(0);
+    let other = PlayerId(1);
+    let mut root = priority_fixture_with_decklists(
+        &["Gray Ogre", "Forest", "Mountain", "Plains", "Swamp"],
+        DecklistMode::Open,
+    );
+    let ogre = root
+        .scenario_force_battlefield(chooser, "Gray Ogre", true)
+        .unwrap();
+    root.draw_cards(chooser, 3);
+    let without_secret = root.clone();
+    let source = root.permanent_object(ogre);
+    let mut frame = Frame::new(
+        chooser,
+        vec![Effect::ChooseValue {
+            secret: true,
+            random: false,
+            kind: ValueChoiceKind::CreatureTypes(vec!["Human", "Merfolk", "Goblin"]),
+            effects: vec![Effect::RememberChoice {
+                on: ObjectSelector::This,
+            }],
+        }],
+    );
+    frame.bind_source(source, source);
+    root.run_execution(frame).unwrap();
+    root.publish_action_space(root.suspended_decision_action_space().unwrap());
+    let choose = |row| {
+        let mut game = root.clone();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == row),
+        );
+        game
+    };
+    let human = choose(0);
+    let goblin = choose(2);
+    let answer = |game: &Game| {
+        Observation::for_player(game, chooser).agent_permanents[0]
+            .chosen
+            .clone()
+    };
+    assert_eq!(
+        answer(&human),
+        Some(ValueChoice::CreatureType("Human".into()))
+    );
+    assert_eq!(
+        answer(&goblin),
+        Some(ValueChoice::CreatureType("Goblin".into()))
+    );
+    assert_ne!(
+        human.state.deterministic_hash(),
+        goblin.state.deterministic_hash()
+    );
+    assert_same_view(&human, &goblin, other);
+    for frames in [false, true] {
+        let input = |game| project_for_player(game, chooser, 64, frames).unwrap();
+        assert_ne!(input(&human), input(&goblin));
+    }
+    check_sampled_views(&human, chooser);
+    let deal = |game: &Game| {
+        [ZoneType::Hand, ZoneType::Library]
+            .into_iter()
+            .flat_map(|zone| {
+                [chooser, other].into_iter().flat_map(move |player| {
+                    game.state
+                        .zones
+                        .zone_objects(zone, player)
+                        .iter()
+                        .map(|&id| game.state[id].definition_id)
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    for seed in 0..24 {
+        let sample = |game: &Game| {
+            let mut branch = game.clone();
+            branch.determinize(other, seed).unwrap();
+            (answer(&branch), deal(&branch))
+        };
+        let world = |game: &Game| {
+            let branch = PossibleWorldSpace::for_viewer(game, other)
+                .materialize_index(game, 0, seed, MaterializeMode::PreserveViewerRoot)
+                .unwrap();
+            (answer(&branch), deal(&branch))
+        };
+        let (_, baseline_deal) = sample(&without_secret);
+        let (chosen, human_deal) = sample(&human);
+        let (goblin_chosen, goblin_deal) = sample(&goblin);
+        assert_eq!(human_deal, baseline_deal);
+        assert_eq!(goblin_deal, baseline_deal);
+        assert_eq!(chosen, goblin_chosen);
+        let (_, baseline_world_deal) = world(&without_secret);
+        assert_eq!(world(&human), (chosen.clone(), baseline_world_deal.clone()));
+        assert_eq!(world(&goblin), (chosen.clone(), baseline_world_deal));
+        let Some(ValueChoice::CreatureType(name)) = chosen else {
+            panic!("missing type")
+        };
+        seen.insert(name);
+    }
+    assert_eq!(seen.len(), 3);
 }
 
 #[test]

@@ -4194,6 +4194,7 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
         // Read after "pays" and "You may pay": the amount only.
         PaymentCost::Discard => "a discarded card".into(),
         PaymentCost::DiscardAtRandom => "a card discarded at random".into(),
+        PaymentCost::RevealChosen => "the creature type you chose revealed".into(),
         PaymentCost::DiscardHand => "your hand discarded".into(),
         PaymentCost::Reveal(predicate) => {
             format!("Reveal {}", predicate_description(predicate, "card"))
@@ -4365,6 +4366,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         PaymentCost::Discard => "Discard a card".into(),
         PaymentCost::DiscardMatching(predicate) => format!("Discard {}", card(predicate)),
         PaymentCost::DiscardAtRandom => "Discard a card at random".into(),
+        PaymentCost::RevealChosen => "Reveal the creature type you chose".into(),
         PaymentCost::DiscardHand => "Discard your hand".into(),
         PaymentCost::Reveal(predicate) => format!("Reveal {} from your hand", card(predicate)),
         PaymentCost::ExileFromHand(predicate) => {
@@ -5187,9 +5189,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
             text
         }),
-        ChooseValue { kind, random: true, effects } => format!("{} at random. {}", value_choice_description(kind), effects_description_in(triggering, effects)),
-        ChooseValue { random: false, kind: crate::state::card::ValueChoiceKind::LifeToPay, effects } => format!("You may pay any amount of life. If you do, {}", effects_description_in(triggering, effects)),
-        ChooseValue { random: false, kind: crate::state::card::ValueChoiceKind::PlayerCountersToPay(counter), effects } => format!("You may pay any amount of {} counters. If you do, {}", counter.name(), effects_description_in(triggering, effects)),
+        ChooseValue { secret: true, kind, effects, random } => format!("{} secretly{}. {}", value_choice_description(kind), if *random { " at random" } else { "" }, effects_description_in(triggering, effects)),
+        ChooseValue { kind, random: true, effects, .. } => format!("{} at random. {}", value_choice_description(kind), effects_description_in(triggering, effects)),
+        ChooseValue { random: false, kind: crate::state::card::ValueChoiceKind::LifeToPay, effects, .. } => format!("You may pay any amount of life. If you do, {}", effects_description_in(triggering, effects)),
+        ChooseValue { random: false, kind: crate::state::card::ValueChoiceKind::PlayerCountersToPay(counter), effects, .. } => format!("You may pay any amount of {} counters. If you do, {}", counter.name(), effects_description_in(triggering, effects)),
         ChooseValue { kind, effects, .. } => format!("{}. {}", value_choice_description(kind), effects_description_in(triggering, effects)),
         PayLifeBid { token } => format!("Starting with you, each player may pay any amount of life. Repeat until all players in a row pay 0. Each player creates a {token} token for each 1 life they paid"),
         OpponentChoosesRevealed { from, count, effects } => format!("Reveal {}. An opponent chooses {count} of them: {}", selector_description(triggering, from), effects_description_in(triggering, effects)),
@@ -7062,6 +7065,7 @@ pub(crate) fn value_choice_description(kind: &ValueChoiceKind) -> String {
         ValueChoiceKind::Color => "Choose a color".into(),
         ValueChoiceKind::CreatureType => "Choose a creature type".into(),
         ValueChoiceKind::LorwynCreatureType => "Choose a Lorwyn creature type".into(),
+        ValueChoiceKind::CreatureTypes(names) => format!("Choose one of {}", names.join(", ")),
         ValueChoiceKind::CardName { filter } => card_name_choice(*filter),
         ValueChoiceKind::CardType => "Choose a card type".into(),
         ValueChoiceKind::NoncreatureCardType => "Choose a noncreature card type".into(),

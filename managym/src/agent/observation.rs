@@ -2634,7 +2634,10 @@ impl Observation {
             )
         };
         permanent::PermanentData {
-            chosen: match permanent.chosen.as_deref() {
+            chosen: match viewer.map_or_else(
+                || permanent.chosen.as_deref(),
+                |v| v.permanent_chosen(permanent),
+            ) {
                 Some(crate::state::permanent::ValueChoice::Objects(_)) => None,
                 choice => choice.cloned(),
             },
@@ -3238,6 +3241,7 @@ impl Observation {
             flashback: matches!(stack_object, StackObject::Spell(spell)
                 if spell.leave_stack == LeaveStack::Exile && !harmonizing),
             chosen_creature_type: match stack_object {
+                StackObject::ActivatedAbility(a) => a.paid.creature_type().map(str::to_owned),
                 StackObject::Spell(spell) => spell.spent.creature_type().map(str::to_owned),
                 _ => None,
             },

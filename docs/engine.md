@@ -521,7 +521,11 @@ leaving face-down exile. A pending face-down entry follows the visibility of
 its source zone until it enters. Foretold slots that need a new printing draw
 uniformly from cards with foretell. The remaining cards are dealt uniformly to
 the other hidden slots, hand and library. Manifested permanents keep their
-public identities, and each exile slot keeps its play grants.
+public identities, and each exile slot keeps its play grants. Unrevealed
+[secret permanent choices](#secret-permanent-choices) that the viewer can see
+stay fixed, while hidden ones resample uniformly from their choice domain on an
+independent seed stream without inspecting authority state or shifting card
+deals.
 
 When the viewer is inspecting only the opponent's library, the
 inspected library stays pinned while the opponent's unseen hand, hidden
@@ -1345,6 +1349,8 @@ a strict JSON serialization of `managym-state`'s types:
     `OffspringPaid` for Offspring and `GiftPromised` for Gift. The last two
     identify specific costs through `Condition::additional_cost_paid()`. Bargain requires
     `{"AdditionalCostPaid": "Bargain"}` even though it sets the kicked bit.
+  - `ValueChoiceKind::CreatureTypes` must list at least one creature subtype
+    from CR 205.3m with no duplicates.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
@@ -3395,6 +3401,55 @@ and `BranchMode::ShuffleLibraries` are unaffected.
 Unexpected Potential grants `ManaSpending::AnyColor` through
 `Modification::SpendAnyColorToCast`. The named spell still requires
 colorless mana for `{C}` (CR 106.1b).
+
+### Secret permanent choices
+
+[A Killer Among Us](../managym/cards/data/mkm.json) creates three tokens,
+then asks its controller to choose a creature type privately. A secret
+`ChooseValue` requires a creature-type domain and exactly one `RememberChoice`.
+Use `CreatureTypes` to offer names in printed order, including in public
+`AsEntersChoose` prompts.
+
+```json
+{
+  "effect": "ChooseValue",
+  "secret": true,
+  "kind": {"CreatureTypes": ["Human", "Merfolk", "Goblin"]},
+  "effects": [{"effect": "RememberChoice", "on": "This"}]
+}
+```
+
+`KnowledgeState` stores the chooser, domain and answer by battlefield
+`ObjectId`. A later choice replaces the earlier one. Phasing preserves the
+record. Leaving the battlefield clears it (CR 702.26d, 400.7).
+
+`View::permanent_chosen` shows the answer only to seats sharing the chooser's
+information. `DecisionMemory` omits the answer row. Gaining control of the
+permanent grants neither visibility nor the right to pay `RevealChosen`.
+Only the chooser can pay, even if control changes and returns.
+
+```python
+# After seat 0 chooses Human, before activation
+def killer(permanents):
+    return next(p for p in permanents if p.characteristics.name == "A Killer Among Us")
+
+assert killer(env.observation_for_player(0).agent_permanents).chosen == "creature type Human"
+assert killer(env.observation_for_player(1).opponent_permanents).chosen is None
+
+# After activation, while the ability is on the stack
+assert env.observation_for_player(1).stack_objects[-1].chosen_creature_type == "Human"
+```
+
+Paying `"RevealChosen"` moves the answer to `Permanent.chosen` before
+sacrifice. Until then predicates see no choice. On resolution the ability
+and its copies check `ChosenSubtype` against the source's last known
+information (CR 608.2h, 707.10). The activation's `PaymentReceipt` supplies
+the public stack display.
+
+`determinize` and `PossibleWorldSpace` preserve visible answers and sample
+hidden ones uniformly on a separate random stream. The reference census
+keeps each secret-bearing permanent distinct so folded offers cannot reveal
+whether two copies chose the same type.
 
 ### Sealed booster packs
 

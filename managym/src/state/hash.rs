@@ -407,6 +407,7 @@ impl CanonicalCastPermissions<'_> {
 }
 
 pub(crate) struct CanonicalKnowledge<'a> {
+    secret_choices: &'a [crate::flow::SecretChoice],
     players: [CanonicalPlayer<'a>; 2],
     permissions: CanonicalCastPermissions<'a>,
     exposure: Option<&'a [LibraryExposure; 2]>,
@@ -414,12 +415,14 @@ pub(crate) struct CanonicalKnowledge<'a> {
 }
 
 impl<'a> CanonicalKnowledge<'a> {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         players: &'a [Player; 2],
         permissions: &'a CastPermissions,
         hands: &'a [BTreeMap<CardDefId, u32>; 2],
         libraries: &'a [LibraryKnowledge; 2],
         face_down: &'a [FaceDownExile],
+        secret_choices: &'a [crate::flow::SecretChoice],
         exposure: Option<&'a [LibraryExposure; 2]>,
         announcement: Option<u8>,
     ) -> Self {
@@ -470,6 +473,7 @@ impl<'a> CanonicalKnowledge<'a> {
                 face_down,
             },
             exposure,
+            secret_choices,
             announcement,
         }
     }
@@ -477,6 +481,8 @@ impl<'a> CanonicalKnowledge<'a> {
 
 #[derive(Serialize)]
 struct CanonicalMatchState<'a> {
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    secret_choices: &'a [crate::flow::SecretChoice],
     #[serde(skip_serializing_if = "Option::is_none")]
     sealed_packs: Option<&'a crate::flow::game::SealedPackState>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -662,6 +668,7 @@ impl<'a> CanonicalMatchState<'a> {
             object_incarnations: zones.generations().collect(),
             object_lki,
             spell_lki,
+            secret_choices: canonical.secret_choices,
             players: canonical.players,
             zones,
             library_top_exposure: canonical.exposure,

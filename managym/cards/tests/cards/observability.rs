@@ -1488,6 +1488,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::EachPlayerMay { effects: draw() },
         Effect::ChooseValue {
+            secret: false,
             random: false,
             kind: managym::state::card::ValueChoiceKind::CreatureType,
             effects: draw(),

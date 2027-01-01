@@ -593,6 +593,7 @@ impl ExecutionNote for CostComponent {
                 purpose(*toward)
             ),
             Self::Discard => "discard a card".into(),
+            Self::RevealChosen => "reveal the creature type you chose".into(),
             Self::DiscardHand => "discard your hand".into(),
             Self::DiscardAtRandom => "discard a card at random".into(),
             Self::AnyOf(branches) => {
