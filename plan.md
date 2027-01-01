@@ -75,16 +75,9 @@ No migration-only pieces. No public API, wire format, observation, or replay sch
 
 Pass 1 complete in bdd3a1873 — indexed life-suffix taps. The real cast in mana/tests/manual_payment.rs tapped 16 before and 4 for 3 damage after. All three focused debug tests and rustfmt passed. Release stress counts, broader debug and replay checks deferred to review/CI per implement limits. Preserve shared exile routing in Pass 2 overlap tests.
 
-### Pass 2 — Matrix regression tests, catalog invariant & 5 Whys guardrails
-- Add parity tests in `managym/src/flow/mana/matcher/tests.rs` covering `{life_delta < 0, == 0, > 0} × {no life cost, PayLife, Phyrexian/K'rrik, low life (0/1/2), pinned activation, graveyard exile overlap, filter dominance}`: feasibility equals brute force exactly; witnesses satisfy the bounded preference claim (no life-suffix mode when suffix-free taps cover the cost; none where the same tap's suffix-free mode pays the assigned pip).
-- Catalog invariant extending `registered_mana_activations_consume_finite_payment_resources` (or a sibling): every uncoupled single-unit verified life-suffix card, derived from the catalog rather than a hardcoded list of 16, is answered by `SupplyIndex` without DFS when no life cost is owed.
-- Write `.lf/scratch/5whys-issue-1361.md` covering Rings 1–4; file follow-up `code` Task(s) under `engine` via `lf work create --parent engine` for Ring 3–4 guardrails that do not belong in this PR (e.g., running `stress_states.py` on newly added/edited `bench_states` states in PR CI).
-- Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets`, targeted `cargo nextest`, and re-run `scripts/stress_states.py --states bro_painland_mana_suffix_payment` and `--sentinels`.
+Pass 2 complete in 9783a5073 — matrix, catalog and .lf/scratch/5whys-issue-1361.md. Follow-ups 9141ae and f663f9 saved under engine, Linear sync pending at creation. Five persistent focused debug checks, one temporary probe and rustfmt passed. Release BRO/sentinels, wider nextest, clippy and replay checks deferred to review/CI.
 
-### Pass 3 — Measure exact search under a life demand; widen `is_bare_tap()` only if it fails
-- With Passes 1–2 in place, measure one board the index cannot answer: 16 painlands plus a cost that uses life (a Phyrexian pip or `PayLife`), reporting `search_path` calls at sizes 4, 8, 16 from a debug test counter or a local `bench_states` run (no new committed stress state unless it fails).
-- Under the 20,000-call ceiling at 16: leave `is_bare_tap()` alone and note the number under `## Deferred findings`.
-- Over the ceiling: widen `is_bare_tap()` as originally planned (inline `LifeCost::permits` and `life.activate`), add the exact-search witness parity test with painlands + `PayLife` / `Mana Confluence`, and commit the measured board as a stress state.
+Pass 3 complete alongside 9783a5073 — measured 36/33/41 calls at 4/8/16. Left is_bare_tap unchanged.
 
 ## Review targets
 
@@ -98,6 +91,6 @@ Pass 1 complete in bdd3a1873 — indexed life-suffix taps. The real cast in mana
 ## Deferred findings
 
 - **Globally minimal damage.** Replacing Pass 2's Dinic augmentation with 0/1-cost shortest paths would make Auto damage-minimal on every board. Cost: a second augmentation routine in `Flow` plus brute-force damage parity tests. No known real board hits the gap; file only if one appears.
-- **Life demands stay on exact search.** A board with many painlands and a Phyrexian or `PayLife` cost keeps today's DFS growth. Pass 3 measures it; indexing it needs an ordered life budget a single flow node cannot express (see the `has_output && life_eligible != 0` bail in `Demand::new`).
+- **Life demands stay on exact search.** A board with many painlands and a Phyrexian or `PayLife` cost keeps today's DFS growth. A temporary benchmark-feature debug test called search_path once with SourcePolicy::All at 20 life on cyclic RW/GW/BG painlands with fixed C and owed 1WBG then PayLife(2). It took 36/33/41 calls at 4/8/16 lands. This measures one witness, not aggregate priority/search. The probe was removed; indexing it needs an ordered life budget a single flow node cannot express (see the `has_output && life_eligible != 0` bail in `Demand::new`).
 - **`graveyard` and `life_suffix` are both "units priced in a `CostBudget` resource".** One priced-units type could hold both. Speculative until a third priced resource appears.
 - **PR-CI gating of new `bench_states` states** stays a follow-up Task filed during the 5 Whys pass.
