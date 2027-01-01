@@ -2,14 +2,24 @@
 
 from collections import Counter
 from collections.abc import Sequence
+from math import log, pi
 
 import numpy as np
 import pytest
+import torch
 
+from manabot.backends.torch.circular_mdlm_deck_builder import (
+    CircularMdlmConfig,
+    CircularMdlmDeckBuilder,
+    LatentDeckPlanModule,
+    rollout_candidate_builds,
+    rollout_circular_mdlm_builds,
+)
 from manabot.training.deck_build_env import (
     BASIC_SET,
     DeckSpec,
     PoolBuildInfo,
+    TwoStageLimitedBuildBatch,
     deck_spec_to_deck,
     mode_diversity_metrics,
     nonbasic_jaccard_distance,
@@ -121,3 +131,141 @@ def test_wider_core_sampler_reaches_all_six_pairs() -> None:
         )
     }
     assert len(pairs) == 6
+
+
+def test_stage23_prior_keeps_original_loss_and_rng() -> None:
+    # Unit variance and means +/-1 yield equal densities at zero. The old
+    # likelihood and KL can therefore be checked without duplicating the loss.
+    cfg = CircularMdlmConfig(width=32, latent_dim=1, prior_modes=2)
+    plan = LatentDeckPlanModule(cfg, card_input_dim=32)
+    zeros = torch.zeros(2, 1)
+    means = torch.tensor([[[-1.0], [1.0]]]).expand(2, -1, -1)
+    torch.manual_seed(12)
+    expected_z = torch.randn_like(zeros) - 1
+    torch.manual_seed(12)
+    kl, nll, z, stats = plan.compute_cvae_losses(
+        zeros,
+        zeros,
+        zeros,
+        torch.zeros(2, 2),
+        means,
+        torch.zeros_like(means),
+        torch.ones(2),
+        free_bits=0.25,
+    )
+    assert torch.equal(z, expected_z)
+    assert kl.item() == 0.5
+    # Keep the same float32 reduction order as the original two-component mixture.
+    joint = torch.full((2,), -log(2)) - 0.5 * (torch.tensor(log(2 * pi)) + 1)
+    expected = -joint.logsumexp(0) - 0.02 * torch.tensor(log(2))
+    assert torch.equal(nll, expected)
+    assert stats == {
+        "distill/z_kl": 0.5,
+        "distill/z_prior_nll": expected.item(),
+        "distill/z_active_dims": 0.0,
+        "distill/z_mode_entropy": torch.tensor(log(2)).item(),
+    }
+
+
+def test_responsibility_balance_reaches_prior_parameters_independently_of_nll() -> None:
+    torch.manual_seed(21)
+    cfg = CircularMdlmConfig(width=32, prior_balance_weight=0.5)
+    plan = LatentDeckPlanModule(cfg, card_input_dim=32)
+    logits, mu, lv = plan.encode_prior(
+        torch.randn(4, 8, 32),
+        torch.ones(4, 8, dtype=torch.bool),
+        torch.ones(4, 8, dtype=torch.long),
+    )
+    q = torch.zeros(4, cfg.latent_dim)
+    # The marginal of pi is uniform and independent of the parameter head.
+    # Disable NLL and repulsion to isolate the gradient through responsibilities.
+    _, penalty, _, stats = plan.compute_cvae_losses(
+        q,
+        q,
+        q,
+        torch.zeros_like(logits),
+        mu,
+        lv,
+        torch.ones(4),
+        free_bits=0.25,
+        prior_nll_weight=0.0,
+    )
+    assert penalty.item() == pytest.approx(0.5 * stats["distill/z_balance"])
+    penalty.backward()
+    grad = plan.prior_params_head[-1].weight.grad
+    assert grad is not None and torch.isfinite(grad).all() and grad.norm() > 0
+
+
+@pytest.mark.parametrize(
+    "mode", ["circular_latent_z", "circular_profile", "circular_no_plan"]
+)
+def test_candidate_rollout_matches_individual_decodes_and_train_eval(mode: str) -> None:
+    torch.set_num_threads(2)
+    torch.manual_seed(33)
+    cfg = CircularMdlmConfig(
+        width=32, heads=4, set_depth=1, plan_mode=mode, mdlm_steps=4
+    )
+    model = CircularMdlmDeckBuilder(cfg, card_input_dim=32)
+    batch = TwoStageLimitedBuildBatch.from_pools(
+        deal_sealed_pools("TLA", seed=8, count=2)
+    )
+    vecs = torch.randn(len(batch.unique_def_ids), 32)
+    draws = rollout_candidate_builds(
+        model.train(), vecs, batch, k=4, generator=torch.Generator().manual_seed(9)
+    )
+    model.eval()
+    gen = torch.Generator().manual_seed(9)
+    means = None
+    if model.latent_plan is not None:
+        logits, mu, _ = model.latent_plan.encode_prior(
+            vecs[batch.cand_unique_idx],
+            torch.from_numpy(batch.cand_valid),
+            torch.from_numpy(batch.cand_caps).long(),
+        )
+        means = mu[
+            torch.arange(len(draws))[:, None],
+            logits.argsort(descending=True, stable=True),
+        ]
+        with pytest.raises(ValueError, match="prior modes"):
+            rollout_candidate_builds(model, vecs, batch, k=5)
+    for i in range(4):
+        greedy = i == 0 or means is not None
+        specs, _ = rollout_circular_mdlm_builds(
+            model,
+            vecs,
+            batch,
+            greedy=greedy,
+            temperature=1.0 if greedy else 0.85,
+            override_z=None if i == 0 or means is None else means[:, i],
+            generator=gen,
+        )
+        assert [row[i] for row in draws] == specs
+        assert all(s.total_cards == 40 for s in specs)
+
+
+def test_flat_prior_can_hide_collapsed_target_assignments() -> None:
+    cfg = CircularMdlmConfig(
+        width=32,
+        prior_balance_weight=0.5,
+        prior_repulsion_weight=0.5,
+        prior_repulsion_margin=1.0,
+    )
+    plan = LatentDeckPlanModule(cfg, card_input_dim=32)
+    mu = torch.arange(4.0)[None, :, None].expand(12, 4, 16)
+    q = mu[:, 1]
+    # Even draws near all four components must not count as usage when every
+    # target has the same posterior mean.
+    noisy = mu[torch.arange(12), torch.arange(12) % 4]
+    _, _, _, stats = plan.compute_cvae_losses(
+        q,
+        torch.zeros_like(q),
+        noisy,
+        torch.zeros(12, 4),
+        mu,
+        torch.zeros_like(mu),
+        torch.ones(12),
+        free_bits=0.25,
+    )
+    assert stats["distill/z_mode_marginal_entropy"] == pytest.approx(log(4))
+    assert stats["distill/z_mode_min_dist"] == 1.0
+    assert [stats[f"distill/z_mode_usage_{i}"] for i in range(4)] == [0, 1, 0, 0]
