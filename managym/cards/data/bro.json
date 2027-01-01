@@ -695,7 +695,7 @@
       {
         "EntersTappedUnless": {
           "PayOrCondition": {
-            "cost": {"cost": "Behold", "predicate": {"subtype": "Soldier"}, "count": 1},
+            "cost": {"cost": "Reveal", "subtype": "Soldier"},
             "condition": {
               "if": "Compare",
               "left": {

@@ -1941,7 +1941,7 @@ impl Game {
         frame
     }
 
-    pub(crate) fn behold_candidates<'a>(
+    fn behold_candidates<'a>(
         &'a self,
         player: PlayerId,
         source: Option<ObjectId>,
@@ -2545,6 +2545,20 @@ impl Game {
                 limit,
             )
         })
+    }
+
+    /// Whether `player` can pay every component of an as-enters `cost` for `object`.
+    pub(crate) fn entry_cost_payable(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cost: &PaymentCost,
+    ) -> bool {
+        let frame = Frame::new(player, Vec::new());
+        let receipt = PaymentReceipt::default();
+        CostComponent::resolving(cost)
+            .iter()
+            .all(|part| self.can_pay_component(player, Some(object), &frame, part, &receipt))
     }
 
     pub(crate) fn can_pay_component(

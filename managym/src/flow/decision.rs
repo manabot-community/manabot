@@ -4365,6 +4365,7 @@ impl Game {
                             ..
                         }
                         | CostComponent::Behold { .. }
+                        | CostComponent::Reveal(_)
                         | CostComponent::Blight(_)
                         | CostComponent::Choose(_),
                     ) => Some((
@@ -5629,6 +5630,7 @@ impl Game {
                             ..
                         }
                         | CostComponent::Behold { .. }
+                        | CostComponent::Reveal(_)
                         | CostComponent::Blight(_)
                         | CostComponent::Choose(_)
                 )

@@ -6844,15 +6844,11 @@ impl Game {
                     {
                         return None;
                     }
-                    // Nothing to behold: the land simply enters tapped.
+                    // Nothing payable: the permanent simply enters tapped.
                     ReplacementEffect::EntersTappedUnless(EntryUnless::PayOrCondition {
-                        cost: crate::state::ability::PaymentCost::Behold { predicate, .. },
+                        cost,
                         ..
-                    }) if self
-                        .behold_candidates(entering_controller, Some(object), predicate)
-                        .next()
-                        .is_none() =>
-                    {
+                    }) if !self.entry_cost_payable(entering_controller, object, cost) => {
                         ReplacementEffect::enters_tapped()
                     }
                     ReplacementEffect::EntersTappedUnless(
