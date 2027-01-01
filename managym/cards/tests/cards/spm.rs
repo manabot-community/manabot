@@ -3579,18 +3579,62 @@ fn anti_venom_turns_damage_into_counters() {
     assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 3);
 }
 
-/// Unpreventable damage stays marked on Anti-Venom and adds no counters (CR 615.12).
+/// "That many" counts the proposed damage even when none is prevented (CR 615.12).
 #[test]
-fn anti_venom_cannot_prevent_unpreventable_damage() {
-    use crate::support::{game::five_color_setup, inspect::permanent};
+fn anti_venom_gains_counters_before_lethal_unpreventable_damage_is_checked() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent,
+        play::{cast, settle},
+    };
     use managym::state::{game_object::Target, permanent::CounterKind};
-    let mut s = five_color_setup(&["Anti-Venom, Horrifying Healer", "Lightning Bolt"]);
+    for (spell, damage) in [("Lightning Bolt", 3), ("Scorching Shot", 5)] {
+        let mut s = five_color_setup(&["Anti-Venom, Horrifying Healer", spell]);
+        let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
+        make_damage_unpreventable(&mut s);
+        cast(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(venom)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, venom).damage, damage);
+        assert_eq!(
+            permanent(&s, venom).counter_count(CounterKind::PlusOnePlusOne),
+            damage
+        );
+        assert_eq!(
+            s.game().characteristics(venom).pt(),
+            (5 + damage, 5 + damage)
+        );
+    }
+}
+
+#[test]
+fn anti_venom_survives_unpreventable_combat_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::permanent,
+        play::{attack_with, pass_until},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::permanent::CounterKind,
+    };
+    let mut s = combat_priority_setup(&["Anti-Venom, Horrifying Healer", "Fire Elemental"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Fire Elemental");
     let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
+    clear_summoning_sickness(&mut s, attacker);
     make_damage_unpreventable(&mut s);
-    bolt_target(&mut s, Target::Permanent(venom));
-    let venom = permanent(&s, venom);
-    assert_eq!(venom.damage, 3);
-    assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 0);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+
+    assert!(s.game().state.permanents[attacker].is_none());
+    assert_eq!(permanent(&s, venom).damage, 5);
+    assert_eq!(
+        permanent(&s, venom).counter_count(CounterKind::PlusOnePlusOne),
+        5
+    );
+    assert_eq!(s.game().characteristics(venom).pt(), (10, 10));
 }
 
 /// Redirection is not prevention: With Great Power still moves player damage
@@ -3679,8 +3723,7 @@ fn with_great_power_on_anti_venom_redirects_then_prevents() {
     assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 3);
 }
 
-/// Unpreventable damage still redirects but
-/// Anti-Venom cannot turn it into counters.
+/// Anti-Venom takes the redirected damage and gets that many counters.
 #[test]
 fn with_great_power_on_anti_venom_redirects_unpreventable_damage() {
     use crate::support::{game::five_color_setup, inspect::permanent};
@@ -3700,7 +3743,7 @@ fn with_great_power_on_anti_venom_redirects_unpreventable_damage() {
     s.assert_life(1, 20);
     let venom = permanent(&s, venom);
     assert_eq!(venom.damage, 3);
-    assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 3);
 }
 
 /// Anti-Venom's enters trigger needs "if he was cast": cast, he returns a

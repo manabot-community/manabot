@@ -1182,7 +1182,12 @@ pub enum PreventionCounterRecipient {
     crate::walk::Walk,
 )]
 pub enum PreventionCounterAmount {
-    PreventedDamage,
+    /// "That many" counts the damage that would be dealt, even when
+    /// the effect prevents none of it (CR 615.12).
+    // compatibility: remove in 0.5.0 (engine)
+    #[serde(rename = "PreventedDamage")]
+    #[author(rename = "PreventedDamage")]
+    ThatMany,
     Fixed(u32),
 }
 
@@ -1230,7 +1235,7 @@ pub enum DamageTransform {
     /// damage that is actually dealt (more than zero).
     HealPriorDamage,
     /// Prevent damage and put counters on a permanent (CR 615.1a, 615.5).
-    /// A fixed amount still applies when damage can't be prevented (CR 615.12).
+    /// The counters are still placed when damage can't be prevented (CR 615.12).
     PreventAndAddCounters {
         kind: CounterKind,
         recipient: PreventionCounterRecipient,
@@ -1310,8 +1315,7 @@ impl DamageTransform {
         Self::AtLeast(Box::new(floor))
     }
 
-    /// Whether this is a prevention effect (CR 615.1), which can't apply
-    /// while damage can't be prevented (CR 615.12).
+    /// Whether this is a prevention effect (CR 615.1).
     pub fn prevents(&self) -> bool {
         match self {
             Self::Prevent(_)
@@ -1333,22 +1337,16 @@ impl DamageTransform {
             | Self::HealPriorDamage => false,
         }
     }
-}
 
-impl DamageTransform {
-    /// A prevention whose non-prevention side effect still applies while
-    /// damage can't be prevented (CR 615.12): counters still come off (one
-    /// shield counter, or one per point of damage for other kinds) and an
-    /// incarnation counter goes on, though the damage is dealt anyway.
+    /// Counter changes and milling still happen when damage can't be
+    /// prevented. Effects that require damage "prevented this way" do
+    /// nothing (CR 615.12).
     pub fn applies_when_unpreventable(&self) -> bool {
         matches!(
             self,
             Self::PreventAndRemoveCounters { .. }
                 | Self::PreventAndMill { .. }
-                | Self::PreventAndAddCounters {
-                    amount: PreventionCounterAmount::Fixed(_),
-                    ..
-                }
+                | Self::PreventAndAddCounters { .. }
         )
     }
 }

@@ -3081,28 +3081,67 @@ fn magma_pummeler_reflexive_trigger_belongs_to_its_controller() {
 
 /// CR 615.12: damage that can't be prevented is dealt, and the counters
 /// still come off at the same time, so lethal damage is checked against the
-/// shrunken creature; the trigger deals as many as were removed.
+/// shrunken creature. In either replacement order, only the +1/+1 counters
+/// removed by Pummeler count toward its trigger.
 #[test]
 fn magma_pummeler_unpreventable_damage_is_dealt_and_counters_still_come_off() {
-    for (counters_held, survives) in [(7, true), (5, false)] {
-        let mut s = five_color_setup(&["Magma Pummeler", "Lightning Bolt"]);
-        let pummeler = pummeler(&mut s, 0, counters_held);
-        player_effect(
-            &mut s,
-            0,
-            Modification::DamageCantBePrevented(DamageKind::Any),
-            EffectDuration::EndOfTurn,
-        );
-        bolt(&mut s, pummeler);
-        drive(&mut s, Target::Player(PlayerId(1)));
-        assert_eq!(s.life(1), 20 - 3, "it deals as many as came off");
-        let left = s.game().state.permanents[pummeler].as_ref();
-        assert_eq!(left.is_some(), survives);
-        if let Some(left) = left {
-            assert_eq!(left.damage, 3, "the damage was dealt");
-            assert_eq!(left.counter_count(CounterKind::PlusOnePlusOne), 4);
+    for first in [None, Some(0), Some(1)] {
+        for (counters_held, survives) in [(7, true), (5, false)] {
+            let mut s = five_color_setup(&["Magma Pummeler", "Lightning Bolt"]);
+            let pummeler = pummeler(&mut s, 0, counters_held);
+            if first.is_some() {
+                set_counters(&mut s, pummeler, CounterKind::Shield, 1);
+            }
+            player_effect(
+                &mut s,
+                0,
+                Modification::DamageCantBePrevented(DamageKind::Any),
+                EffectDuration::EndOfTurn,
+            );
+            bolt(&mut s, pummeler);
+            if let Some(first) = first {
+                play::choose_replacement(&mut s, first);
+            }
+            drive(&mut s, Target::Player(PlayerId(1)));
+            assert_eq!(s.life(1), 20 - 3, "it deals as many as came off");
+            let left = s.game().state.permanents[pummeler].as_ref();
+            assert_eq!(left.is_some(), survives);
+            if let Some(left) = left {
+                assert_eq!(left.damage, 3, "the damage was dealt");
+                assert_eq!(left.counter_count(CounterKind::PlusOnePlusOne), 4);
+                assert_eq!(left.counter_count(CounterKind::Shield), 0);
+            }
         }
     }
+}
+
+#[test]
+fn magma_pummeler_keeps_its_counter_removals_when_damage_is_redirected() {
+    let mut s = five_color_setup(&["Magma Pummeler", "Ancient Adamantoise", "Lightning Bolt"]);
+    let pummeler = pummeler(&mut s, 0, 7);
+    let turtle = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
+    set_counters(&mut s, pummeler, CounterKind::Shield, 1);
+    player_effect(
+        &mut s,
+        0,
+        Modification::DamageCantBePrevented(DamageKind::Any),
+        EffectDuration::EndOfTurn,
+    );
+    bolt(&mut s, pummeler);
+    // Apply both of Pummeler's effects before Adamantoise redirects the hit.
+    for _ in 0..2 {
+        let first = offer_labels(&s)
+            .iter()
+            .position(|label| label.starts_with("Magma Pummeler"))
+            .unwrap();
+        play::choose_replacement(&mut s, first);
+    }
+    drive(&mut s, Target::Player(PlayerId(1)));
+    assert_eq!(permanent(&s, turtle).damage, 3);
+    assert_eq!(permanent(&s, pummeler).damage, 0);
+    assert_eq!(counters(&s, pummeler), 4);
+    assert_eq!(counters_of(&s, pummeler, CounterKind::Shield), 0);
+    s.assert_life(1, 17);
 }
 
 /// The prevention applies only while it has a +1/+1 counter.

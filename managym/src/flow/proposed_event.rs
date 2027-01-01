@@ -1407,7 +1407,7 @@ impl ReplacementCandidate {
                     let quantity = match amount {
                         PreventionCounterAmount::Fixed(1) => "one".into(),
                         PreventionCounterAmount::Fixed(n) => n.to_string(),
-                        PreventionCounterAmount::PreventedDamage => "that many".into(),
+                        PreventionCounterAmount::ThatMany => "that many".into(),
                     };
                     let noun = if matches!(amount, PreventionCounterAmount::Fixed(1)) {
                         "counter"
@@ -1578,9 +1578,9 @@ pub(crate) struct EventExtras {
     pub(crate) entry_counter_placed: bool,
     /// `EnterOrZone`: where the entry goes if its payment is declined.
     pub(crate) entry_otherwise: Option<ZoneType>,
-    /// Damage prevented by `DamageTransform::PreventAndRemoveCounters`: the
-    /// counters it removes and its "this way" trigger, committed with the batch.
-    pub(crate) counter_removal: Option<Box<ReplacedCounterRemoval>>,
+    /// Damage and destruction replacements remove counters in replacement
+    /// order when the batch commits (CR 615.12, 616.1).
+    pub(crate) counter_removals: Vec<ReplacedCounterRemoval>,
     /// The regeneration shield spent on this destruction (CR 701.19a), by its
     /// record's timestamp; the permanent regenerates as the batch commits.
     pub(crate) regeneration: Option<Timestamp>,
@@ -1686,12 +1686,16 @@ impl EventBatch {
     }
 }
 
-/// What a damage prevention removes instead (CR 615.1a). `source` owns the
-/// replacement and its trigger; `amount` is the prevented damage.
+/// `source` owns the replacement and its trigger. `amount` is the number
+/// of counters to remove, capped by the counters available at commit.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct ReplacedCounterRemoval {
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub source: ObjectId,
+    /// Bound before any later redirection. CanonicalEvent encodes the
+    /// target when it isn't implicit in the v61 event and source.
+    #[serde(skip)]
+    pub target: ObjectId,
     pub kind: CounterKind,
     pub amount: i32,
     pub then: Vec<crate::state::ability::Effect>,
@@ -3977,7 +3981,7 @@ impl Game {
             let returning = !shuffle_moved
                 && !pending.suppressed
                 && pending.applied.is_empty()
-                && pending.extras().counter_removal.is_none()
+                && pending.extras().counter_removals.is_empty()
                 && matches!(event,
                     ProposedEvent::ZoneMove {
                         from: Some(ZoneType::Exile), to, entry, ..
@@ -3994,30 +3998,18 @@ impl Game {
             {
                 reflexive.push(trigger.clone());
             }
-            // The prevented damage is now zero and commits nothing; the
-            // counters it removes instead come off with the batch.
-            if let (
-                Some(removal),
-                ProposedEvent::Damage {
-                    target: ProposedDamageTarget::Object(object),
-                    ..
-                }
-                | ProposedEvent::ZoneMove {
-                    object_id: object, ..
-                }
-                | ProposedEvent::Destroy { target: object, .. },
-            ) = (&pending.extras().counter_removal, event)
-            {
-                let removed = self.remove_counters_up_to(*object, removal.kind, removal.amount);
+            for removal in &pending.extras().counter_removals {
+                let removed =
+                    self.remove_counters_up_to(removal.target, removal.kind, removal.amount);
                 if removal.heal {
-                    if let Some(id) = self.state.permanent_of(*object) {
+                    if let Some(id) = self.state.permanent_of(removal.target) {
                         self.state.clear_damage(id);
                     }
                 }
-                let controller = self.source_controller(*object);
-                if let (true, false, Some(controller)) =
-                    (removed > 0, removal.then.is_empty(), controller)
-                {
+                if removed == 0 || removal.then.is_empty() {
+                    continue;
+                }
+                if let Some(controller) = self.source_controller(removal.source) {
                     match removed_this_way.iter_mut().find(|(seen, ..)| {
                         seen.source == removal.source && seen.then == removal.then
                     }) {
@@ -4950,7 +4942,7 @@ impl Game {
                 || !entry.is_face_down()
                 || pending.suppressed
                 || !pending.applied.is_empty()
-                || pending.extras().counter_removal.is_some()
+                || !pending.extras().counter_removals.is_empty()
                 || entry.shuffle_library.is_some()
                 || entry.entry_modifications.is_some()
                 || entry.entry_copy
@@ -6530,7 +6522,7 @@ impl Game {
                 .is_some_and(|e| e.prevents_damage())
         }) && (cant_be_prevented || !self.damage_can_be_prevented(damage_source, combat))
         {
-            // A shield counter still comes off; the damage is dealt anyway.
+            // CR 615.12 still applies effects independent of damage prevented.
             candidates.retain(|candidate| {
                 !candidate
                     .effect
@@ -7431,15 +7423,19 @@ impl Game {
                 pending.extras.get_or_insert_default().regeneration = identity.effect;
                 return Rewrite::Suppress;
             }
-            (ProposedEvent::Destroy { .. }, ReplacementEffect::ShieldDestruction) => {
-                pending.extras.get_or_insert_default().counter_removal =
-                    Some(Box::new(ReplacedCounterRemoval {
+            (ProposedEvent::Destroy { target, .. }, ReplacementEffect::ShieldDestruction) => {
+                pending
+                    .extras
+                    .get_or_insert_default()
+                    .counter_removals
+                    .push(ReplacedCounterRemoval {
                         source: identity.source,
+                        target: *target,
                         kind: CounterKind::Shield,
                         amount: 1,
                         then: Vec::new(),
                         heal: false,
-                    }));
+                    });
                 return Rewrite::Suppress;
             }
             (
@@ -7451,14 +7447,18 @@ impl Game {
                     .ok()
                     .and_then(|id| self.state.permanents[id].as_ref())
                     .map_or(0, |permanent| permanent.counter_count(*remove));
-                pending.extras.get_or_insert_default().counter_removal =
-                    Some(Box::new(ReplacedCounterRemoval {
+                pending
+                    .extras
+                    .get_or_insert_default()
+                    .counter_removals
+                    .push(ReplacedCounterRemoval {
                         source: candidate.identity.source,
+                        target: *target,
                         kind: *remove,
                         amount,
                         then: Vec::new(),
                         heal: true,
-                    }));
+                    });
                 return Rewrite::Suppress;
             }
             (
@@ -7705,16 +7705,13 @@ impl Game {
                         *amount > 0,
                         self.prevention_counter_target(*recipient, source, *target),
                     ) {
-                        let prevented = if !*cant_be_prevented
-                            && self.damage_can_be_prevented(*dealer, *combat)
-                        {
-                            std::mem::take(amount)
-                        } else {
-                            0
-                        };
+                        let proposed = *amount;
+                        if !*cant_be_prevented && self.damage_can_be_prevented(*dealer, *combat) {
+                            *amount = 0;
+                        }
                         let delta = match quantity {
                             PreventionCounterAmount::Fixed(n) => (*n).min(i32::MAX as u32) as i32,
-                            PreventionCounterAmount::PreventedDamage => prevented,
+                            PreventionCounterAmount::ThatMany => proposed,
                         };
                         pending.extras.get_or_insert_default().followups.push(
                             ProposedEvent::CounterChange {
@@ -7787,25 +7784,29 @@ impl Game {
                     }
                 }
                 DamageTransform::PreventAndRemoveCounters { kind, then } => {
-                    let unpreventable =
-                        *cant_be_prevented || !self.damage_can_be_prevented(*dealer, *combat);
-                    pending.extras.get_or_insert_default().counter_removal =
-                        Some(Box::new(ReplacedCounterRemoval {
+                    let ProposedDamageTarget::Object(object) = *target else {
+                        return Rewrite::Keep;
+                    };
+                    let proposed = *amount;
+                    if !*cant_be_prevented && self.damage_can_be_prevented(*dealer, *combat) {
+                        *amount = 0;
+                    }
+                    pending
+                        .extras
+                        .get_or_insert_default()
+                        .counter_removals
+                        .push(ReplacedCounterRemoval {
                             source: candidate.identity.source,
+                            target: object,
                             kind: *kind,
-                            // A shield counter (CR 122.1c) takes one counter
-                            // however much damage it prevents; when the damage
-                            // can't be prevented it is dealt and the counter
-                            // still comes off (CR 615.12).
+                            // A shield costs one counter per hit (CR 122.1c).
                             amount: match kind {
-                                CounterKind::Shield if unpreventable => 1,
-                                CounterKind::Shield => std::mem::take(amount).min(1),
-                                _ if unpreventable => *amount,
-                                _ => std::mem::take(amount),
+                                CounterKind::Shield => 1,
+                                _ => proposed,
                             },
                             then: then.clone(),
                             heal: false,
-                        }));
+                        });
                 }
             },
             (
@@ -9671,6 +9672,65 @@ mod tests {
             614_903,
             false,
         )
+    }
+
+    #[test]
+    fn stacked_counter_removals_preserve_order_and_single_removal_encoding() {
+        let mut game = damage_test_game(&["Magma Pummeler"]);
+        let id = game
+            .scenario_force_battlefield(PlayerId(0), "Magma Pummeler", true)
+            .unwrap();
+        let source = game.permanent_object(id).unwrap();
+        let event = ProposedEvent::Damage {
+            source: None,
+            target: ProposedDamageTarget::Object(source),
+            amount: 3,
+            combat: false,
+            cant_be_prevented: true,
+        };
+        let mut events = game.event_batch(EventBinding::None, [event]).events;
+        let shield = super::ReplacedCounterRemoval {
+            source,
+            target: source,
+            kind: CounterKind::Shield,
+            amount: 1,
+            then: Vec::new(),
+            heal: false,
+        };
+        let counters = super::ReplacedCounterRemoval {
+            kind: CounterKind::PlusOnePlusOne,
+            amount: 3,
+            ..shield.clone()
+        };
+        let mut encode = |removals| {
+            events[0].extras.get_or_insert_default().counter_removals = removals;
+            serde_json::to_value(&events).unwrap()
+        };
+        let empty = encode(vec![]);
+        assert!(empty[0].get("counter_removal").is_none());
+        assert!(empty[0].get("counter_removals").is_none());
+        let single = encode(vec![shield.clone()]);
+        assert_eq!(single[0]["counter_removal"], serde_json::json!(shield));
+        assert!(single[0].get("counter_removals").is_none());
+        assert!(single[0].get("counter_removal_targets").is_none());
+        let stacked = encode(vec![shield.clone(), counters.clone()]);
+        assert!(stacked[0].get("counter_removal").is_none());
+        assert_eq!(
+            stacked[0]["counter_removals"],
+            serde_json::json!([shield, counters])
+        );
+        let other = game.library_from_top(PlayerId(0)).next().unwrap();
+        let redirected = encode(vec![
+            shield,
+            super::ReplacedCounterRemoval {
+                target: other,
+                ..counters
+            },
+        ]);
+        assert_eq!(
+            redirected[0]["counter_removal_targets"],
+            serde_json::json!(crate::state::game_object::Exact(&[source, other][..]))
+        );
     }
 
     #[test]

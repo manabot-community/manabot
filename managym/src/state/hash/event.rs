@@ -1,5 +1,5 @@
 //! Event slots and cold storage never enter a v61 replay.
-use crate::flow::proposed_event::EventGraph;
+use crate::flow::proposed_event::{EventGraph, ProposedEvent};
 use crate::state::game_object::Exact;
 use serde::{ser::SerializeMap, Serialize};
 
@@ -55,8 +55,24 @@ impl Serialize for CanonicalEvent<'_> {
         if node.suppressed {
             map.serialize_entry("prevented", &true)?;
         }
-        if let Some(value) = &extra.counter_removal {
-            map.serialize_entry("counter_removal", value)?;
+        // Preserve v61's single removal. Emit one sequence at version 62.
+        match extra.counter_removals.as_slice() {
+            [] => {}
+            [one] => map.serialize_entry("counter_removal", one)?,
+            many => map.serialize_entry("counter_removals", many)?,
+        }
+        // Destruction names its target. Damage prevention normally removes
+        // counters from the replacement source itself, even after redirection.
+        if extra.counter_removals.iter().any(|r| {
+            r.target
+                != match node.event {
+                    ProposedEvent::Destroy { target, .. } => target,
+                    ProposedEvent::ZoneMove { object_id, .. } => object_id,
+                    _ => r.source,
+                }
+        }) {
+            let targets: Vec<_> = extra.counter_removals.iter().map(|r| r.target).collect();
+            map.serialize_entry("counter_removal_targets", &Exact(&targets))?;
         }
         if let Some(value) = &extra.regeneration {
             map.serialize_entry("regeneration", value)?;
