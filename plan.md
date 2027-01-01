@@ -109,15 +109,13 @@ Demonstrates end-to-end: (1) at 3 life with Angel's Grace and Bloodletter of Acl
 
 ## Deferred findings
 
-For `ship-review`. None blocks Pass 1.
+Settled in `ship-review`:
 
-- **Gate is a held split, not the steady state.** On boards without `LIFE_LOSS_REPLACEMENTS`, damage life loss stays a per-member subtraction inside `commit_damage` and emits one `LifeChanged` per hit; routed boards emit one per player. `TriggerCondition::LosesLife` counts `LifeChanged` events, so an unrelated (even inactive) Bloodletter changes two simultaneous attackers from two triggers to one for the six shipped `LosesLife` cards. The per-player count matches `grievous_wound_triggers_once_for_simultaneous_combat_damage` (`managym/cards/tests/cards/dsk.rs`); no ruling for the life-loss form is cited in the repository yet. Removing the gate (always propose `LifeChange { cause: Damage }`, delete the private life step) is one line plus a declared replay and engine-budget break: hold for `0.5.0`, a person decides. Alternative passed over: also setting the bit when the board has a `LifeChanged` listener — narrower break, but routes every lifegain deck off the fast path.
-- **`Modification::DamageLifeFloor` vs `Modification::Replacement(..)`.** The floor is a replacement effect stored outside `ReplacementEffect`; `CandidateEffect::DamageLifeFloor` projects it the way `Dredge(u8)` projects a static. Moving the data is a `tsp.json` migration for `0.5.0`. The policy token `ReplacementEffect::DamageLifeFloor` ships now and is the name that variant would take.
-- **`EventBatch.lifelink_proposed` is overloaded.** It already gates wither/infect counters and now life loss. A Rust-side rename (`damage_consequences_proposed`) with `#[serde(rename = "lifelink_proposed")]` costs nothing on the wire.
-- **Suppressed damage members no longer propose counters or lifelink (built review).** `damage_consequences` now skips `event.suppressed`; `main` skipped only `amount <= 0`. Correct, but not gated by `LIFE_LOSS_REPLACEMENTS`, so it is outside the unchanged-digest claim. No path was found that suppresses a damage member with a positive amount. Covered by the pinned-pilot gate in Pass 3; state it in the PR.
-- **`canonical_effects` is narrower than needed.** It strips `source_object` only when `duration == EndOfTurn`. A floor record of any duration has no v61 shape with a source; no card produces one. Drop the condition or the whole projection at the next hash version.
-- **Floor offers focus differently by origin.** A resolved Angel's Grace focuses the affected player, a static floor focuses its permanent. No shipped card has a static floor.
-- **Built concept review (pass 1): advance.** No review targets. Not run in that pass: benchmarks, clippy, fmt, the Python extension check, `tests/model/test_pinned_pilot.py`.
+- **Gate is a held split, not the steady state (ask — `f1`).** On boards without `LIFE_LOSS_REPLACEMENTS`, damage life loss stays a per-member subtraction inside `commit_damage_member` and emits one `LifeChanged` per hit; routed boards emit one per player. `TriggerCondition::LosesLife` counts `LifeChanged` events, so an unrelated (even inactive) Bloodletter changes two simultaneous attackers from two triggers to one for the six shipped `LosesLife` cards. Removing the gate (always propose `LifeChange { cause: Damage }`, delete the private life step) is one line plus a declared replay and engine-budget break: hold for `0.5.0`, a person decides.
+- **`Modification::DamageLifeFloor` vs `Modification::Replacement(..)` (drop).** Stays in `tsp.json` for `0.4.x`; `ReplacementEffect::DamageLifeFloor` policy token is forward-compatible if migrated at `0.5.0`.
+- **Suppressed damage members no longer propose counters or lifelink (drop).** Verified no path suppresses a positive-amount `Damage` member; defensive consistency with `proposed_event.rs`, and pinned-pilot/Engine Budget/conformance digests are unchanged.
+- **`canonical_effects` is narrower than needed (drop).** No card produces a non-`EndOfTurn` floor; drop the projection at the next hash version (`v62`).
+- **Floor offers focus differently by origin (drop).** Resolved Angel's Grace focuses the affected player; static `PlayerHas` focuses its permanent; no shipped card has a static floor.
 
 ## Shipping docs updated
 

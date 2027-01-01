@@ -1,12 +1,35 @@
 at: 1652d2fa63dbe391e7b4db465d6ee6a1435c3e4b
 first:
   - path: docs/engine.md
-    why: Rules and routing behavior described
+    why: Rules contract, examples, and folding table
   - path: managym/src/flow/proposed_event.rs
-    why: LifeChange cause and replacement candidates
+    why: LifeChangeCause, DamageLifeFloor candidate, folding, commit routing
   - path: managym/src/flow/damage.rs
-    why: Damage now emits LifeChange
+    why: Emit per-player LifeChange; drop inline floor and damage_life_loss
   - path: managym/src/flow/statics/board_features.rs
-    why: Cold-board gate for fast path
+    why: Cold-board LIFE_LOSS_REPLACEMENTS fast-path gate
+  - path: managym/src/flow/functioning_abilities.rs
+    why: Shared ActiveIf unwrapping for printed and continuous sources
+  - path: managym/src/flow/effects.rs
+    why: Retain source_object on resolved DamageLifeFloor records
+  - path: managym/src/state/hash.rs
+    why: V61 digest projection for end-of-turn DamageLifeFloor
+  - path: managym/src/flow/mana/profile.rs
+    why: Count printed and resolved floors in mana planning
+  - path: managym/src/policy_input/replacements.rs
+    why: Emit EventWord::Damage on damage-caused life loss
+  - path: managym/src/agent/record_vocabulary.rs
+    why: Register ReplacementEffect::DamageLifeFloor runtime token
   - path: managym/tests/rules/cr_614_replacement.rs
-    why: CR 616 ordering scenarios
+    why: CR 616.1 ordering and Angel's Grace scenarios
+  - path: managym/src/policy_input/tests.rs
+    why: Policy views, hidden-hand privacy, and cold replay
+hide:
+  - path: managym/src/flow/resolution.rs
+    why: Mechanical ProposedEvent::life_change constructor updates
+  - path: managym/src/flow/payment.rs
+    why: Mechanical ProposedEvent::life_change constructor updates
+  - path: managym/src/flow/interchangeable.rs
+    why: Mechanical ProposedEvent::LifeChange pattern update
+  - path: managym/src/conformance/differential/proposals.rs
+    why: Mechanical LifeChangeCause pattern updates
