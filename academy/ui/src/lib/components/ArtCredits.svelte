@@ -1,23 +1,34 @@
 <script lang="ts">
   /** The Fan Content Policy notice, always visible, and who made the card art on screen. */
-  import { onMount } from 'svelte';
   import { artCredits, type ArtCreditRow } from '$lib/card-art';
 
   let credits = $state<ArtCreditRow[]>([]);
-  onMount(() => {
+  let open = $state(false);
+  $effect(() => {
+    if (!open) return;
     let active = true;
-    let revision = 0;
-    const update = (): void => {
-      const current = ++revision;
-      void artCredits().then(read => { if (active && current === revision) credits = read; }).catch(() => {});
+    let loading = false;
+    let changed = false;
+    const update = async (): Promise<void> => {
+      if (loading) {
+        changed = true;
+        return;
+      }
+      loading = true;
+      do {
+        changed = false;
+        const read = await artCredits().catch(() => []);
+        if (active) credits = read;
+      } while (active && changed);
+      loading = false;
     };
-    update();
+    void update();
     window.addEventListener('academy-art-loaded', update);
     return () => { active = false; window.removeEventListener('academy-art-loaded', update); };
   });
 </script>
 
-<details class="type-caption text-ink-2" data-testid="art-credits">
+<details bind:open class="type-caption text-ink-2" data-testid="art-credits">
   <summary class="cursor-pointer">Card art credits</summary>
   <p class="mt-2">Images provided by <a class="underline" href="https://scryfall.com" rel="external noopener">Scryfall</a>.</p>
   {#if credits.length}

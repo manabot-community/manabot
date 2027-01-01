@@ -286,13 +286,13 @@ def test_17lands_discovers_ancestor_card_faces_and_caches_art(
         image = "/api/card-art/art/mox-emerald.jpg"
         assert client.get(image).content == client.get(image).content == jpeg
         assert fetched == [
-            f"https://api.scryfall.com/cards/{identity}",
             f"https://cards.scryfall.io/art_crop/front/{identity[0]}/{identity[1]}/{identity}.jpg",
         ]
         credits = client.get(
             "/api/card-art/credits", params={"names": "Mox Emerald"}
         ).json()
         assert credits["Mox Emerald"]["artist"] == "Example Artist"
+        assert fetched[1:] == [f"https://api.scryfall.com/cards/{identity}"]
 
 
 def test_broadcast_keeps_both_hands_in_the_spectator_board(

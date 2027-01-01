@@ -95,9 +95,8 @@ unfinished game if one is in progress, or onto setup with a game ready to start
 against the default opponent. That is the whole installation: no manabot,
 Torch, Node or Rust, and no checkout of this repository. The wheel carries the
 compiled engine, the server and the built client. Cards show their Scryfall
-art, which the server fetches the first time a card is shown and keeps on
-disk ([Card art](#card-art)); it makes no other network requests while you
-play.
+art, which the server keeps on disk ([Card art](#card-art)). It makes no
+other network requests while you play.
 
 To skip the setup screens, name the game or the replay on the command line:
 
@@ -1807,11 +1806,12 @@ happened.
 ### Card art
 
 Cards, tokens and copies on the board, in replays and in the deck browser show
-their Scryfall art and printed frame details. There is nothing to run first:
-the first time an object is shown, the Academy server fetches its image and
-artist credit from Scryfall, saves them and serves them to the browser itself.
-Later views, and later launches, read the saved copy. The browser never
-contacts Scryfall.
+their Scryfall art and printed frame details.
+When a game starts with open decklists, Academy fetches board art for both
+decks and sideboards in the background. With closed decklists it waits until
+your view shows a card, so cache timing cannot give away the opponent's list.
+Full previews and other images load on demand. The server saves each printing
+on disk for later views and launches. The browser never contacts Scryfall.
 
 Face-up objects on the board, in hands, on the stack, in zones, in history
 entries (including departed permanents and resolved stack entries) and in
@@ -1843,18 +1843,16 @@ arrives, and keeps it when there is none: with art off, without a network
 connection, on face-down permanents, for the few objects that have no printing
 (back faces and unprinted tokens), for ambiguous names in older recordings
 without definition keys, and for coalesced history entries that group distinct
-definitions under one display name. A failed fetch is tried again after ten
-minutes. The first view of a new deck is therefore slower than later ones;
-requests to Scryfall are spaced 100 ms apart.
+definitions under one display name. After a failed download, the next view
+can retry in five seconds. Face-down permanents make no image request.
 
-Art is requested only for face-up objects and cards your view already shows.
-Face-down permanents and an opponent's closed decklist cause no request, so the
-cache and its timing say nothing about cards you have not seen.
-
-**Card art credits** in the Board's **Settings → View** and on the setup screen
-lists the artist and source, with separate credits for distinct printings even
-when two tokens share a display name. The package itself contains no card
-images, and deleting the cache directory is safe.
+Open **Card art credits** in the Board's **Settings → View** or on the setup
+screen to load the artist and source for each printing shown, even when two
+tokens share a display name. The first lookup can take a few seconds.
+Academy spaces credit requests 100 ms apart and downloads up to four images
+at once from the separate file service, following
+[Scryfall's rate limits](https://scryfall.com/docs/api/rate-limits).
+The package contains no card images. You can safely delete the cache directory.
 
 ### Inspect a replay
 
@@ -2621,7 +2619,7 @@ and a message, and exits with status 2. From Python the same `code` and
 | `server.running` | (Python) `serve` was called while an Academy from this process is still open. Close it first. |
 | `server.closed` | (Python) This Academy has already closed. Call `serve` again. |
 | `server.startup` / `server.shutdown` | The server could not start or finish stopping. The message names the failure. |
-| Cards show drawn plates instead of art | The server could not reach Scryfall, or `ACADEMY_CARD_ART=off` is set. Check the connection; a failed card is tried again after ten minutes. See [Card art](#card-art). |
+| Cards show drawn plates instead of art | Check the connection and whether `ACADEMY_CARD_ART=off` is set. Reopen the card after a few seconds to retry. See [Card art](#card-art). |
 | No browser window opens | Open the printed `open` address yourself. On a remote machine, forward the port (`ssh -L 8000:127.0.0.1:8000 host`) and use `--no-open`. |
 | No policies are listed | Register a Python factory or a saved policy specification; check any provider discovery error shown below the picker. |
 | `No trained checkpoints found.` | Register a saved specification with `--policy <spec.json>` or supply provider-owned discovery sources through Python. |

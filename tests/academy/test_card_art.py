@@ -1,9 +1,12 @@
-"""Art uses explicit requests for visible cards and objects, with no test network."""
+"""Same-origin art and open deck warmup with no test network."""
 
+from concurrent.futures import ThreadPoolExecutor
 import importlib.metadata
 import io
 import json
 from pathlib import Path
+from threading import Event, Lock
+from urllib.error import HTTPError
 from urllib.request import Request
 
 from fastapi.testclient import TestClient
@@ -204,8 +207,9 @@ def test_art_miss_hit_full_and_credits_are_scoped(
         assert response.status_code == 200
         assert response.headers["content-type"] == "image/jpeg"
         assert response.content == JPEG
-        # A name's printing can change across upgrades: revalidate, never immutable.
-        assert response.headers["cache-control"] == "no-cache"
+        assert (
+            response.headers["cache-control"] == "public, max-age=31536000, immutable"
+        )
         etag = response.headers["etag"]
         unchanged = client.get(
             f"/api/card-art/art/{slug}.jpg", headers={"If-None-Match": etag}
@@ -215,11 +219,15 @@ def test_art_miss_hit_full_and_credits_are_scoped(
         def offline(url: str, accept: str) -> bytes:
             raise AssertionError("cache hit must not fetch")
 
-        art.fetch = offline
-        assert client.get(f"/api/card-art/art/{slug}.jpg").content == JPEG
         assert client.get("/api/card-art/credits").json() == {}
         credits = client.get("/api/card-art/credits", params={"names": NAME}).json()
         assert credits[NAME]["artist"] == "Test Artist"
+        art.fetch = offline
+        assert client.get(f"/api/card-art/art/{slug}.jpg").content == JPEG
+        assert (
+            client.get("/api/card-art/credits", params={"names": NAME}).json()
+            == credits
+        )
         assert (
             client.get("/api/card-art/credits", params={"names": "Other card"}).json()
             == {}
@@ -236,19 +244,180 @@ def test_art_miss_hit_full_and_credits_are_scoped(
         assert client.get("/api/card-art/art/zeppelin.jpg").status_code == 204
 
 
-def test_failure_is_memoized_and_off_switch_never_fetches(tmp_path: Path) -> None:
-    def unavailable(url: str, accept: str) -> bytes:
-        raise OSError("offline")
+def test_cold_images_overlap_once_per_path_and_warm_hits_bypass_the_limit(
+    tmp_path: Path,
+) -> None:
+    started, release = Event(), Event()
+    lock = Lock()
+    urls: list[str] = []
+    active = peak = 0
 
-    art = CardArt(tmp_path, fetch=unavailable)
-    assert art.image(art_slug(NAME), "art") is None
+    def fetch(url: str, accept: str) -> bytes:
+        nonlocal active, peak
+        assert accept == "image/jpeg"
+        with lock:
+            urls.append(url)
+            active += 1
+            peak = max(peak, active)
+            if active == card_art.IMAGE_CONCURRENCY:
+                started.set()
+        assert release.wait(10)
+        with lock:
+            active -= 1
+        return JPEG
 
+    art = CardArt(tmp_path, fetch=fetch)
+    warm = tmp_path / f"{AJANI_CARD}-art.jpg"
+    warm.write_bytes(JPEG)
+    slugs = ["Forest", "Island", "Mountain", "Swamp", "Plains"]
+    with ThreadPoolExecutor(8) as pool:
+        cold = [
+            pool.submit(art.image, art_slug(name), "art", "card")
+            for name in [*slugs, "Forest"]
+        ]
+        try:
+            assert started.wait(5)
+            hit = pool.submit(art.image, "m11.ajanis_pridemate", "art", "key")
+            assert hit.result(timeout=3) == warm
+        finally:
+            release.set()
+        assert all(task.result() for task in cold)
+    assert peak == card_art.IMAGE_CONCURRENCY
+    assert len(urls) == len(set(urls)) == len(slugs)
+
+
+def test_credits_are_lazy_and_a_stalled_credit_cannot_block_images(
+    tmp_path: Path,
+) -> None:
+    started, release = Event(), Event()
+
+    def fetch(url: str, accept: str) -> bytes:
+        if accept == "application/json":
+            started.set()
+            assert release.wait(10)
+            return b'{"card_faces":[{"artist":"Front"}]}'
+        return JPEG
+
+    art = CardArt(tmp_path, fetch=fetch)
+    slug = art_slug(NAME)
+    assert art.credits([NAME]) == {}
+    assert art.image(slug, "art")
+    assert not started.is_set()
+    with ThreadPoolExecutor(2) as pool:
+        credits = pool.submit(art.credits, [NAME])
+        try:
+            assert started.wait(5)
+            assert pool.submit(art.image, slug, "full").result(timeout=3)
+        finally:
+            release.set()
+        assert credits.result()[NAME]["artist"] == "Front"
+
+
+def test_transient_failure_returns_uncacheable_fallback_and_retries_soon(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = 100.0
+    monkeypatch.setattr(card_art, "monotonic", lambda: now)
+    calls = 0
+
+    def fetch(url: str, accept: str) -> bytes:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise HTTPError(url, 502, "Bad Gateway", {}, None)
+        return JPEG
+
+    art = CardArt(tmp_path, fetch=fetch)
+    monkeypatch.setattr(server, "card_art", lambda: art)
+    url = f"/api/card-art/art/{art_slug(NAME)}.jpg"
+    with TestClient(server.app) as client:
+        response = client.get(url)
+        assert response.status_code == 204 and not response.content
+        assert response.headers["cache-control"] == "no-store"
+        assert client.get(url).status_code == 204
+        assert calls == 1
+        now += 6
+        assert client.get(url).content == JPEG
+        assert calls == 2
+
+
+def test_api_pacing_and_rate_limit_do_not_apply_to_the_cdn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = 100.0
+    calls: list[float] = []
+
+    def advance(seconds: float) -> None:
+        nonlocal now
+        now += seconds
+
+    def fetch(url: str, accept: str) -> bytes:
+        if accept == "application/json":
+            calls.append(now)
+            if len(calls) == 2:
+                raise HTTPError(url, 429, "Too Many Requests", {}, None)
+        return _fetch(url, accept)
+
+    monkeypatch.setattr(card_art, "monotonic", lambda: now)
+    monkeypatch.setattr(card_art, "sleep", advance)
+    art = CardArt(tmp_path, fetch=fetch)
+    for name in ("Forest", "Island", "Plains"):
+        assert art.image(art_slug(name), "art", "card")
+    assert list(art.credits(["Forest", "Island"], "card")) == ["Forest"]
+    assert calls == pytest.approx([100, 100.1])
+    advance(20)
+    assert art.credits(["Plains"], "card") == {}
+    assert art.back()
+    assert now == pytest.approx(120.1)
+    advance(10)
+    assert art.credits(["Island"], "card")
+    assert calls == pytest.approx([100, 100.1, 130.1])
+
+
+def test_open_deal_warms_both_decks_without_waiting_for_art(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started, release = Event(), Event()
+    fetched: list[str] = []
+
+    def fetch(url: str, accept: str) -> bytes:
+        assert accept == "image/jpeg"
+        fetched.append(url.rsplit("/", 1)[1])
+        if len(fetched) == 2:
+            started.set()
+        assert release.wait(10)
+        return JPEG
+
+    art = CardArt(tmp_path / "art", fetch=fetch)
+    monkeypatch.setattr(server, "card_art", lambda: art)
+    game = server.GameSession(tmp_path)
+    config = {
+        "hero_deck": {"Island": 40},
+        "villain_deck": {"Forest": 40},
+        "villain_type": "random",
+        "seed": 5,
+    }
+    game.new_game({**config, "decklists": "closed"})
+    assert fetched == []
+    try:
+        assert game.new_game(config)["type"] == "observation"
+        assert started.wait(5)
+    finally:
+        release.set()
+        game.release()
+    for slug in ("island", "forest"):
+        assert art.image(slug, "art", "card")
+    assert sorted(fetched) == sorted(
+        f"{printing(slug, 'card')}.jpg" for slug in ("island", "forest")
+    )
+
+
+def test_off_switch_never_fetches(tmp_path: Path) -> None:
     def unexpected(url: str, accept: str) -> bytes:
-        raise AssertionError("must not retry during failure memo")
+        raise AssertionError("art disabled")
 
-    art.fetch = unexpected
-    assert art.image(art_slug(NAME), "art") is None
-    art.enabled = False
+    art = CardArt(tmp_path, enabled=False, fetch=unexpected)
+    art.warm([NAME])
     assert art.image(art_slug(NAME), "full") is None
     assert art.back() is None
     assert art.credits([NAME]) == {}
@@ -299,10 +468,7 @@ def test_source_launch_fetches_uncached_art(
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/jpeg"
     assert response.content == JPEG
-    assert [request.get_header("Accept") for request in requests] == [
-        "application/json",
-        "image/jpeg",
-    ]
+    assert [request.get_header("Accept") for request in requests] == ["image/jpeg"]
     assert {request.get_header("User-agent") for request in requests} == {
         f"managym-academy/{managym.__version__}"
     }

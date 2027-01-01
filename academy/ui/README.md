@@ -14,8 +14,8 @@ npm --prefix academy/ui run test:e2e
 npm --prefix academy/ui run test:e2e:release
 ```
 
-Card art comes from the Academy server (`/api/card-art/`), which fetches and
-caches Scryfall images on first view; no image is bundled into the build. The
+Card art comes from the Academy server (`/api/card-art/`), which
+[caches Scryfall images](../../docs/academy.md#card-art). The
 app shows its procedural treatment until an image loads and keeps it when none
 does. Artist and source credits are in the Board's Settings → View and on the
 setup screen.

@@ -1,3 +1,4 @@
+import { version } from '$app/environment';
 import { readable, type Readable } from 'svelte/store';
 import type { CardState, PermanentState, SideboardCard } from '$lib/types';
 
@@ -7,7 +8,7 @@ export type CardObject = CardState | PermanentState | SideboardCard | { definiti
 export type CardRef = { of: CardRequest; target: string };
 export type ArtCreditRow = { id: string; name: string; credit: ArtCredit };
 
-const requests = new Map<string, { promise: Promise<boolean>; expires: number }>();
+const requests = new Map<string, Promise<boolean>>();
 const shown = new Map<string, CardRef & { name: string }>();
 const creditParams = { card: 'cards', object: 'names', key: 'keys' } as const;
 
@@ -36,14 +37,14 @@ export function cardRef(
 export function artUrl({ target, of }: CardRef, kind: 'art' | 'full' = 'art'): string {
   const slug = of === 'key' ? encodeURIComponent(target) :
     target.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  return `/api/card-art/${kind}/${slug}.jpg?of=${of}`;
+  // A catalog upgrade can map the same key or name to another printing.
+  return `/api/card-art/${kind}/${slug}.jpg?of=${of}&v=${encodeURIComponent(version)}`;
 }
 
 export function loadArt(url: string, ref?: CardRef, name = ref?.target): Promise<boolean> {
   const existing = requests.get(url);
-  if (existing && existing.expires > Date.now()) return existing.promise;
-  const entry = { expires: Infinity, promise: Promise.resolve(false) };
-  entry.promise = new Promise<boolean>(resolve => {
+  if (existing) return existing;
+  const request = new Promise<boolean>(resolve => {
     const image = new Image();
     image.onload = () => {
       if (ref && name) {
@@ -55,11 +56,13 @@ export function loadArt(url: string, ref?: CardRef, name = ref?.target): Promise
       }
       resolve(true);
     };
-    image.onerror = () => { entry.expires = Date.now() + 600_000; resolve(false); };
+    image.onerror = () => resolve(false);
     image.src = url;
   });
-  requests.set(url, entry);
-  return entry.promise;
+  requests.set(url, request);
+  // The server owns the retry delay. A later view can try this URL again.
+  void request.then(ok => { if (!ok) requests.delete(url); });
+  return request;
 }
 
 /** A board image stays procedural until its current reference loads. */

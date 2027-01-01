@@ -270,7 +270,7 @@ for (const count of [3, 1] as const) {
 test('Scry 2 opens ArrangePanel, requires placing both cards, and confirms in one decision_group_command', async ({ page }) => {
   const name = "Ajani's Pridemate";
   const key = 'm11.ajanis_pridemate';
-  await page.route('**/api/card-art/**/m11.ajanis_pridemate.jpg?of=key', route => route.fulfill({
+  await page.route('**/api/card-art/**/m11.ajanis_pridemate.jpg?of=key&v=*', route => route.fulfill({
     contentType: 'image/svg+xml',
     body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
   }));

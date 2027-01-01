@@ -86,8 +86,8 @@ pending choice with the same legal offers and permitted information.
   `managym.statistics` over one re-execution and saved in
   `attempts.numbers_json` (cleared on append when a resumed game moves on).
 - **`card_faces.py` / `card_art.py`**: catalog definition matching, printed
-  card faces (`/api/card-faces`), and Scryfall art and credits cached on first
-  view (`/api/card-art/`)
+  card faces (`/api/card-faces`), and cached Scryfall art and credits
+  (`/api/card-art/`)
 - **`villain.py`**: opponent policies for the hero to face, including built-in
   `HeuristicPolicy` (`villain_type="heuristic"`, Pitfight-only, wrapping native
   `managym.Heuristic` so the standalone `managym[academy]` wheel plays Pitfight
@@ -161,8 +161,12 @@ look-at permission), and face-up copies of face-down permanents omit
 `definition_key` everywhere; face-down permanents make no art request. Default
 `serialize_observation(obs)` omits the key.
 
-On first view, Academy caches the Scryfall image and credit under
-`ACADEMY_CARD_ART_DIR` (default `~/.cache/managym/card-art`) by printing ID.
+Academy caches images and credits separately by printing ID under
+`ACADEMY_CARD_ART_DIR` (default `~/.cache/managym/card-art`). At the deal,
+Academy preloads art for both decks when decklists are open.
+Opening the credits panel fetches missing credits.
+The client versions image URLs by build so a catalog change can select a new
+printing even while browsers cache successful images for a year.
 See [card art](../../docs/academy.md#card-art) for settings and attribution.
 
 The Learn demo opens `/?demo=learn`: click a Lesson in the tray to take it, an

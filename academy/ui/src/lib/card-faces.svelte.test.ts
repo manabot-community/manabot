@@ -1,3 +1,4 @@
+import { version } from '$app/environment';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { artUrl, cardRef, type CardRef } from './card-art';
 import { cardFace, frameColors, type CardFace } from './card-faces.svelte';
@@ -50,10 +51,10 @@ describe('card references', () => {
   });
 
   it('partitions art URLs by request kind and preserves dotted keys', () => {
-    expect(artUrl(cardRef(card.name)!)).toBe('/api/card-art/art/ajani-s-pridemate.jpg?of=object');
-    expect(artUrl(cardRef(card.name, card)!)).toBe('/api/card-art/art/ajani-s-pridemate.jpg?of=card');
-    expect(artUrl(whiteMonk)).toBe('/api/card-art/art/token.monk_1_1_w_prowess.jpg?of=key');
-    expect(artUrl(redMonk)).toBe('/api/card-art/art/token.monk.jpg?of=key');
+    expect(artUrl(cardRef(card.name)!)).toBe(`/api/card-art/art/ajani-s-pridemate.jpg?of=object&v=${encodeURIComponent(version)}`);
+    expect(artUrl(cardRef(card.name, card)!)).toBe(`/api/card-art/art/ajani-s-pridemate.jpg?of=card&v=${encodeURIComponent(version)}`);
+    expect(artUrl(whiteMonk)).toBe(`/api/card-art/art/token.monk_1_1_w_prowess.jpg?of=key&v=${encodeURIComponent(version)}`);
+    expect(artUrl(redMonk)).toBe(`/api/card-art/art/token.monk.jpg?of=key&v=${encodeURIComponent(version)}`);
   });
 });
 
@@ -102,6 +103,23 @@ describe('art credits', () => {
     });
   });
   afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('shares in-flight loads and retries a failed image on the next view', async () => {
+    const { loadArt } = await import('./card-art');
+    let attempts = 0;
+    vi.stubGlobal('Image', class {
+      onload = () => {};
+      onerror = () => {};
+      set src(_url: string) { queueMicrotask(() => ++attempts === 1 ? this.onerror() : this.onload()); }
+    });
+    const url = artUrl(whiteMonk);
+    const first = loadArt(url);
+    expect(loadArt(url)).toBe(first);
+    expect(await first).toBe(false);
+    expect(await loadArt(url)).toBe(true);
+    expect(await loadArt(url)).toBe(true);
+    expect(attempts).toBe(2);
+  });
 
   it('credits one printing once across card, object, and key lookups', async () => {
     const { artCredits, loadArt } = await import('./card-art');

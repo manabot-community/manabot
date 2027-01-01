@@ -1104,6 +1104,17 @@ class GameSession:
         seed = config.seed if config.seed is not None else secrets.randbits(32)
         config.seed = seed
         env, obs, policy = self._open_game(config)
+        # Cache timing must never disclose a closed opponent's list.
+        if config.decklists == "open":
+            decks = (
+                config.hero_deck,
+                config.villain_deck,
+                config.hero_sideboard,
+                config.villain_sideboard,
+            )
+            card_art().warm(
+                name for deck in decks for name, count in deck.items() if count
+            )
         # A watched game names both of its bots before it starts.
         if not (self.watch_mode and self.record_players is not None):
             self.record_players = AttemptStore.players_for_game(config.to_record())
@@ -3784,21 +3795,16 @@ def card_art_credits(
 
 
 IMMUTABLE = "public, max-age=31536000, immutable"
-# Catalog printings can change, so the browser revalidates and gets 304 while
-# the image is unchanged.
-REVALIDATE = "no-cache"
 
 
-def _art_response(
-    path: Path | None, cache_control: str, request: Request | None = None
-) -> Response:
+def _art_response(path: Path | None, request: Request) -> Response:
     if path is None:
         return Response(status_code=204, headers={"Cache-Control": "no-store"})
     # Images are stored by printing (`<scryfall id>-<kind>.jpg`), so the file
     # name is the content's identity.
     etag = f'"{path.name}"'
-    headers = {"ETag": etag, "Cache-Control": cache_control}
-    if request is not None and request.headers.get("if-none-match") == etag:
+    headers = {"ETag": etag, "Cache-Control": IMMUTABLE}
+    if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
     return FileResponse(path, media_type="image/jpeg", headers=headers)
 
@@ -3812,8 +3818,8 @@ def get_card_faces(
 
 
 @app.get("/api/card-art/back.jpg")
-def card_back() -> Response:
-    return _art_response(card_art().back(), IMMUTABLE)
+def card_back(request: Request) -> Response:
+    return _art_response(card_art().back(), request)
 
 
 @app.get("/api/card-art/{kind}/{slug}.jpg")
@@ -3826,7 +3832,7 @@ def card_image(
     path = card_art().image(
         slug, kind, of, catalog=trace_store.TRACES_DIR / "play.sqlite"
     )
-    return _art_response(path, REVALIDATE, request)
+    return _art_response(path, request)
 
 
 @app.get("/api/opponents")
