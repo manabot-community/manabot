@@ -1,0 +1,9 @@
+<h1>QA #1348 / 24d3a8 (debug extension rebuilt at HEAD 5c5e115b46)</h1>
+<ul>
+<li>Verbatim #1348 script: flashback not offered with mana floats off; only Pass Priority; no PayOrNot AgentError (script's next() then raises StopIteration as expected).</li>
+<li>Pre-floated {G}{G} via Raucous Audience: cast offered, PayCost resolves, Swarm power 3, two Soldier tokens.</li>
+<li>SOS seed 780738 with HeuristicPlayer(max_actions=64): passes step 21, terminates normally at 251 steps.</li>
+<li>Rust: 10 cast_move/catalog_payment_rules tests pass.</li>
+<li>Not run: release engine budget (CI), full nextest suite.</li>
+<li>Fixes made in this pass: none needed.</li>
+</ul>
