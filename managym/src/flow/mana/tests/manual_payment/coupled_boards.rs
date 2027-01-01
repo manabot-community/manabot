@@ -5891,23 +5891,20 @@ fn squandered_resources_can_pay_after_the_land_type_supplier_sacrifices_itself()
         let resources = put(&mut game, "Squandered Resources");
         let petal = put(&mut game, "Lotus Petal");
         let dual = put(&mut game, "Tropical Island");
-        let moon = game
-            .state
-            .latest_objects()
-            .find(|(_, card)| card.name == "Blood Moon")
-            .unwrap()
-            .0;
+        let find = |game: &Game, name: &str| {
+            game.state
+                .latest_objects()
+                .find(|(_, card)| card.name == name)
+                .unwrap()
+                .0
+        };
+        let moon = find(&game, "Blood Moon");
         let supplier = game.live_permanent(petal).object;
         game.state[supplier].statics = game.state[moon].statics.clone();
         // No land sacrifice can remove the supplier. Its own cost or the
         // suffix after removing the last mining counter restores green.
         if last_counter {
-            let mine = game
-                .state
-                .latest_objects()
-                .find(|(_, card)| card.name == "Gemstone Mine")
-                .unwrap()
-                .0;
+            let mine = find(&game, "Gemstone Mine");
             game.state[supplier].activated_abilities = game.state[mine].activated_abilities.clone();
             game.state.change_counters(petal, CounterKind::Mining, 1);
         }
@@ -5996,15 +5993,9 @@ fn moon_payment(mode: ManaPayment, spell: &str) -> (Game, PermanentId, ObjectId)
             ("Calix, Guided by Fate", 1),
             ("Fires of Invention", 1),
             (spell, 1),
-            (MOON_DUALS[0], 1),
-            (MOON_DUALS[1], 1),
-            (MOON_DUALS[2], 1),
-            (MOON_DUALS[3], 1),
-            (MOON_DUALS[4], 1),
-            (MOON_DUALS[5], 1),
-            (MOON_DUALS[6], 1),
-            (MOON_DUALS[7], 1),
-        ],
+        ]
+        .into_iter()
+        .chain(MOON_DUALS.map(|name| (name, 1))),
     );
     game.keep_opening_hands();
     game.mana_payment[0] = mode;

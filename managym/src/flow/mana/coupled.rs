@@ -74,14 +74,14 @@ pub(super) enum PaymentCandidate {
 }
 
 impl PaymentModel<'_> {
-    fn land_outlet(&self) -> Option<&ManaActivation> {
+    fn land_outputs(&self) -> Option<&LandOutputs> {
         if !self.scan?.activation_facts.paid_output {
             return None;
         }
         self.sources
             .iter()
             .flat_map(|s| &s.abilities)
-            .find(|a| a.repeat_outputs.is_some())
+            .find_map(|a| a.repeat_outputs.as_deref())
     }
 
     /// The synchronous prefix uses only simple taps. It is safe when
@@ -404,9 +404,8 @@ impl<'a> CoupledPayment<'a> {
                 }
             }
         }
-        if model.land_outlet().is_some() {
-            return Obligation::mana_only(obligations)
-                .is_some_and(|cost| self.land_shortfall(self.game, model, pool, cost));
+        if model.land_outputs().is_some() {
+            return self.land_shortfall(self.game, model, pool, obligations);
         }
         obligations.iter().any(|obligation| match obligation {
             Obligation::Pay {
@@ -430,26 +429,29 @@ impl<'a> CoupledPayment<'a> {
         game: &Game,
         model: &PaymentModel<'_>,
         pool: &Mana,
-        cost: &ManaCost,
+        obligations: &[Obligation],
     ) -> bool {
-        if self.has_auxiliary_costs_or_sources()
-            || model.life_colors != 0
-            || game.life_to_mana_permission(self.player).is_some()
-        {
+        let Some(cost) = Obligation::mana_only(obligations) else {
             return false;
-        }
+        };
         let sources = &model.sources;
-        let short =
-            Self::net_shortfall(sources, pool, cost) || Self::color_shortfall(sources, pool, cost);
-        short && self.land_supply(game).is_some()
+        game.state.suspended_decision.is_none()
+            && (Self::net_shortfall(sources, pool, cost)
+                || Self::color_shortfall(sources, pool, cost))
+            && self.land_supply(game, model).is_some()
     }
 
     /// Only a nonland outlet can repeat here. Every other producer spends
     /// its own tap. In particular a land-type supplier can neither be chosen
     /// as a land nor leave through its own cost or last-counter suffix.
-    fn land_supply(&self, game: &Game) -> Option<LandSupply> {
+    fn land_supply(&self, game: &Game, model: &PaymentModel) -> Option<LandSupply> {
         use crate::state::card::StaticAbility;
-        if !Self::closed_board(game) || !game.state.effects.is_empty() {
+        if self.has_auxiliary_costs_or_sources()
+            || model.life_colors != 0
+            || game.life_to_mana_permission(self.player).is_some()
+            || !Self::closed_board(game)
+            || !game.state.effects.is_empty()
+        {
             return None;
         }
         let board = game.layer_board();
@@ -982,8 +984,11 @@ impl ManaSource {
     ) -> u64 {
         let mut sacrifices = 0;
         for ability in &self.abilities {
-            if ability.repeat_outputs.is_some() {
-                sacrifices += ability.repeat_supply(set);
+            if let Some(lands) = &ability.repeat_outputs {
+                sacrifices += lands
+                    .values()
+                    .filter(|types| !types.intersection(set).is_empty())
+                    .count() as u64;
             } else {
                 tap = tap.max(output(ability));
             }
@@ -1007,37 +1012,18 @@ impl<V: Copy, K: Copy + Eq> SourceClassCache<'_, V, K> {
     /// Only the current bill can observe these transitions. Held objects,
     /// auxiliary costs and reflective readers keep the full identity check.
     pub(super) fn share_land_transitions(&mut self, game: &Game, payment: &CoupledPayment) {
-        let Some(outlet) = self.model.land_outlet() else {
+        let Some(lands) = self.model.land_outputs() else {
             return;
         };
-        if payment.has_auxiliary_costs_or_sources()
-            || !payment.reservations.is_empty()
-            || !self.extra.is_empty()
-            || self.model.life_colors != 0
-            || game.life_to_mana_permission(payment.player).is_some()
-        {
+        if !payment.reservations.is_empty() || !self.extra.is_empty() {
             return;
         }
         let mut bills = self.obligations;
-        if let Some(suspended) = &game.state.suspended_decision {
-            let Decision::ManaUpfront {
-                activation,
-                departure_remaining: 1,
-                ..
-            } = &suspended.decision
-            else {
-                return;
-            };
-            if !matches!(
-                activation.output,
-                Effect::AddManaOfType {
-                    of: ManaTypeSource::PaidCouldProduce
-                }
-            ) || activation.mana_cost.mana_value != 0
-                || !activation.suffix.is_empty()
-            {
+        if game.state.suspended_decision.is_some() {
+            if !game.choosing_land_for_mana() {
                 return;
             }
+            // The manual menu includes the activation prefix. Search has already consumed it.
             if let [Obligation::Choose(_), Obligation::Pay { .. }, Obligation::Output { .. }, rest @ ..] =
                 bills
             {
@@ -1047,8 +1033,8 @@ impl<V: Copy, K: Copy + Eq> SourceClassCache<'_, V, K> {
         if !bills.is_empty() && Obligation::mana_only(bills).is_none() {
             return;
         }
-        if payment.land_supply(game) == Some(LandSupply::Independent) {
-            self.land_outputs = Some(outlet);
+        if payment.land_supply(game, self.model) == Some(LandSupply::Independent) {
+            self.land_outputs = Some(lands);
         }
     }
 
@@ -1056,12 +1042,9 @@ impl<V: Copy, K: Copy + Eq> SourceClassCache<'_, V, K> {
         let lands = self.land_outputs;
         self.get_matching(index, key, |_, other, source| {
             if let Some(lands) = lands {
-                let types = |source: &ManaSource| {
-                    lands
-                        .payer_outputs()
-                        .find_map(|(id, mask)| (id == source.permanent).then_some(mask))
-                };
-                if let (Some(a), Some(b)) = (types(other), types(source)) {
+                if let (Some(a), Some(b)) =
+                    (lands.get(&other.permanent), lands.get(&source.permanent))
+                {
                     return a == b;
                 }
             }
@@ -1396,6 +1379,9 @@ impl CoupledSearch<'_, '_> {
         pool: &Mana,
         obligations: &[Obligation],
     ) -> bool {
+        if model.land_outputs().is_some() {
+            return self.payment.land_shortfall(game, model, pool, obligations);
+        }
         let (cost, helped) = match game.state.suspended_decision.as_ref().map(|s| &s.decision) {
             Some(Decision::ManaUpfront { activation, .. }) => (&activation.mana_cost, false),
             Some(_) => return false,
@@ -1412,11 +1398,6 @@ impl CoupledSearch<'_, '_> {
                 _ => return false,
             },
         };
-        if model.land_outlet().is_some() {
-            return !helped
-                && game.state.suspended_decision.is_none()
-                && self.payment.land_shortfall(game, model, pool, cost);
-        }
         if model.life_colors != 0
             || self.payment.hand.is_some()
             || !CoupledPayment::tap_shortfall(&model.sources, pool, cost, helped, |ability| {

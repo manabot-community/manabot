@@ -45,7 +45,7 @@ use crate::{
 };
 use std::sync::Arc;
 
-fn payment_game<const N: usize>(seed: u64, deck: [(&str, usize); N]) -> Game {
+fn payment_game<'a>(seed: u64, deck: impl IntoIterator<Item = (&'a str, usize)>) -> Game {
     Game::new(
         vec![
             PlayerConfig::new(

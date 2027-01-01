@@ -4,7 +4,10 @@ use crate::support::{
     game::five_color_setup,
     play::{cast_owned, choose_mode, settle},
 };
-use managym::state::zone::ZoneType;
+use managym::{
+    agent::action::Action,
+    state::{game_object::PlayerId, zone::ZoneType},
+};
 
 #[test]
 fn prosperity_has_each_player_draw_x() {
@@ -604,17 +607,21 @@ fn flashed_necromancy_returns_a_blocker_that_trades_in_combat() {
     }
 }
 
+fn mana_mode(mode: usize) -> Action {
+    Action::ChooseMode {
+        player: PlayerId(0),
+        mode,
+    }
+}
+
 #[test]
 fn squandered_resources_freezes_the_controlled_dual_before_it_leaves() {
     use crate::support::{
         game::{five_color_unfunded_setup, until_end_of_turn},
         inspect::{card_of, zone_of},
-        play::{activate, selection_command},
+        play::{activate, select_card, selection_command, tap},
     };
-    use managym::{
-        agent::action::Action,
-        state::{effect::Modification, game_object::PlayerId, mana::Mana},
-    };
+    use managym::state::{effect::Modification, mana::Mana};
 
     let mut s = five_color_unfunded_setup(&["Squandered Resources", "Tropical Island", "Wastes"]);
     let resources = s.force_permanent_on_battlefield(0, "Squandered Resources");
@@ -622,7 +629,7 @@ fn squandered_resources_freezes_the_controlled_dual_before_it_leaves() {
     s.force_permanent_on_battlefield(1, "Island");
     let wastes = s.force_permanent_on_battlefield(0, "Wastes");
     until_end_of_turn(&mut s, dual, Modification::Control);
-    s.game_mut().state.permanents[dual].as_mut().unwrap().tapped = true;
+    tap(&mut s, dual);
     let dual = card_of(&s, dual);
     let wastes = card_of(&s, wastes);
     s.allow_priority_floats();
@@ -630,7 +637,7 @@ fn squandered_resources_freezes_the_controlled_dual_before_it_leaves() {
     assert_eq!(s.action_space().actions.len(), 2);
     let command = selection_command(&s, dual);
     let mut colorless = s.clone();
-    crate::support::play::select_card(&mut colorless, wastes);
+    select_card(&mut colorless, wastes);
     choose_mode(&mut colorless, 0);
     assert_eq!(
         colorless.game().state.players[0].mana_pool,
@@ -640,13 +647,7 @@ fn squandered_resources_freezes_the_controlled_dual_before_it_leaves() {
         s.game_mut().execute_semantic_command(&command).unwrap();
         assert_eq!(zone_of(s, dual), Some(ZoneType::Graveyard));
         assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
-        assert_eq!(
-            s.action_space().actions,
-            [0, 1].map(|mode| Action::ChooseMode {
-                player: PlayerId(0),
-                mode
-            })
-        );
+        assert_eq!(s.action_space().actions, [0, 1].map(mana_mode));
         for (mode, color) in ["U", "G"].into_iter().enumerate() {
             let mut branch = s.clone();
             choose_mode(&mut branch, mode);
@@ -691,7 +692,7 @@ fn squandered_resources_casts_visionary_by_tapping_then_sacrificing_or_using_poo
     use crate::support::{
         game::{five_color_unfunded_setup, move_to_hand},
         inspect::{card_of, zone_of},
-        play::{activate, cast_card, pay_rest, select_card, tap_for_mana},
+        play::{activate, cast_card, pay_rest, select_card, tap, tap_for_mana},
     };
     use managym::state::player::ManaPayment;
 
@@ -712,7 +713,9 @@ fn squandered_resources_casts_visionary_by_tapping_then_sacrificing_or_using_poo
             let mut payers = Vec::new();
             for &name in lands {
                 let land = s.force_permanent_on_battlefield(0, name);
-                s.game_mut().state.permanents[land].as_mut().unwrap().tapped = lands.len() == 2;
+                if lands.len() == 2 {
+                    tap(&mut s, land);
+                }
                 payers.push((name, land, card_of(&s, land)));
             }
             let spell = move_to_hand(&mut s, "Leaf-Crowned Visionary");
@@ -748,7 +751,7 @@ fn squandered_resources_uses_city_of_brass_once_for_each_of_two_colors() {
         inspect::{card_of, zone_of},
         play::{activate, cast_card, castable, pay_rest, select_card, tap_for_mana},
     };
-    use managym::{agent::action::Action, state::player::ManaPayment};
+    use managym::state::player::ManaPayment;
 
     for mode in [ManaPayment::Auto, ManaPayment::Manual] {
         let mut s = five_color_unfunded_setup(&[
@@ -767,21 +770,11 @@ fn squandered_resources_uses_city_of_brass_once_for_each_of_two_colors() {
         cast_card(&mut s, spell);
         if mode == ManaPayment::Manual {
             activate(&mut s, city, 0);
-            let modes = |s: &crate::support::game::Scenario| {
-                s.action_space()
-                    .actions
-                    .iter()
-                    .filter_map(|a| match a {
-                        Action::ChooseMode { mode, .. } => Some(*mode),
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>()
-            };
-            assert_eq!(modes(&s), [0, 1]);
+            assert_eq!(s.action_space().actions, [0, 1].map(mana_mode));
             choose_mode(&mut s, 0);
             activate(&mut s, resources, 0);
             select_card(&mut s, city_card);
-            assert_eq!(modes(&s), [1]);
+            assert_eq!(s.action_space().actions, [mana_mode(1)]);
             choose_mode(&mut s, 1);
             tap_for_mana(&mut s, forest);
             tap_for_mana(&mut s, mountain);
@@ -803,10 +796,10 @@ fn squandered_resources_uses_city_of_brass_once_for_each_of_two_colors() {
 fn squandered_resources_under_blood_moon_leaves_only_the_fires_alternative() {
     use crate::support::{
         game::{five_color_unfunded_setup, move_to_hand},
-        inspect::top_spell,
+        inspect::{has_action, top_spell},
         play::{cast_card, castable, pay_rest},
     };
-    use managym::{agent::action::Action, state::player::ManaPayment};
+    use managym::state::player::ManaPayment;
 
     for mode in [ManaPayment::Auto, ManaPayment::Manual] {
         let mut s = five_color_unfunded_setup(&[
@@ -835,11 +828,7 @@ fn squandered_resources_under_blood_moon_leaves_only_the_fires_alternative() {
         assert!(!castable(&mut s, spell));
         s.force_permanent_on_battlefield(0, "Fires of Invention");
         cast_card(&mut s, spell);
-        assert!(!s
-            .action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::Decline { .. })));
+        assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
         pay_rest(&mut s);
         assert_eq!(top_spell(&s).spent.total(), 0);
     }

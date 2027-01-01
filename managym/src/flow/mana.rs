@@ -585,7 +585,7 @@ struct SourceClassCache<'a, V, K = u8> {
     candidates: Vec<&'a ChosenCandidates>,
     projection: Option<PurposeProjection>,
     classes: Vec<(usize, K, V)>,
-    land_outputs: Option<&'a ManaActivation>,
+    land_outputs: Option<&'a LandOutputs>,
 }
 
 impl<'a, V: Copy, K: Copy + Eq> SourceClassCache<'a, V, K> {
@@ -1133,6 +1133,9 @@ struct TapOptions {
     need_taps: bool,
 }
 
+/// Each land can supply one of its types once. ChosenCandidates owns the order.
+type LandOutputs = FastHashMap<PermanentId, ManaTypeSet>;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ManaActivation {
     kind: ManaActivationKind,
@@ -1141,8 +1144,7 @@ struct ManaActivation {
     tap_source: bool,
     /// Distinct other permanents the activation taps or sacrifices.
     chosen: Option<ChosenObjects>,
-    /// One choice of type per sacrifice, in the unreserved candidate order.
-    repeat_outputs: Option<Arc<[ManaTypeSet]>>,
+    repeat_outputs: Option<Arc<LandOutputs>>,
     limited: bool,
     source_departure: Option<How>,
     counter_cost: Option<ManaCounterCost>,
@@ -1186,23 +1188,6 @@ struct ManaCounterCost {
 }
 
 impl ManaActivation {
-    fn payer_outputs(&self) -> impl Iterator<Item = (PermanentId, ManaTypeSet)> + '_ {
-        self.chosen
-            .iter()
-            .flat_map(|cost| cost.candidates.iter().copied())
-            .zip(
-                self.repeat_outputs
-                    .iter()
-                    .flat_map(|types| types.iter().copied()),
-            )
-    }
-
-    fn repeat_supply(&self, set: ManaTypeSet) -> u64 {
-        self.payer_outputs()
-            .filter(|(_, types)| !types.intersection(set).is_empty())
-            .count() as u64
-    }
-
     fn obligations(&self) -> Vec<Obligation> {
         let mut obligations = Vec::new();
         if let Some(chosen) = self.chosen.as_ref().filter(|chosen| chosen.remaining > 0) {
@@ -4473,26 +4458,16 @@ impl Game {
                 {
                     continue;
                 }
-                self.add_producible_types(effect, &source, permanent.chosen.as_deref(), &mut types);
+                let current =
+                    self.current_mana_output(effect, &source, permanent.chosen.as_deref());
+                if let Some(outputs) = mana_output_choices(current.as_ref().unwrap_or(effect)) {
+                    for mana in outputs {
+                        types.insert(mana_types_of(&mana));
+                    }
+                }
             }
         }
         types
-    }
-
-    fn add_producible_types(
-        &self,
-        effect: &Effect,
-        frame: &Frame,
-        chosen: Option<&ValueChoice>,
-        types: &mut ManaTypeSet,
-    ) {
-        let current = self.current_mana_output(effect, frame, chosen);
-        for mana in mana_output_choices(current.as_ref().unwrap_or(effect))
-            .iter()
-            .flatten()
-        {
-            types.insert(mana_types_of(mana));
-        }
     }
 
     /// Resolve the announced text against the board at this point in payment.
@@ -5236,34 +5211,35 @@ impl Game {
                     continue;
                 }
                 let chosen = self.mana_cost_choice(&board, player, permanent, ability);
-                let paid_output =
-                    chosen.is_some() && output.context_reads().reads(ContextMask::PAID_COST);
+                let paid = chosen
+                    .as_ref()
+                    .filter(|_| output.context_reads().reads(ContextMask::PAID_COST));
+                let paid_output = paid.is_some();
                 let mut repeat_outputs = None;
                 let outputs = if let (
                     Some(cost),
                     Effect::AddManaOfType {
                         of: ManaTypeSource::PaidCouldProduce,
                     },
-                ) = (&chosen, output)
+                ) = (paid, output)
                 {
-                    // CR 106.7. Preserve empty masks and repeated types. Only
-                    // the modes for one activation may be deduplicated.
+                    let mut lands = LandOutputs::with_capacity_and_hasher(
+                        cost.candidates.len(),
+                        Default::default(),
+                    );
                     let mut union = ManaTypeSet::EMPTY;
                     let mut empty = false;
-                    let types: Arc<[_]> = cost
-                        .candidates
-                        .iter()
-                        .map(|&id| {
-                            let types = self.producible_types(id, board.view(id), true);
-                            union.insert(types);
-                            empty |= types.is_empty();
-                            types
-                        })
-                        .collect();
-                    if types.is_empty() {
+                    for &id in cost.candidates.iter() {
+                        let types = self.producible_types(id, board.view(id), true);
+                        lands.insert(id, types);
+                        union.insert(types);
+                        empty |= types.is_empty();
+                    }
+                    if lands.is_empty() {
                         continue;
                     }
-                    repeat_outputs = Some(types);
+                    // Only single-activation modes can be deduplicated.
+                    repeat_outputs = Some(Arc::new(lands));
                     Some(
                         union
                             .iter()
@@ -5271,7 +5247,7 @@ impl Game {
                             .chain(empty.then(Mana::default))
                             .collect(),
                     )
-                } else if let Some(cost) = chosen.as_ref().filter(|_| paid_output) {
+                } else if let Some(cost) = paid {
                     // The ordered search commits the exact choice. The supply
                     // scan only needs distinct possible outputs across payers.
                     let mut seen = FastHashSet::default();
@@ -8607,6 +8583,15 @@ impl Game {
         }
     }
 
+    fn choosing_land_for_mana(&self) -> bool {
+        matches!(
+            self.state.suspended_decision.as_ref().map(|s| &s.decision),
+            Some(Decision::ManaUpfront { activation, departure_remaining: 1, .. })
+                if matches!(activation.output, Effect::AddManaOfType { of: ManaTypeSource::PaidCouldProduce })
+                    && activation.mana_cost.mana_value == 0 && activation.suffix.is_empty()
+        )
+    }
+
     /// Payment sources are in battlefield order. Check only the selected
     /// permanent when committing a choice.
     pub(super) fn mana_chosen_cost_actions(
@@ -8628,21 +8613,16 @@ impl Game {
                 .is_some_and(|payment| payment.choice_funds_payment(&pool, &obligations));
         // Share only feasibility within this menu. A submitted object always
         // gets its own pinned search, even if another choice was equivalent.
-        let paid_land = choice.how == How::Sacrificed
-            && matches!(
-                self.state.suspended_decision.as_ref().map(|s| &s.decision),
-                Some(Decision::ManaUpfront { activation, .. })
-                    if matches!(activation.output, Effect::AddManaOfType { of: ManaTypeSource::PaidCouldProduce })
-            );
-        let mut classes = (selected.is_none()
-            && choice.candidates.len() > 1
-            && (model.coupled.is_none() || choice.how == How::Exiled || paid_land))
-            .then(|| SourceClassCache::new(&model, &obligations, &[]));
-        if let (Some(classes), Some(payment)) = (&mut classes, &model.coupled) {
-            if choice.how == How::Sacrificed {
+        let mut classes = match (model.coupled.as_deref(), choice.how) {
+            _ if selected.is_some() || choice.candidates.len() <= 1 => None,
+            (None, _) | (_, How::Exiled) => Some(SourceClassCache::new(&model, &obligations, &[])),
+            (Some(payment), How::Sacrificed) if self.choosing_land_for_mana() => {
+                let mut classes = SourceClassCache::new(&model, &obligations, &[]);
                 classes.share_land_transitions(self, payment);
+                Some(classes)
             }
-        }
+            _ => None,
+        };
         model
             .sources
             .iter()
