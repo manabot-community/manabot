@@ -8,3 +8,7 @@
 ## Pass 1
 - Used the existing batched `interchangeable_permanent_reps` for Food search and menu checks. This shares a single reference census across candidates and preserves individual legal choices.
 - Nested the task's local native lock around the engine guide's native build lock. Both locks released between commands.
+
+## Pass 2
+- The catalog tests are under `--test catalog` and BLB under `--test a_c`, as listed in the card testing guide. The planned `--test cards` and `--test definitions` do not exist.
+- No native extension is installed here. Both full refresh commands require a rebuilt release extension, excluded from this step. Use the local snapshot to add the single printing and fixture now and defer native refresh verification.

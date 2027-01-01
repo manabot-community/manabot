@@ -7,9 +7,9 @@ Add inline `Forage` mana-ability cost and payment-solver support (a `forage` fla
 **Headless acceptance demo:**
 ```bash
 /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 RUSTC_WRAPPER=sccache \
-  cargo test --no-run -p managym-cards --test cards && \
+  cargo test --no-run -p managym-cards --test a_c && \
 perl -e 'alarm 285; exec @ARGV' -- \
-  cargo test -p managym-cards --test cards -- --test-threads 2 thornvault_forager
+  cargo test -p managym-cards --test a_c -- --test-threads 2 thornvault_forager
 ```
 Passes directed end-to-end Rust tests proving:
 1. `{T}: Add {G}` pays as an ordinary fixed mana tap without foraging.
@@ -92,17 +92,11 @@ Migration-only pieces: none (`forage: bool` is omitted when false; no existing s
 
 Pass 1 complete in `ddec6df2df` — one inline activation, receipt-backed Forage choices, coupled search, payer-only views, and tests. Target `cargo test -p managym-engine --lib -- forage_mana` (the extension package matches zero tests). Use distinct graveyard cards in the BLB demo because identical Forest offers fold. For source-bound restrictions use `record_continuous` with the source object bound.
 
-### Pass 2: Admit `blb.thornvault_forager`, fixtures, and directed card tests
-- Author `blb.thornvault_forager` in `managym/cards/data/blb.json` (format via `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`).
-- Run `scripts/cards/refresh_printings.py` (with local Scryfall snapshot `/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz`) and `scripts/refresh_card_fixture.py` for `blb`.
-- Add Oracle rulings entries for `blb.thornvault_forager` in `managym/tests/fixtures/oracle_rulings/blb.jsonl` (fetching/checking its rulings via Scryfall or `rulings_census.py --set blb`).
-- Add directed tests in `managym/cards/tests/cards/blb.rs` covering all three abilities, Food + graveyard Forage mana payment, `GameEvent::Foraged` triggers (e.g. Camellia / Corpseberry Cultivator), Ygra self-sacrifice, opponent-cannot-respond off-the-stack timing, graveyard/Food competition, and Squirrel tutor + fail-to-find shuffle.
-- Document Forage mana abilities in `docs/engine.md` (and a brief example in `managym/README.md` matching the Cryptex section).
-- Verify: `cargo test -p managym-cards --test catalog --test definitions --test cards -- thornvault_forager`.
+Pass 2 complete in `b6b9477aaa` — admitted Thornvault Forager, printing, snapshot and five rulings. Seven directed tests, four catalog checks and BLB rulings census passed. The coverage assumption failed on Heirloom Epic (see correction below).
 
 ### Pass 3: Extension rebuild, censuses, API/budget verification & bounded QA
 - Rebuild native extension via `/usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 RUSTC_WRAPPER=sccache uv run python scripts/build_managym_extension.py`.
-- Run `uv run python scripts/cards/coverage.py --set blb` (confirming 277/277 = 100%), `uv run python scripts/rulings_census.py --set blb`, `uv run python scripts/judge_qa_census.py check`, and `uv run python scripts/public_api.py check`.
+- Run `uv run python scripts/cards/coverage.py report --set blb` (authored count only, see correction below), `uv run python scripts/rulings_census.py --set blb`, `uv run python scripts/judge_qa_census.py check`, and `uv run python scripts/public_api.py check`.
 - Run formatting, clippy, and targeted Rust + Python QA suites (`cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets`, `cargo test` across affected crates, `uv run python -m pytest` on affected Python tests, and bounded `stress_states.py` / `bench_states.py` check for Forage mana boards).
 
 ## Review targets
@@ -126,3 +120,9 @@ For `ship-review`.
 
 - `docs/engine.md` — added `### Forage mana abilities` and updated the policy-input payment graph paragraph for `CostComponent::Forage` progress/offers.
 - `managym/README.md` — added `Thornvault Forager` (`{T}, Forage`) example for manual/automatic payment and solver composition under `### Manual mana sources`, and linked forage mana abilities beside collect-evidence mana abilities in the exact-search note.
+
+## Pass 2 correction to the coverage assumption
+
+The current base `3dc4f8fc0c` lacks **Heirloom Epic** (BLB #246, `43037ef5-09e8-4881-beff-ed38cf7574c6`). Thornvault Forager alone does not close BLB here. The local 2026-12-18 Scryfall snapshot and `.lf/wave/coverage/research/standard-2026-11/sets/blb.jsonl` both have 279 distinct identities including starter cards. After this admission the printing index matches 278/279, missing only Heirloom Epic. Excluding the two starter exclusives Bria and Byrke yields 276/277 after this card. The prototype branch `origin/jack-heart/7124f9-cube-blb-100` has an Heirloom Epic definition, engine work and tests in `4ae462aca5`, `01e3b241a8`, `36af66f549`, but lacks the printing and fixture updates and includes unrelated Squandered Resources changes. No matching live Work found. Do not merge that branch. Replan the separate Heirloom Epic dependency before asserting 100%.
+
+Use `scripts/cards/coverage.py report --set blb --bulk <local snapshot>`. BLB is absent from `.lf/wave/coverage/targets.tsv`, so this command only counts authored definitions and tests, excluding reprints. Check the actual Oracle IDs separately against the inventory. The BLB rulings census passed in pass 2 (908 rows, zero missing or stale, one existing Essence Channeler need for The Ozolith). Full printing and Scryfall refresh CLIs require an extension and will cover all sets, so check the diff for unrelated edits. The extension helper forces release and belongs at pre-PR verification, outside the implement step.
