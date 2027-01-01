@@ -4282,8 +4282,7 @@ mod creatures_part_3 {
 
     #[test]
     fn arcane_proxy_reads_its_own_power_for_the_target_limit() {
-        let (_, cards) = proxy_targets(SpellProfile::Prototype, "1UU");
-        let (s, _) = proxy_targets(SpellProfile::Prototype, "1UU");
+        let (s, cards) = proxy_targets(SpellProfile::Prototype, "1UU");
         let offered = offered_targets(&s);
         assert!(offered.contains(&Target::GraveyardCard(cards[0])));
         assert!(!offered.contains(&Target::GraveyardCard(cards[1])));
@@ -4349,6 +4348,161 @@ mod creatures_part_3 {
             "illegal target: not exiled, no copy"
         );
         assert!(s.game().state.stack_objects.is_empty());
+    }
+
+    // Free-cast copy rulings (CR 118.9, 601.2b, 601.2f) ----------------------
+
+    /// Cast a front-face Arcane Proxy targeting `spell` in the graveyard and
+    /// stop at the window offering its copy, with `board` (player, card) on
+    /// the battlefield first.
+    fn proxy_copy_window(spell: &str, board: &[(usize, &str)]) -> (Scenario, ObjectId) {
+        let mut names = vec!["Arcane Proxy", spell];
+        names.extend(board.iter().map(|(_, n)| *n));
+        let mut s = five_color_unfunded_setup(&names);
+        for (player, name) in board {
+            s.force_permanent_on_battlefield(*player, name);
+        }
+        let card = plant_in_graveyard(&mut s, 0, spell);
+        cast_with(&mut s, "Arcane Proxy", Some(SpellProfile::Front), "7", 0);
+        for _ in 0..20 {
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        for _ in 0..20 {
+            if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+                return (s, card);
+            }
+            s.pass_priority();
+        }
+        panic!("no copy window: {:?}", s.action_space());
+    }
+
+    /// Accept the copy, then answer every choice with its first option while
+    /// recording each offer label; returns once the stack is empty.
+    fn proxy_cast_copy(s: &mut Scenario) -> Vec<String> {
+        proxy_cast_copy_preferring(s, "", None)
+    }
+
+    /// Like `proxy_cast_copy`, but answers with the first offer whose label
+    /// contains `prefer` when there is one.
+    fn proxy_cast_copy_preferring(
+        s: &mut Scenario,
+        prefer: &str,
+        target: Option<Target>,
+    ) -> Vec<String> {
+        use crate::support::inspect::offer_labels;
+        let copy = s
+            .action_space()
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                managym::agent::action::Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .expect("the copy is offered");
+        crate::support::play::select_card(s, copy);
+        let mut seen = Vec::new();
+        for _ in 0..60 {
+            let labels = offer_labels(s);
+            let preferred = labels
+                .iter()
+                .position(|l| !prefer.is_empty() && l.contains(prefer));
+            seen.extend(labels);
+            if let (Some(target), ActionSpaceKind::ChooseTarget) = (target, s.action_space().kind) {
+                assert!(s.choose_target(target), "{target:?} is a legal target");
+                continue;
+            }
+            match s.action_space().kind {
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => break,
+                ActionSpaceKind::Priority => s.pass_priority(),
+                _ => s.step_action(preferred.unwrap_or(0)),
+            }
+        }
+        seen
+    }
+
+    /// CR 118.9: "without paying its mana cost" bars alternative costs.
+    #[test]
+    fn arcane_proxy_copy_cannot_use_an_alternative_cost() {
+        let (mut s, _) = proxy_copy_window("Snuff Out", &[(1, "Gray Ogre")]);
+        let ogre = s.battlefield_permanents_named(1, "Gray Ogre")[0];
+        let life = s.life(0);
+        let seen = proxy_cast_copy_preferring(&mut s, "", Some(Target::Permanent(ogre)));
+        assert!(
+            !seen.iter().any(|l| l.to_lowercase().contains("life")),
+            "{seen:?}"
+        );
+        assert_eq!(s.life(0), life, "no life paid for an alternative cost");
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+    }
+
+    /// CR 601.2b, 601.2f: an optional additional cost (kicker) is still
+    /// offered on a free cast and raises its total cost.
+    #[test]
+    fn arcane_proxy_copy_may_still_pay_an_optional_additional_cost() {
+        let (mut s, _) = proxy_copy_window("Burst Lightning", &[(1, "Gray Ogre")]);
+        s.set_player_mana_pool(0, "4");
+        let seen = proxy_cast_copy(&mut s);
+        assert!(
+            seen.iter().any(|l| l == "DeclineChoice") && seen.iter().any(|l| l == "PayCost"),
+            "an optional additional cost is offered: {seen:?}"
+        );
+    }
+
+    /// CR 601.2b: a mandatory additional cost is owed on a free cast.
+    #[test]
+    fn arcane_proxy_copy_must_pay_a_mandatory_additional_cost() {
+        let (mut s, _) =
+            proxy_copy_window("Embrace Oblivion", &[(0, "Sol Ring"), (1, "Gray Ogre")]);
+        let ogre = s.battlefield_permanents_named(1, "Gray Ogre")[0];
+        let seen =
+            proxy_cast_copy_preferring(&mut s, "Sacrifice Sol Ring", Some(Target::Permanent(ogre)));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Sol Ring").len(),
+            0,
+            "{seen:?}"
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").len(),
+            0,
+            "{seen:?}"
+        );
+    }
+
+    /// CR 107.3b, 601.2b: X is 0 for a spell cast without paying its cost.
+    #[test]
+    fn arcane_proxy_copy_of_an_x_spell_has_x_zero() {
+        let (mut s, _) = proxy_copy_window("Goblin Negotiation", &[(1, "Gray Ogre")]);
+        let seen = proxy_cast_copy(&mut s);
+        assert!(
+            !seen.iter().any(|l| l.starts_with("X =")),
+            "X is not announced: {seen:?}"
+        );
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
+
+    /// The copy is optional and is offered only during resolution.
+    #[test]
+    fn arcane_proxy_copy_may_be_declined_and_is_never_offered_again() {
+        let (mut s, card) = proxy_copy_window("Lightning Bolt", &[]);
+        let life = s.life(1);
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
+        settle_all(&mut s);
+        assert_eq!(s.life(1), life);
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+        assert!(s.game().state.stack_objects.is_empty());
+        assert!(!can_cast_from_exile(&s, card));
+    }
+
+    fn can_cast_from_exile(s: &Scenario, card: ObjectId) -> bool {
+        s.action_space().actions.iter().any(|a| {
+            matches!(a, managym::agent::action::Action::CastSpell { object, .. } if *object == now(s, card))
+        })
     }
 
     #[test]
