@@ -651,6 +651,7 @@ def resume_learning(saved: dict[str, object], current: dict[str, object]) -> Non
     if saved.get("gradient") == "damped_policy":
         # The counts digest includes 0.3.4's inactive update clocks.
         saved = deepcopy(saved)
+        saved.setdefault("adamw_weight_decay", None)
         wsd = saved.get("wsd_schedule")
         for section, key in (
             (saved, "iteration_schedule"),
