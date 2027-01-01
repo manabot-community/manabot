@@ -31,3 +31,5 @@
 
 8. **Arms are compared at the largest common u50 update, with the 4.0h endpoint secondary (plan review, 2026-12-31):**
    - Six 20 GiB jobs cannot share one host, so equal seconds do not mean equal compute across differently packed machines. Exact quota makes each update exactly 16,384 learner decisions, which is comparable anywhere. The 4.0h stop from the brief is unchanged.
+
+9. **Frozen census interpretation (Pass 1).** The six raw arrow labels resolve by list contents and nearest named shells to Selesnya Aggro (912137), Dimir Aggro (915390), UW Control (913714), Dimir Control (922673), 4/5C Control (924384), Red Deck Wins (922645). 924384 and 922645 are the least certain, 20 and 17 swaps from their nearest named lists. Keep raw labels and event weights, use the smallest deck ID as the cluster ID, and hold out late components only when *every* entry is late. Independent Standard draws allow mirrors. The source and schedule return together so a mixed roster cannot silently lose its intended weights in the example.
