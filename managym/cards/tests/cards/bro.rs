@@ -2933,6 +2933,31 @@ mod rulings_1 {
         assert_eq!(damage_amounts(&s), vec![2, 2]);
     }
 
+    /// Ruling 2022-10-14: damage that is entirely prevented gets no bonus. A
+    /// red attacker under Darkness deals nothing; without it the same attack
+    /// deals 2 + 1.
+    #[test]
+    fn mechanized_warfare_adds_nothing_to_fully_prevented_combat_damage() {
+        use crate::support::play::attack_with;
+        let combat = |prevent: bool| {
+            let mut s = five_color_setup(&["Mechanized Warfare", "Gray Ogre", "Darkness"]);
+            s.force_permanent_on_battlefield(0, "Mechanized Warfare");
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            crate::support::game::clear_summoning_sickness(&mut s, ogre);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, ogre);
+            if prevent {
+                s.set_player_mana_pool(0, "B");
+                cast(&mut s, "Darkness");
+                settle(&mut s);
+            }
+            s.advance_to_active_step(0, StepKind::EndOfCombat);
+            (s.life(1), damage_amounts(&s))
+        };
+        assert_eq!(combat(true), (20, vec![]));
+        assert_eq!(combat(false), (17, vec![3]));
+    }
+
     /// A later setter overwrites an earlier one, so a creature already at
     /// some other base power and toughness becomes 4/4.
     #[test]
@@ -2975,6 +3000,50 @@ mod rulings_1 {
         settle(&mut s);
         assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Battlefield));
         assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    /// Ruling 2022-10-14: the free cast may pay an optional additional cost
+    /// such as kicker, paid from the pool.
+    #[test]
+    fn one_with_the_multiverse_free_cast_may_pay_kicker() {
+        use crate::support::{
+            inspect::top_spell,
+            play::{choose, pay_rest},
+        };
+        use managym::{agent::action::Action, flow::cast_permission::PlayRoute};
+        let mut s = five_color_unfunded_setup(&["One with the Multiverse", "Goblin Bushwhacker"]);
+        s.force_permanent_on_battlefield(0, "One with the Multiverse");
+        let card = move_to_hand(&mut s, "Goblin Bushwhacker");
+        s.set_player_mana_pool(0, "R");
+        choose(&mut s, |a| {
+            matches!(a, Action::CastSpell { object, route: Some(route), .. }
+                if *object == card && *route != PlayRoute::Hand)
+        });
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        pay_rest(&mut s);
+        assert!(top_spell(&s).announced_costs.has_optional_additional_cost());
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+    }
+
+    /// Ruling 2022-10-14: no alternative cost rides along with the free cast,
+    /// so Snuff Out does not take 4 life.
+    #[test]
+    fn one_with_the_multiverse_free_cast_bars_alternative_costs() {
+        use crate::support::play::{resolve_top, spend_colorless};
+        let mut s = five_color_unfunded_setup(&["One with the Multiverse", "Snuff Out", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "One with the Multiverse");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let snuff = move_to_hand(&mut s, "Snuff Out");
+        let life = s.life(0);
+        cast_card(&mut s, snuff);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        settle(&mut s);
+        let _ = spend_colorless;
+        assert_eq!(s.life(0), life);
+        assert_eq!(zone_of(&s, now(&s, snuff)), Some(ZoneType::Graveyard));
     }
 
     /// A returning copy is a new object whose free cast is unspent.
