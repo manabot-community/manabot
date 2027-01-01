@@ -916,13 +916,14 @@ impl ValueEnv for GameValueEnv<'_> {
                 })
             });
         }
-        let paid_property = |object, how| {
-            // If the paying appearance is gone, read it where it paid (CR 608.2h).
-            let object = game.paid_appearance(object, how).unwrap_or(object);
+        // CR 608.2h: read the recorded appearance even after it changes zones.
+        let recorded_property = |object| {
             live_or_lki(object)
                 .or_else(|| property_of(object))
                 .or_else(|| game.departed_card_property(object, property))
         };
+        let paid_property =
+            |object, how| recorded_property(game.paid_appearance(object, how).unwrap_or(object));
         match of {
             ObjectSelector::This => {
                 let value = match self.asker {
@@ -1027,15 +1028,25 @@ impl ValueEnv for GameValueEnv<'_> {
                         .filter_map(|paid| paid_property(paid.object, paid.how)),
                 ),
             ),
-            // A remembered permanent that has left is read as it last
-            // existed (CR 608.2h): "that creature deals damage equal to its power".
-            ObjectSelector::Remembered => Some(aggregate.properties(
-                self.frame?.scope().remembered.iter().filter_map(|binding| {
-                    live_or_lki(binding.object)
-                        .or_else(|| property_of(binding.object))
-                        .or_else(|| game.departed_card_property(binding.object, property))
-                }),
-            )),
+            ObjectSelector::Remembered => Some(
+                aggregate.properties(
+                    self.frame?
+                        .scope()
+                        .remembered
+                        .iter()
+                        .filter_map(|binding| recorded_property(binding.object)),
+                ),
+            ),
+            ObjectSelector::CardsThisWay => Some(
+                aggregate.properties(
+                    self.frame?
+                        .results()
+                        .this_way
+                        .iter()
+                        .copied()
+                        .filter_map(recorded_property),
+                ),
+            ),
             _ => aggregate.read(|add| {
                 self.for_each_object(of, |object, view| {
                     let value = if let Some((id, view)) = view {
@@ -6264,6 +6275,41 @@ impl Game {
                     ExileStop::TotalManaValue(_) => (exiled, Vec::new()),
                 };
                 frame.select_scope(selected, rest, None, effects.clone());
+                None
+            }
+            Effect::Discover { value } => {
+                // CR 701.57a, 107.1b: N is read once; the completion event
+                // follows the cast-or-hand and bottom placement (CR 701.57b).
+                let value = self.effect_value(value, frame).max(0);
+                let player = frame.actor;
+                let nonland = CardPredicate::nonland();
+                let (mut passed, hit) = self.exile_until(player, |game, top| {
+                    i32::from(game.object_mana_value(top)) <= value
+                        && game.object_matches_predicate(top, &nonland, Asker::Frame(frame))
+                });
+                if hit.is_some() {
+                    passed.pop();
+                }
+                // "The discovered card" (Hit the Mother Lode) reads what was exiled.
+                let hit: Vec<_> = hit.into_iter().collect();
+                frame.results_mut().this_way.clone_from(&hit);
+                frame.complete_with_event(GameEvent::Discovered {
+                    player,
+                    value: value as u32,
+                });
+                let mut cast = CastWindow::new(CastFrom::Objects(ObjectSelector::Selected)).free();
+                cast.mana_value = Some(CastManaValue::TotalAtMost(EffectValue::Fixed(value)));
+                cast.if_none_cast = vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)];
+                let mut to_bottom = Effect::move_to(ObjectSelector::Unselected, ZoneType::Library);
+                if let Effect::Move { library_end, .. } = &mut to_bottom {
+                    *library_end = Some(LibraryEnd::BottomRandom);
+                }
+                frame.select_scope(
+                    hit,
+                    passed,
+                    None,
+                    vec![Effect::MayCast(Box::new(cast)), to_bottom],
+                );
                 None
             }
             Effect::Paradigm => {
