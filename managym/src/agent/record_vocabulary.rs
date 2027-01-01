@@ -290,6 +290,7 @@ macro_rules! witnesses {
 
 pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     attacked: true,
+    attacked_player_or_planeswalker: true,
     speed_trigger_fired: true,
     permanents_sacrificed: 1,
     land_entered: true,
@@ -608,7 +609,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
         PermanentsReturnedToHand, CreaturesLeft, CreaturesExiled, FoodsSacrificed, ArtifactsSacrificed, Descended,
         FaceDownPermanentsEntered, PermanentsTurnedFaceUp, ArtifactsDied,
-        CreatureCardsPutIntoGraveyard, CrimesCommitted,
+        CreatureCardsPutIntoGraveyard, CrimesCommitted, AttackedPlayerOrPlaneswalker,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
@@ -876,7 +877,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         CollectEvidence { min_value: 6, value: 2, linked: false },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4, types: Default::default() },
-        Craft { predicate: creature(), min: 1, chosen: 1 },
+        Craft { predicate: creature(), min: 1, slots: vec![creature()], chosen: 1 },
         Mana { cost: ManaCost::parse("{1}"), help },
         RemoveCounters {
             from: this.clone(),
@@ -947,7 +948,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ExileTotalManaValueX { predicate: creature(), another: true },
         ExileTotalManaValue { predicate: creature(), another: true, total: 3 },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
-        Craft { predicate: creature(), min: 1 },
+        Craft { predicate: creature(), min: 1, slots: vec![creature()] },
         GenericMana(Box::new(EffectValue::Fixed(1))),
     );
     register_rules(
@@ -1102,7 +1103,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             controlled_by: managym_state::ability::Actor::You,
             effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1, divisor: 1, who: Actor::AnyPlayer, players: false
         },
-        MultiplyTokens { controlled_by: Actor::You, multiplier: 2 },
+        MultiplyTokens { controlled_by: Actor::You, predicate: creature(), multiplier: 2 },
         Regenerate,
         ShieldDestruction,
         DestroyInstead { whose, predicate: Box::new(creature()), another: true, remove: CounterKind::PlusOnePlusOne },
@@ -1283,6 +1284,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
     register_rules(out, &GameEvent::Connived { player });
+    // Explore operands are visible references, not serialized object IDs.
+    out.push(runtime_token(TokenKind::Variant, "GameEvent::Explored"));
     register_rules(
         out,
         &GameEvent::RingTempted {

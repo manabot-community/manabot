@@ -544,6 +544,9 @@ impl<'a> GameValueEnv<'a> {
                 visit(lki.object, Some(lki));
             }
         }
+        if *super::value::selector_base(of) == ObjectSelector::Departed {
+            return Some(());
+        }
         for object in frame
             .results()
             .moved
@@ -897,7 +900,10 @@ impl ValueEnv for GameValueEnv<'_> {
                     .or_else(|| game.card_property(object, property))
             }
         };
-        if *super::value::selector_base(of) == ObjectSelector::Moved {
+        if matches!(
+            super::value::selector_base(of),
+            ObjectSelector::Moved | ObjectSelector::Departed
+        ) {
             return aggregate.read(|add| {
                 self.for_each_moved(of, |object, lki| {
                     let value = lki.map_or_else(
@@ -1025,7 +1031,9 @@ impl ValueEnv for GameValueEnv<'_> {
             // existed (CR 608.2h): "that creature deals damage equal to its power".
             ObjectSelector::Remembered => Some(aggregate.properties(
                 self.frame?.scope().remembered.iter().filter_map(|binding| {
-                    live_or_lki(binding.object).or_else(|| property_of(binding.object))
+                    live_or_lki(binding.object)
+                        .or_else(|| property_of(binding.object))
+                        .or_else(|| game.departed_card_property(binding.object, property))
                 }),
             )),
             _ => aggregate.read(|add| {
@@ -1068,7 +1076,12 @@ impl ValueEnv for GameValueEnv<'_> {
         if matches!(of, ObjectSelector::Moved) && zone.is_none() {
             return Some(self.frame?.results().moved.len() as i32);
         }
-        if zone.is_none() && *super::value::selector_base(of) == ObjectSelector::Moved {
+        if zone.is_none()
+            && matches!(
+                super::value::selector_base(of),
+                ObjectSelector::Moved | ObjectSelector::Departed
+            )
+        {
             let mut count = 0;
             self.for_each_moved(of, |_, _| count += 1)?;
             return Some(count);
@@ -1256,6 +1269,7 @@ impl ValueEnv for GameValueEnv<'_> {
             EffectValue::CardsDrawnThisWay => frame.results().cards_drawn,
             EffectValue::CountersRemovedThisWay => frame.results().counters_removed,
             EffectValue::CountersMovedThisWay => frame.results().counters_moved,
+            EffectValue::SurveilledOnTop => frame.results().surveilled_top,
             EffectValue::CoinsHeads => frame.results().heads,
             EffectValue::DieResult => frame.results().die_result,
             EffectValue::CounteredThisWay => frame.results().countered,
@@ -1771,6 +1785,7 @@ impl Game {
     ) -> PropertyValue {
         match property {
             ObjectProperty::Power => PropertyValue::Number(view().power),
+            ObjectProperty::BasePower => PropertyValue::Number(view().base_power),
             ObjectProperty::Toughness => PropertyValue::Number(view().toughness),
             ObjectProperty::ManaValue => PropertyValue::Number(self.permanent_mana_value(id)),
             ObjectProperty::DamageDealtThisTurn => PropertyValue::Number(
@@ -1864,6 +1879,7 @@ impl Game {
                 PropertyValue::Number(self.state.turn.crewers_of(lki.object) as i32)
             }
             ObjectProperty::Power => PropertyValue::Number(lki.power),
+            ObjectProperty::BasePower => PropertyValue::Number(lki.power),
             ObjectProperty::Toughness => PropertyValue::Number(lki.toughness),
             ObjectProperty::ManaValue => {
                 PropertyValue::Number(i32::from(lki.battlefield.mana_value))
@@ -2002,7 +2018,7 @@ impl Game {
             ObjectProperty::Subtypes(category) => {
                 PropertyValue::subtypes(category, &card.subtypes, card.has_all_creature_types())
             }
-            ObjectProperty::Power => PropertyValue::Number(pt().0),
+            ObjectProperty::Power | ObjectProperty::BasePower => PropertyValue::Number(pt().0),
             ObjectProperty::Toughness => PropertyValue::Number(pt().1),
             ObjectProperty::Counters(_)
             | ObjectProperty::TotalCounters
@@ -3798,6 +3814,14 @@ impl Game {
                         .find(|(offered, _)| *offered == chosen)?;
                     *source = DamageSource::Exact(pinned);
                 }
+                if let DamageTransform::Add(value) | DamageTransform::AtLeast(value) = transform {
+                    // CR 608.2h: a value only the resolving frame can read
+                    // (announced X) locks now; the damage event reads the rest.
+                    if !value.needs().fits(ValueNeeds::SOURCE) {
+                        let locked = self.effect_value(value, frame);
+                        *value = Box::new(EffectValue::Fixed(locked));
+                    }
+                }
                 if let DamageTransform::RedirectNext {
                     to: to @ RedirectTarget::Selected,
                     ..
@@ -4226,13 +4250,32 @@ impl Game {
                         }),
                     )
                 } else {
-                    let count = self.effect_value(amount, frame);
-                    self.event_batch(
-                        EventBinding::CountersPut,
-                        self.resolve_affected(on, frame)
-                            .into_iter()
-                            .filter_map(|recipient| put(recipient, count)),
-                    )
+                    // CR 608.2c: an amount that reads the recipient is evaluated
+                    // for each one before any counter lands.
+                    let per_recipient = ValueNeeds::AFFECTED.fits(amount.needs());
+                    let shared = (!per_recipient).then(|| self.effect_value(amount, frame));
+                    let recipients = self.resolve_affected(on, frame);
+                    let events: Vec<_> = recipients
+                        .into_iter()
+                        .filter_map(|recipient| {
+                            let count = shared.unwrap_or_else(|| {
+                                let env = GameValueEnv {
+                                    affected_object: match recipient {
+                                        Affected::Object(object) => Some(object),
+                                        _ => None,
+                                    },
+                                    affected_player: match recipient {
+                                        Affected::Player(player) => Some(player),
+                                        _ => None,
+                                    },
+                                    ..GameValueEnv::resolving(self, frame)
+                                };
+                                evaluate_value(&env, amount)
+                            });
+                            put(recipient, count)
+                        })
+                        .collect();
+                    self.event_batch(EventBinding::CountersPut, events)
                 };
                 frame.batch = Some(batch);
                 None
@@ -8090,6 +8133,7 @@ impl Game {
             }
             Effect::Surveil { count } => {
                 frame.results_mut().this_way.clear();
+                frame.results_mut().surveilled_top = 0;
                 let count = self.effect_value(count, frame).max(0) as usize;
                 if count > 0 {
                     frame.complete_with_event(GameEvent::Surveilled {
@@ -8531,18 +8575,24 @@ impl Game {
         mut hit: impl FnMut(&Self, ObjectId) -> bool,
     ) -> (Vec<ObjectId>, Option<ObjectId>) {
         let mut exiled = Vec::new();
-        while let Some(&top) = self
-            .state
-            .zones
-            .zone_objects(ZoneType::Library, player)
-            .last()
-        {
-            let Some(moved) = self
-                .latest_appearance(top)
-                .and_then(|appearance| self.move_library_top(appearance, ZoneType::Exile))
-            else {
+        // A token that left the battlefield lingers in the library until
+        // state-based actions run (CR 111.7, 111.8); it is not a card (CR 111.6),
+        // so "exile cards until" passes over it (CR 701.57a).
+        loop {
+            let found = self
+                .library_from_top(player)
+                .enumerate()
+                .find(|&(_, object)| self.state[object].is_card());
+            let Some((depth, top)) = found else { break };
+            let Some(appearance) = self.latest_appearance(top) else {
                 break;
             };
+            let moved = if depth == 0 {
+                self.move_library_top(appearance, ZoneType::Exile)
+            } else {
+                self.move_appearance(appearance, ZoneType::Exile)
+            };
+            let Some(moved) = moved else { break };
             let top = moved.arrival.into_id();
             exiled.push(top);
             if hit(self, top) {
@@ -8897,6 +8947,14 @@ impl Game {
                             }))
                         && self.matches_selection_predicate(of, frame, *object, predicate)
                 })
+                .collect(),
+            // CR 608.2h, 400.7: the departed battlefield objects, which no
+            // longer exist, so there is no liveness filter.
+            ObjectSelector::Departed => frame
+                .results()
+                .moved_from
+                .iter()
+                .map(|departure| departure.object)
                 .collect(),
             ObjectSelector::Moved
             | ObjectSelector::CountersPutThisWay

@@ -50,7 +50,7 @@ use crate::{
         resolution::stacked_trigger_rule,
         statics::{toxic_value, Characteristics},
     },
-    permanent_details::projected_activations,
+    permanent_details::visible_activations,
     state::{
         ability::Effect,
         card::{
@@ -1008,7 +1008,8 @@ impl Projection<'_> {
         if view.abilities_lost {
             programs.push(vec![TextTerm::AbilitiesLost.word()]);
         }
-        for ability in projected_activations(view) {
+        for entry in visible_activations(view) {
+            let ability = crate::cards::tokens::public_activation(&entry.ability);
             programs.push(program(&ability)?);
         }
         let printed_abilities = shown.filter(|_| !view.abilities_lost);

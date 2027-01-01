@@ -263,6 +263,9 @@ fn walk_values(
                     (_, "EntersWithCounters" | "EntersTappedUnless" | "AsEntersMove") => {
                         Needs::RESOLUTION
                     }
+                    // `bind_modification` locks frame-bound damage values when
+                    // the effect resolves (CR 608.2h).
+                    (_, "ModifyDamage") if path.contains("/ApplyContinuous/") => bindings,
                     (_, "ModifyDamage" | "TurnedFaceUpWithCounters")
                     | ("CreatureRule", "condition") => Needs::SOURCE,
                     // A static hand size is read while its source functions (CR 604.2).
@@ -284,6 +287,13 @@ fn walk_values(
                         } else {
                             bindings.union(Needs::AFFECTED)
                         }
+                    }
+                    // Each recipient of an `Each` selection reads its own counter
+                    // count (CR 608.2c).
+                    ("PutCounters", "amount")
+                        if fields.get("on").is_some_and(|on| on.get("Each").is_some()) =>
+                    {
+                        bindings.union(Needs::AFFECTED)
                     }
                     // Each recipient player reads its own amount (CR 608.2c).
                     ("DealDamage", "amount")
@@ -3245,6 +3255,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Roll-Roll-Roll-Roll",
             "Rotting Rats",
             "S.H.I.E.L.D. Flying Car",
+            "Saheeli, the Sun's Brilliance",
             "Salt Road Skirmish",
             "Salvation Swan",
             "Satya, Aetherflux Genius",

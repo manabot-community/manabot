@@ -1154,6 +1154,14 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 self.mark_object(*champion);
                 self.mark_object(*championed);
             }
+            GameEvent::Explored {
+                explorer,
+                revealed,
+                controller: _,
+            } => {
+                self.mark_object(*explorer);
+                self.mark_opt_object(*revealed);
+            }
             GameEvent::CardRevealed { .. }
             | GameEvent::LifeChanged { .. }
             | GameEvent::PlayerCountersPut { .. }
@@ -1231,6 +1239,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 combat: _,
                 only_target: _,
                 excess: _,
+                recipient_toughness: _,
             } => {
                 self.mark_opt_object(*source);
                 match target {
@@ -1306,6 +1315,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | GameEvent::CountersPut { permanent, .. }
             | GameEvent::ClassLevelGained { permanent, .. }
             | GameEvent::BecameMonstrous { permanent, .. }
+            | GameEvent::PermanentSaddled { permanent }
             | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::CreatureEnlisted { attacker, enlisted } => {
                 self.mark_permanent(*attacker);
@@ -1540,6 +1550,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 object,
                 cast,
                 next_spell_costs: _,
+                latched_static: _,
             } => {
                 self.mark_object(*object);
                 self.walk_cast_choices(cast);
@@ -1728,6 +1739,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             cards_drawn: _,
             counters_removed: _,
             counters_moved: _,
+            surveilled_top: _,
             countered: _,
             countered_abilities: _,
             countered_ability_sources,
@@ -2021,6 +2033,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             cast_from: _,
             resolving_adventure: _,
             resolved_spell: _,
+            craft_material: _,
             adventure_player: _,
             rebound: _,
             exile_return,

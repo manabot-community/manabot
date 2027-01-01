@@ -700,16 +700,29 @@ impl BoardArithmeticProfile {
         reads
     }
 
+    pub(super) fn independent_counter_taps(self) -> bool {
+        !self.stateful_tap()
+            && !self.sensitive_tap()
+            && !self
+                .flags
+                .has(PaymentMask::STATEFUL_ABILITIES | PaymentMask::DYNAMIC_ACTIVATIONS)
+            && !self.counter_change_matters()
+    }
+
+    fn counter_change_matters(self) -> bool {
+        self.reads.facts.has(FactMask::COUNTERS)
+            || self.flags.has(PaymentMask::COUNTER_OR_ZONE_REPLACEMENTS)
+    }
+
     pub(super) fn activation_mutates(self, facts: ActivationFacts, help: Help) -> bool {
         let reads = self.reads;
-        facts.announces_x
+        facts.collect_evidence
+            || facts.announces_x
             || facts.chosen_exile
             || facts.exhaust_closes_reuse
             || facts.funded_tap_cost
             || facts.counters
-            || facts.counter_tap
-                && (reads.facts.has(FactMask::COUNTERS)
-                    || self.flags.has(PaymentMask::COUNTER_OR_ZONE_REPLACEMENTS))
+            || facts.counter_tap && self.counter_change_matters()
             || facts.discards_hand
             || facts.unverified_suffix
             || facts.life
@@ -742,6 +755,7 @@ pub(super) struct ActivationFacts {
     pub(super) life: bool,
     pub(super) sacrifices: bool,
     pub(super) announces_x: bool,
+    pub(super) collect_evidence: bool,
     pub(super) chosen_exile: bool,
     pub(super) rule_source: bool,
     /// Another mana ability's output or activation condition may read the departing source.
@@ -762,6 +776,7 @@ impl ActivationFacts {
             counter_tap: self.counter_tap || other.counter_tap,
             life: self.life || other.life,
             sacrifices: self.sacrifices || other.sacrifices,
+            collect_evidence: self.collect_evidence || other.collect_evidence,
             announces_x: self.announces_x || other.announces_x,
             chosen_exile: self.chosen_exile || other.chosen_exile,
             rule_source: self.sacrifices && self.rule_source
@@ -825,24 +840,27 @@ fn output_departure_reads<'a>(
 
     let mut reads = SmallVec::new();
     match output {
-        Effect::AddManaPerColor { predicate }
-        | Effect::AddManaOfType {
-            of: ManaTypeSource::ColorsAmong(predicate),
+        Effect::AddManaPerColor {
+            predicate,
+            of: None,
         } => reads.push(DepartureRead {
             predicate,
             colors_only: true,
         }),
-        Effect::AddManaOfType {
-            of: ManaTypeSource::CouldProduce(predicate),
-        } => reads.push(DepartureRead {
-            predicate,
-            colors_only: false,
-        }),
-        // Linked notes and fixed combinations do not read other permanents.
-        Effect::AddManaOfType {
-            of: ManaTypeSource::LastNoted,
-        }
-        | Effect::AddManaCombination {
+        Effect::AddManaPerColor { of: Some(of), .. } | Effect::AddManaOfType { of } => match of {
+            ManaTypeSource::ColorsAmong(predicate) => reads.push(DepartureRead {
+                predicate,
+                colors_only: true,
+            }),
+            ManaTypeSource::CouldProduce(predicate) => reads.push(DepartureRead {
+                predicate,
+                colors_only: false,
+            }),
+            // Linked notes and exiled cards do not read other permanents.
+            ManaTypeSource::LastNoted | ManaTypeSource::ColorsOfExiledWithSource => {}
+        },
+        // Fixed combinations do not read other permanents.
+        Effect::AddManaCombination {
             amount: EffectValue::Fixed(_),
             ..
         } => {}
@@ -997,6 +1015,7 @@ fn dynamic_activation_prices_are_separate_from_conditional_mana_availability() {
 
     ability.effects = vec![Effect::AddManaPerColor {
         predicate: Box::new(CardPredicate::creature()),
+        of: None,
     }]
     .into();
     profile.add_activation(&ability);

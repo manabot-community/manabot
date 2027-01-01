@@ -123,6 +123,9 @@ pub(super) const STATES: &[State] = &[
         "mkm-eliminate",
         "Eliminate the Impossible removes suspicion from N opposing Gray Ogres",
     ),
+    State::new("mkm-voja", "Voja attacks beside Doubling Season and N creatures, three Elves per Wolf"),
+    State::new("mkm-melek", "Melek prices N Divinations with 2N graveyard instants before and after the first cast"),
+    State::new("mkm-tomik", "N Gray Ogres attack Ajani while Tomik watches"),
 ];
 
 pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
@@ -130,6 +133,22 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
     b.add("Mountain", 1);
     b.hand.push("Lightning Bolt".into());
     match name {
+        "mkm-voja" => {
+            a.add("Voja, Jaws of the Conclave", 1);
+            a.add("Doubling Season", 1);
+            a.add("Druid of the Cowl", n - n / 4);
+            a.add("Ambush Wolf", n / 4);
+        }
+        "mkm-melek" => {
+            a.add("Melek, Reforged Researcher", 1);
+            a.graveyard = vec!["Opt".into(); 2 * n];
+            a.hand = vec!["Divination".into(); n];
+        }
+        "mkm-tomik" => {
+            a.add("Gray Ogre", n);
+            b.add("Tomik, Wielder of Law", 1);
+            b.add("Ajani, Caller of the Pride", 1);
+        }
         "mkm-tolsimir" | "mkm-tolsimir-bears" => {
             a.add("Tolsimir, Midnight's Light", 1);
             let token = if name == "mkm-tolsimir" {
@@ -430,9 +449,26 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
 }
 
 pub(super) fn prepare(r: &Recipe, env: &mut Env) {
+    // A landless opening hand can skip the first turn before setup.
+    if matches!(r.state.as_str(), "mkm-melek" | "mkm-voja" | "mkm-tomik") {
+        env.scenario_refresh().unwrap();
+        *env = until(env.fork().unwrap(), "active main phase", |e| {
+            let turn = &e.fixture_game_mut().state.turn;
+            turn.active_player == PlayerId(0) && turn.current_step_kind() == super::StepKind::Main
+        });
+    }
     let g = env.fixture_game_mut();
     g.mana_payment[0] = ManaPayment::Auto;
     let pool = match r.state.as_str() {
+        "mkm-melek" => "2UU",
+        "mkm-tomik" => {
+            let ajani = super::msh::permanent(env, "Ajani, Caller of the Pride");
+            env.fixture_game_mut().state.permanents[ajani]
+                .as_mut()
+                .unwrap()
+                .change_counters(CounterKind::Loyalty, 4);
+            return;
+        }
         "mkm-rookie" => {
             g.state.players[1].life = 1000;
             "7BB"
@@ -701,10 +737,40 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
     g.state.players[0].mana_pool.add(&Mana::parse(pool), None);
 }
 
+pub(super) fn attack_ajani(action: &Action) -> bool {
+    use managym::state::game_object::AttackTarget;
+    matches!(
+        action,
+        Action::DeclareAttacker {
+            attack: Some(AttackTarget::Permanent(_)),
+            ..
+        }
+    )
+}
+
 pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut rows = Vec::new();
     let n = r.size;
     match r.state.as_str() {
+        "mkm-melek" => {
+            rows.push(("priority".into(), root.fork().unwrap()));
+            let resolution = before_resolution(follow(root, &[("cast", 0)]), false);
+            let after = follow(&resolution, &[("resolve", 0)]);
+            rows.push(("resolution".into(), resolution));
+            rows.push(("after".into(), after));
+        }
+        "mkm-tomik" => {
+            let mut e = combat(root, false).unwrap();
+            for i in 0..n {
+                if i + 1 == n {
+                    rows.push(("last-attacker".into(), e.fork().unwrap()));
+                }
+                choose(&mut e, attack_ajani);
+            }
+            if n >= 2 {
+                rows.push(("resolution".into(), before_resolution(e, false)));
+            }
+        }
         "mkm-tolsimir-bears" => {
             let mut e = combat(root, true).unwrap();
             assert!(!e.fixture_game_mut().state.effects.has_block_requirement());
@@ -766,13 +832,15 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                 before_resolution(follow(&modal, &[("choice", 1)]), false),
             ));
         }
-        "mkm-kylox" | "mkm-niv-guildpact" => {
+        "mkm-kylox" | "mkm-niv-guildpact" | "mkm-voja" => {
             let kylox = r.state == "mkm-kylox";
             let mut e = combat(root, false).unwrap();
             let attacker = super::msh::permanent(
                 &mut e,
                 if kylox {
                     "Kylox, Visionary Inventor"
+                } else if r.state == "mkm-voja" {
+                    "Voja, Jaws of the Conclave"
                 } else {
                     "Niv-Mizzet, Guildpact"
                 },
@@ -786,7 +854,23 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                     matches!(a, Action::DeclareAttacker { attack: None, .. })
                 });
             }
-            if kylox {
+            if r.state == "mkm-voja" {
+                let resolution = before_resolution(e, false);
+                let mut after = follow(&resolution, &[("resolve", 0)]);
+                let counters = (2 * (n - n / 4)) as i32;
+                assert_eq!(
+                    after
+                        .fixture_game_mut()
+                        .state
+                        .permanents
+                        .iter()
+                        .flatten()
+                        .filter(|p| p.counter_count(CounterKind::PlusOnePlusOne) == counters)
+                        .count(),
+                    n + 1
+                );
+                rows.push(("resolution".into(), resolution));
+            } else if kylox {
                 let resolution = before_resolution(e, false);
                 e = follow(&resolution, &[("resolve", 0)]);
                 rows.push(("resolve-batch".into(), resolution));

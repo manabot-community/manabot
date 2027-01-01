@@ -2601,6 +2601,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
     },
     managym.PlayerTurnHistory: {
         "attacked": "This turn: attacked",
+        "attacked_player_or_planeswalker": "attacked a player or planeswalker",
         "permanents_sacrificed": "sacrificed",
         "land_entered": "had a land enter",
         "cards_drawn": "drew",
@@ -2951,6 +2952,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         "spells_cast_from_hand": 1,
         "turn_history": {
             "attacked": True,
+            "attacked_player_or_planeswalker": True,
             "permanents_sacrificed": 2,
             "land_entered": True,
             "cards_drawn": 1,
@@ -2987,6 +2989,8 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     assert observation.agent.turn_history.life_gains == 2
     assert observation.agent.turn_history.life_gained == 5
     assert "gained 5 life" in decision.text
+    assert "attacked a player or planeswalker" in decision.text
+    assert observation.agent.turn_history.attacked_player_or_planeswalker
     text = decision.text
     assert "; blocking P2 (Gray Ogre);" in text
     assert "dealt damage to P2 (Gray Ogre) this turn" in text
@@ -3003,7 +3007,8 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     assert "Has begun 2 extra turn(s) this game." in text
     assert "Has cast a spell in an earlier turn of this game." in text
     assert (
-        "This turn: attacked; sacrificed 2 permanents; had a land enter under "
+        "This turn: attacked; attacked a player or planeswalker; sacrificed 2 "
+        "permanents; had a land enter under "
         "their control; drew 1 card; gained life 2 times; gained 5 life; had 1 "
         "creature they controlled die; lost 3 life; cast 2 spells (1 from hand)." in text
     )

@@ -4191,6 +4191,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 object,
                 cast,
                 next_spell_costs: Vec::new(),
+                latched_static: None,
             },
             owed: Vec::new(),
             receipt: Default::default(),
@@ -7222,6 +7223,7 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
         game.state[object].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
+            predicate: Default::default(),
             controlled_by: Actor::You,
             multiplier,
         }];
@@ -9569,6 +9571,29 @@ fn sampled_known_library_redeals_a_manifest_the_owner_cannot_see() {
 }
 
 #[test]
+fn checked_unseen_zones_preserve_card_order_and_library_pins() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    game.perform_state_based_actions().unwrap();
+    assert!(game.state.transients_checked);
+    let mut unchecked = game.clone();
+    unchecked.state.transients_checked = false;
+    let pin = game.state.zones.zone_objects(ZoneType::Library, owner)[1];
+    for viewer in [owner, PlayerId(1)] {
+        for pins in [&[][..], &[pin][..]] {
+            let actual = game.view_for_seat(viewer).unseen_with_pins(owner, pins);
+            assert_eq!(
+                actual,
+                unchecked
+                    .view_for_seat(viewer)
+                    .unseen_with_pins(owner, pins)
+            );
+            assert_eq!(actual.contains(&pin), pins.is_empty());
+        }
+    }
+}
+
+#[test]
 fn sampled_known_library_keeps_a_pinned_card_out_of_a_hidden_manifest() {
     use crate::flow::{
         decision::{Decision, Frame},
@@ -9703,6 +9728,7 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
         game.state[object].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
+            predicate: Default::default(),
             controlled_by: Actor::You,
             multiplier,
         }];
@@ -11238,6 +11264,7 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                             object,
                             cast,
                             next_spell_costs: Vec::new(),
+                            latched_static: None,
                         },
                         owed: Vec::new(),
                         receipt: Default::default(),
@@ -12590,6 +12617,7 @@ fn reflexive_trigger_counts_committed_matching_tokens_and_rechecks_its_condition
         (None, true, true, 1),
         (
             Some(ReplacementEffect::MultiplyTokens {
+                predicate: Default::default(),
                 controlled_by: Actor::You,
                 multiplier: 2,
             }),

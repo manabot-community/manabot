@@ -11,6 +11,7 @@ use smallvec::SmallVec;
 use std::{
     borrow::{Borrow, Cow},
     collections::BTreeMap,
+    sync::Arc,
 };
 
 use crate::{
@@ -43,7 +44,7 @@ use crate::{
         mana::{Color, ManaCost, SpendingContext},
         payment::{How, PaymentReceipt, Toward},
         permanent::{CounterKind, Counters},
-        permission::PlayCost,
+        permission::{PlayCost, StaticPlay},
         predicate::CardPredicate,
         stack_object::TargetAnswers,
         zone::ZoneType,
@@ -99,6 +100,10 @@ pub enum Operation<A = Box<EffectiveActivation>> {
         /// One-shot cost records that matched when this spell's cost was fixed.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         next_spell_costs: Vec<Timestamp>,
+        /// CR 601.2a–i. Keep the chosen ability if its source leaves during payment.
+        /// The serialized route already identifies the source and slot.
+        #[serde(skip)]
+        latched_static: Option<Arc<StaticPlay>>,
     },
     Activation {
         #[serde(
@@ -285,6 +290,7 @@ pub enum CostComponent {
     Craft {
         predicate: CardPredicate,
         min: u8,
+        slots: Vec<CardPredicate>,
         chosen: u8,
     },
     /// The mana still owed, and how its payer may pay part of it without
@@ -395,9 +401,16 @@ impl CostComponent {
             } => (types.len() >= usize::from(*min_types))
                 .then_some(())
                 .ok_or("more card types are owed"),
-            Self::Craft { min, chosen, .. } => (chosen >= min)
-                .then_some(())
-                .ok_or("more craft materials are owed"),
+            Self::Craft {
+                min, chosen, slots, ..
+            } => (usize::from(*chosen)
+                >= if slots.is_empty() {
+                    usize::from(*min)
+                } else {
+                    slots.len()
+                })
+            .then_some(())
+            .ok_or("more craft materials are owed"),
             Self::CollectEvidence {
                 min_value, value, ..
             } => (value >= min_value)
@@ -666,9 +679,14 @@ impl CostComponent {
                 min_types: *min_types,
                 types: CardTypeSet::default(),
             }],
-            PaymentCost::Craft { predicate, min } => vec![Self::Craft {
+            PaymentCost::Craft {
+                predicate,
+                min,
+                slots,
+            } => vec![Self::Craft {
                 predicate: predicate.clone(),
                 min: *min,
+                slots: slots.clone(),
                 chosen: 0,
             }],
             PaymentCost::CollectEvidence(min_value) => vec![Self::CollectEvidence {
@@ -1320,6 +1338,12 @@ static NO_MANA: ManaCost = ManaCost {
     phyrexian_any: 0,
     any_mana: 0,
 };
+
+impl Payment {
+    fn is_craft(&self) -> bool {
+        matches!(&self.operation, Operation::Activation { ability, .. } if ability.ability.is_craft())
+    }
+}
 
 impl<A> Payment<A> {
     pub(super) fn exile_total_complete(&self) -> bool {
@@ -2067,13 +2091,18 @@ impl Game {
                 .graveyard_exile_matches(player, source, None, predicate)
                 .filter(unreserved_exiles(receipt))
                 .collect(),
-            CostComponent::Craft { predicate, .. } => self
-                .cost_candidates(player, How::Exiled, predicate, Asker::Frame(frame))
-                .filter_map(|id| self.permanent_object(id))
-                .filter(|&object| Some(object) != source)
-                .chain(self.graveyard_exile_matches(player, source, None, predicate))
-                .filter(unreserved_exiles(receipt))
-                .collect(),
+            CostComponent::Craft {
+                predicate, slots, ..
+            } => {
+                let pool = self
+                    .craft_materials(player, source, frame, predicate, receipt)
+                    .collect();
+                if slots.is_empty() {
+                    pool
+                } else {
+                    self.craft_slot_offers(slots, receipt, pool, Asker::Frame(frame))
+                }
+            }
             CostComponent::CollectEvidence { .. } => {
                 let mut cards =
                     Vec::with_capacity(self.state.zones.size(ZoneType::Graveyard, player));
@@ -2327,7 +2356,7 @@ impl Game {
                         self.cost_objects(player, Some(source), &frame, part, &receipt, &[]),
                         cost.count,
                     ),
-                    // Graveyard cards are checked with mana (graveyard_shortfall),
+                    // Graveyard cards are checked with mana (graveyard_cost),
                     // and counter costs are checked together below.
                     CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::CollectEvidence { .. }
@@ -2654,6 +2683,22 @@ impl Game {
                     among.extend(self.state[object].types.types);
                 }
                 among.len() >= usize::from(*min_types)
+            }
+            // Before the first pick, a full matching proves affordability.
+            // Stop as soon as it exists without collecting the remaining offers.
+            CostComponent::Craft {
+                chosen: 0,
+                slots,
+                predicate,
+                ..
+            } if !slots.is_empty() => {
+                let pool = self.craft_materials(player, source, frame, predicate, receipt);
+                self.filled_selection_slots(slots.iter(), pool, Asker::Frame(frame)) == slots.len()
+            }
+            // CR 702.167a: with slots, an offer exists only while the chosen
+            // materials and the pool can still fill every slot.
+            CostComponent::Craft { chosen, slots, .. } if !slots.is_empty() => {
+                usize::from(*chosen) >= slots.len() || !objects().is_empty()
             }
             CostComponent::Craft { min, chosen, .. } => {
                 objects().len() >= usize::from(min.saturating_sub(*chosen))
@@ -3315,13 +3360,8 @@ impl Game {
         if graveyard_cost {
             let spent = take.min(arrivals.len());
             if fork
-                .graveyard_shortfall(
-                    player,
-                    &payment.operation,
-                    Some(trailing),
-                    &arrivals[spent..],
-                )
-                .is_some()
+                .graveyard_cost(&payment.operation, Some(trailing), &arrivals[spent..])
+                .is_some_and(|cost| !fork.graveyard_holds(player, &cost))
             {
                 return false;
             }
@@ -3386,7 +3426,10 @@ impl Game {
             .sum()
     }
 
-    fn graveyard_objects(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
+    pub(super) fn graveyard_objects(
+        &self,
+        player: PlayerId,
+    ) -> impl Iterator<Item = ObjectId> + '_ {
         self.state
             .zones
             .zone_objects(ZoneType::Graveyard, player)
@@ -3426,11 +3469,10 @@ impl Game {
         (source, excluded)
     }
 
-    /// The exile cost when mana abilities must supply more matching cards
+    /// The exile cost remaining after planned arrivals
     /// (CR 601.2g–h). Once priced, the payment owns the obligation.
-    pub(crate) fn graveyard_shortfall<A: Borrow<EffectiveActivation>>(
+    pub(crate) fn graveyard_cost<A: Borrow<EffectiveActivation>>(
         &self,
-        player: PlayerId,
         operation: &Operation<A>,
         owed: Option<&[CostComponent]>,
         arrivals: &[ObjectId],
@@ -3487,12 +3529,11 @@ impl Game {
             }
         }
         let (source, excluded) = self.payment_source_and_exclusion(operation);
-        let cost = GraveyardExile {
+        Some(GraveyardExile {
             need,
             source,
             excluded,
-        };
-        (!self.graveyard_holds(player, &cost)).then_some(cost)
+        })
     }
 
     /// Cards reserved for graveyard exile on the announced payment in progress.
@@ -4320,6 +4361,23 @@ impl Game {
         }
     }
 
+    /// A mana ability can exile a permanent while the enclosing craft
+    /// payment is suspended (CR 702.167a, 605.3a).
+    pub(super) fn activating_craft_player(&self) -> Option<PlayerId> {
+        if let Some((player, payment, _)) = self.paying() {
+            if payment.is_craft() {
+                return Some(player);
+            }
+        }
+        self.state.suspended_decision.as_ref()?.decisions().rev().find_map(|decision| {
+            let Decision::ManaSpend { player, completion, .. } = decision else {
+                return None;
+            };
+            matches!(completion.as_ref(), SpendCompletion::Announced(payment) if payment.is_craft())
+                .then_some(*player)
+        })
+    }
+
     /// Objects chosen and resources paid toward the innermost pending cost.
     /// While a decision is suspended it is the receipt of the innermost
     /// payment in that decision's caller chain; a spend choice adds the
@@ -4695,10 +4753,13 @@ impl Game {
                 // Like a sacrifice, a permanent chosen for exile leaves only
                 // once mana abilities are done, so it may tap for this cost
                 // first (CR 601.2g-h).
-                if let (CostComponent::Exile { linked, .. }, Some(_)) = (&component, permanent) {
-                    payment
-                        .receipt
-                        .contribute(object, How::Exiled, exile_toward(*linked));
+                if let (CostComponent::Exile { what, linked }, Some(_)) = (&component, permanent) {
+                    let toward = if !matches!(what, ObjectSelector::This) && payment.is_craft() {
+                        Toward::Craft
+                    } else {
+                        exile_toward(*linked)
+                    };
+                    payment.receipt.contribute(object, How::Exiled, toward);
                     payment.owed.remove(0);
                 } else if self.pay_cost_object(
                     player,
@@ -4784,12 +4845,14 @@ impl Game {
             CostComponent::Craft {
                 predicate,
                 min,
+                slots,
                 chosen,
             } => {
                 reserve_exile(&mut payment, Toward::Craft)?;
                 payment.owed[0] = CostComponent::Craft {
                     predicate,
                     min,
+                    slots,
                     chosen: chosen.saturating_add(1),
                 };
             }
@@ -4969,7 +5032,7 @@ impl Game {
         needed
     }
 
-    fn has_evidence(
+    pub(super) fn has_evidence(
         &self,
         cards: impl IntoIterator<Item = ObjectId>,
         min_value: u16,
@@ -5220,7 +5283,11 @@ impl Game {
             }
             let object = paid.object;
             if self.state.permanent_of(object).is_some() {
-                events.push(self.zone_move_proposal(object, ZoneType::Exile, Default::default()));
+                let entry = ZoneEntry {
+                    craft_material: paid.toward == Toward::Craft,
+                    ..Default::default()
+                };
+                events.push(self.zone_move_proposal(object, ZoneType::Exile, entry));
             } else if self.object_lki(object).is_some() {
                 // A card exiled from a graveyard moved when chosen; only a
                 // permanent with last-known information left after choice.
@@ -5561,7 +5628,7 @@ impl Game {
 
     /// CR 701.59a, 601.2h: each collect evidence cost exiles its cards as one
     /// event, so a spell that pays two of them exiles twice.
-    fn commit_evidence(
+    pub(super) fn commit_evidence(
         &mut self,
         player: PlayerId,
         batches: &[Vec<ObjectId>],
@@ -5766,6 +5833,57 @@ impl Game {
         self.iter_battlefield_permanents(player)
             .filter(|&id| !self.live_permanent(id).tapped && board.view(id).has_waterbend_type())
             .collect()
+    }
+
+    fn craft_materials<'a>(
+        &'a self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        frame: &'a Frame,
+        predicate: &'a CardPredicate,
+        receipt: &'a PaymentReceipt,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        self.cost_candidates(player, How::Exiled, predicate, Asker::Frame(frame))
+            .filter_map(|id| self.permanent_object(id))
+            .filter(move |&object| Some(object) != source)
+            .chain(self.graveyard_exile_matches(player, source, None, predicate))
+            .filter(unreserved_exiles(receipt))
+    }
+
+    /// CR 702.167a: the pool cards that keep every craft slot fillable. The
+    /// chosen materials plus the offered card must each fill a distinct slot,
+    /// and the rest of the pool must be able to fill the slots still empty,
+    /// so no offer dead-ends. Nothing is offered once every slot is chosen.
+    fn craft_slot_offers(
+        &self,
+        slots: &[CardPredicate],
+        receipt: &PaymentReceipt,
+        mut pool: Vec<ObjectId>,
+        asker: Asker<'_>,
+    ) -> Vec<ObjectId> {
+        let chosen: SmallVec<[ObjectId; 8]> = receipt
+            .contributions()
+            .iter()
+            .filter(|paid| paid.how == How::Exiled && paid.toward == Toward::Craft)
+            .map(|paid| paid.object)
+            .collect();
+        if chosen.len() >= slots.len() {
+            return Vec::new();
+        }
+        // The chosen materials and the whole pool must fill every slot; this
+        // holds for every offer alike, so it is checked once.
+        let all = chosen.iter().copied().chain(pool.iter().copied());
+        if self.filled_selection_slots(slots.iter(), all, asker) != slots.len() {
+            return Vec::new();
+        }
+        // With a full matching possible, any distinct assignment of the picks
+        // and one candidate can be augmented to fill the remaining slots.
+        let open = self.open_selection_slots(slots, &chosen, asker);
+        pool.retain(|&card| {
+            open.iter()
+                .any(|slot| self.object_matches_predicate(card, slot, asker))
+        });
+        pool
     }
 
     /// The objects that can pay `component` of an announced spell or

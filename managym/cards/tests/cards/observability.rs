@@ -450,6 +450,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (
             true,
             Modification::replacement(ReplacementEffect::MultiplyTokens {
+                predicate: Default::default(),
                 multiplier: 2,
                 controlled_by: Actor::You,
             }),
@@ -532,6 +533,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Remembered => "ObjectSelector::Remembered",
         ObjectSelector::Grantor => "ObjectSelector::Grantor",
         ObjectSelector::Moved => "ObjectSelector::Moved",
+        ObjectSelector::Departed => "ObjectSelector::Departed",
         ObjectSelector::CountersPutThisWay => "ObjectSelector::CountersPutThisWay",
         ObjectSelector::CardsThisWay => "ObjectSelector::CardsThisWay",
         ObjectSelector::DamagedThisWay => "ObjectSelector::DamagedThisWay",
@@ -589,6 +591,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::ExiledWithSource,
         ObjectSelector::Grantor,
         ObjectSelector::Moved,
+        ObjectSelector::Departed,
         ObjectSelector::CountersPutThisWay,
         ObjectSelector::CardsThisWay,
         ObjectSelector::DamagedThisWay,
@@ -763,6 +766,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
     }
     let PlayerTurnHistory {
         attacked: _,
+        attacked_player_or_planeswalker: _,
         permanents_sacrificed: _,
         land_entered: _,
         cards_drawn: _,
@@ -986,6 +990,10 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         (
             "history.attacked",
             Seen::Via("PlayerData.turn_history.attacked"),
+        ),
+        (
+            "history.attacked_player_or_planeswalker",
+            Seen::Via("PlayerData.turn_history.attacked_player_or_planeswalker"),
         ),
         (
             "history.permanents_sacrificed",
@@ -1909,6 +1917,11 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::AddManaPerColor {
             predicate: Box::new(creature()),
+            of: None,
+        },
+        Effect::AddManaPerColor {
+            predicate: Box::default(),
+            of: Some(ManaTypeSource::ColorsOfExiledWithSource),
         },
         Effect::AddManaOfType {
             of: ManaTypeSource::ColorsAmong(Box::new(creature())),
@@ -1952,7 +1965,9 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::BecomesTapped { .. } => "TriggerCondition::BecomesTapped",
         TriggerCondition::BecomesClassLevel(_) => "TriggerCondition::BecomesClassLevel",
         TriggerCondition::BecomesMonstrous { .. } => "TriggerCondition::BecomesMonstrous",
+        TriggerCondition::BecomesSaddled { .. } => "TriggerCondition::BecomesSaddled",
         TriggerCondition::Enlists { .. } => "TriggerCondition::Enlists",
+        TriggerCondition::Explores { .. } => "TriggerCondition::Explores",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
         TriggerCondition::BecomesTargeted { .. } => "TriggerCondition::BecomesTargeted",
@@ -2180,6 +2195,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             per: managym_state::ability::Per::Object,
             min_amount: None,
             max_amount: None,
+            equal_to_recipient_toughness: false,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Combat,
@@ -2188,6 +2204,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             per: managym_state::ability::Per::Object,
             min_amount: None,
             max_amount: None,
+            equal_to_recipient_toughness: false,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Combat,
@@ -2196,6 +2213,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             per: managym_state::ability::Per::Object,
             min_amount: None,
             max_amount: None,
+            equal_to_recipient_toughness: false,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Any,
@@ -2206,6 +2224,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             per: managym_state::ability::Per::Object,
             min_amount: Some(4),
             max_amount: None,
+            equal_to_recipient_toughness: false,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Noncombat,
@@ -2216,6 +2235,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             per: managym_state::ability::Per::Object,
             min_amount: None,
             max_amount: None,
+            equal_to_recipient_toughness: true,
         },
         TriggerCondition::PlaysExiledWithThis { who: Actor::You },
         TriggerCondition::plays_land(
@@ -2302,8 +2322,15 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::BecomesMonstrous {
             subject: TriggerSubject::This,
         },
+        TriggerCondition::BecomesSaddled {
+            subject: TriggerSubject::This,
+        },
         TriggerCondition::Enlists {
             subject: TriggerSubject::This,
+        },
+        TriggerCondition::Explores {
+            subject: TriggerSubject::This,
+            revealed: Some(CardPredicate::land()),
         },
         TriggerCondition::TappedForMana { subject: this() },
         TriggerCondition::UnlocksDoor {
@@ -2341,6 +2368,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             to: None,
             except_to: None,
             per: managym::state::ability::Per::Object,
+            while_activating_craft: false,
         },
         TriggerCondition::While {
             holds: Condition::YourTurn,

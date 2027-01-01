@@ -448,6 +448,22 @@ fn underworld_breach_grants_escape_for_mana_plus_three_other_cards() {
     cast_card(&mut s, bolt);
     crate::support::play::target_opponent(&mut s);
     assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Graveyard));
+
+    // CR 601.2g–i. Losing Breach during payment cannot change the chosen keyword.
+    let mut departed = s.clone();
+    crate::support::game::move_card(&mut departed, breach_card, ZoneType::Graveyard);
+    for viewer in [0, 1] {
+        let view = managym::agent::observation::Observation::for_player(
+            departed.game(),
+            managym::state::game_object::PlayerId(viewer),
+        );
+        assert_eq!(view.stack_objects[0].cast_with.as_deref(), Some("Escape"));
+    }
+    pay_rest(&mut departed);
+    assert!(top_spell(&departed)
+        .spent
+        .was_cast_with(managym::state::permission::PlayKeyword::Escape));
+
     for card in [ogre, wurm, giant] {
         select_card(&mut s, card);
     }

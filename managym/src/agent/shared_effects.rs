@@ -14,7 +14,7 @@ use crate::{
     agent::observation::ContinuousEffectData,
     flow::game::Game,
     state::{
-        effect::{Affected, EffectDuration},
+        effect::{Affected, ContinuousEffect, EffectDuration},
         game_object::{ObjectId, PlayerId},
         zone::ZoneType,
     },
@@ -110,6 +110,48 @@ pub(crate) fn pending_exile_cast(game: &Game, source: ObjectId) -> Option<Object
     (origin.object == source && origin.zone == Some(ZoneType::Exile)).then_some(spell)
 }
 
+pub(super) fn player_effects(
+    game: &Game,
+    player: PlayerId,
+    shared: &[SharedEffectData],
+) -> Vec<ContinuousEffectData> {
+    let target = EffectObject::player(game, player);
+    let native = game.state.effects.iter().len();
+    let mut entries = SmallVec::<[(usize, &ContinuousEffectData); 4]>::new();
+    for group in shared {
+        for member in &group.members {
+            if member.target == target {
+                entries.push((member.order, &group.effect));
+            }
+        }
+    }
+    // Static protections follow native records. Only their presence calls for
+    // timestamp ordering, with original record order breaking ties.
+    if entries.iter().any(|(order, _)| *order >= native) {
+        entries.sort_unstable_by_key(|(order, effect)| (effect.timestamp, *order));
+    } else {
+        entries.sort_unstable_by_key(|(order, _)| *order);
+    }
+    entries
+        .iter()
+        .map(|(_, effect)| (*effect).clone())
+        .collect()
+}
+
+fn same_payload(a: &ContinuousEffect, b: &ContinuousEffect) -> bool {
+    let same_subject = match (a.affected, b.affected) {
+        (Affected::Player(_), Affected::Player(_))
+        | (Affected::Object(_), Affected::Object(_))
+        | (Affected::NextSpell(_), Affected::NextSpell(_)) => true,
+        (Affected::NextSpellOfType(_, x), Affected::NextSpellOfType(_, y)) => x == y,
+        _ => false,
+    };
+    same_subject
+        && a.source == b.source
+        && a.duration == b.duration
+        && a.modification == b.modification
+}
+
 /// Both viewers may see every effect on a public permanent/player.
 /// Source-dependent expiry is derived from the native ObjectId, never a name.
 pub fn project(game: &Game) -> Vec<SharedEffectData> {
@@ -124,9 +166,20 @@ pub fn project(game: &Game) -> Vec<SharedEffectData> {
     // Small batches cost less to scan than to index.
     let mut by_timestamp =
         (count > 16).then(|| HashMap::<i32, SmallVec<[usize; 2]>>::with_capacity(count));
+    // Keep a bounded window of representative records. Repeated grants
+    // alternate on Treasure boards, while unrelated effects can all be unique.
+    let mut templates = SmallVec::<[(&ContinuousEffect, usize); 4]>::new();
     for (order, record) in game.state.effects.iter().chain(&statics).enumerate() {
-        let mut effect = ContinuousEffectData::new(record);
-        effect.name_public_choice(game, record);
+        let template = templates
+            .iter()
+            .find(|(other, _)| same_payload(record, other));
+        let effect = if let Some((_, index)) = template {
+            let mut effect = shared[*index].effect.clone();
+            effect.timestamp = record.timestamp.0 as i32;
+            effect
+        } else {
+            ContinuousEffectData::observed(game, record)
+        };
         let controller_id = game.state.players[record.controller.0].id.0 as i32;
         let source = record
             .source_object
@@ -154,6 +207,12 @@ pub fn project(game: &Game) -> Vec<SharedEffectData> {
         } else {
             shared.iter().position(matches)
         };
+        if template.is_none() {
+            if templates.len() == templates.inline_size() {
+                templates.remove(0);
+            }
+            templates.push((record, existing.unwrap_or(shared.len())));
+        }
         if let Some(index) = existing {
             shared[index].members.push(membership);
         } else {

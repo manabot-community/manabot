@@ -1556,6 +1556,7 @@ fn build(recipe: &Recipe) -> Env {
             | "chancellor-swarm"
             | "leyline-retarget"
             | "transformation-zones"
+            | "raptor-craft"
             | "warped-exile"
     ) && env.action_space_kind() == Some(ActionSpaceKind::LookAndSelect)
     {
@@ -3428,9 +3429,11 @@ fn run(
             ("mkm-incinerator" | "mkm-incinerator-auto", "x", "step:choice") => actions(&mut probe)
                 .iter()
                 .rposition(|a| matches!(a, Action::ChooseMode { .. })),
-            ("mkm-doppelgang" | "mkm-vindicator", "x", "step:choice") => actions(&mut probe)
-                .iter()
-                .position(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size)),
+            ("mkm-doppelgang" | "mkm-vindicator" | "lci-spelunker", "x", "step:choice") => {
+                actions(&mut probe).iter().position(
+                    |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size),
+                )
+            }
             ("mkm-necropsy" | "mkm-incinerator", "evidence", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::SelectCard { .. })),
@@ -3555,6 +3558,9 @@ fn run(
                     .position(|a| matches!(a, Action::Decline { .. }))
             }
             ("scale-overload", "priority", "step:cast") => nth_action(&mut probe, "cast", 1),
+            ("mkm-tomik", "last-attacker", "step:attack") => {
+                actions(&mut probe).iter().position(mkm::attack_ajani)
+            }
             (
                 "clover-division" | "otter-division" | "beluna-offers" | "taste-exile"
                 | "granted-wish",
@@ -3600,6 +3606,8 @@ fn run(
                     path.push(next as i64);
                 }
                 path
+            } else if recipe.state == "otj-vraska-treasures" {
+                otj_creatures::treasure_path(&mut probe, recipe.size, |_| {})
             } else if recipe.state == "mindskinner-order" {
                 // Choose the first replacement for each attacking source.
                 let mut path = vec![index.unwrap() as i64];
@@ -3706,6 +3714,7 @@ fn run(
                                 discarded: false,
                                 madness_fallback: false,
                                 public_source: false,
+                                craft_material: false,
                                 visible: true,
                             },
                         );
@@ -4470,7 +4479,7 @@ mod tests {
     #[test]
     fn recipes_reach_large_boards_and_real_combat_choices() {
         for (name, _, _) in states() {
-            let recipe = recipe(name, 4);
+            let recipe = recipe(name, default_sizes(name)[0]);
             let root = build(&recipe);
             let mut again = build(&recipe);
             let mut first = root.fork().unwrap();

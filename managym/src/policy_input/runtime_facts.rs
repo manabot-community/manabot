@@ -412,6 +412,11 @@ fn player_history(
 
     for (fact, enabled, spelling) in [
         (Attacked, history.attacked, "attacked"),
+        (
+            AttackedPlayerOrPlaneswalker,
+            history.attacked_player_or_planeswalker,
+            "attacked_player_or_planeswalker",
+        ),
         (LandEntered, history.land_entered, "land_entered"),
         (Warped, history.warped_this_turn, "warped_this_turn"),
     ] {
