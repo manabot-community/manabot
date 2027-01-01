@@ -1279,6 +1279,9 @@ mod wear_tear {
             (SplitFused, CARD, "1RW", 3, 9),
         ] {
             let (mut s, card, ring, moon) = position(&[]);
+            for color in [Color::Red, Color::White] {
+                assert!(s.game().state[card].colors().contains(&color));
+            }
             assert_eq!(
                 cast_profiles(&mut s, card),
                 [SplitLeft, SplitRight, SplitFused]
@@ -1332,6 +1335,41 @@ mod wear_tear {
                 s.game().permanent_object(moon).is_none(),
                 profile != SplitLeft
             );
+        }
+    }
+
+    #[test]
+    fn lorehold_miracle_pays_two_once_for_both_halves() {
+        use crate::support::play::{cast_owned, choose};
+        use managym::agent::action::ActionType;
+
+        let mut s =
+            five_color_unfunded_setup(&[CARD, RING, MOON, "Lorehold, the Historian", "Divination"]);
+        s.force_permanent_on_battlefield(0, "Lorehold, the Historian");
+        let ring = s.force_permanent_on_battlefield(1, RING);
+        let moon = s.force_permanent_on_battlefield(1, MOON);
+        s.set_player_mana_pool(0, "UCCCC");
+        pin_top(&mut s, &[CARD]);
+        cast_owned(&mut s, "Divination");
+        resolve_top(&mut s);
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        resolve_top(&mut s);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::CastSpell {
+                    profile: SplitFused,
+                    ..
+                }
+            )
+        });
+        for target in [ring, moon] {
+            assert!(s.choose_target(Target::Permanent(target)));
+        }
+        assert_eq!(top_spell(&s).spent.total(), 2);
+        settle(&mut s);
+        for target in [ring, moon] {
+            assert!(s.game().permanent_object(target).is_none());
         }
     }
 
@@ -1543,7 +1581,9 @@ mod wear_tear {
     #[test]
     fn splice_appends_a_third_independent_target() {
         let legend = "Azusa, Lost but Seeking";
-        let (mut s, card, ring, moon) = position(&["Goryo's Vengeance", legend]);
+        let thalia = "Thalia, Guardian of Thraben";
+        let (mut s, card, ring, moon) = position(&["Goryo's Vengeance", legend, thalia]);
+        s.force_permanent_on_battlefield(1, thalia);
         let dead = plant_in_graveyard(&mut s, 0, legend);
         let splice = move_to_hand(&mut s, "Goryo's Vengeance");
         // The catalog has only splice onto Arcane. Allow this splice onto any spell.
@@ -1552,7 +1592,7 @@ mod wear_tear {
                 *onto = Default::default();
             }
         }
-        s.set_player_mana_pool(0, "3RWB");
+        s.set_player_mana_pool(0, "4RWB");
         cast_profile(&mut s, card, SplitFused);
         select_card(&mut s, splice);
         for target in [
@@ -1562,6 +1602,11 @@ mod wear_tear {
         ] {
             assert!(s.choose_target(target));
         }
+        assert_eq!(
+            top_spell(&s).spent.total(),
+            7,
+            "one Thalia tax including splice"
+        );
         assert_eq!(top_spell(&s).bound.segments().len(), 2);
         resolve_top(&mut s);
         for id in [ring, moon] {

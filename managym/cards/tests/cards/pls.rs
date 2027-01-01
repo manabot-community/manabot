@@ -503,6 +503,50 @@ mod orims_chant {
     }
 
     #[test]
+    fn leaves_earlier_spells_and_responses_on_the_stack() {
+        let mut s = five_color_setup(&[CHANT, "Lightning Bolt"]);
+        s.set_player_mana_pool(1, "RR");
+        let bolt = |s: &mut Scenario| {
+            let bolt = force_new_card_in_hand(s, 1, "Lightning Bolt");
+            s.pass_priority();
+            cast_card(s, bolt);
+            assert!(s.choose_target(Target::Player(PlayerId(0))));
+        };
+        bolt(&mut s);
+        s.pass_priority();
+        chant(&mut s, false);
+        bolt(&mut s);
+        settle(&mut s);
+        s.assert_life(0, 14);
+    }
+
+    #[test]
+    fn stops_suspend_but_allows_land_plays_and_cycling() {
+        use crate::support::{
+            game::move_to_hand,
+            inspect::has_action,
+            play::{activate_card, play_land},
+        };
+        use managym::agent::action::Action;
+
+        let mut s = five_color_setup(&[CHANT, "Greater Gargadon", "Censor"]);
+        let censor = move_to_hand(&mut s, "Censor");
+        move_to_hand(&mut s, "Greater Gargadon");
+        let suspend = |a: &Action| matches!(a, Action::Suspend { .. });
+        assert!(has_action(&s, suspend));
+        cast(&mut s, CHANT);
+        pay_or_decline(&mut s, false);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert!(!has_action(&s, suspend));
+        play_land(&mut s, "Mountain");
+        let library = s.zone_size(0, ZoneType::Library);
+        activate_card(&mut s, censor, 0);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+    }
+
+    #[test]
     fn kicking_after_declaration_leaves_the_attacker_in_combat() {
         let mut s = five_color_setup(&[CHANT, "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
