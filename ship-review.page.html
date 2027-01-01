@@ -1,0 +1,422 @@
+<h1>Ship review: judge casts on the announced board (#1348 · PR #1365)</h1>
+
+<p>
+  <strong>What ships:</strong> Spells cast from graveyard, hand, library, or exile whose move to the stack
+  (CR 601.2a — putting the card on the stack before choosing modes, targets, and paying costs) can change a board
+  rule, mana ability, or cost modifier are now judged, priced, and previewed on an announced fork instead of the
+  pre-move board. This fixes issue <strong>#1348</strong> (<code>Dragonfly Swarm</code> +
+  <code>Raucous Audience</code> + <code>Fire Nation Attacks</code> flashback) and resolves the shared root cause of
+  Task <code>24d3a8</code> (<code>SOS</code> sealed <code>game_seed=780738</code>: <code>Rubble Rouser</code> +
+  <code>Tome Blast</code> flashback) without changing any public API, snapshot format, or wire contract
+  (patch-clean for <code>0.4.2</code>).
+</p>
+
+<p>
+  <strong>Status:</strong> Concept review 2 advanced with zero open targets; QA passed on the rebuilt CPython 3.13
+  extension; <code>cargo fmt</code>, <code>cargo clippy</code> (0 warnings in changed files), and
+  <code>cargo check -p managym --features python</code> are clean; all four release benchmark digests match
+  <code>managym/perf/baseline.json</code>. GitHub CI (<a href="https://github.com/manabot-community/manabot/pull/1365">PR #1365</a>,
+  run <code>53183571415</code>) is currently queued for full suite and paired same-runner <code>Engine Budget</code>
+  timings.
+</p>
+
+<h2>What changes for the person</h2>
+
+<p>
+  Previously, if a card in your graveyard, hand, library, or exile kept a mana source online (for example, holding
+  <code>Dragonfly Swarm</code> at 4 power so <code>Raucous Audience</code> made <code>{G}{G}</code>, or serving as
+  the only graveyard card for <code>Rubble Rouser</code> to exile), priority offered the cast anyway. Choosing it
+  moved the card to the stack, shrank available mana, and crashed in <code>PayOrNot</code> (the mana-payment
+  decision space) with <code>PyAgentError: empty non-terminal action space: PayOrNot</code>.
+</p>
+
+<p>
+  Now those unpayable casts are omitted unless you pre-float the mana first (under <code>ManaFloats::All</code>),
+  and Academy's payment preview reports the post-announcement price and mana taps rather than the stale pre-move ones.
+</p>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <p><strong>Before (default <code>mana_floats="off"</code>):</strong></p>
+    <pre><code>Dragonfly Swarm P/T before cast: 4/3
+  [0] PassPriority | Pass priority
+  [1] CastSpell    | Cast Fire Nation Attacks (flashback)
+
+Stepping action [1]: Cast Fire Nation Attacks (flashback)
+PyAgentError: empty non-terminal action space: PayOrNot</code></pre>
+  </div>
+  <div slot="after">
+    <p><strong>After (rebuilt CPython 3.13 extension):</strong></p>
+    <pre><code># Default mana_floats=("off", "off"): flashback not offered
+Dragonfly Swarm P/T before cast: 4/3
+  [0] PassPriority | Pass priority
+
+# With mana_floats=("all", "off"): float {G}{G} first, then cast
+Step 1: Tap Raucous Audience for {G}{G}
+Step 2: Cast Fire Nation Attacks (flashback) -&gt; PayCost
+After payment: Fire Nation Attacks exiled, Swarm power 3, 2 Soldiers
+
+# SOS sealed game_seed=780738 (Task 24d3a8, HeuristicPlayer):
+Step 20: Rubble Rouser + 4 lands, Tome Blast alone in graveyard (not offered)
+Game terminates normally at step 251 (no PayOrNot crash).</code></pre>
+  </div>
+</lf-component>
+
+<p><strong>Try it locally:</strong></p>
+<pre><code># Rust regression suite (9 cast_move tests + catalog payment rules)
+cd managym &amp;&amp; cargo nextest run --profile ci --ignore-default-filter -j 2 -p managym-engine --lib -E 'test(cast_move) | test(catalog_payment_rules)'
+
+# Verbatim #1348 pre-float walkthrough (after rebuilding the Python extension)
+uv run python .lf/scratch/float1348.py</code></pre>
+
+<h2>How it works</h2>
+
+<p>
+  <strong>Key terms:</strong> <em>CR 601.2a</em> is the Magic rule that moves a spell card to the stack before
+  modes, targets, costs, and mana abilities are evaluated. <code>FactMask</code> is the engine's bitmask of zone and
+  characteristic revisions; <code>LayerBoard</code> caches the resolved static abilities, mana-ability profiles, and
+  which <code>FactMask</code> bits they read. <code>fork_unobserved</code> clones a game without viewer provenance
+  for internal rules probes, while <code>fork_observed</code> preserves viewer provenance so payment previews can
+  name mana sources to a player.
+</p>
+
+<div class="lf-split">
+  <div class="lf-sticky">
+    <lf-map group="arch">
+      <lf-node key="facts" title="Zone-Move Reads" kicker="compiler/facts.rs" diff="changed">
+        Shared <code>FactMask::zone_move</code> + exhaustive <code>payment_cost</code> reads.
+      </lf-node>
+      <lf-node key="writer" title="Zone Writer" kicker="flow/game.rs" diff="changed">
+        <code>mint_appearance</code> writes the same <code>zone_move</code> mask.
+      </lf-node>
+      <lf-node key="guard" title="Single Guard" kicker="flow/play.rs" diff="changed">
+        <code>fork_for_cast</code> &amp; <code>announced_cast</code> own the CR 601.2a fork.
+      </lf-node>
+      <lf-node key="offers" title="Offers &amp; Pricing" kicker="action.rs / play.rs" diff="changed">
+        <code>castable_mana_value</code>, <code>payable_spell_cost</code>, <code>fixed_cast_price</code>.
+      </lf-node>
+      <lf-node key="preview" title="Payment Preview" kicker="mana/preview.rs" diff="changed">
+        <code>payment_preview</code> keeps the <code>fork_observed</code> state as its position.
+      </lf-node>
+      <lf-tier label="Reads &amp; Writes">facts writer</lf-tier>
+      <lf-tier label="Guard">guard</lf-tier>
+      <lf-tier label="Consumers">offers preview</lf-tier>
+      <lf-edge from="facts" to="writer" diff="changed" />
+      <lf-edge from="facts" to="guard" diff="changed" />
+      <lf-edge from="guard" to="offers" diff="changed" />
+      <lf-edge from="guard" to="preview" diff="changed" />
+    </lf-map>
+  </div>
+
+  <div>
+    <section data-panel="arch:facts">
+      <h3>1. Shared revision mask &amp; exhaustive mana-cost reads</h3>
+      <p>
+        <code>FactMask::zone_move(from, to)</code> defines the single mapping from zone transitions to revision bits
+        (<code>Hand</code>/<code>Library</code> &rarr; <code>HAND</code>; <code>Graveyard</code>/<code>Exile</code>
+        &rarr; <code>GRAVEYARD</code>). <code>mana_parts_reads</code> now walks every <code>PaymentCost</code> through
+        an exhaustive <code>match</code> (no wildcard arm), so graveyard-exiling mana abilities like
+        <code>Rubble Rouser</code>, <code>Molt Tender</code>, <code>Thornvault Forager</code>, and
+        <code>Cryptex</code> register <code>GRAVEYARD</code> automatically and future cost variants fail to compile
+        until their reads are declared.
+      </p>
+      <lf-diff path="managym/src/compiler/facts.rs" lines="62-84">
+        <lf-note line="75">Single source of truth for zone-move revision bits, shared by writer and cast guard.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/compiler/facts.rs" lines="296-355">
+        <lf-note line="301">Exhaustive match over PaymentCost fixes Rubble Rouser, Molt Tender, Thornvault Forager, and Cryptex.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="arch:writer">
+      <h3>2. Zone writer uses the exact same mask</h3>
+      <p>
+        <code>TrackedState::mint_appearance</code> previously computed <code>hand</code> and <code>graveyard</code>
+        booleans inline. Calling <code>FactMask::zone_move(from_zone, to_zone)</code> guarantees the cast guard cannot
+        drift from the revisions the engine actually bumps on a move.
+      </p>
+      <lf-diff path="managym/src/flow/game.rs" lines="2896-2918">
+        <lf-note line="2899">Replaces the inline hand/graveyard boolean table with FactMask::zone_move.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="arch:guard">
+      <h3>3. One CR 601.2a guard for all cast probes</h3>
+      <p>
+        <code>fork_for_cast</code> is the sole caller of <code>cast_move_observed</code>. When the card is already on
+        the stack (<code>cast.origin.is_some()</code>) or nothing on the board or spell observes the move, it returns
+        <code>Ok(None)</code> and the caller judges in place. Otherwise it clones via the caller's fork function and
+        runs <code>announce_spell_on_stack</code>. Debug builds unconditionally cross-check in-place
+        <code>probe_spell_cost</code> answers against an actual announcement (<code>payable_announced_cost</code>).
+      </p>
+      <lf-diff path="managym/src/flow/play.rs" lines="2396-2510">
+        <lf-note line="2430">Checks board reads, arithmetic reads, and off-board spell/one-shot cost modifiers in one place.</lf-note>
+        <lf-note line="2493">Widened debug cross-check catches any untracked cast-move read, even with zero cost modifiers.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="arch:offers">
+      <h3>4. Priority offers, pricing, and self-target exclusion</h3>
+      <p>
+        <code>castable_mana_value</code> and <code>begin_cast</code> now share pre-announcement restriction checks via
+        <code>check_cast_start</code>, then <code>castable_mana_value</code> enters <code>announced_cast</code> so
+        free-cast alternatives, targets, modes, and payment see the announced board. <code>legal_spell_targets</code>
+        also excludes the casting object as a <code>GraveyardCard</code> or <code>ExiledCard</code> so in-place probes
+        cannot treat a flashback card as its own target.
+      </p>
+      <lf-diff path="managym/src/flow/action.rs" lines="2760-2785">
+        <lf-note line="2767">One announced_cast entry at the top of castability; everything underneath sees cast.origin.is_some().</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/play.rs" lines="6874-6903">
+        <lf-note line="6896">Prevents regrowth-style spells from counting themselves as a legal graveyard/exile target.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="arch:preview">
+      <h3>5. Payment preview shares the guard with viewer provenance</h3>
+      <p>
+        Concept review 1 caught that <code>payment_preview</code> still priced and planned taps on the pre-move board.
+        It now calls <code>fork_for_cast(..., Self::fork_observed)</code> and evaluates cost settlement,
+        <code>effective_spell_cost</code>, and automatic taps against that single <code>position</code>.
+      </p>
+      <lf-diff path="managym/src/flow/mana/preview.rs" lines="184-212">
+        <lf-note line="188">Uses fork_observed so the preview keeps source provenance while matching fixed_cast_price and actual taps.</lf-note>
+      </lf-diff>
+    </section>
+  </div>
+</div>
+
+<h3>Contracts future work builds on</h3>
+<table>
+  <thead>
+    <tr><th>Contract</th><th>Owner</th><th>Invariant</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Zone-move revision mask</td>
+      <td><code>FactMask::zone_move</code> (<code>compiler/facts.rs:75</code>)</td>
+      <td>Shared by <code>TrackedState::mint_appearance</code> and <code>cast_move_observed</code>; no second table.</td>
+    </tr>
+    <tr>
+      <td>Mana-ability cost reads</td>
+      <td><code>StateReads::payment_cost</code> (<code>compiler/facts.rs:301</code>)</td>
+      <td>Exhaustive match over <code>PaymentCost</code>; new cost variants fail to compile without declared reads.</td>
+    </tr>
+    <tr>
+      <td>CR 601.2a state selection</td>
+      <td><code>Game::fork_for_cast</code> (<code>flow/play.rs:2399</code>)</td>
+      <td>Sole caller of <code>cast_move_observed</code>; <code>announced_cast</code> wraps it for internal probes.</td>
+    </tr>
+    <tr>
+      <td>Public / wire surfaces</td>
+      <td>Unchanged</td>
+      <td>Zero changes to <code>PUBLIC_MODULES</code>, snapshots, <code>Observation</code>, or <code>PolicyInput</code> schema.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Engine Budget &amp; hot-path efficiency</h2>
+
+<p>
+  GitHub CI's paired same-runner <code>Engine Budget</code> check (PR #1365 run <code>53183571415</code>) is still
+  queued, so below are local Apple Silicon release measurements (<code>cargo build --release --locked --manifest-path
+  managym/Cargo.toml</code>) alongside the committed <code>managym/perf/baseline.json</code> digests and reference
+  Xeon figures. Cross-host wall times are not directly comparable (different CPU architectures); CI supplies the
+  paired candidate-vs-reference timing gate.
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Workload</th>
+      <th>Baseline digest</th>
+      <th>Candidate digest</th>
+      <th>Local release (Apple Silicon)</th>
+      <th>CI Xeon reference (not cross-host comparable)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>bench_steps</code> (512 games, 119,452 steps)</td>
+      <td><code>143573614047661880</code></td>
+      <td><strong>Match</strong></td>
+      <td><code>58,584.0 steps/s</code> (2.04 s, 27.11B instr, 55.5 MiB RSS)</td>
+      <td><code>27,745.2 steps/s</code></td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> total (3 seeds)</td>
+      <td>3/3 seeds match</td>
+      <td><strong>Match</strong></td>
+      <td><code>25.379 s</code> (305.24B instr, 55.3 MiB RSS)</td>
+      <td><code>67.024 s</code></td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> worst reply</td>
+      <td>Seed 1: <code>315857608085864485</code><br>Seed 2: <code>4742163620004439216</code><br>Seed 3: <code>17561986124750677614</code></td>
+      <td><strong>All 3 match</strong></td>
+      <td><code>0.597 s</code> (seed 1: 10.197 s / 0.597 s; seed 2: 9.141 s / 0.421 s; seed 3: 6.042 s / 0.461 s)</td>
+      <td><code>1.651 s</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<p>
+  <strong>Hot-path inspection (non-mechanic boards):</strong> Debug instrumentation over <code>bench_steps</code>
+  recorded <strong>0 forks in 331,057 cast candidates</strong>. On an ordinary board where nothing reads hand,
+  graveyard, exile, library, or stack, <code>cast_move_observed</code> is a cached <code>LayerBoard</code> bitmask
+  check plus empty slice checks on <code>spell_cost_modifiers</code> / <code>target_life_costs</code> /
+  <code>functioning_object_statics</code> / <code>has_spell_costs</code>. One avoidable redundancy remains:
+  <code>castable_mana_value</code> and its inner call <code>payable_cast_branch</code> each invoke
+  <code>announced_cast</code> (running <code>cast_move_observed</code> twice for an in-place candidate). If CI
+  <code>Engine Budget</code> shows any non-mechanic slowdown, threading the in-place result down from
+  <code>castable_mana_value</code> into <code>payable_cast_branch</code> removes the duplicate check without
+  narrowing the rule.
+</p>
+
+<h2>Trade-offs &amp; security</h2>
+
+<ul>
+  <li>
+    <strong>Settled default — fail loud on leaked offers instead of CR 730.1 runtime rollback:</strong> Silently
+    undoing an unpayable cast inside <code>tick()</code> would drop the player back into the exact same
+    <code>Priority</code> state with the exact same broken <code>CastSpell</code> offer, causing zero-progress loops
+    in RL/search and masking offer/payment drift. Keeping <code>AgentError("empty non-terminal action space: …")</code>
+    preserves the strict invariant that every offered action is completable, backed by Ring 3 (<code>b6fd14</code>)
+    and Ring 4 (<code>3bf0de</code>) conformance/soak Tasks.
+  </li>
+  <li>
+    <strong>Settled default — keep <code>ManaFloats::Off</code> / <code>Usable</code> unchanged in this PR:</strong>
+    Pre-floating mana before casting works today under <code>ManaFloats::All</code> (verified for
+    <code>Raucous Audience</code> &rarr; <code>Fire Nation Attacks</code>). Teaching <code>ManaFloats::Usable</code>
+    to expose pre-floats when the move would otherwise shrink mana is intentionally left as an open choice below.
+  </li>
+  <li>
+    <strong>Settled default — coarse revision mask over a bespoke cast-move table:</strong> <code>FactMask::HAND</code>
+    is set for certain continuous effects outside five common modifications (<code>layers.rs:1705-1716</code>), so
+    hand casts on those boards fork even if the continuous effect does not read hand size. Reusing
+    <code>FactMask::zone_move</code> keeps writer and reader unified; any future narrowing is automatically proven
+    safe by the widened debug cross-check.
+  </li>
+  <li>
+    <strong>Security &amp; review scope:</strong> Pure deterministic rules-engine code with no authentication, secrets,
+    network I/O, untrusted external parsing, or public schema changes. Neither <code>lf security-review</code> nor
+    <code>lf tech-review</code> is needed.
+  </li>
+</ul>
+
+<h2>Fixed here</h2>
+<ul>
+  <li>
+    Updated <a href="https://github.com/manabot-community/manabot/pull/1365">PR #1365</a>'s description to add
+    <code>Fixes #1348</code>, document the verified <code>24d3a8</code> (<code>SOS</code> seed <code>780738</code>)
+    and Python repro results, link Ring 3/4 follow-up Tasks (<code>b6fd14</code>, <code>3bf0de</code>), record local
+    release benchmark digest matches, and correct the stale bullet that claimed <code>spell_cost_reads_cast_move</code>
+    was deleted (it was narrowed from <code>Option&lt;bool&gt;</code> to <code>bool</code> for off-board modifiers).
+  </li>
+  <li>
+    No code fixes were needed: <code>cargo fmt --all -- --check</code>, <code>cargo clippy -p managym-engine --lib
+    --tests</code> (0 warnings in changed files), and <code>cargo check -p managym --features python</code> all
+    passed clean.
+  </li>
+</ul>
+
+<h2>Outside findings &amp; open choices</h2>
+
+<p>
+  <strong>Already filed under <code>engine</code>:</strong>
+  <code>b6fd14</code> (Ring 3: one-step conformance probe stepping sampled priority offers through payment entry) and
+  <code>3bf0de</code> (Ring 4: bounded multi-set native rollout soak covering <code>TLA</code>, <code>SOS</code>,
+  <code>TDM</code>, <code>FIN</code>). Existing Task <code>24d3a8</code> (<code>SOS</code> sealed
+  <code>game_seed=780738</code>) shares this PR's root cause and already passes in 251 steps on this branch.
+</p>
+
+<lf-component
+  name="decision"
+  id="f1"
+  title="1. Surface pre-float actions in ManaFloats::Usable when a cast move shrinks mana"
+  recommendation="File Task"
+>
+  <p>
+    <strong>Practical effect:</strong> Under the default <code>ManaFloats::Off</code> (and
+    <code>ManaFloats::Usable</code>), players and agents lose the legal MTG line of tapping
+    <code>Raucous Audience</code> for <code>{G}{G}</code> before flashing back <code>Fire Nation Attacks</code> unless
+    <code>ManaFloats::All</code> is enabled. "Payable before the move, unpayable after" is the exact signal that
+    pre-floating matters.
+  </p>
+  <p>
+    <strong>Cost:</strong> ~1–2 days in <code>managym</code> mana-float offer logic + tests; keeps branching tight
+    while advancing <code>engine</code>'s "complete legal choices" goal.
+  </p>
+  <button
+    data-lf='{"kind":"work.create","title":"Offer targeted pre-float in ManaFloats::Usable when cast announcement shrinks mana"}'
+  >
+    File engine Task
+  </button>
+</lf-component>
+
+<lf-component
+  name="decision"
+  id="f2"
+  title="2. Unify cost-modifier zone-read analysis and replace JSON-spelling catalog test with Walk"
+  recommendation="File Task"
+>
+  <p>
+    <strong>Practical effect:</strong> Bundles two closely related <code>StateReads</code> cleanups:
+    (a) <code>CostModification::reads_cast_move</code> (<code>state/src/cost_modification.rs:146</code>) duplicates
+    <code>StateReads::cost_modification</code> for board modifiers and only adds off-board spell statics /
+    <code>NextSpellCost</code> effects — collapsing to <code>StateReads</code> removes the second analyzer (check
+    <code>SpellCostRecord::ReadsCastMove</code> serialization before removing bits on <code>0.4.x</code>);
+    (b) <code>catalog_payment_rules_report_graveyard_and_exile_reads</code> (<code>flow/mana/profile.rs:1170</code>)
+    walks <code>serde_json::to_value</code> strings instead of <code>managym_state::walk::Visitor</code> as required
+    by <code>managym/AGENTS.md</code>.
+  </p>
+  <p>
+    <strong>Cost:</strong> ~1 day, pure internal engine hygiene with zero behavior change.
+  </p>
+  <button
+    data-lf='{"kind":"work.create","title":"Unify cost-modifier cast-move reads into StateReads and rewrite catalog zone-read test with Walk"}'
+  >
+    File engine Task
+  </button>
+</lf-component>
+
+<h3>Clear drops (no Task needed)</h3>
+<ul>
+  <li>
+    <strong>Duplicate choice-settling walk between <code>payment_preview</code> and <code>fixed_cast_price</code>:</strong>
+    Pre-existing, now shares state through <code>fork_for_cast</code> and pinned equal by regression test; merging
+    into one stop-reporting walker is ~half a day with no user-visible benefit.
+  </li>
+  <li>
+    <strong>Autotapper follow-up reservation (<code>mana.rs:10460-10469</code>):</strong> Heuristic for leaving lands
+    untapped for other hand spells; never gates an offer.
+  </li>
+  <li>
+    <strong>Nested <code>cast_move_observed</code> inside <code>payable_cast_branch</code>:</strong> Zero forks on
+    <code>bench_steps</code>; only revisit if CI <code>Engine Budget</code> flags a non-mechanic slowdown.
+  </li>
+  <li>
+    <strong>Resolved in compress (<code>5c5e115b46</code>):</strong> <code>priced_by_mode</code> no longer skips the
+    mode-pricing shortcut on forks, and <code>castable_mana_value</code> / <code>begin_cast</code> share
+    <code>check_cast_start</code>.
+  </li>
+</ul>
+
+<h2>Open questions</h2>
+<div data-choice="q1" data-label="1. ManaFloats::Usable pre-float follow-up">
+  <p><strong>1.</strong> Should we file an engine Task to surface targeted pre-floats in <code>ManaFloats::Usable</code> when a cast move shrinks mana (Card 1), or drop it and keep pre-floating gated behind <code>ManaFloats::All</code>?</p>
+  <button data-value="1a">1a. File Task (recommended)</button>
+  <button data-value="1b">1b. Drop — keep ManaFloats::All as the opt-in</button>
+</div>
+
+<div data-choice="q2" data-label="2. StateReads and Walk catalog cleanup">
+  <p><strong>2.</strong> Should we file one bundled cleanup Task to fold <code>reads_cast_move</code> into <code>StateReads</code> and rewrite the JSON-spelling catalog test with <code>Walk</code> (Card 2), or leave both as-is?</p>
+  <button data-value="2a">2a. File bundled Task (recommended)</button>
+  <button data-value="2b">2b. Drop — current debug cross-check and exhaustive match are sufficient</button>
+</div>
+
+<div data-choice="q3" data-label="3. Settle Task 24d3a8 after merge">
+  <p><strong>3.</strong> Once PR #1365 merges, should we close Task <code>24d3a8</code> (<code>SOS</code> sealed <code>game_seed=780738</code>) directly as resolved by this PR, or keep it open until Ring 4 (<code>3bf0de</code>) lands the seed in CI?</p>
+  <button data-value="3a">3a. Close 24d3a8 after merge (recommended — already verified in 251 steps)</button>
+  <button data-value="3b">3b. Keep 24d3a8 open until 3bf0de lands</button>
+</div>
