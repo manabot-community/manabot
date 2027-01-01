@@ -3,3 +3,4 @@
 {"id":"37da5b54-ec55-46e3-9f0b-565cbbe1ac7a","set":"tbro","layout":"token","name":"Soldier","type_line":"Token Artifact Creature — Soldier","mana_cost":"","colors":[],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
 {"id":"474c8cfe-71ce-46c7-8cf4-dfeae3c0e73b","set":"tbro","layout":"token","name":"Golem","type_line":"Token Artifact Creature — Golem","mana_cost":"","colors":[],"power":"*","toughness":"*","oracle_text":"","keywords":[]}
 {"id":"fef47d03-9050-48ed-994f-f72582967dbd","set":"tbro","layout":"token","name":"Zombie","type_line":"Token Artifact Creature — Zombie","mana_cost":"","colors":[],"power":"3","toughness":"3","oracle_text":"","keywords":[]}
+{"id":"087ab398-474f-4455-bef4-ea42c6913486","set":"tbro","layout":"token","name":"Construct","type_line":"Token Artifact Creature — Construct","mana_cost":"","colors":[],"power":"2","toughness":"2","oracle_text":"","keywords":[]}
