@@ -5869,11 +5869,15 @@ fn squandered_resources_pool_must_go_first_but_forests_can_go_in_either_order() 
 
 #[test]
 fn squandered_resources_can_pay_after_the_land_type_supplier_sacrifices_itself() {
-    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+    for (mode, last_counter) in [ManaPayment::Auto, ManaPayment::Manual]
+        .into_iter()
+        .flat_map(|mode| [(mode, false), (mode, true)])
+    {
         let mut game = payment_game(
             503,
             [
-                ("Forest", 35),
+                ("Forest", 34),
+                ("Gemstone Mine", 1),
                 ("Squandered Resources", 1),
                 ("Lotus Petal", 1),
                 ("Blood Moon", 1),
@@ -5895,7 +5899,18 @@ fn squandered_resources_can_pay_after_the_land_type_supplier_sacrifices_itself()
             .0;
         let supplier = game.live_permanent(petal).object;
         game.state[supplier].statics = game.state[moon].statics.clone();
-        // The only departure that restores green is Petal's own cost.
+        // No land sacrifice can remove the supplier. Its own cost or the
+        // suffix after removing the last mining counter restores green.
+        if last_counter {
+            let mine = game
+                .state
+                .latest_objects()
+                .find(|(_, card)| card.name == "Gemstone Mine")
+                .unwrap()
+                .0;
+            game.state[supplier].activated_abilities = game.state[mine].activated_abilities.clone();
+            game.state.change_counters(petal, CounterKind::Mining, 1);
+        }
         assert_eq!(
             game.producible_types(dual, &game.layer_view(dual), true),
             crate::state::mana::ManaTypeSet::of(Color::Red)
@@ -5927,4 +5942,136 @@ fn squandered_resources_can_pay_after_the_land_type_supplier_sacrifices_itself()
         }
         assert_eq!(game.state.turn.casts.this_turn[0].len(), 1);
     }
+}
+
+#[test]
+fn squandered_resources_counts_one_sacrifice_per_city_not_per_color() {
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut game = payment_game(
+            504,
+            [
+                ("Mountain", 36),
+                ("Forest", 1),
+                ("Squandered Resources", 1),
+                ("City of Brass", 1),
+                ("Omnath, Locus of Creation", 1),
+            ],
+        );
+        game.keep_opening_hands();
+        game.mana_payment[0] = mode;
+        let spell = only_card_in_main(&mut game, PAYER, "Omnath, Locus of Creation");
+        let resources = put(&mut game, "Squandered Resources");
+        put(&mut game, "City of Brass");
+        put(&mut game, "Mountain");
+        compare_color_offers(&mut game, resources, spell, false, mode);
+        let forest = put(&mut game, "Forest");
+        game.state.permanents[forest].as_mut().unwrap().tapped = true;
+        let exact = compare_color_offers(&mut game, resources, spell, true, mode);
+        let preview = |game: &Game| {
+            serde_json::to_value(preview_action(game, cast_offer(game, spell).unwrap())).unwrap()
+        };
+        assert_eq!(preview(&game), preview(&exact));
+    }
+}
+
+const MOON_DUALS: [&str; 8] = [
+    "Tropical Island",
+    "Savannah",
+    "Bayou",
+    "Underground Sea",
+    "Taiga",
+    "Tundra",
+    "Volcanic Island",
+    "Badlands",
+];
+
+fn moon_payment(mode: ManaPayment, spell: &str) -> (Game, PermanentId, ObjectId) {
+    let mut game = payment_game(
+        505,
+        [
+            ("Forest", 26),
+            ("Squandered Resources", 1),
+            ("Blood Moon", 1),
+            ("Courser of Kruphix", 1),
+            ("Calix, Guided by Fate", 1),
+            ("Fires of Invention", 1),
+            (spell, 1),
+            (MOON_DUALS[0], 1),
+            (MOON_DUALS[1], 1),
+            (MOON_DUALS[2], 1),
+            (MOON_DUALS[3], 1),
+            (MOON_DUALS[4], 1),
+            (MOON_DUALS[5], 1),
+            (MOON_DUALS[6], 1),
+            (MOON_DUALS[7], 1),
+        ],
+    );
+    game.keep_opening_hands();
+    game.mana_payment[0] = mode;
+    let spell = only_card_in_main(&mut game, PAYER, spell);
+    let resources = put(&mut game, "Squandered Resources");
+    for name in ["Blood Moon", "Courser of Kruphix", "Calix, Guided by Fate"] {
+        put(&mut game, name);
+    }
+    (game, resources, spell)
+}
+
+#[test]
+fn squandered_resources_moon_bounds_priority_and_the_paid_route_with_fires() {
+    use crate::flow::mana::Obligation;
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let (mut game, _, spell) = moon_payment(mode, "Predator Ooze");
+        put(&mut game, "Forest");
+        for (i, &name) in MOON_DUALS[..7].iter().enumerate() {
+            let id = put(&mut game, name);
+            game.state.permanents[id].as_mut().unwrap().tapped = i % 2 == 0;
+        }
+        let before = game.payment_cache.borrow().coupled.states;
+        game.scenario_refresh_priority().unwrap();
+        assert!(cast_offer(&game, spell).is_none());
+        let work = game.payment_cache.borrow().coupled.states - before;
+        assert!(work < 64, "{mode:?}: {work} states");
+
+        put(&mut game, "Fires of Invention");
+        let model = PaymentModel::current(&game, PAYER, None);
+        let before = game.payment_cache.borrow().coupled.states;
+        assert!(!model
+            .problem(
+                &Mana::default(),
+                &[Obligation::mana(ManaCost::parse("GGG"))]
+            )
+            .is_feasible());
+        assert_eq!(game.payment_cache.borrow().coupled.states, before);
+        game.scenario_refresh_priority().unwrap();
+        assert!(cast_offer(&game, spell).is_some());
+    }
+}
+
+#[test]
+fn squandered_resources_moon_shares_one_probe_but_keeps_each_dual() {
+    use crate::flow::mana::SourceClassCache;
+    let (mut game, resources, spell) = moon_payment(ManaPayment::Manual, "Gray Ogre");
+    let lands = MOON_DUALS.map(|name| {
+        let id = put(&mut game, name);
+        game.state.permanents[id].as_mut().unwrap().tapped = true;
+        id
+    });
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+    game.begin_mana_activation(PAYER, resources, 0);
+    let model = PaymentModel::current(&game, PAYER, None);
+    let bills = game.payment_obligations_for(PAYER, &model);
+    let mut classes = SourceClassCache::new(&model, &bills, &[]);
+    classes.share_land_transitions(&game, model.coupled.as_ref().unwrap());
+    let mut expected = Vec::new();
+    for (index, source) in model.sources.iter().enumerate() {
+        if lands.contains(&source.permanent) {
+            let pinned = game.mana_chosen_cost_actions(PAYER, Some(source.permanent));
+            assert!(classes.transition_payable(&game, index, (), || pinned.len() == 1));
+            expected.extend(pinned);
+        }
+    }
+    assert_eq!(classes.classes.len(), 1);
+    assert_eq!(expected.len(), lands.len());
+    assert_eq!(game.mana_chosen_cost_actions(PAYER, None), expected);
 }

@@ -504,9 +504,7 @@ impl<'a> PaymentProblem<'a> {
                         return payable.then(Vec::new);
                     }
                 }
-                if step.is_none()
-                    && coupled.payment_shortfall(&model.sources, self.pool, self.obligations)
-                {
+                if step.is_none() && coupled.payment_shortfall(model, self.pool, self.obligations) {
                     return None;
                 }
                 return coupled.search(

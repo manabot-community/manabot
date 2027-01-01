@@ -738,3 +738,109 @@ fn squandered_resources_casts_visionary_by_tapping_then_sacrificing_or_using_poo
         }
     }
 }
+
+/// City supplies two of Omnath's nonred pips at most. Its tap trigger
+/// waits for the cast even if the City leaves while paying (CR 603.3).
+#[test]
+fn squandered_resources_uses_city_of_brass_once_for_each_of_two_colors() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{card_of, zone_of},
+        play::{activate, cast_card, castable, pay_rest, select_card, tap_for_mana},
+    };
+    use managym::{agent::action::Action, state::player::ManaPayment};
+
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut s = five_color_unfunded_setup(&[
+            "Squandered Resources",
+            "City of Brass",
+            "Omnath, Locus of Creation",
+        ]);
+        s.game_mut().mana_payment[0] = mode;
+        let resources = s.force_permanent_on_battlefield(0, "Squandered Resources");
+        let city = s.force_permanent_on_battlefield(0, "City of Brass");
+        let city_card = card_of(&s, city);
+        let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+        let spell = move_to_hand(&mut s, "Omnath, Locus of Creation");
+        assert!(!castable(&mut s, spell));
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        cast_card(&mut s, spell);
+        if mode == ManaPayment::Manual {
+            activate(&mut s, city, 0);
+            let modes = |s: &crate::support::game::Scenario| {
+                s.action_space()
+                    .actions
+                    .iter()
+                    .filter_map(|a| match a {
+                        Action::ChooseMode { mode, .. } => Some(*mode),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(modes(&s), [0, 1]);
+            choose_mode(&mut s, 0);
+            activate(&mut s, resources, 0);
+            select_card(&mut s, city_card);
+            assert_eq!(modes(&s), [1]);
+            choose_mode(&mut s, 1);
+            tap_for_mana(&mut s, forest);
+            tap_for_mana(&mut s, mountain);
+            pay_rest(&mut s);
+        }
+        assert_eq!(zone_of(&s, city_card), Some(ZoneType::Graveyard));
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        s.assert_life(0, 20);
+        s.pass_priority();
+        s.pass_priority();
+        s.assert_life(0, 19);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Battlefield));
+    }
+}
+
+#[test]
+fn squandered_resources_under_blood_moon_leaves_only_the_fires_alternative() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::top_spell,
+        play::{cast_card, castable, pay_rest},
+    };
+    use managym::{agent::action::Action, state::player::ManaPayment};
+
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut s = five_color_unfunded_setup(&[
+            "Squandered Resources",
+            "Blood Moon",
+            "Courser of Kruphix",
+            "Calix, Guided by Fate",
+            "Fires of Invention",
+            "Predator Ooze",
+            "Tropical Island",
+            "Savannah",
+        ]);
+        s.game_mut().mana_payment[0] = mode;
+        for name in [
+            "Squandered Resources",
+            "Blood Moon",
+            "Courser of Kruphix",
+            "Calix, Guided by Fate",
+            "Forest",
+            "Tropical Island",
+            "Savannah",
+        ] {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        let spell = move_to_hand(&mut s, "Predator Ooze");
+        assert!(!castable(&mut s, spell));
+        s.force_permanent_on_battlefield(0, "Fires of Invention");
+        cast_card(&mut s, spell);
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::Decline { .. })));
+        pay_rest(&mut s);
+        assert_eq!(top_spell(&s).spent.total(), 0);
+    }
+}

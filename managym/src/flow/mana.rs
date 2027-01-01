@@ -101,6 +101,12 @@ impl ManaProduction {
     }
 }
 
+fn one_mana_of_type(index: usize) -> Mana {
+    let mut mana = Mana::default();
+    mana.mana[index] = 1;
+    mana
+}
+
 /// The types present in `mana`, restricted or not (CR 106.1b).
 fn mana_types_of(mana: &Mana) -> ManaTypeSet {
     let mut types = ManaTypeSet::EMPTY;
@@ -579,6 +585,7 @@ struct SourceClassCache<'a, V, K = u8> {
     candidates: Vec<&'a ChosenCandidates>,
     projection: Option<PurposeProjection>,
     classes: Vec<(usize, K, V)>,
+    land_outputs: Option<&'a ManaActivation>,
 }
 
 impl<'a, V: Copy, K: Copy + Eq> SourceClassCache<'a, V, K> {
@@ -596,6 +603,7 @@ impl<'a, V: Copy, K: Copy + Eq> SourceClassCache<'a, V, K> {
             extra,
             projection: None,
             classes: Vec::new(),
+            land_outputs: None,
         }
     }
 
@@ -1133,6 +1141,8 @@ struct ManaActivation {
     tap_source: bool,
     /// Distinct other permanents the activation taps or sacrifices.
     chosen: Option<ChosenObjects>,
+    /// One choice of type per sacrifice, in the unreserved candidate order.
+    repeat_outputs: Option<Arc<[ManaTypeSet]>>,
     limited: bool,
     source_departure: Option<How>,
     counter_cost: Option<ManaCounterCost>,
@@ -1176,6 +1186,23 @@ struct ManaCounterCost {
 }
 
 impl ManaActivation {
+    fn payer_outputs(&self) -> impl Iterator<Item = (PermanentId, ManaTypeSet)> + '_ {
+        self.chosen
+            .iter()
+            .flat_map(|cost| cost.candidates.iter().copied())
+            .zip(
+                self.repeat_outputs
+                    .iter()
+                    .flat_map(|types| types.iter().copied()),
+            )
+    }
+
+    fn repeat_supply(&self, set: ManaTypeSet) -> u64 {
+        self.payer_outputs()
+            .filter(|(_, types)| !types.intersection(set).is_empty())
+            .count() as u64
+    }
+
     fn obligations(&self) -> Vec<Obligation> {
         let mut obligations = Vec::new();
         if let Some(chosen) = self.chosen.as_ref().filter(|chosen| chosen.remaining > 0) {
@@ -4339,11 +4366,7 @@ impl Game {
                 let outputs: Vec<Mana> = self
                     .mana_types(of, frame)?
                     .iter()
-                    .map(|index| {
-                        let mut mana = Mana::default();
-                        mana.mana[index] = 1;
-                        mana
-                    })
+                    .map(one_mana_of_type)
                     .collect();
                 Some(match <[Mana; 1]>::try_from(outputs) {
                     Ok([only]) => Effect::add_mana(only),
@@ -5215,7 +5238,40 @@ impl Game {
                 let chosen = self.mana_cost_choice(&board, player, permanent, ability);
                 let paid_output =
                     chosen.is_some() && output.context_reads().reads(ContextMask::PAID_COST);
-                let outputs = if let Some(cost) = chosen.as_ref().filter(|_| paid_output) {
+                let mut repeat_outputs = None;
+                let outputs = if let (
+                    Some(cost),
+                    Effect::AddManaOfType {
+                        of: ManaTypeSource::PaidCouldProduce,
+                    },
+                ) = (&chosen, output)
+                {
+                    // CR 106.7. Preserve empty masks and repeated types. Only
+                    // the modes for one activation may be deduplicated.
+                    let mut union = ManaTypeSet::EMPTY;
+                    let mut empty = false;
+                    let types: Arc<[_]> = cost
+                        .candidates
+                        .iter()
+                        .map(|&id| {
+                            let types = self.producible_types(id, board.view(id), true);
+                            union.insert(types);
+                            empty |= types.is_empty();
+                            types
+                        })
+                        .collect();
+                    if types.is_empty() {
+                        continue;
+                    }
+                    repeat_outputs = Some(types);
+                    Some(
+                        union
+                            .iter()
+                            .map(one_mana_of_type)
+                            .chain(empty.then(Mana::default))
+                            .collect(),
+                    )
+                } else if let Some(cost) = chosen.as_ref().filter(|_| paid_output) {
                     // The ordered search commits the exact choice. The supply
                     // scan only needs distinct possible outputs across payers.
                     let mut seen = FastHashSet::default();
@@ -5367,6 +5423,7 @@ impl Game {
                     limited: ability.is_use_limited(),
                     source_departure,
                     chosen,
+                    repeat_outputs,
                     counter_cost: remove_counters.map(|(kind, amount)| ManaCounterCost {
                         kind,
                         amount,
@@ -8571,10 +8628,21 @@ impl Game {
                 .is_some_and(|payment| payment.choice_funds_payment(&pool, &obligations));
         // Share only feasibility within this menu. A submitted object always
         // gets its own pinned search, even if another choice was equivalent.
+        let paid_land = choice.how == How::Sacrificed
+            && matches!(
+                self.state.suspended_decision.as_ref().map(|s| &s.decision),
+                Some(Decision::ManaUpfront { activation, .. })
+                    if matches!(activation.output, Effect::AddManaOfType { of: ManaTypeSource::PaidCouldProduce })
+            );
         let mut classes = (selected.is_none()
             && choice.candidates.len() > 1
-            && (model.coupled.is_none() || choice.how == How::Exiled))
+            && (model.coupled.is_none() || choice.how == How::Exiled || paid_land))
             .then(|| SourceClassCache::new(&model, &obligations, &[]));
+        if let (Some(classes), Some(payment)) = (&mut classes, &model.coupled) {
+            if choice.how == How::Sacrificed {
+                classes.share_land_transitions(self, payment);
+            }
+        }
         model
             .sources
             .iter()
@@ -8596,7 +8664,11 @@ impl Game {
                     return probe();
                 };
                 if model.coupled.is_some() {
-                    let value = self.object_mana_value(source.object);
+                    let value = if choice.how == How::Exiled {
+                        self.object_mana_value(source.object)
+                    } else {
+                        0
+                    };
                     return classes.transition_payable(self, index, value, probe);
                 }
                 // The uncoupled solver sees only the source's payment profile.
@@ -9886,6 +9958,7 @@ impl Game {
                 automatic: false,
                 tap_source: true,
                 chosen: None,
+                repeat_outputs: None,
                 limited: false,
                 source_departure: None,
                 counter_cost: None,
