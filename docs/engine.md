@@ -841,22 +841,23 @@ The supplied lists are small development decks. Each reset returns an
 zero indices with choices from your learner.
 
 With one external seat, reset and positional step advance built-ins until the
-external chooser or a terminal state. Both scalar and native vector terminals
-stay parked until explicitly reset or reloaded. Terminal rewards belong to the
-external seat, including when a built-in finishes the game. Reset never silently
-starts a second game if a built-in wins before an external choice.
+external chooser or a terminal state. Each call has a limit of 10,000 built-in
+decisions. Hitting the limit raises `AgentError`. Scalar and native vector
+terminals stay parked until explicitly reset or reloaded. Terminal rewards
+belong to the external seat, including when a built-in finishes the game.
+Reset never starts a second game if a built-in wins before an external choice.
 
 With two built-in seats, reset only constructs a game. Call scalar `step()`
 (with no action) or vector `step([-1, ...])` to execute exactly one published
-built-in decision per game; terminal rewards belong to that decision's chooser.
-This makes autonomous games bounded and inspectable.
+built-in decision per game. Terminal rewards belong to that decision's chooser.
 
 Command and structured submission methods commit exactly their requested
 external action, preserving atomic receipts and stale rejection. If the
 resulting chooser is a built-in, call scalar `step()` to continue native play.
 Supplying an external index for a built-in chooser raises an error. Native
-trivial skipping still applies. Each seat owns independent heuristic memory;
-reset clears both, even with the same seed, and forks copy both. Scalar
+trivial skipping still applies. Each heuristic seat tracks its own combat plans
+and priority play count. Forks and in-memory snapshots copy this state.
+Reset clears it even with the same seed. Scalar
 `Env.reset`, `Env.step` and `Env.state_digest` release the Python GIL so
 independent games and record replays run concurrently across worker threads.
 
@@ -886,7 +887,7 @@ selector = managym.Heuristic(max_actions=64)
 obs, _ = game.reset(decks)
 action = selector.select_action(obs)  # original legal index in 0..min(len(actions), 64)
 obs, reward, terminated, truncated, _ = game.step(action)
-selector.reset()  # clear step-local declaration plans before the next game
+selector.reset()  # clear combat plans and per-step play count before the next game
 ```
 
 `select_action` returns an index into the live observation's legal offers and
@@ -920,6 +921,15 @@ the Moon, and a permanent enchanted by Imprisoned in the Moon supplies colorless
   plays that can wait until after combat, and spends spare mana on abilities
   such as cracking a Clue. Removal can clear a blocker before attackers are
   declared. Counters and protective tricks respond to threats on the stack.
+- The selector checks visible targeting restrictions and mana discounts when
+  scoring activations. It moves Equipment only for a net gain. For example,
+  with no mana available, it skips a free Equip that would leave Lavaspur
+  Boots on Dwarven Mauler.
+- After 64 non-pass priority plays in one `(turn, step)`, the selector passes
+  for the rest of that step, even if a free activation keeps becoming available.
+  Targets, payments and combat declarations do not count. If `max_actions`
+  excludes the required pass, the native seat reports `AgentError` and the
+  Python selector raises `ValueError`.
 - Attack and block plans compare bounded sets of assignments, including
   planeswalker attacks and multi-blocks. Each lane gets a legal defense when
   one is available before the search tries upgrades. Combat evaluation accounts
@@ -933,8 +943,9 @@ the Moon, and a permanent enchanted by Imprisoned in the Moon supplies colorless
   trample damage to the defender.
 - Target and mode choices use each clause's target types and effects. Modes
   combine their clause scores. Mixed or unknown effects favor opposing
-  permanents within the legal target pool. Scry, Surveil and library ordering
-  value the next draw and upcoming land drops. Fixed-source mana payments share
+  permanents within the legal target pool. Equip prefers a new holder over
+  the current one. Scry, Surveil and library ordering value the next draw
+  and upcoming land drops. Fixed-source mana payments share
   the engine's pure-arithmetic autotapper chooser, preserving follow-up costs
   and applying [source reluctance](../managym/README.md#automatic-source-preference).
   With equal follow-up scores, the heuristic taps an Imprisoned in the Moon
@@ -946,7 +957,8 @@ the Moon, and a permanent enchanted by Imprisoned in the Moon supplies colorless
   Learn, Discard, sacrifice, exile, optional payments, trigger order and legend
   choices. Remaining prompts use a deterministic fallback.
 
-Choices are deterministic for the same visible state and combat decision history.
+Choices are deterministic for the same visible state, combat decision history,
+and prior non-pass priority plays in the current step.
 
 On held-out TLA trophy decks, `native-v4` scored 33.9% against sampled
 `w160l8`. The earlier revision won 82.0% against `native-v3`. See the
@@ -5532,8 +5544,9 @@ Token creation replacements finish before the allocator assigns the token's
 viewer id, owner and kind. Draconic Visitor can replace a token's copiable
 characteristics while Doubling Season can replace the count. The affected
 player chooses the order and every resulting token keeps the entry
-instructions. Spell copies use `Object::spell_copy`. The zone
-allocator supplies each copy's `ObjectId`.
+instructions. Allocation then enforces the
+[token creation limit](#token-creation-limit). Spell copies use
+`Object::spell_copy`. The zone allocator supplies each copy's `ObjectId`.
 
 A Clone is still a card. An entry copy changes its copiable form, and a
 duration-limited copy such as Hall of Echoes stores the copied values in a
@@ -6137,6 +6150,27 @@ exist once resolution finishes.
   conspiracy as a card type and CR 201.4 allows naming any Oracle card, CR 315.3
   keeps Conspiracies out of every zone those choices match against, and omitting
   them preserves existing choice and vocabulary indices.
+
+#### Token creation limit
+
+The Comprehensive Rules place no limit on token creation. The engine stops
+creating tokens for a player at 250 battlefield tokens (`TOKEN_CREATION_LIMIT`)
+to bound memory use when an ability repeatedly doubles a token population.
+
+For example, The Unbeatable Squirrel Girl counts herself and 245 Squirrel
+tokens. Her `{1}{G}{G}{G}` ability would create 246 tokens but creates only
+five. At 250 it still resolves, allocating no objects and triggering no
+enters-the-battlefield abilities.
+
+After replacements, the engine counts the entry controller's battlefield
+tokens (including phased-out tokens) and tokens already queued to enter under
+that player's control in the same batch. Primary tokens take the remaining
+slots first, followed by added tokens. Follow-up effects and triggers count
+only tokens actually created.
+
+Control changes and resolving copies of permanent spells (CR 608.3f) can
+take a player past 250. Creation resumes below 250. Replays do not store
+the limit, so changing it can affect games where it cut a creation short.
 
 ## Policy graph
 

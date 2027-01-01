@@ -10,7 +10,7 @@ use crate::{
     state::{
         ability::{
             Condition, Effect, EffectValue, Except, ManaTypeSource, ObjectProperty, ObjectSelector,
-            PlayerQuantity,
+            PaymentCost, PlayerQuantity,
         },
         card::{ActivatedAbilityDefinition, InheritedAbilitySource, StaticScope},
         cost_modification::{CostModification, CostTarget},
@@ -61,6 +61,20 @@ impl FactMask {
     pub(crate) const STEP: Self = Self(1 << 27);
     pub(crate) const STACK: Self = Self(1 << 28);
     pub(crate) const GRAVEYARD: Self = Self(1 << 29);
+
+    fn zone_revision(zone: ZoneType) -> Self {
+        match zone {
+            ZoneType::Hand | ZoneType::Library => Self::HAND,
+            ZoneType::Graveyard | ZoneType::Exile => Self::GRAVEYARD,
+            ZoneType::Battlefield | ZoneType::Stack | ZoneType::Command => Self::default(),
+        }
+    }
+
+    /// Revisions advanced when minting an appearance. Battlefield and stack
+    /// changes are tracked separately by the board and stack writers.
+    pub(crate) fn zone_move(from: Option<ZoneType>, to: ZoneType) -> Self {
+        from.map(Self::zone_revision).unwrap_or_default() | Self::zone_revision(to)
+    }
 
     pub(crate) fn has(self, mask: Self) -> bool {
         self.0 & mask.0 != 0
@@ -195,13 +209,11 @@ impl StateReads {
     }
 
     fn zone(&mut self, zone: ZoneType) -> bool {
-        self.facts
-            .include_if(FactMask::HAND, zone == ZoneType::Hand);
+        let revision = FactMask::zone_revision(zone);
+        self.facts.include(revision);
         self.facts
             .include_if(FactMask::STACK, zone == ZoneType::Stack);
-        let changes_on_delve = matches!(zone, ZoneType::Graveyard | ZoneType::Exile);
-        self.facts.include_if(FactMask::GRAVEYARD, changes_on_delve);
-        changes_on_delve
+        revision.has(FactMask::GRAVEYARD)
     }
 
     /// Returns whether the result can contain a card moved by Delve.
@@ -230,6 +242,7 @@ impl StateReads {
             }
             ObjectSelector::LibraryTop(amount)
             | ObjectSelector::LibraryTopOf { count: amount, .. } => {
+                self.zone(ZoneType::Library);
                 self.value(amount);
                 false
             }
@@ -280,6 +293,93 @@ impl StateReads {
                 changes_on_delve
             }
             _ => false,
+        }
+    }
+
+    /// Choices and values a mana ability needs before it can produce mana.
+    /// The source scan handles fixed fees and the source's own tap/counters.
+    fn payment_cost(&mut self, cost: &PaymentCost) {
+        use PaymentCost::*;
+        match cost {
+            All(parts) | AnyOf(parts) => {
+                for part in parts {
+                    self.payment_cost(part);
+                }
+            }
+            ExileFromGraveyard { predicate, .. }
+            | ExileFromGraveyardX { predicate }
+            | ExileFromGraveyardSymbols { predicate, .. }
+            | ExileFromGraveyardCardTypes { predicate, .. } => {
+                self.zone(ZoneType::Graveyard);
+                self.selector_predicate(predicate, true);
+            }
+            Craft {
+                predicate, slots, ..
+            } => {
+                self.zone(ZoneType::Graveyard);
+                self.selector_predicate(predicate, true);
+                for slot in slots {
+                    self.selector_predicate(slot, true);
+                }
+            }
+            Forage | CollectEvidence(_) | CollectEvidenceX | CollectEvidenceLinked(_) => {
+                self.zone(ZoneType::Graveyard);
+            }
+            CollectEvidenceValue(amount) => {
+                self.zone(ZoneType::Graveyard);
+                self.value(amount);
+            }
+            Discard | DiscardX | DiscardAtRandom | DiscardHand => {
+                self.zone(ZoneType::Hand);
+            }
+            DiscardMatching(predicate) | ExileFromHand(predicate) => {
+                self.zone(ZoneType::Hand);
+                self.predicate(predicate);
+            }
+            Reveal(predicate) | Behold { predicate, .. } | BeholdChosenType { predicate, .. } => {
+                self.zone(ZoneType::Hand);
+                self.predicate(predicate);
+            }
+            Choose(clause) => {
+                for branch in clause.branches() {
+                    for zone in branch.zones.iter() {
+                        let changes_on_delve = self.zone(zone);
+                        self.selector_predicate(&branch.predicate, changes_on_delve);
+                    }
+                }
+            }
+            Object { what, .. }
+            | Exile { what, .. }
+            | ObjectManaCost { of: what, .. }
+            | RemoveCounters { from: what, .. }
+            | RemoveCountersX { from: what, .. } => {
+                self.selector(what);
+            }
+            RemoveCountersValue { from, count, .. } => {
+                self.selector(from);
+                self.value(count);
+            }
+            LifeValue(amount) | GenericMana(amount) | BlightX { max: amount } => self.value(amount),
+            Sacrifice(cost)
+            | SacrificeX(cost)
+            | SacrificeManaValueX(cost)
+            | SacrificePowerX(cost)
+            | ReturnToHand(cost) => self.predicate(&cost.predicate),
+            Tap(cost, _) | TapX(cost) => self.predicate(&cost.predicate),
+            Unattach(predicate) => self.predicate(predicate),
+            ExileTotalManaValue { predicate, .. } | ExileTotalManaValueX { predicate, .. } => {
+                self.predicate(predicate);
+            }
+            TapPower { .. } | SacrificePower { .. } => self.facts.include_fields(POWER),
+            Mana(_)
+            | Waterbend { .. }
+            | Life(_)
+            | OpponentGainsLife(_)
+            | GetCounters { .. }
+            | AddCounters { .. }
+            | Blight(_)
+            | RevealChosen
+            | Loyalty(_) => {}
         }
     }
 
@@ -694,11 +794,8 @@ pub(crate) fn mana_parts_reads(
     if let Some(condition) = &ability.restrictions.condition {
         reads.condition(condition);
     }
-    if let Some(tap) = ability.tap_cost() {
-        reads.predicate(&tap.predicate);
-    }
-    if let Some(sacrifice) = ability.sacrifice() {
-        reads.predicate(&sacrifice.predicate);
+    for cost in &ability.costs {
+        reads.payment_cost(cost);
     }
     for modifier in &ability.cost_modifications {
         reads.cost_modification(modifier);

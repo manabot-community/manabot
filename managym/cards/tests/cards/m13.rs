@@ -33,19 +33,20 @@ fn krenko_makes_a_goblin_for_each_goblin_you_control() {
     assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 6);
 }
 
-/// One activation on a board of 500 Goblins enters 500 tokens at once, then
-/// declining with one leaves its interchangeable twins nothing to decide. Debug
-/// builds once revalidated the whole board per entering token and per decline.
+/// One activation on a wide Goblin board fills to the per-player token cap,
+/// then declining with one leaves its interchangeable twins nothing to decide.
+/// Debug builds once revalidated the whole board per entering token and per decline.
 #[test]
 fn krenko_doubles_a_wide_goblin_board_within_the_case_budget() {
     use managym::{
         agent::action::{Action, ActionSpaceKind},
+        flow::proposed_event::TOKEN_CREATION_LIMIT,
         state::game_object::PlayerId,
     };
     let started = std::time::Instant::now();
     let mut s = five_color_setup(&["Krenko, Mob Boss"]);
     let krenko = s.force_permanent_on_battlefield(0, "Krenko, Mob Boss");
-    for _ in 0..499 {
+    for _ in 0..(TOKEN_CREATION_LIMIT / 2) {
         let token = s
             .game_mut()
             .create_token("token.goblin_1_1_r", PlayerId(0))
@@ -55,7 +56,10 @@ fn krenko_doubles_a_wide_goblin_board_within_the_case_budget() {
     clear_summoning_sickness(&mut s, krenko);
     activate(&mut s, krenko, 0);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 999);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Goblin Token").len(),
+        TOKEN_CREATION_LIMIT
+    );
 
     let game = s.game_mut();
     game.skip_trivial = true;

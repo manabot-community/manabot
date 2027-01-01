@@ -1369,8 +1369,10 @@ A spell moves to the stack when announced (CR 601.2a). Its stack entry
 shows X, kicker, modes, targets and their divided amounts as the caster
 chooses them. Payment refers to that entry for the announced targets instead
 of keeping its own copy. Permissions, alternative costs and exile links use
-the recorded origin. When the move can change a cost reduction, the
-affordability check prices the spell on a fork after the same move.
+the recorded origin. If a board rule, mana ability or cost modifier can
+observe the move, the engine checks cast legality, prices and payment
+previews on a fork with the spell on the stack. For example, Rubble Rouser
+can't exile Tome Blast to pay for Tome Blast's own flashback.
 
 For casts and activations, `Payment` holds the announced operation, its
 ordered list of costs still owed and one receipt. Mana abilities happen
@@ -2681,6 +2683,14 @@ Think Twice in hand. Activating the Diamond discards your hand and sacrifices
 the Diamond. You choose a color even with automatic payment. Choose blue
 to add `{U}{U}{U}` immediately. You can now cast Think Twice from your graveyard
 for its `{2}{U}` flashback cost in the same step.
+
+Suppose you control six Forests, a Mountain, Raucous Audience and Dragonfly
+Swarm. Four noncreature, nonland cards in your graveyard give the Swarm 4
+power. One is Fire Nation Attacks, with flashback `{8}{R}`. Announcing it
+drops the Swarm to 3 power before you can tap Audience during payment
+(CR 601.2a, g). Audience now produces only `{G}`, leaving you one mana short.
+With floats `"off"` the cast is unavailable. With `"all"`, tap Audience at
+priority for `{G}{G}` first. You can now cast the spell in the same step.
 
 - **The space only grows at its end.** Every action offered without the option
   keeps its index, `PassPriority` included; taps follow in battlefield order,
