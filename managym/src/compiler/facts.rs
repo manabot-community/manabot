@@ -255,6 +255,7 @@ impl StateReads {
                     max_mana_value,
                     max_toughness,
                     min_power,
+                    could_produce,
                 } = &**each;
                 let mut changes_on_delve = false;
                 for branch in clause.branches_in(ZoneType::Battlefield) {
@@ -280,6 +281,9 @@ impl StateReads {
                         self.facts.include_fields(CONTROL);
                     }
                     self.predicate(predicate);
+                }
+                if could_produce.is_some() {
+                    self.facts.include_fields(ABILITIES | SUBTYPES | CARD_TYPES);
                 }
                 if max_toughness.is_some() || min_power.is_some() {
                     self.facts.include_fields(POWER);

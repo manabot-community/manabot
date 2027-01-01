@@ -2654,9 +2654,11 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     }
                 }
             }
-            // Only instructions bound toughness and power; they read the board.
+            // These filters need the completed layer board.
             ObjectSelector::Each(each)
-                if each.max_toughness.is_none() && each.min_power.is_none() =>
+                if each.max_toughness.is_none()
+                    && each.min_power.is_none()
+                    && each.could_produce.is_none() =>
             {
                 let crate::state::ability::EachSelector {
                     clause,

@@ -83,6 +83,7 @@ has not been run, so typing the command again launches what is new.
 | [search_u1868_meta](search_u1868_meta.py) | strong-policy (`u1868`) search meta-parameter sweep and per-bucket attribution across TLA and FDN ([guide](../docs/evaluation.md#decision-bucket-attribution-and-selective-search)) | — | open-deck TLA (`380..435`) and FDN (`200..255`) screen, confirm, and selective-gate ablation deals | [report](reports/search_u1868_meta.md) |
 | [search_auto_mana](search_auto_mana.py) | rollout-only automatic mana payment in `flat_mirror` search and live `auto` vs `manual` parity on `u1868` ([guide](../docs/evaluation.md#rollout-only-automatic-mana-payment)) | — | closed-deck TLA/FDN (`0..63`) live parity and open-deck TLA (`380..395`, `404..435`) / FDN (`200..215`, `224..255`) rollout benchmarks | [report](reports/search_auto_mana.md) |
 | [search_exit](search_exit.py) | Search Expert Iteration (ExIt) vs continued pure RL at equal compute ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)) | `pure-rl`, `exit-pure`, and `exit-hybrid` from warm `champion-u4000` u1600, two seeds each | 64-deal closed-deck TLA H2H, vs warm start and `native-v4`, Value Lens, and `search_benchmark` `SCREEN` | equal-compute learning curves, paired H2H and behavioral breakdown |
+| [stage2_4_sealed](stage2_4_sealed.py) | zero-human 84-card 6-pack Sealed Circular MDLM ladder ([report](reports/stage2_4_sealed.md)) | `sealed-circular-profile`, `sealed-circular-latent-z-multimode`, and `sealed-circular-no-plan`, two seeds each (`<= $15.00`) | 96 held-out 84-card Sealed pools (`TLA`, `FDN`, `DFT`) vs cached Stage C v1 search oracle (`workers=1`) | ExIt/JEPA curves, mode health, and [report](reports/stage2_4_sealed.md) |
 | [standard_warm_start](standard_warm_start.py) | Standard Constructed RL warm transfer from 9-set Limited (`geo-fast` u2500) with fresh optimizer and LR schedule ([corpus guide](../docs/deck-building.md#standard-constructed-corpus)) | `warm-standard-pure`, `warm-standard-mix`, and `cold-standard`, two seeds each (`4.0h` active GPU time) | 64-deal closed-deck in-meta Standard, unseen archetypes, late-event Standard, and Limited retention (`TLA, FDN, DFT`) vs `geo-fast-u2500`, `native-v4`, and arm H2H | matched-update and endpoint curves, macro/archetype breakdowns, and [report](reports/standard_warm_start.md) |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
@@ -442,6 +443,59 @@ and RAM and six vCPUs. Scope `--source` to the six training lines. Each
 milestone seats the nearest checkpoint once every line has ended and covered it.
 The [loop guide](../docs/training-loop.md#search-expert-iteration-exit)
 explains teacher settings, label metrics, and clocks.
+
+### Zero-human 84-card Sealed Circular MDLM ladder
+
+The [study report](reports/stage2_4_sealed.md) compares a four-mode latent
+plan, an explicit profile and no plan. All three builders learn from search
+on six paper boosters per pool without human decklists.
+
+Check the declaration and run the two local gates before requesting a GPU.
+
+```sh
+uv run etude check experiments/stage2_4_sealed.py
+uv run python -m experiments.stage2_4_sealed smoke
+doppler run -p loopflow -c prd -- uv run python -m experiments.stage2_4_sealed mps-sanity
+```
+
+The offline CPU smoke trains all three arms, reopens the checkpoints, scores
+the three readouts against Stage C and each other, and builds the report.
+Look for `"ok": true`. The MPS check requires finite losses and 40 cards in
+every deck. Each latent mode must receive at least 10% of the 12 targets,
+and at least 60% of the six SPM pools must separate their two targets.
+
+Set the $15 cap and quote six runs at $2.50 each. Use two slots on
+`vast-4090-s2` or one on `colab-t4-s1`.
+
+```sh
+doppler run -p manabot -c prd -- uv run etude limit set stage2_4_sealed --max-usd 15
+doppler run -p manabot -c prd -- uv run etude launch \
+  experiments/stage2_4_sealed.py --rent vast-4090-s2 --quote
+# Remove --quote only for an approved launch.
+```
+
+Build the Stage C cache once with geo-fast. Then score the latest trained
+builder for each arm and seed under both referees on M4 Max MLX. The defaults
+use 32 pools each from TLA, FDN and DFT. Add `--sets TLA,FDN,DFT,EOE,TDM`
+to both commands for extended diagnostics.
+
+```sh
+doppler run -p loopflow -c prd -- uv run python -m experiments.stage2_4_sealed oracle-build
+doppler run -p loopflow -c prd -- uv run python -m experiments.stage2_4_sealed eval-sealed \
+  --runs-root r2://manabot/jobs
+```
+
+- MPS and MLX commands pin one worker and require 12 GiB available plus
+  one eighth of host RAM in reserve. Use `--allow-busy` only after checking
+  for competing neural jobs. Use `--geo-fast` and `--tla-pure-rl` for local
+  referee files. `--runs-root` also accepts a local Etude runs directory.
+- `oracle-build` resumes at the next pool in `.runs/stage2_4_sealed_oracle`,
+  the cache used by Etude greedy curves. If pools, pilot, device, precision
+  or scoring source change, use a fresh `--out` and pass that path to
+  `eval-sealed --oracle-dir`.
+- Read `.runs/stage2_4_sealed_eval/summary.json` for paired intervals by
+  seed, referee and set. The primary estimate excludes EOE and TDM. Smaller
+  panels and checkpoints before four active hours are preliminary.
 
 ### Standard Constructed warm-start experiment
 

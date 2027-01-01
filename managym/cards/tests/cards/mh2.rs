@@ -5120,3 +5120,87 @@ fn timeless_witness_eternalizes_from_the_graveyard_into_a_four_four_zombie() {
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
 }
+
+mod obsidian_charmaw {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_lands, force_new_card_in_hand},
+        inspect::{
+            card_of, keywords, library_card, offered_targets, permanent_named, top_spell, zone_of,
+        },
+        play::{
+            cast_card, castable, castable_with_pool, move_and_settle, pay_rest, resolve_top,
+            settle, tap,
+        },
+    };
+    use managym::state::{card::Keyword, game_object::Target, player::ManaPayment, zone::ZoneType};
+
+    const DRAGON: &str = "Obsidian Charmaw";
+    const POOL: &str = "Reflecting Pool";
+
+    #[test]
+    fn counts_only_opposing_lands_including_tapped_sources_and_pools() {
+        let mut s = five_color_unfunded_setup(&[
+            DRAGON,
+            POOL,
+            "Wastes",
+            "Battlefield Forge",
+            "Sol Ring",
+            "Blood Moon",
+        ]);
+        let dragon = force_new_card_in_hand(&mut s, 0, DRAGON);
+        let own = s.force_permanent_on_battlefield(0, "Wastes");
+        tap(&mut s, own);
+        s.force_permanent_on_battlefield(1, "Sol Ring");
+        s.force_permanent_on_battlefield(1, "Mountain");
+        force_lands(&mut s, 1, POOL, 2);
+        assert!(!castable_with_pool(&mut s, "CCRR", dragon));
+        assert!(castable_with_pool(&mut s, "CCCRR", dragon));
+        let forge = s.force_permanent_on_battlefield(1, "Battlefield Forge");
+        tap(&mut s, forge);
+        assert!(castable_with_pool(&mut s, "RR", dragon));
+        s.force_permanent_on_battlefield(1, "Wastes");
+        assert!(!castable_with_pool(&mut s, "CR", dragon));
+        s.force_permanent_on_battlefield(0, "Blood Moon");
+        assert!(!castable_with_pool(&mut s, "CRR", dragon));
+        assert!(castable_with_pool(&mut s, "CCRR", dragon));
+    }
+
+    #[test]
+    fn counts_the_mana_ability_granted_by_saga_chapter_one() {
+        let mut s = five_color_unfunded_setup(&[DRAGON, "Urza's Saga"]);
+        let dragon = force_new_card_in_hand(&mut s, 0, DRAGON);
+        let saga = library_card(&s, 1, "Urza's Saga");
+        move_and_settle(&mut s, saga, ZoneType::Battlefield);
+        assert!(castable_with_pool(&mut s, "CCRR", dragon));
+        assert!(!castable_with_pool(&mut s, "CRR", dragon));
+    }
+
+    #[test]
+    fn pays_discounted_price_and_destroys_only_an_opposing_nonbasic() {
+        for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+            let mut s = five_color_unfunded_setup(&[DRAGON, POOL, "Wastes", "Arena of Glory"]);
+            s.game_mut().mana_payment[0] = mode;
+            s.force_permanent_on_battlefield(1, "Wastes");
+            let pool = s.force_permanent_on_battlefield(1, POOL);
+            let arena = s.force_permanent_on_battlefield(1, "Arena of Glory");
+            let own = s.force_permanent_on_battlefield(0, "Arena of Glory");
+            tap(&mut s, own);
+            let land = card_of(&s, arena);
+            let dragon = force_new_card_in_hand(&mut s, 0, DRAGON);
+            force_lands(&mut s, 0, "Mountain", 2);
+            assert!(!castable(&mut s, dragon));
+            s.force_permanent_on_battlefield(0, "Plains");
+            cast_card(&mut s, dragon);
+            pay_rest(&mut s);
+            assert_eq!(top_spell(&s).spent.total(), 3);
+            resolve_top(&mut s);
+            let targets = offered_targets(&s);
+            assert_eq!(targets.len(), 2);
+            assert!(targets.contains(&Target::Permanent(pool)));
+            assert!(s.choose_target(Target::Permanent(arena)));
+            settle(&mut s);
+            assert_eq!(zone_of(&s, land), Some(ZoneType::Graveyard));
+            assert!(keywords(&s, permanent_named(&s, DRAGON)).has(Keyword::Flying));
+        }
+    }
+}

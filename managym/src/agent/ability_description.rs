@@ -3259,7 +3259,11 @@ fn describe_selector(
                 exact_mana_value,
                 max_toughness,
                 min_power,
+                could_produce,
             } = &**selected;
+            let produces = could_produce.map_or_else(String::new, |color| {
+                format!(" that could produce {{{}}}", color.symbol())
+            });
             let power = min_power.as_ref().map_or_else(String::new, |value| {
                 format!(
                     " with power {} or greater",
@@ -3298,6 +3302,7 @@ fn describe_selector(
             for branch in clause.branches() {
                 for zone in ObjectClause::BATCH_ZONES {
                     if !branch.branch_admits_zone(zone)
+                        || (could_produce.is_some() && zone != ZoneType::Battlefield)
                         || (controller.is_some()
                             && !matches!(zone, ZoneType::Battlefield | ZoneType::Stack))
                     {
@@ -3317,7 +3322,7 @@ fn describe_selector(
                         );
                         let whose = whose_description(branch.whose, true);
                         choices.push(format!(
-                            "{other}{noun}{mana}{toughness}{power}{whose}{bound}"
+                            "{other}{noun}{mana}{toughness}{power}{whose}{bound}{produces}"
                         ));
                         continue;
                     }
