@@ -100,6 +100,282 @@ fn diresight_surveils_two_draws_two_and_loses_two_life() {
     s.assert_life(0, 18);
 }
 
+fn foraged_by(s: &Scenario, player: usize) -> usize {
+    s.game()
+        .state
+        .events
+        .iter()
+        .filter(|event| {
+            matches!(event, managym::flow::event::GameEvent::Foraged { player: p } if p.0 == player)
+        })
+        .count()
+}
+
+mod thornvault_forager {
+    use super::*;
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{can_cast, counters_of, library_card, offered_cards, tapped},
+        play::{activate, castable, choose, offers_ability, pay_rest, tap_for_mana},
+    };
+    use managym::state::{mana::Mana, permanent::CounterKind};
+
+    const FORAGER: &str = "Thornvault Forager";
+
+    fn forager(s: &mut Scenario) -> PermanentId {
+        let source = s.force_permanent_on_battlefield(0, FORAGER);
+        clear_summoning_sickness(s, source);
+        source
+    }
+
+    fn food(s: &mut Scenario) -> ObjectId {
+        let token = s
+            .game_mut()
+            .create_token("token.food", PlayerId(0))
+            .unwrap();
+        s.game().state.permanents[token].as_ref().unwrap().object
+    }
+
+    #[test]
+    fn taps_for_green_without_foraging() {
+        let mut s = five_color_unfunded_setup(&[FORAGER]);
+        let source = forager(&mut s);
+        s.allow_priority_floats();
+        plant_in_graveyard(&mut s, 0, "Forest");
+        plant_in_graveyard(&mut s, 0, "Mountain");
+        plant_in_graveyard(&mut s, 1, "Island");
+        assert!(!offers_ability(&mut s, source, 0));
+        tap_for_mana(&mut s, source);
+        assert!(tapped(&s, source));
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
+        assert_eq!(foraged_by(&s, 0), 0);
+    }
+
+    #[test]
+    fn one_activation_offers_both_branches_and_all_color_pairs_at_priority() {
+        let mut s = five_color_unfunded_setup(&[FORAGER]);
+        let source = forager(&mut s);
+        s.allow_priority_floats();
+        let token = food(&mut s);
+        let cards =
+            ["Island", "Forest", "Mountain"].map(|name| plant_in_graveyard(&mut s, 0, name));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(s.action_space().actions.iter().filter(|a| matches!(
+            a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == source
+        )).count(), 1);
+        activate(&mut s, source, 0);
+        let choices = offered_cards(&s);
+        assert!(choices.contains(&token) && cards.iter().all(|id| choices.contains(id)));
+        select_card(&mut s, token);
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.action_space().actions.len(), 15);
+        let mut pairs = Vec::new();
+        for i in 0..15 {
+            let mut fork = s.clone();
+            fork.step_action(i);
+            let pool = &fork.game().state.players[0].mana_pool;
+            assert_eq!(pool.total(), 2);
+            let mut pair = [pool.unit_color(0), pool.unit_color(1)];
+            pair.sort();
+            assert!(pair[1] < 5 && !pairs.contains(&pair));
+            pairs.push(pair);
+            assert!(fork.game().state.stack_objects.is_empty());
+        }
+    }
+
+    #[test]
+    fn both_costs_trigger_cultivator_before_the_opponent_can_respond() {
+        for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+            let mut s = five_color_unfunded_setup(&[
+                FORAGER,
+                "Corpseberry Cultivator",
+                "Runeclaw Bear",
+                "Release to Memory",
+            ]);
+            s.game_mut().mana_payment = [payment; 2];
+            let source = forager(&mut s);
+            let cultivator = s.force_permanent_on_battlefield(0, "Corpseberry Cultivator");
+            let response = force_new_card_in_hand(&mut s, 1, "Release to Memory");
+            s.set_player_mana_pool(1, "3W");
+            let token = food(&mut s);
+            let cards =
+                ["Forest", "Island", "Swamp"].map(|name| plant_in_graveyard(&mut s, 0, name));
+            let bear = force_new_card_in_hand(&mut s, 0, "Runeclaw Bear");
+            cast_card(&mut s, bear);
+            if payment == ManaPayment::Manual {
+                activate(&mut s, source, 0);
+            }
+            for sacrifice in [true, false] {
+                let mut fork = s.clone();
+                let picks = if sacrifice {
+                    std::slice::from_ref(&token)
+                } else {
+                    &cards[..]
+                };
+                for &id in picks {
+                    assert_eq!(fork.action_space().player, Some(PlayerId(0)));
+                    assert_eq!(fork.game().state.stack_objects.len(), 1);
+                    assert_eq!(foraged_by(&fork, 0), 0);
+                    select_card(&mut fork, id);
+                }
+                if payment == ManaPayment::Manual {
+                    assert_eq!(fork.action_space().player, Some(PlayerId(0)));
+                    assert_eq!(fork.game().state.stack_objects.len(), 1);
+                    pay_rest(&mut fork);
+                }
+                assert!(tapped(&fork, source));
+                assert_eq!(foraged_by(&fork, 0), 1);
+                assert_eq!(
+                    fork.battlefield_permanents_named(0, "Food Token")
+                        .is_empty(),
+                    sacrifice
+                );
+                for id in cards {
+                    assert_eq!(
+                        zone_of(&fork, id),
+                        Some(if sacrifice {
+                            ZoneType::Graveyard
+                        } else {
+                            ZoneType::Exile
+                        })
+                    );
+                }
+                assert_eq!(fork.game().state.stack_objects.len(), 2);
+                fork.pass_priority();
+                assert!(can_cast(&fork, response));
+                settle(&mut fork);
+                assert_eq!(
+                    counters_of(&fork, cultivator, CounterKind::PlusOnePlusOne),
+                    1
+                );
+                assert_eq!(zone_of(&fork, bear), Some(ZoneType::Battlefield));
+            }
+        }
+    }
+
+    #[test]
+    fn only_food_leaves_enough_cards_for_delve_or_collect_evidence() {
+        for other in ["Teval, Arbiter of Virtue", "Cryptex"] {
+            let mut s = five_color_unfunded_setup(&[FORAGER, other, "Gray Ogre"]);
+            let source = forager(&mut s);
+            s.force_permanent_on_battlefield(0, other);
+            for name in ["Gray Ogre", "Forest", "Island"] {
+                plant_in_graveyard(&mut s, 0, name);
+            }
+            let spell = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+            // The fixed green tap can fund {1} alongside Cryptex, but neither can
+            // pay the remaining {1} without the Forager's second mana.
+            assert!(!castable(&mut s, spell), "{other}");
+            let token = food(&mut s);
+            cast_card(&mut s, spell);
+            activate(&mut s, source, 0);
+            assert_eq!(offered_cards(&s), [token]);
+            select_card(&mut s, token);
+            pay_rest(&mut s);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, spell), Some(ZoneType::Battlefield));
+            assert_eq!(foraged_by(&s, 0), 1);
+        }
+    }
+
+    #[test]
+    fn sacrificed_food_supplies_the_third_card_for_a_second_forage() {
+        let mut s = five_color_unfunded_setup(&[FORAGER, "Gingerbrute", "Hill Giant"]);
+        let first = forager(&mut s);
+        forager(&mut s);
+        for name in ["Swamp", "Island"] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        let mut token_only = s.clone();
+        food(&mut token_only);
+        assert!(!castable(&mut token_only, giant));
+        let ginger = s.force_permanent_on_battlefield(0, "Gingerbrute");
+        let ginger = s.game().state.permanents[ginger].as_ref().unwrap().object;
+        cast_card(&mut s, giant);
+        activate(&mut s, first, 0);
+        select_card(&mut s, ginger);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Battlefield));
+        assert_eq!(foraged_by(&s, 0), 2);
+    }
+
+    #[test]
+    fn ygra_allows_sacrificing_the_forager_or_a_tapped_mana_creature() {
+        for sacrifice_self in [true, false] {
+            let mut s = five_color_unfunded_setup(&[
+                FORAGER,
+                "Ygra, Eater of All",
+                "Llanowar Elves",
+                "Gray Ogre",
+            ]);
+            let source = forager(&mut s);
+            let ygra = s.force_permanent_on_battlefield(0, "Ygra, Eater of All");
+            let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+            clear_summoning_sickness(&mut s, elves);
+            let victim = if sacrifice_self { source } else { elves };
+            let object = s.game().state.permanents[victim].as_ref().unwrap().object;
+            let spell = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+            cast_card(&mut s, spell);
+            tap_for_mana(&mut s, elves);
+            activate(&mut s, source, 0);
+            select_card(&mut s, object);
+            pay_rest(&mut s);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, spell), Some(ZoneType::Battlefield));
+            assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+            assert_eq!(counters_of(&s, ygra, CounterKind::PlusOnePlusOne), 2);
+        }
+    }
+
+    #[test]
+    fn searches_only_for_squirrels_reveals_and_shuffles_even_on_failure() {
+        let mut s = five_color_unfunded_setup(&[FORAGER, "Bushy Bodyguard", "Gray Ogre"]);
+        let source = forager(&mut s);
+        s.set_player_mana_pool(0, "3G");
+        let squirrel = library_card(&s, 0, "Bushy Bodyguard");
+        let definition = s.game().state[squirrel].definition_id;
+        activate(&mut s, source, 1);
+        pay_rest(&mut s);
+        assert!(tapped(&s, source));
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        resolve_top(&mut s);
+        let choices = offered_cards(&s);
+        assert!(choices
+            .iter()
+            .all(|id| [FORAGER, "Bushy Bodyguard"].contains(&s.game().state[*id].name.as_str())));
+        for find in [true, false] {
+            let mut fork = s.clone();
+            let mut before = library(&fork, 0);
+            if find {
+                select_card(&mut fork, squirrel);
+                before.retain(|id| *id != squirrel);
+            } else {
+                choose(&mut fork, |a| matches!(a, Action::Decline { .. }));
+            }
+            settle(&mut fork);
+            let mut after = library(&fork, 0);
+            assert_ne!(before, after);
+            before.sort();
+            after.sort();
+            assert_eq!(before, after);
+            assert_eq!(
+                fork.game().state.fixture_hand(0).get(&definition).copied(),
+                find.then_some(1)
+            );
+            assert_eq!(
+                zone_of(&fork, squirrel),
+                Some(if find {
+                    ZoneType::Hand
+                } else {
+                    ZoneType::Library
+                })
+            );
+        }
+    }
+}
+
 /// Feed the Cycle ({1}{B}) costs a forage or {B} more. The caster picks
 /// as the cost is paid: sacrifice a Food, exile three graveyard cards
 /// (the first commits to three), or pay {B}; the receipt says which. The
@@ -6565,17 +6841,6 @@ mod creatures_1b {
             foods - 3
         );
         assert_eq!(squirrel_tokens(&s), 1, "one batch, one Squirrel");
-    }
-
-    fn foraged_by(s: &Scenario, player: usize) -> usize {
-        s.game()
-            .state
-            .events
-            .iter()
-            .filter(|event| {
-                matches!(event, managym::flow::event::GameEvent::Foraged { player: p } if p.0 == player)
-            })
-            .count()
     }
 
     /// Enter the library copy and stop at its trigger's first decision.
