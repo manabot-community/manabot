@@ -2,10 +2,19 @@ Read when the change touches engine rules, action offers, payments, observations
 
 ## Debug validation and native builds
 
-- Validate Rust changes in debug mode so every `debug_assert!` runs:
+- On macOS, serialize builds from the repo root. Use one job on 16 GiB hosts.
   ```sh
-  CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}" cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 --ignore-default-filter
+  export CARGO_TARGET_DIR="$PWD/.runs/target"
+  native_qa() {
+    /usr/bin/lockf -k -t 60 /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}" "$@"
+  }
+  uv sync --locked --extra play --no-install-package managym &&
+  native_qa uv run --no-sync python scripts/build_managym_extension.py &&
+  uv run --no-sync python -c "import managym; print(managym._managym.__file__)"
   ```
+  Rebuild after sync, Rust or card edits. A missing
+  `_managym*.so` can look like a circular import. Lock exit 75 means the build
+  never started. Check `lsof /tmp/manabot-native-build.lock`.
 - For an empty or wrong choice-space bug, play seeded random `managym.Env` games with decks of the affected cards (both `ManaPayment` modes, via `GameSetup`) on the fix and on a base wheel under `.runs/`. A clean sweep counts only if the base one fails.
   When the fix only removes offers, have base decline them without drawing from the
   RNG: its other (count, index) rows must then equal the fix's.
@@ -15,17 +24,14 @@ Read when the change touches engine rules, action offers, payments, observations
   anything else is a play change to explain, including twins that stop folding.
   `touch` a `git archive` base tree before building it: archive mtimes make Cargo
   reuse newer artifacts, and both wheels run the same engine.
-- Reset `managym.Env(seed=…)` with a `GameSetup` and play legal offers from the
-  opening hand. For two external seats, call
-  `capture_text_decision(env)`, select an entry from `decision.actions`, and
-  call `submit_response(env, decision, action.reference)`. The acting seat is
-  `env.current_agent_index()`. Play land and pass priority when waiting for an
-  interaction. Print the seed, selected action descriptions, and competing
-  offers at the decision under review. Use `env.decision()` and `env.preview`
-  to inspect and validate grouped plans.
-  Play Tea, Earl Grey, Hot in a Mountain deck. Verify one activation offer
-  followed by a mode prompt. Preview and submit the damage mode, choose the
-  opponent, and check life and battlefield.
+- Reset `managym.Env(seed=…)` with `GameSetup` and two external seats.
+  From the opening hand, call `capture_text_decision(env)`, pick from
+  `decision.actions` and call `submit_response(env, decision, action.reference)`.
+  Log seed, `env.current_agent_index()`, selected description and competing
+  offers. Inspect grouped plans with `env.decision()` and `env.preview`.
+  Play Tea, Earl Grey, Hot in a Mountain deck. Check for one activation then
+  a mode prompt. Preview and submit damage, target the opponent and check life
+  and battlefield.
 - To resume a live choice, save `env.snapshot().to_replay_json()` under ignored
   `.runs/` and reopen it with `GameSnapshot.from_replay_json(raw).restore()`.
   Capture fresh offers on the restored env and compare the state digests
@@ -40,14 +46,9 @@ Read when the change touches engine rules, action offers, payments, observations
   For a renderer change, also render each capture with
   `git show <base>:manabot/semantic/text_observation.py` loaded as a module:
   the base must fail where fixed and match byte for byte elsewhere.
-- Check Python bindings quickly without linking: `cargo check --manifest-path managym/Cargo.toml -p managym --features python`.
-- On a fresh checkout, install build dependencies with
-  `uv sync --locked --extra play --no-install-package managym`.
-  From the repo root, run `uv run --no-sync python scripts/build_managym_extension.py`
-  to rebuild and atomically install the extension. The conformance recorder builds it too.
-- After syncing main or editing Rust, use
-  `uv run --no-sync python -c "import managym; print(managym._managym.__file__)"`
-  to confirm the checkout's rebuilt `.so` loads. `python -I` skips the checkout.
+- Check bindings with `native_qa cargo check --manifest-path managym/Cargo.toml -p managym --features python`.
+- For debug assertions, prebuild with `native_qa cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib --no-run`.
+  Run with `native_qa perl -e 'alarm 285; exec @ARGV' -- cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 --ignore-default-filter -p managym-engine --lib -E 'test(manual_payment)'`.
 
 ## Conformance, replay, and fixtures
 
