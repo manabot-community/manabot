@@ -603,7 +603,7 @@ admission = admit_standard_corpus(corpus)
 train = playable_standard_decks(corpus, split="train")
 unseen = playable_standard_decks(corpus, split="held_out_archetype")
 late = playable_standard_decks(corpus, split="held_out_late")
-roster = build_standard_training_roster(corpus)
+roster, schedule = build_standard_training_roster(corpus)
 
 print(
     f"admitted={len(admission.admitted)}/{len(corpus.decks)} "
@@ -627,7 +627,7 @@ cluster identity, and split:
 | `source_label` | Raw MTGTop8 label, including `"→"` parent-archetype arrows |
 | `archetype` | Canonical resolved archetype name |
 | `macro` | `"aggro"`, `"midrange_combo"`, or `"control"` |
-| `cluster_id` | Deterministic `<=4`-card-swap connected-component identifier |
+| `cluster_id` | Lowest numeric deck ID in the connected component of lists linked by at most four swaps |
 | `split` | `"train"`, `"held_out_archetype"`, or `"held_out_late"` |
 | `main`, `sideboard` | Card name → copy count mappings |
 
@@ -636,8 +636,11 @@ split invariant on load: no `<=4`-swap cluster spans multiple splits, and every
 deck in `held_out_archetype` (`Dimir Aggro`, `Orzhov Amalia`, `UW Control`) or
 `held_out_late` sits strictly more than 4 maindeck card swaps from every `train`
 list (minimum distance 36 for `held_out_archetype` and 5 for `held_out_late` in
-`corpus-v1`). Missing local bytes raise `FileNotFoundError` with the
-`manabot.data fetch` command; a digest mismatch raises `ValueError`.
+`corpus-v1`). Unseen archetypes take precedence over date. Of the remaining
+clusters, only those drawn entirely from events 95253, 95255 and 95486 enter
+`held_out_late`. Earlier lists and their near-duplicates stay in training.
+Missing local bytes raise `FileNotFoundError` with the `manabot.data fetch`
+command. A digest mismatch raises `ValueError`.
 
 Playability is never baked into the frozen JSON. `admit_standard_corpus()` and
 `playable_standard_decks()` call `managym.admit_decklists` against the installed
@@ -651,9 +654,11 @@ Resourceful`.
 `weight` times inside one closed-decklist `UniformDecks` (`113` entries across
 22 clusters, `sampling="uniform-independent-v1"`, `decklists="closed"`),
 preserving cluster tier weights and flex-slot variety while keeping evaluation
-strictly on one canonical representative per cluster. Pass
-`limited_anchor_sets=("FDN", "TLA", "FIN", "VOW")` (never `MSH`) to wrap that
-roster in a `DeckSchedule(same_group_prob=1.0)` with weights
+strictly on one canonical representative per cluster. Independent draws allow
+mirrors. Pass the returned pair to `tla_trophy.settings` as `deck_source` and
+`deck_schedule`. The schedule is `None` for pure Standard. Pass
+`limited_anchor_sets=("FDN", "TLA", "FIN", "VOW")` (never `MSH`) to build a
+mixed roster and a `DeckSchedule(same_group_prob=1.0)` with weights
 `(0.80, 0.05, 0.05, 0.05, 0.05)` so Standard decks never pair against Limited
 decks. `standard_corpus_input()` returns the manifest-pinned `etude.spec.Input`
 for remote Etude runs.
@@ -661,9 +666,9 @@ for remote Etude runs.
 ### Building and publishing a Standard corpus
 
 `scripts/standard_corpus.py` builds a new corpus directory from a frozen census
-JSON (`import-sample`) or optionally captures fresh MTGTop8 Standard events
-offline (`capture-mtgtop8`, 5-second crawl delay; never called by training,
-evaluation, or CI):
+JSON using `import-sample`. The corpus records the SHA-256 of the original
+census alongside its 88 appearances (77 distinct maindecks in 52 clusters
+before admission). These commands freeze and publish a new corpus.
 
 ```sh
 uv run --no-sync python scripts/standard_corpus.py import-sample \
@@ -676,3 +681,9 @@ doppler run -p manabot -c prd -- uv run --extra artifacts \
 Choose a new versioned directory (`corpus-v2`, …) whenever split membership or
 source lists change; never overwrite `corpus-v1` in place. Commit the updated
 `experiments/data.manifest.json` alongside the change.
+
+For new samples, `capture-mtgtop8 --event ID --label LABEL --weight N --out DIR`
+downloads up to 16 lists for one Standard event with five seconds between
+requests. It saves the raw responses, `receipts.json` and `sample_census.json`.
+Review arrow labels, new archetypes and the late-event selection in
+`manabot/recipes/standard_corpus.py` before freezing another corpus.

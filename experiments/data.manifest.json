@@ -78422,6 +78422,10 @@
    "sha256": "c290fb0291eead15321fc51540e0f356dd3900fa609b21c0e5644f044b8f6f5b",
    "bytes": 21830724
   },
+  "experiments/data/standard/corpus-v1/corpus.json": {
+   "sha256": "6ab4464e64503c7e06f512f227feb6335e219921f72e4f0ba85333bbbfce3fb9",
+   "bytes": 107608
+  },
   "experiments/data/state-representation-5da5f4/allocation.json": {
    "sha256": "b4e386ed185f149b27cfe013452cdd1863c08bcf368939863e9d113bbfa807c4",
    "bytes": 1107
