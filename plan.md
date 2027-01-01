@@ -21,7 +21,7 @@ uv run python scripts/rulings_census.py --set otj
 uv run python scripts/judge_qa_census.py check
 uv run python scripts/public_api.py check
 ```
-All commands exit 0 with `otj` at 275/275 (100%), all 5 Obeka Oracle rulings `tested`, CR 500.10 example #1 `tested`, and Cranial Insertion Q&As `4219#q9` and `4216#q15` `tested`.
+All commands exit 0 with `otj` at 275/275 (100%), all 5 Obeka Oracle rulings `tested`, CR 500.10 example #1 `tested`, and Cranial Insertion Q&As `4219#q9` and `4216#q15` exercised directly by card tests.
 
 ---
 
@@ -82,7 +82,6 @@ All commands exit 0 with `otj` at 275/275 (100%), all 5 Obeka Oracle rulings `te
   - `managym/tests/fixtures/scryfall_cards/*.jsonl` (via `scripts/refresh_card_fixture.py --bulk ...`)
   - `managym/tests/fixtures/oracle_rulings/otj.jsonl` (all 5 Obeka rulings `tested`)
   - `managym/tests/fixtures/cr_examples.jsonl` (flip CR `500.10` #1 to `tested`)
-  - `managym/tests/fixtures/judge_qa.jsonl` (add `4219#q9` and `4216#q15` as `tested`)
   - `managym/cards/tests/cards/otj.rs` + updated internal `additional_combats` accesses in existing Rust tests and `managym/examples/bench_states/otj_instants.rs`.
 
 ---
@@ -108,17 +107,7 @@ All commands exit 0 with `otj` at 275/275 (100%), all 5 Obeka Oracle rulings `te
 
 Pass 1 completed in `8aaec23b8` — counted AdditionalStep, shared phase schedule, skip previews, hash and viewer projections. All 23 focused tests and changed-file rustfmt passed. Next use `-p managym-cards --test n_r -- obeka` with local-native outermost (see implementation findings).
 
-### Pass 2 — Admit `otj.obeka_splitter_of_seconds`, rulings, CR/Judge Q&A, and card tests
-- Add `otj.obeka_splitter_of_seconds` to `managym/cards/data/otj.json` and format via `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`.
-- Write comprehensive card & interaction tests in `managym/cards/tests/cards/otj.rs`:
-  - Positive: unblocked Obeka (power 2) deals 2 combat damage -> after End of Combat, runs 2 upkeep-only beginning phases (no untap, no draw), triggers "at the beginning of your upkeep" abilities twice (e.g. a real catalog upkeep trigger), then proceeds to Postcombat Main (covers Rulings #1–#4, CR 500.10 #1, Judge Q&A `4219#q9`).
-  - Multiple triggers / scaling: pumped Obeka or Double Strike deals combat damage twice -> stacks all additional upkeep steps (e.g. 2 + 2 = 4 upkeeps).
-  - Negative: blocked / prevented / 0 combat damage deals 0 to player -> 0 additional upkeep steps; noncombat damage from Obeka does not trigger.
-  - LIFO interaction (Ruling #5): Obeka deals 2 damage during combat damage, then `Great Train Heist` (first mode) resolves during End of Combat -> additional combat runs FIRST, then the 2 additional upkeep steps (and reverse order: combat added before Obeka -> upkeeps run first, then combat).
-  - Delayed trigger interaction (Judge Q&A `4216#q15`): `Mishra's Bauble` activated on previous turn triggers once at the regular upkeep and does NOT trigger again during Obeka's post-combat extra upkeeps.
-  - `Paradox Haze` interaction: does not re-trigger during Obeka's post-combat upkeeps after the turn's regular upkeep already occurred.
-  - `Observation` / `ScheduleView` / `PolicyInput` / hidden-info & cold replay parity on an Obeka turn.
-- Update `managym/tests/fixtures/oracle_rulings/otj.jsonl` (all 5 Obeka rulings), `managym/tests/fixtures/cr_examples.jsonl` (`500.10` #1), and `managym/tests/fixtures/judge_qa.jsonl` (`4219#q9`, `4216#q15`).
+Pass 2 completed in `231f0806e` — Obeka admitted with eight passing card tests (including closed-deck restore and both judge questions), three passing catalog checks, five verified ruling hashes and CR 500.10. Judge census excludes both questions (see findings). Pass 3 refreshes the extension, printings and fixtures before coverage and census verification. Check PolicyInput on a live turn if feasible.
 
 ### Pass 3 — Extension rebuild, printings/fixtures refresh, and full verification gates
 - Sync Python env (`uv sync` if needed) and rebuild native extension:
@@ -172,3 +161,4 @@ For `ship-review`; none blocks this Task.
 - The prebuild failed with "no test target named cards". Cargo shards card tests. Use `-p managym-cards --test n_r -- obeka`, `--test catalog` for definitions, and `--test observability` for the viewer. Engine tests are in `-p managym-engine --lib`.
 - `ContextMask::value` does not exist. `Effect::context_reads` includes all values found by `find_value` and reserves `direct_reads` for reads beyond those values.
 - Holding the native-build lock first deadlocked with a sibling checkout. Hold local-native first and use a bounded wait on the inner native-build lock. Both locks are still required for this Task.
+- Pass 2 found the two planned judge ledger entries are outside scripts/judge_qa_census.py::in_scope. Neither OTJ nor CSP is in SETS, and 4219 and 4216 are outside FOUNDATIONS_COLUMNS and QUIZ_COLUMNS. The check with Obeka authored reported zero missing rows. Test both questions directly in otj.rs and leave judge_qa.jsonl unchanged.
