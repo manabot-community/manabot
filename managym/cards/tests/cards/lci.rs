@@ -14948,6 +14948,7 @@ mod review_fixes {
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         let sunscribe = s.battlefield_permanents_named(1, "Attentive Sunscribe");
         assert_eq!(sunscribe.len(), 1);
+        assert!(tapped(&s, sunscribe[0]));
     }
 
     /// With no card to discard, Aclazotz's controller draws instead.
@@ -15117,6 +15118,66 @@ mod review_fixes {
         assert_ne!(chosen[0], chosen[1]);
     }
 
+    /// Each Breeches tracks its own chosen modes: with two under one controller,
+    /// one Pirate attacking triggers both, and the second still offers the mode
+    /// the first chose.
+    #[test]
+    fn breeches_tracks_chosen_modes_per_permanent() {
+        use crate::support::play::cast_card;
+        let mut s = five_color_setup(&[
+            "Breeches, Eager Pillager",
+            "Sakashima of a Thousand Faces",
+            "Gray Ogre",
+        ]);
+        let breeches = s.force_permanent_on_battlefield(0, "Breeches, Eager Pillager");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let sakashima = crate::support::game::move_to_hand(&mut s, "Sakashima of a Thousand Faces");
+        cast_card(&mut s, sakashima);
+        spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        settle(&mut s);
+        let copy = permanent_of(&s, sakashima).expect("entered");
+        clear_summoning_sickness(&mut s, copy);
+        clear_summoning_sickness(&mut s, breeches);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, copy);
+        let mut offers = Vec::new();
+        for _ in 0..2 {
+            s.advance_until(
+                |s| s.action_space().kind == ActionSpaceKind::Modal,
+                "offer mode".into(),
+            );
+            let offered = offered_modes(&s);
+            choose_mode(&mut s, 0);
+            offers.push(offered);
+        }
+        assert!(offers[0].contains(&0));
+        assert!(offers[1].contains(&0), "second Breeches offers mode 0 again");
+    }
+
+    /// Mode 1 stops the targeted creature from blocking.
+    #[test]
+    fn breeches_cant_block_mode_stops_the_target_blocking() {
+        let mut s = five_color_setup(&["Breeches, Eager Pillager", "Gray Ogre"]);
+        let breeches = s.force_permanent_on_battlefield(0, "Breeches, Eager Pillager");
+        clear_summoning_sickness(&mut s, breeches);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, breeches);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "offer mode".into(),
+        );
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let asked = crate::support::cards::walk_block_declaration(&mut s);
+        let offered = asked.iter().any(|(b, _)| *b == ogre);
+        assert!(!offered, "the targeted Ogre can't block");
+    }
+
     fn library_names(s: &Scenario) -> Vec<String> {
         crate::support::inspect::library(s, 0)
             .iter()
@@ -15128,8 +15189,8 @@ mod review_fixes {
     /// ends up on top of the library.
     #[test]
     fn compass_gnome_puts_a_basic_land_on_top() {
-        let mut s = five_color_setup(&["Compass Gnome", "Forest", "Gray Ogre"]);
-        pin_top(&mut s, &["Gray Ogre"]);
+        let mut s = five_color_setup(&["Compass Gnome", "Forest", "Gray Ogre", "Echoing Deeps"]);
+        pin_top(&mut s, &["Gray Ogre", "Echoing Deeps", "Forest"]);
         enter_to_decision(&mut s, "Compass Gnome");
         choose_mode(&mut s, 0);
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
@@ -15143,6 +15204,9 @@ mod review_fixes {
         assert!(offered
             .iter()
             .all(|o| s.game().state[*o].name != "Gray Ogre"));
+        assert!(offered
+            .iter()
+            .any(|o| s.game().state[*o].name == "Echoing Deeps"));
         select_card(&mut s, forest);
         settle(&mut s);
         assert_eq!(library_names(&s).last().map(String::as_str), Some("Forest"));
@@ -15257,6 +15321,19 @@ mod review_fixes {
         clear_summoning_sickness(&mut s, t);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with(&mut s, t);
+        s.advance_to_active_step(0, StepKind::End);
+        assert_eq!(s.life(1), 14);
+    }
+
+    /// A creature whose power exceeds its toughness keeps assigning its power.
+    #[test]
+    fn bedrock_tortoise_leaves_a_bigger_power_alone_in_combat() {
+        let mut s = five_color_setup(&["Bedrock Tortoise", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, "Bedrock Tortoise");
+        let w = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        clear_summoning_sickness(&mut s, w);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, w);
         s.advance_to_active_step(0, StepKind::End);
         assert_eq!(s.life(1), 14);
     }
