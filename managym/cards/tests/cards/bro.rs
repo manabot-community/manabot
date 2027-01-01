@@ -3500,6 +3500,24 @@ mod noncreature_permanents_2 {
         assert!(tapped(&s, land));
     }
 
+    /// Ruling 2022-10-14: the permanent stays tapped even though {3} was declined.
+    #[test]
+    fn weakstones_subjugation_keeps_a_tapped_permanent_tapped_through_untap() {
+        let mut s = five_color_setup(&["Weakstone's Subjugation", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Weakstone's Subjugation");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        assert!(tapped(&s, ogre));
+    }
+
     #[test]
     fn weakstones_subjugation_keeps_the_permanent_from_untapping() {
         let mut s = five_color_setup(&["Weakstone's Subjugation", "Gray Ogre"]);
@@ -3532,18 +3550,27 @@ mod the_stone_brain {
     };
 
     fn activated(zones: &[ZoneType]) -> Scenario {
+        activated_naming(zones, "Gray Ogre")
+    }
+
+    fn activated_naming(zones: &[ZoneType], name: &str) -> Scenario {
         let mut s = five_color_setup(&["The Stone Brain", "Gray Ogre"]);
         let brain = s.force_permanent_on_battlefield(0, "The Stone Brain");
         clear_summoning_sickness(&mut s, brain);
         for &zone in zones {
-            move_from_library(&mut s, 1, "Gray Ogre", zone);
+            move_from_library(&mut s, 1, name, zone);
         }
         s.set_player_mana_pool(0, "2");
         activate(&mut s, brain, 0);
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         crate::support::play::spend_colorless(&mut s);
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            1,
+            "the name is not chosen until the ability resolves"
+        );
         resolve_top(&mut s);
-        choose_entry_value(&mut s, "Gray Ogre");
+        choose_entry_value(&mut s, name);
         s
     }
 
@@ -3571,6 +3598,31 @@ mod the_stone_brain {
             2,
             "two hand exiles draw two"
         );
+    }
+
+    /// Ruling 2022-10-14: a name never seen this game may be guessed.
+    #[test]
+    fn may_name_a_card_the_opponent_has_not_revealed() {
+        let mut s = activated_naming(&[], "Craw Wurm");
+        assert!(offered_cards(&s).is_empty());
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    }
+
+    /// Ruling 2022-10-14: a basic land may be named, but at most four copies are exiled.
+    #[test]
+    fn may_name_a_basic_land_but_exiles_at_most_four() {
+        let mut s = activated_naming(&[ZoneType::Hand], "Island");
+        for _ in 0..4 {
+            let next = offered_cards(&s)[0];
+            select_card(&mut s, next);
+        }
+        if crate::support::inspect::has_action(&s, |a| matches!(a, Action::Decline { .. })) {
+            crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 4);
     }
 
     #[test]
@@ -3624,6 +3676,17 @@ mod the_temporal_anchor {
         );
     }
 
+    /// Ruling 2022-10-14: exiled cards follow normal timing; a land is not playable on an
+    /// opponent's turn.
+    #[test]
+    fn exiled_cards_follow_normal_timing_rules() {
+        let (mut s, scried) = opt_scry(true);
+        let scried = now(&s, scried);
+        assert!(can_play_land(&s, scried));
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        assert!(!can_play_land(&s, scried), "not during the opponent's turn");
+    }
+
     #[test]
     fn a_scry_that_keeps_every_card_on_top_exiles_nothing() {
         let (s, _) = opt_scry(false);
@@ -3660,6 +3723,15 @@ mod visions_of_phyrexia {
     fn upkeep_exiles_the_top_card_and_lets_you_play_it_this_turn() {
         let (mut s, exiled) = at_upkeep();
         assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(can_play_land(&s, exiled));
+    }
+
+    /// Ruling 2022-10-14: exile plays follow normal timing; a land waits for your main phase.
+    #[test]
+    fn the_exiled_card_follows_normal_timing_rules() {
+        let (mut s, exiled) = at_upkeep();
+        assert!(!can_play_land(&s, exiled), "not during upkeep");
         s.advance_to_active_step(0, StepKind::Main);
         assert!(can_play_land(&s, exiled));
     }
@@ -3708,7 +3780,16 @@ mod urzas_sylex {
     };
 
     fn wiped(lands: [usize; 2]) -> Scenario {
-        let mut s = five_color_setup(&["Urza's Sylex", "Gray Ogre"]);
+        wiped_with(lands, &[])
+    }
+
+    fn wiped_with(lands: [usize; 2], extra: &[&str]) -> Scenario {
+        let mut names = vec!["Urza's Sylex", "Gray Ogre"];
+        names.extend_from_slice(extra);
+        let mut s = five_color_setup(&names);
+        for name in extra {
+            s.force_permanent_on_battlefield(0, name);
+        }
         let sylex = s.force_permanent_on_battlefield(0, "Urza's Sylex");
         clear_summoning_sickness(&mut s, sylex);
         s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -3737,9 +3818,40 @@ mod urzas_sylex {
         choose(s, |a| {
             matches!(
                 a,
-                Action::PassPriority { .. } | Action::Decline { .. } | Action::SelectCard { .. }
+                Action::PassPriority { .. }
+                    | Action::Decline { .. }
+                    | Action::SelectCard { .. }
+                    | Action::ChooseTrigger { .. }
             )
         });
+    }
+
+    /// Ruling 2022-10-14: the leaves-the-battlefield trigger resolves before the wipe.
+    #[test]
+    fn the_exile_trigger_resolves_before_the_activated_ability() {
+        let mut s = five_color_setup(&["Urza's Sylex"]);
+        let sylex = s.force_permanent_on_battlefield(0, "Urza's Sylex");
+        clear_summoning_sickness(&mut s, sylex);
+        s.set_player_mana_pool(0, "2WW");
+        activate(&mut s, sylex, 0);
+        spend_colorless(&mut s);
+        let stack = &s.game().state.stack_objects;
+        assert_eq!(stack.len(), 2, "the ability and the trigger");
+        assert!(
+            format!("{:?}", stack.last().unwrap()).contains("Triggered"),
+            "the trigger is on top and resolves first"
+        );
+    }
+
+    /// Ruling 2022-10-14 (Slagstone Refinery): simultaneous departures trigger once each,
+    /// including the Refinery itself.
+    #[test]
+    fn slagstone_refinery_triggers_for_each_artifact_leaving_with_it() {
+        let s = wiped_with([0, 0], &["Slagstone Refinery", "Sol Ring"]);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Powerstone Token").len(),
+            2
+        );
     }
 
     #[test]
