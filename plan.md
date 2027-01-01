@@ -115,14 +115,14 @@ Pass 3 completed in `1398ce1586` — rebuilt the debug extension, refreshed only
 
 ## Review targets
 
-The next review marks each met or unmet.
+Built review of `1398ce1586` (2026-12-31): all six met by reading the code; none open. The engine tests were not rerun in review because `/tmp/manabot-local-native.lock` was held elsewhere; CI reruns them.
 
-1. Leaving an upkeep-only phase has no continuation branch of its own: `turn.rs` decides "what follows this combat" in one place, reached from `EndOfCombat` and from the last upkeep-only phase alike. Evidence: both Ruling #5 orders and the Waves of Aggression case pass with no `Combat`/`extra_main_resume` handling inside the `Upkeep` arm.
-2. `TurnState` gains exactly two fields for this work: `additional_phases` (replacing `additional_combats`) and `upkeep_only_after`. No stored resume position, no `regular_upkeep_skipped`.
-3. Every `state_digest` in `managym/tests/match_state_hash_tests.rs` and the Academy fixtures is unchanged, with one emission shape in `CanonicalTurn`.
-4. From the viewer's seat, two successive priority decisions tell the detour from a regular upkeep using existing facts only: `PolicyInput.step_after_passes` is `Upkeep` at end of combat, then `PostcombatMain` (not `Draw`) in the last upkeep-only phase, and `AdditionalUpkeepSteps` counts down. No new observation field.
-5. `before_attackers_declared()` and `before_combat_damage_step()` are `false` in a post-combat upkeep-only phase, through `phase_in_sequence()`.
-6. `{ step: End, after_phase: true }` cannot be authored.
+1. **Met.** `exit_position()` gives `next_step_position` and `advance_step_position` the followed phase's last step; the `Upkeep` arm has no `Combat` or `extra_main_resume` handling. `combat_after()` replaced `next_combat_repeats`.
+2. **Met.** `additional_phases` and `upkeep_only_after` only.
+3. **Met.** `CanonicalTurn.additional_combats: &[AdditionalPhase]`, untagged, one shape; no fixture digest in the diff.
+4. **Met.** `step_after_passes` shares `next_step_position`; `tests/model/test_policy_board_facts.py` checks the live countdown. No new field or term.
+5. **Met.** Both checks read `phase_in_sequence()`; asserted in `upkeep_only_phases_resume_the_phase_sequence`.
+6. **Met** at the CI tier. `TargetAudit` rejects it (`additional_steps_after_a_phase_require_upkeep`).
 
 ## Deferred findings
 
@@ -134,6 +134,11 @@ For `ship-review`; none blocks this Task.
 - **"After this phase" during the ending phase** (note, unreachable). `start_cleanup()` clears the stack before the phase ends, so such an effect adds nothing.
 - **Two lock names** (challenge to a recorded constraint). The Task brief and `managym/AGENTS.md` disagree; this plan holds both. One of them should go.
 - **Ships once:** `{"upkeep_only": n}` inside `additional_combats` becomes the digest shape for states holding an upkeep-only phase. Changing it later needs a hash version bump.
+- **Policy fact order** (note, built review). `runtime_facts.rs` emits the CR 500.9 `AdditionalUpkeepSteps` fact before `AdditionalCombat`; `main` emitted combats first. A state with both a queued combat and a pending same-phase upkeep repeat changes token order, so "bit-for-bit identical when no upkeep-only phase exists" is not exact. No catalog card makes that state; the new order is execution order. CI pinned pilot receipts decide.
+- **Engine guard for `End` with `after_phase`** (separate outcome, small). `TrackedState::add_additional_steps` notes a turn write and drops the effect. Generalising `UpkeepOnly` to a phase with only a named step (CR 500.10 as written) removes the guard; no card needs it.
+- **Wire key rename at `0.5.0`** (separate outcome, with `history.upkeeps`). `additional_phases` serializes as `additional_combats`; rename and tag the variants at the hash bump.
+- **Current combat during a detour** (note). `DecisionView.scheduled_combats()` still reports an owed-main or restricted combat as current while `ScheduleView.current_combat` is `None`.
+- **Cleanup correction** (note). A phase queued in the ending phase is ignored by the `Cleanup` guard in `next_step_position` and cleared at untap, not by `start_cleanup()`.
 
 ---
 

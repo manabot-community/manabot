@@ -1,123 +1,103 @@
-<h1>Concept review: Obeka and additional phases</h1>
+<h1>Concept review: Obeka and additional phases (built)</h1>
 
-<p><strong>Area:</strong> the turn state machine in <code>managym/src/flow/turn.rs</code> and everything that reads where the turn is, for one card (<code>otj.obeka_splitter_of_seconds</code>) on one MacBook, with training, search and Academy reading the result. <strong>Stage:</strong> plan review. No code exists on this branch yet, so every "after" below is proposed, and the fixes are already written into <code>.lf/scratch/plan.md</code>.</p>
+<p><strong>Area:</strong> the turn state machine in <code>managym/src/flow/turn.rs</code> and every reader of where the turn stands, for one card (<code>otj.obeka_splitter_of_seconds</code>) on one MacBook, with training, search and Academy reading the result. <strong>Stage:</strong> built review of <code>8aaec23b87..1398ce1586</code> (46 files, +1009 −245).</p>
 
-<p><strong>Verdict:</strong> the plan has the right stack and the wrong exit. One LIFO <code>additional_phases</code> stack is correct. The stored resume position and the skipped-upkeep flag are not needed, and removing them turns three hand-written continuation branches into zero.</p>
+<p><strong>Verdict:</strong> advance. The code matches the domain model the plan review asked for, and all six review targets hold by reading the code. The engine tests were not rerun in this review: <code>/tmp/manabot-local-native.lock</code> was held by another checkout for the whole 120-second wait, so the pass records (23 engine tests, 8 card tests, 11 focused tests) stand as the evidence and CI reruns them.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>Domain concept (CR)</th><th>Plan as written</th><th>Verdict</th></tr></thead>
+<thead><tr><th>Domain concept (CR)</th><th>Code</th><th>Verdict</th></tr></thead>
 <tbody>
-<tr><td>Additional phases after a phase, newest first (500.8, 500.10)</td><td><code>additional_phases: EcoVec&lt;AdditionalPhase&gt;</code> replaces <code>additional_combats</code></td><td><strong>Aligned.</strong> Two containers cannot express Obeka's mixed ordering with an additional combat.</td></tr>
-<tr><td>A beginning phase in which only the upkeep step occurs (500.10)</td><td><code>AdditionalPhase::Upkeep(u32)</code></td><td><strong>Name mismatch.</strong> Upkeep is a step. Renamed <code>UpkeepOnly</code>, which also leaves room for the full beginning phase Sphinx of the Second Sun adds.</td></tr>
-<tr><td>An inserted phase ends; the turn continues where the phase it followed would have</td><td><code>upkeep_only_resume: Option&lt;(u8, u8)&gt;</code> plus a three-way branch in the <code>Upkeep</code> arm</td><td><strong>Biggest mismatch.</strong> See below.</td></tr>
-<tr><td>Only steps that begin count (500.11)</td><td><code>regular_upkeep_skipped: bool</code> beside <code>in_additional_upkeep</code></td><td><strong>Split.</strong> Siblings are begun-counters in <code>PlayerTurnHistory</code>. Deleted from this Task; the counter waits for <code>0.5.0</code>.</td></tr>
-<tr><td>An additional step after this step (500.9)</td><td><code>additional_upkeep_steps</code>, <code>additional_end_steps</code> kept</td><td><strong>Aligned.</strong> A different rule from 500.10; it repeats inside the phase, first.</td></tr>
-<tr><td>"That many additional upkeep steps after this phase"</td><td><code>Effect::AdditionalStep { step, count, after_phase }</code></td><td><strong>Aligned</strong> with the Oracle text and the no-<code>&lt;Verb&gt;&lt;Object&gt;</code> rule. One hole: <code>End</code> with <code>after_phase</code> must not be authorable.</td></tr>
-<tr><td>What a player can see of the schedule</td><td>Reuse <code>additional_upkeep_steps</code> everywhere; no schema change</td><td><strong>Aligned.</strong> Checked from the viewer's seat, below.</td></tr>
+<tr><td>Additional phases after a phase, newest first (500.8, 500.10)</td><td><code>TurnState.additional_phases: EcoVec&lt;AdditionalPhase&gt;</code>; <code>additional_combats</code> is gone as a field</td><td><strong>Aligned.</strong> One stack, one owner.</td></tr>
+<tr><td>A beginning phase in which only the upkeep step occurs (500.10)</td><td><code>AdditionalPhase::UpkeepOnly { upkeep_only: u32 }</code>, adjacent runs coalesced</td><td><strong>Aligned.</strong> O(1) for any damage amount.</td></tr>
+<tr><td>The inserted phase ends and the turn continues where the followed phase would have</td><td><code>upkeep_only_after: Option&lt;PhaseKind&gt;</code> read by <code>exit_position()</code></td><td><strong>Aligned.</strong> This was the biggest mismatch in the plan; see below.</td></tr>
+<tr><td>How far the turn has progressed</td><td><code>phase_in_sequence()</code> in <code>before_attackers_declared</code>, <code>before_combat_damage_step</code>, <code>start_cleanup</code></td><td><strong>Aligned.</strong> Every other phase reader asks about the phase the game is in, and a detour is a beginning phase.</td></tr>
+<tr><td>An additional step after this step (500.9)</td><td><code>additional_upkeep_steps</code>, <code>additional_end_steps</code></td><td><strong>Aligned.</strong> A different rule; repeats inside the phase first.</td></tr>
+<tr><td>"That many additional upkeep steps after this phase"</td><td><code>Effect::AdditionalStep { step, count, after_phase }</code></td><td><strong>Aligned,</strong> with one guard left: <code>End</code> with <code>after_phase</code> is rejected by a catalog test and is a silent no-op in the engine.</td></tr>
+<tr><td>Only steps that begin count (500.11)</td><td><code>in_additional_upkeep: bool</code></td><td><strong>Known split, held.</strong> The counter form changes every digest and waits for <code>0.5.0</code>.</td></tr>
+<tr><td>The stack's name on the wire</td><td><code>#[serde(rename = "additional_combats")]</code> on <code>additional_phases</code></td><td><strong>Held mismatch.</strong> The old key carries both kinds so 0.4.x digests stay byte-identical.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: the exit from an inserted phase</h2>
+<h2>Review targets</h2>
 
-<p>Today the end of combat already decides what follows: another combat, an owed additional main, a saved resume position, or the postcombat main. That decision reads three pieces of state.</p>
+<table>
+<thead><tr><th>#</th><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>No continuation branch for leaving an upkeep-only phase</td><td><strong>Met</strong></td><td><code>exit_position()</code> hands <code>next_step_position</code> and <code>advance_step_position</code> the followed phase's last step. The <code>Upkeep</code> arm mentions neither <code>Combat</code> nor <code>extra_main_resume</code>. <code>upkeep_only_phases_share_combat_order_and_preserve_owed_mains</code> covers four orders.</td></tr>
+<tr><td>2</td><td>Exactly two new <code>TurnState</code> fields</td><td><strong>Met</strong></td><td><code>additional_phases</code> and <code>upkeep_only_after</code>. No resume position, no <code>regular_upkeep_skipped</code>.</td></tr>
+<tr><td>3</td><td>Digests unchanged, one emission shape</td><td><strong>Met</strong></td><td><code>CanonicalTurn.additional_combats: &amp;[AdditionalPhase]</code>, untagged. No fixture digest changed in the diff; the hash test asserts the legacy JSON <code>[{}]</code> and that the two mixed orders hash apart.</td></tr>
+<tr><td>4</td><td>Viewer tells the detour apart with existing facts</td><td><strong>Met</strong></td><td><code>step_after_passes</code> shares <code>next_step_position</code>; <code>runtime_facts.rs</code> walks the stack in execution order; <code>tests/model/test_policy_board_facts.py</code> checks the countdown on a live turn. No new field or term.</td></tr>
+<tr><td>5</td><td>Attack-window checks are false in a post-combat detour</td><td><strong>Met</strong></td><td>Both read <code>phase_in_sequence()</code>; asserted for all four followed phases in <code>upkeep_only_phases_resume_the_phase_sequence</code>.</td></tr>
+<tr><td>6</td><td><code>End</code> with <code>after_phase</code> cannot be authored</td><td><strong>Met</strong> (CI tier)</td><td><code>TargetAudit</code> rejects it and <code>additional_steps_after_a_phase_require_upkeep</code> proves the rejection.</td></tr>
+</tbody>
+</table>
 
-<lf-file path="managym/src/flow/turn.rs" lines="1646-1668"></lf-file>
+<h2>Biggest mismatch, now closed: the exit from an inserted phase</h2>
 
-<p>The plan saved the answer to that decision when entering the upkeep-only phase, then re-derived half of it on the way out because a combat may have been pushed meanwhile. That is the same rule written twice, with a stored copy that can disagree with the live fields.</p>
+<p>On <code>main</code> the end-of-combat decision was spread over <code>next_step_position</code>, <code>next_combat_repeats</code> and two arms of <code>advance_step_position</code>. The built code asks one question, "which step is ending as far as the phase sequence is concerned", and everything downstream is the rule that was already there.</p>
 
 <lf-component name="before-after">
 <div slot="before">
-<p><strong>Plan as written</strong> (proposed, never built)</p>
-<pre><code>upkeep_only_resume: Option&lt;(u8, u8)&gt;
-regular_upkeep_skipped: bool
+<p><strong>main</strong></p>
+<pre><code>let kind = self.current_step_kind();
+// Main / PostcombatMain: follows_main combat, else resume
+// EndOfCombat: !followed_by_main &amp;&amp; !next_combat_repeats() -> resume
+// repeats = EndOfCombat / Upkeep / End, each its own arm
 
-// EndOfCombat, top is Upkeep:
-upkeep_only_resume = Some(if combat_followed_by_main {
-    (PostcombatMain, 0)
-} else {
-    extra_main_resume.unwrap_or((PostcombatMain, 0))
-});
-
-// Upkeep, leaving:
-//   top Upkeep  -> pop, stay
-//   top Combat not blocked by follows_main
-//               -> pop, clear resume, |= followed_by_main, go to combat
-//   else        -> clear followed_by_main or extra_main_resume, go to resume
-// plus "analogous" arms in Main, PostcombatMain and Draw</code></pre>
+} else if ended == StepKind::Upkeep {
+    self.in_additional_upkeep = started == StepKind::Upkeep;
+    ...
+}</code></pre>
 </div>
 <div slot="after">
-<p><strong>Recommended</strong> (proposed, now in <code>plan.md</code>)</p>
-<pre><code>upkeep_only_after: Option&lt;PhaseKind&gt;
-
-// last step of any phase, top is UpkeepOnly:
-//   pop one, upkeep_only_after = Some(phase), go to (Beginning, Upkeep)
-
-// Upkeep, inside the detour:
-//   top UpkeepOnly -> pop one, stay
-//   else           -> take upkeep_only_after and run that phase's
-//                     ordinary exit, unchanged
-
-fn phase_in_sequence(&amp;self) -> PhaseKind   // for "how far is the turn"</code></pre>
+<p><strong>this branch</strong></p>
+<pre><code>fn exit_position(&amp;self) -> (usize, usize) {
+    if let Some(phase) = self.upkeep_only_after {
+        if self.additional_upkeep_steps == 0 {
+            return (phase, last step of phase);
+        }
+    }
+    (self.current_phase, self.current_step)
+}
+// next_step_position and advance_step_position
+// both start from exit_position()</code></pre>
 </div>
 </lf-component>
 
-<p>The inserted phase becomes a detour between a phase's last step and that phase's existing exit. Both orders of Obeka with an additional combat, the Waves of Aggression main, and Full Throttle's back-to-back combats all come from code that is already tested. The <code>Main</code>, <code>PostcombatMain</code> and <code>Draw</code> cases stop being separate arms, so keeping them costs a unit test each instead of a copy of the rule.</p>
+<lf-file path="managym/src/flow/turn.rs" lines="1712-1764"></lf-file>
 
-<p>The same field answers the readers that infer progress from phase order, which an upkeep after combat breaks:</p>
-
-<lf-file path="managym/src/flow/turn.rs" lines="1396-1401"></lf-file>
-<lf-file path="managym/src/flow/play.rs" lines="6374-6385"></lf-file>
-<lf-file path="managym/src/flow/turn.rs" lines="1569-1572"></lf-file>
-
-<p>All three read <code>phase_in_sequence()</code>. Questions about the phase the game is actually in (sorcery timing, step triggers, suspend) keep reading the real position, because the detour is a beginning phase.</p>
-
-<h2>Viewer's seat</h2>
-
-<p>Two successive decisions, existing facts only. At end of combat with two phases queued: <code>AdditionalUpkeepSteps 2</code>, <code>step_after_passes = Upkeep</code>. In the first upkeep-only phase: step <code>Upkeep</code>, <code>AdditionalUpkeepSteps 1</code>, <code>CombatPhases ≥ 1</code>. In the last: no pending count and <code>step_after_passes = PostcombatMain</code>, where a regular upkeep says <code>Draw</code>. Nothing public disappears, so the plan's "no new observation field" holds.</p>
-
-<lf-file path="managym/src/flow/tick.rs" lines="222-242"></lf-file>
-
-<p>This is why <code>next_step_position</code> must stay one shared, side-effect-free function: <code>PolicyInput</code> reads it through <code>step_after_passes</code>.</p>
+<p><code>combat_after(ended)</code> replaced <code>next_combat_repeats</code> and the two <code>follows_main</code> probes, so the combat rule also shrank to one function. A combat pushed during a detour, an owed additional main and the saved resume position all fall out of it.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Replace the stored resume position with the phase followed" recommendation="Fix here">
-<p><em>This work.</em> Applied to the plan: <code>upkeep_only_after: Option&lt;PhaseKind&gt;</code>, one exit path, <code>phase_in_sequence()</code> for progress readers. Same byte cost as the field it replaces.</p>
+<p>None meets the bar for another implement pass. All go to <code>ship-review</code>.</p>
+
+<lf-component name="decision" id="b1" title="1. Policy fact order changed for one pre-existing state" recommendation="Defer">
+<p><em>This work, note.</em> <code>runtime_facts.rs</code> now emits the CR 500.9 <code>AdditionalUpkeepSteps</code> fact before <code>AdditionalCombat</code>; <code>main</code> emitted combats first. The plan's "bit-for-bit identical when no upkeep-only phase exists" is false for a state holding both a queued combat and a pending same-phase upkeep repeat. That needs an additional combat created during an upkeep with Paradox Haze attached, which no catalog card does at instant speed outside combat. The new order is execution order and is the right one. The pinned pilot receipts in CI decide whether anything recorded moved.</p>
+<lf-file path="managym/src/policy_input/runtime_facts.rs" lines="284-307"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Delete regular_upkeep_skipped" recommendation="Fix here">
-<p><em>This work,</em> with a named gap. It matters only when the regular upkeep is skipped, Obeka connects, and Paradox Haze is attached; the catalog has draw-step skips but no upkeep skip. Every upkeep-only phase is "not the first upkeep". The rules-correct form is a <code>history.upkeeps</code> counter beside <code>combat_phases</code> and <code>end_steps</code>, which changes every digest and so belongs to the <code>0.5.0</code> cut. <em>Separate outcome, small.</em></p>
+<lf-component name="decision" id="b2" title="2. The engine still guards End with after_phase" recommendation="Defer">
+<p><em>Separate outcome, small.</em> <code>add_additional_steps</code> marks a turn write and then drops the effect when <code>after_phase</code> is set for <code>End</code>. CR 500.10 is written for any step, so the guard disappears if the variant becomes "a phase with only this step". No card adds an end step after a phase, and an ending phase without cleanup needs its own rules reading. The catalog test keeps it unauthorable until then.</p>
+<lf-file path="managym/src/flow/game.rs" lines="2554-2572"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. One digest shape, not two" recommendation="Fix here">
-<p><em>This work. Ships once.</em> The plan switched <code>CanonicalTurn</code> between <code>additional_combats</code> and <code>additional_phases</code> depending on content. An untagged <code>AdditionalPhase</code> under the existing key serializes a combat exactly as before and an upkeep-only run as <code>{"upkeep_only": n}</code>. Existing digests are byte-identical without a conditional. The shape for upkeep-only states is fixed once it ships without a version bump.</p>
-<lf-file path="managym/src/state/hash.rs" lines="194-201"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Rename Upkeep(u32) to UpkeepOnly" recommendation="Fix here">
-<p><em>This work.</em> The snapshot holds three cards that add a full beginning phase after the postcombat main (Sphinx of the Second Sun, Shadow of the Second Sun, Temple of Atropos). None is in the catalog and none is built here, but they are the reason the variant should not be called the phase's only name or a step's name.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. End with after_phase must not be authorable" recommendation="Fix here">
-<p><em>This work.</em> The plan's resolution handled <code>after_phase</code> only for <code>Upkeep</code> and silently fell through to the same-phase counter for <code>End</code>. A catalog definition check rejects it.</p>
-</lf-component>
-
-<lf-component name="decision" id="f6" title="6. Two build lock names" recommendation="Fix here">
-<p><em>Challenged constraint.</em> The Task brief names <code>/tmp/manabot-local-native.lock</code>; <code>managym/AGENTS.md</code> names <code>/tmp/manabot-native-build.lock</code>. A lock other checkouts do not take serializes nothing. The plan now holds both, in a fixed order. Retiring one is a person's call.</p>
+<lf-component name="decision" id="b3" title="3. Rename the wire key with the 0.5.0 hash bump" recommendation="Defer">
+<p><em>Separate outcome, with <code>history.upkeeps</code>.</em> <code>additional_combats</code> on the wire now holds upkeep-only entries too. The same cut that adds the upkeep counter and deletes <code>in_additional_upkeep</code> can rename the key to <code>additional_phases</code> and tag the variants. <em>Ships once until then.</em></p>
 </lf-component>
 
 <h3>Notes, not fixes</h3>
 <ul>
-<li><code>ScheduleView</code> shows combats and the upkeep count separately, so Experience and Academy lose the order between them; <code>PolicyInput</code> keeps it. Acceptable for one card.</li>
-<li>"After this phase" resolving in the ending phase adds nothing, because <code>start_cleanup()</code> clears the stack first. Unreachable for Obeka.</li>
-<li>An upkeep skipped inside a detour needs <code>step_after_passes</code> to step a cloned turn rather than <code>position_after</code>. Reachable by engine fixtures only.</li>
+<li>During a detour after a combat that owes a main or limits attackers, <code>DecisionView.scheduled_combats()</code> still reports that combat as current (ordinal 0) while <code>ScheduleView.current_combat</code> is <code>None</code>. The owed main is still owed, so the first is the more useful answer. Reachable with Obeka plus Waves of Aggression.</li>
+<li>One stack orders phases anchored to different points. With an owed main, a <code>follows_main</code> combat pushed after Obeka's trigger runs before the upkeeps. That needs such a combat created during combat; pre-existing for combat pairs.</li>
+<li>"After this phase" resolving in the ending phase is ignored by the <code>Cleanup</code> guard in <code>next_step_position</code> and cleared at untap, not by <code>start_cleanup()</code> as the plan said. The count stays visible through cleanup. Unreachable.</li>
+<li><code>step_after_passes</code> has two paths: a cloned-turn preview when a scheduled phase and a skipped step meet, and the cheap <code>position_after</code> loop otherwise. The clone is gated to keep the hot path allocation-free.</li>
 </ul>
 
 <h2>Open questions</h2>
 <ol>
-<li>Which build lock name survives?</li>
-<li>Is the Paradox Haze gap in finding 2 acceptable until <code>0.5.0</code>? Assumed yes.</li>
-<li>Obeka's rulings were not read in this review: the local snapshot has no rulings and the OTJ ledger has no Obeka rows yet. The plan's count of five and its "ruling #5" are unverified until the ledger refresh.</li>
+<li>Which build lock name survives? Both are still held; the outer one blocked this review's test rerun.</li>
+<li>Is the Paradox Haze gap (regular upkeep skipped, then Obeka) acceptable until <code>0.5.0</code>? Assumed yes.</li>
 </ol>
