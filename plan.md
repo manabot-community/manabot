@@ -61,7 +61,7 @@ Base reconciled at `3dc4f8fc0c`. All 19 assigned Oracle IDs are unadmitted on `m
 
 ## Slices
 
-### Slice 1 — `slice-1-grant-replacement` — PARTIAL (primitive + card + destroy/LoseAllAbilities test committed; remaining: bounce/tuck/flicker + {10} Praetor tests, printings/fixture refresh, vocabulary/observability/policy-input checks. Design note: granted replacement is read from its ContinuousEffect record with a timestamp check against later LoseAll/LoseNonMana records, not a details vector. Native builds take ~18 min behind the shared lock.)
+### Slice 1 — `slice-1-grant-replacement` — PARTIAL (primitive + card + destroy/bounce/tuck/exile x LoseAllAbilities + {10} Praetor tests pass; remaining: printings/fixture refresh, vocabulary/observability/policy-input checks (`--test catalog --test observability`). Design note: granted replacement is read from its ContinuousEffect record with a timestamp check against later LoseAll/LoseNonMana records, not a details vector. Native builds take ~18 min behind the shared lock.)
 
 - **Engine primitive:** Add `Modification::GrantReplacement(Box<ReplacementEffect>)` (CR 613.1f) across `managym/state/src/effect.rs`, `managym/src/flow/layers.rs`, `managym/src/flow/statics.rs`, `managym/src/flow/statics/board_features.rs`, `managym/src/flow/proposed_event.rs`, `managym/src/flow/effects.rs`, `managym/src/flow/mana/profile.rs`, `managym/src/flow/interchangeable.rs`, `managym/src/cards/tokens.rs`, `managym/src/agent/{ability_description,observation,record_vocabulary}.rs`, and `managym/src/policy_input/mod.rs`.
 - **Card (`managym/cards/data/mom.json`):**
