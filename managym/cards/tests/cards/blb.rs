@@ -17980,3 +17980,158 @@ fn heirloom_epic_mixes_floating_mana_with_creature_taps_without_reusing_a_creatu
     assert!(ogres.iter().all(|o| crate::support::inspect::tapped(&s, *o)));
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before + 1);
 }
+
+/// CR 601.2f-h, 602.2b: Heirloom Epic's {4} is paid by creature taps only, one
+/// per mana. Three creatures cannot pay it; a creature that taps for mana (or
+/// is the animated Epic itself) is spent once, never for both.
+#[test]
+fn heirloom_epic_needs_four_distinct_tapped_creatures_or_mana() {
+    use crate::support::play::offers_ability;
+    let setup = |ogres: usize, extra: &[&str]| {
+        let mut deck = vec!["Heirloom Epic"];
+        deck.extend(std::iter::repeat_n("Gray Ogre", ogres));
+        deck.extend(extra.iter().copied());
+        let mut s = five_color_unfunded_setup(&deck);
+        let epic = s.force_permanent_on_battlefield(0, "Heirloom Epic");
+        for _ in 0..ogres {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        for card in extra {
+            let id = s.force_permanent_on_battlefield(0, card);
+            crate::support::game::clear_summoning_sickness(&mut s, id);
+        }
+        (s, epic)
+    };
+    // Three creatures and no mana cannot pay {4}; four can.
+    let (mut s, epic) = setup(3, &[]);
+    assert!(!offers_ability(&mut s, epic, 0));
+    let (mut s, epic) = setup(4, &[]);
+    assert!(offers_ability(&mut s, epic, 0));
+    // CR 605.1a, 602.2b: a mana creature is one payment, not a tap and a mana.
+    let (mut s, epic) = setup(2, &["Llanowar Elves"]);
+    assert!(!offers_ability(&mut s, epic, 0));
+    let (mut s, epic) = setup(3, &["Llanowar Elves"]);
+    assert!(offers_ability(&mut s, epic, 0));
+}
+
+/// CR 601.2f: a cost reduction applies before creature taps are counted, so
+/// Zirda's {2} less lets three creatures pay.
+#[test]
+fn heirloom_epic_takes_activated_ability_cost_reductions() {
+    use crate::support::play::offers_ability;
+    for (zirda, offered) in [(false, false), (true, true)] {
+        let mut deck = vec!["Heirloom Epic", "Gray Ogre", "Gray Ogre"];
+        if zirda {
+            deck.push("Zirda, the Dawnwaker");
+        }
+        let mut s = five_color_unfunded_setup(&deck);
+        let epic = s.force_permanent_on_battlefield(0, "Heirloom Epic");
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        if zirda {
+            s.force_permanent_on_battlefield(0, "Zirda, the Dawnwaker");
+        }
+        assert_eq!(offers_ability(&mut s, epic, 0), offered, "zirda {zirda}");
+    }
+}
+
+/// CR 601.2f, 602.2b (ruling 71faf2717c63): creature taps never exceed the
+/// mana still owed after cost changes. Zirda's {2} reduction leaves two
+/// pips, so four creatures can tap for exactly two of them.
+#[test]
+fn heirloom_epic_never_taps_more_creatures_than_the_reduced_cost() {
+    let mut s = five_color_unfunded_setup(&["Heirloom Epic", "Gray Ogre", "Zirda, the Dawnwaker"]);
+    let epic = s.force_permanent_on_battlefield(0, "Heirloom Epic");
+    let ogres: Vec<PermanentId> = (0..4)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    s.force_permanent_on_battlefield(0, "Zirda, the Dawnwaker");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand_before = crate::support::inspect::hand(&s, 0).len();
+    activate(&mut s, epic, 0);
+    for _ in 0..2 {
+        choose(&mut s, |a| matches!(a, Action::WaterbendTap { .. }));
+    }
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::WaterbendTap { .. })),
+        "no third tap once {{2}} is paid"
+    );
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before + 1);
+    let tapped_ogres = ogres
+        .iter()
+        .filter(|o| crate::support::inspect::tapped(&s, **o))
+        .count();
+    assert_eq!(tapped_ogres, 2);
+}
+
+/// Anointed Peacekeeper naming Heirloom Epic adds {2}; creature taps pay the
+/// added generic like any other, so four creatures no longer suffice.
+#[test]
+fn heirloom_epic_cost_increase_counts_toward_creature_taps() {
+    use crate::support::play::{
+        cast, choose_entry_value, offers_ability, resolve_top, spend_colorless,
+    };
+    // Peacekeeper is itself an untapped creature, so {6} needs five Ogres.
+    for (ogres, offered) in [(4, false), (5, true)] {
+        let mut s = crate::support::game::five_color_setup_counts(&[
+            ("Anointed Peacekeeper", 1),
+            ("Heirloom Epic", 1),
+            ("Gray Ogre", 8),
+        ]);
+        cast(&mut s, "Anointed Peacekeeper");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Heirloom Epic");
+        s.set_player_mana_pool(0, "");
+        let epic = s.force_permanent_on_battlefield(0, "Heirloom Epic");
+        for _ in 0..ogres {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        assert_eq!(offers_ability(&mut s, epic, 0), offered, "{ogres} ogres");
+    }
+}
+
+/// "Activate only as a sorcery": not offered in the upkeep or with a spell on
+/// the stack, offered in an empty main phase.
+#[test]
+fn heirloom_epic_activates_only_at_sorcery_timing() {
+    use crate::support::play::offers_ability;
+    let mut s = five_color_unfunded_setup(&["Heirloom Epic", "Gray Ogre"]);
+    let epic = s.force_permanent_on_battlefield(0, "Heirloom Epic");
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    assert!(!offers_ability(&mut s, epic, 0), "upkeep");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    assert!(offers_ability(&mut s, epic, 0), "empty main phase");
+}
+
+/// Tapping creatures for Heirloom Epic is not waterbending: Avatar Aang's
+/// "whenever you waterbend" draw never fires, so the hand grows by one.
+#[test]
+fn heirloom_epic_creature_taps_do_not_trigger_waterbend_payoffs() {
+    let mut s = five_color_unfunded_setup(&["Heirloom Epic", "Gray Ogre", "Avatar Aang"]);
+    let epic = s.force_permanent_on_battlefield(0, "Heirloom Epic");
+    let ogres: Vec<PermanentId> = (0..4)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    s.force_permanent_on_battlefield(0, "Avatar Aang");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand_before = crate::support::inspect::hand(&s, 0).len();
+    activate(&mut s, epic, 0);
+    for _ in 0..4 {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if ogres.contains(permanent)),
+        );
+    }
+    settle(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 0);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before + 1);
+}
