@@ -18,6 +18,7 @@ from managym.policy import (
     PolicySession,
     PolicyView,
 )
+from scripts.refresh_academy_fixtures import frame_local_ids
 from tests.academy.socket_messages import play_frame, send_offer, settled_message
 
 
@@ -398,9 +399,11 @@ def test_sample_review_and_hosted_play_on(hosted_env, monkeypatch) -> None:
         assert reply["opponent"]["sha256"] == registry.descriptor("manabot").id
         assert reply["setup"]["decklists"] == "closed"
         assert "villain_deck" not in reply["setup"]
-        frame = reply["recovery"]["frame"]
-        assert frame["offers"] == position["decision"]["frame"]["offers"]
-        assert frame["projection"] == position["decision"]["frame"]["projection"]
+        # The frozen sample and the live game can use different catalog IDs.
+        frame = frame_local_ids(reply["recovery"]["frame"])
+        recorded = frame_local_ids(position["decision"]["frame"])
+        assert frame["offers"] == recorded["offers"]
+        assert frame["projection"] == recorded["projection"]
         with client.websocket_connect("/ws/play") as second:
             assert "server_busy" in _start(second, played_from=source)["message"]
 
