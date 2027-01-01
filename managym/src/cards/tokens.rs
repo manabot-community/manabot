@@ -167,13 +167,16 @@ pub(crate) fn public_activation(
 pub(crate) fn public_modification(value: &Modification) -> Cow<'_, Modification> {
     use crate::state::{
         ability::{ObjectSelector, PlayerSelector},
-        effect::{EnchantCreature, RequiredDefender},
+        effect::{EnchantCreature, RequiredAttacker, RequiredDefender},
     };
 
     match value {
         Modification::AttackRequirement(_) => Cow::Owned(Modification::AttackRequirement(
             Box::new(RequiredDefender::Player(PlayerSelector::ChosenPlayer)),
         )),
+        Modification::BlockRequirement(_) => Cow::Owned(Modification::BlockRequirement(Box::new(
+            RequiredAttacker::Object(ObjectSelector::Moved),
+        ))),
         Modification::SetEnchant(_) => Cow::Owned(Modification::SetEnchant(Box::new(
             EnchantCreature::Selected(ObjectSelector::Moved),
         ))),

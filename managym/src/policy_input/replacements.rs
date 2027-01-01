@@ -13,11 +13,11 @@ use crate::{
         tokens::{copiable_definition_tokens_unchecked, name_value, TokenKind},
     },
     flow::{
-        decision::{AfterNaming, Decision, EffectFrame, FrameCompletion},
+        decision::{AfterNaming, Decision, Execution, RootCompletion},
         proposed_event::{
-            CandidateEffect, DiscardCause, EventBatch, EventBinding, MemberQuestion,
-            ProposedDamageTarget, ProposedEvent, ReplacementCandidate, ReplacementFocus,
-            TokenSource, ZoneEntry,
+            CandidateEffect, DiscardCause, EventBatch, EventBinding, LifeChangeCause,
+            MemberQuestion, ProposedDamageTarget, ProposedEvent, ReplacementCandidate,
+            ReplacementFocus, TokenSource, ZoneEntry,
         },
     },
     state::{
@@ -27,7 +27,6 @@ use crate::{
         game_object::{ObjectId, Target},
         mana::Color,
         permanent::ValueChoice,
-        subtype::creature_type_names,
         zone::ZoneType,
     },
 };
@@ -36,6 +35,18 @@ pub(super) fn exile_instead_of_graveyard() -> Result<Program, PolicyInputError> 
     program(&ReplacementEffect::GraveyardInstead {
         what: GraveyardMover::This,
         to: ReplacementZone::Exile,
+        counter: None,
+        linked: false,
+    })
+}
+
+pub(super) fn bottom_of_library_instead_of_graveyard() -> Result<Program, PolicyInputError> {
+    program(&ReplacementEffect::GraveyardInstead {
+        what: GraveyardMover::This,
+        to: ReplacementZone::OwnerLibrary {
+            end: Some(crate::state::ability::LibraryEnd::Bottom),
+            reveal: false,
+        },
         counter: None,
         linked: false,
     })
@@ -152,7 +163,7 @@ impl Projection<'_> {
     /// The answers of a simultaneous move belong to their own public
     /// entrants, including tokens that have not acquired a zone yet.
     fn answered_entries(&mut self, batch: &EventBatch) -> Result<(), PolicyInputError> {
-        for pending in &batch.events {
+        for pending in batch.events.iter() {
             if let ProposedEvent::ZoneMove {
                 object_id,
                 from,
@@ -228,7 +239,8 @@ impl Projection<'_> {
             EntryFace::Melded { result, .. } => {
                 terms.push((TokenKind::DefinitionRef as u16, result.0 as i32))
             }
-            EntryFace::Front | EntryFace::FaceDown | EntryFace::Cloaked => {}
+            EntryFace::Front | EntryFace::FaceDown | EntryFace::Manifested | EntryFace::Cloaked => {
+            }
         }
         for counter in entry.counters.iter() {
             terms.extend(program(&counter)?);
@@ -264,7 +276,7 @@ impl Projection<'_> {
     /// both during a replacement order and while choosing a resolving mode.
     pub(super) fn event_prompt<'frame>(
         &mut self,
-        frame: &'frame EffectFrame,
+        frame: &'frame Execution,
     ) -> Result<&'frame ProposedEvent, PolicyInputError> {
         let batch = frame
             .batch
@@ -330,17 +342,25 @@ impl Projection<'_> {
             ProposedEvent::LifeChange {
                 player,
                 delta,
-                lifelink,
+                cause,
             } => {
                 let mut terms = program(delta)?;
-                if lifelink.is_some() {
-                    terms.push(EventWord::Lifelink.word());
-                }
+                let source = match cause {
+                    LifeChangeCause::Lifelink(source) => {
+                        terms.push(EventWord::Lifelink.word());
+                        Some(*source)
+                    }
+                    LifeChangeCause::Damage => {
+                        terms.push(EventWord::Damage.word());
+                        frame.source()
+                    }
+                    LifeChangeCause::Effect => frame.source(),
+                };
                 (
                     EventWord::LifeChange,
                     terms,
                     Some(self.target(Target::Player(*player))),
-                    lifelink.or(frame.source()),
+                    source,
                 )
             }
             ProposedEvent::ZoneMove {
@@ -353,17 +373,18 @@ impl Projection<'_> {
                 let mut source = frame.source();
                 if let Some(discard) = entry.discard {
                     let (cause, player) = discard.cause_and_player();
-                    source = match (discard, &frame.completion) {
+                    source = match (discard, frame.active_root()) {
                         (DiscardCause::Effect { source, .. }, _) => source,
-                        (DiscardCause::Cost(_), FrameCompletion::CostStep { payment, .. }) => {
+                        (DiscardCause::Cost(_), Some(RootCompletion::CostStep { payment, .. })) => {
                             self.view.game.payment_source_object(&payment.operation)
                         }
-                        (DiscardCause::Cost(_), FrameCompletion::Paid { payment, .. }) => {
+                        (DiscardCause::Cost(_), Some(RootCompletion::Paid { payment, .. })) => {
                             self.view.game.payment_source_object(&payment.operation)
                         }
-                        (DiscardCause::Cost(_), FrameCompletion::Activated { ability, .. }) => {
-                            Some(ability.source_object)
-                        }
+                        (
+                            DiscardCause::Cost(_),
+                            Some(RootCompletion::Activated { ability, .. }),
+                        ) => Some(ability.source_object),
                         _ => source,
                     };
                     terms.push(EventWord::Discard.word());
@@ -447,6 +468,12 @@ impl Projection<'_> {
                 self.replacement_object(*conniver),
                 frame.source(),
             ),
+            ProposedEvent::Explore { explorer, .. } => (
+                EventWord::Explore,
+                program(&())?,
+                self.replacement_object(*explorer),
+                frame.source(),
+            ),
             ProposedEvent::Destroy { target, cause, .. } => (
                 EventWord::Destroy,
                 program(cause)?,
@@ -472,7 +499,7 @@ impl Projection<'_> {
 
     pub(super) fn entry_copy(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         replacement_index: usize,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
@@ -502,7 +529,7 @@ impl Projection<'_> {
 
     pub(super) fn entry_attack(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
         self.event_prompt(frame)?;
@@ -518,7 +545,7 @@ impl Projection<'_> {
 
     pub(super) fn entry_order(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         questions: &[MemberQuestion],
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
@@ -584,16 +611,13 @@ impl Projection<'_> {
                 (ValueChoiceKind::PlayerCountersToPay(_), Some(NameOption::Name(row))) => {
                     number(row as i32)
                 }
-                (ValueChoiceKind::CreatureType, Some(NameOption::Name(row))) => {
-                    program(&creature_type_names()[row])?
+                (kind, Some(NameOption::Name(row))) if !kind.creature_types().is_empty() => {
+                    program(&kind.creature_types()[row])?
                 }
-                (ValueChoiceKind::CreatureType, Some(NameOption::Group(group))) => {
-                    let types = creature_type_names();
+                (kind, Some(NameOption::Group(group))) if !kind.creature_types().is_empty() => {
+                    let types = kind.creature_types();
                     let bounds = (types[group.start], types[group.end - 1]);
                     literal(Some(TextTerm::Group.word()), program(&bounds)?)
-                }
-                (ValueChoiceKind::LorwynCreatureType, Some(NameOption::Name(row))) => {
-                    program(&crate::state::subtype::LORWYN_CREATURE_TYPES[row])?
                 }
                 (ValueChoiceKind::Opponent, Some(NameOption::Name(_))) => {
                     let opponent = projection
@@ -650,7 +674,7 @@ impl Projection<'_> {
 
     pub(super) fn name_card(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         decision: &Decision,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
@@ -719,7 +743,7 @@ impl Projection<'_> {
     /// stack by now, so recipients and destination carry the choice.
     pub(super) fn redirection_allocation(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         allocation: &crate::flow::proposed_event::RedirectionAllocation,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
@@ -734,8 +758,8 @@ impl Projection<'_> {
             .batch
             .as_ref()
             .ok_or_else(|| PolicyInputError::projection("missing replacement batch"))?;
-        let damage_source = |member: usize| match batch.events.get(member).map(|e| &e.event) {
-            Some(ProposedEvent::Damage { source, .. }) => *source,
+        let damage_source = |member| match &batch.events.by_id(member).event {
+            ProposedEvent::Damage { source, .. } => *source,
             _ => None,
         };
         for recipient in &allocation.recipients {
@@ -782,7 +806,7 @@ impl Projection<'_> {
     /// Only published actions are offers: a payment can exclude some candidates.
     pub(super) fn replacement_order(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         candidates: &[ReplacementCandidate],
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {

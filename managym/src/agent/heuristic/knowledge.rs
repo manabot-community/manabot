@@ -500,11 +500,13 @@ impl Effects {
                 }
                 Effect::Prepare { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Unprepare { what } => self.mark(what, Polarity::Harmful),
+                Effect::LinkExiled { .. } => {}
                 Effect::Unattach { what } => self.mark(what, Polarity::Harmful),
                 Effect::ChooseRingBearer { what } | Effect::Harness { what } => {
                     self.mark(what, Polarity::Beneficial)
                 }
                 Effect::Suspect { what } => self.mark(what, Polarity::Harmful),
+                Effect::Unsuspect { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Monstrosity { what, .. } => self.mark(what, Polarity::Beneficial),
                 Effect::Connive { what, .. } => self.mark(what, Polarity::Beneficial),
                 Effect::Explore { what } => self.mark(what, Polarity::Beneficial),

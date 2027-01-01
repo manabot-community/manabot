@@ -211,18 +211,33 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             source,
             predicate,
             scope,
+            once_each_turn,
         } => {
             let cards = predicate_description(predicate, "cards");
-            let source = match source {
-                InheritedAbilitySource::ExiledWithSource => "exiled with it",
-                InheritedAbilitySource::Graveyard(Actor::You) => "in your graveyard",
-                InheritedAbilitySource::Graveyard(Actor::Opponent) => {
-                    "in your opponents' graveyards"
-                }
-                InheritedAbilitySource::Graveyard(Actor::AnyPlayer) => "in all graveyards",
-            };
             let subject = capitalized(scope_subject(scope).0);
-            format!("{subject} has all activated abilities of all {cards} {source}")
+            let mut text = format!("{subject} has all activated abilities of all {cards}");
+            match source {
+                InheritedAbilitySource::ExiledWithSource => text.push_str(" exiled with it"),
+                InheritedAbilitySource::Graveyard(who) => text.push_str(match who {
+                    Actor::You => " in your graveyard",
+                    Actor::Opponent => " in your opponents' graveyards",
+                    Actor::AnyPlayer => " in all graveyards",
+                }),
+                InheritedAbilitySource::Battlefield { who, different_name } => {
+                    text.push_str(match who {
+                        Actor::You => " you control",
+                        Actor::Opponent => " your opponents control",
+                        Actor::AnyPlayer => "",
+                    });
+                    if *different_name {
+                        text.push_str(" that don't have the same name as it");
+                    }
+                }
+            }
+            if *once_each_turn {
+                text.push_str(". You may activate each of those abilities only once each turn");
+            }
+            text
         }
         StaticAbility::BlockRestriction(rule) => {
             let (subject, affected) = scope_subject(&rule.scope);
@@ -249,6 +264,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::Foretell(cost) => format!("Foretell {}", cost_description(cost)),
         StaticAbility::Companion(_) => "Companion".into(),
         StaticAbility::Morph(cost) => format!("Morph {}", cost_description(cost)),
+        StaticAbility::Disguise(cost) => format!("Disguise {}", cost_description(cost)),
         StaticAbility::Suspend { time, cost } => {
             format!("Suspend {time}—{}", cost_description(cost))
         }
@@ -262,8 +278,8 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::LookAtLibraryTop => {
             "You may look at the top card of your library any time".into()
         }
-        StaticAbility::LookAtOpponentFaceDownCreatures => {
-            "You may look at face-down creatures your opponents control any time".into()
+        StaticAbility::PlotLibraryTop => {
+            "Each nonland card in your library has plot. Its plot cost is equal to its mana cost while it is on top".into()
         }
         StaticAbility::RevealLibraryTop => "Play with the top card of your library revealed".into(),
         StaticAbility::AttachedHas(ability) => format!(
@@ -359,10 +375,26 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 creature_rule_description(*rule, true)
             ),
         ),
-        StaticAbility::AttackTax { cost, condition } => while_condition(
+        StaticAbility::AttackTax {
+            cost,
+            condition,
+            include_planeswalkers,
+        } => while_condition(
             condition.as_ref(),
             format!(
-                "Creatures can't attack you unless their controller pays {} for each of those creatures",
+                "Creatures can't attack you{} unless their controller pays {} for each of those creatures",
+                if *include_planeswalkers {
+                    " or planeswalkers you control"
+                } else {
+                    ""
+                },
+                cost_description(cost)
+            ),
+        ),
+        StaticAbility::BlockTax { cost, condition } => while_condition(
+            condition.as_ref(),
+            format!(
+                "Creatures can't block unless their controller pays {} for each of those creatures",
                 cost_description(cost)
             ),
         ),
@@ -455,6 +487,10 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::UntapsDuringOtherUntapSteps => {
             "Untap this during each other player's untap step".into()
         }
+        StaticAbility::UntapsPermanentsDuringOtherUntapSteps(scope) => format!(
+            "Untap {} during each other player's untap step",
+            scope_subject(scope).0
+        ),
         StaticAbility::SpellsHaveCasualty { predicate, power } => format!(
             "{} you cast have casualty {power}",
             capitalized(predicate_description(predicate, "spells"))
@@ -673,6 +709,16 @@ fn static_cost_description(modifier: &CostModification) -> String {
             "costs",
             "plotted",
         ),
+        CostSubject::Unlock => (
+            format!("unlocking doors of {} Rooms", actor_possessive(*who)),
+            "costs",
+            "unlocked",
+        ),
+        CostSubject::ThisDisguise => (
+            "turning this permanent face up for its disguise cost".into(),
+            "costs",
+            "turned up",
+        ),
         CostSubject::ThisActivated { ability } => (
             format!("this permanent's {}abilities", activated(ability)),
             "cost",
@@ -682,6 +728,7 @@ fn static_cost_description(modifier: &CostModification) -> String {
     let target = match target {
         None => String::new(),
         Some(CostTarget::This) => " that target this".into(),
+        Some(CostTarget::BeyondFirst) => " for each target beyond the first".into(),
         Some(CostTarget::Matching {
             predicate,
             whose,
@@ -918,6 +965,11 @@ fn push_play_riders(text: &mut String, terms: &PlayTerms) {
         }
         LeaveStack::ExileInsteadOfGraveyard => {
             text.push_str(". If it would be put into a graveyard from the stack, exile it instead");
+        }
+        LeaveStack::BottomOfLibraryInsteadOfGraveyard => {
+            text.push_str(
+                ". If it would be put into a graveyard from the stack, put it on the bottom of its owner's library instead",
+            );
         }
     }
     if let Some(counter) = enters_with {

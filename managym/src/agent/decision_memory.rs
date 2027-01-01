@@ -820,8 +820,9 @@ pub(crate) fn capture(
                     else {
                         return None;
                     };
-                    choice.mode = Some(row as u32);
-                    true
+                    let public = game.state.suspended_decision.as_ref()?.execution.scope().secret_kind.is_none();
+                    choice.mode = public.then_some(row as u32);
+                    public
                 }
                 Some(
                     Decision::OrderEntryChoices { .. }
@@ -1363,7 +1364,7 @@ mod tests {
         use crate::{
             cards::names::{NameOption, NameScope},
             flow::{
-                decision::{Decision, EffectFrame, SuspendedResolution},
+                decision::{Decision, Frame, SuspendedResolution},
                 proposed_event::EntryQuestion,
             },
             state::{card::ValueChoiceKind, subtype::creature_type_names},
@@ -1381,7 +1382,7 @@ mod tests {
             .unwrap();
         let set_scope = |game: &mut Game, scope: NameScope| {
             *game.state.suspended_decision_mut() = Some(SuspendedResolution {
-                frame: EffectFrame::new(PlayerId(0), Vec::new()),
+                execution: Frame::new(PlayerId(0), Vec::new()).into(),
                 decision: Decision::ChooseEntryValue {
                     player: PlayerId(0),
                     question: EntryQuestion {
@@ -1435,6 +1436,17 @@ mod tests {
             .expect("leaf entry choice is recorded");
         assert_eq!(captured.record.choice.kind.as_deref(), Some("ChooseMode"));
         assert_eq!(captured.record.choice.mode, Some(target_row as u32));
+
+        game.state
+            .suspended_decision_mut()
+            .as_mut()
+            .unwrap()
+            .execution
+            .scope_mut()
+            .secret_kind = Some(Box::new(ValueChoiceKind::CreatureType));
+        let private = capture(&game, &leaf_space, &leaf_space.actions[leaf_mode]).unwrap();
+        assert_eq!(private.record.choice.kind, None);
+        assert_eq!(private.record.choice.mode, None);
     }
 
     #[test]

@@ -23,10 +23,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{
         combat::{AttackTarget, CombatState, DeclarationKind},
-        decision::{
-            Decision, EffectFrame, FrameCompletion, ResolutionTarget, SelectionOrigin,
-            SuspendedResolution,
-        },
+        decision::{Decision, Frame, FrameEnv, ResolutionTarget, RootCompletion, SelectionOrigin},
         game::{Game, GameProcedure},
         opening::OpeningHands,
         proposed_event::ZoneEntry,
@@ -896,14 +893,17 @@ impl Game {
         };
         let identity = AbilitySource::exact(source);
         let x = i32::from(item.announced.x.unwrap_or_default());
-        let mut frame = EffectFrame {
-            source_identity: Some(identity),
-            ability_face: Some(definition_id),
-            announced_costs: item.announced.costs(face),
-            x,
-            completion: FrameCompletion::Continue,
-            ..EffectFrame::new(viewer, Vec::new())
-        };
+        let frame = Frame::from_env(
+            FrameEnv {
+                source_identity: Some(identity),
+                ability_face: Some(definition_id),
+                announced_costs: item.announced.costs(face),
+                x,
+                ..FrameEnv::new(viewer)
+            },
+            Vec::new(),
+        );
+        let mut frame = frame.with_root(RootCompletion::Continue);
         let requirements = bound.requirements();
         match (
             requirements.as_ref(),
@@ -925,7 +925,7 @@ impl Game {
                     Some(identity),
                     None,
                     x,
-                    &frame.spent,
+                    &frame.env.spent,
                     false,
                     None,
                     None,
@@ -944,8 +944,9 @@ impl Game {
         }
         let decision = self
             .execute_frame_effect(effect, &mut frame)
+            .transpose()?
             .ok_or_else(unmatched)?;
-        *self.state.suspended_decision_mut() = Some(SuspendedResolution { frame, decision });
+        self.suspend_resolution(frame, decision);
         self.suspended_decision_action_space().ok_or_else(unmatched)
     }
 
@@ -1651,6 +1652,7 @@ impl Game {
                             max,
                             may: false,
                             distinct_names: false,
+                            distinct_powers: false,
                             effects: vec![effect],
                             if_declined: Vec::new(),
                             walk: None,

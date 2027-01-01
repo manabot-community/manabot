@@ -187,7 +187,7 @@ fn cr_608_emperor_crocodile_state_trigger_waits_until_its_ability_finishes() {
     let id = game.state.stack_objects[0].id();
     game.collect_waiting_triggers();
     assert!(game.state.pending_triggers.is_empty());
-    game.resolve_top_of_stack();
+    game.resolve_top_of_stack().unwrap();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     assert_scry_restore(env, 1, |branch| {
         let game = branch.game.as_mut().unwrap();
@@ -267,7 +267,7 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
     });
     assert!(game.flush_triggers().is_none());
     let id = game.state.stack_objects[0].id();
-    game.resolve_top_of_stack();
+    game.resolve_top_of_stack().unwrap();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     let spell = game
         .action_space()
@@ -298,7 +298,7 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
         .cast_caller
         .as_ref()
         .expect("the cast saves its caller");
-    assert_eq!(trigger.remembered, caller.frame.remembered[..]);
+    assert_eq!(trigger.remembered, caller.execution.scope().remembered[..]);
     assert_eq!(trigger.remembered[0].object, remembered);
     assert_resolving_ability_projection(&env, id, 1);
 
@@ -316,7 +316,15 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
         })
         .expect("one sampled world assigns a different hidden witness");
     assert_eq!(
-        sampled.state.cast_caller.as_ref().unwrap().frame.remembered[0].object,
+        sampled
+            .state
+            .cast_caller
+            .as_ref()
+            .unwrap()
+            .execution
+            .scope()
+            .remembered[0]
+            .object,
         subject
     );
     assert!(sampled

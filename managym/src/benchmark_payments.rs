@@ -1,9 +1,9 @@
 //! Opt-in counts of mana payment search work, never enabled in wheels.
-//! A plan is one `PaymentModel::plan`/`plan_after_tap` request, whether the
-//! search or the direct answer builds its witness; an affordability question
-//! `PaymentModel::payable` answers directly builds no witness and is not
-//! counted. A call is one `PaymentModel::witness` entry; a state is a call
-//! that passed the bounds and was new to its plan's memo, so it expanded
+//! A plan counts an ordered `PaymentProblem::witness` request or a
+//! feasibility check that needs a projected search. Direct affordability
+//! proofs build no witness. A pool-only automatic spend records its step
+//! without requesting a plan. A call is one `PaymentModel::search_path` entry.
+//! A state passed the bounds and was new to the plan’s memo, so it expanded
 //! successors. Counts are per-thread and deterministic for a fixed workload.
 //! Cache hits reuse a witness without search calls in release builds; debug
 //! builds count the invariant check's uncached search as well.
@@ -59,14 +59,21 @@ pub(crate) fn begin_plan(sources: usize) {
     });
 }
 
-pub(crate) fn end_plan(witness: &impl serde::Serialize) {
+pub(crate) fn record_witness(witness: &impl serde::Serialize) {
     METRICS.with(|m| {
-        let (metrics, start) = &mut *m.borrow_mut();
-        let spent = metrics.calls - *start;
+        let metrics = &mut m.borrow_mut().0;
         for byte in serde_json::to_vec(witness).unwrap() {
             metrics.witness_digest =
                 (metrics.witness_digest ^ u64::from(byte)).wrapping_mul(1099511628211);
         }
+    });
+}
+
+pub(crate) fn end_plan(witness: &impl serde::Serialize) {
+    record_witness(witness);
+    METRICS.with(|m| {
+        let (metrics, start) = &mut *m.borrow_mut();
+        let spent = metrics.calls - *start;
         metrics.max_plan_calls = metrics.max_plan_calls.max(spent);
         metrics.plans_over_1k += u64::from(spent >= 1000);
     });

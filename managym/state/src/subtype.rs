@@ -358,6 +358,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Processor", Creature),
     ("Q", Creature),
     ("Qu", Creature),
+    ("Quintorius", Planeswalker),
     ("Rabbit", Creature),
     ("Raccoon", Creature),
     ("Ral", Planeswalker),

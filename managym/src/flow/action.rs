@@ -1,3 +1,4 @@
+use super::cost_modification::DisguiseCounts;
 use super::effects::ActivationLock;
 use crate::flow::view::View;
 use crate::state::card::NameFilter;
@@ -9,9 +10,10 @@ use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 use crate::agent::ability_description::{
     activated_ability_description, capitalized, cost_description, counter_description,
     effects_description, effects_description_for, flash_surcharge_description,
-    mana_choices_description, mana_description, payment_description, predicate_description,
-    printed_cost_description, program_description, token_creation_description,
-    with_indefinite_article, zone_phrase, zone_word, TriggerDescriptions,
+    mana_choices_description, mana_description, paid_object_verb, payment_description,
+    predicate_description, printed_cost_description, program_description,
+    token_creation_description, with_indefinite_article, zone_phrase, zone_word,
+    TriggerDescriptions,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
@@ -26,7 +28,7 @@ use crate::{
     fast_hash::FastHashMap,
     flow::{
         cast_permission::{PlayGrant, PlayRoute},
-        decision::Decision,
+        decision::{Decision, PaymentXKind},
         game::{ActivationSource, CastChoices, Game, PendingChoice},
         mana::scale_mana_choices,
         payment::{BeholdTypeOption, CostComponent, LifePayment, Operation, Payment, TapPayment},
@@ -163,7 +165,11 @@ impl Game {
     pub(crate) fn announces_x(&self) -> bool {
         matches!(
             self.pending_choice,
-            Some(PendingChoice::AnnounceX { .. } | PendingChoice::ActivationX { .. })
+            Some(
+                PendingChoice::AnnounceX { .. }
+                    | PendingChoice::ActivationX { .. }
+                    | PendingChoice::TurnFaceUpX { .. }
+            )
         ) || self.state.suspended_decision.as_ref().is_some_and(|s| {
             matches!(
                 s.decision,
@@ -214,6 +220,13 @@ impl Game {
         {
             return opening.action_description(self, action);
         }
+        let choosing_evidence = || {
+            self.state
+                .suspended_decision
+                .as_ref()
+                .and_then(|s| s.decision.mana_evidence_threshold())
+                .is_some()
+        };
         match action {
             Action::ActivateCardAbility {
                 object,
@@ -455,6 +468,19 @@ impl Game {
                             ) if play.terms.cost == PlayCost::WithoutPayingManaCost => {
                                 "from hand without paying its mana cost".into()
                             }
+                            (PlayRoute::Static { source, .. }, PlayScope::AnyOf(_), _)
+                                if play.terms.cost == PlayCost::WithoutPayingManaCost =>
+                            {
+                                let zone = self
+                                    .state
+                                    .zones
+                                    .zone_of(*object)
+                                    .map_or("outside the game", zone_word);
+                                format!(
+                                    "from {zone} without paying its mana cost ({}, object {})",
+                                    self.state[source].name, self.state[source].id.0
+                                )
+                            }
                             (
                                 _,
                                 PlayScope::Zone {
@@ -598,12 +624,8 @@ impl Game {
                     .state
                     .permanent_of(ability.acquired?.attachment?.grantor)?;
                 // Two grantors of one ability differ only by the grantor named.
-                let (also_tap, grantor_cost) =
-                    match (ability.exiles_grantor(), ability.taps_source()) {
-                        (true, _) => ("", "exile"),
-                        (false, true) => (", {T},", "tap"),
-                        (false, false) => ("", "tap"),
-                    };
+                let also_tap = if ability.taps_source() { ", {T}," } else { "" };
+                let grantor_cost = paid_object_verb(ability.grantor_costs().next()?).to_ascii_lowercase();
                 Some(format!(
                     "Activate ability of {}: pay {}{also_tap} and {grantor_cost} {} (permanent {}) — {}",
                     view.name,
@@ -683,11 +705,8 @@ impl Game {
                 ) {
                     return Some(format!("Unlock {}", half.name));
                 }
-                Some(format!(
-                    "Unlock {} for {}",
-                    half.name,
-                    cost_description(half.mana_cost.as_ref()?)
-                ))
+                let cost = self.locked_door_cost(*object, *door)?;
+                Some(format!("Unlock {} for {}", half.name, cost_description(&cost)))
             }
             Action::LockDoor { object, door, .. } => {
                 let (left, right) = self.state[*object].copiable_face().split_halves()?;
@@ -697,9 +716,22 @@ impl Game {
             Action::TakeCompanion { object, .. } => {
                 Some(format!("Put {} into your hand for {{3}}", self.state[*object].name))
             }
-            Action::Plot { player, object } => {
-                let cost = self.plot_cost(*player, *object)?;
-                Some(format!("Plot {} {}", self.state[*object].name, cost_description(&cost)))
+            Action::Plot {
+                player,
+                object,
+                granted,
+            } => {
+                let cost = self.plot_cost(*player, *object, *granted)?;
+                let from = if self.state.zones.contains(*object, ZoneType::Library, *player) {
+                    " from library"
+                } else {
+                    ""
+                };
+                Some(format!(
+                    "Plot {}{from} {}",
+                    self.state[*object].name,
+                    cost_description(&cost)
+                ))
             }
             Action::Foretell {
                 object: object_id, ..
@@ -710,6 +742,9 @@ impl Game {
             Action::ChooseMode { mode, .. } => self.mode_description(*mode),
             // CR 702.94a. Neither offer names the card: a declined reveal
             // leaves no label an opponent could read it from.
+            Action::PayCost { .. } if choosing_evidence() => {
+                Some("Finish exiling cards".into())
+            }
             Action::PayCost { .. } if self.pending_miracle_cost().is_some() => {
                 Some("Reveal for miracle".into())
             }
@@ -829,8 +864,12 @@ impl Game {
                     ),
                     CostComponent::ExileFromGraveyardSymbols { .. }
                     | CostComponent::CollectEvidence { .. }
-                    | CostComponent::ExileFromGraveyardCardTypes { .. } => {
+                    | CostComponent::ExileFromGraveyardCardTypes { .. }
+                    | CostComponent::Craft { .. } => {
                         Some("Finish exiling cards".into())
+                    }
+                    CostComponent::ExileTotalManaValue { .. } => {
+                        Some("Finish exiling permanents".into())
                     }
                     _ => None,
                 },
@@ -851,6 +890,9 @@ impl Game {
                 object: object_id, ..
             } => {
                 let name = &self.state.entry_object(*object_id).name;
+                if choosing_evidence() {
+                    return Some(format!("Exile {name} to pay"));
+                }
                 if matches!(self.pending_choice, Some(PendingChoice::Splice { .. })) {
                     return Some(format!("Splice {name}"));
                 }
@@ -897,8 +939,16 @@ impl Game {
                         format!("{verb} {name}{suffix}")
                     }
                 };
+                let forage = || if self.state.permanent_of(*object_id).is_some() {
+                    leaving("Sacrifice", " (forage)")
+                } else {
+                    format!("Exile {name} (forage)")
+                };
+                if self.state.suspended_decision.as_ref().and_then(|s| s.decision.mana_forage_exiled()).is_some() {
+                    return Some(forage());
+                }
                 let paying = self.paying().and_then(|(payer, payment, component)| match component {
-                    CostComponent::ExileFromHand { .. } | CostComponent::Exile { .. } => {
+                    CostComponent::ExileFromHand { .. } | CostComponent::Exile { .. } | CostComponent::ExileTotalManaValue { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Reveal(_) => Some(format!("Reveal {name} to pay")),
@@ -935,16 +985,11 @@ impl Game {
                     CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. }
                     | CostComponent::CollectEvidence { .. }
+                    | CostComponent::Craft { .. }
                     | CostComponent::ExileFromGraveyardCardTypes { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
-                    CostComponent::Forage { .. } => {
-                        Some(if self.state.permanent_of(*object_id).is_some() {
-                            leaving("Sacrifice", " (forage)")
-                        } else {
-                            format!("Exile {name} (forage)")
-                        })
-                    }
+                    CostComponent::Forage { .. } => Some(forage()),
                     CostComponent::Mana { .. }
                         if self.payment_help(payer, payment).delve.is_some() && self.state.suspended_decision.is_none() =>
                     {
@@ -971,11 +1016,11 @@ impl Game {
                     | CostComponent::RemovePlayerCounters(..)
                     | CostComponent::GetCounters(..)
                     | CostComponent::DiscardAtRandom
+                    | CostComponent::RevealChosen
                     | CostComponent::DiscardHand
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
-                    | CostComponent::ExileGrantor(_)
-                    | CostComponent::TapGrantor(_) => None,
+                    | CostComponent::Grantor(..) => None,
                 });
                 if let Some(label) = paying {
                     Some(label)
@@ -999,6 +1044,7 @@ impl Game {
                             | CostComponent::ExileFromGraveyard { .. }
                             | CostComponent::ExileFromGraveyardSymbols { .. }
                             | CostComponent::CollectEvidence { .. }
+                            | CostComponent::Craft { .. }
                             | CostComponent::ExileFromGraveyardCardTypes { .. },
                         ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold { exile, .. }) => {
@@ -1184,14 +1230,14 @@ impl Game {
             .suspended_decision
             .as_ref()
             .and_then(|suspended| {
-                let frame = &suspended.frame;
+                let frame = &suspended.execution;
                 let resolving = self.state.stack_objects.iter().rev().find(|stacked| {
-                    match (frame.completion.root(), stacked) {
-                        (crate::flow::decision::FrameCompletion::Ability(id), _) => {
+                    match (frame.current().resolution_root(), stacked) {
+                        (Some(crate::flow::decision::RootCompletion::Ability(id)), _) => {
                             stacked.id() == *id
                         }
                         (
-                            crate::flow::decision::FrameCompletion::Spell { object, .. },
+                            Some(crate::flow::decision::RootCompletion::Spell { object, .. }),
                             crate::state::stack_object::StackObject::Spell(spell),
                         ) => spell.object == *object,
                         _ => false,
@@ -1248,7 +1294,8 @@ impl Game {
         };
         if let Some(suspended) = self.state.suspended_decision.as_ref() {
             if let Decision::ChoosePaymentX {
-                unit: Some(unit), ..
+                kind: PaymentXKind::Repeat(unit),
+                ..
             } = &suspended.decision
             {
                 let cost = super::decision::payment_x_cost(Some(unit), mode)?;
@@ -1265,7 +1312,7 @@ impl Game {
                 }) = payment.current()
                 {
                     let kind = self
-                        .resolution_counter_choices(payment, &suspended.frame, *object)
+                        .resolution_counter_choices(payment, &suspended.execution, *object)
                         .into_iter()
                         .find(|kind| *kind as usize == mode)?;
                     return Some(format!(
@@ -1496,9 +1543,7 @@ impl Game {
             Some(Decision::ChooseEntryValue {
                 question, scope, ..
             }) => {
-                use crate::state::{
-                    card::ValueChoiceKind, mana::Color, subtype::creature_type_names,
-                };
+                use crate::state::{card::ValueChoiceKind, mana::Color};
                 Some(match (&question.kind, scope.option(mode)?) {
                     (ValueChoiceKind::Opponent, NameOption::Name(_)) => "Choose opponent".into(),
                     (ValueChoiceKind::Player, NameOption::Name(row)) => if row == 0 {
@@ -1516,14 +1561,8 @@ impl Game {
                     (ValueChoiceKind::PlayerCountersToPay(kind), NameOption::Name(row)) => {
                         format!("Pay {row} {} counters", kind.name())
                     }
-                    (ValueChoiceKind::CreatureType, NameOption::Name(row)) => {
-                        format!("Choose {}", creature_type_names()[row])
-                    }
-                    (ValueChoiceKind::LorwynCreatureType, NameOption::Name(row)) => {
-                        format!(
-                            "Choose {}",
-                            crate::state::subtype::LORWYN_CREATURE_TYPES[row]
-                        )
+                    (kind, NameOption::Name(row)) if !kind.creature_types().is_empty() => {
+                        format!("Choose {}", kind.creature_types()[row])
                     }
                     (ValueChoiceKind::Number { min, .. }, NameOption::Name(row)) => {
                         format!("Choose {}", usize::from(*min) + row)
@@ -1566,11 +1605,13 @@ impl Game {
                     (ValueChoiceKind::LifeToPay, NameOption::Group(group)) => {
                         format!("Pay {} through {} life", group.start, group.end - 1)
                     }
-                    (ValueChoiceKind::CreatureType, NameOption::Group(group)) => format!(
-                        "Types {} through {}",
-                        creature_type_names()[group.start],
-                        creature_type_names()[group.end - 1]
-                    ),
+                    (kind, NameOption::Group(group)) if !kind.creature_types().is_empty() => {
+                        format!(
+                            "Types {} through {}",
+                            kind.creature_types()[group.start],
+                            kind.creature_types()[group.end - 1]
+                        )
+                    }
                     _ => return None,
                 })
             }
@@ -1627,8 +1668,8 @@ impl Game {
                     kind,
                     amount: EffectValue::Fixed(amount),
                 }] => {
-                    let frame = &self.state.suspended_decision.as_ref()?.frame;
-                    let object = frame.remembered.first()?.object;
+                    let frame = &self.state.suspended_decision.as_ref()?.execution;
+                    let object = frame.scope().remembered.first()?.object;
                     Some(format!(
                         "Put {amount} {} counter{} on {}",
                         counter_description(*kind),
@@ -1856,6 +1897,16 @@ impl Game {
         let mut foretells = Vec::new();
         let mut plots = Vec::new();
         let sorcery_timing = self.can_cast_sorceries(player);
+        let can_plot = sorcery_timing && self.state.priority.holder == player;
+        let mut offer_plot = |object, granted, cost: Option<&ManaCost>| {
+            if cost.is_some_and(|cost| self.can_pay_mana_cost(player, cost)) {
+                plots.push(Action::Plot {
+                    player,
+                    object,
+                    granted,
+                });
+            }
+        };
         let grants = &self.state.cast_permissions.grants;
         let mut graveyard_grants = false;
         let mut exile = ExilePlays::default();
@@ -1938,13 +1989,12 @@ impl Game {
                         if self.can_foretell_from_hand(player, object) {
                             foretells.push(Action::Foretell { player, object });
                         }
-                        if sorcery_timing
-                            && self.state.priority.holder == player
-                            && self
-                                .plot_cost(player, object)
-                                .is_some_and(|cost| self.can_pay_mana_cost(player, &cost))
-                        {
-                            plots.push(Action::Plot { player, object });
+                        if can_plot {
+                            offer_plot(
+                                object,
+                                false,
+                                self.plot_cost(player, object, false).as_ref(),
+                            );
                         }
                     }
                     if holder == player
@@ -1969,6 +2019,17 @@ impl Game {
                             &mut card_activations,
                         );
                     }
+                }
+            }
+        }
+        if can_plot && rules.plot_library_top {
+            if let Some(object) = self.state.zones.top(ZoneType::Library, player) {
+                let printed = self.plot_cost(player, object, false);
+                let granted = self.plot_cost(player, object, true);
+                offer_plot(object, false, printed.as_ref());
+                // CR 702.170f: equal prices give one choice.
+                if granted != printed {
+                    offer_plot(object, true, granted.as_ref());
                 }
             }
         }
@@ -2135,39 +2196,106 @@ impl Game {
     }
 
     /// The mana costs that turn this face-down permanent face up, cheapest
-    /// rule first: its morph cost (CR 702.37e) and, for a manifested creature
+    /// rule first: its morph or disguise cost (CR 702.37e, 702.168e) and, for a manifested creature
     /// card, its mana cost (CR 701.40b). A manifested morph card has both
     /// (CR 701.40c).
     pub(crate) fn turn_up_mana_costs(
         &self,
         object: ObjectId,
     ) -> impl Iterator<Item = ManaCost> + '_ {
+        self.turn_up_prices(object, None)
+    }
+
+    fn turn_up_prices<'a>(
+        &'a self,
+        object: ObjectId,
+        mut counts: Option<&'a mut DisguiseCounts>,
+    ) -> impl Iterator<Item = ManaCost> + 'a {
         let card = &self.state[object];
         let permanent = self
             .state
             .permanent_of(object)
-            .and_then(|id| self.state.permanents[id].as_ref())
-            .filter(|_| card.is_face_down());
-        permanent.into_iter().flat_map(move |permanent| {
+            .filter(|_| card.is_face_down())
+            .and_then(|id| self.state.permanents[id].as_ref().map(|p| (id, p)));
+        permanent.into_iter().flat_map(move |(id, permanent)| {
             let (_, printing) = card.retained_base();
-            // A permanent cast face down was not manifested.
-            let manifest = printing
-                .mana_cost
-                .as_ref()
-                .filter(|_| permanent.spell_entry.is_none() && printing.types.is_creature());
-            printing
-                .morph()
+            let face_down_cost = printing
+                .face_down_cost()
+                .filter(|_| !self.loses_turn_up_ability(id, object))
+                .map(|cost| {
+                    self.price_turn_up_cost(
+                        object,
+                        permanent.controller,
+                        printing,
+                        cost.clone(),
+                        counts.as_deref_mut(),
+                    )
+                });
+            // CR 701.40c: the manifest route always uses the printed mana cost.
+            let manifest = printing.mana_cost.as_ref().filter(|_| {
+                permanent.spell_entry.is_none()
+                    && !permanent.plain_face_down_entry
+                    && printing.types.is_creature()
+            });
+            let is_creature = self.characteristics(id).is_creature();
+            face_down_cost
                 .into_iter()
-                .chain(manifest)
-                .map(|cost| ManaCost {
-                    purpose: SpendingContext::TurnFaceUp,
-                    ..cost.clone()
+                .chain(manifest.cloned())
+                .map(move |cost| ManaCost {
+                    purpose: SpendingContext::TurnFaceUp { is_creature },
+                    ..cost
                 })
         })
     }
 
-    /// The mana cost of a Room's locked `door` (CR 709.5, 116.2k), read from
-    /// the combined card; `None` when the door is not a locked half.
+    // CR 702.37e, 702.168e judge ability loss face up. A creature-only
+    // effect can stop applying as a noncreature turns up.
+    fn loses_turn_up_ability(&self, id: PermanentId, object: ObjectId) -> bool {
+        use crate::state::effect::Modification;
+        let may_lose = !self.characteristics(id).keeps_printed_abilities()
+            || self.layer_board().removes_abilities
+            || self.effects_on(id).any(|effect| {
+                matches!(
+                    effect.modification,
+                    Modification::LoseAllAbilities
+                        | Modification::LoseNonManaAbilities
+                        | Modification::SetBasicLandType(_)
+                        | Modification::SetChosenBasicLandType
+                )
+            });
+        if !may_lose {
+            return false;
+        }
+        // With no attachments, an attached-only static has no recipient.
+        // Check the actual face that will appear, including its own statics.
+        if self.layer_board().only_creature_ability_loss
+            && self.state[object].masked_copy().is_none()
+            && !self.is_phased_out(id)
+        {
+            if let Some(face) = self.state[object].face_under_mask().filter(|face| {
+                face.statics.iter().all(|ability| match ability {
+                    StaticAbility::Morph(_) | StaticAbility::Disguise(_) => true,
+                    StaticAbility::Continuous(effect) => {
+                        matches!(effect.scope, crate::state::card::StaticScope::Attached)
+                    }
+                    _ => false,
+                })
+            }) {
+                let loses = face.types.is_creature();
+                debug_assert_eq!(loses, self.face_up_loses_abilities(id, object));
+                return loses;
+            }
+        }
+        self.face_up_loses_abilities(id, object)
+    }
+
+    fn face_up_loses_abilities(&self, id: PermanentId, object: ObjectId) -> bool {
+        let mut face_up = self.fork_observed();
+        face_up.state[object].turn_face_up();
+        !face_up.characteristics(id).keeps_printed_abilities()
+    }
+
+    /// Only the Room's controller can pay to unlock a door (CR 709.5e).
     pub(crate) fn locked_door_cost(&self, object: ObjectId, door: RoomDoor) -> Option<ManaCost> {
         let permanent = self.state.permanents[self.state.permanent_of(object)?].as_ref()?;
         if permanent.has_designation(door.designation()) {
@@ -2178,13 +2306,16 @@ impl Game {
             RoomDoor::Left => left,
             RoomDoor::Right => right,
         };
-        Some(ManaCost {
+        let cost = ManaCost {
             purpose: SpendingContext::UnlockDoor,
             ..half.mana_cost.clone()?
-        })
+        };
+        let board = self.layer_board();
+        let rules = &board.play_rules[permanent.controller.0];
+        Some(rules.unlock_costs.price(self, cost))
     }
 
-    /// CR 116.2k: offer each affordable locked door of the player's Rooms.
+    /// CR 709.5e: offer each affordable locked door of the player's Rooms.
     fn append_door_unlocks(&self, player: PlayerId, actions: &mut Vec<Action>) {
         for id in self.iter_battlefield_permanents(player) {
             let object = self.live_permanent(id).object;
@@ -2206,15 +2337,91 @@ impl Game {
         }
     }
 
-    /// The cost of turning `object` face up, as one payment: a choice when
-    /// two rules each allow it.
-    pub(crate) fn turn_up_cost(&self, object: ObjectId) -> Option<CostComponent> {
-        let mut costs = self.turn_up_mana_costs(object).map(CostComponent::mana);
-        let first = costs.next()?;
-        Some(match costs.next() {
-            None => first,
-            Some(second) => CostComponent::AnyOf(vec![vec![first], vec![second]]),
+    // CR 107.3: a cloaked creature's fixed mana cost cannot pay a positive
+    // X announced for its disguise cost.
+    fn turn_up_costs_at<'a>(
+        &'a self,
+        object: ObjectId,
+        x: u8,
+        counts: Option<&'a mut DisguiseCounts>,
+    ) -> impl Iterator<Item = ManaCost> + 'a {
+        self.turn_up_prices(object, counts)
+            .filter(move |cost| x == 0 || cost.x > 0)
+            .map(move |mut cost| {
+                cost.announce_x(x);
+                cost
+            })
+    }
+
+    fn can_pay_turn_up_x(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        x: u8,
+        counts: Option<&mut DisguiseCounts>,
+    ) -> bool {
+        self.turn_up_costs_at(object, x, counts).any(|cost| {
+            self.can_pay_mana_cost(player, &cost)
+                || self.offers_life_for_mana(player, &cost)
+                    && self.can_pay_with_mana_abilities(player, &cost, None)
         })
+    }
+
+    /// The values of X whose turn-up cost the player can pay.
+    fn legal_turn_up_x_values(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+    ) -> impl Iterator<Item = u8> + '_ {
+        (0..=u8::MAX).take_while(move |&x| self.can_pay_turn_up_x(player, object, x, None))
+    }
+
+    fn choose_turn_up_x_action(&mut self, player: PlayerId, x: usize) -> Result<(), AgentError> {
+        let Some(PendingChoice::TurnFaceUpX {
+            player: chooser,
+            object,
+        }) = self.pending_choice
+        else {
+            return Err(AgentError("no value of X is pending".into()));
+        };
+        let x = u8::try_from(x).map_err(|_| AgentError("illegal value of X".into()))?;
+        if chooser != player || !self.can_pay_turn_up_x(player, object, x, None) {
+            return Err(AgentError("illegal value of X".into()));
+        }
+        self.pay_turn_up_cost(player, object, x)?;
+        self.pending_choice = None;
+        Ok(())
+    }
+
+    fn pay_turn_up_cost(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        x: u8,
+    ) -> Result<(), AgentError> {
+        let cost = {
+            let mut costs = self
+                .turn_up_costs_at(object, x, None)
+                .map(CostComponent::mana);
+            let first = costs
+                .next()
+                .ok_or_else(|| AgentError("no turn-up cost".into()))?;
+            match costs.next() {
+                None => first,
+                Some(second) => CostComponent::AnyOf(vec![vec![first], vec![second]]),
+            }
+        };
+        self.suspend_special_action_payment(
+            player,
+            object,
+            cost,
+            super::decision::RootCompletion::TurnFaceUp {
+                object,
+                x,
+                turned: false,
+            },
+        );
+        Ok(())
     }
 
     fn append_priority_activations(
@@ -2244,6 +2451,8 @@ impl Game {
                     || !board.view(id).activated_abilities.is_empty()
             )));
         let barred = self.has_activation_bars(board, player);
+        let mut counts = DisguiseCounts::default();
+        let mut last_target = None;
         for permanent_id in controlled_sources.chain(shared) {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
@@ -2255,11 +2464,7 @@ impl Game {
                     permanent_id,
                     crate::state::card::Restriction::CantTurnFaceUp,
                 )
-                && self.turn_up_mana_costs(permanent.object).any(|cost| {
-                    self.can_pay_mana_cost(player, &cost)
-                        || self.offers_life_for_mana(player, &cost)
-                            && self.can_pay_with_mana_abilities(player, &cost, None)
-                })
+                && self.can_pay_turn_up_x(player, permanent.object, 0, Some(&mut counts))
             {
                 actions.push(Action::TurnFaceUp {
                     player,
@@ -2290,7 +2495,7 @@ impl Game {
                 }
                 // Target availability prices every candidate host, so it runs
                 // after the constant-time timing, usage and non-mana cost gates.
-                let targets_available = || {
+                let mut targets_available = || {
                     ability.announces_x()
                         || self.activation_targets_available(
                             player,
@@ -2298,6 +2503,7 @@ impl Game {
                             ability_index,
                             ability,
                             i32::from(ability.x_min),
+                            &mut last_target,
                         )
                 };
                 if self
@@ -2328,7 +2534,7 @@ impl Game {
                     continue;
                 }
                 if (ability.taps_source() && !self.permanent_can_pay_tap_cost(permanent_id))
-                    || !self.can_tap_grantor(ability)
+                    || !self.can_pay_grantor(player, ability)
                     || !self.activation_costs_payable(player, permanent.object, ability)
                 {
                     continue;
@@ -2404,8 +2610,14 @@ impl Game {
                     .next()
                     .is_some()
             } else {
-                self.activation_targets_available(player, source, ability_index, ability, 0)
-                    && self.activation_payable(player, source, ability_index, ability, 0)
+                self.activation_targets_available(
+                    player,
+                    source,
+                    ability_index,
+                    ability,
+                    0,
+                    &mut None,
+                ) && self.activation_payable(player, source, ability_index, ability, 0)
             };
             if announceable {
                 actions.push(Action::ActivateCardAbility {
@@ -2662,6 +2874,11 @@ impl Game {
                 self.legal_activation_x_values(*player, *source, *ability_index, ability),
                 self.activation_focus(*source).into_iter().collect(),
             )),
+            PendingChoice::TurnFaceUpX { player, object } => Some(x_action_space(
+                *player,
+                self.legal_turn_up_x_values(*player, *object).map(i32::from),
+                vec![self.state[object].id],
+            )),
             PendingChoice::AnnounceHybrid {
                 player,
                 object,
@@ -2888,6 +3105,13 @@ impl Game {
                 }
                 (ActionSpaceKind::LookAndSelect, actions, Vec::new())
             }
+            CostComponent::ExileTotalManaValue { .. } => {
+                let mut actions = select(self.exile_total_choices(player, payment, None));
+                if payment.exile_total_complete() {
+                    actions.push(Action::PayCost { player });
+                }
+                (ActionSpaceKind::LookAndSelect, actions, Vec::new())
+            }
             CostComponent::Tap(cost, toward) => (
                 ActionSpaceKind::LookAndSelect,
                 select(permanents(
@@ -2957,6 +3181,7 @@ impl Game {
             ),
             component @ (CostComponent::ExileFromGraveyardSymbols { .. }
             | CostComponent::CollectEvidence { .. }
+            | CostComponent::Craft { .. }
             | CostComponent::ExileFromGraveyardCardTypes { .. }) => {
                 let mut actions = select(self.graveyard_exile_objects(player, payment));
                 if component.check_graveyard_threshold().is_ok() {
@@ -3019,12 +3244,12 @@ impl Game {
             | CostComponent::RemovePlayerCounters(..)
             | CostComponent::GetCounters(..)
             | CostComponent::DiscardAtRandom
+            | CostComponent::RevealChosen
             | CostComponent::DiscardHand
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
-            | CostComponent::ExileGrantor(_)
-            | CostComponent::SacrificePower { .. }
-            | CostComponent::TapGrantor(_) => {
+            | CostComponent::Grantor(..)
+            | CostComponent::SacrificePower { .. } => {
                 unreachable!("paid as the payment completes, after its mana")
             }
         };
@@ -3113,7 +3338,6 @@ impl Game {
                 }
             }
             Action::TurnFaceUp { player, object } => {
-                use super::decision::FrameCompletion;
                 if self.state.zones.holder_in(*object, ZoneType::Command) == Some(*player) {
                     if self.state.priority.holder != *player
                         || !self.hidden_agenda(*object, *player)
@@ -3146,16 +3370,17 @@ impl Game {
                 {
                     return Err(AgentError("it can't be turned face up".into()));
                 }
-                let cost = self
-                    .turn_up_cost(*object)
-                    .ok_or_else(|| AgentError("no turn-up cost".into()))?;
-                self.begin_special_action_payment(
-                    *player,
-                    *object,
-                    cost,
-                    super::knowledge::Announcement::TurnFaceUp,
-                    FrameCompletion::TurnFaceUp(*object),
-                )
+                self.announce(super::knowledge::Announcement::TurnFaceUp, |game| {
+                    if game.turn_up_mana_costs(*object).any(|cost| cost.x > 0) {
+                        game.pending_choice = Some(PendingChoice::TurnFaceUpX {
+                            player: *player,
+                            object: *object,
+                        });
+                        Ok(())
+                    } else {
+                        game.pay_turn_up_cost(*player, *object, 0)
+                    }
+                })
             }
             Action::UnlockDoor { .. } | Action::LockDoor { .. }
                 if self.state.suspended_decision.is_some() =>
@@ -3170,7 +3395,7 @@ impl Game {
                 object,
                 door,
             } => {
-                use super::decision::FrameCompletion;
+                use super::decision::RootCompletion;
                 if self.state.priority.holder != *player
                     || !self.can_cast_sorceries(*player)
                     || self
@@ -3189,14 +3414,18 @@ impl Game {
                     *object,
                     CostComponent::mana(cost),
                     super::knowledge::Announcement::UnlockDoor,
-                    FrameCompletion::UnlockDoor {
+                    RootCompletion::UnlockDoor {
                         object: *object,
                         door: *door,
                     },
                 )
             }
             Action::TakeCompanion { player, object } => self.take_companion(*player, *object),
-            Action::Plot { player, object } => self.plot(*player, *object),
+            Action::Plot {
+                player,
+                object,
+                granted,
+            } => self.plot(*player, *object, *granted),
             Action::Suspend { player, object } => self.suspend(*player, self.chosen_card(*object)?),
             Action::Foretell { player, object } => {
                 if self.state.priority.holder != *player {
@@ -3332,6 +3561,11 @@ impl Game {
                 if matches!(self.pending_choice, Some(PendingChoice::ActivationX { .. })) =>
             {
                 self.choose_activation_x_action(*player, *mode)
+            }
+            Action::ChooseMode { player, mode }
+                if matches!(self.pending_choice, Some(PendingChoice::TurnFaceUpX { .. })) =>
+            {
+                self.choose_turn_up_x_action(*player, *mode)
             }
             Action::ChooseMode { player, mode }
                 if matches!(
@@ -3491,12 +3725,15 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::Sacrifice { .. } => "Sacrifice",
         Effect::Prepare { .. } => "Prepare",
         Effect::Unprepare { .. } => "Unprepare",
+        Effect::LinkExiled { .. } => "Link exiled cards",
         Effect::RingTemptsYou => "RingTemptsYou",
         Effect::ChooseRingBearer { .. } => "ChooseRingBearer",
         Effect::Harness { .. } => "Harness",
         Effect::Solve { .. } => "Solve",
         Effect::UnlockDoor { .. } => "UnlockDoor",
+        Effect::TurnFaceUp { .. } => "TurnFaceUp",
         Effect::Suspect { .. } => "Suspect",
+        Effect::Unsuspect { .. } => "Unsuspect",
         Effect::Monstrosity { .. } => "Monstrosity",
         Effect::Connive { .. } => "Connive",
         Effect::Explore { .. } => "Explore",
@@ -3774,6 +4011,61 @@ mod identity_tests {
     }
 
     #[test]
+    fn room_door_discount_tracks_each_board_until_payment_begins() {
+        use crate::state::mana::Mana;
+        let room = "Unholy Annex // Ritual Chamber";
+        let glimmer = "Inquisitive Glimmer";
+        let deck = BTreeMap::from([(room.into(), 20), (glimmer.into(), 20)]);
+        let (mut game, player, card) = priority_hand(deck, room, PhaseKind::PrecombatMain);
+        game.move_object(card, ZoneType::Battlefield);
+        let id = game
+            .scenario_force_battlefield(player, glimmer, false)
+            .unwrap();
+        let source = game.permanent_object(id).unwrap();
+        let labels = |game: &mut Game, pool: &str| {
+            *game.state.mana_pool_mut(player) = Mana::parse(pool).into();
+            game.scenario_refresh_priority().unwrap();
+            game.semantic_decision_frame()
+                .unwrap()
+                .offers
+                .into_iter()
+                .map(|offer| offer.label)
+                .filter(|label| label.starts_with("Unlock "))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(labels(&mut game, "1B"), ["Unlock Unholy Annex for {1}{B}"]);
+        let mut branch = game.fork_observed();
+        branch.move_object(source, ZoneType::Graveyard);
+        assert!(labels(&mut branch, "1B").is_empty());
+        assert_eq!(
+            labels(&mut branch, "2B"),
+            ["Unlock Unholy Annex for {2}{B}"]
+        );
+
+        assert_eq!(labels(&mut game, "1BR"), ["Unlock Unholy Annex for {1}{B}"]);
+        let slot = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::UnlockDoor { .. }))
+            .unwrap();
+        game.step(slot).unwrap();
+        game.move_object(source, ZoneType::Graveyard);
+        let Decision::Payment(payment) = &game.state.suspended_decision.as_ref().unwrap().decision
+        else {
+            panic!("expected a choice of mana to spend");
+        };
+        assert_eq!(
+            payment.owed,
+            [CostComponent::mana(ManaCost {
+                purpose: SpendingContext::UnlockDoor,
+                ..ManaCost::parse("1B")
+            })]
+        );
+    }
+
+    #[test]
     fn priority_offers_foretell_before_plot_and_outside_sorcery_timing() {
         use crate::state::mana::Mana;
 
@@ -3793,10 +4085,31 @@ mod identity_tests {
         let foretell = Action::Foretell { player, object };
         assert_eq!(
             special(&game),
-            [foretell.clone(), Action::Plot { player, object }]
+            [
+                foretell.clone(),
+                Action::Plot {
+                    player,
+                    object,
+                    granted: false
+                }
+            ]
         );
         game.state.turn.current_phase = PhaseKind::Ending as usize;
         assert_eq!(special(&game), [foretell]);
+    }
+
+    #[test]
+    fn printed_plot_requires_a_live_zone_permission() {
+        let deck = BTreeMap::from([("Slickshot Show-Off".into(), 40)]);
+        let (mut game, player, object) =
+            priority_hand(deck, "Slickshot Show-Off", PhaseKind::PrecombatMain);
+        assert!(game.plot_cost(player, object, false).is_some());
+        assert_eq!(game.plot_cost(player, object, true), None);
+
+        game.scenario_clear_hand(player);
+        assert!(game.state[object].plot().is_some());
+        assert_eq!(game.plot_cost(player, object, false), None);
+        assert_eq!(game.plot_cost(player, object, true), None);
     }
 
     #[test]
@@ -4061,15 +4374,16 @@ mod identity_tests {
 
     #[test]
     fn priority_play_grants_share_terms_but_keep_distinct_land_plays() {
-        use crate::{flow::decision::EffectFrame, state::permission::PlayDuration};
+        use crate::{flow::decision::Frame, state::permission::PlayDuration};
         use std::sync::Arc;
         let deck = BTreeMap::from([("Island".into(), 40)]);
         let (mut game, player, hand) = priority_hand(deck, "Island", PhaseKind::PrecombatMain);
         // Exceed the inline capacity and keep every appearance in issue order.
-        game.run_frame(EffectFrame::new(
+        game.run_execution(Frame::new(
             player,
             Effect::exile_top_to_play(17, PlayDuration::ThisTurn),
-        ));
+        ))
+        .unwrap();
         let grants = &game.state.cast_permissions.grants;
         assert_eq!(grants.len(), 17);
         let mut fork = game.fork_unobserved();
@@ -4679,7 +4993,7 @@ mod identity_tests {
         let pays_energy = cost == PlayCost::PayCountersManaValue(energy);
         use crate::{
             agent::observation::Observation,
-            flow::decision::{CastOffer, Decision, EffectFrame, OfferedCards, SuspendedResolution},
+            flow::decision::{CastOffer, Decision, Frame, OfferedCards, SuspendedResolution},
             state::card::SpellProfile,
         };
         let deck = BTreeMap::from([
@@ -4720,7 +5034,7 @@ mod identity_tests {
             profile: SpellProfile::Adventure,
         };
         game.state.suspended_decision = Some(SuspendedResolution {
-            frame: EffectFrame::new(player, vec![]),
+            execution: Frame::new(player, vec![]).into(),
             decision: Decision::CastDuringResolution {
                 player,
                 spends: None,
@@ -4797,7 +5111,7 @@ mod identity_tests {
     /// creates several keeps its count. Either keeps how the token enters.
     #[test]
     fn a_mode_creating_tokens_names_its_count() {
-        use crate::flow::decision::{EffectFrame, SuspendedResolution};
+        use crate::flow::decision::{Frame, SuspendedResolution};
 
         let mut game = Game::new(
             vec![
@@ -4810,7 +5124,7 @@ mod identity_tests {
         game.keep_opening_hands();
         let player = PlayerId(0);
         *game.state.suspended_decision_mut() = Some(SuspendedResolution {
-            frame: EffectFrame::new(player, vec![]),
+            execution: Frame::new(player, vec![]).into(),
             decision: Decision::ChooseOption {
                 player,
                 options: vec![

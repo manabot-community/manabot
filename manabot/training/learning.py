@@ -188,6 +188,7 @@ class DampedPolicyLearning(Strict):
     # Optional penalty on the legal policy log-partition. WDL logits are excluded.
     logit_z_loss: float = Field(default=1e-4, ge=0, allow_inf_nan=False)
     kickstart: Kickstart | None = None
+    adamw_weight_decay: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     learning_rate_scale: float = Field(default=0.5, gt=0)
     learning_rate_power: float = Field(default=1.1, ge=0)
     learning_rate_min: float = Field(default=5e-6, gt=0)

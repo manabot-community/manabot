@@ -2582,7 +2582,7 @@ mod terminal_tests {
             }
             let mut fork = game.clone();
             for position in [&mut game, &mut fork] {
-                position.perform_state_based_actions();
+                position.perform_state_based_actions().unwrap();
                 for seat in 0..2 {
                     let (_, reward, done, _, info) = finish_game_step(
                         position,

@@ -28,7 +28,7 @@ use crate::{
         RetargetView, StackRenderId, SubjectRef,
     },
     flow::{
-        decision::{Decision, DecisionKind},
+        decision::{Decision, DecisionKind, PaymentXKind},
         game::{Game, PendingChoice},
         payment::CostComponent,
         retarget::Retargeted,
@@ -900,6 +900,7 @@ impl Game {
                     "additional_cost",
                     "Pay to discard a card chosen at random.",
                 ),
+                CostComponent::RevealChosen => ("additional_cost", "Reveal the creature type you chose."),
                 CostComponent::DiscardHand => ("additional_cost", "Pay to discard your hand."),
                 CostComponent::Choose(_) => (
                     "additional_cost",
@@ -997,6 +998,14 @@ impl Game {
                     "additional_cost",
                     "Choose cards in your graveyard to exile as a cost, one at a time. Once the chosen cards hold the required number of card types you may finish paying or choose more. Chosen cards are reserved and exiled together, in one event, as the payment completes.",
                 ),
+                CostComponent::Craft { slots, .. } if !slots.is_empty() => (
+                    "additional_cost",
+                    "Choose permanents you control or cards in your graveyard to exile as craft materials, one at a time, each filling a different material. Chosen cards are reserved and exiled together as the payment completes.",
+                ),
+                CostComponent::Craft { .. } => (
+                    "additional_cost",
+                    "Choose permanents you control or cards in your graveyard to exile as craft materials, one at a time. Once you have chosen the required number you may finish paying or choose more. Chosen cards are reserved and exiled together as the payment completes.",
+                ),
                 CostComponent::RemoveCounters {
                     choosing_from: None,
                     ..
@@ -1021,10 +1030,13 @@ impl Game {
                 | CostComponent::GetCounters(..)
                 | CostComponent::Loyalty(_)
                 | CostComponent::Source(_)
-                | CostComponent::ExileGrantor(_)
-                | CostComponent::TapGrantor(_) => {
+                | CostComponent::Grantor(..) => {
                     unreachable!("paid as the payment completes, after its mana")
                 }
+                CostComponent::ExileTotalManaValue { .. } => (
+                    "additional_cost",
+                    "Choose one or more permanents with total mana value X. They go into exile together when payment completes.",
+                ),
                 CostComponent::SacrificePower { .. } => (
                     "additional_cost",
                     "Choose creatures to sacrifice. When their total power is enough, you can finish or choose more. They are sacrificed together when you finish.",
@@ -1064,6 +1076,10 @@ impl Game {
             Some(PendingChoice::ActivationUnattach { .. }) => (
                 "announcement",
                 "Choose the Equipment to unattach as the cost. Its mana value is the amount to divide among the targets.",
+            ),
+            Some(PendingChoice::TurnFaceUpX { .. }) => (
+                "announcement",
+                "Choose the value of X for the turn-up cost. Each choice is a value you can pay.",
             ),
             Some(PendingChoice::ActivationX { .. }) => (
                 "announcement",
@@ -1150,9 +1166,13 @@ impl Game {
                 Decision::ChooseEntryValue { .. } => {
                     ("entry_choice", "Choose for the entering permanent.")
                 }
-                Decision::AttachOnEntry { .. } => (
+                Decision::AttachOnEntry { aura, .. } if self.state.entry_object(*aura).has_subtype("Aura") => (
                     "attach_on_entry",
                     "Choose what the Aura enters attached to.",
+                ),
+                Decision::AttachOnEntry { .. } => (
+                    "attach_on_entry",
+                    "Choose what the Equipment enters attached to.",
                 ),
                 Decision::Vote { .. } => (
                     "vote",
@@ -1187,6 +1207,18 @@ impl Game {
                 Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => (
                     "tap_payment",
                     "Choose an untapped permanent to pay the ability's tap cost. Each selected tap is reserved until the mana ability pays its costs.",
+                ),
+                decision if decision.mana_forage_exiled() == Some(0) => (
+                    "additional_cost",
+                    "Forage to pay for this mana ability. Sacrifice a Food or exile three cards from your graveyard.",
+                ),
+                decision if decision.mana_forage_exiled().is_some() => (
+                    "additional_cost",
+                    "Choose another graveyard card. All three cards go to exile together.",
+                ),
+                decision if decision.mana_evidence_threshold().is_some() => (
+                    "additional_cost",
+                    "Choose cards to exile from your graveyard to collect evidence for this mana ability.",
                 ),
                 Decision::ManaUpfront { .. } => (
                     "mana_payment",
@@ -1290,9 +1322,19 @@ impl Game {
                     "order_replacement",
                     "Choose the next replacement to apply to the proposed event.",
                 ),
-                Decision::ChoosePaymentX { unit: Some(_), .. } => (
+                Decision::ChoosePaymentX {
+                    kind: PaymentXKind::Repeat(_),
+                    ..
+                } => (
                     "resolution_payment",
                     "Choose how many times to pay the displayed cost, or decline.",
+                ),
+                Decision::ChoosePaymentX {
+                    kind: PaymentXKind::CollectEvidence,
+                    ..
+                } => (
+                    "resolution_payment",
+                    "Choose X, the mana value to exile from your graveyard as evidence, or decline.",
                 ),
                 Decision::ChoosePaymentX { .. } => (
                     "resolution_payment",

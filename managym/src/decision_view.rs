@@ -14,10 +14,10 @@ use crate::{
         shared_effects::SharedEffectData,
     },
     flow::{
-        decision::{Decision, DecisionKind, EffectFrame, ManaProduction, ResolutionRef},
+        decision::{Decision, DecisionKind, Frame, ManaProduction, ResolutionRef},
         decision_group::LibraryEnd as OrderedEnd,
         game::{ActivationSource, DivisionParent, Game, PendingChoice},
-        payment::{CostComponent, Operation},
+        payment::{CostComponent, Operation, FORAGE_CARDS},
         trigger::{DelayedTrigger, DelayedTriggerEvent, PendingTrigger},
         turn::{PhaseKind, PlayerControl},
     },
@@ -589,9 +589,7 @@ impl Game {
                 attackers: turn.combat_attackers.as_deref().cloned(),
             });
         let queued = turn
-            .additional_combats
-            .iter()
-            .rev()
+            .additional_combats()
             .enumerate()
             .map(|(index, combat)| ScheduledCombat {
                 ordinal: index + 1,
@@ -696,7 +694,7 @@ impl View<'_> {
         match part {
             ResolutionRef::Frame(effect) => {
                 let program = self.effect_program(
-                    effect,
+                    effect.frame,
                     self.frame_references(
                         effect,
                         holder.programs.last().map(|p| p.remembered.as_slice()),
@@ -743,8 +741,8 @@ impl View<'_> {
             mana_outputs: Vec::new(),
         };
         match decision {
-            Decision::ChoosePaymentX { unit, .. } => {
-                suspended.cost = unit.clone();
+            Decision::ChoosePaymentX { kind, .. } => {
+                suspended.cost = kind.unit().cloned();
                 suspended.can_decline = true;
             }
             Decision::Proliferate { .. } | Decision::EachPlayerMay { .. } => {
@@ -797,7 +795,11 @@ impl View<'_> {
                     *departure_remaining
                 };
                 suspended.count = (remaining > 0).then_some(remaining);
-                suspended.cost = Some(activation.mana_cost.clone());
+                if let Some(exiled) = decision.mana_forage_exiled() {
+                    suspended.count = (exiled > 0).then_some(usize::from(FORAGE_CARDS - exiled));
+                } else if decision.mana_evidence_threshold().is_none() {
+                    suspended.cost = Some(activation.mana_cost.clone());
+                }
             }
             Decision::ManaSpend { player, cost, .. } => {
                 suspended.player = *player;
@@ -941,6 +943,14 @@ impl View<'_> {
         program.ability = object.ability_index();
         program.kicked = object.kicked();
         program.x = object.x();
+        let definition = object.source_definition_id().and_then(|id| id.catalog_id());
+        let ability_source = |source| {
+            if definition.is_some() {
+                self.live_reference(source).unwrap_or_default()
+            } else {
+                self.reference(source)
+            }
+        };
         match object {
             StackObject::Spell(spell) => {
                 program.source = self.object_reference(spell.object);
@@ -952,7 +962,7 @@ impl View<'_> {
             }
             StackObject::ActivatedAbility(ability) => {
                 program.read_modes(&ability.bound);
-                program.source = self.reference(ability.source_object());
+                program.source = ability_source(ability.source_object());
                 program.inherited_from = ability.inherited_from.map(|id| id.0);
                 program.source_transforms = ability.source_transforms;
             }
@@ -965,17 +975,14 @@ impl View<'_> {
                 );
                 program.inherited_from = ability.inherited_from.map(|id| id.0);
                 program.source_transforms = ability.source_transforms;
-                program.source = ability
-                    .source_ref()
-                    .map(|r| self.reference(r))
-                    .unwrap_or_default();
+                program.source = ability.source_ref().map(ability_source).unwrap_or_default();
                 program.remembered = self.remembered_references(&ability.remembered);
                 program.context = ability.context.map(|t| self.target(t).reference);
             }
         }
         // Stack definitions remain public after the original source departs;
         // a face-down source's ability records none (CR 708.2).
-        if let Some(definition) = object.source_definition_id().and_then(|id| id.catalog_id()) {
+        if let Some(definition) = definition {
             program.source.definition = Some(definition.0);
         }
         program.targets = self.answered_targets(object.answers());
@@ -1014,22 +1021,23 @@ impl View<'_> {
 
     pub(crate) fn effect_program(
         &self,
-        effect: &EffectFrame,
+        effect: &Frame,
         remembered: Vec<VisibleReference>,
     ) -> DecisionProgram {
         let mut program =
-            DecisionProgram::new(ProgramHolder::Resolution, effect.controller, self.viewer);
+            DecisionProgram::new(ProgramHolder::Resolution, effect.actor, self.viewer);
         program.source = self.effect_source_reference(effect);
         program.ability = effect
+            .env
             .inherited_from
-            .and(effect.ability_key)
+            .and(effect.env.ability_key)
             .map(|key| key.slot.index());
-        program.inherited_from = effect.inherited_from.map(|id| id.0);
-        program.kicked = effect.announced_costs.has_optional_additional_cost();
-        program.x = effect.x;
-        program.source_transforms = effect.source_transforms;
-        program.resolutions_this_turn = effect.resolutions_this_turn;
-        program.triggering_amount = effect.triggering_amount;
+        program.inherited_from = effect.env.inherited_from.map(|id| id.0);
+        program.kicked = effect.env.announced_costs.has_optional_additional_cost();
+        program.x = effect.env.x;
+        program.source_transforms = effect.env.source_transforms;
+        program.resolutions_this_turn = effect.env.resolutions_this_turn;
+        program.triggering_amount = effect.env.triggering_amount;
         program.active_clause = effect.targets.layout.flat(effect.targets.active);
         program.targets = effect
             .targets
@@ -1043,7 +1051,7 @@ impl View<'_> {
             })
             .collect();
         program.remembered = remembered;
-        program.context = effect.context.map(|t| self.target(t).reference);
+        program.context = effect.env.context.map(|t| self.target(t).reference);
         program
     }
 
@@ -1056,7 +1064,7 @@ impl View<'_> {
         );
         program.source = trigger
             .source_ref()
-            .map(|r| self.reference(r))
+            .and_then(|r| self.live_reference(r))
             .unwrap_or_default();
         program.source.definition = self
             .game
@@ -1214,6 +1222,9 @@ impl View<'_> {
             PendingChoice::ActivatedTarget(targeting) => {
                 self.read_activation(targeting, &mut program);
             }
+            PendingChoice::TurnFaceUpX { object, .. } => {
+                program.source = self.object_reference(*object);
+            }
             PendingChoice::ActivationX {
                 source,
                 ability_index,
@@ -1255,7 +1266,7 @@ impl View<'_> {
         Ok(program)
     }
 
-    pub(crate) fn effect_source_reference(&self, effect: &EffectFrame) -> VisibleReference {
+    pub(crate) fn effect_source_reference(&self, effect: &Frame) -> VisibleReference {
         let Some(object) = effect.source_ref() else {
             return effect
                 .source()

@@ -469,6 +469,53 @@
     }
   },
   {
+    "key": "m19.resplendent_angel",
+    "scryfall_id": "586854d1-edfd-4c66-873d-df459324dbfd",
+    "name": "Resplendent Angel",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},
+            "op": "Ge",
+            "right": 5
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.angel_4_4_w_flying_vigilance", "count": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{W}{W}{W}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["lifelink"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nAt the beginning of each end step, if you gained 5 or more life this turn, create a 4/4 white Angel creature token with flying and vigilance.\n{3}{W}{W}{W}: Until end of turn, this creature gets +2/+2 and gains lifelink."
+  },
+  {
     "key": "m19.skeleton_archer",
     "scryfall_id": "8fee5cc4-a686-4ce6-aa6b-1b8a88e6dea3",
     "name": "Skeleton Archer",

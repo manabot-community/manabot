@@ -11,7 +11,7 @@ use crate::flow::view::View;
 use crate::{
     agent::action::{ActionSpace, ActionSpaceKind, AgentError},
     flow::{
-        decision::{Decision, FrameCompletion, ResolutionRef, SelectionDomain, SpendCompletion},
+        decision::{Decision, ResolutionRef, RootCompletion, SelectionDomain, SpendCompletion},
         game::{Game, PendingChoice},
         proposed_event::LibraryDeparture,
         selection_sampling::HiddenCommitments,
@@ -19,6 +19,7 @@ use crate::{
     known_decklist::SamplingExhausted,
     state::{
         game_object::{ObjectId, PlayerId},
+        permanent::ValueChoice,
         zone::ZoneType,
     },
 };
@@ -104,7 +105,7 @@ impl Game {
         if let Some(suspended) = &self.state.suspended_decision {
             for part in suspended.continuation() {
                 match part {
-                    ResolutionRef::Frame(frame) => fixed.extend(&frame.selected),
+                    ResolutionRef::Frame(frame) => fixed.extend(&frame.scope().selected),
                     ResolutionRef::Decision(decision) => {
                         fixed.extend(decision.revealed_objects());
                         if let Some((_, inspected)) = decision.library_inspection() {
@@ -191,7 +192,7 @@ impl Game {
             } else {
                 mix_seed(seed, attempt)
             };
-            self.determinize_zones(perspective, commitments, sample_seed);
+            self.determinize_zones(perspective, commitments, sample_seed)?;
             self.rebind_announced_library_tops();
             let mut rng = ChaCha8Rng::seed_from_u64(mix_seed(sample_seed, 241));
             if self.rebind_commitments(commitments, &mut rng) {
@@ -211,12 +212,41 @@ impl Game {
         perspective: PlayerId,
         commitments: &HiddenCommitments,
         seed: u64,
-    ) {
+    ) -> Result<(), SamplingExhausted> {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
         let opponent = PlayerId((perspective.0 + 1) % 2);
         assert!(self.may_sample(perspective));
         self.sample_hidden_zones(opponent, commitments, &mut rng);
         self.sample_hidden_zones(perspective, commitments, &mut rng);
+        self.resample_hidden_secret_choices(perspective, seed)
+    }
+
+    pub(crate) fn resample_hidden_secret_choices(
+        &mut self,
+        perspective: PlayerId,
+        seed: u64,
+    ) -> Result<(), SamplingExhausted> {
+        let mut rng = None;
+        for i in 0..self.state.knowledge.secret_choices.len() {
+            let choice = &self.state.knowledge.secret_choices[i];
+            if self.view_for_seat(perspective).shares(choice.chooser) {
+                continue;
+            }
+            // Authoring restricts secrets to stable creature-type domains.
+            let names = choice.kind.creature_types();
+            let name = match names {
+                [] => return Err(SamplingExhausted),
+                [only] => *only,
+                _ => {
+                    let rng =
+                        rng.get_or_insert_with(|| ChaCha8Rng::seed_from_u64(mix_seed(seed, 242)));
+                    names[rng.gen_range(0..names.len())]
+                }
+            };
+            self.state.secret_choices_mut()[i].value =
+                ValueChoice::CreatureType(name.into()).into();
+        }
+        Ok(())
     }
 
     /// Sample one owner's hand, library and face-down slots for this viewer.
@@ -248,7 +278,7 @@ impl Game {
         if !library_only {
             pinned = commitments.pinned_library_objects(self, owner);
             if !pinned.is_empty() {
-                pool.retain(|object| !commitments.pins(*object));
+                pool.retain(|object| !pinned.contains(object));
             }
         }
         pool.extend(slots.cards());
@@ -257,8 +287,12 @@ impl Game {
         let mut known = if known_hand {
             hand.to_vec()
         } else {
-            pool.extend(hand.iter().copied());
-            self.reserve_known_hand(owner, commitments, &mut pool)
+            // A transient token in hand is never a hidden card: it stays put.
+            let objects = hand.iter().copied();
+            pool.extend(objects.clone().filter(|&id| self.state[id].is_card()));
+            let mut known = self.reserve_known_hand(owner, commitments, &mut pool);
+            known.extend(objects.filter(|&id| !self.state[id].is_card()));
+            known
         };
         let mut reserved = view
             .reserve_library_facts(owner, &mut pool, commitments)
@@ -586,18 +620,15 @@ impl View<'_> {
                     _ => {}
                 },
                 ResolutionRef::Frame(frame) => {
-                    let mut completion = &frame.completion;
-                    while let FrameCompletion::StateBased { next } = completion {
-                        completion = next;
-                    }
-                    let retains_payment = match completion {
-                        FrameCompletion::CostStep { .. } => frame.controller == opponent,
-                        FrameCompletion::Paid { player, .. } => *player == opponent,
-                        FrameCompletion::Activated { ability, .. } => {
-                            ability.controller == opponent
-                        }
-                        _ => false,
-                    };
+                    let retains_payment = frame.callers.is_empty()
+                        && match frame.root {
+                            RootCompletion::CostStep { .. } => frame.actor == opponent,
+                            RootCompletion::Paid { player, .. } => *player == opponent,
+                            RootCompletion::Activated { ability, .. } => {
+                                ability.controller == opponent
+                            }
+                            _ => false,
+                        };
                     if private_choices && retains_payment {
                         return Err(casting_or_activating());
                     }

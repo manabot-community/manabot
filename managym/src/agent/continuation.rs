@@ -422,6 +422,7 @@ pub(crate) fn trigger_damage(event: TriggerCarrier<&TriggerCondition>, amount: i
                     per: Per::Batch,
                     min_amount: None,
                     max_amount: None,
+                    equal_to_recipient_toughness: false,
                     ..
                 }
             ) =>
@@ -920,9 +921,10 @@ impl Game {
                 ResolutionRef::Frame(effect) => {
                     let remembered = visible
                         .frame_references(effect, parent.map(|i| frames[i].remembered.as_slice()));
-                    let mut frame = self.program_frame(visible.effect_program(effect, remembered));
+                    let mut frame =
+                        self.program_frame(visible.effect_program(effect.frame, remembered));
                     frame.kind = kind::RESOLUTION;
-                    programs.write(&effect.program, frames, &mut frame);
+                    programs.write(&effect.frame.env.program, frames, &mut frame);
                     frame
                 }
                 ResolutionRef::Decision(decision) => {
@@ -1039,7 +1041,7 @@ mod tests {
     use super::*;
     use crate::flow::decision::ManaProduction;
     use crate::{
-        flow::decision::{EffectFrame, SpendCompletion},
+        flow::decision::{Frame, SpendCompletion},
         state::payment::How,
         state::permission::PlayCost,
     };
@@ -1102,24 +1104,25 @@ mod tests {
         let actor = game.agent_player();
         let gain = vec![Effect::gain_life(1)];
         let programs = [gain.clone(), gain, vec![Effect::gain_life(2)], vec![]];
-        let mut frame = EffectFrame::new(actor, vec![]);
-        frame.program = programs[0].clone();
+        let mut frame = crate::flow::decision::Execution::from(Frame::new(actor, vec![]));
+        frame.env_mut().program = programs[0].clone();
         for (index, program) in programs.iter().enumerate().skip(1) {
-            frame.choose_value_scope(vec![]);
-            frame.program = program.clone();
-            frame.x = index as i32;
+            frame.choose_value_scope(vec![], None);
+            frame.env_mut().program = program.clone();
+            frame.env_mut().x = index as i32;
         }
         game.continue_resolution(
             frame,
             Some(Decision::ChoosePaymentX {
                 player: actor,
-                unit: None,
+                kind: crate::flow::decision::PaymentXKind::Mana,
                 if_declined: Vec::new(),
                 min: 0,
                 max: None,
                 if_paid: vec![],
             }),
-        );
+        )
+        .unwrap();
 
         let frames = game.continuation_frames(actor);
         assert_eq!(frames.len(), programs.len() + 1);
@@ -1174,7 +1177,9 @@ mod tests {
         let alias = game.spell_on_stack(spell).unwrap().id.0 as i32;
         for viewer in [controller, game.next_player(controller)] {
             assert_eq!(game.view_for_seat(viewer).reference(forest), before);
-            let reference = game.view_for_seat(viewer).reference(spell);
+            let view = game.view_for_seat(viewer);
+            let reference = view.reference(spell);
+            assert_eq!(view.live_reference(spell), Some(reference));
             assert_eq!(reference.object, Some(alias));
             assert_eq!(
                 reference.definition,
@@ -1199,17 +1204,16 @@ mod tests {
             .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
             .unwrap();
         let reference = game.permanent_object(permanent).unwrap();
-        assert!(game
-            .view_for_seat(PlayerId(0))
-            .reference(reference)
-            .object
-            .is_some());
+        let before = game.view_for_seat(PlayerId(0)).reference(reference);
+        assert!(before.object.is_some() && before.definition.is_some());
         let object_id = game.move_object(reference, ZoneType::Hand);
-        assert!(game
-            .view_for_seat(PlayerId(0))
-            .reference(reference)
-            .object
-            .is_none());
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let view = game.view_for_seat(viewer);
+            assert_eq!(view.focus_id(reference), None);
+            let departed = view.reference(reference);
+            assert_eq!(departed.object, None);
+            assert_eq!(departed.definition, before.definition);
+        }
         assert!(game
             .view_for_seat(PlayerId(0))
             .target(Target::StackSpell(object_id))
@@ -1377,7 +1381,7 @@ mod tests {
             )),
             Decision::ChoosePaymentX {
                 player,
-                unit: None,
+                kind: crate::flow::decision::PaymentXKind::Mana,
                 if_declined: Vec::new(),
                 min: 0,
                 max: None,
@@ -1449,6 +1453,7 @@ mod tests {
                 origin: crate::flow::decision::SelectionOrigin::Other,
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 player,
                 from: None,
                 pool: vec![],
@@ -1467,6 +1472,7 @@ mod tests {
                 origin: crate::flow::decision::SelectionOrigin::Other,
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 player,
                 from: None,
                 pool: vec![],

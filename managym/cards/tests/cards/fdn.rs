@@ -1510,12 +1510,7 @@ fn linden_and_chart_read_the_completed_attack_declaration() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(managym::flow::turn::AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(managym::flow::turn::AdditionalCombat::default());
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     s.decline_attack(); // Only vigilant Linden can attack again.
@@ -2278,12 +2273,7 @@ fn power_batch_once_each_turn_checks_each_attacker_before_spending_the_grant() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(AdditionalCombat::default());
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, angel);
@@ -3908,6 +3898,7 @@ fn an_untap_trigger_loop_draws_when_the_trigger_untaps_its_source() {
             intervening_if: None,
             condition: TriggerCondition::BecomesUntapped {
                 subject: TriggerSubject::This,
+                per: managym::state::ability::Per::Object,
             },
             program: vec![
                 Effect::Tap {

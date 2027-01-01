@@ -2913,9 +2913,9 @@ fn cr_613_8a_animation_enables_only_its_own_creature_subtypes() {
             Modification::AddSubtypes(vec!["Robot".into(), "Villain".into()]),
         );
     }
-    for id in [lands[1], lands[0]] {
-        grant(id, Modification::AddTypes(vec![CardType::Creature]));
-    }
+    grant(lands[1], Modification::BecomeCreature);
+    grant(lands[0], Modification::AddTypes(vec![CardType::Creature]));
+    grant(lands[1], Modification::BecomeCreature);
     for id in lands {
         let view = s.game().characteristics(id);
         assert_eq!(view.has_subtype("Robot"), id != lands[2]);
@@ -2981,6 +2981,46 @@ fn cr_205_3d_613_8a_a_creature_subtype_grant_depends_on_the_creature_type() {
     s.advance_to_active_step(1, StepKind::Main);
     assert!(phyrexian(&s, ogre));
     assert!(!phyrexian(&s, mountain));
+}
+
+/// CR 613.8a: the subtype fits the source, but the condition reads its host.
+#[test]
+fn cr_613_8a_attached_condition_follows_the_hosts_animation() {
+    use managym::state::{
+        ability::Condition,
+        card::{StaticAbility, StaticScope},
+        game_object::AttachmentTarget,
+        predicate::CardPredicate,
+    };
+
+    let (mut s, source) = ogre_scenario();
+    let host = s.force_permanent_on_battlefield(0, "Mountain");
+    let other = s.force_permanent_on_battlefield(0, "Mountain");
+    let card = card_of(&s, source);
+    s.game_mut().state[card].statics = vec![StaticAbility::continuous(
+        StaticScope::This,
+        Some(Condition::attached_matches(CardPredicate::creature())),
+        vec![Modification::AddSubtypes(vec!["Bear".into()])],
+    )];
+    let affected = s.game().affected_permanent(host).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::BecomeCreature,
+        EffectDuration::Indefinite,
+    );
+    for target in [Some(host), None, Some(other), Some(host)] {
+        let attached = target.and_then(|id| s.game().permanent_object(id));
+        s.game_mut().state.permanents[source]
+            .as_mut()
+            .unwrap()
+            .attached_to = attached.map(AttachmentTarget::Permanent);
+        assert_eq!(
+            s.game().characteristics(source).has_subtype("Bear"),
+            target == Some(host)
+        );
+    }
 }
 
 /// CR 613.8a, 205.3d: a static subtype grant depends on a later static that

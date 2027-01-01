@@ -16,6 +16,7 @@
 //     control, then their untap step phases their permanents in (CR 702.26a).
 
 use crate::{
+    agent::action::AgentError,
     experience::PresentationRule,
     flow::{
         game::Game,
@@ -30,7 +31,10 @@ use crate::{
             BlockRestriction, CardDefId, GraveyardMover, Keyword, Keywords, ReplacementEffect,
             ReplacementZone, Restriction, Skipped, StaticAbility,
         },
-        effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
+        effect::{
+            Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification,
+            PlayerEffectRecord,
+        },
         game_object::{AttachmentTarget, ObjectId, PermanentId, PermanentVec, PlayerId, Timestamp},
         mana::Color,
         permanent::Permanent,
@@ -133,6 +137,25 @@ impl Game {
                     _ => false,
                 })
                 .collect(),
+            // CR 611.2b: and for a permanent that isn't tapped.
+            EffectDuration::WhileAffectedTapped => affected
+                .into_iter()
+                .filter(|affected| match *affected {
+                    Affected::Object(object) => {
+                        present_permanent(object).is_some_and(|permanent| permanent.tapped)
+                    }
+                    _ => false,
+                })
+                .collect(),
+            // CR 611.2b: likewise for a designation.
+            EffectDuration::WhileAffectedHasDesignation(designation) => affected
+                .into_iter()
+                .filter(|affected| match *affected {
+                    Affected::Object(object) => present_permanent(object)
+                        .is_some_and(|permanent| permanent.has_designation(designation)),
+                    _ => false,
+                })
+                .collect(),
             _ => affected.into_iter().collect(),
         };
         let source_object = match duration {
@@ -190,6 +213,22 @@ impl Game {
             }
         }
         let changes_control = modification == Modification::Control;
+        // CR 702.171b: a Mount already saddled does not become saddled again.
+        let newly_saddled: Vec<PermanentId> = if modification == Modification::Saddled {
+            affected
+                .iter()
+                .filter_map(|affected| match *affected {
+                    Affected::Object(object) => self
+                        .lookup_current_permanent(object)
+                        .ok()
+                        .filter(|&id| !self.is_phased_out(id)),
+                    _ => None,
+                })
+                .filter(|&id| !self.permanent_has_modification(id, &Modification::Saddled))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let source = source.and_then(|object| self.observed_source_definition(object));
         let timestamp = self.state.id_gen_mut().next_timestamp();
         let pt_delta = self
@@ -211,7 +250,8 @@ impl Game {
         );
         let keeps_player_source = matches!(
             modification,
-            Modification::Replacement(_)
+            Modification::DamageLifeFloor
+                | Modification::Replacement(_)
                 | Modification::GrantStatic(_)
                 | Modification::PayLifeToAddMana
         );
@@ -242,6 +282,9 @@ impl Game {
         }
         if changes_control {
             self.refresh_control_with(Some(false), None);
+        }
+        for permanent in newly_saddled {
+            self.emit(super::event::GameEvent::PermanentSaddled { permanent });
         }
     }
 
@@ -671,8 +714,9 @@ impl Game {
 
     /// Whether `player` may play their next creature card with flash timing.
     pub(crate) fn has_next_creature_cast_flash(&self, player: PlayerId, is_land: bool) -> bool {
-        self.player_effects(player)
-            .any(|effect| effect.modification == Modification::NextCreatureCastFlash)
+        self.state
+            .effects
+            .has_player_effect(player, PlayerEffectRecord::NextCreatureCastFlash)
             || (!is_land
                 && self
                     .state
@@ -771,8 +815,9 @@ impl Game {
 
     /// Whether `player`'s life total can't change (CR 119.7).
     pub fn life_total_cant_change(&self, player: PlayerId) -> bool {
-        self.player_effects(player)
-            .any(|effect| effect.modification == Modification::LifeTotalCantChange)
+        self.state
+            .effects
+            .has_player_effect(player, PlayerEffectRecord::LifeTotalCantChange)
     }
 
     /// Whether `player` has protection from `source` (CR 702.16b, 702.16j-k).
@@ -970,7 +1015,11 @@ impl Game {
     }
 
     fn library_for_life(&self, player: PlayerId) -> Option<u32> {
-        self.player_has(player, &Modification::ExileLibraryInsteadOfPayLife)
+        (self
+            .state
+            .effects
+            .has_player_effect(player, PlayerEffectRecord::ExileLibraryInsteadOfPayLife)
+            || self.static_player_rules(player, &Modification::ExileLibraryInsteadOfPayLife) > 0)
             .then(|| self.state.zones.size(ZoneType::Library, player) as u32)
     }
 
@@ -981,22 +1030,23 @@ impl Game {
     }
 
     /// CR 119.4, 118.11: callers have already checked the life total.
-    pub(crate) fn pay_life(&mut self, player: PlayerId, life: u32) {
+    pub(crate) fn pay_life(&mut self, player: PlayerId, life: u32) -> Result<(), AgentError> {
         if life == 0 {
-            return;
+            return Ok(());
         }
         if self
             .library_for_life(player)
             .is_some_and(|size| size >= life)
         {
-            self.exile_for_life(player, life);
+            self.exile_for_life(player, life)?;
         } else {
-            self.change_life(player, -(life as i32));
+            self.change_life(player, -(life as i32))?;
         }
+        Ok(())
     }
 
     /// CR 614.1a, 701.10: exile the top cards simultaneously.
-    pub(super) fn exile_for_life(&mut self, player: PlayerId, life: u32) {
+    pub(super) fn exile_for_life(&mut self, player: PlayerId, life: u32) -> Result<(), AgentError> {
         let moves = self
             .library_top_objects(player, life as usize)
             .into_iter()
@@ -1004,8 +1054,9 @@ impl Game {
                 self.zone_move_proposal(object, ZoneType::Exile, ZoneEntry::library_top())
             });
         let batch = self.event_batch(EventBinding::None, moves);
-        self.complete_immediate_batch(batch);
+        self.complete_immediate_batch(batch)?;
         self.refresh_visible_cards();
+        Ok(())
     }
 
     /// Whether the permanent is phased out (CR 702.26b): the one authority
@@ -1043,7 +1094,7 @@ impl Game {
             | EffectDuration::WhileSourceTapped => {
                 effect.source_object.is_some_and(|id| objects.contains(&id))
             }
-            EffectDuration::WhileAffectedHasCounter(_) => {
+            EffectDuration::WhileAffectedHasCounter(_) | EffectDuration::WhileAffectedTapped => {
                 matches!(effect.affected, Affected::Object(id) if objects.contains(&id))
             }
             _ => false,
@@ -1204,6 +1255,14 @@ impl Game {
             })
             .collect();
         self.state.effects.begin_controllers_next_turn(&due);
+    }
+
+    /// CR 611.2a, 513.1a: the next end step begins, ending every "until the
+    /// next end step" record before its beginning-of-end-step triggers look.
+    pub(crate) fn end_next_end_step_effects(&mut self) {
+        if self.end_effects(|effect| effect.duration == EffectDuration::UntilNextEndStep) {
+            self.refresh_control();
+        }
     }
 
     /// `player`'s turn begins: their "until your next turn" records and

@@ -144,12 +144,30 @@ struct KnownCopies {
 }
 
 impl DeckEvidence {
-    /// A simultaneous reveal joins the evidence before its cards move.
     fn read(view: &View<'_>, revealed: &[ObjectId]) -> Self {
+        let mut exact_objects = BTreeSet::new();
+        let copies = Self::read_copies(view, revealed, Some(&mut exact_objects));
+        Self {
+            copies,
+            exact_objects,
+        }
+    }
+
+    /// A simultaneous reveal joins the evidence before its cards move.
+    /// History needs only counts. Hypotheses also need the exact appearances.
+    fn read_copies(
+        view: &View<'_>,
+        revealed: &[ObjectId],
+        mut exact_objects: Option<&mut BTreeSet<ObjectId>>,
+    ) -> BTreeMap<CardDefId, KnownCopies> {
         let game = view.game;
         let owner = game.next_player(view.viewer);
         let player = &game.state.players[owner.0];
-        let captures: BTreeSet<_> = view.known_captures().collect();
+        let mut captures: Vec<_> = view
+            .known_captures()
+            .filter(|&object| game.state[object].owner == owner)
+            .collect();
+        captures.sort_unstable();
         let is_card = |id| {
             default_content_pack()
                 .definition(id)
@@ -161,7 +179,17 @@ impl DeckEvidence {
                 copies.entry(id).or_default().unlocated = count as usize;
             }
         }
-        let mut exact_objects = BTreeSet::new();
+        // Only known library ranks can overlap the exact copies below.
+        // Match those few positions without indexing every visible object.
+        let mut ranked: smallvec::SmallVec<[_; 4]> = view
+            .library_facts(owner)
+            .into_iter()
+            .filter_map(|(rank, definition)| {
+                game.library_from_top(owner)
+                    .nth(rank)
+                    .map(|object| (object, definition))
+            })
+            .collect();
         let exposed_hand = view.opponent_hand();
         let exposed_library = view.library(owner);
         for &card in player.deck.iter().chain(player.sideboard.iter()) {
@@ -174,7 +202,7 @@ impl DeckEvidence {
                 ZoneType::Hand => exposed_hand.contains(&object),
                 _ => view.sees_printing(object),
             };
-            if !visible && !captures.contains(&object) && !revealed.contains(&object) {
+            if !visible && captures.binary_search(&object).is_err() && !revealed.contains(&object) {
                 continue;
             }
             let definition = if game.state.card_of(object) == Some(card) {
@@ -187,30 +215,26 @@ impl DeckEvidence {
             known.exact += 1;
             if zone == ZoneType::Hand {
                 known.unlocated = known.unlocated.saturating_sub(1);
+            } else if zone == ZoneType::Library && !ranked.is_empty() {
+                ranked.retain(|(id, _)| *id != object);
             }
-            exact_objects.insert(object);
-        }
-        let facts = view.library_facts(owner);
-        if !facts.is_empty() {
-            for (rank, object) in game.library_from_top(owner).enumerate() {
-                if !exact_objects.contains(&object) {
-                    if let Some(&definition) = facts.get(&rank).filter(|&&id| is_card(id)) {
-                        copies.entry(definition).or_default().unlocated += 1;
-                    }
-                }
+            if let Some(objects) = &mut exact_objects {
+                objects.insert(object);
             }
         }
-        Self {
-            copies,
-            exact_objects,
+        for (_, definition) in ranked {
+            if is_card(definition) {
+                copies.entry(definition).or_default().unlocated += 1;
+            }
         }
+        copies
     }
 
     fn main_counts<'a>(
-        &'a self,
+        copies: &'a BTreeMap<CardDefId, KnownCopies>,
         sideboard: &'a Counts,
     ) -> impl Iterator<Item = (CardDefId, usize)> + 'a {
-        self.copies.iter().filter_map(|(&id, copies)| {
+        copies.iter().filter_map(|(&id, copies)| {
             let total = copies.exact + copies.unlocated;
             let main = total.saturating_sub(sideboard.get(&id).copied().unwrap_or(0));
             (main > 0).then_some((id, main))
@@ -426,7 +450,7 @@ fn known_counts(view: &View<'_>, evidence: &DeckEvidence) -> (Counts, Counts) {
     let empty = SeenLedger::default();
     let seen = view.seen().unwrap_or(&empty);
     let mut main = seen.main.clone();
-    for (id, count) in evidence.main_counts(&seen.sideboard) {
+    for (id, count) in DeckEvidence::main_counts(&evidence.copies, &seen.sideboard) {
         let current = main.entry(id).or_default();
         *current = (*current).max(count);
     }
@@ -572,9 +596,8 @@ impl Game {
         let empty = SeenLedger::default();
         let view = self.view_for_seat(viewer);
         let seen = view.seen().unwrap_or(&empty);
-        let evidence = DeckEvidence::read(&view, revealed);
-        let counts: Vec<_> = evidence
-            .main_counts(&seen.sideboard)
+        let copies = DeckEvidence::read_copies(&view, revealed, None);
+        let counts: Vec<_> = DeckEvidence::main_counts(&copies, &seen.sideboard)
             .filter(|(id, count)| *count > seen.main.get(id).copied().unwrap_or(0))
             .collect();
         if !counts.is_empty() {

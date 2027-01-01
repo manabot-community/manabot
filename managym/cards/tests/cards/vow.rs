@@ -1889,6 +1889,7 @@ fn an_entry_counter_that_grants_daybound_enters_transformed_at_night() {
             kind: CounterKind::PlusOnePlusOne,
             count: 1.into(),
             condition: None,
+            extra_counters: Vec::new(),
         });
     s.game_mut().scenario_set_day_night(DayNight::Night);
     cast(&mut s, "Fearful Villager");
@@ -4166,6 +4167,8 @@ fn returning_attacking_outside_combat_just_enters() {
                 effects: vec![Effect::Move {
                     unrevealed: false,
                     face_down: false,
+                    cloaked: false,
+                    shuffled: false,
                     library_end: None,
                     library_depth: None,
                     what: ObjectSelector::target(spec),
@@ -4274,6 +4277,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
     };
     let select = |from: ObjectSelector, effects: Vec<Effect>| Effect::SelectObjects {
         distinct_names: false,
+        distinct_powers: false,
         random: false,
         may: false,
         from,

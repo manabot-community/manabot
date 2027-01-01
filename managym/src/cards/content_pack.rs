@@ -1215,7 +1215,10 @@ fn late_registration_resolves_history_through_created_tokens() {
         printed: PrintedCharacteristics {
             name: "Late Token".into(),
             spell_effects: vec![
-                Effect::draw_cards(EffectValue::ManaSpentToCast { color: None }),
+                Effect::draw_cards(EffectValue::ManaSpentToCast {
+                    color: None,
+                    from: None,
+                }),
                 Effect::Investigate {
                     token: "token.late".into(),
                 },

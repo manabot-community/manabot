@@ -339,6 +339,7 @@ impl Game {
                             owed,
                             operation,
                             receipt: Default::default(),
+                            evidence_batches: Vec::new(),
                         }),
                     });
                     Some(cost)
@@ -360,7 +361,7 @@ impl Game {
                     Decision::Payment(payment) => match payment.owed.first().cloned() {
                         Some(CostComponent::Mana { cost, .. }) => {
                             helped = any_help(&payment.owed);
-                            resolution = Some((payment, suspended.frame));
+                            resolution = Some((payment, suspended.execution));
                             Some(cost)
                         }
                         _ => None,
@@ -428,6 +429,7 @@ impl Game {
                         owed,
                         operation,
                         receipt: Default::default(),
+                        evidence_batches: Vec::new(),
                     }),
                 });
                 Some(cost)
@@ -477,7 +479,7 @@ impl Game {
         let pool = position.pooled_mana(player);
         if let Some((payment, frame)) = resolution {
             *position.state.suspended_decision_mut() = Some(SuspendedResolution {
-                frame,
+                execution: frame,
                 decision: Decision::ManaSpend {
                     player,
                     cost: cost.clone(),
@@ -826,7 +828,7 @@ mod tests {
             exact.pool_after_spending.unwrap().amounts,
             [0, 0, 0, 1, 0, 0]
         );
-        game.run_frame(EffectFrame::new(
+        game.run_execution(Frame::new(
             PlayerId(0),
             vec![Effect::OptionalPayment {
                 cost: Box::new(crate::state::ability::PaymentCost::Mana(ManaCost::parse(
@@ -837,7 +839,8 @@ mod tests {
                 if_paid: Vec::new(),
                 if_declined: Vec::new(),
             }],
-        ));
+        ))
+        .unwrap();
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         let pay = game
             .action_space()
@@ -861,7 +864,7 @@ mod tests {
     #[test]
     fn payment_preview_zero_cost_needs_no_sources_or_spending() {
         let mut game = preview_game();
-        game.run_frame(EffectFrame::new(
+        game.run_execution(Frame::new(
             PlayerId(0),
             vec![Effect::OptionalPayment {
                 cost: Box::new(crate::state::ability::PaymentCost::Mana(ManaCost::default())),
@@ -870,7 +873,8 @@ mod tests {
                 if_paid: Vec::new(),
                 if_declined: Vec::new(),
             }],
-        ));
+        ))
+        .unwrap();
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         let pay = game
             .action_space()

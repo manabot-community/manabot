@@ -4,6 +4,7 @@ use std::{
 };
 
 use ecow::EcoVec;
+use smallvec::SmallVec;
 
 use crate::state::{
     ability::{
@@ -136,8 +137,16 @@ impl ExtraTurn {
     }
 }
 
-/// An additional combat phase this turn (CR 500.8).
+/// CR 500.8, 500.10. Keep combat entries in their original serialized form.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(untagged)]
+pub enum AdditionalPhase {
+    Combat(AdditionalCombat),
+    UpkeepOnly { upkeep_only: u32 },
+}
+
+/// An additional combat phase this turn (CR 500.8).
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct AdditionalCombat {
     /// Only matching creatures can attack during it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -196,6 +205,11 @@ pub struct PlayerTurnHistory {
     /// the battlefield attacking were never declared and do not count.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub attacked: bool,
+    /// Declared an attacker at a player or a planeswalker (CR 508.1a); an
+    /// attack on a battle or a creature put onto the battlefield attacking
+    /// (CR 508.4) does not count.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub attacked_player_or_planeswalker: bool,
     /// The inherent speed trigger already fired this turn (CR 702.179d "only once each turn"); a countered trigger still counts.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub speed_trigger_fired: bool,
@@ -350,17 +364,47 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub foods_sacrificed: u16,
+    /// Artifact permanents this player sacrificed (CR 701.21a), by last known
+    /// information (CR 608.2h).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub artifacts_sacrificed: u16,
     /// Permanent cards put into this player's graveyard from anywhere
     /// (CR 700.11).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub descended: u16,
+    /// Permanents that entered face down under this player's control
+    /// (CR 708.2).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub face_down_permanents_entered: u16,
+    /// Permanents this player turned face up (CR 708.8).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub permanents_turned_face_up: u16,
+    /// Artifacts put into a graveyard from the battlefield under this
+    /// player's control, tokens included (CR 700.4), by last known
+    /// information (CR 608.2h).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub artifacts_died: u16,
+    /// Creature cards put into this player's graveyard from anywhere, tokens
+    /// excluded (CR 111.7, 400.7).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub creature_cards_put_into_graveyard: u16,
+    /// Crimes this player committed (CR 700.13), one per qualifying spell or
+    /// ability however many targets qualify.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub crimes_committed: u16,
 }
 
 impl PlayerTurnHistory {
     fn count(&self, count: TurnCount) -> Option<u32> {
         Some(match count {
-            TurnCount::SpellsCast => return None,
+            TurnCount::SpellsCast | TurnCount::SpellsCastFromHand => return None,
             TurnCount::LifeGained => self.life_gained,
             TurnCount::LifeLost => self.life_lost,
             TurnCount::LoyaltyActivations => u32::from(self.loyalty_abilities_activated),
@@ -387,7 +431,18 @@ impl PlayerTurnHistory {
             TurnCount::CreaturesLeft => u32::from(self.creatures_left),
             TurnCount::CreaturesExiled => u32::from(self.creatures_exiled),
             TurnCount::FoodsSacrificed => u32::from(self.foods_sacrificed),
+            TurnCount::ArtifactsSacrificed => u32::from(self.artifacts_sacrificed),
             TurnCount::Descended => u32::from(self.descended),
+            TurnCount::FaceDownPermanentsEntered => u32::from(self.face_down_permanents_entered),
+            TurnCount::PermanentsTurnedFaceUp => u32::from(self.permanents_turned_face_up),
+            TurnCount::ArtifactsDied => u32::from(self.artifacts_died),
+            TurnCount::CreatureCardsPutIntoGraveyard => {
+                u32::from(self.creature_cards_put_into_graveyard)
+            }
+            TurnCount::CrimesCommitted => u32::from(self.crimes_committed),
+            TurnCount::AttackedPlayerOrPlaneswalker => {
+                u32::from(self.attacked_player_or_planeswalker)
+            }
         })
     }
 
@@ -398,8 +453,12 @@ impl PlayerTurnHistory {
             KeywordAction::Surveil => self.surveilled,
             // No card asks turn history about these keyword actions.
             KeywordAction::Connive
+            | KeywordAction::Discover
             | KeywordAction::Investigate
             | KeywordAction::Forage
+            | KeywordAction::CollectEvidence
+            | KeywordAction::SolveCase
+            | KeywordAction::ManifestDread
             | KeywordAction::GiveGift => false,
             KeywordAction::Proliferate => self.proliferated,
             KeywordAction::Discard => self.cards_discarded > 0,
@@ -609,6 +668,14 @@ pub struct RecordedDamageDealt {
     pub amount: u32,
     /// Bit set over [`Color::bit`] of the source when it dealt the damage.
     pub colors: u8,
+    /// The object that dealt it: a new incarnation after a zone change counts
+    /// as another source (CR 400.7). Totals-only games omit the identity
+    /// to preserve their canonical replay bytes.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    pub source: Option<ObjectId>,
 }
 
 /// One cast this turn: the spell's stack appearance and the printed profile
@@ -825,6 +892,16 @@ pub struct TurnState {
         serialize_with = "crate::state::game_object::exact::<[_], _>"
     )]
     pub crewed_this_turn: EcoVec<(ObjectId, ObjectId)>,
+    /// Exact `(saddler, mount)` appearances paired by a saddle cost paid this
+    /// turn, sorted and deduplicated. Paying the cost saddles the Mount even
+    /// if the ability is countered (CR 702.171c), and a new appearance of
+    /// either has no saddle history (CR 400.7).
+    /// Saddle participation is tracked separately from crew participation.
+    #[serde(
+        skip_serializing_if = "EcoVec::is_empty",
+        serialize_with = "crate::state::game_object::exact::<[_], _>"
+    )]
+    pub saddled_this_turn: EcoVec<(ObjectId, ObjectId)>,
     /// Exact battlefield appearances each player put a lore counter on this
     /// `(permanent_object, by_player, kind)` for counters put on permanents this
     /// turn, sorted and deduplicated; entry counters included (CR 122.6).
@@ -872,10 +949,15 @@ pub struct TurnState {
     /// the one who would have played after the turn they interrupted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resume_with: Option<PlayerId>,
-    /// Additional combat phases to follow the current one this turn (CR
-    /// 500.8), the most recently created last; each may limit its attackers.
-    #[serde(skip_serializing_if = "EcoVec::is_empty")]
-    pub additional_combats: EcoVec<AdditionalCombat>,
+    /// Additional phases in creation order. The newest is taken first.
+    #[serde(
+        rename = "additional_combats",
+        skip_serializing_if = "EcoVec::is_empty"
+    )]
+    pub additional_phases: EcoVec<AdditionalPhase>,
+    /// During an upkeep-only beginning phase, whose phase exit is pending.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upkeep_only_after: Option<PhaseKind>,
     /// Additional upkeep steps to follow the current one (CR 500.9).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub additional_upkeep_steps: u32,
@@ -1000,6 +1082,13 @@ impl TurnState {
             };
             return unidentified.saturating_add(self.casts_for(player, turn).len() as u32);
         }
+        if count == TurnCount::SpellsCastFromHand {
+            return self
+                .casts_for(player, turn)
+                .iter()
+                .filter(|cast| !cast.outside_hand)
+                .count() as u32;
+        }
         self.histories(turn)
             .and_then(|histories| histories[player.0].count(count))
             .unwrap_or_default()
@@ -1029,6 +1118,22 @@ impl TurnState {
                 .enumerate()
                 .any(|(seat, history)| who.includes(you, PlayerId(seat)) && done(history))
         })
+    }
+
+    /// Distinct sources the given players controlled when they dealt damage this turn.
+    pub(crate) fn damage_sources(&self, players: &[PlayerId]) -> usize {
+        let damage = self.damage_dealt_this_turn();
+        if damage.is_empty() {
+            return 0;
+        }
+        let mut sources: SmallVec<[ObjectId; 32]> = damage
+            .iter()
+            .filter(|dealt| players.contains(&dealt.controller))
+            .filter_map(|dealt| dealt.source)
+            .collect();
+        sources.sort_unstable();
+        sources.dedup();
+        sources.len()
     }
 
     /// Public damage totals in stable (combat, source colors) order.
@@ -1071,6 +1176,12 @@ impl TurnState {
     pub fn record_crew(&mut self, crewer: ObjectId, vehicle: ObjectId) {
         if let Err(index) = self.crewed_this_turn.binary_search(&(crewer, vehicle)) {
             self.crewed_this_turn.insert(index, (crewer, vehicle));
+        }
+    }
+
+    pub fn record_saddle(&mut self, saddler: ObjectId, mount: ObjectId) {
+        if let Err(index) = self.saddled_this_turn.binary_search(&(saddler, mount)) {
+            self.saddled_this_turn.insert(index, (saddler, mount));
         }
     }
 
@@ -1161,6 +1272,48 @@ impl TurnState {
             .is_ok()
     }
 
+    /// Whether `saddler` saddled `mount` this turn, both as these exact appearances.
+    pub fn saddled_by(&self, saddler: ObjectId, mount: ObjectId) -> bool {
+        self.saddled_this_turn
+            .binary_search(&(saddler, mount))
+            .is_ok()
+    }
+
+    /// The Mounts `saddler` saddled this turn.
+    pub fn saddled_mounts(&self, saddler: ObjectId) -> impl Iterator<Item = ObjectId> + '_ {
+        let start = self
+            .saddled_this_turn
+            .partition_point(|&(s, _)| s < saddler);
+        self.saddled_this_turn[start..]
+            .iter()
+            .take_while(move |&&(s, _)| s == saddler)
+            .map(|&(_, mount)| mount)
+    }
+
+    /// How many creatures crewed `vehicle` this turn, as exact appearances (CR 702.122d).
+    pub fn crewers_of(&self, vehicle: ObjectId) -> u32 {
+        self.crewed_this_turn
+            .iter()
+            .filter(|&&(_, v)| v == vehicle)
+            .count() as u32
+    }
+
+    /// Reverse the unique (crewer, vehicle) pairs once for a whole battlefield.
+    /// Keep departed crewers and distinguish a returned Vehicle from its old appearance.
+    pub(crate) fn crewer_counts(
+        &self,
+        reads: super::history_reads::HistoryMask,
+    ) -> impl Fn(ObjectId) -> u32 {
+        let mut counts = crate::fast_hash::FastHashMap::default();
+        if reads.reads(super::history_reads::HistoryMask::CREWED) {
+            counts.reserve(self.crewed_this_turn.len());
+            for &(_, vehicle) in &self.crewed_this_turn {
+                *counts.entry(vehicle).or_insert(0) += 1;
+            }
+        }
+        move |vehicle| counts.get(&vehicle).copied().unwrap_or_default()
+    }
+
     /// The Vehicles `crewer` crewed this turn.
     pub fn crewed_vehicles(&self, crewer: ObjectId) -> impl Iterator<Item = ObjectId> + '_ {
         let start = self.crewed_this_turn.partition_point(|&(c, _)| c < crewer);
@@ -1182,6 +1335,7 @@ impl TurnState {
 
             attacks_this_turn: EcoVec::new(),
             crewed_this_turn: EcoVec::new(),
+            saddled_this_turn: EcoVec::new(),
             counters_put_this_turn: EcoVec::new(),
             targeted_this_turn: EcoVec::new(),
             damage_pairs: Default::default(),
@@ -1202,7 +1356,8 @@ impl TurnState {
             beginning: None,
             skipped_turn_actions: None,
             resume_with: None,
-            additional_combats: EcoVec::new(),
+            additional_phases: EcoVec::new(),
+            upkeep_only_after: None,
             combat_followed_by_main: false,
             extra_main_resume: None,
             additional_upkeep_steps: 0,
@@ -1242,6 +1397,19 @@ impl TurnState {
         }
     }
 
+    /// An upkeep-only phase leaves the turn at the end of the phase it followed.
+    fn position_in_sequence(&self) -> (usize, usize) {
+        match self.upkeep_only_after {
+            Some(phase) => (phase as usize, PHASE_STEPS[phase as usize].len() - 1),
+            None => (self.current_phase, self.current_step),
+        }
+    }
+
+    fn step_in_sequence(&self) -> StepKind {
+        let (phase, step) = self.position_in_sequence();
+        PHASE_STEPS[phase][step]
+    }
+
     /// Would this be the active player's first actual draw this draw step?
     pub(crate) fn first_draw_in_draw_step(&self, player: PlayerId) -> bool {
         player == self.active_player
@@ -1253,10 +1421,18 @@ impl TurnState {
         PHASE_STEPS[self.current_phase][self.current_step]
     }
 
-    /// No combat damage step has begun, and the turn has not moved past its
-    /// first combat phase: a skipped damage step still ends the window.
+    /// Whether this turn's attackers are not yet declared: the beginning
+    /// phase, the first main phase or the beginning of the first combat.
+    pub(super) fn before_attackers_declared(&self) -> bool {
+        match self.step_in_sequence() {
+            StepKind::BeginningOfCombat => self.first_of_turn(TurnOccurrence::CombatPhase),
+            step => step < StepKind::BeginningOfCombat,
+        }
+    }
+
+    /// A skipped damage step still ends the window.
     pub fn before_combat_damage_step(&self) -> bool {
-        self.current_step_kind() < StepKind::FirstStrikeCombatDamage
+        self.step_in_sequence() < StepKind::FirstStrikeCombatDamage
             && self.history[self.active_player.0].combat_phases <= 1
     }
 
@@ -1375,9 +1551,7 @@ impl TurnState {
                 )
             }),
             additional_combats: self
-                .additional_combats
-                .iter()
-                .rev()
+                .additional_combats()
                 .map(|pending| {
                     combat(
                         pending.attackers.as_ref(),
@@ -1386,7 +1560,7 @@ impl TurnState {
                     )
                 })
                 .collect(),
-            additional_upkeep_steps: self.additional_upkeep_steps,
+            additional_upkeep_steps: self.total_additional_upkeep_steps(),
             additional_end_steps: self.additional_end_steps,
         }
     }
@@ -1422,24 +1596,28 @@ impl TurnState {
     /// CR 725.1d and 514.3a both start a new cleanup step of this turn.
     /// A turn-long control interval ends only when the turn actually advances.
     pub(crate) fn start_cleanup(&mut self) {
-        let phase = self.current_phase_kind();
-        if phase == PhaseKind::Combat {
+        if self.current_phase_kind() == PhaseKind::Combat {
             self.end_control_interval(StepKind::EndOfCombat);
         }
         // Cleanup joins the final segment even when earlier phases were skipped.
-        if phase < PhaseKind::PostcombatMain {
+        if self.step_in_sequence() < StepKind::PostcombatMain {
             self.phase_segments_completed[self.active_player.0] += 1;
         }
-        self.additional_combats.clear();
+        self.clear_additional_phases();
+        self.current_phase = PhaseKind::Ending as usize;
+        self.current_step = PHASE_STEPS[self.current_phase].len() - 1;
+        self.reset_step();
+    }
+
+    fn clear_additional_phases(&mut self) {
+        self.additional_phases.clear();
+        self.upkeep_only_after = None;
         self.additional_upkeep_steps = 0;
         self.additional_end_steps = 0;
         self.in_additional_upkeep = false;
         self.combat_attackers = None;
         self.combat_followed_by_main = false;
         self.extra_main_resume = None;
-        self.current_phase = PhaseKind::Ending as usize;
-        self.current_step = PHASE_STEPS[self.current_phase].len() - 1;
-        self.reset_step();
     }
 
     pub fn advance_step(&mut self) {
@@ -1474,12 +1652,49 @@ impl TurnState {
         }
     }
 
-    /// The count of additional steps pending after the current `step`.
-    pub(crate) fn additional_steps_mut(&mut self, step: AdditionalStep) -> &mut u32 {
-        match step {
+    /// Pending combats in play order.
+    pub fn additional_combats(&self) -> impl Iterator<Item = &AdditionalCombat> {
+        self.additional_phases
+            .iter()
+            .rev()
+            .filter_map(|phase| match phase {
+                AdditionalPhase::Combat(combat) => Some(combat),
+                AdditionalPhase::UpkeepOnly { .. } => None,
+            })
+    }
+
+    pub fn push_additional_combat(&mut self, combat: AdditionalCombat) {
+        self.additional_phases.push(AdditionalPhase::Combat(combat));
+    }
+
+    pub fn add_steps(&mut self, step: AdditionalStep, count: u32) {
+        if count == 0 {
+            return;
+        }
+        let pending = match step {
             AdditionalStep::Upkeep => &mut self.additional_upkeep_steps,
             AdditionalStep::End => &mut self.additional_end_steps,
-        }
+            AdditionalStep::UpkeepAfterPhase => {
+                let Some(AdditionalPhase::UpkeepOnly { upkeep_only }) =
+                    self.additional_phases.make_mut().last_mut()
+                else {
+                    self.additional_phases
+                        .push(AdditionalPhase::UpkeepOnly { upkeep_only: count });
+                    return;
+                };
+                upkeep_only
+            }
+        };
+        *pending = pending.saturating_add(count);
+    }
+
+    pub fn total_additional_upkeep_steps(&self) -> u32 {
+        self.additional_phases
+            .iter()
+            .fold(self.additional_upkeep_steps, |total, phase| match phase {
+                AdditionalPhase::Combat(_) => total,
+                AdditionalPhase::UpkeepOnly { upkeep_only } => total.saturating_add(*upkeep_only),
+            })
     }
 
     pub(super) fn reset_step(&mut self) {
@@ -1489,101 +1704,100 @@ impl TurnState {
         self.turn_based_actions_complete = false;
     }
 
-    pub(super) fn next_step_position(&self) -> (usize, usize) {
-        let kind = self.current_step_kind();
-        if matches!(kind, StepKind::Main | StepKind::PostcombatMain) {
-            if self
-                .additional_combats
-                .last()
-                .is_some_and(AdditionalCombat::follows_main)
-            {
-                return (PhaseKind::Combat as usize, 0);
-            }
-            if let Some((phase, step)) = self.extra_main_resume {
-                return (phase as usize, step as usize);
-            }
-        }
-        if kind == StepKind::EndOfCombat
-            && !self.combat_followed_by_main
-            && !self.next_combat_repeats()
-        {
-            // The last of the consecutive combats after a main phase.
-            if let Some((phase, step)) = self.extra_main_resume {
-                return (phase as usize, step as usize);
-            }
-        }
-        let repeats = match kind {
-            StepKind::EndOfCombat => self.next_combat_repeats(),
-            StepKind::Upkeep => self.additional_upkeep_steps > 0,
-            StepKind::End => self.additional_end_steps > 0,
-            _ => false,
-        };
-        if !repeats {
-            position_after(self.current_phase, self.current_step)
-        } else if kind == StepKind::EndOfCombat {
-            // A whole additional combat phase (CR 500.8).
-            (self.current_phase, 0)
-        } else {
+    fn exit_position(&self) -> (usize, usize) {
+        // CR 500.9 repeats take precedence over leaving an upkeep-only phase.
+        if self.additional_upkeep_steps > 0 {
             (self.current_phase, self.current_step)
+        } else {
+            self.position_in_sequence()
         }
     }
 
-    /// A combat added during combat runs immediately. One that follows a
-    /// main phase also runs back to back, unless the current combat still
-    /// owes its own main phase (CR 500.8).
-    fn next_combat_repeats(&self) -> bool {
-        self.additional_combats
-            .last()
-            .is_some_and(|next| !(self.combat_followed_by_main && next.follows_main()))
+    fn combat_after(&self, ended: StepKind) -> bool {
+        let Some(AdditionalPhase::Combat(next)) = self.additional_phases.last() else {
+            return false;
+        };
+        match ended {
+            StepKind::Main | StepKind::PostcombatMain => next.follows_main(),
+            // A combat added during combat precedes even an owed main.
+            StepKind::EndOfCombat => !(self.combat_followed_by_main && next.follows_main()),
+            _ => false,
+        }
+    }
+
+    pub(super) fn next_step_position(&self) -> (usize, usize) {
+        let (phase, step) = self.exit_position();
+        let ended = PHASE_STEPS[phase][step];
+        if step + 1 == PHASE_STEPS[phase].len()
+            && ended != StepKind::Cleanup
+            && matches!(
+                self.additional_phases.last(),
+                Some(AdditionalPhase::UpkeepOnly { .. })
+            )
+        {
+            return (PhaseKind::Beginning as usize, 1);
+        }
+        if self.combat_after(ended) {
+            return (PhaseKind::Combat as usize, 0);
+        }
+        if matches!(ended, StepKind::Main | StepKind::PostcombatMain)
+            || (ended == StepKind::EndOfCombat && !self.combat_followed_by_main)
+        {
+            if let Some((phase, step)) = self.extra_main_resume {
+                return (phase as usize, step as usize);
+            }
+        }
+        match ended {
+            StepKind::Upkeep if self.additional_upkeep_steps > 0 => (phase, step),
+            StepKind::End if self.additional_end_steps > 0 => (phase, step),
+            _ => position_after(phase, step),
+        }
     }
 
     fn advance_step_position(&mut self) {
         self.reset_step();
-
-        let ended = self.current_step_kind();
-        let repeats_combat = ended == StepKind::EndOfCombat && self.next_combat_repeats();
-        let from = (self.current_phase, self.current_step);
+        let from = self.exit_position();
+        let ended = PHASE_STEPS[from.0][from.1];
+        let phase = self.current_phase_kind();
         (self.current_phase, self.current_step) = self.next_step_position();
         let started = self.current_step_kind();
-        if matches!(ended, StepKind::Main | StepKind::PostcombatMain) {
-            if let Some(combat) = self
-                .additional_combats
-                .last()
-                .is_some_and(AdditionalCombat::follows_main)
-                .then(|| self.additional_combats.pop())
-                .flatten()
+        self.in_additional_upkeep = started == StepKind::Upkeep && ended != StepKind::Untap;
+        if self.in_additional_upkeep {
+            if ended == StepKind::Upkeep {
+                self.additional_upkeep_steps -= 1;
+            } else if let Some(AdditionalPhase::UpkeepOnly { upkeep_only }) =
+                self.additional_phases.make_mut().last_mut()
             {
+                self.upkeep_only_after.get_or_insert(phase);
+                *upkeep_only -= 1;
+                if *upkeep_only == 0 {
+                    self.additional_phases.pop();
+                }
+            }
+            return;
+        }
+        self.upkeep_only_after = None;
+        if self.combat_after(ended) {
+            if matches!(ended, StepKind::Main | StepKind::PostcombatMain) {
                 let resume = position_after(from.0, from.1);
                 self.extra_main_resume
                     .get_or_insert((resume.0 as u8, resume.1 as u8));
-                self.combat_followed_by_main = combat.followed_by_main;
+            }
+            if let Some(AdditionalPhase::Combat(combat)) = self.additional_phases.pop() {
+                self.combat_followed_by_main |= combat.followed_by_main;
                 self.combat_attackers = combat.attackers.map(Box::new);
-            } else {
+            }
+        } else if matches!(
+            ended,
+            StepKind::Main | StepKind::PostcombatMain | StepKind::EndOfCombat
+        ) {
+            if !self.combat_followed_by_main {
                 self.extra_main_resume = None;
             }
-        } else if ended == StepKind::EndOfCombat {
-            if repeats_combat {
-                let combat = self.additional_combats.pop();
-                self.combat_followed_by_main |= combat
-                    .as_ref()
-                    .is_some_and(|combat| combat.followed_by_main);
-                self.combat_attackers = combat.and_then(|combat| combat.attackers.map(Box::new));
-            } else {
-                // Leaving consecutive after-main combats spends the resume
-                // position; a pending extra main still needs it.
-                if !self.combat_followed_by_main {
-                    self.extra_main_resume = None;
-                }
-                self.combat_followed_by_main = false;
-                self.combat_attackers = None;
-            }
+            self.combat_followed_by_main = false;
+            self.combat_attackers = None;
         } else if ended == StepKind::End && started == StepKind::End {
             self.additional_end_steps -= 1;
-        } else if ended == StepKind::Upkeep {
-            self.in_additional_upkeep = started == StepKind::Upkeep;
-            if self.in_additional_upkeep {
-                self.additional_upkeep_steps -= 1;
-            }
         }
         if matches!(
             started,
@@ -1594,6 +1808,7 @@ impl TurnState {
         if started != StepKind::Untap {
             return;
         }
+        self.clear_additional_phases();
         self.turn_number += 1;
         for completed in &mut self.phase_segments_completed {
             *completed += 1;
@@ -1609,6 +1824,7 @@ impl TurnState {
         self.damage_received_this_turn = None;
         self.attacks_this_turn.clear();
         self.crewed_this_turn.clear();
+        self.saddled_this_turn.clear();
         self.counters_put_this_turn.clear();
         self.targeted_this_turn.clear();
         let mut history = std::mem::take(&mut self.history);
@@ -1706,8 +1922,61 @@ mod schedule_tests {
     };
 
     #[test]
+    fn damage_dealt_hash_preserves_source_generation_only_when_recorded() {
+        use crate::{flow::game::Game, state::player::PlayerConfig};
+
+        let players = ["A", "B"]
+            .map(|name| PlayerConfig::new(name, [("Island".into(), 20)].into()))
+            .to_vec();
+        let game = Game::new(players, 19, false);
+        let controller = PlayerId(0);
+        let first = game.state.zones.zone_objects(ZoneType::Library, controller)[0];
+        let next = ZoneManager::successor_id(first).unwrap();
+        let with_damage = |source| {
+            let mut fork = game.fork_unobserved();
+            fork.state.record_damage_dealt_log(RecordedDamageDealt {
+                controller,
+                combat: false,
+                amount: 1,
+                colors: 0,
+                source,
+            });
+            fork
+        };
+        assert_ne!(
+            with_damage(Some(first)).state.deterministic_hash(),
+            with_damage(Some(next)).state.deterministic_hash()
+        );
+        let totals = with_damage(None).state.deterministic_hash_value();
+        let record = totals["turn"]["damage_dealt_this_turn"][0]
+            .as_object()
+            .unwrap();
+        assert!(!record.contains_key("source"));
+    }
+
+    /// CR 120.2: one source dealing damage repeatedly is one source, per controller.
+    #[test]
+    fn damage_sources_count_each_object_once() {
+        let mut turn = TurnState::new(PlayerId(0));
+        let mut zones = ZoneManager::default();
+        let [a, b, c] = [(); 3].map(|_| zones.allocate());
+        for (seat, source) in [(0, a), (0, a), (0, b), (1, a), (1, c)] {
+            turn.push_damage_dealt(RecordedDamageDealt {
+                controller: PlayerId(seat),
+                combat: false,
+                amount: 1,
+                colors: 0,
+                source: Some(source),
+            });
+        }
+        assert_eq!(turn.damage_sources(&[PlayerId(0)]), 2);
+        assert_eq!(turn.damage_sources(&[PlayerId(0), PlayerId(1)]), 3);
+    }
+
+    #[test]
     fn damage_dealt_totals_group_by_player_combat_and_color_mask() {
         let mut turn = TurnState::new(PlayerId(0));
+        let source = ZoneManager::default().allocate();
         for (seat, combat, colors, amount) in [
             (0, true, 31, 2),
             (0, false, 9, 4),
@@ -1721,6 +1990,7 @@ mod schedule_tests {
                 combat,
                 colors,
                 amount,
+                source: Some(source),
             });
         }
         assert_eq!(
@@ -1862,11 +2132,7 @@ mod schedule_tests {
         let mut turn = TurnState::new(PlayerId(0));
         let start = turn.phase_segments_completed;
         turn.extra_turns.push(ExtraTurn::plain(PlayerId(0)));
-        turn.additional_combats.push(AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        turn.push_additional_combat(AdditionalCombat::default());
         finish_turn(&mut turn);
         assert_eq!(turn.active_player, PlayerId(0));
         assert_eq!(turn.phase_segments_completed, [start[0] + 4, start[1] + 1],);
@@ -1927,18 +2193,16 @@ mod schedule_tests {
         let mut turn = TurnState::new(PlayerId(0));
         turn.current_phase = PhaseKind::Combat as usize;
         turn.current_step = 4; // End of combat.
-        turn.additional_combats = EcoVec::from(vec![
-            AdditionalCombat {
-                attackers: None,
-                followed_by_main: false,
-                after_main: false,
-            },
+        for combat in [
+            AdditionalCombat::default(),
             AdditionalCombat {
                 attackers: Some(CardPredicate::card_type(CardType::Land)),
                 followed_by_main: false,
                 after_main: false,
             },
-        ]);
+        ] {
+            turn.push_additional_combat(combat);
+        }
         let schedule = turn.schedule_with_actions(vec![]);
         assert_eq!(
             schedule.additional_combats[0].attackers.as_deref(),
@@ -1996,7 +2260,7 @@ mod schedule_tests {
         let mut turn = TurnState::new(PlayerId(0));
         turn.advance_step();
         assert!(turn.first_of_turn(TurnOccurrence::Upkeep));
-        *turn.additional_steps_mut(AdditionalStep::Upkeep) = 2;
+        turn.add_steps(AdditionalStep::Upkeep, 2);
         for left in [1, 0] {
             turn.advance_step();
             assert_eq!(turn.current_step_kind(), Upkeep);
@@ -2006,6 +2270,116 @@ mod schedule_tests {
         turn.advance_step();
         assert_eq!(turn.current_step_kind(), Draw);
         assert!(!turn.in_additional_upkeep);
+    }
+
+    #[test]
+    fn upkeep_only_phases_resume_the_phase_sequence() {
+        use StepKind::*;
+        for (ended, next) in [
+            (Draw, Main),
+            (Main, BeginningOfCombat),
+            (EndOfCombat, PostcombatMain),
+            (PostcombatMain, End),
+        ] {
+            let mut turn = TurnState::new(PlayerId(0));
+            while turn.current_step_kind() != ended {
+                turn.advance_step();
+            }
+            let phase = turn.current_phase_kind();
+            let segments = turn.phase_segments_completed;
+            turn.add_steps(AdditionalStep::UpkeepAfterPhase, 2);
+            turn.advance_step();
+            // A same-phase repeat takes precedence over the pending phase.
+            turn.additional_upkeep_steps = 1;
+            for (pending, phases) in [(2, 1), (1, 1), (0, 0)] {
+                assert_eq!(turn.current_phase_kind(), PhaseKind::Beginning);
+                assert_eq!(turn.current_step_kind(), Upkeep);
+                assert_eq!(turn.step_in_sequence(), ended);
+                assert_eq!(turn.phase_segments_completed, segments);
+                assert!(!turn.can_cast_sorceries());
+                assert!(!turn.first_of_turn(TurnOccurrence::Upkeep));
+                assert_eq!(turn.before_attackers_declared(), phase < PhaseKind::Combat);
+                assert_eq!(turn.before_combat_damage_step(), phase < PhaseKind::Combat);
+                assert_eq!(
+                    turn.schedule_with_actions(vec![]).additional_upkeep_steps,
+                    pending
+                );
+                assert_eq!(turn.additional_phases.len(), phases);
+                turn.advance_step();
+            }
+            assert_eq!(turn.current_step_kind(), next);
+            assert_eq!(turn.upkeep_only_after, None);
+            assert!(!turn.in_additional_upkeep);
+        }
+    }
+
+    #[test]
+    fn upkeep_only_phases_share_combat_order_and_preserve_owed_mains() {
+        use StepKind::*;
+        for (followed_by_main, combat_first, expected) in [
+            (true, true, "CUUMCME"),
+            (true, false, "UUCMCME"),
+            (false, true, "CUUCME"),
+            (false, false, "UUCCME"),
+        ] {
+            let mut turn = TurnState::new(PlayerId(0));
+            while turn.current_step_kind() != Main {
+                turn.advance_step();
+            }
+            turn.push_additional_combat(AdditionalCombat {
+                attackers: None,
+                followed_by_main,
+                after_main: !followed_by_main,
+            });
+            while turn.current_step_kind() != CombatDamage {
+                turn.advance_step();
+            }
+            let combat = AdditionalCombat::default();
+            if combat_first {
+                turn.add_steps(AdditionalStep::UpkeepAfterPhase, 2);
+                turn.push_additional_combat(combat);
+            } else {
+                turn.push_additional_combat(combat);
+                turn.add_steps(AdditionalStep::UpkeepAfterPhase, 2);
+            }
+            let mut seen = String::new();
+            for _ in 0..24 {
+                turn.advance_step();
+                match turn.current_step_kind() {
+                    Upkeep => seen.push('U'),
+                    BeginningOfCombat => seen.push('C'),
+                    PostcombatMain => seen.push('M'),
+                    End => {
+                        seen.push('E');
+                        break;
+                    }
+                    Untap | Draw => panic!("unexpected beginning step"),
+                    _ => {}
+                }
+            }
+            assert_eq!(seen, expected);
+            assert!(turn.extra_main_resume.is_none());
+        }
+    }
+
+    #[test]
+    fn upkeep_only_runs_coalesce_and_end_the_turn_discards_the_schedule() {
+        let mut turn = TurnState::new(PlayerId(0));
+        turn.current_phase = PhaseKind::PostcombatMain as usize;
+        turn.add_steps(AdditionalStep::UpkeepAfterPhase, 0);
+        assert!(turn.additional_phases.is_empty());
+        turn.add_steps(AdditionalStep::UpkeepAfterPhase, u32::MAX);
+        turn.add_steps(AdditionalStep::UpkeepAfterPhase, 1);
+        assert_eq!(turn.additional_phases.len(), 1);
+        assert_eq!(turn.total_additional_upkeep_steps(), u32::MAX);
+        turn.advance_step();
+        let segments = turn.phase_segments_completed;
+        turn.start_cleanup();
+        assert_eq!(turn.phase_segments_completed, segments);
+        assert_eq!(turn.current_step_kind(), StepKind::Cleanup);
+        assert!(turn.additional_phases.is_empty());
+        assert!(!turn.in_additional_upkeep);
+        assert_eq!(turn.upkeep_only_after, None);
     }
 
     #[test]
@@ -2024,10 +2398,9 @@ mod schedule_tests {
         while turn.current_step_kind() != Main {
             turn.advance_step();
         }
-        turn.additional_combats.push(AdditionalCombat {
-            attackers: None,
+        turn.push_additional_combat(AdditionalCombat {
             followed_by_main: true,
-            after_main: false,
+            ..Default::default()
         });
         assert_eq!(
             steps(&mut turn),
@@ -2054,10 +2427,9 @@ mod schedule_tests {
         while turn.current_step_kind() != PostcombatMain {
             turn.advance_step();
         }
-        turn.additional_combats.push(AdditionalCombat {
-            attackers: None,
+        turn.push_additional_combat(AdditionalCombat {
             followed_by_main: true,
-            after_main: false,
+            ..Default::default()
         });
         assert_eq!(
             steps(&mut turn),
@@ -2097,7 +2469,9 @@ mod schedule_tests {
             while turn.current_step_kind() != Main {
                 turn.advance_step();
             }
-            turn.additional_combats.extend(cast_order.map(combat));
+            for combat in cast_order.map(combat) {
+                turn.push_additional_combat(combat);
+            }
             let mut seen = String::new();
             loop {
                 match turn.current_step_kind() {
@@ -2121,10 +2495,9 @@ mod schedule_tests {
             turn.advance_step();
         }
         for _ in 0..2 {
-            turn.additional_combats.push(AdditionalCombat {
-                attackers: None,
+            turn.push_additional_combat(AdditionalCombat {
                 followed_by_main: true,
-                after_main: false,
+                ..Default::default()
             });
         }
         let mut seen = vec![turn.current_step_kind()];
@@ -2143,10 +2516,9 @@ mod schedule_tests {
         while turn.current_step_kind() != Main {
             turn.advance_step();
         }
-        turn.additional_combats.push(AdditionalCombat {
-            attackers: None,
+        turn.push_additional_combat(AdditionalCombat {
             followed_by_main: true,
-            after_main: false,
+            ..Default::default()
         });
         let mut seen = vec![turn.current_step_kind()];
         for _ in 0..4 {
@@ -2154,11 +2526,7 @@ mod schedule_tests {
             seen.push(turn.current_step_kind());
         }
         // Added while the anchored combat is under way.
-        turn.additional_combats.push(AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        turn.push_additional_combat(AdditionalCombat::default());
         while turn.current_step_kind() != End {
             turn.advance_step();
             seen.push(turn.current_step_kind());
@@ -2192,14 +2560,11 @@ mod schedule_tests {
     #[test]
     fn public_schedule_shows_the_extra_main_after_combat() {
         let mut turn = TurnState::new(PlayerId(0));
-        turn.additional_combats.push(AdditionalCombat {
-            attackers: None,
+        turn.push_additional_combat(AdditionalCombat {
             followed_by_main: true,
-            after_main: false,
+            ..Default::default()
         });
         assert!(turn.schedule_with_actions(vec![]).additional_combats[0].followed_by_main);
-        turn.additional_combats.clear();
-        turn.combat_followed_by_main = true;
         while turn.current_phase_kind() != PhaseKind::Combat {
             turn.advance_step();
         }

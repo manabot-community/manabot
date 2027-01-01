@@ -521,7 +521,11 @@ leaving face-down exile. A pending face-down entry follows the visibility of
 its source zone until it enters. Foretold slots that need a new printing draw
 uniformly from cards with foretell. The remaining cards are dealt uniformly to
 the other hidden slots, hand and library. Manifested permanents keep their
-public identities, and each exile slot keeps its play grants.
+public identities, and each exile slot keeps its play grants. Unrevealed
+[secret permanent choices](#secret-permanent-choices) that the viewer can see
+stay fixed, while hidden ones resample uniformly from their choice domain on an
+independent seed stream without inspecting authority state or shifting card
+deals.
 
 When the viewer is inspecting only the opponent's library, the
 inspected library stays pinned while the opponent's unseen hand, hidden
@@ -1345,6 +1349,8 @@ a strict JSON serialization of `managym-state`'s types:
     `OffspringPaid` for Offspring and `GiftPromised` for Gift. The last two
     identify specific costs through `Condition::additional_cost_paid()`. Bargain requires
     `{"AdditionalCostPaid": "Bargain"}` even though it sets the kicked bit.
+  - `ValueChoiceKind::CreatureTypes` must list at least one creature subtype
+    from CR 205.3m with no duplicates.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
@@ -3061,6 +3067,39 @@ Even if the recipient can't receive counters, the damage never happens
 lifelink or deathtouch consequences. The Mage works even when damage can't
 be prevented and never triggers prevention abilities (CR 615.12–13).
 
+### Life-loss replacements
+
+Damage replacements settle first (CR 120.4b). Lifelink uses the damage dealt.
+The resulting life loss enters `ProposedEvent::LifeChange` (CR 120.3a, 120.4c),
+where the affected player orders competing replacements (CR 616.1).
+
+Suppose Lightning Bolt deals 3 damage to you on an opponent's turn. You have
+[Angel's Grace](../managym/cards/data/tsp.json) active and that opponent
+controls [Bloodletter of Aclazotz](../managym/cards/data/lci.json).
+
+| Starting life | First replacement | Result |
+|---|---|---|
+| 3 | Bloodletter | Double the loss to 6, then Grace reduces it to 2. You end at 1. |
+| 3 | Grace | Reduce the loss to 2, then Bloodletter doubles it to 4. You survive at −1 under Grace. |
+| 5 | Bloodletter (automatic) | Only the doubled loss crosses the floor. Grace then applies automatically (CR 616.1e). You end at 1. |
+
+`ReplacementEffect::ModifyLifeLoss` computes `lost * multiplier + additional`
+(defaults 1 and 0) for damage, direct loss, life payments, and setting a lower
+total (CR 119.5). Evaluate `who` and `ActiveIf` relative to the controller of
+the permanent or command-zone source (CR 114.4), or the affected player for
+a continuous `Modification::Replacement` on that player.
+
+`Modification::DamageLifeFloor` from `ApplyContinuous` or `PlayerHas` applies
+only when damage would take a player from at least 1 life to below 1.
+It sets the loss to `life - 1`. At 1 life this ends replacement processing
+without a `LifeChanged` event. Infect (CR 120.3b) and locked life totals
+(CR 119.7–119.8) produce no damage life loss.
+
+When the board could supply a life-loss replacement, simultaneous hits produce
+one loss per damaged player, even if a condition like `YourTurn` is false.
+Otherwise the engine keeps the 0.4.x replay order and commits loss per hit.
+Two unblocked attackers can therefore trigger life loss once or twice.
+
 ### Skip replacements
 
 `ReplacementEffect::Skip { who, what, optional, then }` skips a step
@@ -3150,13 +3189,16 @@ remaining copies apply in later rounds while the event still qualifies. Two
 Twinflame Tyrants turn 2 damage into 8, two Daunting Defenders reduce 3 damage
 to a Cleric you control to 1, two fixed `+1` damage replacements (such as
 non-legendary copies of Tomik, Izzet Sparkmage) turn 2 noncombat damage into 4,
-two Angels of Vitality turn 2 life gained into 4, two Anointed Processions
-create 4 tokens instead of 1, Doubling Season plus The Earth Crystal put
-4 +1/+1 counters on a creature from an effect, and two non-legendary copies of
-The Water Crystal turn an opponent's mill 2 into mill 10 — all with no prompt.
-Genuine non-commuting choices still appear: two Angels of Vitality with The Wind
-Crystal offer two initial choices instead of three and preserve all three
-outcomes (6, 7, and 8 life from a 2-life gain), two Doubling Seasons with Quina,
+two Angels of Vitality turn 2 life gained into 4, two Bloodletters of Aclazotz
+turn 3 life lost into 12, two copies of Angel's Grace offer one floor choice, two Anointed Processions create 4 tokens instead of 1, Doubling Season
+plus The Earth Crystal put 4 +1/+1 counters on a creature from an effect, and
+two non-legendary copies of The Water Crystal turn an opponent's mill 2 into
+mill 10 — all with no prompt. Genuine non-commuting choices still appear: two
+Angels of Vitality with The Wind Crystal offer two initial choices instead of
+three and preserve all three outcomes (6, 7, and 8 life from a 2-life gain),
+two Bloodletters of Aclazotz with Angel's Grace offer one `ModifyLifeLoss` and
+one `DamageLifeFloor` so a player at 3 life taking 3 damage can still reach all
+three CR 616.1 outcomes (`1`, `-1`, and `-5`), two Doubling Seasons with Quina,
 Qu Gourmet still prompt between multiplying and adding a Frog token, and two
 non-legendary copies of The Water Crystal with a mill doubler (`*2`) offer one
 `+4` and one `*2` so the milling player can still choose 12, 16, or 20 milled
@@ -3165,7 +3207,7 @@ cards from a mill 2.
 | Event | Folding rule | Pool guard and key |
 | --- | --- | --- |
 | `ProposedEvent::Damage` | `PreventAll`, `Double`, equal `Prevent(n)`, and equal `DamageTransform::Add(EffectValue::Fixed(n))` (keyed on `n.max(0)`). | Every eligible candidate must be `ModifyDamage`. `PreventAll` folds even when a redirect is available; `Double`, `Prevent(n)`, and fixed `Add` fold only when no unapplied redirect (`RedirectToSource` or `RedirectToAttached`) is in the pool, because changing the recipient can change which effects still apply (folding resumes once the redirect applies). Dynamic `Add(EffectValue::*)` and other damage transforms never fold. |
-| `ProposedEvent::LifeChange` | Equal `ModifyLifeGain` candidates. | Every eligible candidate must be `ModifyLifeGain`; keyed on `(multiplier, additional)`. |
+| `ProposedEvent::LifeChange` | Equal `ModifyLifeGain` candidates, equal `ModifyLifeLoss` candidates, and multiple `DamageLifeFloor` candidates. | Every eligible candidate must be `ModifyLifeGain`, `ModifyLifeLoss`, or `DamageLifeFloor`. `ModifyLifeGain` and `ModifyLifeLoss` fold on `(multiplier, additional)`; `DamageLifeFloor` folds all copies together while staying distinct from `ModifyLifeLoss`. |
 | `ProposedEvent::CreateTokens` | Equal `MultiplyTokens` candidates. | Every eligible candidate must be `MultiplyTokens`, `AddTokens`, or a mandatory `ReplaceTokenCreation` naming a registered token; keyed on `multiplier.max(0)`. `AddTokens` and `ReplaceTokenCreation` never fold. |
 | `ProposedEvent::CounterChange`, battlefield `ProposedEvent::ZoneMove` | Equal `ModifyCounters` candidates (on entry, after non-counter entry replacements finish per CR 616.1g). | Every eligible candidate must be `ModifyCounters`; keyed on `(multiplier, additional)` when one counter kind is affected. On `CounterChange` from a cost or turn action, round 1 still folds equal `effects_only: false` copies: applying one marks the event replaced so round 2 collects any newly applicable `effects_only: true` replacement (such as Doubling Season) alongside the remaining copy. On a `ZoneMove` placing more than one positive counter kind, `kind: Option<CounterKind>` joins the key so a wildcard modifier (`kind: None`) stays separate from a single-kind modifier (`kind: Some(k)`). |
 | `ProposedEvent::Mill` | Equal `ModifyMill` candidates. | Every eligible candidate must be `ModifyMill`; keyed on `(multiplier, additional)`. |
@@ -3175,6 +3217,7 @@ Distinct parameters (such as `+1` with `+2`, or `*2` with `*3`) and all other
 replacement variants stay unfolded. Differential conformance inspects every raw
 candidate before filtering or folding. [Daunting Defender](../managym/cards/data/ons.json) ·
 [Tomik, Izzet Sparkmage](../managym/cards/data/fra.json) · [Angel of Vitality](../managym/cards/data/m20.json) ·
+[Bloodletter of Aclazotz](../managym/cards/data/lci.json) · [Angel's Grace](../managym/cards/data/tsp.json) ·
 [Anointed Procession](../managym/cards/data/akh.json) · [Doubling Season](../managym/cards/data/rav.json) ·
 [The Earth Crystal, The Water Crystal, The Wind Crystal, and Quina, Qu Gourmet](../managym/cards/data/fin.json)
 
@@ -3192,7 +3235,7 @@ the player affected by the damage-doubling or skip record.
 | Permanent or source restriction | `{"static": "Restriction", "scope": ..., "kind": ..., "unless": ..., "any_zone": ...}` (`StaticAbility::Restriction`) | `Modification::Restriction(kind)` |
 | Filtered block restriction | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (self-only, `scope: This`) or `{"BlockRestriction": {"scope": ..., "restriction": ...}}` (scoped) via `StaticAbility::BlockRestriction(StaticBlockRestriction)` | `Modification::BlockRestriction(restriction)` |
 | Creature rule (defender, damage stat, crew/saddle/station) | `{"static": "CreatureRule", "scope": ..., "rule": ..., "condition": ...}` (`StaticAbility::CreatureRule`) | `Modification::CreatureRule(rule)` on a player |
-| Replacement or prevention | Damage, graveyard, tokens, skips, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, departure exile (`ExileInstead`), tokens, skips, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
+| Replacement or prevention | Damage, life loss, graveyard, tokens, skips, and battlefield entry through `PrintedCharacteristics.replacement_effects` (including command-zone emblems for life loss, CR 114.4) | Damage, life loss, graveyard, departure exile (`ExileInstead`), tokens, skips, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
 | Player rule | `{"static": "PlayerHas", "who": ..., "modification": ..., "condition": ...}` (omit `"who"` for `"You"`) | `Effect::ApplyContinuous` on `ObjectSelector::Players(...)` ([Player selectors](#player-selectors-in-object-slots)) |
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `{"static": "Continuous", "scope": ..., "condition": ..., "modifications": [{"StateBasedActionDoesntApply": ...}]}` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `"CantBeCountered"` (`StaticAbility::CantBeCountered`) | `{"GrantStatic": "CantBeCountered"}` (`Modification::GrantStatic`) |
@@ -3396,6 +3439,55 @@ Unexpected Potential grants `ManaSpending::AnyColor` through
 `Modification::SpendAnyColorToCast`. The named spell still requires
 colorless mana for `{C}` (CR 106.1b).
 
+### Secret permanent choices
+
+[A Killer Among Us](../managym/cards/data/mkm.json) creates three tokens,
+then asks its controller to choose a creature type privately. A secret
+`ChooseValue` requires a creature-type domain and exactly one `RememberChoice`.
+Use `CreatureTypes` to offer names in printed order, including in public
+`AsEntersChoose` prompts.
+
+```json
+{
+  "effect": "ChooseValue",
+  "secret": true,
+  "kind": {"CreatureTypes": ["Human", "Merfolk", "Goblin"]},
+  "effects": [{"effect": "RememberChoice", "on": "This"}]
+}
+```
+
+`KnowledgeState` stores the chooser, domain and answer by battlefield
+`ObjectId`. A later choice replaces the earlier one. Phasing preserves the
+record. Leaving the battlefield clears it (CR 702.26d, 400.7).
+
+`View::permanent_chosen` shows the answer only to seats sharing the chooser's
+information. `DecisionMemory` omits the answer row. Gaining control of the
+permanent grants neither visibility nor the right to pay `RevealChosen`.
+Only the chooser can pay, even if control changes and returns.
+
+```python
+# After seat 0 chooses Human, before activation
+def killer(permanents):
+    return next(p for p in permanents if p.characteristics.name == "A Killer Among Us")
+
+assert killer(env.observation_for_player(0).agent_permanents).chosen == "creature type Human"
+assert killer(env.observation_for_player(1).opponent_permanents).chosen is None
+
+# After activation, while the ability is on the stack
+assert env.observation_for_player(1).stack_objects[-1].chosen_creature_type == "Human"
+```
+
+Paying `"RevealChosen"` moves the answer to `Permanent.chosen` before
+sacrifice. Until then predicates see no choice. On resolution the ability
+and its copies check `ChosenSubtype` against the source's last known
+information (CR 608.2h, 707.10). The activation's `PaymentReceipt` supplies
+the public stack display.
+
+`determinize` and `PossibleWorldSpace` preserve visible answers and sample
+hidden ones uniformly on a separate random stream. The reference census
+keeps each secret-bearing permanent distinct so folded offers cannot reveal
+whether two copies chose the same type.
+
 ### Sealed booster packs
 
 Booster Tutor uses `Effect::OpenSealedPack`. The host supplies one of two
@@ -3566,6 +3658,36 @@ Card definitions, canonical state and `PlayerControlView` omit
 `extra_turn_after` when false. Continuation kind 13 encodes combat as 1
 and turn as 2, adding 4 for a pending extra turn.
 
+### Additional steps and upkeep-only phases
+
+Use `AdditionalStep` to repeat an upkeep or end step within its phase
+(CR 500.9). The count defaults to one. [Obeka, Splitter of Seconds](../managym/cards/data/otj.json)
+uses `UpkeepAfterPhase` to add a beginning phase for each point of combat
+damage dealt to a player (CR 500.10). Each phase contains only an upkeep.
+
+```jsonc
+// Paradox Haze
+{"effect": "AdditionalStep", "step": "Upkeep"}
+
+// Obeka, Splitter of Seconds
+{"effect": "AdditionalStep", "step": "UpkeepAfterPhase", "count": "TriggeringAmount"}
+```
+
+The current phase finishes first, including any repeated steps. Additional
+phases at the same point run newest first (CR 500.8). If Great Train Heist
+adds a combat after Obeka's trigger resolves, that combat comes before
+the upkeeps. Reverse the resolution order and the upkeeps come first.
+
+During each upkeep, the current phase is Beginning and combat has already
+ended. The turn resumes where combat would have left it, including any
+owed main phase. Paradox Haze only triggers on the turn's first upkeep.
+The engine assumes the regular upkeep occurred, as no catalog card skips it.
+
+`Observation` and `ScheduleView` report the total pending upkeep count on
+the active player. `PolicyInput` also preserves the order of additional
+combats and upkeep-only phases. Consecutive upkeeps share a count, so
+storage stays constant as damage grows. With two upkeeps and no other
+effects, `step_after_passes` predicts upkeep, upkeep, then postcombat main.
 
 ### The Ring tempts you
 
@@ -4076,7 +4198,8 @@ parts of the price. After mana abilities, the payer can select any unreserved
 card in their graveyard, including lands. At six or more mana value, they can
 choose `Action::PayCost` or add more cards (CR 701.59a–b). Payment records the
 reserved cards on the payment receipt and [exiles the batch
-together](#delve-exile-batching).
+together](#delve-exile-batching). For `CollectEvidence(N)` on a mana ability,
+see [Collect-evidence mana abilities](#collect-evidence-mana-abilities).
 
 Bestow changes the spell into an Aura without changing its mana value.
 If the target becomes illegal, the spell resolves as an enchantment creature.
@@ -4569,6 +4692,45 @@ At priority, [mana floats](../managym/README.md#mana-taps-at-priority-and-during
 control availability. Activating the Guide retains priority (CR 117.3c).
 Opponent observations and both policy input layouts keep it hidden during
 payment and after a decline. Exiling it face up reveals it (CR 406.3).
+
+### Collect-evidence mana abilities
+
+[Cryptex](../managym/cards/data/mkm.json) pairs `{"CollectEvidence": 3}` in
+`costs` with a five-color `ChooseOne` output and a `PutCounters` suffix for
+`unlock`. Inline mana abilities accept one fixed evidence threshold. Linked,
+variable, X, and mixed graveyard costs fall outside `mana_parts()`.
+
+`Decision::ManaUpfront` offers evidence after X, tap and departure choices,
+and any mana fee. A creature sacrificed to fund that fee can supply evidence.
+Each `SelectCard` reserves a card on the activation receipt. Once their total
+mana value reaches the threshold, `PayCost` exiles them together and emits
+`CollectedEvidence` (CR 701.59a–c). Cryptex adds its counter and mana off the
+stack. Triggers wait for the next priority window (CR 605.1a, 605.3b, 603.3).
+
+`CoupledSearch` checks that each pick leaves a way to pay every remaining
+cost, including delve, Molt Tender, and other evidence costs. It groups cards
+by mana value when interchangeable and checks individual cards when rules
+or predicates distinguish them. See [Manual mana sources](../managym/README.md#manual-mana-sources)
+for examples in both payment modes.
+
+### Forage mana abilities
+
+[Thornvault Forager](../managym/cards/data/blb.json) pairs `{T}` and
+`"Forage"` with `AddManaCombination`. `mana_parts()` accepts one forage cost
+with no other graveyard cost or chosen tap, sacrifice, or exile.
+
+Like [collect evidence](#collect-evidence-mana-abilities), forage runs in
+`Decision::ManaUpfront` after any mana fee. The first `SelectCard` either
+sacrifices a Food or commits the payer to exiling three graveyard cards.
+Each graveyard pick reserves a card on the receipt under `Toward::Forage`.
+The third pick exiles all three together. Either payment emits `Foraged`
+before the mana choice (CR 701.61a, 605.3b).
+
+`CoupledSearch` reserves permanents owed to outer costs. A Forager that
+Ygra makes a Food can tap and sacrifice itself in the same activation.
+Search tries one representative per interchangeable Food and keeps
+graveyard cards of different mana values distinct when evidence competes
+for them. See [Manual mana sources](../managym/README.md#manual-mana-sources).
 
 ### Phyrexian mana and life-for-mana substitution
 
@@ -6123,10 +6285,10 @@ permanent's effective abilities.
 (`monarch` flag; zero new columns in either `card_frames` layout), Ring
 temptations (`ring_temptations` count when non-zero; zero new columns in either
 `card_frames` layout),
-previous-turn ownership, extra turns, additional combats and additional end
-steps. Scheduled
-turns and combats appear in play order per player, with consecutive identical
-entries counted together. Permanents carry transform count, first-strike
+previous-turn ownership, extra turns, additional combats, additional upkeep
+steps and additional end steps. Scheduled turns and
+[additional phases](#additional-steps-and-upkeep-only-phases) appear in
+play order per player, with consecutive identical entries counted together. Permanents carry transform count, first-strike
 participation, loyalty activation, granted firebending, unblockability,
 phased-out status, designations (`harnessed`, `suspected`, `prepared`,
 `monstrous`, `ring_bearer`, `left_door_unlocked`, `right_door_unlocked`), Class
@@ -6237,7 +6399,7 @@ Spirit whose size equals the count.
 
 `Effect::Investigate` proposes one Clue through `ProposedEvent::CreateTokens`.
 When the batch completes, `ObjectSelector::Created` sees the resulting tokens
-and `GameEvent::Investigated` fires once for `frame.controller`, even if a
+and `GameEvent::Investigated` fires once for `frame.actor`, even if a
 replacement created several tokens or no Clue at all. `PerformedThisTurn`
 does not track investigations.
 
@@ -6341,6 +6503,34 @@ triggers again at pre-priority stabilization.
 A single instruction can make several changes between checks. The untap step
 also has no mid-step check.
 
+**Execution frames.** A suspended resolution owns one
+[`Execution`](../managym/src/flow/decision.rs). It keeps the active `Frame`
+inline, interrupted callers in a flat `Vec<Frame>` and a single
+`RootCompletion`. A resolution without child scopes allocates no caller stack.
+[`FrameProgram`](../managym/src/flow/decision/program.rs) reads a
+single unmodified segment through its shared `BoundSegment` and a program
+counter. Lowering target clauses, joining segments or inserting a branch
+uses an owned queue of the remaining instructions.
+
+`ForPlayer`, `ForEachColor` and Endure save the remaining program and the
+binding to restore in a lexical block. The actor or chosen color can change
+across a choice while the resolving controller stays fixed. Each block uses
+the enclosing scope and results, so later instructions can read what the body
+moved and `CountersPut` accumulates across colors. The v61 projections encode
+block boundaries as `Effect::RestoreController` and `Effect::BindColor` for
+`0.4.x` compatibility.
+
+Child scopes inherit `FrameScope` and share invocation metadata through
+`Arc<FrameEnv>`. They start with fresh `FrameResults`. Selection and event
+scopes retain the latest movement, and selections also inherit counter results.
+A target loop keeps its remaining subjects on the interrupted frame.
+`ReturnAction` describes what to hand back, which decision to resume or
+which cost to finish. At the bottom of the stack, `finish_root` handles
+spell and ability cleanup, including a spell's final zone move.
+[Replay hashing](../managym/src/state/hash/frame.rs) projects the stack to
+v61 JSON. [Policy input](../managym/src/policy_input/execution.rs) uses the
+saved bindings to identify each remaining instruction's actor.
+
 **Proposed events.** Damage, life change, mill, destruction, counter change,
 zone movement and turn beginning are submitted as a typed `ProposedEvent` before
 any state mutates.
@@ -6363,9 +6553,44 @@ entry and its replacement choices before processing the other card's
 graveyard move.
 Triggers and observations see the committed events. For example, a player
 chooses whether Crystal Barricade prevents a Bolt on another of their creatures
-before a damage doubler applies. Lifelink uses the damage actually dealt by
-each source. Angels of Vitality replace that source's gain before the damage
-batch commits.
+before a damage doubler applies (CR 120.4b). After damage replacements settle,
+damage consequences propose lifelink gains and, when the board could supply
+a life-loss replacement or `DamageLifeFloor`, per-player damage life loss through
+`ProposedEvent::LifeChange` (CR 120.4c). Lifelink uses the damage actually
+dealt by each source, Angels of Vitality replace that source's gain, and the
+damaged player orders any competing life-loss replacements before the damage
+batch commits (CR 120.4d).
+
+An [`EventBatch`](../managym/src/flow/proposed_event.rs) stores proposals in
+an append-only `EventGraph`. An `EventId` names a stable slot. Split siblings
+share the original proposal's `ordinal`. A question or result refers to a
+position in execution `order`. Token creation and milling replace a proposal
+in that order with its entries or moves. Retired proposals stay out of
+decisions, observations and replay hashes.
+
+Doubling one Lightning Bolt with Twinflame Tyrant edits its node in place
+(`Rewrite::Replace`). The node, order, candidate, applied replacement and
+result stay inline. A candidate can still own a boxed predicate. Once
+replacements and damage consequences settle, a lone hit, life change or
+counter change can commit without collecting departure snapshots. Combat
+assignments, state-based deaths and events with extra instructions still run
+through the simultaneous commit path.
+Harm's Way and Nomads en-Kor can redirect part of a hit (`Rewrite::Split`).
+The new node inherits exactly the replacements applied at the split.
+`BatchResources` holds redirected portions until their parent finishes its
+round and records the objects reserved by simultaneous entrants.
+`RedirectionAllocation` tracks the remaining shield as its controller
+divides it. The engine spends the shield once for the division and visits
+recipients in order by stable ID.
+
+Caller-less immediate batches (`complete_immediate_batch`,
+`apply_immediate_event`) decline optional entry copies and declinable
+replacements. If a mandatory choice needs a retained caller, they return
+`AgentError` before committing that batch. A failure in a later consequence
+does not undo an earlier batch.
+[`state/hash/event.rs`](../managym/src/state/hash/event.rs) preserves the
+v61 layout of suspended batches. Redirection recipients serialize the
+positions they had when the choice was offered.
 
 `Effect::Connive { what, count }` evaluates N once as the instruction resolves
 (CR 608.2h). For N ≤ 0, there is no event to replace or trigger on
@@ -6417,8 +6642,12 @@ entry terms such as tapped. With one creature card in the graveyard, Revenge of
 the Rats proposes one tapped Rat. Two Doubling Seasons make that four tapped
 Rats in either order. For a life change, the prompt points to the player whose
 life would change. Each lifelink gain names its own damage source and amount
-after prevention. The damage and all the gains commit once the last player
-has chosen a replacement order.
+after prevention, and damage-caused life loss carries `EventWord::Damage`.
+Alongside `ModifyLifeLoss` offers, an active `DamageLifeFloor` projects with
+the runtime policy token `ReplacementEffect::DamageLifeFloor` and focuses its
+source permanent or affected player so competing life-loss replacements remain
+distinct choices. The damage, life losses, and lifelink gains commit once the
+last player has chosen a replacement order.
 
 For a mill (`Effect::MillCards`), the prompt points to the milling player and
 shows the proposed count and resolving source (`EventWord::Mill`). Zero-count
@@ -6690,6 +6919,12 @@ bounded by reachable mana and any enclosing payment obligations. Picking `X`
 prices `{X}` onto the activation before its upfront payment and departure costs
 commit. See [Wizard's Rockets in manual and automatic payment](../managym/README.md#manual-mana-sources).
 
+For [collect-evidence](#collect-evidence-mana-abilities) and
+[forage mana abilities](#forage-mana-abilities), both `card_frames` layouts
+link chosen graveyard cards as `Selected` and use
+`CostComponent::CollectEvidence` or `CostComponent::Forage` for progress and
+offers. Only the payer sees pending progress and choices.
+
 When a source asks which mana to add, it holds the question. Each offer
 carries the mana it will add with its spending restrictions or riders.
 For an X-announced `AddManaCombination` output, `Decision::ManaChoice` resolves
@@ -6819,6 +7054,23 @@ scaled cost and `if_paid` branch, and `Decline` carries `if_declined`.
 Crew and saddle prompts show the power still owed, and the resulting ability
 points to each creature tapped to pay it. A triggered ability on the stack
 points to its source permanent, like an activated one.
+
+**Payment solver boundary.** A payment menu shares a supply snapshot
+(`PaymentModel`) across candidates on the same board. The model accounts for
+life, available sources and costs already reserved by callers. Its
+`problem(pool, obligations)` method borrows that supply and the remaining demand
+into a [`PaymentProblem`](../managym/src/flow/mana/problem.rs). A candidate
+can reserve additional sources or require a particular first step.
+
+`is_feasible` and `step_is_legal` filter the action mask. Independent sources
+can use direct arithmetic or `matcher::SupplyIndex`. Projected search handles
+competition between costs that matching cannot settle. The compiled payment
+facts and `BoardArithmeticProfile` identify interactions that require
+`coupled::CoupledSearch` to run native transitions on game forks.
+`witness` returns an ordered payment for execution. `next_auto_step` respects
+the mana ability window and `choose_auto_taps` uses the autotapper to rank
+independent fixed sources. Counted taps and `ManaProduction::Split` choices
+remain staged so each offer accounts for the rest of the payment.
 
 ## Worlds
 
@@ -6981,6 +7233,9 @@ shuffles.
 | --- | --- |
 | Turn, priority, stack, combat | [`managym/src/flow/`](../managym/src/flow/) |
 | Decisions and forced play | `Game::tick`, `publish_action_space` in [`flow/tick.rs`](../managym/src/flow/tick.rs) |
+| Execution frames | `Execution`, `Frame`, `FrameEnv`, `ReturnAction` in [`flow/decision.rs`](../managym/src/flow/decision.rs) |
+| Proposed event batches | `EventBatch`, `EventGraph`, `EventNode`, `EventId`, `Rewrite` in [`flow/proposed_event.rs`](../managym/src/flow/proposed_event.rs) |
+| Payment solver | `PaymentProblem`, `PaymentModel` in [`flow/mana/problem.rs`](../managym/src/flow/mana/problem.rs) and [`flow/mana.rs`](../managym/src/flow/mana.rs) |
 | Decision view | `Game::try_decision_view` in [`decision_view.rs`](../managym/src/decision_view.rs) |
 | Hidden information | `KnowledgeState`, `Audience` in [`flow/knowledge.rs`](../managym/src/flow/knowledge.rs) |
 | Viewer permissions | `View<'a>` (`game.view`) in [`flow/view.rs`](../managym/src/flow/view.rs) |

@@ -4,7 +4,7 @@
 //! is destructured in full, so new data fails to compile until it has words.
 //! Anonymous tuples have no type to own words: their call sites say them.
 use crate::state::stack_object::AdditionalCostKind;
-use std::{borrow::Cow, collections::VecDeque, sync::Arc};
+use std::{borrow::Cow, sync::Arc};
 
 use crate::{
     agent::ability_description::{
@@ -145,17 +145,6 @@ impl ExecutionNote for [Effect] {
 impl ExecutionNote for Vec<Effect> {
     fn note(&self) -> String {
         self.as_slice().note()
-    }
-}
-
-impl ExecutionNote for VecDeque<Effect> {
-    fn note(&self) -> String {
-        let (first, second) = self.as_slices();
-        match (first.is_empty(), second.is_empty()) {
-            (_, true) => first.note(),
-            (true, false) => second.note(),
-            (false, false) => format!("{} {}", first.note(), second.note()),
-        }
     }
 }
 
@@ -530,6 +519,12 @@ impl ExecutionNote for CastChoices {
             LeaveStack::ExileInsteadOfGraveyard => {
                 facts.push("exiled instead of going to a graveyard".into());
             }
+            LeaveStack::BottomOfLibraryInsteadOfGraveyard => {
+                facts.push(
+                    "put on the bottom of its owner's library instead of going to a graveyard"
+                        .into(),
+                );
+            }
         }
         if facts.is_empty() {
             "normal".into()
@@ -584,12 +579,21 @@ impl ExecutionNote for CostComponent {
             Self::SacrificePower { power } => {
                 format!("sacrifice creatures with total power {power}")
             }
+            Self::ExileTotalManaValue {
+                predicate,
+                another,
+                owed,
+            } => format!(
+                "exile {} with total mana value {owed} more",
+                counted(1, *another, predicate)
+            ),
             Self::Tap(cost, toward) => format!(
                 "tap {} untapped{}",
                 counted(cost.count, cost.another, &cost.predicate),
                 purpose(*toward)
             ),
             Self::Discard => "discard a card".into(),
+            Self::RevealChosen => "reveal the creature type you chose".into(),
             Self::DiscardHand => "discard your hand".into(),
             Self::DiscardAtRandom => "discard a card at random".into(),
             Self::AnyOf(branches) => {
@@ -678,7 +682,9 @@ impl ExecutionNote for CostComponent {
                 color.note(),
                 predicate.note()
             ),
-            Self::CollectEvidence { min_value, value } => {
+            Self::CollectEvidence {
+                min_value, value, ..
+            } => {
                 format!("collect evidence {min_value} ({value} mana value so far)")
             }
             Self::ExileFromGraveyardCardTypes {
@@ -689,6 +695,21 @@ impl ExecutionNote for CostComponent {
                 "exile from your graveyard until {min_types} card types \
                  ({} so far): {}",
                 types.len(),
+                predicate.note()
+            ),
+            Self::Craft { slots, chosen, .. } if !slots.is_empty() => format!(
+                "exile {} other permanents you control or cards in your graveyard, one per slot \
+                 ({chosen} so far)",
+                slots.len()
+            ),
+            Self::Craft {
+                predicate,
+                min,
+                chosen,
+                ..
+            } => format!(
+                "exile {min} or more other permanents you control or cards in your graveyard \
+                 ({chosen} so far): {}",
                 predicate.note()
             ),
             Self::Mana { cost, help } => {
@@ -755,10 +776,11 @@ impl ExecutionNote for CostComponent {
             }
             Self::Loyalty(amount) => format!("loyalty {amount:+}"),
             Self::Source(how) => format!("{} this", paid_object_verb(*how)).to_ascii_lowercase(),
-            Self::ExileGrantor(_) => {
-                format!("exile {}", paid_object_name(&ObjectSelector::Grantor))
-            }
-            Self::TapGrantor(_) => format!("tap {}", paid_object_name(&ObjectSelector::Grantor)),
+            Self::Grantor(_, how) => format!(
+                "{} {}",
+                paid_object_verb(*how).to_ascii_lowercase(),
+                paid_object_name(&ObjectSelector::Grantor)
+            ),
         }
     }
 }
@@ -883,6 +905,7 @@ impl ExecutionNote for EventBinding {
                 }
             }
             EventBinding::Connive => "connive".into(),
+            EventBinding::Explore => "explore".into(),
         }
     }
 }

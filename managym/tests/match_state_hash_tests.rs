@@ -9,15 +9,15 @@ use rand_chacha::ChaCha8Rng;
 
 use managym::{
     cards::content_pack::{default_content_pack, ContentPack},
-    flow::turn::RecordedCast,
+    flow::turn::{AdditionalCombat, RecordedCast},
     state::{
-        ability::AbilityKey,
+        ability::{AbilityKey, AdditionalStep},
         card::{
             CardDefId, CardDefinition, Keyword, Keywords, PrintedCharacteristics, SpellProfile,
         },
         game_object::{PlayerId, PublicId, Timestamp},
         permanent::{CounterKind, Counters},
-        predicate::GraveyardArrival,
+        predicate::{CardPredicate, GraveyardArrival},
         stack_object::{SpellOnStack, StackObject},
         zone::ZoneType,
     },
@@ -475,20 +475,38 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
     combat
         .state
         .turn
-        .additional_combats
-        .push(managym::flow::turn::AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(AdditionalCombat::default());
     assert_ne!(combat.state.deterministic_hash(), hash);
-    combat.state.turn.additional_combats.make_mut()[0].attackers =
-        Some(managym::state::predicate::CardPredicate::creature());
-    let restricted = combat.state.deterministic_hash();
-    combat.state.turn.combat_attackers = Some(Box::new(
-        managym::state::predicate::CardPredicate::creature(),
-    ));
-    assert_ne!(combat.state.deterministic_hash(), restricted);
+    let legacy = serde_json::to_value(&combat.state.turn).unwrap();
+    assert_eq!(legacy["additional_combats"], serde_json::json!([{}]));
+    assert!(legacy.get("upkeep_only_after").is_none());
+    assert!(legacy.get("additional_phases").is_none());
+    let mut upkeeps_first = combat.clone();
+    upkeeps_first
+        .state
+        .turn
+        .add_steps(AdditionalStep::UpkeepAfterPhase, 2);
+    let mut combat_first = baseline.clone();
+    let turn = &mut combat_first.state.turn;
+    turn.add_steps(AdditionalStep::UpkeepAfterPhase, 2);
+    turn.push_additional_combat(AdditionalCombat::default());
+    assert_ne!(
+        upkeeps_first.state.deterministic_hash(),
+        combat_first.state.deterministic_hash()
+    );
+
+    let mut restricted = baseline.clone();
+    restricted
+        .state
+        .turn
+        .push_additional_combat(AdditionalCombat {
+            attackers: Some(CardPredicate::creature()),
+            ..Default::default()
+        });
+    let pending = restricted.state.deterministic_hash();
+    assert_ne!(combat.state.deterministic_hash(), pending);
+    restricted.state.turn.combat_attackers = Some(Box::new(CardPredicate::creature()));
+    assert_ne!(restricted.state.deterministic_hash(), pending);
 
     let mut declined = baseline.clone();
     declined.state.combat = Some(Box::default());

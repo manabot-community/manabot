@@ -11,6 +11,18 @@
       "reason": "Creator-set N/N token: endure N creates an N/N white Spirit creature token (CR 701.63a) and sets its base over the 0/0 definition (CR 111.3, not a CDA); ttdm #9 prints */* with no CDA text."
     }
   },
+  "90f6d606-55ca-4431-ae61-5d4f05259403": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Misty Salon (Smoky Lounge // Misty Salon, dsk) and Unwilling Vessel (dsk) create an X/X blue Spirit creature token with flying and set its base over the 0/0 definition (CR 111.3, 709.5, not a CDA); tdsk prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Misty Salon (Smoky Lounge // Misty Salon, dsk) and Unwilling Vessel (dsk) create an X/X blue Spirit creature token with flying and set its base over the 0/0 definition (CR 111.3, 709.5, not a CDA); tdsk prints */* with no CDA text."
+    }
+  },
   "d791c7af-1ba7-45ab-ad0c-be9ebc9e51f9": {
     "power": {
       "engine": "0",
@@ -85,16 +97,40 @@
       "reason": "Creator-defined token (CR 111.3): Overlord of the Hauntwoods creates a colorless Everywhere land token with every basic land type per its 2024-09-20 WotC ruling; tdsk #16 prints only 'Token Land'."
     }
   },
-  "90f6d606-55ca-4431-ae61-5d4f05259403": {
+  "008695e6-6d6f-4c16-bf05-377e8cc5f5ff": {
     "power": {
       "engine": "0",
       "scryfall": "*",
-      "reason": "Creator-set X/X token: Unwilling Vessel (dsk) creates an 'X/X blue Spirit creature token with flying' and sets its size over the 0/0 definition (CR 111.3, not a CDA); the token prints */* with no CDA text."
+      "reason": "Creator-set X/X token: Tumbleweed Rising and Dance of the Tumbleweeds (otj) create an X/X green Elemental creature token and set its base over the 0/0 definition (CR 111.3, not a CDA); totj #12 prints */* with no CDA text."
     },
     "toughness": {
       "engine": "0",
       "scryfall": "*",
-      "reason": "Creator-set X/X token: Unwilling Vessel (dsk) creates an 'X/X blue Spirit creature token with flying' and sets its size over the 0/0 definition (CR 111.3, not a CDA); the token prints */* with no CDA text."
+      "reason": "Creator-set X/X token: Tumbleweed Rising and Dance of the Tumbleweeds (otj) create an X/X green Elemental creature token and set its base over the 0/0 definition (CR 111.3, not a CDA); totj #12 prints */* with no CDA text."
+    }
+  },
+  "f92f2858-e524-4d23-b947-d4dff20e7f59": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: The Skullspore Nexus sets its base size from the total power of the dying nontoken creatures (CR 111.3, not a CDA); Scryfall prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: The Skullspore Nexus sets its base size from the total power of the dying nontoken creatures (CR 111.3, not a CDA); Scryfall prints */* with no CDA text."
+    }
+  },
+  "474c8cfe-71ce-46c7-8cf4-dfeae3c0e73b": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Mask of the Jadecrafter (bro) creates an X/X colorless Golem artifact creature token and sets its base over the 0/0 definition (CR 111.3, not a CDA); tbro prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Mask of the Jadecrafter (bro) creates an X/X colorless Golem artifact creature token and sets its base over the 0/0 definition (CR 111.3, not a CDA); tbro prints */* with no CDA text."
     }
   }
 }

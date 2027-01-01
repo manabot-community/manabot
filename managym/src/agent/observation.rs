@@ -4,7 +4,7 @@ pub use permanent::{CharacteristicsData, PermanentData};
 use crate::cards::names::NameOption;
 use crate::fast_hash::FastHashMap;
 use crate::flow::decision::SelectionOrigin;
-use crate::permanent_details::projected_activations;
+use crate::permanent_details::visible_activations;
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
 use crate::state::permission::{LeaveStack, PlayKeyword};
@@ -25,8 +25,8 @@ use crate::{
     state::{
         ability::{AbilityKey, AbilitySet, DayNight, HistoryTurn, PaymentCost, TurnCount},
         card::{
-            CardDefId, CardType, CardTypes, DamageSource, DamageTransform, ReplacementEffect,
-            Restriction,
+            ActivatedAbilityDefinition, CardDefId, CardType, CardTypes, DamageSource,
+            DamageTransform, ReplacementEffect, Restriction,
         },
         effect::{
             Affected, ContinuousEffect, CopyEffect, CopyException, MaxHandSize, Modification,
@@ -140,6 +140,10 @@ pub struct PlayerData {
     /// card in the game reads it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub damage_dealt_this_turn: Vec<(bool, u8, u32)>,
+    /// Distinct sources that dealt damage this turn (CR 120.2, 608.2h);
+    /// present only while a card in the game reads it.
+    #[serde(default, skip_serializing_if = "managym_state::is_zero")]
+    pub damage_sources_this_turn: u32,
     /// No maximum hand size for the rest of the game (Spirit Water Revival).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_maximum_hand_size: bool,
@@ -203,6 +207,10 @@ pub struct PlayerData {
     /// Spells this player cast this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast: u32,
+    /// Spells this player cast this turn from their hand (CR 601.2a); zero unless a
+    /// card in the game reads it.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub spells_cast_from_hand: u32,
     /// Spells this player cast during the preceding turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast_last_turn: u32,
@@ -223,7 +231,7 @@ pub struct PlayerData {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,
     /// Additional upkeep steps still to come this turn, on the active player's
-    /// row (CR 500.9).
+    /// row (CR 500.9–10).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_upkeep_steps: u32,
     /// Additional end steps still to come this turn, on the active player's
@@ -881,7 +889,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 126] = [
+pub const MODIFICATION_NAMES: [&str; 129] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -1008,6 +1016,9 @@ pub const MODIFICATION_NAMES: [&str; 126] = [
     "ExileLibraryInsteadOfPayLife",
     "CantActivate",
     "CantPlayFromHand",
+    Restriction::CantBecomeSuspected.name(),
+    "LookAtOpponentFaceDownCreatures",
+    "BlockRequirement",
 ];
 
 impl ContinuousEffectData {
@@ -1021,7 +1032,8 @@ impl ContinuousEffectData {
             &effect.modification,
             &subject,
             match effect.duration {
-                crate::state::effect::EffectDuration::WhileAffectedHasCounter(_) => {
+                crate::state::effect::EffectDuration::WhileAffectedHasCounter(_)
+                | crate::state::effect::EffectDuration::WhileAffectedHasDesignation(_) => {
                     format!("{:?}", effect.duration)
                 }
                 duration => <&'static str>::from(duration).to_owned(),
@@ -1103,7 +1115,17 @@ impl ContinuousEffectData {
     ) -> Self {
         use crate::state::ability::{EffectValue, ObjectSelector};
 
-        let mut data = Self::record(modification.record_name(), duration, source, timestamp);
+        // The retired `Modification::ExileIfWouldDie` record is carried by
+        // `GraveyardInstead` (see `token_renames`).
+        let name = match modification {
+            Modification::Replacement(effect)
+                if matches!(effect.as_ref(), ReplacementEffect::ExileIfWouldDie { .. }) =>
+            {
+                "GraveyardInstead"
+            }
+            _ => modification.record_name(),
+        };
+        let mut data = Self::record(name, duration, source, timestamp);
         match modification {
             Modification::Copy(values) => {
                 data.description = Some(format!("Copy of {}", values.definition.name));
@@ -1139,6 +1161,7 @@ impl ContinuousEffectData {
             | Modification::GrantEmbalm
             | Modification::TriggersAdditionalTime
             | Modification::AttackRequirement(_)
+            | Modification::BlockRequirement(_)
             | Modification::SetEnchant(_)
             | Modification::GrantActivated(_)
             | Modification::GrantTriggered(_) => {
@@ -1250,6 +1273,7 @@ impl ContinuousEffectData {
             | Modification::ExtraPowerUpActivation
             | Modification::ExtraBoastActivation
             | Modification::SeesOpponentsHands
+            | Modification::LookAtOpponentFaceDownCreatures
             | Modification::ControlledWhileSearchingLibrary
             | Modification::SearchedCardsExiled
             | Modification::CantLoseAndOpponentsCantWin
@@ -1267,7 +1291,7 @@ impl ContinuousEffectData {
     }
 
     /// Name the public choice while keeping runtime identities out of the program.
-    pub(super) fn name_public_choice(&mut self, game: &Game, effect: &ContinuousEffect) {
+    fn name_public_choice(&mut self, game: &Game, effect: &ContinuousEffect) {
         if let Some(crate::state::game_object::AttackTarget::Player(player)) =
             effect.modification.required_defender()
         {
@@ -1275,6 +1299,14 @@ impl ContinuousEffectData {
                 .description
                 .take()
                 .map(|text| text.replace("the chosen player", &game.state.players[player.0].name));
+            return;
+        }
+        if let Some(attacker) = effect.modification.required_attacker() {
+            let name = game.observed_object_name(attacker);
+            self.description = self
+                .description
+                .take()
+                .map(|text| text.replace("the chosen attacker", &name));
             return;
         }
         let Modification::Replacement(replacement) = &effect.modification else {
@@ -1310,24 +1342,6 @@ impl ContinuousEffectData {
         let mut data = Self::new(effect);
         data.name_public_choice(game, effect);
         data
-    }
-
-    fn for_player(game: &Game, player: PlayerId) -> Vec<Self> {
-        let mut list: Vec<_> = game
-            .state
-            .effects
-            .iter()
-            .filter(|effect| {
-                matches!(effect.affected, Affected::Player(id) | Affected::NextSpell(id) | Affected::NextSpellOfType(id, _) if id == player)
-            })
-            .map(|effect| Self::observed(game, effect))
-            .collect();
-        let statics = game.static_player_protections(player);
-        if !statics.is_empty() {
-            list.extend(statics.iter().map(Self::new));
-            list.sort_by_key(|effect| effect.timestamp);
-        }
-        list
     }
 }
 
@@ -1515,7 +1529,8 @@ impl crate::flow::game::PendingChoice {
             | Self::FreeCastChoice { object, .. }
             | Self::CastCostChoice { object, .. }
             | Self::AnnounceAdditionalCount { object, .. }
-            | Self::AnnounceX { object, .. } => Some(*object),
+            | Self::AnnounceX { object, .. }
+            | Self::TurnFaceUpX { object, .. } => Some(*object),
             Self::ChooseTargets { targeting, .. } => Some(targeting.object),
             Self::DivideAmount {
                 slots,
@@ -1693,6 +1708,33 @@ impl CombatRow {
     }
 }
 
+#[derive(Default)]
+struct ActivationProjections {
+    entries: std::collections::VecDeque<(
+        ActivatedAbilityDefinition,
+        (ActivatedAbilityDefinition, String),
+    )>,
+}
+
+impl ActivationProjections {
+    fn project(
+        &mut self,
+        ability: &ActivatedAbilityDefinition,
+    ) -> (ActivatedAbilityDefinition, String) {
+        if let Some((_, projected)) = self.entries.iter().find(|(key, _)| key == ability) {
+            return projected.clone();
+        }
+        let public = crate::cards::tokens::public_activation(ability);
+        let description = activated_ability_description(&public);
+        let projected = (public, description);
+        if self.entries.len() == 4 {
+            self.entries.pop_front();
+        }
+        self.entries.push_back((ability.clone(), projected.clone()));
+        projected
+    }
+}
+
 impl Observation {
     pub fn new<'a, I>(game: &Game, recent_events: I) -> Self
     where
@@ -1746,10 +1788,10 @@ impl Observation {
     /// the outcome separately from the board rows.
     pub(crate) fn public(game: &Game) -> Self {
         let [first, second] = [PlayerId(0), PlayerId(1)];
-        let player_data = |player| Self::player_data(game, player, first, None);
+        let shared = super::shared_effects::project(game);
+        let player_data = |player| Self::player_data(game, &shared, player, first, None);
         let mut observation = Self {
             decklists_closed: !game.state.disclosure.is_open(),
-            shared_effects: Some(super::shared_effects::project(game)),
             continuation: Vec::new(),
             decision: None,
             game_over: false,
@@ -1765,6 +1807,7 @@ impl Observation {
             agent_sideboard: Vec::new(),
             agent_permanents: Vec::new(),
             opponent: player_data(second),
+            shared_effects: Some(shared),
             opponent_cards: Vec::new(),
             opponent_permanents: Vec::new(),
             stack_objects: Vec::new(),
@@ -1803,7 +1846,7 @@ impl Observation {
         [
             observation.agent_permanents,
             observation.opponent_permanents,
-        ] = Self::project_permanents(game, first, None);
+        ] = observation.project_permanents(game, first, None);
         observation.rank_graveyards(game);
         observation.populate_stack_objects(game, None);
         observation
@@ -1883,7 +1926,7 @@ impl Observation {
         let agent_player = visible.viewer;
         let mut obs = Self::project_board(visible, expose_actions)?;
         [obs.agent_permanents, obs.opponent_permanents] =
-            Self::project_permanents(game, agent_player, Some(visible));
+            obs.project_permanents(game, agent_player, Some(visible));
         [obs.agent_cards, obs.opponent_cards] = obs.project_cards(visible);
         obs.rank_graveyards(game);
         obs.agent_sideboard = visible
@@ -1976,10 +2019,11 @@ impl Observation {
                 focus: Vec::new(),
             });
 
-        let player_data = |player| Self::player_data(game, player, agent_player, Some(visible));
+        let shared = super::shared_effects::project(game);
+        let player_data =
+            |player| Self::player_data(game, &shared, player, agent_player, Some(visible));
 
         let mut obs = Self {
-            shared_effects: Some(super::shared_effects::project(game)),
             continuation: Vec::new(),
             decision: None,
             decklists_closed: !game.state.disclosure.is_open(),
@@ -1992,6 +2036,7 @@ impl Observation {
             agent_sideboard: Vec::new(),
             agent_permanents: Vec::new(),
             opponent: player_data(opponent_player),
+            shared_effects: Some(shared),
             opponent_cards: Vec::new(),
             opponent_permanents: Vec::new(),
             stack_objects: Vec::new(),
@@ -2006,6 +2051,7 @@ impl Observation {
 
     fn player_data(
         game: &Game,
+        shared: &[super::shared_effects::SharedEffectData],
         player: PlayerId,
         agent: PlayerId,
         visible: Option<&View<'_>>,
@@ -2155,6 +2201,14 @@ impl Observation {
             } else {
                 game.state.turn.damage_totals(player).collect()
             },
+            damage_sources_this_turn: if game
+                .pool_history_reads
+                .reads(crate::flow::history_reads::HistoryMask::DAMAGE_SOURCES)
+            {
+                game.state.turn.damage_sources(&[player]) as u32
+            } else {
+                0
+            },
             hand_only_until: game
                 .hand_only_until(player)
                 .map(|until| game.state.players[until.0].id.0 as i32),
@@ -2196,6 +2250,16 @@ impl Observation {
                 HistoryTurn::ThisTurn,
                 TurnCount::SpellsCast,
             ),
+            spells_cast_from_hand: if game.history_reads().reads(
+                crate::flow::history_reads::PlayerHistoryFact::SpellsCastFromHand
+                    .bit(HistoryTurn::ThisTurn),
+            ) {
+                game.state
+                    .turn
+                    .count(player, HistoryTurn::ThisTurn, TurnCount::SpellsCastFromHand)
+            } else {
+                0
+            },
             spells_cast_last_turn: game.state.turn.count(
                 player,
                 HistoryTurn::LastTurn,
@@ -2217,12 +2281,12 @@ impl Observation {
                 })
                 .collect(),
             additional_combats: if game.active_player() == player {
-                game.state.turn.additional_combats.len() as u32
+                game.state.turn.additional_combats().count() as u32
             } else {
                 0
             },
             additional_upkeep_steps: if game.active_player() == player {
-                game.state.turn.additional_upkeep_steps
+                game.state.turn.total_additional_upkeep_steps()
             } else {
                 0
             },
@@ -2231,7 +2295,7 @@ impl Observation {
             } else {
                 0
             },
-            effects: ContinuousEffectData::for_player(game, player),
+            effects: super::shared_effects::player_effects(game, player, shared),
         }
     }
 
@@ -2332,19 +2396,36 @@ impl Observation {
     }
 
     fn project_permanents(
+        &self,
         game: &Game,
         agent_player: PlayerId,
         viewer: Option<&View<'_>>,
     ) -> [Vec<PermanentData>; 2] {
+        // Grouped payloads can interleave even at one timestamp. Restore the
+        // native record positions before looking up each exact appearance.
+        let mut by_record: SmallVec<[Option<&ContinuousEffectData>; 8]> =
+            smallvec![None; game.state.effects.iter().len()];
+        if !by_record.is_empty() {
+            for group in self.shared_effects.iter().flatten() {
+                for member in &group.members {
+                    // Static player protections follow the native records.
+                    if let Some(slot) = by_record.get_mut(member.order) {
+                        *slot = Some(&group.effect);
+                    }
+                }
+            }
+        }
         let sides = [agent_player, PlayerId((agent_player.0 + 1) % 2)];
         let mut rows = sides
             .map(|player| Vec::with_capacity(game.state.zones.size(ZoneType::Battlefield, player)));
         let ids = sides
             .into_iter()
             .flat_map(|player| game.iter_battlefield_including_phased_out(player));
+        let crewers = game.state.turn.crewer_counts(game.history_reads());
         let combat = CombatRow::project(game);
         let cant_be_blocked = game.blocking_restriction();
         let mut limits = [None; 2];
+        let mut projections = ActivationProjections::default();
         for (perm_id, characteristics) in game.characteristics_many(ids) {
             let permanent = game.state.permanents[perm_id].as_ref().unwrap();
             let side = usize::from(permanent.controller != agent_player);
@@ -2355,6 +2436,7 @@ impl Observation {
                     game,
                     permanent,
                     &characteristics,
+                    &by_record,
                     viewer,
                     if combat.is_empty() {
                         CombatRow::default()
@@ -2362,6 +2444,8 @@ impl Observation {
                         combat.get(&perm_id).copied().unwrap_or_default()
                     },
                     cant_be_blocked(perm_id),
+                    crewers(permanent.object),
+                    &mut projections,
                     &mut limits[permanent.controller.0],
                 )
             });
@@ -2405,13 +2489,17 @@ impl Observation {
         cards.push(Self::card_data(game, id, zone, card, false, adds_types));
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn permanent_data(
         game: &Game,
         permanent: &Permanent,
         characteristics: &Characteristics,
+        by_record: &[Option<&ContinuousEffectData>],
         viewer: Option<&View<'_>>,
         combat: CombatRow,
         cant_be_blocked_this_turn: bool,
+        crewers_this_turn: u32,
+        projections: &mut ActivationProjections,
         limits: &mut Option<ActivationLimits>,
     ) -> PermanentData {
         let live = &game.state[permanent.object];
@@ -2441,8 +2529,8 @@ impl Observation {
         } else {
             characteristics.spent_activation_counts(permanent, face)
         };
-        let (activations, used_abilities) = if characteristics.activated_abilities.is_empty() {
-            (Vec::new(), Vec::new())
+        let (projected, used_abilities) = if characteristics.activated_abilities.is_empty() {
+            (Default::default(), Vec::new())
         } else {
             let limits =
                 *limits.get_or_insert_with(|| game.activation_limits(permanent.controller));
@@ -2453,17 +2541,11 @@ impl Observation {
                 .filter(|(_, ability)| game.activation_used(permanent, ability, limits))
                 .map(|(index, _)| index)
                 .collect();
-            (projected_activations(characteristics).collect(), used)
+            let projected = visible_activations(characteristics)
+                .map(|entry| projections.project(&entry.ability))
+                .unzip();
+            (projected, used)
         };
-        let descriptions = if activations.is_empty() {
-            Vec::new()
-        } else {
-            activations
-                .iter()
-                .map(activated_ability_description)
-                .collect()
-        };
-        let projected = (activations, descriptions);
         let (
             (remaining_activations, remaining_activated_abilities),
             (granted_mana_activations, granted_mana_abilities),
@@ -2479,10 +2561,12 @@ impl Observation {
                 object.mana_cost.as_ref(),
             );
         let mut exile_if_dies_this_turn = false;
-        let mut effects = Vec::new();
-        for effect in game.state.effects.on(permanent.object) {
-            exile_if_dies_this_turn |= Game::exiles_instead_of_dying(effect);
-            effects.push(ContinuousEffectData::observed(game, effect));
+        let indices = game.state.effects.indices_on(permanent.object);
+        let mut effects = Vec::with_capacity(indices.len());
+        for &i in indices {
+            exile_if_dies_this_turn |=
+                Game::exiles_instead_of_dying(&game.state.effects.as_slice()[i]);
+            effects.push(by_record[i].expect("projected effect record").clone());
         }
         // Ally is a creature type, Lesson is a spell type.
         let mut is_ally = characteristics.has_all_creature_types();
@@ -2550,7 +2634,10 @@ impl Observation {
             )
         };
         permanent::PermanentData {
-            chosen: match permanent.chosen.as_deref() {
+            chosen: match viewer.map_or_else(
+                || permanent.chosen.as_deref(),
+                |v| v.permanent_chosen(permanent),
+            ) {
                 Some(crate::state::permanent::ValueChoice::Objects(_)) => None,
                 choice => choice.cloned(),
             },
@@ -2717,6 +2804,7 @@ impl Observation {
             face_down,
             dealt_damage_this_turn: permanent.history.taken_this_turn(),
             damage_received_this_turn: turn.damage_received_by(permanent.object),
+            crewers_this_turn,
             has_dealt_damage: permanent.history.dealt_damage(),
             has_dealt_damage_this_turn: permanent.history.dealt_this_turn(),
             tapped_this_turn: permanent.history.tapped_this_turn(),
@@ -2757,6 +2845,14 @@ impl Observation {
                 let ids = turn
                     .crewed_vehicles(permanent.object)
                     .filter_map(|vehicle| game.state.permanent_of(vehicle));
+                sorted_public_ids(game, ids)
+            },
+            saddled_mounts: if turn.saddled_this_turn.is_empty() {
+                Vec::new()
+            } else {
+                let ids = turn
+                    .saddled_mounts(permanent.object)
+                    .filter_map(|mount| game.state.permanent_of(mount));
                 sorted_public_ids(game, ids)
             },
             chosen_permanents: if let Some(ValueChoice::Objects(objects)) =
@@ -2949,11 +3045,10 @@ impl Observation {
         // A cast still being announced has no receipt yet, but its route
         // already names the keyword it is cast with.
         let cast_with = match stack_object {
-            StackObject::Spell(spell) => spell.spent.cast_keyword().or_else(|| {
-                game.pending_spell_cast()
-                    .filter(|(object, _)| *object == spell.object)
-                    .and_then(|(object, cast)| game.cast_keyword(object, cast))
-            }),
+            StackObject::Spell(spell) => spell
+                .spent
+                .cast_keyword()
+                .or_else(|| game.pending_spell_cast_keyword(spell.object)),
             _ => None,
         };
         let harmonizing = cast_with == Some(PlayKeyword::Harmonize);
@@ -3146,6 +3241,7 @@ impl Observation {
             flashback: matches!(stack_object, StackObject::Spell(spell)
                 if spell.leave_stack == LeaveStack::Exile && !harmonizing),
             chosen_creature_type: match stack_object {
+                StackObject::ActivatedAbility(a) => a.paid.creature_type().map(str::to_owned),
                 StackObject::Spell(spell) => spell.spent.creature_type().map(str::to_owned),
                 _ => None,
             },
@@ -3451,22 +3547,29 @@ impl Observation {
             | GameEvent::LastCounterRemoved { .. }
             | GameEvent::ClassLevelGained { .. }
             | GameEvent::BecameMonstrous { .. }
+            | GameEvent::PermanentSaddled { .. }
             | GameEvent::CreatureEnlisted { .. }
+            | GameEvent::Explored { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
             | GameEvent::FacedDilemma { .. }
             | GameEvent::CoinFlipped { .. }
             | GameEvent::DieRolled { .. }
             | GameEvent::Surveilled { .. }
+            | GameEvent::ManifestedDread { .. }
             | GameEvent::Connived { .. }
             | GameEvent::RingTempted { .. }
+            | GameEvent::Discovered { .. }
             | GameEvent::Investigated { .. }
             | GameEvent::Foraged { .. }
+            | GameEvent::CollectedEvidence { .. }
+            | GameEvent::SolvedCase { .. }
             | GameEvent::GaveGift { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::AttackersUnblocked { .. }
             | GameEvent::BlocksAssigned(_)
             | GameEvent::CardCycled { .. }
+            | GameEvent::CardPlotted { .. }
             | GameEvent::CrewsOrSaddles { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
         }
@@ -3673,15 +3776,12 @@ impl Observation {
             Action::PayLifeToAddMana { .. } => SmallVec::new(),
             Action::ChooseTrigger { .. } => trigger
                 .and_then(|t| t.source_ref())
-                .and_then(|object| visible.reference(object).object)
+                .and_then(|object| visible.live_reference(object)?.object)
                 .map(|id| smallvec![PublicId(id as u32)])
                 .unwrap_or_default(),
             Action::PlayLand { object, .. } | Action::CastSpell { object, .. }
-                if let Some(PlayRoute::Static {
-                    source,
-                    kind: Some(_),
-                    ..
-                }) = route =>
+                if let Some(PlayRoute::Static { source, .. }) = route
+                    && game.state.live(source).is_some() =>
             {
                 smallvec![game.state[object].id, game.state[source].id]
             }
@@ -3878,7 +3978,7 @@ impl Observation {
                     _ => {}
                 }
                 let source = suspended
-                    .and_then(|s| s.frame.source())
+                    .and_then(|s| s.execution.source())
                     .or_else(|| game.pending_choice.as_ref()?.focus_object(game));
                 visible.source_focus(source).into_iter().collect()
             }
@@ -4284,7 +4384,7 @@ mod focus_tests {
     #[test]
     fn pending_ability_focus_respects_the_chooser_and_has_no_off_stack_fallback() {
         use crate::{
-            flow::{decision::EffectFrame, turn::PlayerControl},
+            flow::{decision::Frame, turn::PlayerControl},
             state::{
                 ability::{Effect, PlayerControlDuration},
                 game_object::PlayerId,
@@ -4294,14 +4394,14 @@ mod focus_tests {
         let mut game = focus_game();
         let source = game.state.zones.zone_objects(ZoneType::Hand, owner)[0];
         let id = game.state[source].id.0 as i32;
-        let mut frame = EffectFrame::new(
+        let mut frame = Frame::new(
             player,
             vec![Effect::ChooseOne {
                 options: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
             }],
         );
         frame.bind_source(Some(source), Some(source));
-        game.run_frame(frame);
+        game.run_execution(frame).unwrap();
 
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         let hidden = Observation::for_player(&game, player);
@@ -4341,7 +4441,7 @@ mod focus_tests {
         use crate::{
             agent::action::Action,
             flow::{
-                decision::{Decision, EffectFrame},
+                decision::{Decision, Frame},
                 proposed_event::{EventBinding, ZoneEntry},
             },
             state::{
@@ -4364,9 +4464,9 @@ mod focus_tests {
                 then: Vec::new(),
             }];
         let entry = game.zone_move_proposal(token, ZoneType::Battlefield, ZoneEntry::default());
-        let mut frame = EffectFrame::new(player, Vec::new());
+        let mut frame = Frame::new(player, Vec::new());
         frame.batch = Some(game.event_batch(EventBinding::None, [entry]));
-        game.run_frame(frame);
+        game.run_execution(frame).unwrap();
         assert!(matches!(
             game.state.suspended_decision.as_ref().unwrap().decision,
             Decision::EnterAsCopy { object_id, .. } if object_id == token
@@ -4413,6 +4513,13 @@ mod characteristics_tests {
             for (first, second, viewer) in [(a, b, Some(a)), (b, a, Some(b)), (a, b, None)] {
                 let seat = viewer.map(|id| game.view(id).unwrap());
                 let viewer = seat.as_ref();
+                let effects: Vec<_> = game
+                    .state
+                    .effects
+                    .iter()
+                    .map(|effect| ContinuousEffectData::observed(game, effect))
+                    .collect();
+                let by_record: Vec<_> = effects.iter().map(Some).collect();
                 let mut expected = [Vec::new(), Vec::new()];
                 let mut limits = [None; 2];
                 for player in [first, second] {
@@ -4423,15 +4530,18 @@ mod characteristics_tests {
                             game,
                             permanent,
                             &game.characteristics(id),
+                            &by_record,
                             viewer,
                             CombatRow::default(),
                             false,
+                            game.state.turn.crewers_of(permanent.object),
+                            &mut ActivationProjections::default(),
                             &mut limits[permanent.controller.0],
                         ));
                     }
                 }
                 assert_eq!(
-                    Observation::project_permanents(game, first, viewer),
+                    Observation::public(game).project_permanents(game, first, viewer),
                     expected
                 );
             }
@@ -4549,6 +4659,54 @@ mod characteristics_tests {
     }
 
     #[test]
+    fn player_rows_preserve_selectors_duplicates_and_static_protection_order() {
+        use crate::state::{card::StaticAbility, effect::EffectDuration};
+
+        let (a, b) = (PlayerId(0), PlayerId(1));
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", [("Absolute Virtue".into(), 20)].into()),
+                PlayerConfig::new("b", [("Forest".into(), 20)].into()),
+            ],
+            111,
+            false,
+        );
+        game.scenario_force_battlefield(a, "Absolute Virtue", true)
+            .unwrap();
+        let targets = [
+            Affected::NextSpell(a),
+            Affected::NextSpellOfType(a, CardType::Creature),
+            Affected::NextSpellOfType(a, CardType::Instant),
+            Affected::NextSpell(a),
+            Affected::NextSpell(b),
+        ];
+        for duration in [EffectDuration::EndOfTurn, EffectDuration::Indefinite] {
+            game.apply_continuous(
+                None,
+                a,
+                targets,
+                Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered)),
+                duration,
+            );
+        }
+        let statics = game.static_player_protections(a);
+        assert_eq!(statics.len(), 1);
+        let expected = |player| {
+            let mut rows: Vec<_> = game.state.effects.iter().chain(&statics)
+                .filter(|record| matches!(record.affected, Affected::Player(id) | Affected::NextSpell(id) | Affected::NextSpellOfType(id, _) if id == player))
+                .map(|record| ContinuousEffectData::observed(&game, record)).collect();
+            rows.sort_by_key(|row| row.timestamp);
+            rows
+        };
+        let public = Observation::public(&game);
+        let other = Observation::for_player(&game, b);
+        assert_eq!(public.agent.effects, expected(a));
+        assert_eq!(public.opponent.effects, expected(b));
+        assert_eq!(other.opponent.effects, public.agent.effects);
+        assert_eq!(other.agent.effects, public.opponent.effects);
+    }
+
+    #[test]
     fn permanent_effects_follow_each_appearance_in_timestamp_order() {
         use crate::state::effect::EffectDuration;
 
@@ -4582,6 +4740,15 @@ mod characteristics_tests {
                 EffectDuration::Indefinite,
             );
         }
+
+        // Equal payloads share one header, including repeated memberships.
+        game.apply_continuous(
+            None,
+            a,
+            [land, spirit, land].map(Affected::Object),
+            Modification::LoseAllAbilities,
+            EffectDuration::Indefinite,
+        );
 
         let check = |game: &Game, objects: [ObjectId; 3]| {
             for viewer in [a, b] {
@@ -4974,7 +5141,13 @@ impl View<'_> {
                     Decision::SelectObjects {
                         from: Some(domain), ..
                     } if !domain.whole_zones().is_empty() => {
-                        domain.whole_zone_objects(game).collect()
+                        // Face-down exiled cards stay hidden from a whole-zone
+                        // choice (CR 406.3); the Exile pass reveals those the
+                        // viewer may look at.
+                        domain
+                            .whole_zone_objects(game)
+                            .filter(|&object_id| !game.is_face_down_in_exile(object_id))
+                            .collect()
                     }
                     // A search of the library and outside the game (CR 400.11)
                     // pools both; the library cards in it are as visible to the
@@ -5134,7 +5307,7 @@ mod tests {
     fn graveyard_lessons_count_each_card_once_during_a_pending_entry() {
         use crate::{
             agent::env::{Env, RestoreOptions},
-            flow::{decision::EffectFrame, proposed_event::EventBinding},
+            flow::{decision::Frame, proposed_event::EventBinding},
         };
 
         let (first, second) = (PlayerId(0), PlayerId(1));
@@ -5172,10 +5345,10 @@ mod tests {
         let copy =
             game.create_spell_copy(game.state[source].clone(), id, second, ZoneType::Graveyard);
 
-        let mut frame = EffectFrame::new(first, vec![]);
+        let mut frame = Frame::new(first, vec![]);
         let entry = game.zone_move_proposal(voice, ZoneType::Battlefield, ZoneEntry::default());
         frame.batch = Some(game.event_batch(EventBinding::None, [entry]));
-        game.run_frame(frame);
+        game.run_execution(frame).unwrap();
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         assert_eq!(game.pending_public_objects(), [voice]);
 
@@ -5278,6 +5451,7 @@ mod tests {
                     controller: owner,
                     discarded: false,
                     madness_fallback: false,
+                    craft_material: false,
                     face_down,
                     public_source: false,
                     visible: false,

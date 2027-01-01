@@ -18244,7 +18244,7 @@ fn bumi_unleashed_adds_a_land_creature_only_combat_phase() {
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, bumi);
     s.advance_until(
-        |sc| !sc.game().state.turn.additional_combats.is_empty(),
+        |sc| sc.game().state.turn.additional_combats().next().is_some(),
         "Bumi's combat damage trigger resolves".into(),
     );
     settle(&mut s);
@@ -19468,7 +19468,7 @@ fn sozin_payment_setup() -> Scenario {
         .suspended_decision
         .as_ref()
         .unwrap()
-        .frame
+        .execution
         .targets
         .slots
         .is_empty());
@@ -20752,12 +20752,7 @@ fn secret_of_bloodbending_control_does_not_extend_into_an_extra_combat() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(managym::flow::turn::AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(managym::flow::turn::AdditionalCombat::default());
     s.advance_to_active_step(1, StepKind::EndOfCombat);
     s.advance_to_active_step(1, StepKind::BeginningOfCombat);
     assert!(s.game().state.turn.player_controls.is_empty());
@@ -21911,6 +21906,8 @@ fn hog_monkey_activation_trigger_goes_above_the_exhaust_ability() {
                 source: CardPredicate::subtype("Monkey"),
                 exhaust_only: false,
                 nonmana_only: false,
+                targets: managym_state::ability::SpellTargetFilter::Any,
+                any_zone: false,
             },
             intervening_if: None,
             program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),

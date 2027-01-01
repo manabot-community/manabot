@@ -339,6 +339,14 @@ compute the requested facts from the actual face.
   before moves or shuffles erase evidence. Borrow [`game.view(viewer)?`](src/flow/view.rs)
   once per position to share visibility checks across observations, policy input,
   descriptions and sampling. See [viewer roles](../docs/engine.md#observations).
+- [**Execution**](src/flow/decision.rs) keeps the active frame inline and
+  its callers in a vector. Child scopes inherit bindings and return selected
+  results. [Lexical blocks](src/flow/decision/program.rs) share both with
+  their enclosing scope.
+- [**Event batches**](src/flow/proposed_event.rs) keep stable event IDs
+  across replacements. A single proposal and its first replacement fit inline.
+- [**PaymentProblem**](src/flow/mana/problem.rs) checks a candidate against
+  the menu's shared supply and finds an ordered payment when needed.
 
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never
@@ -1693,11 +1701,11 @@ the whole chosen clause, including retargeting. Named searches retain native
 permission to inspect the searched zones only during the instruction. Semantic
 capture uses that permission too.
 
-Mana offers and waterbend affordability ask whether payment can finish.
-Automatic production uses an executable witness from `flow/mana.rs`.
-A mana source is reserved while its printed
-upfront cost is pending; `Decision::ManaUpfront` retains the parent decision
-and frame. [Choose X](#manual-mana-sources) before paying an inline mana
+Mana offers and waterbend use the same [payment solver](src/flow/mana/problem.rs)
+as automatic payment. The action mask asks whether payment can finish after
+each choice. Automatic payment follows an ordered witness. `Decision::ManaUpfront`
+reserves the source and retains the parent decision and frame.
+[Choose X](#manual-mana-sources) before paying an inline mana
 ability's upfront cost. Once payment finishes, tap, life and sacrifice costs
 commit and the player chooses the output colors.
 Mana abilities do not create stack objects. A delayed mana trigger such as Molten Tide joins the
@@ -1737,8 +1745,12 @@ counted tap cost, eligible members of the same class share one check, and
 each tap can pay the counted cost or produce mana. Taps like Molt Tender's
 share the graveyard cards left after reserved exiles. If a permanent can
 also tap for free and the exile abilities pay different sets of pips, the
-engine checks the competing uses by exact search. Priority windows and
-exact search forks share each player's unreserved sources and their index.
+engine checks the competing uses by exact search.
+[Collect-evidence](../docs/engine.md#collect-evidence-mana-abilities) and
+[forage mana abilities](../docs/engine.md#forage-mana-abilities) also require
+exact search because each Food or graveyard card can pay only one cost.
+Priority windows and exact search forks share each player's unreserved
+sources and their index.
 On a board where every mana ability requires tapping its source, the scan
 also counts the most each permanent can contribute in mana or a waterbend
 tap. An independent payment that exceeds this total plus the ordinary mana
@@ -1845,11 +1857,12 @@ immutable entries, source lists, output alternatives and tap-candidate lists.
 Reservations detach source lists on writes. Debug builds recompute every hit.
 The cache stays outside hashes and observations.
 
-A cached board profile identifies when a payment step can change a later
-cost, what mana an ability produces, or whether it can activate. In those
-cases, `PaymentModel` tries activations, taps, delve reservations and choices on
-game forks. Once the player has chosen the objects for an activation, the
-fork tries to pay its fee from its own mana pool before scanning sources.
+A cached board profile (`PaymentMask` and `BoardArithmeticProfile`) identifies
+when a payment step can change a later cost, what mana an ability produces, or
+whether it can activate. For these interactions, coupled search tries activations,
+taps, delve reservations and choices on game forks. Once the player has chosen
+the objects for an activation, the fork tries to pay its fee from its own mana
+pool before scanning sources.
 The fork can finish with the pure solver once its remaining sources suffice.
 The search remembers failed payment states within the query. Its key includes the
 remaining obligations, board resources and continuation. Each branch tests
@@ -2034,17 +2047,12 @@ cards kept on top and keeps the chosen prefix private. The obligation codes
 are 27 for top order and 23 for bottom order. For top order, the mode gives
 the committed prefix length.
 
-`EffectFrame::completion` owns the return destination: the interrupted scope,
-a retained caller decision, a completed-operation event, root spell cleanup,
-or root priority. Completion events fire before the caller's suffix; Scry and
-Surveil wait for every partition and ordering choice. `continue_resolution` runs
-any pending batch before exposing the next decision. An `EventBatch` on the active
-frame retains every proposal, applied replacement identity, pre-departure facts
-and result until replacement choices and consequent linked returns finish. The
-affected player chooses each replacement; applicability is recomputed after every
-transformation. No member
-commits until the complete batch is ready. Native obligation code 29 names this
-choice, with source-specific labels and focus.
+During [resolution](../docs/engine.md#resolution-contracts), `run_execution`
+finishes the active frame's event batch before exposing the next decision.
+Scry and Surveil wait for every partition and ordering choice. Their completion
+events fire before the caller resumes. The affected player chooses replacement
+order (native obligation code 29). The engine rechecks applicability after
+each change and commits the batch together.
 
 Entry replacement filters apply continuous effects to the proposed permanent
 while battlefield counts still describe the position before the batch.
@@ -2060,20 +2068,21 @@ With four red devotion, Purphoros, God of the Forge likewise enters untapped
 under Authority (CR 614.12). Its own `{R}` brings devotion to five on arrival,
 so it triggers Authority and can enter attacking (CR 508.4).
 
-Mana activation sacrifice effects retain their output and parent payment there
-after upfront mana, tap and life costs commit. Returning from a linked-entry
-replacement restores the saved decision without paying costs again or opening
-priority. Combat, SBA departures, spell finalization, activated costs, token
-entry and Surveil movement use this owner. SBA progress distinguishes stable,
-changed and pending; a pending turn action cannot enter priority stabilization.
-Immediate fixture/arithmetic helpers require completion without a question and
-fail explicitly if used for a choice-bearing event. Sacrifice facts match their
-pre-move subjects after replacement choices and before any batch member leaves;
-trigger placement still waits for resolution. Policy inputs link visible
-results and proposals to the resolving program. Each frame that reads a departed
-object carries its last-known snapshot. Catalog-matched copies use a
-definition reference and ordered exceptions. Decision context and capture
-render text with the same projection.
+A mana ability that requires a sacrifice retains its output and parent payment
+through any linked entry choices. The caller resumes without paying twice or
+opening priority. A pending state-based action also waits for its decision
+before priority can pass.
+
+Without a caller, immediate batches decline optional replacements and return
+`AgentError` for mandatory choices. Turn draws propagate errors through
+`Game::step`. The fixture helper `Game::draw_cards` stops drawing on failure.
+
+Sacrifice facts match their pre-move subjects after replacement choices and
+before any batch member leaves. Trigger placement still waits for resolution.
+Policy inputs link visible results and proposals to the resolving program.
+Each frame that reads a departed object carries its last-known snapshot.
+Catalog-matched copies use a definition reference and ordered exceptions.
+Decision context and capture render text with the same projection.
 See [relations and facts](../docs/observation-and-model.md#relations-and-facts)
 for the distinction between current state and a lasting effect.
 
@@ -2086,6 +2095,9 @@ permanent tapped to crew this turn (CR 702.122a), recorded when the crew cost
 is paid, so a countered crew ability still counts (CR 702.122d). Either one
 leaving and returning breaks the relation (CR 400.7);
 `TriggerSubject::CrewedByThis` reads it.
+A permanent's `saddled_mounts` is the same relation for saddle costs (CR 702.171c),
+kept apart from crew; the `saddled_source_this_turn` predicate reads it against the
+asking Mount's exact appearance, so a blinked Mount or saddler starts over.
 For combat damage to a player, `combat_damage_to_players` lists the seats hit
 by that exact source this turn. An activated ability on the stack retains
 this information when its source leaves. Steel Hellkite checks those
@@ -2262,7 +2274,10 @@ Two objects in the same zone (or outside-game sideboard entries for
   that only copies the spell keeps its targets and choices and allows
   equivalent lands to share a payment offer.
 - **No layer-ordering timestamp or hidden identity.** Face-down objects never
-  fold in any zone. Battlefield permanents with any keyword counter, or with
+  fold in any zone, and battlefield permanents carrying an unrevealed
+  [secret choice](../docs/engine.md#secret-permanent-choices) never fold for
+  either seat (so multi-copy target offers never leak whether two copies chose
+  the same value). Battlefield permanents with any keyword counter, or with
   a layered static ability (printed or granted) that does more than grant
   their own triggered ability, never fold; equal ordinary counters (such as
   three tokens each carrying one `+1/+1` counter) still fold.
@@ -2546,6 +2561,35 @@ Wizard's Rockets, finishes casting the spell, and puts the draw trigger on the
 stack above it. Deliberate priority activations still leave both `X` and color
 picks to the player under `mana_payment="auto"`.
 
+Cryptex asks you to choose graveyard cards with total mana value at least 3
+(`Exile <Name> to pay`). Exiling the chosen cards together puts an unlock
+counter on Cryptex and lets you produce one mana of any color.
+
+- With `mana_payment="manual"`, once you reach 3 you can choose
+  `Finish exiling cards` or select more eligible cards before choosing a color.
+- With `mana_payment="auto"`, the payer can activate Cryptex for a spell.
+  You choose the cards. The payer finishes at 3 or more and picks the needed
+  color. When you activate Cryptex at priority, you still choose the color.
+
+Two Cryptexes can fund a two-mana spell with graveyard mana values `[3, 2, 1]`.
+If you pick the 2 first, the game saves the 3 for the second activation.
+With `[2, 2, 2]`, each activation needs two cards, so only one can be paid.
+
+Thornvault Forager can tap for `{G}` or tap and forage for two mana in any
+combination of colors. Choose `Sacrifice <Name> (forage)` to spend a Food,
+or `Exile <Name> (forage)` to start choosing three graveyard cards. The first
+exile pick commits you to that payment. All three cards leave together.
+
+- At priority you choose from all 15 color pairs, including two of one color.
+- During manual payment you see only picks and color pairs that let you
+  finish paying the spell or ability.
+- During automatic payment the engine can activate the Forager and choose
+  the colors. You still choose what to forage with, subject to `skip_trivial`.
+
+With two Foragers, a nontoken Food, and two cards in your graveyard,
+sacrifice the Food to the first Forager. It becomes the third card the
+second Forager can exile. A Food token cannot supply that third card.
+
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat
 [asks for it](#mana-taps-at-priority-and-during-payment).
@@ -2570,6 +2614,12 @@ chooses counters. Announcing X turns `RemoveCountersX` into a fixed
 [counter-removal cost](../docs/engine.md#counter-removal-costs) on the source
 (The Astonishing Ant-Man) or player (Chthonian Nightmare). At X = 0, any
 other costs still apply.
+
+`RevealChosen` (A Killer Among Us) requires the activating player to be the
+player who secretly chose for that permanent. Paying it reveals the choice onto
+the permanent right before any co-occurring sacrifice commits so last known
+information carries it into resolution and both seats see the revealed creature
+type on the stack ([secret permanent choices](../docs/engine.md#secret-permanent-choices)).
 
 ### Mana taps at priority and during payment
 
@@ -3150,6 +3200,14 @@ turn, using their resources. If they skip that turn, control waits. Each
 resolved trigger gives them an extra turn afterward, even if another effect
 takes over their decisions. See [Player control](../docs/engine.md#player-control)
 for turn order and visibility.
+
+### Additional upkeep steps after combat
+
+When Obeka, Splitter of Seconds deals 2 combat damage to a player, you get
+two upkeeps after combat. You skip untap and draw in both. Phyrexian Arena
+triggers twice, while Mishra's Bauble and Paradox Haze do not repeat.
+See [Additional steps and upkeep-only phases](../docs/engine.md#additional-steps-and-upkeep-only-phases)
+for how extra combats affect the order.
 
 ## Licence
 

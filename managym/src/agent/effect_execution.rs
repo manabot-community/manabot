@@ -28,8 +28,8 @@ use crate::{
     },
     flow::{
         decision::{
-            pile_members, Decision, DecisionBranch, EffectFrame, FrameCompletion, PileOutcome,
-            ResolutionRef, RetainedDeparture, SpendCompletion,
+            pile_members, Decision, DecisionBranch, FrameRef, PileOutcome, ResolutionRef,
+            RetainedDeparture, ReturnAction, RootCompletion, SpendCompletion,
         },
         event::GameEvent,
         game::{ActivationSource, CastChoices, DivisionParent, Game, HarmonizeTap, PendingChoice},
@@ -44,7 +44,7 @@ use crate::{
         ability::{ContextMask, Effect, EffectValue},
         card::CardDefId,
         effect::CopyException,
-        game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, Target},
+        game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
         stack_object::{
@@ -112,6 +112,8 @@ execution_fields! {
     X, "X", 1_416_018_423;
     CONNIVE_COUNT, "connive count", 1_145_485_783;
     CONNIVE, "connive", 811_026_396;
+    EXPLORE, "explore", 854_752_432;
+    EXPLORING_CREATURE, "exploring creature", 466_709_480;
     POWER_AS_IT_LEFT_THE_GRAVEYARD, "power as it left the graveyard", 1_515_549_180;
     TOUGHNESS_AS_IT_LEFT_THE_GRAVEYARD, "toughness as it left the graveyard", 2_061_292_433;
     CONNIVING_CREATURE, "conniving creature", 1_509_130_976;
@@ -163,6 +165,7 @@ execution_fields! {
     CAST_FROM_HAND, "cast from hand", 385_969_815;
     CAST_FROM_GRAVEYARD, "cast from graveyard", 874_320_271;
     EXILE_INSTANTS_AND_SORCERIES, "exile instants and sorceries", 2_124_639_223;
+    BOTTOM_OF_LIBRARY_INSTEAD_OF_GRAVEYARD, "bottom of library instead of graveyard", 294_263_828;
     CAST_FROM_LIBRARY, "cast from library", 1_085_385_024;
     CAST_PREDICATE, "cast predicate", 1_373_304_680;
     CAST_OWNER, "cast owner", 303_808_930;
@@ -371,6 +374,7 @@ execution_fields! {
     CAST_WITH, "cast with", 156_978_266;
     CONSPIRE_GRANTOR, "conspire grantor", 1_083_936_172;
     CASUALTY_GRANTOR, "casualty grantor", 1_425_093_643;
+    SURVEILLED_ON_TOP, "surveilled on top", 1_022_550_419;
 
     // Keep these existing emissions outside the catalog and subject to the
     // same registration assertion until the vocabulary changes.
@@ -395,6 +399,27 @@ struct Text {
 pub(crate) struct EncodedCharacteristics {
     source: PermanentLki,
     tokens: Box<[(u16, i32)]>,
+}
+
+enum CharacteristicSource<'a> {
+    Fresh,
+    Move(&'a RetainedDeparture),
+    Target,
+}
+
+impl EncodedCharacteristics {
+    fn encode(source: &PermanentLki) -> Box<[(u16, i32)]> {
+        crate::cards::tokens::rules_tokens(&characteristic_values(source), default_content_pack())
+            .expect("last known characteristic tokens")
+            .into_boxed_slice()
+    }
+
+    fn new(source: &PermanentLki) -> Self {
+        Self {
+            source: source.clone(),
+            tokens: Self::encode(source),
+        }
+    }
 }
 
 fn characteristic_values(lki: &PermanentLki) -> impl Serialize + '_ {
@@ -589,7 +614,7 @@ impl<'a, 'game> Projection<'a, 'game> {
 
     fn retained_object(&mut self, object: ObjectId) {
         if let Some(lki) = self.visible.game.object_lki(object) {
-            self.lki(lki, None);
+            self.lki(lki, CharacteristicSource::Fresh);
         }
     }
 
@@ -597,7 +622,7 @@ impl<'a, 'game> Projection<'a, 'game> {
         match target {
             Target::Permanent(id) => {
                 if let Some(lki) = self.visible.game.departed_permanent_lki(id) {
-                    self.lki(lki, None);
+                    self.lki(lki, CharacteristicSource::Target);
                 }
             }
             // A live spell's stack row already carries these facts.
@@ -847,48 +872,29 @@ impl<'a, 'game> Projection<'a, 'game> {
         }
     }
 
-    fn completion(&mut self, completion: &FrameCompletion) -> Result<(), AgentError> {
-        // Caller frames themselves appear once in the borrowed root-first walk.
-        // A standalone root frame returning to priority retains nothing.
-        match completion {
-            FrameCompletion::Priority => {}
-            FrameCompletion::TurnFaceUp(object) => self.object_id(field::TURN_FACE_UP, *object),
-            FrameCompletion::UnlockDoor { object, .. } => {
-                self.object_id(field::UNLOCK_DOOR, *object)
-            }
-            FrameCompletion::TakeCompanion(card) => self.object_id(
-                field::TAKE_COMPANION,
-                self.visible.game.state.object_of(*card),
-            ),
-            FrameCompletion::Continue | FrameCompletion::PlayLand { .. } => {
-                self.text_field(field::RETURN, field::TURN_ACTION)
-            }
-            FrameCompletion::EndTurn => {
-                self.summary(|| {
-                    "The turn is ending. Cleanup follows the state-based actions.".into()
-                });
-                self.text_field(field::RETURN, field::END_THE_TURN);
-            }
-            FrameCompletion::StateBased { next } => {
+    fn return_action(&mut self, frame: FrameRef<'_>) -> Result<(), AgentError> {
+        match &frame.return_to {
+            ReturnAction::Root => self.completion(frame.root)?,
+            ReturnAction::StateBased => {
                 self.summary(|| "Finish the pending state-based actions before priority.".into());
                 self.text_field(field::RETURN, field::FINISH_STATE_BASED_ACTIONS);
-                self.completion(next)?;
+                self.completion(frame.root)?;
             }
-            FrameCompletion::Connive {
+            ReturnAction::Connive {
                 remaining, count, ..
             } => {
                 self.connive_count(*count);
                 self.objects(field::STILL_TO_CONNIVE, remaining);
             }
-            FrameCompletion::Frame(_)
-            | FrameCompletion::Manifested(_)
-            | FrameCompletion::Selection(_)
-            | FrameCompletion::Pass(_)
-            | FrameCompletion::ResolutionPayment(_) => {
+            ReturnAction::Return
+            | ReturnAction::Manifested
+            | ReturnAction::Selection { .. }
+            | ReturnAction::Pass
+            | ReturnAction::ResolutionPayment => {
                 self.text_field(field::RETURN, field::CALLER_FRAME)
             }
-            FrameCompletion::Decision(_) => self.text_field(field::RETURN, field::SAVED_DECISION),
-            FrameCompletion::ManaOutput(output) => {
+            ReturnAction::Resume(_) => self.text_field(field::RETURN, field::SAVED_DECISION),
+            ReturnAction::ManaOutput(output) => {
                 self.summary(|| "Produce the mana after the remaining costs.".into());
                 self.text_field(field::RETURN, field::PAID_ACTIVATION);
                 self.field(field::PAYER, &output.player);
@@ -904,36 +910,75 @@ impl<'a, 'game> Projection<'a, 'game> {
                 );
                 self.effects(field::REMAINING_INSTRUCTIONS, &output.suffix);
             }
-            FrameCompletion::Event { event, .. } => {
-                self.summary(|| {
-                    format!(
-                        "Complete the {} after these choices.",
-                        completion_event_words(event)
-                    )
-                });
-                self.text_field(field::RETURN, field::COMMIT_COMPLETION_EVENT);
-                // These are precisely the operation events retained by
-                // complete_with_event, not arbitrary serialized game events.
-                match event {
-                    GameEvent::Scried { player }
-                    | GameEvent::Proliferated { player }
-                    | GameEvent::Surveilled { player }
-                    | GameEvent::Connived { player }
-                    | GameEvent::Investigated { player }
-                    | GameEvent::GaveGift { player }
-                    | GameEvent::LibrarySearched { player } => {
-                        self.field_with_note(field::EVENT, event, || {
-                            format!("{} by {}", completion_event_words(event), player.note())
-                        });
-                    }
-                    _ => unreachable!("only operation completion events are retained"),
+            ReturnAction::Event(event) => self.completion_event(event)?,
+            ReturnAction::DiscardDuringResolution(_) => {
+                self.text_field(field::RETURN, field::RESUME_DISCARD_PAYMENT)
+            }
+        }
+        Ok(())
+    }
+
+    fn completion_event(&mut self, event: &GameEvent) -> Result<(), AgentError> {
+        self.text_field(field::RETURN, field::COMMIT_COMPLETION_EVENT);
+        let (operation, _, player) = completion_terms(event)?;
+        if let GameEvent::Explored {
+            explorer, revealed, ..
+        } = event
+        {
+            // CR 701.44d uses the revealed appearance. Join it through the
+            // viewer's references, never serialize the two object IDs.
+            self.text_field(field::EVENT, field::EXPLORE);
+            self.field(field::CONTROLLER, &player);
+            self.object(field::EXPLORING_CREATURE, *explorer);
+            let visible = self.visible;
+            self.summary(|| {
+                format!(
+                    "Finish exploring with {} after this choice.",
+                    Self::label(visible.reference(*explorer))
+                )
+            });
+            self.object_ids(field::REVEALED_CARDS, revealed.as_slice());
+        } else {
+            self.summary(|| format!("Complete the {operation} after these choices."));
+            self.field_with_note(field::EVENT, event, || {
+                format!("{operation} by {}", player.note())
+            });
+        }
+        Ok(())
+    }
+
+    fn completion(&mut self, completion: &RootCompletion) -> Result<(), AgentError> {
+        // Caller frames themselves appear once in the borrowed root-first walk.
+        // A standalone root frame returning to priority retains nothing.
+        match completion {
+            RootCompletion::Priority => {}
+            RootCompletion::TurnFaceUp { object, x, .. } => {
+                self.object_id(field::TURN_FACE_UP, *object);
+                if *x > 0 {
+                    self.field(field::X, x);
                 }
             }
-            FrameCompletion::Ability(id) => {
+            RootCompletion::UnlockDoor { object, .. } => {
+                self.object_id(field::UNLOCK_DOOR, *object)
+            }
+            RootCompletion::TakeCompanion(card) => self.object_id(
+                field::TAKE_COMPANION,
+                self.visible.game.state.object_of(*card),
+            ),
+            RootCompletion::Continue | RootCompletion::PlayLand { .. } => {
+                self.text_field(field::RETURN, field::TURN_ACTION)
+            }
+            RootCompletion::EndTurn => {
+                self.summary(|| {
+                    "The turn is ending. Cleanup follows the state-based actions.".into()
+                });
+                self.text_field(field::RETURN, field::END_THE_TURN);
+            }
+            RootCompletion::Ability(id) => {
                 self.text_field(field::RETURN, field::FINISH_ABILITY);
                 self.target(field::ABILITY, Target::StackAbility(*id));
             }
-            FrameCompletion::Spell {
+            RootCompletion::Spell {
                 object: object_id,
                 attach_to,
             } => {
@@ -943,10 +988,7 @@ impl<'a, 'game> Projection<'a, 'game> {
                     self.attachment(field::ATTACH_TO, *attachment);
                 }
             }
-            FrameCompletion::DiscardDuringResolution(_) => {
-                self.text_field(field::RETURN, field::RESUME_DISCARD_PAYMENT)
-            }
-            FrameCompletion::CostStep { payment, delve } => {
+            RootCompletion::CostStep { payment, delve } => {
                 self.text_field(field::RETURN, field::RESUME_PAYMENT_AFTER_ITS_COSTS);
                 if let Some(object) = delve {
                     self.object_id(field::DELVE, *object);
@@ -954,7 +996,7 @@ impl<'a, 'game> Projection<'a, 'game> {
                 self.announced_receipt(payment)?;
                 self.payment(payment)?;
             }
-            FrameCompletion::Paid { player, payment } => {
+            RootCompletion::Paid { player, payment } => {
                 self.paid_summary();
                 // Unfinished: the source's own printed cost is paid last.
                 if !payment.receipt.is_empty() {
@@ -964,7 +1006,7 @@ impl<'a, 'game> Projection<'a, 'game> {
                 self.field(field::PAYER, player);
                 self.payment(payment)?;
             }
-            FrameCompletion::Activated {
+            RootCompletion::Activated {
                 ability,
                 source_after_cost,
                 cycling,
@@ -1241,7 +1283,7 @@ impl<'a, 'game> Projection<'a, 'game> {
         });
     }
 
-    fn lki(&mut self, lki: &PermanentLki, departure: Option<&RetainedDeparture>) {
+    fn lki(&mut self, lki: &PermanentLki, source: CharacteristicSource<'_>) {
         if !self.first_object_read(lki.object) {
             return;
         }
@@ -1311,29 +1353,46 @@ impl<'a, 'game> Projection<'a, 'game> {
             self.copiable_values(values, &[], reference.definition.map(CardDefId));
             self.note(|| format!("Last copiable form: {}.", values.definition.name));
         }
-        const FIELD: ExecutionField = field::LAST_KNOWN_CHARACTERISTICS;
-        if let Some(departure) = departure {
-            let encode = || {
-                crate::cards::tokens::rules_tokens(
-                    &characteristic_values(lki),
-                    default_content_pack(),
-                )
-                .expect("last known characteristic tokens")
-                .into_boxed_slice()
-            };
-            let cached = departure.characteristics.get_or_init(|| {
-                Box::new(EncodedCharacteristics {
-                    source: lki.clone(),
-                    tokens: encode(),
-                })
-            });
-            if cached.source == *lki {
-                debug_assert_eq!(cached.tokens, encode());
-                self.field_name(FIELD);
-                self.tokens.append_rules_tokens(&cached.tokens);
-                self.note(|| format!("{FIELD}: {}", lki_characteristics_description(lki)));
-                return;
+        match source {
+            CharacteristicSource::Fresh => self.write_characteristics(lki, None),
+            CharacteristicSource::Move(departure) => {
+                let cached = departure
+                    .characteristics
+                    .get_or_init(|| Box::new(EncodedCharacteristics::new(lki)));
+                self.write_characteristics(lki, (cached.source == *lki).then_some(cached));
             }
+            CharacteristicSource::Target => {
+                // Trigger targets recur across ordering, targeting and priority.
+                // Slots repeat across games and forks. Only full snapshot
+                // equality permits sharing the viewer-independent tokens.
+                const SLOTS: usize = 32;
+                thread_local! {
+                    static TARGETS: std::cell::RefCell<Vec<Option<EncodedCharacteristics>>> =
+                        std::cell::RefCell::new((0..SLOTS).map(|_| None).collect());
+                }
+                TARGETS.with_borrow_mut(|targets| {
+                    let entry = &mut targets[lki.permanent.0 % SLOTS];
+                    if entry.as_ref().is_none_or(|cached| cached.source != *lki) {
+                        *entry = Some(EncodedCharacteristics::new(lki));
+                    }
+                    self.write_characteristics(lki, entry.as_ref());
+                });
+            }
+        }
+    }
+
+    fn write_characteristics(
+        &mut self,
+        lki: &PermanentLki,
+        cached: Option<&EncodedCharacteristics>,
+    ) {
+        const FIELD: ExecutionField = field::LAST_KNOWN_CHARACTERISTICS;
+        if let Some(cached) = cached {
+            debug_assert_eq!(cached.tokens, EncodedCharacteristics::encode(lki));
+            self.field_name(FIELD);
+            self.tokens.append_rules_tokens(&cached.tokens);
+            self.note(|| format!("{FIELD}: {}", lki_characteristics_description(lki)));
+            return;
         }
         self.field_with_note(FIELD, &characteristic_values(lki), || {
             lki_characteristics_description(lki)
@@ -1443,6 +1502,7 @@ impl<'a, 'game> Projection<'a, 'game> {
             EntryFace::ModalBack => self.field(field::ENTERS_BACK_FACE_UP, &true),
             EntryFace::Front
             | EntryFace::FaceDown
+            | EntryFace::Manifested
             | EntryFace::Cloaked
             | EntryFace::Melded { .. } => {}
         }
@@ -1465,7 +1525,7 @@ impl<'a, 'game> Projection<'a, 'game> {
                 batch.cursor,
             )
         });
-        for pending in &batch.events {
+        for pending in batch.events.iter() {
             self.field(field::EVENT_ORDINAL, &pending.ordinal);
             match &pending.event {
                 ProposedEvent::Damage {
@@ -1549,6 +1609,20 @@ impl<'a, 'game> Projection<'a, 'game> {
                     self.summary(|| {
                         let noun = if *count == 1 { "card" } else { "cards" };
                         format!("Pending: player {} mills {count} {noun}.", player.0)
+                    });
+                }
+                ProposedEvent::Explore {
+                    explorer,
+                    controller,
+                } => {
+                    self.object(field::EXPLORING_CREATURE, *explorer);
+                    self.field(field::EXPLORE, &controller);
+                    let visible = self.visible;
+                    self.summary(|| {
+                        format!(
+                            "Pending: {} explores.",
+                            Self::label(visible.reference(*explorer))
+                        )
                     });
                 }
                 ProposedEvent::Connive {
@@ -1760,10 +1834,10 @@ impl<'a, 'game> Projection<'a, 'game> {
                     format!("from {}", sources.join(", "))
                 });
             }
-            if pending.riot_owed > 0 {
-                self.field(field::RIOT_CHOICES_REMAINING, &pending.riot_owed);
+            if pending.extras().riot_owed > 0 {
+                self.field(field::RIOT_CHOICES_REMAINING, &pending.extras().riot_owed);
             }
-            for &(kind, count) in pending.copy_counters.iter().flat_map(|c| c.iter()) {
+            for &(kind, count) in pending.extras().copy_counters.iter().flat_map(|c| c.iter()) {
                 self.field_with_note(field::COPY_ENTRY_COUNTERS, &(kind, count), || {
                     counted_counters(kind, count as i64)
                 });
@@ -1971,11 +2045,12 @@ pub(crate) fn contribution_phrase(
         Toward::Convoke => " to convoke",
         Toward::Improvise => " to improvise",
         Toward::Teamwork => " to teamwork",
+        Toward::Craft => " to craft",
         Toward::Delve => " to delve",
         Toward::Bargain => " to bargain",
         Toward::Casualty => " for casualty",
         Toward::Forage => " to forage",
-        Toward::GraveyardExile => " from your graveyard",
+        Toward::GraveyardExile | Toward::LinkedGraveyardExile => " from your graveyard",
         Toward::Station => " to station",
         Toward::LinkedExile => " to be exiled with this",
         Toward::Conspire => " to conspire",
@@ -2003,7 +2078,12 @@ pub(crate) fn contribution_phrase(
         format!("{object}, {how}{toward} when the payment completes")
     } else if paid.how == How::Exiled
         && pending
-        && game.state.zones.zone_of(paid.object) == Some(crate::state::zone::ZoneType::Graveyard)
+        && matches!(
+            game.state.zones.zone_of(paid.object),
+            Some(
+                crate::state::zone::ZoneType::Graveyard | crate::state::zone::ZoneType::Battlefield
+            )
+        )
     {
         format!("{object}, chosen for exile{toward}")
     } else {
@@ -2229,8 +2309,8 @@ impl Game {
             match part {
                 ResolutionRef::Frame(effect) => {
                     triggered(
-                        visible.effect_source_reference(effect).definition,
-                        effect.triggering_amount,
+                        visible.effect_source_reference(effect.frame).definition,
+                        effect.env.triggering_amount,
                     );
                     project_frame(&mut out, effect, &parts[index + 1..])?;
                 }
@@ -2440,9 +2520,9 @@ fn project_pending_trigger(
 }
 
 /// Decisions following this frame resume with its receipt up to the next frame.
-fn frame_reads_paid_cost(frame: &EffectFrame, following: &[ResolutionRef<'_>]) -> bool {
+fn frame_reads_paid_cost(frame: FrameRef<'_>, following: &[ResolutionRef<'_>]) -> bool {
     let paid = |effects: &[Effect]| ContextMask::effects(effects).reads(ContextMask::PAID_COST);
-    if ContextMask::effects(&frame.queue).reads(ContextMask::PAID_COST)
+    if ContextMask::effects(frame.remaining()).reads(ContextMask::PAID_COST)
         || frame
             .iteration
             .as_ref()
@@ -2466,79 +2546,90 @@ fn frame_reads_paid_cost(frame: &EffectFrame, following: &[ResolutionRef<'_>]) -
 /// either way.
 fn project_frame(
     out: &mut Projection<'_, '_>,
-    effect: &EffectFrame,
+    effect: FrameRef<'_>,
     following: &[ResolutionRef<'_>],
 ) -> Result<(), AgentError> {
     let game = out.visible.game;
-    if let Some(controller) = effect.resolving_controller {
-        out.field(field::RESOLVING_CONTROLLER, &controller);
+    if effect.actor != effect.env.resolving_controller {
+        out.field(
+            field::RESOLVING_CONTROLLER,
+            &effect.env.resolving_controller,
+        );
     }
     // Source/trigger quantities can read departed characteristics after another
     // instruction has suspended. Their definition join alone cannot carry LKI.
     if let Some(source) = effect.source_ref() {
         out.retained_object(source);
     }
-    if let Some(target) = effect.context {
+    if let Some(target) = effect.env.context {
         out.retained_target(
             target,
             game.frame_departed(effect).map(std::sync::Arc::as_ref),
         );
     }
-    if let Some(attached) = effect.attached {
+    if let Some(attached) = effect.env.attached {
         out.retained_object(attached);
     }
     for target in &effect.targets.slots {
         out.retained_target(target.target, None);
     }
-    if !effect.queue.is_empty() {
-        out.field(field::REMAINING_INSTRUCTIONS, &effect.queue);
-        out.summary(|| format!("After this choice: {}", effect.queue.note()));
+    if effect.has_work() {
+        let queue = effect.wire_queue();
+        out.field_tokens(field::REMAINING_INSTRUCTIONS, &queue);
+        if let Some(text) = &mut out.text {
+            let note = queue.effects().as_ref().note();
+            text.notes
+                .push(format!("{}: {note}", field::REMAINING_INSTRUCTIONS));
+            text.summary.push(format!("After this choice: {note}"));
+        }
     }
-    if effect.selected_revealed
-        || effect
+    let scope = effect.scope();
+    let results = effect.results();
+    if scope.selected_revealed
+        || scope
             .selected_from
             .as_ref()
             .is_none_or(|source| source.zone != crate::state::zone::ZoneType::Library)
-        || out.visible.shares(effect.controller)
+        || out.visible.shares(effect.actor)
     {
-        out.objects(field::SELECTED, &effect.selected);
+        out.objects(field::SELECTED, &scope.selected);
     }
-    out.objects(field::MOVED, &effect.moved);
-    for departure in effect.moved_from.iter() {
+    out.objects(field::MOVED, &results.moved);
+    for departure in results.moved_from.iter() {
         if let Some(lki) = out.visible.game.object_lki(departure.object) {
-            out.lki(lki, Some(departure));
+            out.lki(lki, CharacteristicSource::Move(departure));
         }
     }
-    for departed in effect.departed_pt.iter() {
+    for departed in results.departed_pt.iter() {
         out.field(field::POWER_AS_IT_LEFT_THE_GRAVEYARD, &departed.power);
         out.field(
             field::TOUGHNESS_AS_IT_LEFT_THE_GRAVEYARD,
             &departed.toughness,
         );
     }
-    out.objects(field::THIS_WAY, &effect.this_way);
-    out.objects(field::DAMAGED, &effect.damaged);
-    out.objects(field::CREATED, &effect.created);
-    if let Some(army) = effect.amassed {
+    out.objects(field::THIS_WAY, &results.this_way);
+    out.objects(field::DAMAGED, &results.damaged);
+    out.objects(field::CREATED, &scope.created);
+    if let Some(army) = results.amassed {
         out.objects(field::AMASSED, &[army]);
     }
-    if let Some(source) = &effect.selected_from {
+    if let Some(source) = &scope.selected_from {
         out.field(field::SELECTION_DOMAIN, source);
     }
-    if effect.triggering_amount != 0 {
-        out.field(field::DAMAGEEVENT_AMOUNT, &effect.triggering_amount);
+    if effect.env.triggering_amount != 0 {
+        out.field(field::DAMAGEEVENT_AMOUNT, &effect.env.triggering_amount);
     }
-    if effect.excess_damage != 0 {
-        out.field(field::EXCESS_DAMAGE, &effect.excess_damage);
+    if results.excess_damage != 0 {
+        out.field(field::EXCESS_DAMAGE, &results.excess_damage);
     }
-    if let Some(choice) = &effect.chosen_value {
+    if let Some(choice) = &scope.chosen_value {
         out.field(field::CHOSEN_RESOLUTION_VALUE, choice.as_ref());
     }
-    if effect.accepting.iter().any(|&accepted| accepted) {
-        out.field(field::PLAYERS_ACCEPTING, &effect.accepting);
+    if scope.accepting.iter().any(|&accepted| accepted) {
+        out.field(field::PLAYERS_ACCEPTING, &scope.accepting);
     }
-    if effect.damaged_players.iter().any(|&damaged| damaged) {
-        out.field(field::DAMAGED_PLAYER, &effect.damaged_players);
+    if results.damaged_players.iter().any(|&damaged| damaged) {
+        out.field(field::DAMAGED_PLAYER, &results.damaged_players);
     }
     if let Some(split) = &effect.mana_split {
         out.field_with_note(
@@ -2547,49 +2638,52 @@ fn project_frame(
             || split.progress(),
         );
     }
-    if effect.times_paid != 0 {
-        out.field(field::PAYMENTS_MADE_THIS_WAY, &effect.times_paid);
+    if results.times_paid != 0 {
+        out.field(field::PAYMENTS_MADE_THIS_WAY, &results.times_paid);
     }
-    if effect.cards_drawn != 0 {
-        out.field(field::CARDS_DRAWN_THIS_WAY, &effect.cards_drawn);
+    if results.cards_drawn != 0 {
+        out.field(field::CARDS_DRAWN_THIS_WAY, &results.cards_drawn);
     }
-    if effect.life_lost != 0 {
-        out.field(field::LIFE_LOST_THIS_WAY, &effect.life_lost);
+    if results.life_lost != 0 {
+        out.field(field::LIFE_LOST_THIS_WAY, &results.life_lost);
     }
-    if effect.counters_removed != 0 {
-        out.field(field::COUNTERS_REMOVED_THIS_WAY, &effect.counters_removed);
+    if results.counters_removed != 0 {
+        out.field(field::COUNTERS_REMOVED_THIS_WAY, &results.counters_removed);
     }
-    if effect.counters_moved != 0 {
-        out.field(field::COUNTERS_MOVED_THIS_WAY, &effect.counters_moved);
+    if results.counters_moved != 0 {
+        out.field(field::COUNTERS_MOVED_THIS_WAY, &results.counters_moved);
     }
-    if effect.countered != 0 {
-        out.field(field::COUNTERED_THIS_WAY, &effect.countered);
+    if results.surveilled_top != 0 {
+        out.field(field::SURVEILLED_ON_TOP, &results.surveilled_top);
+    }
+    if results.countered != 0 {
+        out.field(field::COUNTERED_THIS_WAY, &results.countered);
     }
     let source = effect.source();
     let mana_read = source
-        .filter(|_| !effect.spent.is_empty())
+        .filter(|_| !effect.env.spent.is_empty())
         .and_then(|object| game.observed_source_definition(object))
         .and_then(|id| game.spent_mana_read(id, source));
-    if receipt_matters(&effect.spent, source, || mana_read.is_some()) {
+    if receipt_matters(&effect.env.spent, source, || mana_read.is_some()) {
         if mana_read.is_some_and(|read| read.sources) {
-            for origin in effect.spent.mana_sources() {
+            for origin in effect.env.spent.mana_sources() {
                 out.object(field::PAID_SOURCE, origin.object);
             }
         }
-        out.receipt(&effect.spent, source, false, || {
+        out.receipt(&effect.env.spent, source, false, || {
             frame_reads_paid_cost(effect, following)
         });
     }
-    if let Some(player) = effect.triggering_player {
+    if let Some(player) = effect.env.triggering_player {
         out.field(field::TRIGGERING_PLAYER, &player);
     }
-    if let Some(key) = effect.ability_key {
+    if let Some(key) = effect.env.ability_key {
         out.field(field::ABILITY, &key.slot.index());
     }
-    if let Some(object) = effect.chosen {
+    if let Some(object) = results.chosen {
         out.object(field::CHOSEN_OBJECT, object);
     }
-    if let Some(object) = effect.grantor {
+    if let Some(object) = effect.env.grantor {
         out.object(field::GRANTOR, object);
     }
     if let Some(iteration) = &effect.iteration {
@@ -2612,7 +2706,7 @@ fn project_frame(
         }
         out.effects(field::ITERATION_INSTRUCTIONS, &iteration.effects);
     }
-    out.completion(&effect.completion)?;
+    out.return_action(effect)?;
     if let Some(batch) = &effect.batch {
         out.batch(batch);
     }
@@ -3277,6 +3371,11 @@ fn project_decision(out: &mut Projection<'_, '_>, decision: &Decision) -> Result
             if offer.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard {
                 out.field(field::EXILE_INSTANTS_AND_SORCERIES, &true);
             }
+            if offer.leave_stack
+                == crate::state::permission::LeaveStack::BottomOfLibraryInsteadOfGraveyard
+            {
+                out.field(field::BOTTOM_OF_LIBRARY_INSTEAD_OF_GRAVEYARD, &true);
+            }
             for limit in [offer.below, offer.budget].into_iter().flatten() {
                 out.field(field::SPELL_MANA_VALUE_LIMIT, &limit);
             }
@@ -3352,22 +3451,37 @@ fn pending_tokens_description(
     text
 }
 
-/// The operation events a suspended instruction completes with.
-fn completion_event_words(event: &GameEvent) -> &'static str {
-    match event {
-        GameEvent::Scried { .. } => "scry",
-        GameEvent::Proliferated { .. } => "proliferate",
-        GameEvent::Surveilled { .. } => "surveil",
-        GameEvent::Connived { .. } => "connive",
-        GameEvent::Investigated { .. } => "investigate",
-        GameEvent::LibrarySearched { .. } => "library search",
-        GameEvent::GaveGift { .. } => "gift",
-        _ => unreachable!("only operation completion events are retained"),
-    }
+/// Text, policy word and player for the events retained by complete_with_event.
+pub(crate) fn completion_terms(
+    event: &GameEvent,
+) -> Result<(&'static str, &'static str, PlayerId), AgentError> {
+    Ok(match *event {
+        GameEvent::Explored { controller, .. } => ("explore", "GameEvent::Explored", controller),
+        GameEvent::Scried { player } => ("scry", "GameEvent::Scried", player),
+        GameEvent::Proliferated { player } => ("proliferate", "GameEvent::Proliferated", player),
+        GameEvent::Surveilled { player } => ("surveil", "GameEvent::Surveilled", player),
+        GameEvent::ManifestedDread { player, .. } => {
+            ("manifest dread", "GameEvent::ManifestedDread", player)
+        }
+        GameEvent::Connived { player } => ("connive", "GameEvent::Connived", player),
+        GameEvent::Discovered { player, .. } => ("discover", "GameEvent::Discovered", player),
+        GameEvent::Investigated { player } => ("investigate", "GameEvent::Investigated", player),
+        GameEvent::LibrarySearched { player } => {
+            ("library search", "GameEvent::LibrarySearched", player)
+        }
+        GameEvent::GaveGift { player } => ("gift", "GameEvent::GaveGift", player),
+        _ => {
+            return Err(AgentError(format!(
+                "unsupported operation completion {:?}",
+                event.kind()
+            )))
+        }
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::flow::decision::Frame;
     use crate::state::ability::DamageKind;
     use crate::state::ability::DamageRecipientFilter;
     use crate::state::ability::Per;
@@ -3556,7 +3670,7 @@ mod tests {
         let player = PlayerId(0);
         let source_object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
         let frame = projected_frame(&game, |out| {
-            out.completion(&FrameCompletion::Activated {
+            out.completion(&RootCompletion::Activated {
                 ability: ActivatedAbilityOnStack {
                     bound: Default::default(),
                     copiable_ability: None,
@@ -3621,6 +3735,7 @@ mod tests {
             (Toward::Delve, " to delve"),
             (Toward::Forage, " to forage"),
             (Toward::GraveyardExile, " from your graveyard"),
+            (Toward::LinkedGraveyardExile, " from your graveyard"),
         ] {
             let mut game = mountain_game(7);
             let player = PlayerId(0);
@@ -3751,7 +3866,7 @@ mod tests {
         game.move_object(object, ZoneType::Graveyard);
         let lki = game.object_lki(object).expect("departed permanent");
         assert!(lki.copiable.is_some());
-        projected_frame(game, |out| out.lki(lki, None))
+        projected_frame(game, |out| out.lki(lki, CharacteristicSource::Fresh))
     }
 
     fn become_copy(
@@ -3760,7 +3875,7 @@ mod tests {
         target: ObjectId,
         duration: Option<EffectDuration>,
     ) {
-        let mut frame = EffectFrame::new(
+        let mut frame = Frame::new(
             PlayerId(0),
             vec![Effect::BecomeCopy {
                 what: ObjectSelector::This,
@@ -3771,12 +3886,12 @@ mod tests {
             }],
         );
         frame.bind_source(Some(source), Some(source));
-        frame.selected.push(target);
-        game.run_frame(frame);
+        frame.scope_mut().selected.push(target);
+        game.run_execution(frame).unwrap();
     }
 
     fn create_copy(game: &mut Game, source: ObjectId) {
-        let mut frame = EffectFrame::new(
+        let mut frame = Frame::new(
             PlayerId(0),
             vec![Effect::CreateTokenCopy {
                 count: 1.into(),
@@ -3787,7 +3902,7 @@ mod tests {
             }],
         );
         frame.bind_source(Some(source), Some(source));
-        game.run_frame(frame);
+        game.run_execution(frame).unwrap();
     }
 
     fn only_token(game: &Game) -> ObjectId {
@@ -3988,6 +4103,7 @@ mod tests {
             let id = game.permanent_object(land).unwrap();
             game.state[id].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
                 controlled_by: Actor::You,
+                predicate: CardPredicate::default(),
                 multiplier,
             }];
         }
@@ -4027,7 +4143,7 @@ mod tests {
                 toughness: None,
             }],
         );
-        let token = game.complete_immediate_batch(batch)[0]
+        let token = game.complete_immediate_batch(batch).unwrap()[0]
             .arrivals()
             .next()
             .unwrap();
@@ -4042,8 +4158,15 @@ mod tests {
                 out.finish(&mut frame);
                 frame
             };
-            let fresh = project(None);
-            assert_eq!(project(Some(&departure)), fresh);
+            let fresh = project(CharacteristicSource::Fresh);
+            assert_eq!(project(CharacteristicSource::Move(&departure)), fresh);
+            let target = Target::Permanent(game.object_lki(token).unwrap().permanent);
+            let mut out = Projection::new(&visible, true);
+            out.retained_target(target, None);
+            out.retained_target(target, None);
+            let mut frame = ContinuationFrame::default();
+            out.finish(&mut frame);
+            assert_eq!(frame, fresh);
             fresh.effect_execution
         };
         let before = check(&game, owner);
@@ -4073,7 +4196,7 @@ mod tests {
                 Vec::new()
             };
             let batch = token_copy_batch(&game, &source, exceptions);
-            let results = game.complete_immediate_batch(batch);
+            let results = game.complete_immediate_batch(batch).unwrap();
             let token = results[0].arrivals().next().unwrap();
             let frame = departing_copy_frame(&mut game, token);
             let tokens = &frame.effect_execution;
@@ -4274,10 +4397,14 @@ mod tests {
         .into();
         game.scenario_refresh_priority().unwrap();
         *game.state.cast_caller_mut() = Some(Box::new(SuspendedResolution {
-            frame: EffectFrame {
-                moved_from: departed.into_iter().map(RetainedDeparture::new).collect(),
-                ..EffectFrame::new(viewer, Vec::new())
-            },
+            execution: Frame {
+                results: Some(Box::new(crate::flow::decision::FrameResults {
+                    moved_from: departed.into_iter().map(RetainedDeparture::new).collect(),
+                    ..Default::default()
+                })),
+                ..Frame::new(viewer, Vec::new())
+            }
+            .into(),
             decision: Decision::Surveil {
                 player: viewer,
                 looked: Vec::new(),
@@ -4298,12 +4425,14 @@ mod tests {
                     object,
                     cast,
                     next_spell_costs: Vec::new(),
+                    latched_static: None,
                 },
                 owed: vec![CostComponent::Mana {
                     cost: ManaCost::parse("{1}"),
                     help: Default::default(),
                 }],
                 receipt,
+                evidence_batches: Vec::new(),
             }),
         });
 
@@ -4383,6 +4512,7 @@ mod tests {
                     per: Per::Batch,
                     min_amount: None,
                     max_amount: None,
+                    equal_to_recipient_toughness: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(
@@ -4446,7 +4576,7 @@ mod tests {
             .unwrap();
 
         let kind = CounterKind::PlusOnePlusOne;
-        let mut effect = EffectFrame::new(
+        let mut effect = Frame::new(
             viewer,
             vec![Effect::PutCounters {
                 on: ObjectSelector::chosen(CardPredicate::creature()),
@@ -4456,11 +4586,12 @@ mod tests {
             }],
         );
         effect
+            .env_mut()
             .spent
             .contribute(payer, How::Sacrificed, Toward::Printed);
-        game.run_frame(effect);
+        game.run_execution(effect).unwrap();
         let suspended = game.state.suspended_decision.as_ref().unwrap();
-        assert!(suspended.frame.queue.is_empty());
+        assert!(!suspended.execution.has_work());
         assert!(matches!(suspended.decision, Decision::ChooseObject { .. }));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
 
@@ -4523,8 +4654,9 @@ mod tests {
         payment
             .receipt
             .contribute(resolving, How::Tapped, Toward::Waterbend);
-        let mut frame = EffectFrame::new(viewer, Vec::new());
+        let mut frame = Frame::new(viewer, Vec::new());
         frame
+            .env_mut()
             .spent
             .contribute(original, How::Tapped, Toward::Printed);
         game.state.players[viewer.0].mana_pool = Mana::parse("WR").into();
@@ -4538,7 +4670,8 @@ mod tests {
                 completion: Box::new(SpendCompletion::Resolution(payment)),
             },
         ] {
-            game.continue_resolution(frame.clone(), Some(decision));
+            game.continue_resolution(frame.clone(), Some(decision))
+                .unwrap();
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
             let frames = game.continuation_frames(viewer);
             let [frame, obligation] = frames.as_slice() else {
@@ -4584,10 +4717,9 @@ mod tests {
                     count: Some(1),
                 },
             ];
-            game.run_frame(EffectFrame {
-                program: effects.clone(),
-                ..EffectFrame::new(viewer, effects)
-            });
+            let mut frame = Frame::new(viewer, effects.clone());
+            frame.env_mut().program = effects;
+            game.run_execution(frame).unwrap();
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
             let mut frames = game.continuation_frames(viewer);
             game.project_effect_execution(&game.view(viewer).unwrap(), &mut frames, true)
