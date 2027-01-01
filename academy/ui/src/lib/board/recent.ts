@@ -1,6 +1,6 @@
 /**
  * Board-level marks since the person last decided, and the standing lines that
- * join stack entries and blockers to what they act on.
+ * join stack entries to what they act on.
  *
  * `recentMarks(frame, since, events, labelsAt)` reads the authority's
  * presentation events (never a diff of snapshots) for board marks after
@@ -8,9 +8,7 @@
  * that have left the stack.
  *
  * `boardLines(frame, events)` draws standing facts: every spell or ability on
- * the stack to each of its targets, and each blocker to the attacker it blocks,
- * from the projection while combat lasts and from the block events since the
- * person's last move after it, as long as both creatures are still on the board.
+ * the stack to each of its targets.
  */
 import type {
   ExperienceFrame,
@@ -116,12 +114,11 @@ export function subjectNamer(frame: ExperienceFrame, names: { you: string; oppon
   };
 }
 
-/** Standing lines: stack entries to their targets, blockers to attackers, and hovered target preview. */
+/** Standing lines: stack entries to their targets, and hovered target preview. */
 export function boardLines(
   frame: ExperienceFrame,
   events: readonly PresentationEvent[],
   resolved: readonly ResolvedSpell[] = [],
-  since: number | null = null,
   pointedTarget: Endpoint | null = null,
 ): BoardLine[] {
   const onStack = stackIds(frame);
@@ -162,33 +159,6 @@ export function boardLines(
     }
     if (pointedTarget && frame.action_space === 'CHOOSE_TARGET') {
       add({ from: { kind: 'stack', id: context.source.display_id }, to: pointedTarget, kind: 'target' });
-    }
-  }
-  for (const permanent of [...frame.projection.agent.battlefield, ...frame.projection.opponent.battlefield]) {
-    if (permanent.blocking !== undefined && onBoard.has(permanent.blocking)) {
-      add({ from: { kind: 'object', id: permanent.id }, to: { kind: 'object', id: permanent.blocking }, kind: 'block' });
-    }
-  }
-  // With default stops combat ends before the person's next decision, so a
-  // frame rarely holds a block; the block events from the current turn since
-  // the person's last move keep it drawn while both creatures remain.
-  if (since !== null) {
-    const recentBlocks: { blocker: number; attacker: number }[] = [];
-    for (const event of events) {
-      if (event.from_revision < since) continue;
-      if (event.kind.kind === 'turn_started') {
-        recentBlocks.length = 0;
-      } else if (event.kind.kind === 'blocked') {
-        const attacker = event.kind.attacker.entity;
-        for (const blocker of event.kind.blockers) {
-          recentBlocks.push({ blocker: blocker.entity, attacker });
-        }
-      }
-    }
-    for (const { blocker, attacker } of recentBlocks) {
-      if (onBoard.has(blocker) && onBoard.has(attacker)) {
-        add({ from: { kind: 'object', id: blocker }, to: { kind: 'object', id: attacker }, kind: 'block' });
-      }
     }
   }
   return lines;

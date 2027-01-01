@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Observation, PermanentState, PresentationEvent } from '$lib/types';
-import { buildCombatTable } from './combat-table';
+import { exchangeAt } from './exchange';
 
 const EMPTY = { objects: {}, players: {}, stacks: {} };
-const PLAYERS = { youSeat: 0, you: 'You', opponent: 'Manabot' };
 
 function ev(
   seq: number,
@@ -46,7 +45,31 @@ function makeProjection(agentBattlefield: PermanentState[], opponentBattlefield:
   } as unknown as Observation;
 }
 
-describe('buildCombatTable', () => {
+describe('exchangeAt', () => {
+  it('holds when an attacked planeswalker dies, but not for a lost opposing blocker', () => {
+    const attacker = { entity: 10, incarnation: 1 };
+    const defender = { entity: 20, incarnation: 1 };
+    const attack = ev(1, { kind: 'attack_group', attackers: [attacker], defender: { kind: 'object', id: defender } },
+      { labels: { objects: { '20:1': 'Wanderer' } } });
+    const hit = ev(3, { kind: 'damage', source: { kind: 'object', id: attacker },
+      target: { kind: 'object', id: defender }, amount: 3 });
+    const death = ev(4, { kind: 'died', objects: [defender] }, { cause: 3 });
+    const active = new Set([3, 4]);
+    const board = makeProjection([], []);
+    const lane = exchangeAt(board, [attack, hit, death], active, () => EMPTY)!;
+    expect(lane.lost).toBe(true);
+    expect(lane.lanes[0]).toMatchObject({ defender: 'Wanderer', hit: 3, defenderDeath: 'died' });
+
+    const events = [
+      ev(1, { kind: 'attack_group', attackers: [attacker], defender: { kind: 'player', id: 1 } }),
+      ev(2, { kind: 'blocked', attacker, blockers: [defender, { entity: 21, incarnation: 1 }] }),
+      hit, death,
+    ];
+    const trade = exchangeAt(board, events, active, () => EMPTY)!;
+    expect(trade.lost).toBe(false);
+    expect(trade.lanes[0].blockers.map(b => b.damage)).toEqual([3, 0]);
+  });
+
   it('shows even one blocker fighting one attacker', () => {
     const events: PresentationEvent[] = [
       ev(1, { kind: 'turn_started', player: 1, turn_number: 6 }),
@@ -60,10 +83,10 @@ describe('buildCombatTable', () => {
       ev(5, { kind: 'damage', source: { kind: 'object', id: { entity: 20, incarnation: 1 } }, target: { kind: 'object', id: { entity: 10, incarnation: 1 } }, amount: 5 }),
     ];
     const proj = makeProjection([perm(20, 'Beetle-Headed Merchants', 5, 4)], [perm(10, 'Earth Kingdom Jailer', 3, 3)]);
-    expect(buildCombatTable(events, new Set([4, 5]), () => EMPTY, PLAYERS, proj)?.rows).toHaveLength(1);
+    expect(exchangeAt(proj, events, new Set([4, 5]), () => EMPTY)?.lanes).toHaveLength(1);
   });
 
-  it('builds one row per attacker when three or more creatures participate in combat', () => {
+  it('shows declarations without revealing subsequent damage or death', () => {
     const events: PresentationEvent[] = [
       ev(1, { kind: 'turn_started', player: 1, turn_number: 6 }),
       ev(2, {
@@ -94,32 +117,19 @@ describe('buildCombatTable', () => {
       [perm(11, 'Wandering Musicians', 2, 5)],
     );
 
-    // Non-damage/non-death stop (the attack declaration itself) does not show the damage table.
-    expect(buildCombatTable(events, new Set([2]), () => EMPTY, PLAYERS, priorProj)).toBeNull();
-
-    // Combat damage stop shows the full breakdown for all 3 creatures.
-    const table = buildCombatTable(events, new Set([4, 5, 6]), () => EMPTY, PLAYERS, afterProj, priorProj);
-    expect(table).not.toBeNull();
-    expect(table!.creatureCount).toBe(3);
-    expect(table!.heading).toBe("Manabot's attack · turn 6 (3 creatures)");
-    expect(table!.rows).toEqual([
-      {
-        attacker: { entity: 10, name: 'Earth Kingdom Jailer', pt: '3/3' },
-        blockers: [{ entity: 20, name: 'Beetle-Headed Merchants', pt: '5/4' }],
-        dealt: '3 to Beetle-Headed Merchants',
-        took: '5',
-        result: 'died · lethal damage',
-        subjects: [10, 20],
-      },
-      {
-        attacker: { entity: 11, name: 'Wandering Musicians', pt: '2/5' },
-        blockers: [],
-        dealt: '2 to you',
-        took: '0',
-        result: 'you −2',
-        subjects: [11],
-      },
-    ]);
+    const attack = exchangeAt(priorProj, events, new Set([2]), () => EMPTY)!;
+    expect(attack.lanes.map(l => l.blockers)).toEqual([[], []]);
+    expect(attack.result).toBe(false);
+    const block = exchangeAt(priorProj, events, new Set([3]), () => EMPTY)!;
+    expect(block.lanes[0].blockers.map(b => b.id)).toEqual([20]);
+    expect(block.lanes[0].attacker.death).toBeUndefined();
+    const result = exchangeAt(afterProj, events, new Set([4, 5, 6, 7]), () => EMPTY, priorProj)!;
+    expect(result.lost).toBe(true);
+    expect(result.lanes[0]).toMatchObject({
+      attacker: { id: 10, name: 'Earth Kingdom Jailer', pt: '3/3', damage: 5, death: 'lethal damage' },
+      blockers: [{ id: 20, damage: 3 }],
+    });
+    expect(result.lanes[1].hit).toBe(2);
   });
 
   it('excludes Main-2 burn damage and deaths from combat and does not hijack Main-2 stops', () => {
@@ -169,16 +179,16 @@ describe('buildCombatTable', () => {
       [perm(10, 'Earth Kingdom Jailer', 3, 3), perm(11, 'Wandering Musicians', 2, 5)],
     );
 
-    // Main-2 burn damage and death stops never open the combat table.
-    expect(buildCombatTable(events, new Set([10]), () => EMPTY, PLAYERS, proj)).toBeNull();
-    expect(buildCombatTable(events, new Set([11]), () => EMPTY, PLAYERS, proj)).toBeNull();
-    expect(buildCombatTable(events, new Set([12]), () => EMPTY, PLAYERS, proj)).toBeNull();
+    // Main-2 burn damage and death stops never open the exchange.
+    expect(exchangeAt(proj, events, new Set([10]), () => EMPTY)).toBeNull();
+    expect(exchangeAt(proj, events, new Set([11]), () => EMPTY)).toBeNull();
+    expect(exchangeAt(proj, events, new Set([12]), () => EMPTY)).toBeNull();
 
     // Combat damage stop keeps only combat deaths, without spoiling Result with Main-2 deaths.
-    const table = buildCombatTable(events, new Set([4, 5, 6]), () => EMPTY, PLAYERS, proj);
+    const table = exchangeAt(proj, events, new Set([4, 5, 6]), () => EMPTY);
     expect(table).not.toBeNull();
-    expect(table!.rows[0].result).toBe('died · lethal damage');
-    expect(table!.rows[1].result).toBe('you −2');
+    expect(table!.lanes[0].attacker.damage).toBe(5);
+    expect(table!.lanes[1].hit).toBe(2);
   });
 
   it('keeps first-strike and regular combat steps across an intervening instant while excluding the instant', () => {
@@ -233,22 +243,18 @@ describe('buildCombatTable', () => {
       [perm(10, 'First Striker', 3, 2), perm(11, 'Regular Attacker', 2, 2)],
     );
 
-    // Intervening instant damage and death do not open the combat table.
-    expect(buildCombatTable(events, new Set([9]), () => EMPTY, PLAYERS, proj)).toBeNull();
-    expect(buildCombatTable(events, new Set([10]), () => EMPTY, PLAYERS, proj)).toBeNull();
+    // Intervening instant damage and death do not open the exchange.
+    expect(exchangeAt(proj, events, new Set([9]), () => EMPTY)).toBeNull();
+    expect(exchangeAt(proj, events, new Set([10]), () => EMPTY)).toBeNull();
 
-    // Both first-strike and regular combat stops open the combat table with both combat steps intact.
-    const fsTable = buildCombatTable(events, new Set([5]), () => EMPTY, PLAYERS, proj);
-    const regTable = buildCombatTable(events, new Set([11, 12]), () => EMPTY, PLAYERS, proj);
-    expect(fsTable).not.toBeNull();
-    expect(regTable).toEqual(fsTable);
-    // First Striker was killed by the instant (not combat damage), while Blocker A died in combat.
-    expect(regTable!.rows[0].dealt).toBe('3 to Blocker A');
-    expect(regTable!.rows[0].took).toBe('0');
-    expect(regTable!.rows[0].result).toBe('Blocker A died');
-    expect(regTable!.rows[1].dealt).toBe('2 to Blocker B');
-    expect(regTable!.rows[1].took).toBe('2');
-    expect(regTable!.rows[1].result).toBe('died · lethal damage · Blocker B died');
+    const first = exchangeAt(proj, events, new Set([5, 6]), () => EMPTY)!;
+    const regular = exchangeAt(proj, events, new Set([11, 12, 13]), () => EMPTY)!;
+    expect(first.lost).toBe(true);
+    expect(first.lanes[0].blockers[0].death).toBe('lethal damage');
+    expect(first.lanes[1].attacker.damage).toBe(0);
+    expect(regular.lanes[0].attacker.death).toBeUndefined();
+    expect(regular.lanes[1].attacker.damage).toBe(2);
+    expect(regular.lanes[1].blockers[0].death).toBe('lethal damage');
   });
 
   it('ignores non-combat damage pings sourced from a combatant', () => {
@@ -286,13 +292,12 @@ describe('buildCombatTable', () => {
       [perm(10, 'Pinger Attacker', 2, 2), perm(11, 'Ally', 1, 1)],
     );
 
-    // Attack-trigger ping stop never triggers the combat table.
-    expect(buildCombatTable(events, new Set([5]), () => EMPTY, PLAYERS, proj)).toBeNull();
+    // Attack-trigger ping stop never triggers the exchange.
+    expect(exchangeAt(proj, events, new Set([5]), () => EMPTY)).toBeNull();
 
     // Combat damage stop counts only the 2 combat damage, not the 1 ping.
-    const table = buildCombatTable(events, new Set([7, 8, 9]), () => EMPTY, PLAYERS, proj);
+    const table = exchangeAt(proj, events, new Set([7, 8, 9]), () => EMPTY);
     expect(table).not.toBeNull();
-    expect(table!.rows[0].dealt).toBe('2 to you');
-    expect(table!.rows[0].result).toBe('you −2');
+    expect(table!.lanes[0].hit).toBe(2);
   });
 });

@@ -28,6 +28,7 @@
   import Transport from '$lib/board/Transport.svelte';
   import { buildDecisionComparison, buildReviewCurve, buildReviewMoments, keyMomentShortcuts } from '$lib/review-sheet';
   import { buildHistory, hasTrackHistory, legacyMoveHistory, type CursorScope, type HistoryTurn } from '$lib/board/history';
+  import { combatHit } from '$lib/board/exchange';
   import { prefersReducedMotion } from '$lib/board/motion';
   import { gameResult } from '$lib/board/result';
   import { shortName } from '$lib/opponent-name';
@@ -612,24 +613,10 @@
         subCursor = pendingSubCursor;
         subScope = 'line';
         pendingSubCursor = null;
-      } else if (kind === 'consequences' && replayMode === 'animate' && animateForward && !prefersReducedMotion()) {
-        const stops = transitionStops;
-        if (stops.length > 0) {
-          beatQueue = stops.map(stop => stop.seq);
-          subCursor = stops[0].seq;
-          subScope = 'stop';
-          walkingBeats = true;
-        } else {
-          walkingBeats = false;
-          beatQueue = [];
-          subCursor = null;
-          subScope = 'line';
-        }
+      } else if (kind === 'consequences' && replayMode === 'animate' && animateForward) {
+        startTransitionWalk();
       } else {
-        walkingBeats = false;
-        beatQueue = [];
-        subCursor = null;
-        subScope = 'line';
+        clearBeats();
         pendingSubCursor = null;
       }
     });
@@ -664,13 +651,14 @@
   }
 
   function startTransitionWalk(): void {
-    const stops = transitionStops;
-    if (!stops.length) return;
+    const hits = prefersReducedMotion() ? new Set(current?.history.filter(combatHit).map(event => event.seq)) : null;
+    const stops = hits ? transitionStops.filter(stop => stop.seqs.some(seq => hits.has(seq))) : transitionStops;
+    if (!stops.length) { clearBeats(); return; }
     beatQueue = stops.map(stop => stop.seq);
     subCursor = stops[0].seq;
     subScope = 'stop';
     walkHeld = false;
-    walkingBeats = !prefersReducedMotion();
+    walkingBeats = true;
   }
 
   function setReplayMode(nextMode: ReplayMode): void {
@@ -684,29 +672,29 @@
     }
   }
 
+  function advanceBeat(): void {
+    if (!walkingBeats || subCursor === null) return;
+    const idx = beatQueue.indexOf(subCursor);
+    if (idx >= 0 && idx + 1 < beatQueue.length) {
+      subCursor = beatQueue[idx + 1];
+    } else {
+      clearBeats();
+      if (replayStore.playing) {
+        pendingAnimateForward = true;
+        void replayStore.next(true);
+      }
+    }
+  }
+
   // Beat walk timer in Animate mode: advances through each kept board stop of a
-  // `consequences` transition, pausing while the caption or combat table is held.
+  // `consequences` transition, pausing on a combat loss or while reading the caption.
   $effect(() => {
     const seq = subCursor;
     const speed = replayStore.speed;
     if (replayMode !== 'animate' || !walkingBeats || seq === null || walkHeld) return;
     const timer = setTimeout(() => {
       untrack(() => {
-        if (!walkingBeats || subCursor !== seq) return;
-        const idx = beatQueue.indexOf(seq);
-        if (idx >= 0 && idx + 1 < beatQueue.length) {
-          subCursor = beatQueue[idx + 1];
-        } else {
-          walkingBeats = false;
-          beatQueue = [];
-          if (replayStore.playing) {
-            pendingAnimateForward = true;
-            void replayStore.next(true);
-          } else {
-            subCursor = null;
-            subScope = 'line';
-          }
-        }
+        if (subCursor === seq) advanceBeat();
       });
     }, replayBeatDelayMs('beat', speed));
     return () => clearTimeout(timer);
@@ -743,12 +731,7 @@
   function next(): void {
     replayStore.pause();
     if (replayMode === 'animate' && walkingBeats && subCursor !== null) {
-      const idx = beatQueue.indexOf(subCursor);
-      if (idx >= 0 && idx + 1 < beatQueue.length) {
-        subCursor = beatQueue[idx + 1];
-        return;
-      }
-      clearBeats();
+      advanceBeat();
       return;
     }
     clearBeats();
@@ -1243,6 +1226,7 @@
         subCursor = seq;
         subScope = 'stop';
       },
+      oncontinue: advanceBeat,
       onhold: holding => { walkHeld = holding; },
       onreplay: () => {
         replayStore.pause();

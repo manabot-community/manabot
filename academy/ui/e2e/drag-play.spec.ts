@@ -302,7 +302,7 @@ function creature(object: DecisionObjectView, controller: number, attacking = fa
   return { id: object.display_id, name: object.label, controller_id: controller, tapped: false, damage: 0, summoning_sick: false,
     power: 2, toughness: 2, base_power: 2, base_toughness: 2, plus1_counters: 0, attacking };
 }
-const permanent = (page: Page, id: number) => page.locator(`.rows [data-object-id="${id}"]`);
+const permanent = (page: Page, id: number) => page.locator(`.board [data-object-id="${id}"]`);
 const stackEntry = (page: Page, id: number) => page.locator(`[data-stack-entry="${id}"]`);
 
 function targets(source: 'spell' | 'trigger'): ExperienceFrame {
@@ -429,7 +429,8 @@ test('dragging a drafted block reassigns it and Escape restores the click-select
   const other = permanent(page, tiger.display_id);
   const first = permanent(page, cub.display_id);
   const second = permanent(page, ally.display_id);
-  await carry(page, from, await center(first));
+  const lane = page.locator('[data-attacker="' + cub.display_id + '"]');
+  await carry(page, from, await center(lane.getByRole('button', { name: 'Block Badgermole Cub' })));
   await expect(page.locator('[data-connect-target]')).toHaveCount(2);
   await expect(first).toHaveAttribute('data-connect-target', 'true');
   await expect(second).toHaveAttribute('data-connect-target', 'true');
@@ -465,7 +466,7 @@ test('dragging a drafted block reassigns it and Escape restores the click-select
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await expect(page.getByTestId('draft-line')).toHaveCount(0);
-  await expect(page.locator('[data-line-kind=block]')).toHaveCount(1);
+  await expect(lane.getByTestId('board-card')).toHaveCount(2);
   await expect(other).toHaveAttribute('data-draft', 'armed');
   await expect(page.getByTestId('decision-prompt')).toHaveText('Otter-Penguin on Badgermole Cub');
 
@@ -543,7 +544,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         attackers: [renderId(otter.display_id), renderId(tiger.display_id)],
       },
     });
-    await expect(page.getByTestId('decision-prompt')).toContainText('No blocks · Drag a blocker onto an attacker, or click each');
+    await expect(page.getByTestId('decision-prompt')).toContainText('No blocks · Drag a blocker into a lane');
   });
 }
 
@@ -609,6 +610,6 @@ test('an attack marquee catches only the visible part of a scrolling row', async
   await page.mouse.move(box.x + 140, y + 8, { steps: 4 });
   await expect(row.locator('[data-drop]')).toHaveCount(1);
   await page.mouse.up();
-  await expect(row.locator('[data-draft=in]')).toHaveCount(1);
+  await expect(page.getByTestId('combat-lanes').locator('[data-draft=in]')).toHaveCount(1);
   expect(authority.commands).toEqual([]);
 });

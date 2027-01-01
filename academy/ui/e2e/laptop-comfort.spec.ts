@@ -37,9 +37,7 @@ async function layout(page: Page): Promise<Layout> {
   return page.evaluate(() => {
     const halves = [...document.querySelectorAll<HTMLElement>('.board .half')];
     const outside: string[] = [];
-    // The card a decision is about rises 8 px over its row's edge. An attacker
-    // leans toward the midline but stops inside its own half, so it never
-    // hides under, or covers, a card of the defending row.
+    // A card the decision is about rises 8 px over the row's edge.
     const slack = 10;
     for (const half of halves) {
       const bounds = half.getBoundingClientRect();
@@ -59,7 +57,8 @@ async function layout(page: Page): Promise<Layout> {
     return {
       scrollY, scrollHeight: document.documentElement.scrollHeight, scrollWidth: document.documentElement.scrollWidth,
       innerHeight, innerWidth, outside,
-      battlefields: halves.reduce((sum, half) => sum + half.getBoundingClientRect().height, 0),
+      battlefields: halves.reduce((sum, half) => sum + half.getBoundingClientRect().height, 0)
+        + (document.querySelector('[data-testid=combat-lanes]')?.getBoundingClientRect().height ?? 0),
       rows: document.querySelectorAll('[data-testid=action-option]').length,
       offers: count === undefined ? null : Number(count),
     };
@@ -186,6 +185,7 @@ for (const viewport of VIEWPORTS) {
 
 test('a seeded game keeps the board whole at 1280×800', async ({ page }, testInfo) => {
   test.setTimeout(240_000);
+  await page.addInitScript(() => localStorage.setItem('academy.table.pace', 'off'));
   await page.setViewportSize({ width: 1280, height: 800 });
   let offers = -1;
   let working = false;

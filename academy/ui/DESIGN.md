@@ -129,8 +129,8 @@ Battlefield cards and the inspection share one effective state vocabulary:
   conditional ability and status chips (including non-printed colors) use the
   ordinary ring.
 - **Board vs. Inspect**: `Flash` stays in Inspect only; attacking and blocking
-  are carried by card lean, tilt and the block line on the board and listed in
-  words in Inspect and `aria-label`. `"Struck first"` stays on the card during
+  are carried by lane on the centre table and listed in words in
+  Inspect and `aria-label`. `"Struck first"` stays on the card during
   the first-strike combat-damage window.
 - **Whole-chip fit**: `.chip` never uses `text-overflow: ellipsis` or clips
   mid-word (`scrollWidth <= clientWidth` at every card width). Chips that do not

@@ -360,48 +360,6 @@ function side(
 }
 
 /**
- * Order blockers opposite the attackers they block so combat pairs stand
- * across the centre line without crossing block lines. Leaves both rows in
- * their original order whenever no blocks are declared.
- */
-function alignCombatRows(a: SideView, b: SideView): void {
-  const hasBlock = (sideView: SideView): boolean =>
-    sideView.creatures.some(pile => pile.items.some(item => item.permanent.blocking !== undefined));
-  const [defender, attacker] = hasBlock(a) ? [a, b] : hasBlock(b) ? [b, a] : [null, null];
-  if (!defender || !attacker) return;
-
-  const blockedIds = new Set<number>();
-  for (const pile of defender.creatures) {
-    for (const item of pile.items) {
-      if (item.permanent.blocking !== undefined) blockedIds.add(item.permanent.blocking);
-    }
-  }
-  const blockedAttackers: Pile[] = [];
-  const unblockedAttackers: Pile[] = [];
-  const idleAttackers: Pile[] = [];
-  for (const pile of attacker.creatures) {
-    if (pile.items.some(item => blockedIds.has(item.permanent.id))) blockedAttackers.push(pile);
-    else if (pile.items.some(item => item.permanent.attacking)) unblockedAttackers.push(pile);
-    else idleAttackers.push(pile);
-  }
-  attacker.creatures = [...blockedAttackers, ...unblockedAttackers, ...idleAttackers];
-
-  const rank = new Map<number, number>();
-  attacker.creatures.forEach((pile, index) => {
-    for (const item of pile.items) rank.set(item.permanent.id, index);
-  });
-  const blockers: { pile: Pile; targetRank: number; order: number }[] = [];
-  const idleDefenders: Pile[] = [];
-  defender.creatures.forEach((pile, order) => {
-    const target = pile.items.find(item => item.permanent.blocking !== undefined)?.permanent.blocking;
-    if (target !== undefined) blockers.push({ pile, targetRank: rank.get(target) ?? Number.MAX_SAFE_INTEGER, order });
-    else idleDefenders.push(pile);
-  });
-  blockers.sort((x, y) => x.targetRank - y.targetRank || x.order - y.order);
-  defender.creatures = [...blockers.map(entry => entry.pile), ...idleDefenders];
-}
-
-/**
  * A spell entry's card on the stack. New frames name it by `object_id`; an
  * older frame joins only a name that one entry and one card share, since two
  * spells of one name cannot be told apart by name.
@@ -666,7 +624,6 @@ export function boardView(frame: ExperienceFrame, players: PlayerNames): BoardVi
   }
   const you = side(agent, yourHand, onStack, items, playerIds, offersAt, companion(agent));
   const them = side(opponent, theirHand, onStack, items, playerIds, offersAt, companion(opponent));
-  alignCombatRows(you, them);
 
   const buttons = offersAt({ kind: 'button' });
   // Anything anchored to something not drawn falls back to the tray.

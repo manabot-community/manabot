@@ -86,13 +86,13 @@ describe('recentMarks', () => {
     expect(sameTurn.damage.players.get(1)).toBe(3);
     expect(sameTurn.touched.has(60)).toBe(true);
     expect(sameTurn.resolved).toEqual([{ id: 44, name: 'Firebending Lesson' }]);
-    expect(boardLines(damagedFrame, eventsSameTurn, sameTurn.resolved, 3)).toHaveLength(2);
+    expect(boardLines(damagedFrame, eventsSameTurn, sameTurn.resolved)).toHaveLength(1);
 
     // Same turn if damage is already gone on the board: creature damage badge is suppressed.
     expect(recentMarks(healedFrame, 3, eventsSameTurn, () => emptyLabels).damage.objects.size).toBe(0);
 
     // After a new turn starts: creature damage, life-plate delta, touched outline,
-    // resolved-spell target outline, and prior-turn block line all clear.
+    // and resolved-spell target outline all clear.
     const eventsNextTurn: PresentationEvent[] = [
       ...eventsSameTurn,
       { ...base, seq: 23, from_revision: 4, to_revision: 5, kind: { kind: 'turn_started', player: 0, turn_number: 7 } },
@@ -102,7 +102,7 @@ describe('recentMarks', () => {
     expect(nextTurn.damage.players.size).toBe(0);
     expect(nextTurn.touched.size).toBe(0);
     expect(nextTurn.resolved).toEqual([]);
-    expect(boardLines(healedFrame, eventsNextTurn, nextTurn.resolved, 3)).toEqual([]);
+    expect(boardLines(healedFrame, eventsNextTurn, nextTurn.resolved)).toEqual([]);
   });
 });
 
@@ -167,26 +167,6 @@ describe('boardLines', () => {
     expect(zombify.targets.map(subjectNamer(left, names))).toEqual(['a card no longer there']);
   });
 
-  it('joins each blocker to the attacker it blocks', () => {
-    const blocked = withBoard(bolt.recovery.frame, projection => {
-      projection.opponent.battlefield = [permanent(50, 'Attacker', { attacking: true })];
-      projection.agent.battlefield = [permanent(60, 'Blocker', { blocking: 50, controller_id: 0 })];
-    });
-    expect(boardLines(blocked, [])).toEqual([{ from: { kind: 'object', id: 60 }, to: { kind: 'object', id: 50 }, kind: 'block' }]);
-  });
-
-  it('keeps a block drawn after combat from the block events since your last move', () => {
-    const after = withBoard(bolt.recovery.frame, projection => {
-      projection.opponent.battlefield = [permanent(50, 'Attacker')];
-      projection.agent.battlefield = [permanent(60, 'Blocker', { controller_id: 0 })];
-    });
-    const block: PresentationEvent = {
-      ...bolt.recovery.presentation_tail[0], seq: 10, from_revision: 3, to_revision: 4,
-      kind: { kind: 'blocked', attacker: { entity: 50, incarnation: 0 }, blockers: [{ entity: 60, incarnation: 0 }] },
-    };
-    expect(boardLines(after, [block], [], 3)).toEqual([{ from: { kind: 'object', id: 60 }, to: { kind: 'object', id: 50 }, kind: 'block' }]);
-    expect(boardLines(after, [block], [], 4)).toEqual([]);
-  });
 });
 
 describe('turnOwners', () => {

@@ -188,7 +188,7 @@ export function committedFromGroup(group: CombatDecisionGroup): Draft {
   };
 }
 
-/** The board as drafted: drafted attackers lean, drafted blockers draw their line. Presentation only. */
+/** Give drafted combatants the same lane assignments as a declared attack or block. */
 export function drawDraft(frame: ExperienceFrame, draft: Draft): ExperienceFrame {
   if (!draft.attackers.length && !draft.blocks.length) return frame;
   const attacking = new Set(draft.attackers);
@@ -224,7 +224,7 @@ function list(parts: string[]): string {
   return parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 }
 
-export const BLOCK_INSTRUCTION = 'Drag a blocker onto an attacker, or click each';
+export const BLOCK_INSTRUCTION = 'Drag a blocker into a lane, or click the blocker and the attacker';
 export const ATTACK_INSTRUCTION = 'Drag across creatures, or click each';
 
 export interface DraftWords {

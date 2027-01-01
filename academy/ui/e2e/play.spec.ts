@@ -33,6 +33,7 @@ function collectConsoleErrors(page: Page): string[] {
 }
 
 test('play page reacts to the full game loop', async ({ page }) => {
+  test.setTimeout(240_000);
   const consoleErrors = collectConsoleErrors(page);
 
   await page.goto(SETUP);
@@ -50,6 +51,7 @@ test('play page reacts to the full game loop', async ({ page }) => {
   await expect(page.getByTestId('game')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('region', { name: 'Your battlefield' })).toBeVisible();
   await expect(page.getByTestId('turn-number')).toContainText('Turn');
+  await page.getByRole('region', { name: 'Opening hand' }).getByRole('button', { name: /Keep hand/ }).click();
   // Both hands are ribbons on the board's edges: your hand stays out along the bottom, and the opponent's is one back per hidden card along the top.
   await expect(page.getByTestId('hand-ribbon')).toHaveCount(2);
   const topRibbon = page.locator('[data-testid="hand-ribbon"][data-ribbon="top"]');
@@ -91,6 +93,8 @@ test('play page reacts to the full game loop', async ({ page }) => {
   await expect(page.getByTestId('home')).toBeVisible();
   const game = await page.context().newPage();
   const gameErrors = collectConsoleErrors(game);
+  await game.addLocatorHandler(game.getByTestId('combat-continue'), button => button.click());
+  await game.addLocatorHandler(game.locator('[data-testid=per-creature-choices]:not([open]) summary'), summary => summary.click());
   await game.goto('/');
   await expect(game.getByTestId('home-matchup')).toContainText('vs Random');
   await expect(game.getByTestId('play-again')).toHaveText('Play again');
@@ -103,7 +107,7 @@ test('play page reacts to the full game loop', async ({ page }) => {
   await page.close();
 
   const board = game.getByTestId('game');
-  const logEntries = game.getByTestId('log-entry');
+  const revision = () => game.locator('main').getAttribute('data-frame-revision').then(Number);
   const actionButtons = game.getByTestId('action-option');
   const gameOverOverlay = game.getByTestId('game-result');
 
@@ -128,7 +132,7 @@ test('play page reacts to the full game loop', async ({ page }) => {
       continue;
     }
 
-    const logCountBefore = await logEntries.count();
+    const before = await revision();
     boardSnapshots.add(await board.innerHTML());
 
     // Pick a random legal action, like the scripted WebSocket tests do. The
@@ -154,15 +158,12 @@ test('play page reacts to the full game loop', async ({ page }) => {
     }
     actionsTaken += 1;
 
-    // THE regression assertion: every action must visibly mutate the DOM.
-    // The store appends the person's move to the move list for each action,
-    // so the list must grow; a frozen DOM keeps the count constant forever.
-    await expect
-      .poll(async () => logEntries.count(), {
-        timeout: 30_000,
-        message: `log did not grow after action ${actionsTaken} (frozen DOM?)`,
-      })
-      .toBeGreaterThan(logCountBefore);
+    // Each action advances the rendered frame. Mulligans and grouped passes
+    // can advance it without adding another visible History row.
+    await expect.poll(revision, {
+      timeout: 30_000,
+      message: `board did not advance after action ${actionsTaken} (frozen DOM?)`,
+    }).toBeGreaterThan(before);
   }
 
   expect(gameOver, `game did not finish within ${MAX_ACTIONS} actions`).toBe(true);
@@ -178,6 +179,7 @@ test('play page reacts to the full game loop', async ({ page }) => {
   ).toBeGreaterThan(2);
 
   // The game ends with a result card over the board, which stays readable.
+  await expect(game.getByTestId('log-entry').first()).toBeVisible();
   await expect(game.getByTestId('result-card')).toBeVisible();
   await expect(game.getByTestId('game-result')).toHaveText(/^(You win|Random wins|Draw)$/);
   await expect(game.getByTestId('game-result-how')).toContainText(/on turn \d+/);

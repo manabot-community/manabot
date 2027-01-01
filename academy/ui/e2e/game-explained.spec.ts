@@ -324,15 +324,15 @@ test('triggered ability on the stack draws its target arrow and names itself in 
   await page.screenshot({ path: testInfo.outputPath('ability-target-arrow-night.png') });
 });
 
-test('a combat with three or more creatures shows the structured combat table on its damage stop', async ({ page }, testInfo) => {
+test('history shows only the combat facts at the selected line', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
 
   const recovery = structuredClone(boltFixture.recovery);
   recovery.reason = 'initial_connect';
-  recovery.frame.match_id = 'combat-table-proof';
+  recovery.frame.match_id = 'combat-lanes-proof';
   recovery.frame.revision = 30;
-  recovery.frame.frame_hash = 'combat-table-30';
+  recovery.frame.frame_hash = 'combat-lanes-30';
   recovery.frame.projection.turn = {
     turn_number: 6,
     phase: 'COMBAT',
@@ -450,22 +450,16 @@ test('a combat with three or more creatures shows the structured combat table on
   await page.getByRole('button', { name: 'Start game' }).first().click();
   await expect(page.getByTestId('game')).toBeVisible();
 
-  // Clicking the combat damage line opens the structured combat table for the 3-creature fight.
-  const dmgLine = page.locator('[data-testid=game-log] button[data-history-seq]').filter({ hasText: /Earth Kingdom Jailer dealt 3/ }).first();
-  await dmgLine.click();
-  const table = page.getByTestId('combat-table');
-  await expect(table).toBeVisible();
-  await expect(table).toHaveAttribute('data-creatures', '3');
-  await expect(table.getByTestId('combat-table-row')).toHaveCount(2);
-  await expect(table).toContainText('Earth Kingdom Jailer');
-  await expect(table).toContainText('Beetle-Headed Merchants');
-  await expect(table).toContainText('Wandering Musicians');
-  await expect(table).toContainText('died · lethal damage');
-  await expect(table).toContainText('you −2');
-
-  await page.waitForTimeout(150);
-  await page.screenshot({ path: testInfo.outputPath('combat-table-wash.png') });
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await page.waitForTimeout(150);
-  await page.screenshot({ path: testInfo.outputPath('combat-table-night.png') });
+  const lanes = page.getByTestId('combat-lanes');
+  const log = page.locator('[data-testid=game-log] button[data-history-seq]');
+  await log.filter({ hasText: /Earth Kingdom Jailer dealt 3/ }).first().click();
+  await expect(lanes.getByTestId('combat-lane')).toHaveCount(2);
+  await expect(lanes).toContainText('Earth Kingdom Jailer');
+  await expect(lanes).toContainText('Beetle-Headed Merchants');
+  await expect(lanes).toContainText('Wandering Musicians');
+  await expect(lanes).toContainText('3 ↓');
+  await expect(lanes.getByTestId('death-chip')).toHaveCount(0);
+  await log.filter({ hasText: /died/ }).last().click();
+  await expect(lanes.getByTestId('death-chip')).toContainText('lethal damage');
+  await page.screenshot({ path: testInfo.outputPath('combat-history.png') });
 });

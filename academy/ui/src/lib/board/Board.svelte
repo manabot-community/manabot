@@ -73,7 +73,8 @@
   import { carriedAt, cancel as cancelGesture, dropLabel, IDLE, marqueeBounds, move as moveGesture, overlap, playable, press, promote, release, type ConnectDrag, type Gesture, type OfferTarget } from './drag';
   import { region } from './region';
   import { beatTags, computeStopDeltas, cursorView, liveWalkStops, WALK_PACES, walkDelay, scrubberStops, sharedLaterCount, stopHasSeq, unreadWalkStops, type WalkPace, type WalkStop } from './beats';
-  import { buildCombatTable } from './combat-table';
+  import Exchange from './Exchange.svelte';
+  import { combatHit, exchangeAt, outsideLanes, type Combatant } from './exchange';
   import { findBoard, type StepBoard } from './boards';
   import { buildHistory, cursorReading, hasTrackHistory, stepCursor, turnAt, type CursorScope, type CursorSelection, type HistoryLine, type HistoryNote, type HistoryTurn } from './history';
   import { EVIDENCE, type OfferEvidence, type StripLine } from './replay';
@@ -172,6 +173,7 @@
       stops: readonly WalkStop[];
       idleText?: string;
       onselect: (seq: number) => void;
+      oncontinue: () => void;
       onhold?: (holding: boolean) => void;
       onreplay?: () => void;
     } | null;
@@ -733,8 +735,6 @@
   let walking = $state(false);
   let walkQueue = $state.raw<number[]>([]);
   let captionHovered = $state(false);
-  let combatTableHovered = $state(false);
-  let combatRowSubjects = $state<number[]>([]);
 
   const activeCursor = $derived<CursorSelection | null>(
     connection !== null ? selection : cursorSeq !== null ? { seq: cursorSeq, scope: cursorScope } : null,
@@ -770,8 +770,6 @@
     walking = false;
     walkQueue = [];
     captionHovered = false;
-    combatTableHovered = false;
-    combatRowSubjects = [];
     selection = next === null ? null : { seq: next, scope };
     if (next === null) blurHistoryControl();
   }
@@ -789,8 +787,6 @@
     walkQueue = seqs;
     selection = { seq: seqs[0], scope: 'stop' };
     captionHovered = false;
-    combatTableHovered = false;
-    combatRowSubjects = [];
     walking = auto;
   }
 
@@ -826,7 +822,9 @@
         // reload: those facts are read, never walked again.
         shownSeq = Math.max(shownSeq, lastSeq);
       } else {
-        const fresh = prefersReducedMotion() || off ? [] : unreadWalkStops(currentStops, shownSeq);
+        const reduced = prefersReducedMotion();
+        const fresh = off ? [] : unreadWalkStops(currentStops, shownSeq)
+          .filter(stop => !reduced || stop.events.some(combatHit));
         if (walking && selection !== null) {
           if (fresh.length > 0) {
             const existing = new Set(walkQueue);
@@ -843,29 +841,6 @@
       shownRevision = revision;
       wasConnected = connected;
     });
-  });
-
-  const beatMs = $derived(walkDelay(activeBeat?.briskMs ?? 0, walkPace));
-  // The duration stays stable as more beats arrive. Pause while the
-  // pointer rests on the caption or combat table. Reads `walkQueue` untracked
-  // inside the timeout so appending newly arrived stops never restarts the
-  // current stop's beat.
-  $effect.pre(() => {
-    const seq = selection?.seq ?? null;
-    const ms = beatMs;
-    if (!walking || seq === null || captionHovered || combatTableHovered) return;
-    const timer = setTimeout(() => {
-      untrack(() => {
-        if (!walking || selection?.seq !== seq) return;
-        const index = walkQueue.indexOf(seq);
-        if (index >= 0 && index + 1 < walkQueue.length) {
-          selection = { seq: walkQueue[index + 1], scope: 'stop' };
-        } else {
-          returnToNow();
-        }
-      });
-    }, ms);
-    return () => clearTimeout(timer);
   });
 
   // Window totals, now's `.touched` rings, and the result card wait until the cursor reaches now.
@@ -913,21 +888,45 @@
   });
   const tags = $derived(beatTags(activeBeat, boardProjection, priorBoardProjection));
   const stopDeltas = $derived(computeStopDeltas(presentation.events, active.seqs, boardProjection));
-  const combatTable = $derived(
-    activeCursor !== null
-      ? buildCombatTable(
-          presentation.events,
-          active.seqs,
-          index => presentation.labelsAt(index),
-          tellPlayers,
-          boardProjection,
-          priorBoardProjection,
-        )
-      : null,
-  );
-  const activeSubjects = $derived(
-    activeBeat ? new Set(combatRowSubjects) : new Set([...active.subjects, ...combatRowSubjects]),
-  );
+  const exchange = $derived(exchangeAt(boardProjection, presentation.events, active.seqs,
+    index => presentation.labelsAt(index), priorBoardProjection));
+  const beatMs = $derived(walkDelay(activeBeat?.briskMs ?? 0, walkPace));
+  const holdingResult = $derived(isWalking && exchange?.lost === true);
+  $effect(() => {
+    replayWalk?.onhold?.(captionHovered || holdingResult);
+  });
+
+  function advanceBeat(): void {
+    if (replayWalk) { replayWalk.oncontinue(); return; }
+    if (!walking || !selection) return;
+    const index = walkQueue.indexOf(selection.seq);
+    if (index >= 0 && index + 1 < walkQueue.length) {
+      selection = { seq: walkQueue[index + 1], scope: 'stop' };
+    } else {
+      returnToNow();
+    }
+  }
+
+  // Appending newly arrived stops must not restart this timer.
+  $effect.pre(() => {
+    const seq = selection?.seq;
+    const ms = beatMs;
+    if (!walking || seq === undefined || captionHovered || holdingResult) return;
+    const timer = setTimeout(() => {
+      if (selection?.seq === seq) advanceBeat();
+    }, ms);
+    return () => clearTimeout(timer);
+  });
+
+  const upper = $derived(outsideLanes(board.opponent, exchange));
+  const lower = $derived(outsideLanes(board.you, exchange));
+  const laneItems = $derived(activeCursor === null ? fieldById :
+    new Map([...fieldItems(board.you), ...fieldItems(board.opponent)].map(item => [item.permanent.id, item])));
+  const blocking = $derived(live && !activeCursor && frame.action_space === 'DECLARE_BLOCKER');
+  const legalLanes = $derived(new Set(exchange?.lanes.filter(({ attacker }) =>
+    blocking && (combatGroup ? draftMarks?.places.has(attacker.id) : fieldById.get(attacker.id)?.offers.length)
+  ).map(({ attacker }) => attacker.id)));
+  const activeSubjects = $derived(activeBeat ? EMPTY_TOUCHED : active.subjects);
   const owners = $derived(turnOwners(frame, presentation.events));
   const turnNumber = $derived(activeCursor !== null ? turnAt(presentation.events, activeCursor.seq) ?? boardProjection.turn.turn_number : boardProjection.turn.turn_number);
   const turnStep = $derived(turnNumber === boardProjection.turn.turn_number ? boardProjection.turn.step : null);
@@ -941,9 +940,7 @@
   });
   const yourTurn = $derived(turnStep !== null ? boardProjection.turn.active_player_id === boardProjection.agent.id : owners.get(turnNumber) === 'you');
   const track = $derived(phaseTrack(turnStep, stops, yourTurn, onceStops));
-  const lines = $derived(boardLines(drawn, presentation.events, activeCursor !== null ? [] : recent.resolved, activeCursor !== null ? null : sinceRevision, pointedTarget));
-  const standingLines = $derived(draggedBlocker === undefined ? lines : lines.filter(line =>
-    !(line.kind === 'block' && line.from.kind === 'object' && line.from.id === draggedBlocker)));
+  const lines = $derived(boardLines(drawn, presentation.events, activeCursor !== null ? [] : recent.resolved, pointedTarget));
   /** Permanents something on the stack targets, or currently pointed at as a candidate target. */
   const targeted = $derived(new Set([
     ...lines.flatMap(line => line.kind === 'target' && line.to.kind === 'object' ? [line.to.id] : []),
@@ -1057,8 +1054,8 @@
       reduced,
     });
   });
-  const opponentDeaths = $derived(deathMarks.filter(mark => mark.side === 'opponent'));
-  const yourDeaths = $derived(deathMarks.filter(mark => mark.side === 'you'));
+  const opponentDeaths = $derived(deathMarks.filter(mark => !exchange?.ids.has(mark.entity) && mark.side === 'opponent'));
+  const yourDeaths = $derived(deathMarks.filter(mark => !exchange?.ids.has(mark.entity) && mark.side === 'you'));
 
   // Battlefield frames are printed cards, upright or tapped on their side;
   // lands and other support permanents are smaller cards of the same frame.
@@ -1070,14 +1067,14 @@
   let theirRows = $state({ width: 0, height: 0 });
   let yourRows = $state({ width: 0, height: 0 });
   function split(side: typeof view.you, size: { width: number; height: number }, deathCount: number): HalfSplit | null {
-    if (size.width <= 0 || size.height <= 0) return null;
+    if (sideBySide || size.width <= 0 || size.height <= 0) return null;
     const creatureShapes = pileShapes(side.creatures);
     for (let i = 0; i < deathCount; i += 1) creatureShapes.push([false]);
     return splitHalf(creatureShapes, pileShapes(side.support), size.width - 22, size.height - 16,
       { gap: ROW_GAP, creatures: CREATURES, support: SUPPORT });
   }
-  const theirSplit = $derived(split(board.opponent, theirRows, opponentDeaths.length));
-  const yourSplit = $derived(split(board.you, yourRows, yourDeaths.length));
+  const theirSplit = $derived(split(upper, theirRows, opponentDeaths.length));
+  const yourSplit = $derived(split(lower, yourRows, yourDeaths.length));
   const rowsStyle = (half: HalfSplit | null, size: { height: number }, creaturesFirst: boolean): string | undefined => {
     if (!half) return undefined;
     const rest = Math.max(0, size.height - 12 - ROW_GAP - half.creatures);
@@ -1347,7 +1344,7 @@
   const HALF_FLOOR = 46 + 12 + 4 + ROW_GAP + Math.ceil(SUPPORT.minCard / CARD_RATIO) + Math.ceil(CREATURES.minCard / CARD_RATIO);
   const steadyHandHeight = $derived(Math.max(HAND_SHORT, Math.min(HAND_STEADY, Math.round((boardHeight || 660) * HAND_SHARE), boardHeight ? boardHeight - 2 * HALF_FLOOR : Infinity)));
   const handHeight = $derived(
-    !tucked && liveBoardCount >= 16
+    exchange ? HAND_SHORT : !tucked && liveBoardCount >= 16
       ? handStrip(boardHeight, [
           { creatures: pileShapes(view.opponent.creatures), support: pileShapes(view.opponent.support), width: theirRows.width },
           { creatures: pileShapes(view.you.creatures), support: pileShapes(view.you.support), width: yourRows.width },
@@ -1377,8 +1374,9 @@
    * It is given back only with no card held: a last card being announced is on the stack, and still in hand.
    */
   const handWell = $derived(tucked || opening || board.you.player.hand.length === 0 ? 0 : handHeight);
-  /** Each half's height, px: the board less your hand's well, split evenly. A plate under `PLATE_COMPACT` tightens so it does not scroll. */
-  const halfHeight = $derived(boardHeight > 0 ? (boardHeight - handWell) / 2 : Infinity);
+  let halfHeight = $state(Infinity);
+  // When the strip leaves less than two rows, keep lands beside creatures.
+  const sideBySide = $derived(exchange !== null && halfHeight < HALF_FLOOR);
   const PLATE_COMPACT = 215;
   const ribbonSide = $derived(ribbonSeat === null ? null : ribbonSeat === boardProjection.agent.player_index ? 'you' : 'opponent');
   /**
@@ -1425,7 +1423,7 @@
     if (snapped?.kind === 'object') hits.add(snapped.id);
     if (marquee && canMarquee && root) {
       for (const field of root.querySelectorAll('.rows [data-testid=field-row]')) {
-        // Only scrolling fields clip their cards. Attackers in ordinary rows can lean past the edge.
+        // Only scrolling fields clip their cards. Other rows leave raised cards visible.
         const area = field.classList.contains('overflow') ? overlap(marquee, field.getBoundingClientRect()) : marquee;
         if (!area) continue;
         for (const card of field.querySelectorAll<HTMLElement>('[data-draft][data-object-id]')) {
@@ -1451,8 +1449,8 @@
   /** Resolve the element under the pointer against the same offers and preview used for clicks. */
   function connectTarget(drag: ConnectDrag, hit: Element | null): ConnectDrag {
     if (drag.blocker !== undefined) {
-      const permanent = combatGroup ? hit?.closest<HTMLElement>('.rows [data-testid=board-card]') : null;
-      const id = permanent ? Number(permanent.dataset.objectId) : null;
+      const lane = hit?.closest<HTMLElement>('[data-attacker]');
+      const id = lane ? Number(lane.dataset.attacker) : null;
       const legal = id !== null && blockerItems.get(drag.blocker)?.can_block.some(attacker => attacker.entity === id);
       return { ...drag, target: legal ? { endpoint: { kind: 'object', id } } : null };
     }
@@ -1460,7 +1458,10 @@
   }
   function offerTarget(hit: Element | null): OfferTarget | null {
     if (!targeting || !hit) return null;
-    const permanent = hit.closest<HTMLElement>('.rows [data-testid=board-card]');
+    const lane = blocking ? hit.closest<HTMLElement>('[data-attacker]') : null;
+    const permanent = lane
+      ? lane.querySelector<HTMLElement>('[data-testid=board-card]')
+      : hit.closest<HTMLElement>('.rows [data-testid=board-card], [data-attacker] [data-testid=board-card]');
     if (permanent) {
       const id = Number(permanent.dataset.objectId);
       const item = fieldById.get(id);
@@ -1757,6 +1758,7 @@
       return;
     }
     if (event.key === ' ') {
+      if (!recording && holdingResult) { event.preventDefault(); if (!event.repeat) advanceBeat(); return; }
       // Space while looking back (or walking) only returns to now and never acts.
       if (!recording && cursor !== null) { event.preventDefault(); returnToNow(); return; }
       // An open card menu takes Space as a press of its focused item.
@@ -1868,20 +1870,46 @@
 
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (clicking an earlier board returns to now; Esc and Space do the same from the keyboard) -->
   <div class="board" class:tucked id="board" data-testid="game-board" aria-label="Board" bind:this={boardEl} bind:clientHeight={boardHeight}
-    style:grid-template-rows={`minmax(0, 1fr) minmax(0, 1fr) ${handWell}px`} style:--hand-well={`${handWell}px`}
+    style:grid-template-rows={`minmax(0, 1fr) auto minmax(0, 1fr) ${handWell}px`} style:--hand-well={`${handWell}px`}
     data-board={activeCursor !== null ? (cursorHit ? 'step' : 'missing') : 'frame'}
-    onclick={event => { if (activeCursor !== null && !replayWalk?.walking && !(event.target instanceof Element && event.target.closest('.zone, .combat-table-sheet'))) clearActiveCursor(); }}>
-    <section use:region={{ across: connection !== null }} class="half opponent" aria-label={`${possessive(said)} battlefield`}>
+    onclick={event => { if (activeCursor !== null && !replayWalk?.walking && !(event.target instanceof Element && event.target.closest('.zone, [data-testid=combat-lanes]'))) clearActiveCursor(); }}>
+    <section use:region={{ across: connection !== null }} class="half opponent" bind:clientHeight={halfHeight} aria-label={`${possessive(said)} battlefield`}>
       <Plate player={boardProjection.opponent} controls={boardProjection.player_controls} otherName={you.name} definitionNames={boardProjection.definition_names} drop={snapped?.kind === 'player' && snapped.index === boardProjection.opponent.player_index} name={said} caption={[decidesBy(opponent.name), opponent.deck].filter(Boolean).join(' · ') || null} offers={board.opponent.offers} {live} damage={damage.players.get(boardProjection.opponent.player_index) ?? 0}
         stopLifeDelta={stopDeltas.players.get(boardProjection.opponent.player_index) ?? 0}
         choosing={opponentChoosing} handToggle={handToggle('opponent', topSide)} pointed={pointedPlayerIndex === boardProjection.opponent.player_index} compact={halfHeight < PLATE_COMPACT} side="opponent" onactivate={element => activate(said, board.opponent.offers, element)}
         companion={board.opponent.companion} oncompanion={element => onCompanion(board.opponent, element)} oncompanionpreview={element => previewCompanion(board.opponent, element)} onzone={(zone, element) => openZone(boardProjection.opponent.player_index, zone, element)}
         ondeck={() => { oppDeckOpen = !oppDeckOpen; }} deckOpen={oppDeckOpen} />
-      <div class="rows" class:selectable={canMarquee} bind:clientWidth={theirRows.width} bind:clientHeight={theirRows.height} style:grid-template-rows={rowsStyle(theirSplit, theirRows, false)}>
-        <div class="row support"><Field piles={board.opponent.support} label={`${possessive(said)} lands and other permanents`} limits={SUPPORT} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} tags={tags.cards} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} toward="down" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
-        <div class="row creatures"><Field piles={board.opponent.creatures} label={`${possessive(said)} creatures`} limits={CREATURES} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} tags={tags.cards} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} deaths={opponentDeaths} toward="down" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
+      <div class="rows" class:sideBySide class:selectable={canMarquee} bind:clientWidth={theirRows.width} bind:clientHeight={theirRows.height} style:grid-template-rows={rowsStyle(theirSplit, theirRows, false)}>
+        <div class="row support"><Field piles={upper.support} label={`${possessive(said)} lands and other permanents`} limits={SUPPORT} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} tags={tags.cards} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} toward="down" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
+        <div class="row creatures"><Field piles={upper.creatures} label={`${possessive(said)} creatures`} limits={CREATURES} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} tags={tags.cards} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} deaths={opponentDeaths} toward="down" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
       </div>
     </section>
+    {#if exchange}
+      {#snippet combatCard(c: Combatant)}
+        {@const item = laneItems.get(c.id)}
+        {#if item && !c.death}
+          {@const p = item.permanent}
+          <BoardCard name={c.name} width={96} shape="lane" permanent={p} offers={draftMarks ? [] : item.offers}
+            live={live && !activeCursor} side={p.controller_id === boardProjection.agent.id ? 'you' : 'opponent'}
+            draft={draftMarks?.places.get(c.id)} note={draftMarks?.notes.get(c.id)}
+            connectSource={!activeCursor && fieldSources.has(c.id)} connectTarget={connectTargets?.has(c.id)} drop={dropPermanents.has(c.id)}
+            asked={boardAsked.has(c.id)} touched={touched.has(c.id)} beat={activeSubjects.has(c.id)}
+            dealt={damage.objects.get(c.id)} stopDeltas={stopDeltas.objects.get(c.id)}
+            targeted={targeted.has(c.id)} blocks={p.blocking === undefined ? null : boardNames.get(p.blocking)}
+            planned={payPlanned?.sources.get(c.id)} paid={item.paid}
+            onactivate={element => { if (!activeCursor) onPermanent(item, element); }}
+            onpreview={element => previewPermanent(element ? item : null, element)} />
+        {:else}
+          <div class="departed type-caption" data-testid={c.death ? 'death-chip' : undefined}>
+            <b title={c.name}>{c.name} {c.pt}</b>
+            {#if c.death}<span>{c.death === 'died' ? 'Died' : 'Died · ' + c.death}</span>{/if}
+          </div>
+        {/if}
+      {/snippet}
+      <Exchange {exchange} card={combatCard} you={players.you} opponent={said} {blocking} legal={legalLanes}
+        drop={dropPermanents} {recording} oncontinue={recording && holdingResult ? advanceBeat : undefined}
+        onplace={(id, element) => onPermanent(fieldById.get(id)!, element)} />
+    {/if}
     <section use:region={{ across: connection !== null }} class="half you" aria-label="Your battlefield">
       <Plate player={boardProjection.agent} controls={boardProjection.player_controls} otherName={said} definitionNames={boardProjection.definition_names} drop={snapped?.kind === 'player' && snapped.index === boardProjection.agent.player_index} name={you.name} caption={you.deck} offers={board.you.offers} {live} damage={damage.players.get(boardProjection.agent.player_index) ?? 0}
         stopLifeDelta={stopDeltas.players.get(boardProjection.agent.player_index) ?? 0}
@@ -1890,9 +1918,9 @@
         companion={board.you.companion} oncompanion={element => onCompanion(board.you, element)} oncompanionpreview={element => previewCompanion(board.you, element)}
         side="you" onactivate={element => activate(you.name, board.you.offers, element)} onzone={(zone, element) => openZone(boardProjection.agent.player_index, zone, element)}
         ondeck={selfTracker ? () => { myDeckOpen = !myDeckOpen; } : undefined} deckOpen={myDeckOpen} />
-      <div class="rows" class:selectable={canMarquee} bind:clientWidth={yourRows.width} bind:clientHeight={yourRows.height} style:grid-template-rows={rowsStyle(yourSplit, yourRows, true)}>
-        <div class="row creatures"><Field piles={board.you.creatures} label="Your creatures" limits={CREATURES} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} tags={tags.cards} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} deaths={yourDeaths} {acting} toward="up" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
-        <div class="row support"><Field piles={board.you.support} label="Your lands and other permanents" limits={SUPPORT} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} tags={tags.cards} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} {acting} toward="up" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
+      <div class="rows" class:sideBySide class:selectable={canMarquee} bind:clientWidth={yourRows.width} bind:clientHeight={yourRows.height} style:grid-template-rows={rowsStyle(yourSplit, yourRows, true)}>
+        <div class="row creatures"><Field piles={lower.creatures} label="Your creatures" limits={CREATURES} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} tags={tags.cards} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} deaths={yourDeaths} {acting} toward="up" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
+        <div class="row support"><Field piles={lower.support} label="Your lands and other permanents" limits={SUPPORT} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} tags={tags.cards} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} {acting} toward="up" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
       </div>
     </section>
     <!-- After the halves, so a ribbon is drawn over the rows it covers when it is out. -->
@@ -2138,44 +2166,6 @@
         {/each}
       </div>
     {/if}
-    {#if combatTable}
-      <!-- svelte-ignore a11y_no_noninteractive_element_interactions (resting on the combat table holds the walk and raises a row's combatants) -->
-      <section
-        class="combat-table-sheet"
-        aria-label={combatTable.heading}
-        data-testid="combat-table"
-        data-creatures={combatTable.creatureCount}
-        onmouseenter={() => { combatTableHovered = true; replayWalk?.onhold?.(true); }}
-        onmouseleave={() => { combatTableHovered = false; combatRowSubjects = []; replayWalk?.onhold?.(captionHovered); }}
-      >
-        <header class="combat-table-head">
-          <span class="type-heading text-ink">{combatTable.heading}</span>
-          {#if isWalking && combatTableHovered}<span class="type-caption text-ink-3">holding</span>{/if}
-        </header>
-        <div class="combat-table-scroll">
-          <table>
-            <thead>
-              <tr><th>Attacker</th><th>Blocked by</th><th>Dealt</th><th>Took</th><th>Result</th></tr>
-            </thead>
-            <tbody>
-              {#each combatTable.rows as row (row.attacker.entity)}
-                <tr
-                  data-testid="combat-table-row"
-                  onmouseenter={() => (combatRowSubjects = row.subjects)}
-                  onmouseleave={() => (combatRowSubjects = [])}
-                >
-                  <td><b>{row.attacker.name}</b>{#if row.attacker.pt}<span class="pt-note">{' '}{row.attacker.pt}</span>{/if}</td>
-                  <td>{#if row.blockers.length}{row.blockers.map(b => `${b.name}${b.pt ? ` ${b.pt}` : ''}`).join(', ')}{:else}<span class="text-ink-3">unblocked</span>{/if}</td>
-                  <td>{row.dealt}</td>
-                  <td class="num">{row.took}</td>
-                  <td>{row.result}</td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    {/if}
   </div>
 
   <div class="rail-slot" id="rail-choices">
@@ -2187,7 +2177,7 @@
       cursorLineIds={active.lineIds} cursorSourceSeq={active.sourceSeq}
       {catchingUp} castSpells={tags.spells}
       walkProgress={activeStopIndex >= 0 ? `${activeStopIndex + 1} of ${walkStopsShown.length}` : null}
-      onnow={returnToNow}
+      onnow={holdingResult ? advanceBeat : returnToNow} {holdingResult}
       draft={combatGroup ? combatControls : arrangeGroup || bottomGroup ? arrangeControls : partitionGroup ? partitionControls : undefined}
       groupKind={activeGroup?.kind ?? null} />
   </div>
@@ -2271,6 +2261,24 @@
           disabled={!live || pending || !groupReady} onclick={confirmGroup}>
           <span>{words.text}</span><kbd>Space</kbd>
         </button>
+        {#each blockerItems as [id, blocker] (id)}
+          <label class="attack-target">
+            <span class="type-caption attack-who">{blocker.label}</span>
+            <select class="type-caption" aria-label={'Block with ' + blocker.label} disabled={!live || pending}
+              value={String(draft.blocks.find(([b]) => b === id)?.[1] ?? '')}
+              onchange={event => {
+                dismissRejection();
+                armed = null;
+                const value = event.currentTarget.value;
+                draft = setBlock(draft, id, value === '' ? null : Number(value));
+              }}>
+              <option value="">{blocker.must_block ? 'Choose attacker' : 'No block'}</option>
+              {#each blocker.can_block as target (target.entity)}
+                <option value={String(target.entity)}>{defenderOptionLabel(target.entity, blocker.can_block)}</option>
+              {/each}
+            </select>
+          </label>
+        {/each}
         {#each draft.attackers as attacker (attacker)}
           {@const targets = attackerItems.get(attacker)?.can_attack ?? []}
           {#if targets.length}
@@ -2329,8 +2337,8 @@
         <!-- svelte-ignore a11y_no_static_element_interactions (resting the pointer on the caption holds the walk) -->
         <div class="walk-caption" data-testid="walk-caption" data-walking={isWalking} data-holding={isWalking && captionHovered}
           aria-live="polite" title={active.caption || undefined}
-          onmouseenter={() => { captionHovered = true; replayWalk?.onhold?.(true); }}
-          onmouseleave={() => { captionHovered = false; replayWalk?.onhold?.(combatTableHovered); }}>
+          onmouseenter={() => { captionHovered = true; }}
+          onmouseleave={() => { captionHovered = false; }}>
           {#if cursor !== null}
             <span class="walk-text">{active.caption}</span>
             {#if boardNotice}
@@ -2345,11 +2353,11 @@
         <div class="walk-actions type-caption">
           {#if cursor !== null}
             {#if activeStopIndex >= 0}
-              <span class="walk-count" data-testid="walk-count">{activeStopIndex + 1} of {walkStopsShown.length}{#if isWalking && (captionHovered || combatTableHovered)}{' · holding'}{/if}</span>
+              <span class="walk-count" data-testid="walk-count">{activeStopIndex + 1} of {walkStopsShown.length}{#if isWalking && (captionHovered || holdingResult)}{' · holding'}{/if}</span>
             {/if}
-            {#if catchingUp}
+            {#if catchingUp && !holdingResult}
               <button type="button" class="walk-btn" data-testid="walk-now" onclick={returnToNow}>Skip <kbd>Space</kbd></button>
-            {:else if !replayWalk?.walking}
+            {:else if !isWalking}
               <button type="button" class="walk-btn" data-testid="walk-now" onclick={clearActiveCursor}>Now <kbd>Esc</kbd></button>
             {/if}
           {/if}
@@ -2406,7 +2414,7 @@
   <nav class="stops-slot" aria-label={`Turn ${turnNumber}, ${yourTurn ? 'yours' : "opponent's"}: steps and stops`}>
     <StopBar {track} turn={turnNumber} cursorActive={Boolean(activeCursorReading)} oncycle={oncyclestop} aside={strip ? stripToggle : undefined} />
   </nav>
-  <Lines lines={standingLines} {draftLine} {root} revision={`${frame.revision}:${cursor ?? 'now'}:${pointed?.offer.id ?? 'none'}`} />
+  <Lines {lines} {draftLine} {root} revision={`${frame.revision}:${cursor ?? 'now'}:${pointed?.offer.id ?? 'none'}`} />
   {#if marquee}
     <div class="marquee" aria-hidden="true" data-testid="attack-marquee" style:left={`${marquee.left}px`} style:top={`${marquee.top}px`}
       style:width={`${marquee.right - marquee.left}px`} style:height={`${marquee.bottom - marquee.top}px`}></div>
@@ -2568,9 +2576,14 @@
   .half :global(.plate) { border-right: 1px solid var(--border); }
   .rows { isolation: isolate; display: grid; min-height: 0; min-width: 0; padding: 6px 10px; gap: 6px; }
   /* Each half keeps its ribbon's depth clear, whatever the ribbon is doing; your half runs under your hand to the board's edge. */
-  .half.you { grid-row: 2 / span 2; }
+  .half.you { grid-row: 3 / span 2; }
   .opponent .rows { grid-template-rows: minmax(0, 42fr) minmax(0, 58fr); margin-top: var(--peek-face); }
   .you .rows { grid-template-rows: minmax(0, 58fr) minmax(0, 42fr); margin-bottom: var(--hand-well); }
+  .half .rows.sideBySide {
+    grid-template-rows: minmax(0, 1fr);
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
   .board.tucked .you .rows { margin-bottom: var(--peek-face); }
   .row { min-height: 0; min-width: 0; }
   .row.support { border-top: 1px dashed transparent; }
@@ -2652,29 +2665,14 @@
     background: var(--bg-surface); box-shadow: var(--shadow-raised);
     animation: appear var(--motion-move) ease-out;
   }
-  .combat-table-sheet {
-    position: absolute; left: 50%; bottom: calc(var(--hand-well) + 10px); transform: translateX(-50%); z-index: var(--layer-panel);
-    width: min(640px, calc(100% - 28px)); max-height: 46%; display: flex; flex-direction: column;
-    border: 1px solid var(--border-strong); border-radius: var(--radius-md);
-    background: var(--bg-surface); box-shadow: var(--shadow-raised);
-    overflow: hidden;
+  .departed {
+    width: 96px; height: 72px; display: grid; align-content: center; justify-items: center; text-align: center;
+    border: 1px solid var(--damage); border-radius: var(--radius-card); color: var(--damage);
   }
-  .combat-table-head {
-    display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
-    padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--bg-field);
+  .departed b {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+    overflow-wrap: anywhere; font: 600 12px/16px var(--font-serif); color: var(--text);
   }
-  .combat-table-scroll { overflow-y: auto; padding: 4px 12px 8px; }
-  .combat-table-sheet table { width: 100%; border-collapse: collapse; font: 14px/20px var(--font-sans); }
-  .combat-table-sheet th {
-    text-align: left; font: 600 12px/16px var(--font-sans);
-    color: var(--text-tertiary); padding: 4px 8px 4px 0; border-bottom: 1px solid var(--border);
-  }
-  .combat-table-sheet td { padding: 4px 8px 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); vertical-align: top; color: var(--text); }
-  .combat-table-sheet td b { font-family: var(--font-serif); font-weight: 600; }
-  .combat-table-sheet td.num { font-variant-numeric: tabular-nums; }
-  .combat-table-sheet .pt-note { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
-  .combat-table-sheet tbody tr:hover td { background: var(--bg-field); }
-  .combat-table-sheet tbody tr:last-child td { border-bottom: 0; }
   @keyframes appear { from { opacity: 0; } }
   /* Steady-height caption + scrubber bar under the board once a move has occurred. */
   .walk-bar {

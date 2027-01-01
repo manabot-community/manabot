@@ -942,10 +942,8 @@ effective colours differ from the copiable colours (colourless when face down).
 Permanents with different definitions, effective abilities,
 effective colours, status, or turn history never share a pile, so a vanilla 1/1 Soldier token stays separate
 from a Firebending 1 Soldier token, and a white prowess Monk Token stays
-separate from a red one. Attacking and blocking do not take chip space: an
-attacker steps toward the player it attacks and tilts a few degrees (one that
-tapped lies just past the quarter, a vigilant one stays upright), and a blocker
-is joined to its attacker by a line. Chips are placed whole and never clipped
+separate from a red one. Each attacker has a lane on the centre table,
+with its blockers beneath it. Chips are placed whole and never clipped
 mid-word. A narrow card can show `Firebend 2`, `Ward` or `Add {R}`. Hover the chip or
 inspect the card for the full ability, colours, and Ward cost. Chips use the space beside
 power/toughness when available. Hover a trailing `+N` for the hidden badges.
@@ -1111,11 +1109,9 @@ The rail flows from the past into the present:
 While the opponent decides, the rail and the opponent's plate say so, with
 the seconds it has taken ("Search 64 is searching · 3 s"), and the rail's
 choice list reads "Waiting for Search 64" until there is a decision of yours.
-An attacking creature steps toward the player it attacks, and a blocker is
-joined to the attacker it blocks by a line. Combat
-usually ends before your next decision, so the line stays after it, until your
-next move, while both creatures are on the board. Cards
-move between zones (hand to stack, stack to battlefield, an opponent's new
+During combat, attackers move into lanes between the battlefields. Blockers
+sit beneath their attacker. Scroll across the lanes to see a wide attack.
+Cards move between zones (hand to stack, stack to battlefield, an opponent's new
 card from their plate) instead of appearing, and a triggered ability's stack
 entry leaves from the card it came from; with reduced motion they appear
 in place and every fact above stays.
@@ -1152,15 +1148,14 @@ inside the battlefield rows during an attack draft — never on player plates,
 your hand, the rail or the bars, and never for lands or cards that commit one
 action at a time. When a planeswalker can be attacked, choose the defending
 player or a named planeswalker for each attacker; the confirmation lists those
-assignments. Drafted attackers are ringed with a dashed line and lean in,
+assignments. Drafted attackers move into lanes with a dashed ring,
 and a pile of identical creatures takes a count ("2 of 3 Tiger-Seal") in the
-rail. At a block, drag a declarable blocker onto an attacker it can block, or
-click the blocker and then the attacker. Dragging draws a live blocking line,
-lights up legal attackers and hides an already-assigned blocker's old line while
-you move it; release on a legal attacker to assign or move the block, or release
-elsewhere or press Escape to put it back without disturbing a blocker you
-clicked. On click, a blocker that can block only one attacker still takes it at
-once, and clicking still takes a block back. When grouped combat drafting is
+rail. Drag a blocker into a lane, or click the blocker and then the attacker
+or its empty slot. Dragging draws a line and highlights legal attackers.
+Release in a legal lane to assign or move the block. Release elsewhere or
+press Escape to put it back without disturbing a blocker you clicked.
+Click a blocker with one legal attacker to assign it immediately. Click it
+again to remove the block. When grouped combat drafting is
 unavailable and blocks are asked one creature at a time, dragging from the
 blocker onto an attacker still draws a blocking line and submits that block. The
 prompt reads the whole plan ("Attack with 3 · not with Tiger-Seal", "Badgermole
@@ -1224,13 +1219,14 @@ and committed in one **Confirm**.
 three creatures that can attack, each declarable creature is outlined on the
 board. Click a creature (or focus it and press Enter) to add it to the attack
 or leave it out, or drag a box across the creatures you want; drafted attackers
-get a dashed ring and lean in, and a pile of identical creatures shows its
+move into lanes with a dashed ring, and a pile of identical creatures shows its
 drafted count ("2 of 3 Tiger-Seal") in the rail. When the opponent controls a
 planeswalker, drafted attackers default to the defending player and can be
-retargeted individually on the board or from the rail's defender selector. When blocking, drag a blocker
-onto an attacker it can block, or click the blocker and then the attacker; on
-click, a blocker with only one legal attacker assigns it immediately and draws
-the block line. As you edit the draft, Academy asks the rules engine to preview
+retargeted individually on the board or from the rail's defender selector.
+Each blocker's selector in the dock lists its possible assignments. You can
+also focus a blocker, press Enter, then move to the attacker and press Enter
+again. A blocker with only one legal attacker takes it immediately.
+As you edit the draft, Academy asks the rules engine to preview
 the whole plan on a copy of the game without changing the live state. If the
 engine would refuse the plan — for example, a lone blocker on a creature with
 menace, or leaving out a creature that must attack — its exact refusal reason
@@ -1756,17 +1752,17 @@ and trigger announcements take no extra time. Select their lines in History
 to see those boards.
 
 **Brisk** is the default. A land takes 0.5 s, a spell 1.1 s, a trigger 0.8 s
-and an attack 1.2 s. Larger fights hold longer, up to 2.6 s. Damage and the
-deaths it causes share a beat. A blocked attack or a fight with at least
-three creatures also shows a breakdown of who dealt damage, took it and died.
-Rest the pointer on a row to highlight those creatures and pause the walk.
-Resting on the caption also pauses it.
+and an attack 1.2 s. The arrows between the cards show damage dealt
+down the lane and back up it. Deaths appear in place. If you lost life or
+a permanent, press **Continue** or Space to move on. Otherwise the result
+lasts 1.2 s. Resting on the caption pauses playback.
 
 The wider ticks under the caption mark longer beats. Click one to hold the
 board there, or choose **Replay turn** to see the turn's beats again. Change
 the pace here or in **Settings → Move pace**. **Study** gives each beat 75% more
-time. With **Off** or reduced motion, the board stays at now and you can
-still step through the turn by hand.
+time. With **Off**, the board stays at now and you can still step through
+the turn by hand. Reduced motion skips automatic playback except for combat
+results, which appear in place.
 
 **Motion** is the drawn difference between one board stop and the next,
 180 ms at most, and never holds a choice:
@@ -1776,7 +1772,7 @@ still step through the turn by hand.
 | A trigger or activation | Its stack entry leaves from its source card | The entry appears; the line names its source |
 | A death | The card goes to its owner's graveyard count; its rule reads on the card as it leaves | The rule reads as a chip where the card was |
 | Damage, counters | The number on the card changes ("−3", "+1/+1 · 2") | The same number, without the count |
-| A block | The blocker stands opposite its attacker, joined by a line | The same line |
+| A block | The blocker moves beneath its attacker | The blocker appears in the lane |
 
 Every fact is a line of the history whatever the motion setting.
 
@@ -2732,7 +2728,7 @@ scripted prefixes and do not count as human completions.
 
 The presentation track is the one record of what happened in a game as one
 viewer may read it. The rail's history, the move walk
-(caption, scrubber and large-combat table), board marks, game-over summary
+(caption, scrubber and combat lanes), board marks, game-over summary
 counts, the live decision strip count, and motion are all views of it; none of
 them is a source of game facts, and none can alter or delay the committed frame.
 
@@ -2819,6 +2815,8 @@ final frame, deduplicating equal boards. Play and Watch traces retain each trans
 mid-step `boards` patches beside `presentation` (outside replay identity) so
 Review and Replay's **Animate** mode walk the same per-beat boards and animations
 as live play (rebasing hands cleanly when **Show both hands** is enabled).
+In **Animate**, a loss of life or a permanent holds the combat lanes open.
+Choose **Continue** in the strip to resume playback.
 
 **Names and definition keys.** Live updates, reconnect `presentation_tail` and
 Review use the event’s `objects` and `stacks` names. Each named ID can appear

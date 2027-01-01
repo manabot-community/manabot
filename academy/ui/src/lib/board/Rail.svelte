@@ -82,6 +82,7 @@
     groupKind?: DecisionGroupKind | null;
     /** The board is auto-walking past beats; hold back upcoming legal choices until it catches up. */
     catchingUp?: boolean;
+    holdingResult?: boolean;
     castSpells?: ReadonlySet<number>;
     /** Current beat position (e.g. `2 of 4`) while catching up. */
     walkProgress?: string | null;
@@ -93,7 +94,7 @@
     view, stack: stackGiven, frame, live, line, hint, primaryText, status, whose, thinking, opponentChoosing, workStarted, interrupted, canPassTurn, history, opponentName,
     stackSources, drop, onact, onpassturn, onstack, oninspect, onpointoffer, paymentNote, notices, over = false,
     evidence = null, moveMarks = new Map(), shownMoves = new Set(), onjump, recording = false, currentMove = null, onselectline, cursorLineIds, cursorSourceSeq = null, draft, staged = false, groupKind = null,
-    catchingUp = false, castSpells, walkProgress = null, onnow,
+    catchingUp = false, holdingResult = false, castSpells, walkProgress = null, onnow,
   }: Props = $props();
 
   const stack = $derived(stackGiven ?? view.stack);
@@ -382,7 +383,7 @@
     <section use:region={{ across: !onjump }} class="prompt" aria-label="Decision" data-testid="action-panel" data-action-space-kind={frame.action_space} data-catching-up={catchingUp || undefined}>
       <div class="dock-head">
         <p class="type-heading whose" class:yours={live && !catchingUp}>
-          {#if thinking}<span data-testid="work-status">{thinking}{#if elapsed >= 1}<span class="elapsed">{` · ${elapsed} s`}</span>{/if}</span>{:else if catchingUp && !over}Following recent moves{:else}{whose}{/if}
+          {#if thinking}<span data-testid="work-status">{thinking}{#if elapsed >= 1}<span class="elapsed">{` · ${elapsed} s`}</span>{/if}</span>{:else if catchingUp && !over}{holdingResult ? 'Combat result' : 'Following recent moves'}{:else}{whose}{/if}
         </p>
         {#if catchingUp && !over}
           {#if walkProgress}<span class="type-caption text-ink-3 walk-progress" data-testid="catching-up-progress">{walkProgress}</span>{/if}
@@ -406,8 +407,9 @@
       {#if !over && catchingUp}
         {#if onnow}
           <div class="action-row">
-            <button type="button" class="btn btn-secondary skip-now" data-testid="walk-skip" onclick={onnow}>
-              <span>Skip to now</span><kbd>Space</kbd>
+            <button type="button" class="btn skip-now" class:btn-primary={holdingResult} class:btn-secondary={!holdingResult}
+              data-testid={holdingResult ? 'combat-continue' : 'walk-skip'} onclick={onnow}>
+              <span>{holdingResult ? 'Continue' : 'Skip to now'}</span><kbd>Space</kbd>
             </button>
           </div>
         {/if}

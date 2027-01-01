@@ -23,8 +23,7 @@
    * the selected card rises higher with a thin ink edge. While the person
    * may act, what they cannot act on steps back by a filter, never opacity,
    * so piles stay solid: an uncastable hand card most (`dim="hand"`), an
-   * idle permanent of theirs slightly (`dim="idle"`). An attacker steps
-   * toward its target and tilts a few degrees; a target of something on the
+   * idle permanent of theirs slightly (`dim="idle"`). A target of something on the
    * stack has a dashed edge in the damage colour.
    */
   import { cardArt, cardRef, type CardObject } from '$lib/card-art';
@@ -46,7 +45,7 @@
     name: string;
     /** Upright width, px; a tapped permanent's footprint is this card on its side. */
     width: number;
-    shape?: 'portrait' | 'field' | 'stage';
+    shape?: 'portrait' | 'field' | 'stage' | 'lane';
     /**
      * A card's name bar: under the art, or over it for a card tucked past the board's bottom edge.
      * `none` draws art only, for a card whose name stands in a line beside it.
@@ -62,9 +61,6 @@
     connectTarget?: boolean;
     drop?: boolean;
     asked?: boolean;
-    /** The side of the centre line this card sits on; attacks lean toward it. */
-    toward?: 'up' | 'down' | null;
-    /** The name of the attacker this permanent blocks; the line on the board draws it. */
     blocks?: string | null;
     /** Whose plate a card new to the board travels from. */
     side?: 'you' | 'opponent';
@@ -109,7 +105,7 @@
 
   let {
     connectSource = false, connectTarget = false, drop = false, id, name, width, shape = 'portrait', bar = 'foot', permanent = null, card = null, offered = null, offers = [], live = false, asked = false,
-    toward = null, blocks = null, side = 'you', touched = false, beat = false, tag, dealt = 0, stopDeltas = [], planned = null, paid = null, enchanting = null,
+    blocks = null, side = 'you', touched = false, beat = false, tag, dealt = 0, stopDeltas = [], planned = null, paid = null, enchanting = null,
     count = null, piled = false, slice = null, dim = null, targeted = false, draft = null, note = null, travel = true, onactivate, onpreview,
   }: Props = $props();
 
@@ -117,13 +113,14 @@
   const recordedPolicy = getContext<(() => OfferEvidence | null) | undefined>(EVIDENCE);
   const recorded = $derived(cardEvidence(recordedPolicy?.() ?? null, offers.map(placed => placed.offer.id)));
 
-  const field = $derived(shape === 'field');
+  const lane = $derived(shape === 'lane');
+  const field = $derived(shape === 'field' || lane);
   const tapped = $derived(permanent?.tapped ?? false);
   const turned = $derived(field && tapped);
   const upright = $derived(footprint(width, true));
   // A turned card's box is the upright card on its side.
-  const boxWidth = $derived(turned ? upright : width);
-  const boxHeight = $derived(turned ? width : upright);
+  const boxWidth = $derived(turned && !lane ? upright : width);
+  const boxHeight = $derived(lane ? 72 : turned ? width : upright);
   const creature = $derived(permanent ? permanent.types?.is_creature ?? permanent.power !== null : card?.types.is_creature ?? false);
   const power = $derived(permanent?.power ?? card?.power ?? null);
   const toughness = $derived(permanent?.toughness ?? card?.toughness ?? null);
@@ -138,7 +135,7 @@
   const showType = $derived(shape === 'portrait' && upright >= 110);
   const pip = $derived(clamp(upright * 0.07, 10, 14));
   const showCost = $derived(!field && width >= 58);
-  const plate = $derived(upright >= 110 ? 14 : 12);
+  const plate = $derived(!lane && upright >= 110 ? 14 : 12);
   const hasPt = $derived(creature && power !== null);
   const showPolicy = $derived(Boolean(recorded && (recorded.p !== null || recorded.chosen)));
   const besidePlate = $derived(hasPt && !showPolicy);
@@ -207,8 +204,6 @@
 
 <div
   class="slot"
-  class:lean-up={permanent?.attacking && toward === 'up'}
-  class:lean-down={permanent?.attacking && toward === 'down'}
   style:width={`${boxWidth}px`}
   style:height={`${boxHeight}px`}
 >
@@ -225,7 +220,7 @@
     class:dim-hand={dim === 'hand'}
     class:dim-idle={dim === 'idle'}
     class:targeted
-    class:downward={toward === 'down'}
+    class:lane
     class:drafted={draft === 'in'}
     class:armed={draft === 'armed'}
     class:offered={!live && recorded !== null}
@@ -336,19 +331,15 @@
 
 <style>
   .slot { position: relative; flex: none; transition: transform var(--motion-move) var(--motion-move-ease); }
-  /* An attacker steps toward the player it attacks by `--lean`, which its row sizes (Field). */
-  .slot.lean-up { transform: translateY(calc(-1 * var(--lean, 20%))); }
-  .slot.lean-down { transform: translateY(var(--lean, 20%)); }
-
-  /* Rise and tilt compose: a raised card may also be an attacker. */
   .tcard {
-    --rise: 0px; --tilt: 0deg;
+    --rise: 0px;
     position: relative; display: flex; flex-direction: column-reverse; overflow: hidden; padding: 0; cursor: pointer; text-align: left;
     border-radius: var(--radius-card); border: 1px solid var(--border);
     background: var(--bg-surface); color: var(--text);
-    transform: translateY(var(--rise)) rotate(var(--tilt));
+    transform: translateY(var(--rise));
     transition: transform var(--motion-move) var(--motion-move-ease), box-shadow var(--motion-move) ease-out, filter var(--motion-move) ease-out;
   }
+  .tcard.lane { transform: none; }
   .tcard:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
   .turned { border-radius: var(--radius-card-turned); }
 
@@ -373,7 +364,7 @@
   /* On a short turned card the art may have no row above P/T. Keep the
      count beside the name, where both it and the plate can still be read. */
   .field .title.with-overflow { display: flex; flex-direction: row-reverse; justify-content: space-between; }
-  .portrait .name, .compact .name { display: block; flex: 1 1 auto; min-width: 0; white-space: nowrap; text-overflow: ellipsis; text-wrap: nowrap; }
+  .portrait .name, .compact .name, .lane .name { display: block; flex: 1 1 auto; min-width: 0; white-space: nowrap; text-overflow: ellipsis; text-wrap: nowrap; }
   /* Lifted by pointer or focus, a covered card shows whole, as it is laid out uncovered. */
   .sliced:not(:hover, :focus-visible) :is(.title, .type) { max-width: var(--slice); }
   .sliced:not(:hover, :focus-visible) :is(.corner .cost, .on-type + .type), .sliced:is(:hover, :focus-visible) .bar-cost { display: none; }
@@ -418,11 +409,7 @@
   .chip.granted { box-shadow: inset 0 0 0 1px var(--gain); }
   @keyframes bump { from { transform: scale(1.14); } }
 
-  /* An attacker tilts a few degrees past its rest: a tapped one lies just past the quarter, a vigilant one stays upright. */
-  .tcard.attacking { --tilt: -2deg; box-shadow: var(--lift-attacking); }
-  .tcard.attacking.turned { --tilt: -6deg; }
-  .tcard.attacking.downward { --tilt: 2deg; }
-  .tcard.attacking.turned.downward { --tilt: 6deg; }
+  .tcard.attacking { box-shadow: var(--lift-attacking); }
   /* Lift: what a legal offer acts on is raised; the selected card higher, with an ink edge. */
   .tcard.legal { --rise: -6px; box-shadow: var(--lift); }
   .tcard.legal:hover { --rise: -8px; }

@@ -139,7 +139,7 @@ function liveDecisionGroupFor(frame: ExperienceFrame, moreTigers = 0): LiveDecis
     const group: DeclareBlockersDecisionGroup = {
       ...address,
       kind: 'declare_blockers',
-      declarable: [{ item: id(83), label: 'Otter-Penguin', can_block: [id(84)], must_block: false }],
+      declarable: [{ item: id(83), label: 'Otter-Penguin', can_block: frame.projection.opponent.battlefield.filter(p => p.attacking).map(p => id(p.id)), must_block: false }],
       committed: [],
     };
     return group;
@@ -185,6 +185,7 @@ interface CombatScenario {
   moreTigers?: number;
   refuseGroupOnce?: DecisionGroupRefusal;
   finishWork?: Promise<void>;
+  afterBlock?: (update: FrameUpdate) => void;
   afterAttack?: (update: FrameUpdate) => void;
 }
 
@@ -195,7 +196,7 @@ interface CombatScenario {
  */
 export async function startCombat(
   page: Page,
-  { moreTigers = 0, refuseGroupOnce, finishWork, afterAttack }: CombatScenario = {},
+  { moreTigers = 0, refuseGroupOnce, finishWork, afterAttack, afterBlock }: CombatScenario = {},
 ): Promise<CombatAuthority> {
   const authority: CombatAuthority = { commands: [], groupCommands: [], previews: [] };
   let current = frameAt('otter', moreTigers);
@@ -280,6 +281,7 @@ export async function startCombat(
         current = next;
         const update = acceptedUpdate(command, next, blocked ? combatEvents(12) : []);
         if (stage === 'block') afterAttack?.(update);
+        else afterBlock?.(update);
         const work = (state: 'running' | 'complete') => ({
           operation_id: `advance-${revision}`, sequence: revision, kind: 'advance', started_at: 0, state,
           scope: 'match', setup_id: null, loading_seat: null, match_id: next.match_id, revision: next.revision, chooser: null,

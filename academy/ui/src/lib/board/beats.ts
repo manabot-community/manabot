@@ -10,6 +10,7 @@ import {
   type FlatHistoryLine,
   type HistoryTurn,
 } from './history';
+import { combatHit } from './exchange';
 import { playerIndex } from './recent';
 import { tellCounter, tellPtDelta, type TellPlayers } from './tell';
 
@@ -186,9 +187,45 @@ function boardStop(group: FlatHistoryLine[]): WalkStop {
   };
 }
 
-/** Recorded playback keeps both seats and every intermediate board. */
-export function walkStops(turns: readonly HistoryTurn[], boards: readonly StepBoard[]): WalkStop[] {
-  return groupLines(flattenHistory(turns), boards).map(boardStop);
+// Combat damage and its state-based deaths share the post-damage board.
+// A fallback recording may have no separate board for the simultaneous hits.
+function damageGroups<T extends FlatHistoryLine>(
+  groups: T[][],
+  eventOf: (item: T) => PresentationEvent | undefined,
+  includeSpells: boolean,
+): T[][] {
+  const joined: T[][] = [];
+  for (const group of groups) {
+    const previous = joined.at(-1);
+    if (previous && previous[0].turn === group[0].turn) {
+      const last = eventOf(previous.at(-1)!);
+      const sameHits = last && combatHit(last) && group.every(item => {
+        const event = eventOf(item);
+        return event && combatHit(event) && event.from_revision === last.from_revision;
+      });
+      const deaths = group.every(item => eventOf(item)?.kind.kind === 'died') && previous.some(item => {
+        const event = eventOf(item);
+        return event && (includeSpells ? event.kind.kind === 'damage' : combatHit(event));
+      });
+      if (sameHits || deaths) {
+        previous.push(...group);
+        continue;
+      }
+    }
+    joined.push(group);
+  }
+  return joined;
+}
+
+/** Recorded playback keeps both seats and the individual boards of spell resolutions. */
+export function walkStops(turns: readonly HistoryTurn[], boards: readonly StepBoard[], events: readonly PresentationEvent[] = []): WalkStop[] {
+  const bySeq = new Map(events.map(event => [event.seq, event]));
+  const eventOf = (item: FlatHistoryLine) => bySeq.get(item.line.seq ?? -1);
+  return damageGroups(groupLines(flattenHistory(turns), boards), eventOf, false).map(group => {
+    const stop = boardStop(group);
+    if (group.some(item => eventOf(item)?.kind.kind === 'died')) stop.seq = group.at(-1)!.cursor;
+    return stop;
+  });
 }
 
 export interface LiveBeat extends WalkStop {
@@ -197,10 +234,9 @@ export interface LiveBeat extends WalkStop {
   events: PresentationEvent[];
 }
 
-/** Combatants exchanging damage count once even when both hit back. */
 function beatDuration(events: PresentationEvent[]): number {
+  if (events.some(combatHit)) return 1200;
   let ms = 0;
-  const exchanges = new Set<string>();
   for (const event of events) {
     const k = event.kind;
     switch (k.kind) {
@@ -208,15 +244,7 @@ function beatDuration(events: PresentationEvent[]): number {
       case 'cast': case 'activated': ms = Math.max(ms, 1100); break;
       case 'attack_group': case 'blocked': ms = Math.max(ms, 1200); break;
       case 'died': case 'destroyed': case 'lost': ms = Math.max(ms, 1600); break;
-      case 'damage': {
-        if (k.source?.kind === 'object' && event.cause === undefined && event.sound !== 'damage.fire') {
-          const id = k.source.id.entity;
-          const other = k.target.kind === 'object' ? k.target.id.entity : id;
-          exchanges.add(`${Math.min(id, other)}:${Math.max(id, other)}`);
-          ms = Math.max(ms, Math.min(2600, 1000 + 400 * exchanges.size));
-        } else ms = Math.max(ms, 1000);
-        break;
-      }
+      case 'damage': ms = Math.max(ms, 1000); break;
       default: ms = Math.max(ms, 800);
     }
   }
@@ -230,7 +258,7 @@ interface LiveLine extends FlatHistoryLine {
 /** Keep mass combat readable at a glance. The rail still names every hit. */
 function beatCaption(group: LiveLine[], players: TellPlayers, full: string): string {
   const first = group[0].event.kind;
-  if (first.kind === 'attack_group' && first.attackers.length > 1 && first.defender.kind === 'player') {
+  if (first.kind === 'attack_group' && first.attackers.length > 1 && first.defender.kind === 'player' && !group.some(item => combatHit(item.event))) {
     const side = first.defender.id === players.youSeat ? players.opponent : players.you;
     return `${side} attacked with ${first.attackers.length} creatures`;
   }
@@ -244,7 +272,8 @@ function beatCaption(group: LiveLine[], players: TellPlayers, full: string): str
       hits.set(k.target.id, (hits.get(k.target.id) ?? 0) + k.amount);
     }
   }
-  if (deaths.length || hits.size > 0 && group.every(({ event }) => event.kind.kind === 'damage')) {
+  if (deaths.length || hits.size > 0 && group.every(({ event }) =>
+    ['damage', 'attack_group', 'blocked'].includes(event.kind.kind))) {
     const damage = [...hits].map(([target, total]) =>
       `${target === players.youSeat ? players.you : players.opponent} took ${total} damage`);
     return [...damage, ...deaths].join(' · ');
@@ -292,21 +321,10 @@ export function liveWalkStops(
     lines.push({ ...item, event, cursor: resolved ?? item.cursor });
   }
 
-  const groups = groupLines(lines, boards);
+  const groups = damageGroups(groupLines(lines, boards), item => item.event, true);
   const beats: LiveBeat[] = [];
-  for (let i = 0; i < groups.length; i++) {
-    const group = groups[i];
-    let cursor = group[0].cursor;
-    // Keep the damage deltas and the death slots on the post-death board.
-    if (group.some(({ event }) => event.kind.kind === 'damage')) {
-      while (i + 1 < groups.length) {
-        const next = groups[i + 1];
-        if (next[0].turn !== group[0].turn || !next.every(({ event }) => event.kind.kind === 'died')) break;
-        cursor = next[0].cursor;
-        group.push(...next);
-        i++;
-      }
-    }
+  for (const group of groups) {
+    const cursor = group.some(({ event }) => event.kind.kind === 'died') ? group.at(-1)!.cursor : group[0].cursor;
     const stop = boardStop(group);
     const facts = group.map(item => item.event);
     beats.push({

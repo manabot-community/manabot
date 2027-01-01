@@ -11,9 +11,6 @@
   import type { PlannedSource } from './payment';
   import { fitRow, footprint, pileShapes, pileWidth, unpilePlanned, type PermanentItem, type Pile, type RowLimits } from './view';
 
-  /** Pixels a lean may pass the row's edge: the rows' padding, short of the other half's cards. */
-  const LEAN_SLACK = 6;
-
   interface Props {
     piles: Pile[];
     label: string;
@@ -61,15 +58,6 @@
   const shapes = $derived(pileShapes(shown));
   const fit = $derived(fitRow(shapes, width - 2, height, limits));
   const cardHeight = $derived(footprint(fit.card, true));
-  // An attacker steps toward the player it attacks: a fifth of its height
-  // (less when lines are stacked), but never further than the row's own free
-  // space and padding, so it stops short of the defending row and its P/T
-  // stays in sight however full that row is.
-  const lean = $derived(Math.max(0, Math.min(
-    Math.round(cardHeight * (fit.lines > 1 ? 0.08 : 0.2)),
-    Math.floor((height - fit.lines * cardHeight - (fit.lines - 1) * 8) / 2) + LEAN_SLACK,
-  )));
-
   /** Only the person's own permanents step back, and never a land: lands are tapped for mana, not chosen. */
   function idle(item: PermanentItem): boolean {
     if (!acting || toward !== 'up' || item.permanent.types?.is_land) return false;
@@ -93,7 +81,6 @@
   data-testid="field-row"
   data-card-width={fit.card}
   data-lines={fit.lines}
-  style:--lean={`${lean}px`}
   style:gap={`${limits.gap}px`}
 >
   {#if width > 0}
@@ -101,9 +88,8 @@
       {@const members = pile.items.flatMap(item => [item, ...item.attached.map(attached => ({ ...attached, host: item }))])}
       <div class="pile" style:width={`${pileWidth(shapes[at], fit.card, fit.fan)}px`} style:height={`${cardHeight}px`}>
         {#each members as item, index (item.permanent.id)}
-          <!-- A leaning attacker paints over its neighbours and the seam. -->
           <div class="member" style:left={`${index * fit.fan}px`} style:top={item.permanent.tapped ? `${Math.round((cardHeight - fit.card) / 2)}px` : '0px'}
-            style:z-index={item.permanent.attacking || tags?.has(item.permanent.id) ? members.length + 20 : members.length - index}>
+            style:z-index={tags?.has(item.permanent.id) ? members.length + 20 : members.length - index}>
             <BoardCard
               name={item.permanent.name ?? 'Unknown permanent'}
               width={fit.card}
@@ -124,7 +110,6 @@
               paid={item.paid}
               enchanting={item.enchanting}
               side={toward === 'up' ? 'you' : 'opponent'}
-              {toward}
               count={index === 0 && pile.items.length > 1 ? pile.items.length : null}
               piled={index > 0 && !('host' in item)}
               dim={idle(item) ? 'idle' : null}

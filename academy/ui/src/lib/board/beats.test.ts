@@ -223,7 +223,7 @@ describe('walk stops over kept boards', () => {
     expect(beatTags(beats[2], board(), null).cards.get(12)).toBe('+1/+1');
   });
 
-  it('counts exchanges once, keeps combat deaths in the beat and caps large combats', () => {
+  it('gives combat damage and its deaths one result beat regardless of size', () => {
     const obj = (entity: number) => ({ kind: 'object' as const, id: { entity, incarnation: 1 } });
     const events = [
       ev(1, { kind: 'damage', source: obj(1), target: obj(2), amount: 2 }),
@@ -235,9 +235,12 @@ describe('walk stops over kept boards', () => {
     ];
     const boards = [{ first: 1, last: 4, projection: obs('damage') }, { first: 6, last: 10, projection: obs('lethal') }];
     const beats = liveWalkStops(buildHistory(events, () => EMPTY, PLAYERS), boards, events, PLAYERS);
-    expect(beats.map(b => [b.seq, b.briskMs])).toEqual([[5, 2200], [6, 2600]]);
+    expect(beats.map(b => [b.seq, b.briskMs])).toEqual([[5, 1200], [6, 1200]]);
     expect(beats[0].caption).toMatch(/^You took 2 damage · .* died/);
     expect(beats[1].caption).toBe('You took 15 damage');
+    const replay = walkStops(buildHistory(events, () => EMPTY, PLAYERS), boards, events);
+    expect(replay.map(stop => stop.seqs)).toEqual([[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]]);
+    expect(replay[0].seq).toBe(5);
   });
 
   it('selects the cursor turn or the latest turn with a move for the scrubber', () => {

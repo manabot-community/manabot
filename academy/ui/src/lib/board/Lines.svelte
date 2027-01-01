@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Lines over the board that join a card to what it acts on: a spell on the
-   * stack to each target, a blocker to the attacker it blocks. Lines are drawn
+   * stack to each target, a dragged blocker to its target. Lines are drawn
    * from standing facts (`boardLines`) and the current pointer gesture.
    * A free end follows the pointer. A snapped end uses the same geometry
    * as a standing line. The overlay never takes pointer input.
@@ -81,8 +81,14 @@
     };
     frame = requestAnimationFrame(follow);
     const observer = new ResizeObserver(() => measure());
-    observer.observe(root);
-    return () => { cancelAnimationFrame(frame); observer.disconnect(); };
+    const board = root;
+    observer.observe(board);
+    board.addEventListener('scroll', measure, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      board.removeEventListener('scroll', measure, true);
+    };
   });
 </script>
 

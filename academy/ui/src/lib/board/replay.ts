@@ -489,7 +489,7 @@ export function transitionWalkStops(
       .map(event => event.seq),
   );
   if (transitionSeqs.size === 0) return [];
-  const stops = walkStops(turns, boards).filter(stop => stop.seqs.some(seq => transitionSeqs.has(seq)));
+  const stops = walkStops(turns, boards, position.history).filter(stop => stop.seqs.some(seq => transitionSeqs.has(seq)));
   if (stops.length <= 1 || boards.length !== 1 || !boards[0].fallback) return stops;
   const first = stops[0];
   const merged: WalkStop = {
