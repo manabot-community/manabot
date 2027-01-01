@@ -19,6 +19,8 @@
 //! Mana already in the pool is part of every candidate, so it is spent
 //! before any source is tapped for the same mana.
 //!
+//! For activated taps, `SupplyIndex::plan` prefers suffix-free modes before life effects.
+//!
 //! Legality stays with `PaymentProblem`: a candidate is a set of untapped fixed
 //! sources whose outputs, with the pool, satisfy `Mana::can_pay`, the
 //! witness's own acceptance test. The preference is arithmetic only. A

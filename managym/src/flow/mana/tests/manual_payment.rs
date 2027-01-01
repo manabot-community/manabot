@@ -4316,3 +4316,33 @@ fn player_counter_payment_leaves_graveyard_choice_before_completion() {
         "{parts:?}"
     );
 }
+
+#[test]
+fn auto_cast_siege_rhino_taps_only_four_painlands() {
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        419,
+        [
+            ("Battlefield Forge", 13),
+            ("Brushland", 13),
+            ("Llanowar Wastes", 13),
+            ("Siege Rhino", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    game.mana_payment[player.0] = ManaPayment::Auto;
+    let lands: Vec<_> = ["Battlefield Forge", "Brushland", "Llanowar Wastes"]
+        .into_iter()
+        .cycle()
+        .take(16)
+        .map(|name| game.scenario_force_battlefield(player, name, true).unwrap())
+        .collect();
+    let life = game.state.players[player.0].life;
+    cast_only_card(&mut game, player, "Siege Rhino");
+    let tapped = lands
+        .iter()
+        .filter(|&&id| game.state.permanents[id].as_ref().unwrap().tapped)
+        .count();
+    assert_eq!(tapped, 4);
+    assert_eq!(game.state.players[player.0].life, life - 3);
+}
