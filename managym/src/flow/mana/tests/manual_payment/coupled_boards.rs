@@ -5909,7 +5909,7 @@ fn squandered_resources_can_pay_after_the_land_type_supplier_sacrifices_itself()
             game.state.change_counters(petal, CounterKind::Mining, 1);
         }
         assert_eq!(
-            game.producible_types(dual, &game.layer_view(dual), true),
+            game.permanent_producible_mana_types_on(&game.layer_board(), [dual]),
             crate::state::mana::ManaTypeSet::of(Color::Red)
         );
         compare_color_offers(&mut game, resources, spell, true, mode);

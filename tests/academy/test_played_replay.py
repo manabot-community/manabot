@@ -10,6 +10,7 @@ import pytest
 from managym.academy import server
 from managym.academy.attempts import RetainedAttempt
 from managym.academy.recording import Recording, person_board
+from tests.academy.socket_messages import make_command
 
 BOLT = {"Mountain": 10, "Lightning Bolt": 10}
 
@@ -56,6 +57,93 @@ def played(tmp_path: Path, **config: Any) -> tuple[server.GameSession, RetainedA
 
 def hand_names(board: dict[str, Any]) -> list[str | None]:
     return [card.get("name") for card in board["agent"]["hand"]]
+
+
+def test_fused_spell_replays_both_target_commands(tmp_path: Path) -> None:
+    # Give each half a real choice so neither target is skipped as forced.
+    permanents = (
+        "Sol Ring",
+        "Tormod's Crypt",
+        "Authority of the Consuls",
+        "Goblin Bombardment",
+    )
+    game = server.GameSession(tmp_path)
+    frame = game.new_game(
+        {
+            "hero_deck": {
+                "Plateau": 10,
+                "Wear // Tear": 6,
+                **dict.fromkeys(permanents, 6),
+            },
+            "villain_deck": {"Plains": 40},
+            "villain_type": "passive",
+            "decklists": "closed",
+            "mana_payment": "auto",
+            "auto_pass": False,
+            "seed": 24,
+        }
+    )["recovery"]["frame"]
+
+    def choose(label: str) -> None:
+        nonlocal frame
+        offers = {o["label"]: o for o in frame["offers"]}
+        assert label in offers, list(offers)
+        result = game.hero_command(
+            make_command(frame, offers[label], f"step.{frame['revision']}")
+        )
+        assert result["status"] == "accepted"
+        frame = result["update"]["frame"]
+
+    fused = "Cast Wear // Tear (fused)"
+    choose("Keep hand")
+    for label in (
+        "Play Plateau",
+        "Cast Sol Ring",
+        "Cast Tormod's Crypt",
+        "Play Plateau",
+        "Cast Authority of the Consuls",
+        "Cast Goblin Bombardment",
+        fused,
+    ):
+        for _ in range(24):
+            labels = {offer["label"] for offer in frame["offers"]}
+            if label in labels:
+                break
+            choose("Pass priority")
+        if label == fused:
+            assert {"Cast Wear", "Cast Tear", fused} <= labels
+        choose(label)
+    choose("Target Sol Ring")
+    choose("Target Authority of the Consuls")
+    (spell,) = frame["projection"]["stack_objects"]
+    assert spell["label"] == "Wear // Tear"
+    assert spell["mana_spent"] == 3
+    assert len(spell["targets"]) == 2
+    choose("Pass priority")
+
+    game.close(end_reason="new_game")
+    attempt = game.attempt_store.load_attempt(game.match_id)
+    assert attempt is not None
+    recording = Recording("game", attempt.trace, attempt)
+    events = attempt.trace["events"]
+    cast = next(
+        i for i, event in enumerate(events) if event["action_description"] == fused
+    )
+    for count in range(3):
+        replay = recording.read(f"after:{cast + count}")
+        assert replay["views_stopped"] is None
+        (entry,) = replay["observation"]["stack_objects"]
+        assert entry["id"] == spell["id"]
+        assert entry.get("targets", []) == spell["targets"][:count]
+    latest = recording.read("latest")
+    assert latest["views_stopped"] is None
+    assert not latest["observation"]["opponent"]["hand"]
+    graveyard = latest["observation"]["agent"]["graveyard"]
+    assert {card["name"] for card in graveyard} == {
+        "Wear // Tear",
+        "Sol Ring",
+        "Authority of the Consuls",
+    }
 
 
 @pytest.mark.parametrize(

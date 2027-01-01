@@ -407,3 +407,64 @@ fn knight_of_the_reliquary_is_two_by_two_off_the_battlefield_until_lands_are_in_
     let on_board = s.force_permanent_on_battlefield(0, "Knight of the Reliquary");
     assert_eq!(s.game().characteristics(on_board).pt(), (4, 4));
 }
+
+#[test]
+fn celestial_purge_exiles_by_current_color_without_triggering_dies() {
+    use crate::support::game::{planeswalker_with_loyalty, until_end_of_turn};
+    use managym::state::{effect::Modification, mana::Color};
+
+    let mut s = five_color_setup(&[
+        "Celestial Purge",
+        "Doomed Dissenter",
+        "Blood Moon",
+        "Oni-Cult Anvil",
+        "Chandra, Torch of Defiance",
+        "Savannah Lions",
+        "Snapcaster Mage",
+        "Bear Cub",
+        "Sol Ring",
+    ]);
+    let dissenter = s.force_permanent_on_battlefield(1, "Doomed Dissenter");
+    let moon = s.force_permanent_on_battlefield(0, "Blood Moon");
+    let anvil = s.force_permanent_on_battlefield(1, "Oni-Cult Anvil");
+    let walker = planeswalker_with_loyalty(&mut s, "Chandra, Torch of Defiance", 4);
+    let land = s.force_permanent_on_battlefield(1, "Plains");
+    until_end_of_turn(&mut s, land, Modification::SetColors([Color::Black].into()));
+    for name in [
+        "Savannah Lions",
+        "Snapcaster Mage",
+        "Bear Cub",
+        "Sol Ring",
+        "Mountain",
+    ] {
+        s.force_permanent_on_battlefield(1, name);
+    }
+    s.set_player_mana_pool(0, "CW");
+    cast(&mut s, "Celestial Purge");
+    let targets = offered_targets(&s);
+    assert_eq!(targets.len(), 5);
+    for target in [dissenter, moon, anvil, walker, land] {
+        let mut line = s.clone();
+        let object = card_of(&line, target);
+        assert!(line.choose_target(Target::Permanent(target)));
+        settle(&mut line);
+        assert_eq!(zone_of(&line, object), Some(ZoneType::Exile));
+        assert!(line.battlefield_permanents_named(1, "Zombie").is_empty());
+    }
+}
+
+#[test]
+fn celestial_purge_rechecks_color_at_resolution() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{effect::Modification, mana::Color};
+
+    let mut s = five_color_setup(&["Celestial Purge", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let object = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "CW");
+    cast(&mut s, "Celestial Purge");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    until_end_of_turn(&mut s, ogre, Modification::SetColors([Color::Blue].into()));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+}
