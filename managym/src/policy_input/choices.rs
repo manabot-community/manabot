@@ -1068,6 +1068,9 @@ impl<'game> Projection<'game> {
         if let Some(how) = activation.source_departure {
             costs.push(PaymentCost::source(how));
         }
+        if activation.forage {
+            costs.push(PaymentCost::Forage);
+        }
         if let Some(min) = activation.collect_evidence {
             costs.push(PaymentCost::CollectEvidence(min));
         }
@@ -1102,7 +1105,7 @@ impl<'game> Projection<'game> {
             activation.announced_x.map_or(0, i32::from),
         );
         self.cost_objects(node, &activation.chosen)?;
-        for object in activation.evidence_cards() {
+        for object in activation.graveyard_cards() {
             self.object_edge(node, object, answer(AnswerLabel::Selected));
         }
         for object in activation.sacrificed() {
@@ -1168,6 +1171,9 @@ impl<'game> Projection<'game> {
             });
         }
 
+        if let Some(exiled) = suspended.decision.mana_forage_exiled() {
+            return self.component_offers(&CostComponent::Forage { exiled }, actions);
+        }
         if let Some(min_value) = suspended.decision.mana_evidence_threshold() {
             return self.component_offers(
                 &CostComponent::CollectEvidence {
