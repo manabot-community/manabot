@@ -301,6 +301,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "small_exit",
         "small_exit_v2",
         "stage2_3_deckbuilder",
+        "stage2_4_sealed",
         "standard_warm_start",
         "state_reinjection",
         "tla_batch_closure",
@@ -631,6 +632,7 @@ def test_self_play_experiments_and_recipes_report_the_combat_probe() -> None:
         "search_deckbuilder_ceiling",
         "search_sweep",
         "stage2_3_deckbuilder",
+        "stage2_4_sealed",
         "tla_scene_l4_parity",
         "tla_scene_program_compile",
     }
