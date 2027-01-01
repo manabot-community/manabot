@@ -1,0 +1,14 @@
+# Reversible choices recorded during headless kickoff (997be3)
+
+1. **Representing `DamageLifeFloor` in `OrderReplacement` via `CandidateEffect::DamageLifeFloor` rather than migrating `tsp.angels_grace` to a new `ReplacementEffect` variant.**
+   - *Why:* Preserves `0.4.x` `tsp.json` card definitions, `content_digest`, and `Modification::DamageLifeFloor` observation vocabulary while still giving Angel's Grace and any static `PlayerHas(DamageLifeFloor)` full CR 616.1 participation alongside `ModifyLifeLoss`.
+   - *Reversibility:* Localized to `proposed_event.rs` and `record_vocabulary.rs`.
+
+2. **Gating `damage_consequences` life-loss `ProposedEvent::LifeChange` emission on cold-board `BoardFeatures::LIFE_LOSS_REPLACEMENTS` rather than unconditionally emitting a `LifeChange` on every player damage event.**
+   - *Why:* Keeps zero-replacement damage on the `batch.events.len() == 1` fast path (avoiding heap allocation on `EventGraph` and fixing `46d26e`'s O(hits × printed replacements) scan on boards like 16 Dauntless Dismantlers) and preserves byte-identical `EventLedger` / `state_digest` hashes on all existing `0.4.x` replays, conformance receipts, and benchmarks with multi-attacker combat damage.
+   - *Passed over:* Unconditionally routing all player damage through `ProposedEvent::LifeChange`, which would alter `EventLedger` event order/count for 2+ simultaneous player hits on unaffected `0.4.x` replays and bypass the single-event fast path.
+   - *Reversibility:* Removing the fast-path gate later (e.g., on a minor digest bump if 2+ attacker `LosesLife` trigger collapsing is desired globally) is a one-line change in `damage_consequences`.
+
+3. **Waiting/syncing onto LCI 5 (`46d26e`, PR #1355) at the start of Pass 1.**
+   - *Fact observed:* PR #1355 is currently `OPEN` (`MERGEABLE`, auto-merge enabled, 29/30 checks passed, `Rust Tests` `IN_PROGRESS`) and owns `ReplacementEffect::ModifyLifeLoss` and `Game::damage_life_loss`.
+   - *Choice:* Pass 1 checks PR #1355 and runs `lf sync main` once merged (or `lf sync 46d26e` if still open), reproducing the three bugs on the synced base before editing.
