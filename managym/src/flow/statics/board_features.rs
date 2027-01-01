@@ -181,6 +181,7 @@ fn keyword_features(keywords: Keywords) -> u32 {
 fn replacement_features(effect: &ReplacementEffect) -> u32 {
     match effect {
         ReplacementEffect::Skip { .. } => BoardFeature::Skip.bit(),
+        ReplacementEffect::ModifyLifeLoss { .. } => BoardFeatures::LIFE_LOSS_REPLACEMENTS,
         ReplacementEffect::ActiveIf { effect, .. } => replacement_features(effect),
         _ => 0,
     }
@@ -192,7 +193,9 @@ pub(crate) struct BoardFeatures {
     triggers: EventMask,
 }
 
+const _: () = assert!(BoardFeature::COUNT + 4 < u32::BITS as usize);
 impl BoardFeatures {
+    const LIFE_LOSS_REPLACEMENTS: u32 = 1 << (BoardFeature::COUNT + 4);
     // Unlike LayerBoard::has_feature, these describe possible changes across
     // revisions, even when a conditional effect is currently inactive.
     const ADDS_CREATURE_TYPE: u32 = 1 << BoardFeature::COUNT;
@@ -226,6 +229,7 @@ impl BoardFeatures {
                 self.mechanics |= BoardFeature::SearchControl.bit()
             }
             Modification::AddKeywords(keys) => self.mechanics |= keyword_features(*keys),
+            Modification::DamageLifeFloor => self.mechanics |= Self::LIFE_LOSS_REPLACEMENTS,
             Modification::Replacement(effect) => self.mechanics |= replacement_features(effect),
             Modification::Copy(values) => {
                 // Layer 1 uses the copied face for printed replacements (CR 613.1a).
@@ -382,6 +386,10 @@ impl Game {
     // The layer board filters battlefield sources for ability loss (CR 613.1f).
     pub(in crate::flow) fn may_have_printed_replacements(&self) -> bool {
         self.board_features().mechanics & BoardFeatures::PRINTED_REPLACEMENTS != 0
+    }
+
+    pub(in crate::flow) fn may_have_life_loss_replacements(&self) -> bool {
+        self.board_features().mechanics & BoardFeatures::LIFE_LOSS_REPLACEMENTS != 0
     }
 
     // A departure can restore a suppressed listener. Read the possible

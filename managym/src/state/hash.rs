@@ -26,6 +26,7 @@ use crate::{
     state::{
         ability::{AbilityKey, AbilitySet, AbilitySlot},
         card::CardDefId,
+        effect::{ContinuousEffect, EffectDuration, Modification},
         game_object::{
             CardId, ObjectId, ObjectVec, PermanentId, PermanentLki, PermanentVec, PlayerId,
             PublicId,
@@ -40,6 +41,27 @@ mod card_keys;
 mod event;
 mod frame;
 pub(crate) use card_keys::CardKeys;
+
+// V61 recorded Angel's Grace by definition and timestamp. Its exact
+// source now identifies a replacement offer when damage is proposed.
+fn canonical_effects<S: serde::Serializer>(
+    effects: &[ContinuousEffect],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use std::borrow::Cow;
+    serializer.collect_seq(effects.iter().map(|record| {
+        if record.modification == Modification::DamageLifeFloor
+            && record.duration == EffectDuration::EndOfTurn
+        {
+            Cow::Owned(ContinuousEffect {
+                source_object: None,
+                ..record.clone()
+            })
+        } else {
+            Cow::Borrowed(record)
+        }
+    }))
+}
 
 /// Canonical encoding and identity contract used by [`GameState::deterministic_hash`].
 ///
@@ -542,7 +564,8 @@ struct CanonicalMatchState<'a> {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     object_counters: Vec<(ObjectId, &'a crate::state::permanent::Counters)>,
-    effects: &'a [crate::state::effect::ContinuousEffect],
+    #[serde(serialize_with = "canonical_effects")]
+    effects: &'a [ContinuousEffect],
     /// Omitted when empty, keeping hashes of states without grants unchanged.
     #[serde(skip_serializing_if = "CanonicalCastPermissions::is_empty")]
     cast_permissions: CanonicalCastPermissions<'a>,

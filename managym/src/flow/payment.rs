@@ -5399,11 +5399,10 @@ impl Game {
                     if !self.can_gain_life(opponent) {
                         return Err(AgentError("opponent cannot gain life".into()));
                     }
-                    chosen.push(ProposedEvent::LifeChange {
-                        player: opponent,
-                        delta: i32::try_from(*life).unwrap_or(i32::MAX),
-                        lifelink: None,
-                    });
+                    chosen.push(ProposedEvent::life_change(
+                        opponent,
+                        i32::try_from(*life).unwrap_or(i32::MAX),
+                    ));
                 }
             }
         }
