@@ -2595,7 +2595,7 @@
           "minimum": 0
         },
         "plays_from_exile": {
-          "description": "Lands played and spells cast this turn from exile (CR 305.1,\n601.2a).",
+          "description": "Lands played and spells cast this turn from exile (CR 305.1, 601.2a).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
