@@ -1369,8 +1369,15 @@ A spell moves to the stack when announced (CR 601.2a). Its stack entry
 shows X, kicker, modes, targets and their divided amounts as the caster
 chooses them. Payment refers to that entry for the announced targets instead
 of keeping its own copy. Permissions, alternative costs and exile links use
-the recorded origin. When the move can change a cost reduction, the
-affordability check prices the spell on a fork after the same move.
+the recorded origin. Whenever any active board rule, mana ability (including
+its costs such as graveyard exile or hand discard), or spell cost modifier
+observes the departure zone or the stack, castability, pricing and payment
+probes judge the spell on a fork after that CR 601.2a move. For example, if
+moving Fire Nation Attacks from the graveyard to the stack drops Dragonfly
+Swarm below 4 power so Raucous Audience taps for `{G}` instead of `{G}{G}`,
+or if Tome Blast is the only graveyard card available for Rubble Rouser's
+exile cost, the flashback cast is not offered unless enough mana is already
+floating.
 
 For casts and activations, `Payment` holds the announced operation, its
 ordered list of costs still owed and one receipt. Mana abilities happen
@@ -2668,6 +2675,17 @@ Think Twice in hand. Activating the Diamond discards your hand and sacrifices
 the Diamond. You choose a color even with automatic payment. Choose blue
 to add `{U}{U}{U}` immediately. You can now cast Think Twice from your graveyard
 for its `{2}{U}` flashback cost in the same step.
+
+Pre-floating also matters when moving a spell to the stack (CR 601.2a) shrinks
+what a mana source can produce during payment (CR 601.2g). Suppose you have
+seven lands (including a Mountain), Raucous Audience, Dragonfly Swarm at 4
+power from four noncreature, nonland cards in your graveyard, and Fire Nation
+Attacks (flashback `{8}{R}`) as one of those four cards. Under
+`mana_floats="off"`, Fire Nation Attacks is not offered because announcing it
+drops Dragonfly Swarm to 3 power before Raucous Audience can tap, leaving
+`{G}` instead of `{G}{G}`. Under `mana_floats="all"`, tapping Raucous
+Audience at priority first floats `{G}{G}`, and the flashback cast then
+becomes legal in the same step.
 
 - **The space only grows at its end.** Every action offered without the option
   keeps its index, `PassPriority` included; taps follow in battlefield order,
