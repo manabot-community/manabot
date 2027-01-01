@@ -989,6 +989,48 @@ fn flameshape_projects_conditional_land_grants_only_for_the_controller() {
 }
 
 #[test]
+fn soul_partition_projects_cost_increase_of_the_owners_exile_permission() {
+    let (owner, foe) = (PlayerId(0), PlayerId(1));
+    let mut game = priority_fixture(&["Soul Partition", "Gray Ogre"]);
+    game.scenario_force_battlefield(foe, "Gray Ogre", true)
+        .unwrap();
+    hand_card(&mut game, owner, "Soul Partition");
+    game.state
+        .mana_pool_mut(owner)
+        .add(&Mana::parse("1W"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    for _ in 0..8 {
+        if matches!(
+            game.action_space().unwrap().actions.first(),
+            Some(Action::ChooseTarget { .. })
+        ) {
+            break;
+        }
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    step_offer(&mut game, |a| matches!(a, Action::ChooseTarget { .. }));
+    for _ in 0..4 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    for card_frames in [false, true] {
+        for viewer in [owner, foe] {
+            let input = project_for_player(&game, viewer, 64, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            let taxed = input
+                .nodes
+                .iter()
+                .flat_map(|node| &node.programs)
+                .filter(|program| program.contains(&field("cost_increase")))
+                .count();
+            assert!(taxed > 0, "viewer {viewer:?}, card_frames {card_frames}");
+        }
+    }
+}
+
+#[test]
 fn over_the_top_copy_choice_projects_only_revealed_cards_under_both_layouts() {
     let owner = PlayerId(0);
     let mut game = priority_fixture(&[
