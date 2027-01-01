@@ -126,8 +126,8 @@ def test_checks_needs_against_full_catalog(inventory, capsys):
     assert "needs new-mechanic, now a catalog card" in capsys.readouterr().out
 
 
-def test_shared_ruling_can_have_card_specific_evidence(inventory, tmp_path):
-    _, write_ledger, check, bolt, other = inventory
+def test_shared_ruling_can_have_card_specific_evidence(inventory, tmp_path, capsys):
+    write, write_ledger, check, bolt, other = inventory
     other.pop("test")
     other.update(status="needs", needs=["missing-card"])
     write_ledger(bolt, other, dict(bolt, card="abc.third"))
@@ -137,6 +137,23 @@ def test_shared_ruling_can_have_card_specific_evidence(inventory, tmp_path):
     assert rows[bolt["card"], digest]["status"] == "tested"
     assert rows[other["card"], digest]["needs"] == ["missing-card"]
     assert classifications[digest] == {"summary": bolt["summary"]}
+
+    write(
+        "managym/cards/tests/cards/abc.rs",
+        "#[test]\nfn is_a_spell() {}\n#[test]\nfn is_a_spell_two() {}\n",
+    )
+    write_ledger(
+        bolt,
+        dict(bolt, card="abc.third", test="cards::abc::is_a_spell_two"),
+    )
+    assert not check("xyz", dump=True)
+    stub = json.loads(capsys.readouterr().out)
+    assert "status" not in stub
+    assert stub["summary"] == bolt["summary"]
+    assert stub["existing_tests"] == [
+        "cards::abc::is_a_spell",
+        "cards::abc::is_a_spell_two",
+    ]
 
     write_ledger(bolt, other)
     assert check()

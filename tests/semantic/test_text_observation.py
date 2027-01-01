@@ -12,7 +12,7 @@ from typing import Any, Literal
 import pytest
 
 from manabot.env.match import Match
-from manabot.policy.rows import PackedInputs
+from manabot.policy.rows import PackedInputs, PolicySpace
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.semantic.text_observation import (
     _OBLIGATIONS,
@@ -39,7 +39,7 @@ from manabot.verify.text_observation import (
     target_payment_branches,
 )
 import managym
-from managym._managym import _policy_input
+from managym._managym import _observation_for_player_with_events, _policy_input
 from managym.academy.attempts import AttemptStore
 from managym.academy.server import GameSession
 from managym.academy.trace import GameConfig
@@ -79,14 +79,21 @@ def test_every_native_decision_code_has_a_label() -> None:
     ("modification", "phrase"),
     [
         ("CantPhaseIn", "can't phase in"),
+        ("CantBlockAlone", "can't block alone"),
         ("CantGainLife", "can't gain life"),
         ("DamageCantBePrevented", "damage can't be prevented"),
         ("AdditionalLandPlay", "may play an additional land each turn"),
+        ("UnlimitedLandPlays", "may play any number of lands each turn"),
         ("Suspected", "suspected (menace, can't block)"),
         ("NothingCanBeCountered", "spells and abilities can't be countered"),
         (
             "EachCreatureAttacksAndAvoidsController",
             "each creature attacks a player other than the effect's controller if able",
+        ),
+        ("CreaturesAttackEachCombat", "creatures attack each combat if able"),
+        (
+            "AttackTax",
+            "creatures can't attack unless their controller pays the attack cost",
         ),
         ("CastOnlyFromHand", "can cast spells only from their hand"),
         (
@@ -100,6 +107,7 @@ def test_every_native_decision_code_has_a_label() -> None:
             "can't lose the game and their opponents can't win the game",
         ),
         ("CantAttackYou", "can't attack the effect's controller"),
+        ("CantTurnFaceUp", "can't be turned face up"),
         (
             "CantBlockYourCreatures",
             "can't block creatures the effect's controller controls",
@@ -114,9 +122,19 @@ def test_player_rule_effect_text_without_native_description(
     assert effect_phrase(effect) == phrase
 
 
+def test_until_next_end_step_duration_is_phrased() -> None:
+    from manabot.semantic.text_observation import _Renderer
+
+    effect = managym.ContinuousEffect()
+    effect.modification = "CantBeBlocked"
+    effect.duration = "UntilNextEndStep"
+    effect.source_registry_key = None
+    assert _Renderer._effect(object(), effect).startswith("until the next end step: ")  # type: ignore[arg-type]
+
+
 # Modifications whose records always arrive with a native description.
 NATIVELY_DESCRIBED = frozenset(
-    """AddChosenColor AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan
+    """AddChosenColor AddChosenCreatureType AddColors AddTypes CantActivate CantCast CantCastMoreThan
     CantDrawMoreThan Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
     GrantStatic GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
     ModifyCounters ModifyDamage MultiplyTokens OpponentEffectsCantCauseDiscard OpponentEffectsCantCauseSacrifice Regenerate RemoveTypes
@@ -170,6 +188,13 @@ def _advance_quietly(
         )
         submit_response(env, decision, decision.actions[index].reference)
     raise AssertionError("the awaited decision was never offered")
+
+
+def test_ursine_monstrosity_names_the_required_defender() -> None:
+    env = priority_root((), ("Ursine Monstrosity",), opponent=("Ajani Resolute",))
+    defender = "b" if env.current_agent_index() == 0 else "a"
+    decision = _advance_quietly(env, lambda d: "AttackRequirement" in d.capture_json)
+    assert f"attacks {defender} if able" in decision.text
 
 
 def test_summon_fenrir_counter_effect_names_the_creature_spell() -> None:
@@ -230,6 +255,36 @@ def test_printed_minimum_blockers_reaches_text_and_academy() -> None:
     assert robot["restrictions"] == [{"kind": "min_blockers", "amount": 3}]
 
 
+def test_baleful_mastery_replays_the_printed_alternative_cost() -> None:
+    env = managym.Env(seed=23, skip_trivial=False)
+    deck = {"Swamp": 20, "Diregraf Ghoul": 10, "Baleful Mastery": 10}
+    setup = managym.GameSetup([managym.PlayerConfig(name, deck) for name in ("a", "b")])
+    reset_to_first_main(env, setup)
+    _play_until(
+        env,
+        (
+            "Play land",
+            "(Diregraf Ghoul)",
+            "Play land",
+            "Play land",
+            "(Baleful Mastery)",
+        ),
+        "cast with its alternative cost",
+    )
+    _advance_quietly(
+        env, lambda d: any(a.description == "Pass priority" for a in d.actions)
+    )
+    replay = managym.GameSnapshot.from_replay_json(
+        env.snapshot().to_replay_json()
+    ).restore()
+    assert replay.state_digest() == env.state_digest()
+    for branch in (env, replay):
+        assert "cast with its alternative cost" in capture_text_decision(branch).text
+        _choose(branch, "Pass priority")
+        _choose(branch, "Pass priority")
+    assert replay.state_digest() == env.state_digest()
+
+
 def test_beam_me_up_spell_is_not_called_flashback() -> None:
     """Beam me up shares flashback's exile on leaving the stack, not its name."""
     env = priority_root(("Raging Goblin", "Open Communications"), ("Island",) * 6)
@@ -276,6 +331,23 @@ def test_power_up_activations_reach_text_and_academy_before_limit_is_spent() -> 
             _choose(env, f"({quicksilver}); ability 1")
             _choose(env, "Pass priority")
             _choose(env, "Pass priority")
+
+
+def test_monstrosity_zero_shows_the_designation_without_counters() -> None:
+    hydra = "Polukranos, World Eater"
+    env = priority_root((), (hydra, "Forest"))
+    _choose(env, f"({hydra}); ability 1")
+    _choose(env, "X = 0")
+    _choose(env, "Pass priority")
+    _choose(env, "Pass priority")
+
+    [line] = [
+        line
+        for line in capture_text_decision(env).text.splitlines()
+        if line.startswith("P") and f"({hydra}) [" in line
+    ]
+    assert "; monstrous;" in line
+    assert "; +1/+1 counters 0;" in line
 
 
 def test_prepared_designation_reaches_text() -> None:
@@ -385,17 +457,36 @@ def test_a_departed_creature_keeps_its_granted_triggers_as_text() -> None:
     assert not _RUST_DEBUG.search(text)
 
 
-def test_waiting_mana_trigger_reaches_text() -> None:
-    """Molten Tide's "whenever you tap a Mountain for mana" waits as delayed
-    event 9; capture admission must accept it and the text names it."""
-    deck = {"Mountain": 24, "Pyre Rhymer": 16}
+@pytest.mark.parametrize(
+    ("land", "card", "event", "actor", "trigger"),
+    [
+        (
+            "Mountain",
+            "Pyre Rhymer",
+            9,
+            "its controller",
+            "Whenever you tap a Mountain land for mana, Add {R}.",
+        ),
+        (
+            "Island",
+            "High Tide",
+            11,
+            "a player",
+            "Whenever a player taps an Island land for mana, Add {U}.",
+        ),
+    ],
+)
+def test_waiting_mana_trigger_reaches_text(
+    land: str, card: str, event: int, actor: str, trigger: str
+) -> None:
+    deck = {land: 24, card: 16}
     players = [managym.PlayerConfig(name, deck) for name in ("a", "b")]
     env = managym.Env(seed=100)
     obs, _ = env.reset(managym.GameSetup(players, mana_payment=("auto", "auto")))
     rng = random.Random(100)
     for _ in range(400):
         frames = json.loads(obs.continuation_json())
-        if any(frame["kind"] == 10 and frame["decision"] == 9 for frame in frames):
+        if any(frame["kind"] == 10 and frame["decision"] == event for frame in frames):
             break
         actions = obs.action_space.actions
         casts = [
@@ -405,10 +496,10 @@ def test_waiting_mana_trigger_reaches_text() -> None:
         ]
         obs, *_ = env.step(rng.choice(casts) if casts else rng.randrange(len(actions)))
     else:
-        pytest.fail("Molten Tide's trigger never waited")
+        pytest.fail(f"No waiting mana trigger for {card}")
     text = capture_text_decision(env).text
-    assert "waits for its controller to tap a matching permanent for mana" in text
-    assert "Whenever you tap a Mountain land for mana, Add {R}." in text
+    assert f"waits for {actor} to tap a matching permanent for mana" in text
+    assert trigger in text
 
 
 def test_crew_finish_is_visible_next_to_further_taps() -> None:
@@ -1067,6 +1158,65 @@ def _viewer_observation(decision: TextDecision) -> managym.Observation:
     return managym.Observation.from_json(json.dumps(source.observation.viewer_state))
 
 
+@pytest.mark.parametrize("mode", ["auto", "manual"])
+@pytest.mark.parametrize("zone", ["hand", "graveyard"])
+def test_hogaak_replays_unfunded_hybrid_cost(
+    mode: managym.ManaPayment, zone: Literal["hand", "graveyard"]
+) -> None:
+    name = "Hogaak, Arisen Necropolis"
+    creatures = ("Llanowar Elves", "Infernal Vessel")
+    board = (*creatures, "Swamp", "Forest")
+    deck = {card: 12 for card in (name, *board, "Gray Ogre")}
+    env = managym.Env(seed=23, skip_trivial=False)
+    actor = reset_to_first_main(
+        env,
+        managym.GameSetup(
+            [managym.PlayerConfig(seat, deck) for seat in ("a", "b")],
+            mana_payment=(mode, mode),
+            mana_floats=("all", "all"),
+        ),
+    )
+    edit = managym.GameStateEdit
+    env.edit_game_state(
+        [
+            edit.clear_hand(actor),
+            edit.move_card(actor, name, zone),
+            *(edit.move_to_battlefield(actor, card, ready=False) for card in board),
+            *(edit.move_card(actor, "Gray Ogre", "graveyard") for _ in range(5)),
+        ]
+    )
+
+    def play(label: str) -> None:
+        _choose(env, label)
+        cold = managym.GameSnapshot.from_replay_json(env.snapshot().to_replay_json())
+        assert cold.restore().state_digest() == env.state_digest()
+
+    play("Swamp")
+    play(name)
+
+    def check_payment(remaining: str, amount: int) -> None:
+        decision = capture_text_decision(env)
+        assert f"{remaining} left · {{B}} floating" in decision.text
+        for frames in (False, True):
+            assert mana_remaining(_policy_input(env, card_frames=frames)) == amount
+
+    for generic in range(5, 0, -1):
+        check_payment(f"{{{generic}}}{{B/G}}{{B/G}}", generic + 2)
+        play("Gray Ogre")
+    check_payment("{B/G}{B/G}", 2)
+    play("Llanowar Elves")
+    check_payment("{B/G}", 1)
+    play("Infernal Vessel")
+
+    obs = env.observation_for_player(actor)
+    assert len(obs.stack_objects) == 1
+    assert sum(obs.agent.mana) == 1
+    assert {p.characteristics.name for p in obs.agent_permanents if p.tapped} == {
+        *creatures,
+        "Swamp",
+    }
+
+
 def test_phyrexian_cost_reaches_observation_text_and_remaining_payment() -> None:
     name = "K'rrik, Son of Yawgmoth"
     printed = "{4}{B/P}{B/P}{B/P}"
@@ -1242,6 +1392,51 @@ def _redigest(payload: dict[str, object]) -> str:
     return json.dumps(payload)
 
 
+def test_battle_defense_reaches_hand_definition_and_experience() -> None:
+    env = priority_root(("Invasion of Gobakhan",), ("Plains", "Plains"))
+    decision = capture_text_decision(env)
+    assert decision.text.count("printed defense 3") == 2
+    projection = serialize_observation(_viewer_observation(decision))
+    assert projection["agent"]["hand"][0]["printed_defense"] == 3
+    assert "printed_defense" not in projection["agent"]["battlefield"][0]
+
+
+def test_room_unlock_names_the_door_and_records_its_designation() -> None:
+    env = priority_root((), ("Spiked Corridor // Torture Pit",) + ("Mountain",) * 4)
+    _choose(env, "Unlock Torture Pit")
+    _choose(env, "Pay the offered cost")
+    text = capture_text_decision(env).text
+    assert "right-door-unlocked" in text
+    assert "left-door-unlocked" not in text
+
+
+def test_ring_progress_and_bearer_are_public() -> None:
+    decision = capture_text_decision(priority_root((), ("Gray Ogre",)))
+    payload = json.loads(decision.capture_json)
+    state = payload["observation"]["viewer_state"]
+    state["agent"]["ring_temptations"] = 5
+    state["agent_permanents"][0]["designations"] = ["ring_bearer"]
+    rendered = render_decision(_redigest(payload))
+    assert rendered.text.count("Ring temptations 5.") == 1
+    assert "; ring-bearer" in rendered.text
+    projection = serialize_observation(_viewer_observation(rendered))
+    assert projection["agent"]["ring_temptations"] == 5
+    assert "ring_temptations" not in projection["opponent"]
+
+
+def test_monarch_is_shown_only_in_the_holders_section() -> None:
+    decision = capture_text_decision(priority_root((), ("Swamp", "Gray Ogre")))
+    assert "Is the monarch." not in decision.text
+    payload = json.loads(decision.capture_json)
+    payload["observation"]["viewer_state"]["opponent"]["monarch"] = True
+    rendered = render_decision(_redigest(payload))
+    assert rendered.text.count("Is the monarch.") == 1
+    assert rendered.text.index("Is the monarch.") > rendered.text.rindex(": life ")
+    projection = serialize_observation(_viewer_observation(rendered))
+    assert projection["opponent"]["monarch"]
+    assert "monarch" not in projection["agent"]
+
+
 def test_printed_zero_and_costs_specific_to_an_occurrence_remain_visible() -> None:
     env = priority_root((), ("Swamp", "Gray Ogre"))
     payload = json.loads(capture_text_decision(env).capture_json)
@@ -1372,6 +1567,26 @@ def _stack_and_continuation(env: managym.Env) -> tuple[str, list[str]]:
     return stack.split("\n", 1)[0], continuation.splitlines()
 
 
+@pytest.mark.parametrize("paid", [0, 1, 2])
+def test_compleated_stack_text_counts_symbols_paid_with_life(paid: int) -> None:
+    env = priority_root(("Nissa, Ascended Animist",), ("Forest",) * 7)
+    _choose(env, "Cast ")
+    for _ in range(paid):
+        _choose(env, "Pay 2 life for {G/P}")
+    if any(
+        "Pay the offered cost" in a.description
+        for a in capture_text_decision(env).actions
+    ):
+        _choose(env, "Pay the offered cost")
+    _choose(env, "Pass priority")
+    stack, _ = _stack_and_continuation(env)
+    assert "Nissa, Ascended Animist" in stack
+    if paid:
+        assert f"; {paid} Phyrexian paid with life" in stack
+    else:
+        assert "Phyrexian paid with life" not in stack
+
+
 def test_esper_origins_text_follows_the_spell_onto_its_saga_face() -> None:
     env = priority_root(("Esper Origins",), ("Forest",) * 6)
     for from_graveyard in (False, True):
@@ -1497,6 +1712,20 @@ def test_prepare_spell_identity_does_not_imply_mana_was_spent_to_cast() -> None:
     assert [entry.get("mana_spent", 0) for entry in entries] == [0, 3]
 
 
+@pytest.mark.parametrize("paid", [False, True])
+def test_corpse_dance_shows_buyback_separately_from_kicker(paid: bool) -> None:
+    env = priority_root(("Corpse Dance",), ("Swamp",) * 5)
+    _choose(env, "Cast")
+    _choose(env, "Pay the offered cost" if paid else "Decline")
+    stack, _ = _stack_and_continuation(env)
+    assert ("buyback paid" in stack) == paid
+    assert "kicked" not in stack
+    for viewer in (0, 1):
+        [spell] = decision_surface_view(env, viewer)["stack_objects"]
+        assert spell.get("buyback", False) is paid
+        assert not spell.get("kicked")
+
+
 def test_a_taken_optional_cost_is_named_for_what_the_card_offers() -> None:
     """`kicked` records bargain too; the text says which cost was taken."""
     env = priority_root(("Archon's Glory",), ("Gray Ogre", "Prophetic Prism", "Plains"))
@@ -1584,6 +1813,34 @@ def test_drawn_this_turn_reaches_python_json_and_semantic_text() -> None:
     assert held.drawn_this_turn
 
 
+@pytest.mark.parametrize("reader", [False, True])
+def test_graveyard_rank_in_text_and_both_academy_views(reader: bool) -> None:
+    names = ("Gray Ogre", "Llanowar Elves")
+    env = priority_root(("Shallow Grave" if reader else "Forest",), names)
+    owner = env.current_agent_index()
+    ids = {
+        p.characteristics.name: p.id
+        for p in env.decision_observation().agent_permanents
+    }
+    env.edit_game_state([managym.GameStateEdit.move_permanent(ids[n]) for n in names])
+    decision = capture_text_decision(env)
+    assert ('"graveyard_rank"' in decision.capture_json) == reader
+    for name, label in zip(
+        names, ("graveyard position 2 from top", "top of graveyard"), strict=True
+    ):
+        assert (
+            any(name in line and label in line for line in decision.text.splitlines())
+            == reader
+        )
+    for viewer in (owner, 1 - owner):
+        board = serialize_observation(env.observation_for_player(viewer))
+        cards = board["agent" if viewer == owner else "opponent"]["graveyard"]
+        assert {c["name"]: c.get("graveyard_rank") for c in cards} == {
+            "Gray Ogre": 2 if reader else None,
+            "Llanowar Elves": 1 if reader else None,
+        }
+
+
 def test_put_into_graveyard_this_turn_text_distinguishes_arrival_origin() -> None:
     env = priority_root(("Gray Ogre",), ())
     decision = capture_text_decision(env)
@@ -1607,6 +1864,124 @@ def test_put_into_graveyard_this_turn_text_distinguishes_arrival_origin() -> Non
         "; put into the graveyard from the battlefield this turn; discarded this turn;"
         in line
     )
+
+
+def _assert_madness_choices(env: managym.Env) -> None:
+    for frames in (False, True):
+        graph = _policy_input(env, card_frames=frames)
+        first, second = offer_edges(graph)
+        assert (first.target, first.literal) != (second.target, second.literal)
+
+
+def test_currency_converter_tracks_fiery_temper_after_declining_madness() -> None:
+    env = priority_root(
+        ("Thrill of Possibility", "Fiery Temper", "Island"),
+        ("Mountain",) * 3 + ("Currency Converter",),
+    )
+    _choose(env, "Thrill of Possibility")
+    _choose(env, "Fiery Temper")
+    _choose(env, "next P4 (Currency Converter)")
+    names = definition_names(env)
+
+    def check_context(zone: managym.ZoneEnum | None) -> None:
+        text = capture_text_decision(env).text
+        assert ("— event: Fiery Temper (object " in text) == (zone is not None)
+        for viewer in (0, 1):
+            for frames in (False, True):
+                graph = _policy_input(env, viewer=viewer, card_frames=frames)
+                edges = [e for e in graph.edges if answer(e, "context")]
+                if zone is None:
+                    assert not edges
+                    continue
+                [edge] = edges
+                assert printing(names, graph, edge.source) == "Currency Converter"
+                assert printing(names, graph, edge.target) == "Fiery Temper"
+                assert columns(graph, edge.target)["zone"] == int(zone) + 1
+
+    check_context(managym.ZoneEnum.EXILE)
+    _choose(env, "Pass priority")
+    _choose(env, "Pass priority")
+    _choose(env, "Decline")
+    check_context(managym.ZoneEnum.GRAVEYARD)
+    _choose(env, "Pass priority")
+    _choose(env, "Pass priority")
+    _choose(env, "Exile")
+    check_context(None)
+
+
+@pytest.mark.parametrize("first", ["Exile with madness", "Necrodominance"])
+def test_madness_replacement_order_is_visible_to_the_discarder(first: str) -> None:
+    env = priority_root(
+        ("Thrill of Possibility", "Fiery Temper", "Island"),
+        ("Mountain",) * 3 + ("Currency Converter", "Necrodominance"),
+    )
+    _choose(env, "Thrill of Possibility")
+    _choose(env, "Fiery Temper")
+    _assert_madness_choices(env)
+    _choose(env, first)
+    madness_first = first == "Exile with madness"
+    if madness_first:
+        _choose(env, "next P4 (Currency Converter)")
+    stack = decision_surface_view(env, 0)["stack_objects"]
+    triggers = [obj["label"] for obj in stack if obj["kind"] == "triggered_ability"]
+    assert sum("Currency Converter" in label for label in triggers) == 1
+    assert sum("Madness" in label for label in triggers) == int(madness_first)
+    assert "— event: Fiery Temper (object " in capture_text_decision(env).text
+
+
+def test_cleanup_madness_public_stack_and_cold_replay() -> None:
+    env = managym.Env(seed=23, skip_trivial=False)
+    deck = {"Basking Rootwalla": 12, "Mountain": 10}
+    setup = managym.GameSetup(
+        [managym.PlayerConfig(name, deck) for name in ("a", "b")], decklists="closed"
+    )
+    reset_to_first_main(env, setup)
+    # Pass through the second player's draw and keep all eight cards until cleanup.
+    discard = _advance_quietly(
+        env, lambda d: not any("Pass priority" in a.description for a in d.actions)
+    )
+    owner = env.current_agent_index()
+    card = next(a for a in discard.actions if "Basking Rootwalla" in a.description)
+    submit_response(env, discard, card.reference)
+    observer = 1 - owner
+    visible = env.observation_for_player(observer).opponent_cards
+    assert not any(c.zone == managym.ZoneEnum.HAND for c in visible)
+    [exiled] = [c for c in visible if c.zone == managym.ZoneEnum.EXILE]
+    assert exiled.characteristics.name == "Basking Rootwalla"
+    [trigger] = decision_surface_view(env, observer)["stack_objects"]
+    assert trigger["kind"] == "triggered_ability" and "Madness" in trigger["label"]
+    assert "Madness" in _stack_and_continuation(env)[0]
+    _choose(env, "Pass priority")
+    _choose(env, "Pass priority")
+    _assert_madness_choices(env)
+    decision = capture_text_decision(env)
+    assert "Cast Basking Rootwalla with madness for {0}" in decision.text
+    snapshot = env.snapshot()
+    for action in decision.actions:
+        branch = snapshot.restore()
+        replay = managym.GameSnapshot.from_replay_json(
+            snapshot.to_replay_json()
+        ).restore()
+        assert replay.state_digest() == env.state_digest()
+        result = submit_response(
+            branch, capture_text_decision(branch), action.reference
+        )
+        assert (
+            submit_response(replay, capture_text_decision(replay), action.reference)
+            == result
+        )
+        assert replay.state_digest() == branch.state_digest()
+        stack = decision_surface_view(branch, observer)["stack_objects"]
+        if "with madness" in action.description:
+            [spell] = stack
+            assert spell["cast_with"] == "Madness"
+            assert "cast with madness" in _stack_and_continuation(branch)[0]
+        else:
+            assert not stack
+            assert any(
+                c.zone == managym.ZoneEnum.GRAVEYARD
+                for c in branch.observation_for_player(observer).opponent_cards
+            )
 
 
 def test_discarded_graveyard_card_is_distinct_from_the_resolved_spell() -> None:
@@ -1737,6 +2112,26 @@ def test_an_effect_outlives_the_spell_that_exiled_itself() -> None:
     effect = re.search(r"^Effect 1: .*\(from (D\d+)\).*$", text, re.M)
     assert effect is not None and "exact source" not in effect[0], text
     assert f"\n{effect[1]} — Morningtide's Light." in text
+
+
+def test_yawgmoths_will_names_the_graveyard_holder_after_exiling_itself() -> None:
+    env = priority_root(("Yawgmoth's Will",), ("Swamp",) * 3)
+    for wording in ("Cast", "Pass priority", "Pass priority"):
+        _choose(env, wording)
+
+    for holder in ("You", "Opponent"):
+        text = capture_text_decision(env).text
+        [source] = re.findall(r"^(D\d+) — Yawgmoth's Will\.", text, re.M)
+        effects = re.findall(r"^Effect \d+: until end of turn: (.*)$", text, re.M)
+        assert {line.split(" (from ")[0] for line in effects} == {
+            "may play cards from your graveyard",
+            "If a card would be put into your graveyard from anywhere, exile it instead",
+        }
+        for line in effects:
+            assert f"(from {source})" in line
+            assert f"controller {holder}; affects {holder} " in line
+        if holder == "You":
+            _choose(env, "Pass priority")
 
 
 def test_a_departed_attacking_token_stays_named_in_combat_history() -> None:
@@ -1987,7 +2382,7 @@ def test_an_ally_is_cast_from_the_visible_top_of_the_library() -> None:
     env = priority_root((), ("Hakoda, Selfless Commander",) + ("Plains",) * 4)
     decision = capture_text_decision(env)
     assert decision.actions[0].description == (
-        "Cast C1 (Hakoda, Selfless Commander). "
+        "Cast C1 (Hakoda, Selfless Commander), P1 (Hakoda, Selfless Commander). "
         "Native description: Cast Hakoda, Selfless Commander from library"
     )
     assert "; zone library; " in _card_line(decision.text, "C1")
@@ -2007,6 +2402,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
     managym.ObservationCharacteristics: {
         "name": "the object's alias and definition line",
         "printed_loyalty": "printed loyalty N",
+        "printed_defense": "printed defense N",
         "text_box": "Rules:",
         "power": "power/toughness",
         "toughness": "power/toughness",
@@ -2025,8 +2421,11 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "mana_value": "the battlefield form’s mana value",
         "attacked_permanent": "attacking <defender alias>",
         "loyalty_activated_this_turn": "activated a loyalty ability this turn",
+        "further_loyalty_activations_this_turn": "activated N further loyalty abilities this turn",
         "counters_put_this_turn": "counter_put_this_turn",
         "opponent_counters_put_this_turn": "opponent put counters on it this turn",
+        "targeted_this_turn": "targeted by its controller this turn",
+        "opponent_targeted_this_turn": "targeted by an opponent this turn",
         "characteristics": "effective name, P/T, types, keywords, cost, ward and Rules",
         "object_id": "the permanent's exact object alias",
         "owner_id": "owner",
@@ -2052,6 +2451,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "has_exile_link": "holds exile link",
         "exile_if_dies_this_turn": "exile if dies this turn",
         "chosen": "chosen color, creature type or card name",
+        "noted_mana_types": "noted mana <types>",
         "temp_subtypes": "temporary subtypes",
         "counters": "<kind> counters",
         "effects": "effect",
@@ -2069,11 +2469,13 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "exhausted_abilities": "exhaust abilities used",
         "power_up_activations": "power-up abilities activated",
         "phased_out": "phased out",
-        "designations": "harnessed, suspected, prepared",
+        "designations": "harnessed, suspected, prepared, monstrous, ring-bearer",
         "class_level": "class level",
         "chosen_modes": "modes already chosen",
+        "once_triggers_used": "once-only triggers used",
         "once_each_turn_used": "once-each-turn abilities used this turn",
         "granted_firebending": "firebending",
+        "toxic": "toxic",
         "blocking": "blocking",
         "abilities_lost": "has lost all abilities, or has lost base abilities",
         "granted_mana_abilities": "granted mana ability",
@@ -2085,9 +2487,12 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "combat_damage_to_players": "seats dealt combat damage by the source this turn",
         "damaged_permanents": "dealt damage to each named permanent this turn",
         "crewed_vehicles": "crewed each named Vehicle this turn",
+        "saddled_mounts": "saddled each named Mount this turn",
         "chosen_permanents": "chose each named permanent",
         "used_abilities": "used-up abilities",
         "dealt_damage_this_turn": "dealt damage this turn",
+        "damage_received_this_turn": "was dealt N damage this turn",
+        "crewers_this_turn": "was crewed by N creatures this turn",
         "has_dealt_damage": "has dealt damage",
         "has_dealt_damage_this_turn": "has dealt damage this turn",
         "tapped_this_turn": "tapped this turn",
@@ -2124,6 +2529,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "pay_life": "paying life equal to mana value instead of the mana cost",
         "put_lore_counter_on_source": "they put a lore counter on its source this turn",
         "until_your_next_end_step": "until their next end step",
+        "until_next_turn_of": "until <player>'s next turn begins",
         "condition": "if <condition>",
         "cost_increase": "which costs <mana> more to cast",
         "lands_enter_tapped": "a land played this way enters tapped",
@@ -2141,6 +2547,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "face_down": "face down",
         "cast_permissions": "all visible play permissions",
         "x": "announced X",
+        "graveyard_rank": "top of graveyard or position from top",
         "from_battlefield_this_turn": "put into the graveyard from the battlefield this turn",
         "put_into_graveyard_this_turn": "put into the graveyard this turn",
         "discarded_this_turn": "discarded this turn",
@@ -2177,9 +2584,16 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "x": "X =",
         "granted_keywords": "granted keywords",
         "kicked": "kicked",
+        # Witnessed in tests/semantic/test_repeatable_costs.py::test_count_command_replays_from_text
+        "additional_cost_count": "kicked <count> or squad <count>",
         "prototype_mana_cost": "prototyped for <mana>",
+        "phyrexian_paid_with_life": "<count> Phyrexian paid with life",
+        "spliced_cards": "spliced <card> then <card>",
         "sneak_defender": "enters attacking",
         "gift_recipient": "gift promised to",
+        "buyback": "buyback paid",
+        "evidence_collected": "evidence collected",
+        "cast_condition_met": "cast condition held",
         "from_prepared": "prepare spell",
         "flash_cleanup_sacrifice": "sacrifice at the beginning of the next cleanup step",
         "flashback": "cast with flashback",
@@ -2187,6 +2601,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
     },
     managym.PlayerTurnHistory: {
         "attacked": "This turn: attacked",
+        "attacked_player_or_planeswalker": "attacked a player or planeswalker",
         "permanents_sacrificed": "sacrificed",
         "land_entered": "had a land enter",
         "cards_drawn": "drew",
@@ -2203,6 +2618,15 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "dilemmas_faced": "faced N dilemmas",
         "permanents_returned_to_hand": "had N permanents returned to their hand",
         "creatures_left": "had N creatures leave the battlefield",
+        "creatures_exiled": "had N creatures exiled from the battlefield",
+        "foods_sacrificed": "sacrificed N Foods",
+        "artifacts_sacrificed": "sacrificed N artifacts",
+        "descended": "descended N times",
+        "face_down_permanents_entered": "had N permanents enter the battlefield face down",
+        "permanents_turned_face_up": "turned N permanents face up",
+        "artifacts_died": "had N artifacts put into their graveyard from the battlefield",
+        "creature_cards_put_into_graveyard": "had N creature cards put into their graveyard",
+        "crimes_committed": "committed N crimes",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "counters_put_on_creatures": "put N counters on creatures",
         "searched_library": "searched their library",
@@ -2221,6 +2645,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "equip_abilities_activated": "activated N equip abilities",
         "max_attack_batch_power": "attacked with up to N total power at once",
         "combat_phases": "began N combat phases",
+        "postcombat_mains": "began N postcombat main phases",
         "end_steps": "began N end steps",
         "mana_spent_casting": "spent N mana casting spells",
         "life_gains": "gained life N times",
@@ -2249,15 +2674,19 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "hexproof": "Has hexproof",
         "no_maximum_hand_size": "Has no maximum hand size",
         "enduring_story": "Has an enduring story",
+        "monarch": "Is the monarch.",
         "citys_blessing": "Has the city's blessing",
+        "ring_temptations": "Ring temptations N.",
         "speed": "Has speed N",
         "turn_history": "This turn:",
         "noncombat_damage_taken_last_turn": "Took N noncombat damage last turn.",
         "spells_cast": "cast N spells",
+        "spells_cast_from_hand": "(N from hand)",
         "spells_cast_last_turn": "Last turn: cast N spells",
         "extra_turns": "extra turn",
         "extra_turns_begun": "Has begun N extra turn(s)",
         "cast_in_earlier_turn": "Has cast a spell in an earlier turn",
+        "names_cast": "Has cast this game",
         "additional_combats": "additional combat phase",
         "additional_upkeep_steps": "additional upkeep step",
         "additional_end_steps": "additional end step",
@@ -2266,6 +2695,8 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "pooled_mana_sources": "Floating mana from",
         "spent_graveyard_types": "graveyard play this turn",
         "combat_damage_sources": "Dealt combat damage this turn by",
+        "damage_dealt_this_turn": "Sources dealt",
+        "damage_sources_this_turn": "dealt damage this turn.",
         "hand_only_until": "Can cast spells only from hand",
         "venture_marker": "Venture marker is in",
         "completed_dungeons": "Has completed",
@@ -2466,12 +2897,25 @@ def test_permanent_history_survives_capture_and_reaches_text_and_experience() ->
     successor["tapped_this_turn"] = True
     decision = render_decision(_redigest(payload))
     assert "has dealt damage this turn" in decision.text
+    assert "was dealt" not in decision.text
     assert "opponent put counters on it this turn: stun" in decision.text
     assert "tapped this turn" in decision.text
     board = serialize_observation(_viewer_observation(decision))["agent"]["battlefield"]
     assert board[0]["has_dealt_damage"] and board[0]["has_dealt_damage_this_turn"]
     assert board[1]["opponent_counters_put_this_turn"] == ["stun"]
     assert board[1]["tapped_this_turn"]
+
+    successor["damage_received_this_turn"] = 3
+    received = render_decision(_redigest(payload))
+    assert "was dealt 3 damage this turn" in received.text
+    board = serialize_observation(_viewer_observation(received))["agent"]["battlefield"]
+    assert board[1]["damage_received_this_turn"] == 3
+
+    successor["crewers_this_turn"] = 2
+    crewed = render_decision(_redigest(payload))
+    assert "was crewed by 2 creatures this turn" in crewed.text
+    board = serialize_observation(_viewer_observation(crewed))["agent"]["battlefield"]
+    assert board[1]["crewers_this_turn"] == 2
 
 
 def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
@@ -2502,10 +2946,13 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         "completed_dungeons": 0b101,
         "extra_turns": 1,
         "extra_turns_begun": 2,
+        "names_cast": ["Approach of the Second Sun", "Approach of the Second Sun"],
         "cast_in_earlier_turn": True,
         "spells_cast": 2,
+        "spells_cast_from_hand": 1,
         "turn_history": {
             "attacked": True,
+            "attacked_player_or_planeswalker": True,
             "permanents_sacrificed": 2,
             "land_entered": True,
             "cards_drawn": 1,
@@ -2520,6 +2967,10 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         ],
     }
     decision = render_decision(_redigest(payload))
+    assert "cast 2 spells (1 from hand)" in decision.text
+    assert serialize_observation(_viewer_observation(decision))["agent"][
+        "spells_cast_from_hand"
+    ] == 1
     observation = _viewer_observation(decision)
     battlefield = serialize_observation(observation)["agent"]["battlefield"]
     assert battlefield[0]["combat_damage_to_players"] == [1]
@@ -2538,6 +2989,8 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     assert observation.agent.turn_history.life_gains == 2
     assert observation.agent.turn_history.life_gained == 5
     assert "gained 5 life" in decision.text
+    assert "attacked a player or planeswalker" in decision.text
+    assert observation.agent.turn_history.attacked_player_or_planeswalker
     text = decision.text
     assert "; blocking P2 (Gray Ogre);" in text
     assert "dealt damage to P2 (Gray Ogre) this turn" in text
@@ -2554,9 +3007,10 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     assert "Has begun 2 extra turn(s) this game." in text
     assert "Has cast a spell in an earlier turn of this game." in text
     assert (
-        "This turn: attacked; sacrificed 2 permanents; had a land enter under "
+        "This turn: attacked; attacked a player or planeswalker; sacrificed 2 "
+        "permanents; had a land enter under "
         "their control; drew 1 card; gained life 2 times; gained 5 life; had 1 "
-        "creature they controlled die; lost 3 life; cast 2 spells." in text
+        "creature they controlled die; lost 3 life; cast 2 spells (1 from hand)." in text
     )
     assert "Restricted mana for anything but nonartifact spells: C 2." in text
 
@@ -2584,6 +3038,23 @@ def test_turn_and_lifetime_history_reaches_text() -> None:
         "scried; surveilled; searched their library; took 3 noncombat damage; "
         "took 2 combat damage." in decision.text
     )
+
+
+def test_damage_dealt_this_turn_reaches_text() -> None:
+    env = priority_root((), ("Gray Ogre",))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    agent = payload["observation"]["viewer_state"]["agent"]
+    assert "damage_dealt_this_turn" not in agent
+    assert "Sources dealt" not in render_decision(_redigest(payload)).text
+
+    agent["damage_dealt_this_turn"] = [[False, 0b01000, 4], [True, 0, 2]]
+    text = render_decision(_redigest(payload)).text
+    assert "Sources dealt 4 noncombat damage this turn (red then)." in text
+    assert "Sources dealt 2 combat damage this turn (colorless then)." in text
+
+    del agent["damage_dealt_this_turn"]
+    agent["damage_sources_this_turn"] = 2
+    assert "2 sources dealt damage this turn." in render_decision(_redigest(payload)).text
 
 
 def test_pooled_mana_text_puts_amounts_before_optional_qualifiers() -> None:
@@ -2718,6 +3189,46 @@ def test_layered_colors_keyword_counters_and_rules_payload_text() -> None:
     assert "; colors colorless from Noggle the Mind" in text
     assert "keyword counter timestamps {'flying': 77}" in text
     assert "It is blue and black." in text
+
+
+def test_hexdrinker_keeps_levels_but_loses_protection_and_activation() -> None:
+    # Leave mana for another level after paying for Dress Down.
+    env = priority_root(("Dress Down",), ("Hexdrinker",) + ("Island",) * 11)
+
+    def resolve_top() -> None:
+        _choose(env, "Pass priority")
+        _choose(env, "Pass priority")
+
+    for _ in range(8):
+        _choose(env, "Activate ability of")
+        resolve_top()
+
+    def check(suppressed: bool) -> None:
+        decision = capture_text_decision(env)
+        board = serialize_observation(_viewer_observation(decision))["agent"]
+        [snake] = [
+            p for p in board["battlefield"] if p.get("counters", {}).get("level") == 8
+        ]
+        assert snake.get("protection_from", []) == (
+            [] if suppressed else ["everything"]
+        )
+        line = next(
+            line
+            for line in decision.text.splitlines()
+            if "Hexdrinker" in line and "level counters 8" in line
+        )
+        assert ("power/toughness 2/1" if suppressed else "power/toughness 6/6") in line
+        assert ("protection from everything" in line) == (not suppressed)
+        assert any(
+            "Activate ability" in a.description and "Hexdrinker" in a.description
+            for a in decision.actions
+        ) == (not suppressed)
+
+    check(False)
+    _choose(env, "Cast ")
+    resolve_top()
+    resolve_top()  # Draw trigger
+    check(True)
 
 
 def test_protection_and_hexproof_reach_both_viewer_presentations() -> None:
@@ -3069,6 +3580,11 @@ def test_protection_doubled_damage_and_land_type_loss_records_reach_llm_text() -
             "timestamp": 92,
         },
         {
+            "modification": "CantBlock",
+            "duration": "WhileAffectedHasDesignation(Suspected)",
+            "timestamp": 95,
+        },
+        {
             "modification": "CantPhaseIn",
             "duration": "WhileSourceTapped",
             "timestamp": 94,
@@ -3081,6 +3597,7 @@ def test_protection_doubled_damage_and_land_type_loss_records_reach_llm_text() -
     assert "protection from opponents" in text
     assert "until end of turn: damage it would be dealt is doubled" in text
     assert "while it has a blight counter: loses all land types" in text
+    assert "while it is suspected: can't block" in text
 
 
 @pytest.mark.parametrize("frequency", [None, 1, 2])
@@ -3181,9 +3698,47 @@ def test_a_wait_for_your_next_turn_survives_a_saved_decision() -> None:
     payload["frames"].append(frame)
     managym.parse_continuation_frames_json(json.dumps(payload["frames"]))
     assert "on their next turn" in render_decision(_redigest(payload)).text
-    frame["decision"] = 11
+    frame["decision"] = 0
     with pytest.raises(ValueError, match="invalid continuation frame relationship"):
         managym.parse_continuation_frames_json(json.dumps(payload["frames"]))
+
+
+def test_a_wait_until_the_end_of_your_next_turn_survives_a_saved_decision() -> None:
+    env = priority_root((), ("Mountain", "Gray Ogre"))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    payload["frames"].append(
+        {
+            "kind": 10,
+            "decision": 1,
+            "parent": None,
+            "controller": payload["observation"]["viewer_state"]["agent"][
+                "player_index"
+            ],
+            "source": {"object": None, "definition": None, "player": None},
+            "mode": None,
+            "ability": None,
+            "kicked": False,
+            "active_clause": None,
+            "targets": [],
+            "context": None,
+            "sacrifice": None,
+            "cost": None,
+            "hybrid": [],
+            "lesson": False,
+            "waterbend": False,
+            "can_decline": False,
+            "mana_outputs": [],
+            "resolutions_this_turn": 0,
+            "until_end_of_next_turn": True,
+        }
+    )
+    managym.parse_continuation_frames_json(json.dumps(payload["frames"]))
+    relation = next(
+        line
+        for line in render_decision(_redigest(payload)).text.splitlines()
+        if "waiting delayed trigger" in line
+    )
+    assert "waiting ends at the end of your next turn" in relation
 
 
 @pytest.mark.parametrize("frequency,kind", [(0, 10), (3, 10), (1, 3)])
@@ -3331,7 +3886,8 @@ def test_joo_dee_surveil_and_copy_play_through_the_text_decision() -> None:
     assert (
         "This turn: sacrificed 1 permanent; had 1 creature they controlled die; "
         "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled; "
-        "created 1 token; had 1 creature leave the battlefield." in text
+        "created 1 token; had 1 creature leave the battlefield; descended 1 time; had 1 creature card put into their graveyard."
+        in text
     )
 
 
@@ -3454,6 +4010,20 @@ def _play_until(env: managym.Env, picks: tuple[str, ...], marker: str) -> TextDe
             waiting.pop(0)
         submit_response(env, decision, decision.actions[chosen].reference)
     raise AssertionError(f"never reached {marker!r}")
+
+
+def test_chained_turn_skip_names_the_vault_queued_to_untap() -> None:
+    env = priority_root((), ("Time Vault", "Time Vault"))
+    decision = _play_until(
+        env,
+        ("(Time Vault)", "(Time Vault)", "Skip this turn"),
+        "skipped turn action",
+    )
+    text = render_decision(decision.capture_json).text
+    [line] = [row for row in text.splitlines() if "skipped turn action" in row]
+    assert "(Time Vault)" in line
+    assert "action 1 as the next turn begins" in line
+    assert "Untap this" in line
 
 
 def test_full_throttle_queued_combats_state_no_intervening_main_phase() -> None:
@@ -6087,6 +6657,56 @@ def test_deflecting_palm_source_choice_and_shield_reach_text() -> None:
     assert "The next time Mountain would deal damage to that player" in shielded.text
 
 
+def test_doomsday_keeps_search_and_order_private_in_both_policy_layouts() -> None:
+    from manabot.verify.modal_spells import choose
+
+    env = priority_root(("Dark Ritual", "Doomsday"), ("Swamp",))
+    for spell in ("Dark Ritual", "Doomsday"):
+        _choose(env, f"({spell})")
+        resolve(env)
+
+    def compare_picks(root: managym.Env, ritual_index: int) -> managym.Env:
+        decision = capture_text_decision(root)
+        left = _replay_text_choice(root, decision.actions[ritual_index].reference)
+        right = root.clone_env()
+        choose(right, "(Swamp)")
+        assert left.semantic_observation_json(1) == right.semantic_observation_json(1)
+        for frames in (False, True):
+            space = PolicySpace(card_frames=frames, complete_offers=True)
+            actor = space.encode(left)
+            assert actor.action_counts[0] == left.action_count()
+            assert actor.tables() != space.encode(right).tables()
+            hidden = [
+                _policy_input(branch, viewer=1, card_frames=frames)
+                for branch in (left, right)
+            ]
+            assert all(not offer_edges(graph) for graph in hidden)
+            assert (
+                PackedInputs.from_inputs([hidden[0]]).handle.tables()
+                == PackedInputs.from_inputs([hidden[1]]).handle.tables()
+            )
+        return left
+
+    own = env.observation_for_player(0)
+    [ritual] = [
+        card.id for card in own.agent_cards if card.zone == managym.ZoneEnum.GRAVEYARD
+    ]
+    buried = next(
+        i for i, offer in enumerate(own.action_space.actions) if ritual in offer.focus
+    )
+    env = compare_picks(env, buried)
+    for _ in range(4):
+        choose(env, "Select Swamp")
+    order = capture_text_decision(env)
+    assert len(order.actions) == 5
+    [arrived] = [
+        i
+        for i, action in enumerate(order.actions)
+        if "(Dark Ritual)" in action.description
+    ]
+    compare_picks(env, arrived)
+
+
 def test_opposition_agent_search_and_exile_permission_reach_policy_and_text() -> None:
     from manabot.verify.modal_spells import choose
 
@@ -6242,3 +6862,142 @@ def test_fae_of_wishes_opponent_sees_the_companion_but_not_the_sideboard() -> No
     opponent_text = capture_text_decision(env).text
     assert companion in opponent_text
     assert not re.search(r"\bOpt\b", opponent_text)
+
+
+def test_energy_cast_payment_and_reflexive_target_replay() -> None:
+    env = managym.Env(seed=23)
+    deck = {"Plains": 6, "Mountain": 6, "Guide of Souls": 4, "Amped Raptor": 4}
+    setup = managym.GameSetup(
+        [managym.PlayerConfig("a", deck), managym.PlayerConfig("b", {"Island": 20})],
+        decklists="closed",
+        mana_payment=("auto", "auto"),
+    )
+    assert reset_to_first_main(env, setup) == 0
+
+    def replay(stage: str, wording: str, energy: int, remaining: int) -> None:
+        decision = capture_text_decision(env)
+        [choice] = [a for a in decision.actions if wording in a.description]
+        assert choice.description in decision.text
+        context = decision_surface_view(env, 0)["decision_context"]
+        assert context["stage"] == stage
+        waiting = decision_surface_view(env, 1)["decision_context"]
+        assert waiting["instruction"].startswith("Waiting for Seat 1")
+        assert not waiting.get("pending") and not waiting["targets"]
+        # Only public events occurred since the last command.
+        events = [
+            json.loads(_observation_for_player_with_events(env, seat).toJSON())[
+                "recent_events"
+            ]
+            for seat in (0, 1)
+        ]
+        assert events[0] == events[1]
+        if stage != "trigger_targets":
+            assert events[0]
+        for frames in (False, True):
+            graph = _policy_input(env, viewer=0, card_frames=frames)
+            offers = offer_edges(graph)
+            assert len(offers) == len(decision.actions)
+            assert not offer_edges(_policy_input(env, viewer=1, card_frames=frames))
+            if stage == "trigger_targets":
+                assert len(offers) == 3
+                continue
+            assert len(offers) == 2
+            if stage == "resolution_cast":
+                assert word("variant", "PlayCost::PayCountersManaValue") in ask_text(
+                    graph
+                )
+                cost = offers[decision.actions.index(choice)].literal
+            else:
+                assert "pay 3 energy counters" in decision.text
+                cost = ask_text(graph)
+            assert word("variant", "CounterKind::energy") in cost
+            assert (TOKEN_KINDS["integer"], energy - remaining) in cost
+
+        restored = managym.GameSnapshot.from_replay_json(
+            env.snapshot().to_replay_json()
+        ).restore()
+        command = resolve_action(decision, choice.reference)
+        for seat, side in enumerate(("agent", "opponent")):
+            assert (
+                decision_surface_view(env, seat)[side]["counters"]["energy"] == energy
+            )
+            assert restored.semantic_observation_json(
+                seat
+            ) == env.semantic_observation_json(seat)
+        submit_response(env, decision, choice.reference)
+        restored.execute_semantic_command_json(command.to_json())
+        assert restored.state_digest() == env.state_digest()
+        for seat, side in enumerate(("agent", "opponent")):
+            assert (
+                decision_surface_view(env, seat)[side]["counters"]["energy"]
+                == remaining
+            )
+
+    for action in (
+        "(Plains)",
+        "(Guide of Souls)",
+        "Pass priority",
+        "Pass priority",
+        "(Mountain)",
+        "(Amped Raptor)",
+        "(Amped Raptor)",
+    ):
+        _choose(env, action)
+    replay("resolution_cast", "Cast Amped Raptor by paying 2 energy counters", 3, 1)
+    # The second Raptor entered from exile. Wait until both Raptors can attack.
+    for action in (
+        "(Amped Raptor)",
+        "Do not attack",
+        "Pass priority",
+        "Pass priority",
+        "(Mountain)",
+        "Pass priority",
+        "Attack with",
+        "Attack with",
+        "Attack with",
+    ):
+        _choose(env, action)
+    replay("resolution_payment", "Pay the offered cost", 4, 1)
+    replay("trigger_targets", "(Guide of Souls)", 1, 1)
+    for seat, side in enumerate(("agent", "opponent")):
+        battlefield = decision_surface_view(env, seat)[side]["battlefield"]
+        [guide] = [card for card in battlefield if card["name"] == "Guide of Souls"]
+        assert guide["plus1_counters"] == 2
+        assert guide["counters"]["flying"] == 1
+
+
+def test_discard_cast_payment_reaches_every_consumer_and_replays() -> None:
+    env = priority_root(("Gray Ogre",), ("The Infamous Cruelclaw",))
+    for _ in range(40):
+        decision = capture_text_decision(env)
+        if decision_surface_view(env, 0)["decision_context"]["stage"] == (
+            "resolution_cast"
+        ):
+            break
+        wanted = next(
+            (
+                a
+                for wording in ("Attack with", "Pass priority")
+                for a in decision.actions
+                if wording in a.description
+            ),
+            decision.actions[0],
+        )
+        submit_response(env, decision, wanted.reference)
+    else:
+        raise AssertionError("Cruelclaw's cast window never opened")
+
+    decision = capture_text_decision(env)
+    [choice] = [a for a in decision.actions if "by discarding a card" in a.description]
+    assert choice.description in decision.text
+    context = decision_surface_view(env, 0)["decision_context"]
+    assert "by discarding a card" in context["instruction"]
+    waiting = decision_surface_view(env, 1)["decision_context"]
+    assert waiting["instruction"].startswith("Waiting for Seat 1")
+    assert not waiting.get("pending") and not waiting["targets"]
+    for frames in (False, True):
+        graph = _policy_input(env, viewer=0, card_frames=frames)
+        assert word("variant", "PlayCost::Discard") in ask_text(graph)
+        assert not offer_edges(_policy_input(env, viewer=1, card_frames=frames))
+
+    _replay_text_choice(env, choice.reference)

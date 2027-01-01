@@ -1,3 +1,5 @@
 grn.burglar_rat
 grn.circuitous_route
 grn.healer_s_hawk
+grn.goblin_cratermaker
+grn.knight_of_autumn

@@ -2,7 +2,7 @@
 //! which source stayed untapped. The affordability search has a weaker
 //! equivalence: it only needs to know whether the mana can be produced.
 
-use super::{Game, Mana, ManaCost, ManaSource, Obligation, PaymentModel, PaymentQuery, UsefulTap};
+use super::{Game, Mana, ManaCost, ManaSource, Obligation, PaymentModel, UsefulTap};
 
 impl Game {
     /// Every tap supplies exactly one unit. Removing a representative tests
@@ -53,7 +53,10 @@ impl Game {
 
         let obligations = [Obligation::mana(cost.clone())];
         let payable_without = |source: &ManaSource| {
-            model.payable(PaymentQuery::new(pool, &obligations).reserving_tap(source.permanent))
+            model
+                .problem(pool, &obligations)
+                .reserving_tap(source.permanent)
+                .is_feasible()
         };
 
         // Check small (mandatory-candidate) groups first so a common board

@@ -98,9 +98,26 @@ pub(super) fn discard(b: &Board<'_>) -> Option<usize> {
     .or(decline)
 }
 
+pub(super) fn vote(board: &Board<'_>, votes: &[i32]) -> Option<usize> {
+    board
+        .preferred_offer(|action| {
+            let object = *action.focus.first()?;
+            let permanent = board.permanent_object(object)?;
+            // Matching the first vote saves the rest of our board from a tie.
+            Some(if !board.own(permanent) {
+                value::permanent(permanent)
+            } else if votes.contains(&permanent.id) {
+                f32::INFINITY
+            } else {
+                -value::permanent(permanent)
+            })
+        })
+        .map(|(index, _)| index)
+}
+
 pub(super) fn select_card(b: &Board<'_>) -> Option<usize> {
     let short = b.lands() + (b.hand().filter(|c| c.card_types.is_land).count() as i32) < 4;
-    b.card_choice(|c| {
+    let rank = |c: &crate::agent::observation::CharacteristicsData, key| {
         if c.card_types.is_land {
             if short {
                 100.0
@@ -108,9 +125,23 @@ pub(super) fn select_card(b: &Board<'_>) -> Option<usize> {
                 -1.0
             }
         } else {
-            value::card(c.characteristics, c.registry_key)
+            value::card(c, key)
         }
-    })
+    };
+    b.card_choice(|c| rank(c.characteristics, c.registry_key))
+        .or_else(|| {
+            b.preferred_offer(|action| {
+                let id = *action.focus.first()?;
+                let card = b.agent_sideboard.iter().find(|c| c.candidate_id == id)?;
+                let face = profile(card.registry_key, 0)?.printed;
+                let data = crate::agent::observation::Observation::printed_face_data(
+                    face,
+                    face.has_subtype("Lesson"),
+                );
+                Some(rank(&data, card.registry_key))
+            })
+            .map(|(index, _)| index)
+        })
 }
 
 fn next_draw(board: &Board<'_>, c: ObjectData<'_>, kept_lands: i32) -> f32 {

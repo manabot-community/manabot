@@ -1,16 +1,20 @@
 //! Tests for cards filed in `src/war.rs`, in card order.
 
+use crate::support::game::planeswalker_with_loyalty;
 use crate::support::{
-    game::{five_color_setup, until_end_of_turn},
-    inspect::permanent_named,
+    game::{five_color_setup, force_new_card_in_hand, move_card, until_end_of_turn},
+    inspect::{now, permanent_named, top_spell, zone_of},
     play::{
-        activate_first, play_and_settle, select_card, settle, settle_targeting_opponent,
-        spend_colorless, target_opponent,
+        activate_first, cast_card, pay_rest, play_and_settle, resolve_everything, resolve_top,
+        select_card, settle, settle_targeting_opponent, spend_colorless, target_opponent,
     },
 };
+use managym::flow::turn::StepKind;
 use managym::state::{
     card::{Keyword, Keywords},
     effect::Modification,
+    game_object::Target,
+    zone::ZoneType,
 };
 
 #[test]
@@ -886,7 +890,7 @@ fn narsets_reversal_copy_of_a_modal_spell_keeps_the_mode() {
         .stack_objects
         .iter()
         .filter_map(|object| match object {
-            StackObject::Spell(spell) => Some(spell.chosen_modes.clone()),
+            StackObject::Spell(spell) => Some(spell.bound.chosen_modes().into_vec()),
             _ => None,
         })
         .collect();
@@ -1111,6 +1115,37 @@ fn bolass_citadel_casts_permanents_for_their_mana_value_in_life() {
 }
 
 #[test]
+fn bolass_citadel_offers_both_faces_of_a_creature_land_on_top() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{current_object, permanent_of},
+        play::{castable, choose},
+    };
+    use managym::{agent::action::Action, state::card::SpellProfile};
+
+    let mut s = five_color_unfunded_setup(&["Bolas's Citadel", "Witch Enchanter"]);
+    s.force_permanent_on_battlefield(0, "Bolas's Citadel");
+    let top = pin_top(&mut s, &["Witch Enchanter"])[0];
+    let life = s.life(0);
+    assert!(castable(&mut s, top));
+
+    let mut land = s.clone();
+    choose(
+        &mut land,
+        |a| matches!(a, Action::PlayLand { object, profile: SpellProfile::BackFace, .. } if *object == top),
+    );
+    settle(&mut land);
+    assert!(permanent_of(&land, top).is_some());
+    assert_eq!(current_object(&land, top).name, "Witch-Blessed Meadow");
+
+    cast_card(&mut s, top);
+    settle(&mut s);
+    assert!(permanent_of(&s, top).is_some());
+    assert_eq!(current_object(&s, top).name, "Witch Enchanter");
+    assert_eq!(s.life(0), life - 4);
+}
+
+#[test]
 fn bolass_citadel_charges_for_the_adventure_then_the_creature_costs_mana() {
     use crate::support::{
         game::{five_color_unfunded_setup, pin_top},
@@ -1195,6 +1230,7 @@ fn crucible_dreadhorde_arcanist_casts_during_resolution_using_last_known_power()
     for (spell, power, leaves) in [
         ("Lightning Bolt", 1, false),
         ("Lightning Bolt", 1, true),
+        ("Lightning Strike", 2, false),
         ("Lightning Strike", 2, true),
     ] {
         let mut s = five_color_setup(&["Dreadhorde Arcanist", spell, "Consider"]);
@@ -2076,4 +2112,747 @@ fn teferi_time_raveler_restriction_beats_an_opponents_flash_grant() {
         !castable(&mut s, divination),
         "the flash grant does not override the restriction"
     );
+}
+
+mod evolution_sage {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{play_land, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    #[test]
+    fn landfall_proliferates_chosen_permanents() {
+        let mut s = five_color_setup(&["Evolution Sage", "Forest"]);
+        let sage = s.force_permanent_on_battlefield(0, "Evolution Sage");
+        crate::support::game::set_counters(&mut s, sage, CounterKind::PlusOnePlusOne, 1);
+        play_land(&mut s, "Forest");
+        s.pass_priority();
+        s.pass_priority();
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::ChooseTarget {
+                target: managym::state::target::Target::Permanent(p), ..
+            } if *p == sage)
+        });
+        settle(&mut s);
+        assert_eq!(counters_of(&s, sage, CounterKind::PlusOnePlusOne), 2);
+    }
+
+    fn choose_permanent(
+        s: &mut crate::support::game::Scenario,
+        wanted: managym::state::game_object::PermanentId,
+    ) {
+        crate::support::play::choose(s, |a| {
+            matches!(a, managym::agent::action::Action::ChooseTarget {
+                target: managym::state::target::Target::Permanent(p), ..
+            } if *p == wanted)
+        });
+    }
+
+    /// Ruling 2023-02-04: proliferating a permanent with several kinds of
+    /// counters adds one of every kind it already has.
+    #[test]
+    fn proliferate_adds_one_of_each_existing_kind() {
+        let mut s = five_color_setup(&["Evolution Sage", "Forest"]);
+        let sage = s.force_permanent_on_battlefield(0, "Evolution Sage");
+        crate::support::game::set_counters(&mut s, sage, CounterKind::PlusOnePlusOne, 1);
+        crate::support::game::set_counters(&mut s, sage, CounterKind::Stun, 2);
+        play_land(&mut s, "Forest");
+        s.pass_priority();
+        s.pass_priority();
+        choose_permanent(&mut s, sage);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, sage, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(counters_of(&s, sage, CounterKind::Stun), 3);
+    }
+
+    /// Ruling 2025-07-25: landfall triggers for a land entering for any reason,
+    /// not only when it is played.
+    #[test]
+    fn a_land_put_onto_the_battlefield_triggers_landfall() {
+        let mut s = five_color_setup(&["Evolution Sage", "Evolving Wilds", "Forest"]);
+        let sage = s.force_permanent_on_battlefield(0, "Evolution Sage");
+        crate::support::game::set_counters(&mut s, sage, CounterKind::PlusOnePlusOne, 1);
+        let wilds = s.force_permanent_on_battlefield(0, "Evolving Wilds");
+        crate::support::play::activate(&mut s, wilds, 0);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
+        let forest = crate::support::inspect::library_card(&s, 0, "Forest");
+        crate::support::play::select_card(&mut s, forest);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        choose_permanent(&mut s, sage);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, sage, CounterKind::PlusOnePlusOne), 2);
+    }
+
+    /// Ruling 2025-07-25: a permanent already on the battlefield becoming a land
+    /// is not a land entering, so landfall does not trigger.
+    #[test]
+    fn an_existing_permanent_becoming_a_land_does_not_trigger_landfall() {
+        let mut s = five_color_setup(&["Evolution Sage", "Gray Ogre"]);
+        let sage = s.force_permanent_on_battlefield(0, "Evolution Sage");
+        crate::support::game::set_counters(&mut s, sage, CounterKind::PlusOnePlusOne, 1);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            ogre,
+            managym::state::effect::Modification::AddTypes(vec![
+                managym::state::card::CardType::Land,
+            ]),
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        settle(&mut s);
+        assert!(s.game().characteristics(ogre).types.is_land());
+        assert_eq!(counters_of(&s, sage, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::Priority
+        );
+    }
+
+    /// Ruling 2025-07-25: simultaneous landfall triggers are put on the stack in
+    /// the order their controller chooses.
+    #[test]
+    fn simultaneous_landfall_triggers_are_ordered_by_their_controller() {
+        let mut s = five_color_setup(&["Evolution Sage", "Lotus Cobra", "Forest"]);
+        let sage = s.force_permanent_on_battlefield(0, "Evolution Sage");
+        crate::support::game::set_counters(&mut s, sage, CounterKind::PlusOnePlusOne, 1);
+        s.force_permanent_on_battlefield(0, "Lotus Cobra");
+        play_land(&mut s, "Forest");
+        assert_eq!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::OrderTriggers
+        );
+        assert!(
+            s.action_space().actions.len() >= 2,
+            "both orders are offered"
+        );
+    }
+}
+
+const JACE: &str = "Jace, Wielder of Mysteries";
+
+/// +1: target player mills two cards, then you draw a card.
+#[test]
+fn jace_wielder_of_mysteries_plus_one_mills_the_target_then_draws() {
+    use crate::support::{
+        inspect::{hand, library},
+        play::{activate, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&[JACE]);
+    let walker = planeswalker_with_loyalty(&mut s, JACE, 4);
+    let (lib1, hand0) = (library(&s, 1).len(), hand(&s, 0).len());
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(library(&s, 1).len(), lib1 - 2);
+    assert_eq!(hand(&s, 0).len(), hand0 + 1);
+    assert!(!s.game().is_game_over());
+}
+
+/// Isd Laboratory Maniac's draw replacement: milling your own library empty
+/// and then drawing wins the game.
+#[test]
+fn jace_wielder_of_mysteries_wins_when_drawing_from_an_empty_library() {
+    use crate::support::{
+        game::shorten_library,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&[JACE]);
+    let walker = planeswalker_with_loyalty(&mut s, JACE, 4);
+    shorten_library(&mut s, 0, 2);
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert!(s.game().is_game_over());
+    s.assert_winner(0);
+}
+
+/// An opponent's empty library doesn't win Jace's controller the game.
+#[test]
+fn jace_wielder_of_mysteries_draw_replacement_is_yours_alone() {
+    use crate::support::{
+        game::shorten_library,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&[JACE]);
+    let walker = planeswalker_with_loyalty(&mut s, JACE, 4);
+    shorten_library(&mut s, 1, 1);
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+}
+
+/// −8: draw seven cards, then win if the library is empty (Fra Fblthp's
+/// draw-then-check shape).
+#[test]
+fn jace_wielder_of_mysteries_minus_eight_wins_only_with_an_empty_library() {
+    use crate::support::{
+        game::shorten_library,
+        inspect::hand,
+        play::{activate, settle},
+    };
+    for (library_size, wins) in [(7, true), (8, false)] {
+        let mut s = five_color_setup(&[JACE]);
+        let walker = planeswalker_with_loyalty(&mut s, JACE, 8);
+        shorten_library(&mut s, 0, library_size);
+        let before = hand(&s, 0).len();
+        activate(&mut s, walker, 1);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 7, "library={library_size}");
+        assert_eq!(s.game().is_game_over(), wins, "library={library_size}");
+    }
+}
+
+/// Each player may control a Jace; with both libraries empty, a symmetric draw
+/// is performed in turn order, so the active player wins first (WAR release
+/// notes, Jace).
+#[test]
+fn jace_wielder_of_mysteries_active_player_wins_first_when_both_draw_empty() {
+    use crate::support::{
+        game::{clear_summoning_sickness, shorten_library},
+        play::{activate, settle},
+    };
+    let mut s = five_color_setup(&[JACE, "Faerie Mastermind"]);
+    shorten_library(&mut s, 0, 0);
+    shorten_library(&mut s, 1, 0);
+    planeswalker_with_loyalty(&mut s, JACE, 4);
+    let theirs = s.force_permanent_on_battlefield(1, JACE);
+    crate::support::game::set_counters(
+        &mut s,
+        theirs,
+        managym::state::permanent::CounterKind::Loyalty,
+        4,
+    );
+    let mastermind = s.force_permanent_on_battlefield(0, "Faerie Mastermind");
+    clear_summoning_sickness(&mut s, mastermind);
+    s.set_player_mana_pool(0, "3U");
+    activate(&mut s, mastermind, 0);
+    settle(&mut s);
+    assert!(s.game().is_game_over());
+    s.assert_winner(0);
+}
+
+/// Jace ruling 2019-05-03: with fewer than seven cards left, the −8 draws what
+/// it can and wins even though Jace already left the battlefield.
+#[test]
+fn jace_wielder_of_mysteries_minus_eight_draws_a_short_library_and_wins() {
+    use crate::support::{
+        game::shorten_library,
+        inspect::hand,
+        play::{activate, settle},
+    };
+    let mut s = five_color_setup(&[JACE]);
+    let walker = planeswalker_with_loyalty(&mut s, JACE, 8);
+    shorten_library(&mut s, 0, 3);
+    let before = hand(&s, 0).len();
+    activate(&mut s, walker, 1);
+    settle(&mut s);
+    assert!(s.game().state.permanents[walker].is_none());
+    assert_eq!(hand(&s, 0).len(), before + 3);
+    assert!(s.game().is_game_over());
+    s.assert_winner(0);
+}
+
+/// Jace ruling 2019-05-03: when Platinum Angel stops you from winning, the
+/// replaced draw from an empty library neither wins nor loses.
+#[test]
+fn jace_wielder_of_mysteries_draw_under_platinum_angel_neither_wins_nor_loses() {
+    use crate::support::{
+        game::shorten_library,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&[JACE, "Platinum Angel"]);
+    s.force_permanent_on_battlefield(1, "Platinum Angel");
+    let walker = planeswalker_with_loyalty(&mut s, JACE, 4);
+    shorten_library(&mut s, 0, 2);
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+    assert_eq!(s.game().winner_index(), None);
+}
+
+/// Ruling 2019-05-03: if the +1's player target is illegal on resolution,
+/// the ability does nothing — no mill and no draw.
+#[test]
+fn jace_wielder_of_mysteries_plus_one_does_nothing_if_the_target_gains_protection() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{hand, library},
+        play::{activate, choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&[JACE, "Teferi's Protection"]);
+    let walker = planeswalker_with_loyalty(&mut s, JACE, 4);
+    let protection = move_from_library(&mut s, 1, "Teferi's Protection", ZoneType::Hand);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.set_player_mana_pool(1, "2W");
+    let (lib1, hand0) = (library(&s, 1).len(), hand(&s, 0).len());
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == protection),
+    );
+    settle(&mut s);
+    assert_eq!(library(&s, 1).len(), lib1, "nothing milled");
+    assert_eq!(hand(&s, 0).len(), hand0, "nothing drawn");
+}
+
+/// Cast Lightning Bolt from player 0's hand at `target`, leaving it on the stack.
+fn bolt_at(
+    s: &mut crate::support::game::Scenario,
+    target: Target,
+) -> managym::state::game_object::ObjectId {
+    let bolt = force_new_card_in_hand(s, 0, "Lightning Bolt");
+    cast_card(s, bolt);
+    assert!(s.choose_target(target));
+    pay_rest(s);
+    bolt
+}
+
+/// A spell that targets your creature is exiled as it resolves and returns
+/// to your hand at the next end step (CR 608.2n, 603.7a), even after
+/// Feather has left the battlefield.
+#[test]
+fn feather_exiles_a_spell_on_your_creature_and_returns_it_at_end_step() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let bolt = bolt_at(&mut s, Target::Permanent(feather));
+    resolve_everything(&mut s);
+    let exiled = now(&s, bolt);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    let feather_object = s.game().state.permanents[feather].as_ref().unwrap().object;
+    move_card(&mut s, feather_object, ZoneType::Graveyard);
+    // CR 603.7e: Feather owns the delayed trigger, even after it leaves.
+    assert_eq!(
+        s.game().state.delayed_triggers[0].source_identity.object(),
+        feather_object
+    );
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Hand));
+}
+
+/// CR 400.7: a spell that has left exile since Feather exiled it is a new
+/// object, so the stale end-step trigger does not return it.
+#[test]
+fn feathers_delayed_return_misses_a_card_that_left_exile() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let bolt = bolt_at(&mut s, Target::Permanent(feather));
+    resolve_everything(&mut s);
+    let exiled = now(&s, bolt);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
+    let departed = move_card(&mut s, exiled, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, departed)), Some(ZoneType::Graveyard));
+}
+
+/// Only a spell that targets one of your creatures is exiled; a bolt at the
+/// opponent goes to the graveyard and stays there.
+#[test]
+fn feather_ignores_a_spell_that_targets_only_the_opponent() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+}
+
+/// A countered spell never resolves, so Feather neither exiles nor returns it.
+#[test]
+fn feather_leaves_a_countered_spell_in_the_graveyard() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt", "Counterspell"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let bolt = bolt_at(&mut s, Target::Permanent(feather));
+    resolve_top(&mut s);
+    let bolt_spell = top_spell(&s).object;
+    let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(bolt_spell)));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+}
+
+/// A spell with several targets is exiled when any one of them is a creature
+/// you control, and still returns at the end step.
+#[test]
+fn feather_exiles_a_multi_target_spell_if_one_target_is_your_creature() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Arc Trail"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let arc = force_new_card_in_hand(&mut s, 0, "Arc Trail");
+    cast_card(&mut s, arc);
+    assert!(s.choose_target(Target::Permanent(feather)));
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, arc)), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, arc)), Some(ZoneType::Hand));
+}
+
+/// Feather's replacement effect and delayed trigger are set up as the spell
+/// is cast (CR 603.7a, 608.2n): Feather leaving before the spell resolves
+/// changes neither.
+#[test]
+fn feather_leaving_before_the_spell_resolves_still_exiles_and_returns_it() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Arc Trail"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let arc = force_new_card_in_hand(&mut s, 0, "Arc Trail");
+    cast_card(&mut s, arc);
+    assert!(s.choose_target(Target::Permanent(feather)));
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let feather_object = s.game().state.permanents[feather].as_ref().unwrap().object;
+    move_card(&mut s, feather_object, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, arc)), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, arc)), Some(ZoneType::Hand));
+}
+
+/// A spell whose only target is gone fizzles (CR 608.2b): it is put into the
+/// graveyard without resolving, so Feather neither exiles nor returns it.
+#[test]
+fn feather_does_not_exile_or_return_a_fizzled_spell() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let bolt = bolt_at(&mut s, Target::Permanent(feather));
+    let feather_object = s.game().state.permanents[feather].as_ref().unwrap().object;
+    move_card(&mut s, feather_object, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+}
+
+mod niv_mizzet_reborn {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::hand,
+        play::{cast, settle, spend_colorless},
+    };
+
+    #[test]
+    fn takes_one_card_for_each_exact_color_pair_and_bottoms_the_rest() {
+        let mut s = five_color_setup(&[
+            "Niv-Mizzet Reborn",
+            "Dovin's Veto",
+            "Soul Manipulation",
+            "Fight to the Death",
+            "Mortify",
+            "Gray Ogre",
+        ]);
+        pin_library_top(
+            &mut s,
+            0,
+            &[
+                "Dovin's Veto",
+                "Soul Manipulation",
+                "Fight to the Death",
+                "Mortify",
+                "Gray Ogre",
+                "Forest",
+                "Forest",
+                "Forest",
+                "Forest",
+                "Forest",
+            ],
+        );
+        cast(&mut s, "Niv-Mizzet Reborn");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 4);
+    }
+}
+
+/// Ruling aa5d06: when flashback's exile replacement competes with Feather's,
+/// the controller may apply Feather's first, and the card then returns to
+/// hand at the next end step.
+#[test]
+fn feather_applied_before_flashback_returns_the_card_to_hand() {
+    use crate::support::play::choose_replacement;
+    let mut outcomes = Vec::new();
+    for pick in 0..2 {
+        let mut s = five_color_setup(&["Feather, the Redeemed", "Firebolt"]);
+        let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Firebolt");
+        move_card(&mut s, bolt, ZoneType::Graveyard);
+        s.set_player_mana_pool(0, "4R");
+        let in_graveyard = now(&s, bolt);
+        cast_card(&mut s, in_graveyard);
+        assert!(s.choose_target(Target::Permanent(feather)));
+        pay_rest(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        choose_replacement(&mut s, pick);
+        resolve_everything(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        outcomes.push(zone_of(&s, now(&s, bolt)));
+    }
+    outcomes.sort_by_key(|z| format!("{z:?}"));
+    assert_eq!(
+        outcomes,
+        vec![Some(ZoneType::Exile), Some(ZoneType::Hand)],
+        "one order returns the flashback card, the other leaves it exiled"
+    );
+}
+
+/// Ruling 789933: a spell whose own instructions exile it is not put into the
+/// graveyard, so Feather neither exiles it nor returns it.
+#[test]
+fn feather_does_not_return_a_spell_that_exiles_itself() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Echocasting Symposium"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let spell = force_new_card_in_hand(&mut s, 0, "Echocasting Symposium");
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, spell);
+    target_opponent(&mut s);
+    assert!(s.choose_target(Target::Permanent(feather)));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Exile));
+}
+
+/// Ruling c89a15: a spell you cast but do not own goes to its owner's
+/// graveyard, so Feather's replacement never exiles it and it never returns.
+#[test]
+fn feather_ignores_a_spell_you_cast_but_do_not_own() {
+    use crate::support::{
+        game::pin_library_top,
+        play::{enter_until_target, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&[
+        "Feather, the Redeemed",
+        "Gonti, Lord of Luxury",
+        "Lightning Bolt",
+    ]);
+    let top = pin_library_top(&mut s, 1, &["Lightning Bolt", "Forest", "Forest", "Forest"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    enter_until_target(&mut s, "Gonti, Lord of Luxury");
+    target_opponent(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "BBBB");
+    cast_card(&mut s, top[0]);
+    assert!(s.choose_target(Target::Permanent(feather)));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Graveyard));
+}
+
+/// Tolsimir creates Voja on entering; Voja is a Wolf, so Tolsimir's second ability gains 3 life
+/// even with no creature to fight.
+#[test]
+fn tolsimir_friend_to_wolves_creates_voja_and_gains_life() {
+    use crate::support::play::{enter_and_settle, settle};
+    let mut s = five_color_setup(&["Tolsimir, Friend to Wolves"]);
+    let life = s.game().state.players[0].life;
+    enter_and_settle(&mut s, "Tolsimir, Friend to Wolves");
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Voja, Friend to Elves")
+            .len(),
+        1
+    );
+    assert_eq!(s.game().state.players[0].life, life + 3);
+}
+
+/// Tolsimir's Wolf trigger needs no target, and its fight needs both creatures still on
+/// the battlefield: an illegal target stops the whole ability (no life), while a vanished
+/// Wolf only stops the fight (still 3 life).
+#[test]
+fn tolsimir_friend_to_wolves_fights_only_when_the_target_and_wolf_remain() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, permanent},
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    const TOLSIMIR: &str = "Tolsimir, Friend to Wolves";
+
+    // Both legal: Voja fights the Ogre.
+    let mut s = five_color_setup(&[TOLSIMIR, "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, TOLSIMIR);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.life(0), 23);
+    let voja = s.battlefield_permanents_named(0, "Voja, Friend to Elves")[0];
+    assert_eq!(permanent(&s, voja).damage, 2);
+    // Legend rule only compares exact names: Tolsimir and Voja both stay.
+    assert_eq!(s.battlefield_permanents_named(0, TOLSIMIR).len(), 1);
+
+    // The chosen creature left: the ability does not resolve at all.
+    let mut s = five_color_setup(&[TOLSIMIR, "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    enter_until_target(&mut s, TOLSIMIR);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.life(0), 20);
+
+    // The Wolf left: no fight, but the life is still gained.
+    let mut s = five_color_setup(&[TOLSIMIR, "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, TOLSIMIR);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let voja = s.battlefield_permanents_named(0, "Voja, Friend to Elves")[0];
+    let voja_card = card_of(&s, voja);
+    move_card(&mut s, voja_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.life(0), 23);
+    assert_eq!(permanent(&s, ogre).damage, 0);
+}
+
+/// CR 400.7 and 603.7c. Only the second cast can return the new object.
+#[test]
+fn feather_tracks_the_new_target_when_recasting_from_exile() {
+    use managym::{
+        flow::cast_permission::PlayGrant,
+        state::{game_object::PlayerId, permission::PlayDuration},
+    };
+    for own in [false, true] {
+        let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt", "Bear Cub"]);
+        let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        let bolt = bolt_at(&mut s, Target::Permanent(cub));
+        resolve_everything(&mut s);
+        let exiled = now(&s, bolt);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+            exiled,
+            PlayerId(0),
+            PlayDuration::ThisTurn,
+            managym::state::permission::PlayTerms::default(),
+        ));
+        cast_card(&mut s, exiled);
+        if own {
+            assert!(s.choose_target(Target::Permanent(feather)));
+        } else {
+            target_opponent(&mut s);
+        }
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(
+            zone_of(&s, now(&s, bolt)),
+            Some(if own {
+                ZoneType::Exile
+            } else {
+                ZoneType::Graveyard
+            })
+        );
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert_eq!(
+            zone_of(&s, now(&s, bolt)),
+            Some(if own {
+                ZoneType::Hand
+            } else {
+                ZoneType::Graveyard
+            })
+        );
+    }
+}
+
+#[test]
+fn feather_returns_the_whole_split_card_after_fire() {
+    use crate::support::play::{cast_profile, choose};
+    use managym::{agent::action::Action, state::card::SpellProfile};
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Fire // Ice"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let card = force_new_card_in_hand(&mut s, 0, "Fire // Ice");
+    cast_profile(&mut s, card, SpellProfile::SplitLeft);
+    assert!(s.choose_target(Target::Permanent(feather)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
+    assert_eq!(s.game().state[now(&s, card)].name, "Fire // Ice");
+}
+
+#[test]
+fn feather_and_adventure_offer_different_exile_outcomes() {
+    use crate::support::play::{cast_profile, castable, choose_replacement};
+    use managym::state::card::SpellProfile;
+    let mut returns = 0;
+    for pick in 0..2 {
+        let mut s = five_color_setup(&["Feather, the Redeemed", "Bonecrusher Giant"]);
+        let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+        let card = force_new_card_in_hand(&mut s, 0, "Bonecrusher Giant");
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Permanent(feather)));
+        pay_rest(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        choose_replacement(&mut s, pick);
+        resolve_everything(&mut s);
+        let exiled = now(&s, card);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        let on_adventure = castable(&mut s, exiled);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert_eq!(
+            zone_of(&s, now(&s, card)),
+            Some(if on_adventure {
+                ZoneType::Exile
+            } else {
+                ZoneType::Hand
+            })
+        );
+        if !on_adventure {
+            returns += 1;
+        }
+    }
+    assert_eq!(returns, 1);
 }

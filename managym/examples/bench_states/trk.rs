@@ -250,7 +250,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
         };
         p.without_continuous_control = false;
         let object = p.object;
-        let name = state[object].name.clone();
+        let name = state[object].name.to_string();
         let counted = match recipe.state.as_str() {
             "trk-counter-trample" => name == "Gray Ogre",
             "trk-survivalists" => name == "Battle-Scarred Survivalist",
@@ -264,6 +264,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             state[object]
                 .statics
                 .push(StaticAbility::Restriction(StaticRestriction {
+                    any_zone: false,
                     kind: Restriction::AttacksEachCombat,
                     scope: StaticScope::This,
                     unless: None,

@@ -1228,6 +1228,9 @@
           "from_battlefield_this_turn": {
             "kind": "attribute"
           },
+          "graveyard_rank": {
+            "kind": "attribute"
+          },
           "id": {
             "kind": "attribute"
           },
@@ -1393,6 +1396,9 @@
             "kind": "attribute"
           },
           "through_next_turn": {
+            "kind": "attribute"
+          },
+          "until_next_turn_of": {
             "kind": "attribute"
           },
           "until_your_next_end_step": {
@@ -1603,6 +1609,9 @@
             "kind": "attribute"
           },
           "triggering_amount": {
+            "kind": "attribute"
+          },
+          "until_end_of_next_turn": {
             "kind": "attribute"
           },
           "until_next_turn": {
@@ -2298,6 +2307,10 @@
           "TURN_STARTED": {
             "kind": "enum_member",
             "value": 11
+          },
+          "VOTED": {
+            "kind": "enum_member",
+            "value": 14
           }
         }
       },
@@ -2748,6 +2761,9 @@
           "power": {
             "kind": "attribute"
           },
+          "printed_defense": {
+            "kind": "attribute"
+          },
           "printed_loyalty": {
             "kind": "attribute"
           },
@@ -2849,7 +2865,13 @@
           "crewed_vehicles": {
             "kind": "attribute"
           },
+          "crewers_this_turn": {
+            "kind": "attribute"
+          },
           "damage": {
+            "kind": "attribute"
+          },
+          "damage_received_this_turn": {
             "kind": "attribute"
           },
           "damaged_permanents": {
@@ -2883,6 +2905,9 @@
             "kind": "attribute"
           },
           "first_strike_participant": {
+            "kind": "attribute"
+          },
+          "further_loyalty_activations_this_turn": {
             "kind": "attribute"
           },
           "granted_firebending": {
@@ -2936,13 +2961,22 @@
           "name": {
             "kind": "attribute"
           },
+          "noted_mana_types": {
+            "kind": "attribute"
+          },
           "object_id": {
             "kind": "attribute"
           },
           "once_each_turn_used": {
             "kind": "attribute"
           },
+          "once_triggers_used": {
+            "kind": "attribute"
+          },
           "opponent_counters_put_this_turn": {
+            "kind": "attribute"
+          },
+          "opponent_targeted_this_turn": {
             "kind": "attribute"
           },
           "owner_id": {
@@ -2969,16 +3003,25 @@
           "remaining_activated_abilities": {
             "kind": "attribute"
           },
+          "saddled_mounts": {
+            "kind": "attribute"
+          },
           "tapped": {
             "kind": "attribute"
           },
           "tapped_this_turn": {
             "kind": "attribute"
           },
+          "targeted_this_turn": {
+            "kind": "attribute"
+          },
           "temp_subtypes": {
             "kind": "attribute"
           },
           "timestamp": {
+            "kind": "attribute"
+          },
+          "toxic": {
             "kind": "attribute"
           },
           "transforms": {
@@ -3047,6 +3090,12 @@
           "counters": {
             "kind": "attribute"
           },
+          "damage_dealt_this_turn": {
+            "kind": "attribute"
+          },
+          "damage_sources_this_turn": {
+            "kind": "attribute"
+          },
           "effects": {
             "kind": "attribute"
           },
@@ -3098,6 +3147,12 @@
           "mana": {
             "kind": "attribute"
           },
+          "monarch": {
+            "kind": "attribute"
+          },
+          "names_cast": {
+            "kind": "attribute"
+          },
           "no_maximum_hand_size": {
             "kind": "attribute"
           },
@@ -3119,6 +3174,9 @@
           "restricted_mana": {
             "kind": "attribute"
           },
+          "ring_temptations": {
+            "kind": "attribute"
+          },
           "sideboard_counts": {
             "kind": "attribute"
           },
@@ -3126,6 +3184,9 @@
             "kind": "attribute"
           },
           "spells_cast": {
+            "kind": "attribute"
+          },
+          "spells_cast_from_hand": {
             "kind": "attribute"
           },
           "spells_cast_last_turn": {
@@ -3175,7 +3236,16 @@
       "PlayerTurnHistory": {
         "kind": "class",
         "members": {
+          "artifacts_died": {
+            "kind": "attribute"
+          },
+          "artifacts_sacrificed": {
+            "kind": "attribute"
+          },
           "attacked": {
+            "kind": "attribute"
+          },
+          "attacked_player_or_planeswalker": {
             "kind": "attribute"
           },
           "bent": {
@@ -3205,10 +3275,22 @@
           "counters_put_on_creatures": {
             "kind": "attribute"
           },
+          "creature_cards_put_into_graveyard": {
+            "kind": "attribute"
+          },
           "creatures_died": {
             "kind": "attribute"
           },
+          "creatures_exiled": {
+            "kind": "attribute"
+          },
           "creatures_left": {
+            "kind": "attribute"
+          },
+          "crimes_committed": {
+            "kind": "attribute"
+          },
+          "descended": {
             "kind": "attribute"
           },
           "dilemmas_faced": {
@@ -3223,7 +3305,13 @@
           "exhaust_abilities_activated": {
             "kind": "attribute"
           },
+          "face_down_permanents_entered": {
+            "kind": "attribute"
+          },
           "flipped_coin": {
+            "kind": "attribute"
+          },
+          "foods_sacrificed": {
             "kind": "attribute"
           },
           "land_entered": {
@@ -3265,10 +3353,16 @@
           "permanents_sacrificed": {
             "kind": "attribute"
           },
+          "permanents_turned_face_up": {
+            "kind": "attribute"
+          },
           "plays_outside_hand": {
             "kind": "attribute"
           },
           "plus_one_counters_put_on_creatures": {
+            "kind": "attribute"
+          },
+          "postcombat_mains": {
             "kind": "attribute"
           },
           "proliferated": {
@@ -3641,8 +3735,17 @@
           "ability_resolutions": {
             "kind": "attribute"
           },
+          "additional_cost_count": {
+            "kind": "property"
+          },
           "announced_x": {
             "kind": "attribute"
+          },
+          "buyback": {
+            "kind": "property"
+          },
+          "cast_condition_met": {
+            "kind": "property"
           },
           "cast_from_graveyard": {
             "kind": "property"
@@ -3673,6 +3776,9 @@
           },
           "effective_mana_value": {
             "kind": "attribute"
+          },
+          "evidence_collected": {
+            "kind": "property"
           },
           "flash_cleanup_sacrifice": {
             "kind": "property"
@@ -3710,6 +3816,9 @@
           "paid_amount": {
             "kind": "attribute"
           },
+          "phyrexian_paid_with_life": {
+            "kind": "property"
+          },
           "prototype_mana_cost": {
             "kind": "property"
           },
@@ -3724,6 +3833,9 @@
           },
           "source_power": {
             "kind": "attribute"
+          },
+          "spliced_cards": {
+            "kind": "property"
           },
           "stack_object_id": {
             "kind": "attribute"

@@ -13,7 +13,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use managym::{
     flow::turn::StepKind,
     state::{
-        ability::{Ability, EffectValue, ObjectSelector},
+        ability::{EffectValue, ObjectSelector, TriggeredAbility},
         card::{PrintedCharacteristics, SourceQuality, StaticAbility, StaticScope},
         effect::{Affected, EffectDuration, Modification},
         game_object::{Object, ObjectId, PermanentId, PlayerId},
@@ -104,8 +104,12 @@ impl Scenario {
     }
 
     pub fn opening_with_players(players: [PlayerConfig; 2], seed: u64) -> Self {
+        Self::opening_with_setup(Vec::from(players).into(), seed)
+    }
+
+    pub fn opening_with_setup(setup: managym::state::player::GameSetup, seed: u64) -> Self {
         Self {
-            game: Game::new(Vec::from(players), seed, false),
+            game: Game::new(setup, seed, false),
         }
     }
 
@@ -278,12 +282,22 @@ impl Scenario {
 /// A board-wide static over creatures, as if printed on a Forest that
 /// player 1 controls.
 pub fn creature_static(s: &mut Scenario, modification: Modification<EffectValue>) {
+    static_over(s, CardPredicate::creature(), modification);
+}
+
+/// A static over every permanent matching `predicate`, as if printed on a
+/// Forest that player 1 controls.
+pub fn static_over(
+    s: &mut Scenario,
+    predicate: CardPredicate,
+    modification: Modification<EffectValue>,
+) {
     let forest = s.force_permanent_on_battlefield(1, "Forest");
     let card = card_of(s, forest);
     s.game_mut().state[card]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::all(CardPredicate::creature()),
+            StaticScope::all(predicate),
             None,
             vec![modification],
         ));
@@ -355,10 +369,10 @@ fn forget_injected_knowledge(s: &mut Scenario, object: ObjectId, to: ZoneType) {
     let owner = s.game.state[object].owner;
     let from = s.game.state.zones.zone_of(object);
     if from == Some(ZoneType::Library) || to == ZoneType::Library {
-        s.game.state.players[owner.0].known_library.forget_order();
+        s.game.state.fixture_library_mut(owner.0).forget_order();
     }
     if from == Some(ZoneType::Hand) && to != ZoneType::Hand {
-        s.game.state.players[owner.0].known_hand.clear();
+        s.game.state.fixture_hand_mut(owner.0).clear();
     }
 }
 
@@ -449,8 +463,9 @@ pub fn pin_library_top(s: &mut Scenario, player: usize, names: &[&str]) -> Vec<O
             .unwrap();
         objects.push(next);
     }
-    s.game_mut().state.players[player]
-        .known_library
+    s.game_mut()
+        .state
+        .fixture_library_mut(player)
         .forget_order();
     for object in objects.iter().rev() {
         s.game_mut().state.zones.reposition(
@@ -613,6 +628,12 @@ pub fn player_effect(
     );
 }
 
+pub fn planeswalker_with_loyalty(s: &mut Scenario, name: &str, loyalty: i32) -> PermanentId {
+    let walker = s.force_permanent_on_battlefield(0, name);
+    set_counters(s, walker, CounterKind::Loyalty, loyalty);
+    walker
+}
+
 /// Set a permanent's counters of one kind, without events (scenario setup).
 pub fn set_counters(s: &mut Scenario, id: PermanentId, kind: CounterKind, count: i32) {
     let current = s.game().state.permanents[id]
@@ -625,13 +646,12 @@ pub fn set_counters(s: &mut Scenario, id: PermanentId, kind: CounterKind, count:
 }
 
 pub fn controlled_permanents_named(name: &str) -> ObjectSelector {
-    ObjectSelector::each_you_control(CardPredicate {
-        named: Some(name.into()),
-        ..Default::default()
-    })
+    ObjectSelector::each_you_control(
+        CardPredicate::default().with(|fields| fields.named = Some(name.into())),
+    )
 }
 
-pub fn inject_ability(s: &mut Scenario, object_id: ObjectId, ability: Ability) {
+pub fn inject_ability(s: &mut Scenario, object_id: ObjectId, ability: TriggeredAbility) {
     s.game_mut().state[object_id].abilities.push(ability);
 }
 

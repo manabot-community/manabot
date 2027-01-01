@@ -194,6 +194,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     ),
     (
         Variant,
+        "StaticAbility::LookAtOpponentFaceDownCreatures",
+        Some("Modification::LookAtOpponentFaceDownCreatures"),
+    ),
+    (
+        Variant,
         "StaticAbility::OpponentsRevealHands",
         Some("Modification::SeesOpponentsHands"),
     ),
@@ -752,6 +757,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "listed", None),
     (Variant, "EffectValue::CreaturesAttackedThisTurn", None),
     (Variant, "EffectValue::CreaturesDiedThisTurn", None),
+    (Variant, "EffectValue::DamageSourcesThisTurn", None),
     (Variant, "Condition::CreatureDiedThisTurn", None),
     (Variant, "EffectValue::Sum", None),
     (Structure, "/EffectValue::Sum", None),

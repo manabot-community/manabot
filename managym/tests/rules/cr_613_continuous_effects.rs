@@ -54,10 +54,9 @@ fn copy_until_end_of_turn(
     };
 
     let named = |name: &str| {
-        ObjectSelector::each(ObjectClause::permanent(CardPredicate {
-            named: Some(name.into()),
-            ..Default::default()
-        }))
+        ObjectSelector::each(ObjectClause::permanent(
+            CardPredicate::default().with(|fields| fields.named = Some(name.into())),
+        ))
     };
     let spell = move_to_hand(s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::BecomeCopy {
@@ -83,10 +82,10 @@ fn cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics() {
         let source = s.force_permanent_on_battlefield(0, "Mountain");
         let object = card_of(s, source);
         s.game_mut().state[object].statics = vec![continuous(
-            StaticScope::all(CardPredicate {
-                named: Some("Colossus Hammer".into()),
-                ..Default::default()
-            }),
+            StaticScope::all(
+                CardPredicate::default()
+                    .with(|fields| fields.named = Some("Colossus Hammer".into())),
+            ),
             vec![Modification::GrantStatic(Box::new(continuous(
                 StaticScope::Attached,
                 vec![modification],
@@ -680,6 +679,36 @@ fn shared_effects_preserve_duplicate_additive_memberships_and_later_entrants() {
 }
 
 #[test]
+fn shared_effects_preserve_interleaved_memberships_at_one_timestamp() {
+    use managym::agent::shared_effects::project;
+
+    let (mut s, ogre) = ogre_scenario();
+    indefinitely(&mut s, ogre, flying());
+    let first = s.game().state.effects.iter().next().unwrap().clone();
+    let mut second = first.clone();
+    second.modification = Modification::LoseAllAbilities;
+    second.duration = EffectDuration::WhileAffectedHasCounter(CounterKind::Charge);
+    s.game_mut()
+        .state
+        .effects
+        .extend([second, first].into_iter().cycle().take(32));
+
+    let shared = project(s.game());
+    assert_eq!(shared.len(), 2);
+    assert_eq!(shared[0].effect.modification, "AddKeywords");
+    assert_eq!(shared[1].effect.modification, "LoseAllAbilities");
+    assert_eq!(shared[0].effect.duration, "Indefinite");
+    assert_eq!(shared[1].effect.duration, "WhileAffectedHasCounter(Charge)");
+    for (start, payload) in shared.iter().enumerate() {
+        assert!(payload
+            .members
+            .iter()
+            .map(|member| member.order)
+            .eq((start..33).step_by(2)));
+    }
+}
+
+#[test]
 fn shared_effects_keep_intervening_grants_and_different_expiries() {
     use managym::agent::shared_effects::project;
     let (mut s, ogre) = ogre_scenario();
@@ -854,6 +883,7 @@ fn continuous(
         scope,
         condition: None,
         characteristic_defining: false,
+        in_zone: None,
         modifications,
     })
 }
@@ -865,7 +895,7 @@ fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
         play::enter_and_settle,
     };
     use managym::state::{
-        ability::{Ability, AbilitySet, Effect, TriggerCondition, TriggerSubject},
+        ability::{AbilitySet, Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         card::{CardType, StaticScope},
         permanent::CounterKind,
         predicate::CardPredicate,
@@ -874,7 +904,7 @@ fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
     let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
     let recipients =
         ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(0, name));
-    let trigger = Ability::Triggered {
+    let trigger = TriggeredAbility {
         condition: TriggerCondition::OnceEachTurn {
             max: 1,
             condition: Box::new(TriggerCondition::EntersTheBattlefield {
@@ -1001,10 +1031,7 @@ fn cr_613_dependency_overrides_timestamps_and_continues_across_layers() {
             name: "Urborg witness".into(),
             types: CardTypes::new([CardType::Land]),
             statics: vec![continuous(
-                StaticScope::all(CardPredicate {
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                }),
+                StaticScope::all(CardPredicate::card_type(CardType::Land)),
                 vec![Modification::AddSubtypes(vec!["Swamp".into()])],
             )],
             ..Default::default()
@@ -1117,15 +1144,13 @@ fn graveyard_count_reads_each_cards_mana_value_cda_power_and_arrival() {
         613_543,
     );
     s.advance_to_active_step(0, StepKind::Main);
-    let filter = CardPredicate {
-        any_of: vec![CardPredicate {
-            min_mana_value: Some(3),
-            min_power: Some(2),
-            from_battlefield_this_turn: true,
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
+    let filter = CardPredicate::default().with(|w| {
+        w.any_of = vec![CardPredicate::default().with(|fields| {
+            fields.min_mana_value = Some(3);
+            fields.min_power = Some(2);
+            fields.from_battlefield_this_turn = true;
+        })]
+    });
     let counter = layer_fixture(
         &mut s,
         "Gray Ogre",
@@ -1181,10 +1206,7 @@ fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
             &[CardType::Enchantment],
             "{2}{W}{W}",
             vec![continuous(
-                StaticScope::other(CardPredicate {
-                    card_type: Some(CardType::Enchantment),
-                    ..Default::default()
-                }),
+                StaticScope::other(CardPredicate::card_type(CardType::Enchantment)),
                 vec![
                     Modification::BecomeCreature,
                     Modification::SetBasePt {
@@ -1224,6 +1246,7 @@ fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
                 scope: StaticScope::This,
                 condition: None,
                 characteristic_defining: true,
+                in_zone: None,
                 modifications: vec![Modification::SetBasePt {
                     power: Some(
                         ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::default())
@@ -1386,7 +1409,7 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
 #[test]
 fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
     use managym::state::{
-        ability::{Ability, Condition, Effect, TriggerCondition},
+        ability::{Condition, Effect, TriggerCondition, TriggeredAbility},
         card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticLandType, StaticScope},
         mana::Mana,
         predicate::CardPredicate,
@@ -1398,10 +1421,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
             &[CardType::Land],
             "{0}",
             vec![continuous(
-                StaticScope::all(CardPredicate {
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                }),
+                StaticScope::all(CardPredicate::card_type(CardType::Land)),
                 vec![Modification::AddSubtypes(vec!["Swamp".into()])],
             )],
         );
@@ -1410,10 +1430,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
             &[CardType::Enchantment],
             "{2}{R}",
             vec![continuous(
-                StaticScope::all(CardPredicate {
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                }),
+                StaticScope::all(CardPredicate::card_type(CardType::Land)),
                 vec![Modification::LoseNonManaAbilities],
             )],
         );
@@ -1449,7 +1466,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
         vec![],
     );
     saga.subtypes = vec!["Saga".into()];
-    saga.abilities = vec![Ability::Triggered {
+    saga.abilities = vec![TriggeredAbility {
         condition: TriggerCondition::Chapter { chapter: 3 },
         intervening_if: None,
         program: vec![Effect::draw_cards(
@@ -1498,7 +1515,8 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
 fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
     use managym::state::{
         ability::{
-            Ability, Actor, Effect, EffectValue, TriggerCondition, TriggerSubject, TurnStep,
+            Actor, Effect, EffectValue, TriggerCondition, TriggerSubject, TriggeredAbility,
+            TurnStep,
         },
         card::{CardType, StaticScope},
         predicate::CardPredicate,
@@ -1512,10 +1530,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
             &[CardType::Enchantment],
             "{2}{W}{W}",
             vec![continuous(
-                StaticScope::other(CardPredicate {
-                    card_type: Some(CardType::Enchantment),
-                    ..Default::default()
-                }),
+                StaticScope::other(CardPredicate::card_type(CardType::Enchantment)),
                 vec![
                     Modification::BecomeCreature,
                     Modification::SetBasePt {
@@ -1542,7 +1557,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
         )],
     );
     dress.abilities = vec![
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
                 per: managym::state::ability::Per::Object,
@@ -1550,7 +1565,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
             intervening_if: None,
             program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
         },
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: None,
             program: vec![Effect::sacrifice_this()].into(),
@@ -1593,6 +1608,7 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
             scope: StaticScope::all(CardPredicate::creature()),
             condition: Some(Condition::SourceTapped),
             characteristic_defining: false,
+            in_zone: None,
             modifications: vec![Modification::ModifyPt {
                 power: EffectValue::Fixed(2),
                 toughness: EffectValue::Fixed(2),
@@ -1620,10 +1636,7 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
             &[CardType::Enchantment],
             "{1}",
             vec![continuous(
-                StaticScope::all(CardPredicate {
-                    card_type: Some(CardType::Enchantment),
-                    ..Default::default()
-                }),
+                StaticScope::all(CardPredicate::card_type(CardType::Enchantment)),
                 vec![Modification::AddTypes(vec![CardType::Artifact])],
             )],
         );
@@ -1632,10 +1645,7 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
             &[CardType::Artifact],
             "{1}",
             vec![continuous(
-                StaticScope::all(CardPredicate {
-                    card_type: Some(CardType::Artifact),
-                    ..Default::default()
-                }),
+                StaticScope::all(CardPredicate::card_type(CardType::Artifact)),
                 vec![Modification::AddTypes(vec![CardType::Enchantment])],
             )],
         );
@@ -1723,7 +1733,7 @@ fn cr_613_dependency_loop_keeps_timestamp_order_and_copy_ignores_grants_and_loss
 #[test]
 fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
     use managym::state::{
-        ability::{Ability, Condition, Effect, ObjectSelector, TriggerCondition},
+        ability::{Condition, Effect, ObjectSelector, TriggerCondition, TriggeredAbility},
         card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticLandType},
         mana::{Mana, ManaCost},
         permanent::CounterKind,
@@ -1755,7 +1765,7 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
     saga.abilities = grants
         .into_iter()
         .enumerate()
-        .map(|(i, grant)| Ability::Triggered {
+        .map(|(i, grant)| TriggeredAbility {
             condition: TriggerCondition::Chapter {
                 chapter: (i + 1) as u8,
             },
@@ -1767,7 +1777,7 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
             .into(),
         })
         .collect();
-    saga.abilities.push(Ability::Triggered {
+    saga.abilities.push(TriggeredAbility {
         condition: TriggerCondition::Chapter { chapter: 3 },
         intervening_if: None,
         program: vec![Effect::draw_cards(
@@ -1911,10 +1921,9 @@ fn cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions() {
         predicate::CardPredicate,
     };
     let (mut s, ogre) = ogre_scenario();
-    let scope = StaticScope::all(CardPredicate {
-        any_of: vec![CardPredicate::namesake()],
-        ..Default::default()
-    });
+    let scope = StaticScope::all(
+        CardPredicate::default().with(|fields| fields.any_of = vec![CardPredicate::namesake()]),
+    );
     layer_fixture(
         &mut s,
         "Gray Ogre",
@@ -1931,6 +1940,7 @@ fn cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions() {
                     }],
                 ),
                 StaticAbility::Restriction(StaticRestriction {
+                    any_zone: false,
                     scope,
                     kind: Restriction::DoesntUntap,
                     unless: None,
@@ -1959,10 +1969,9 @@ fn cr_613_power_modifiers_count_namesakes_of_each_source() {
 
     let (mut s, _) = ogre_scenario();
     let mut namesake_counter = |name| {
-        let count = ObjectSelector::each_you_control(CardPredicate {
-            any_of: vec![CardPredicate::namesake()],
-            ..Default::default()
-        })
+        let count = ObjectSelector::each_you_control(
+            CardPredicate::default().with(|fields| fields.any_of = vec![CardPredicate::namesake()]),
+        )
         .count();
         let modifier = continuous(
             StaticScope::This,
@@ -2000,21 +2009,18 @@ fn cr_613_keyword_predicate_dependency_overrides_grant_timestamp() {
                 vec![Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))],
             )],
         );
-        let trample_grant = witness(
-            "Flying creatures trample",
-            &[CardType::Enchantment],
-            "{1}",
-            vec![continuous(
-                StaticScope::all(CardPredicate {
-                    any_of: vec![CardPredicate {
-                        keyword: Some(Keyword::Flying),
-                        ..Default::default()
-                    }],
-                    ..CardPredicate::creature()
-                }),
-                vec![Modification::AddKeywords(Keywords::of(&[Keyword::Trample]))],
-            )],
-        );
+        let trample_grant =
+            witness(
+                "Flying creatures trample",
+                &[CardType::Enchantment],
+                "{1}",
+                vec![continuous(
+                    StaticScope::all(CardPredicate::creature().with(|fields| {
+                        fields.any_of = vec![CardPredicate::keyword(Keyword::Flying)]
+                    })),
+                    vec![Modification::AddKeywords(Keywords::of(&[Keyword::Trample]))],
+                )],
+            );
         let grants = if flying_first {
             [flying_grant, trample_grant]
         } else {
@@ -2160,10 +2166,7 @@ fn cr_205_1b_artifact_animation_preserves_enchantment_type() {
 
 fn white_creatures() -> managym::state::predicate::CardPredicate {
     use managym::state::{mana::Color, predicate::CardPredicate};
-    CardPredicate {
-        colors_any: vec![Color::White],
-        ..CardPredicate::creature()
-    }
+    CardPredicate::creature().with(|fields| fields.colors_any = vec![Color::White])
 }
 
 fn white_anthem(s: &mut Scenario) {
@@ -2252,7 +2255,7 @@ fn cr_611_3b_static_boost_tracks_creature_color() {
 fn cr_611_3c_entry_triggers_see_the_static_boost_immediately() {
     use crate::support::play::{cast_card, resolve_top, settle};
     use managym::state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         predicate::CardPredicate,
     };
     let mut s = five_color_setup(&["Sol Ring", "Healer's Hawk"]);
@@ -2263,13 +2266,12 @@ fn cr_611_3c_entry_triggers_see_the_static_boost_immediately() {
         inject_ability(
             &mut s,
             watcher,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::any(CardPredicate {
-                        min_power: Some(min_power),
-                        max_power: Some(max_power),
-                        ..CardPredicate::creature()
-                    }),
+                    subject: TriggerSubject::any(CardPredicate::creature().with(|fields| {
+                        fields.min_power = Some(min_power);
+                        fields.max_power = Some(max_power);
+                    })),
                     per: managym::state::ability::Per::Object,
                 },
                 intervening_if: None,
@@ -2853,4 +2855,230 @@ fn cr_609_2_animation_affects_lands_in_play_and_tax_applies_during_casting() {
     cast_card(&mut s, bolt);
     target_opponent(&mut s);
     assert_eq!(top_spell(&s).spent.total(), 2);
+}
+
+#[test]
+fn cr_613_pt_only_level_symbol_never_starts_if_removed_in_layer_six() {
+    use managym::state::{
+        ability::Condition,
+        card::{CardType, StaticAbility, StaticContinuous, StaticScope},
+    };
+    let (mut s, _) = ogre_scenario();
+    let symbol = StaticAbility::Continuous(StaticContinuous {
+        scope: StaticScope::This,
+        condition: Some(Condition::at_least(
+            ObjectSelector::This
+                .property(ObjectProperty::Counters(CounterKind::Level), Aggregate::Sum),
+            1,
+        )),
+        characteristic_defining: false,
+        in_zone: None,
+        modifications: vec![Modification::SetBasePt {
+            power: Some(EffectValue::Fixed(4)),
+            toughness: Some(EffectValue::Fixed(4)),
+        }],
+    });
+    let mut creature = witness("Leveler", &[CardType::Creature], "{G}", vec![symbol]);
+    creature.power = Some(1);
+    creature.toughness = Some(1);
+    let id = layer_fixture(&mut s, "Gray Ogre", creature);
+    assert_eq!(s.game().characteristics(id).pt(), (1, 1));
+    set_counters(&mut s, id, CounterKind::Level, 1);
+    assert_eq!(s.game().characteristics(id).pt(), (4, 4));
+    until_end_of_turn(&mut s, id, Modification::LoseAllAbilities);
+    assert_eq!(s.game().characteristics(id).pt(), (1, 1));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(id).pt(), (4, 4));
+}
+
+#[test]
+fn cr_613_8a_animation_enables_only_its_own_creature_subtypes() {
+    use managym::state::card::CardType;
+
+    let (mut s, _) = ogre_scenario();
+    let lands = ["Mountain"; 3].map(|name| s.force_permanent_on_battlefield(0, name));
+    let mut grant = |id, modification| {
+        let affected = s.game().affected_permanent(id).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            modification,
+            EffectDuration::Indefinite,
+        );
+    };
+    for id in lands {
+        grant(
+            id,
+            Modification::AddSubtypes(vec!["Robot".into(), "Villain".into()]),
+        );
+    }
+    grant(lands[1], Modification::BecomeCreature);
+    grant(lands[0], Modification::AddTypes(vec![CardType::Creature]));
+    grant(lands[1], Modification::BecomeCreature);
+    for id in lands {
+        let view = s.game().characteristics(id);
+        assert_eq!(view.has_subtype("Robot"), id != lands[2]);
+        assert_eq!(view.has_subtype("Villain"), id != lands[2]);
+    }
+}
+
+/// CR 205.3d, 613.8a: an indefinite subtype grant goes with the card type
+/// whose list it is on. A land is not a Phyrexian until a later Layer 4 effect
+/// makes it a creature, and stops being one when that effect ends; a creature
+/// stripped of its type loses the subtype and regains it with the type.
+#[test]
+fn cr_205_3d_613_8a_a_creature_subtype_grant_depends_on_the_creature_type() {
+    use managym::state::card::CardType;
+
+    let (mut s, ogre) = ogre_scenario();
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    let phyrexian = |s: &Scenario, id| s.game().characteristics(id).has_subtype("Phyrexian");
+    let grant = |s: &mut Scenario, id, modification, duration| {
+        let affected = s.game().affected_permanent(id).unwrap();
+        s.game_mut()
+            .apply_continuous(None, PlayerId(0), [affected], modification, duration);
+    };
+    let phyrexian_grant = || Modification::AddSubtypes(vec!["Phyrexian".into()]);
+    grant(&mut s, ogre, phyrexian_grant(), EffectDuration::Indefinite);
+    grant(
+        &mut s,
+        mountain,
+        phyrexian_grant(),
+        EffectDuration::Indefinite,
+    );
+    assert!(phyrexian(&s, ogre));
+    assert!(!phyrexian(&s, mountain));
+
+    // Adding Artifact neither invalidates the Ogre's grant nor enables the Mountain's.
+    grant(
+        &mut s,
+        ogre,
+        Modification::AddTypes(vec![CardType::Artifact]),
+        EffectDuration::EndOfTurn,
+    );
+    assert!(phyrexian(&s, ogre));
+    assert!(!phyrexian(&s, mountain));
+
+    // The later animation makes the earlier grant apply.
+    grant(
+        &mut s,
+        mountain,
+        Modification::BecomeCreature,
+        EffectDuration::EndOfTurn,
+    );
+    assert!(phyrexian(&s, mountain));
+
+    // Stripping the creature type, later still, removes it again.
+    grant(
+        &mut s,
+        ogre,
+        Modification::RemoveTypes(vec![CardType::Creature]),
+        EffectDuration::EndOfTurn,
+    );
+    assert!(!phyrexian(&s, ogre));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(phyrexian(&s, ogre));
+    assert!(!phyrexian(&s, mountain));
+}
+
+/// CR 613.8a: the subtype fits the source, but the condition reads its host.
+#[test]
+fn cr_613_8a_attached_condition_follows_the_hosts_animation() {
+    use managym::state::{
+        ability::Condition,
+        card::{StaticAbility, StaticScope},
+        game_object::AttachmentTarget,
+        predicate::CardPredicate,
+    };
+
+    let (mut s, source) = ogre_scenario();
+    let host = s.force_permanent_on_battlefield(0, "Mountain");
+    let other = s.force_permanent_on_battlefield(0, "Mountain");
+    let card = card_of(&s, source);
+    s.game_mut().state[card].statics = vec![StaticAbility::continuous(
+        StaticScope::This,
+        Some(Condition::attached_matches(CardPredicate::creature())),
+        vec![Modification::AddSubtypes(vec!["Bear".into()])],
+    )];
+    let affected = s.game().affected_permanent(host).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::BecomeCreature,
+        EffectDuration::Indefinite,
+    );
+    for target in [Some(host), None, Some(other), Some(host)] {
+        let attached = target.and_then(|id| s.game().permanent_object(id));
+        s.game_mut().state.permanents[source]
+            .as_mut()
+            .unwrap()
+            .attached_to = attached.map(AttachmentTarget::Permanent);
+        assert_eq!(
+            s.game().characteristics(source).has_subtype("Bear"),
+            target == Some(host)
+        );
+    }
+}
+
+/// CR 613.8a, 205.3d: a static subtype grant depends on a later static that
+/// makes the permanent a creature, however the two are timestamped.
+#[test]
+fn cr_613_8a_static_creature_subtype_waits_for_a_later_static_creature_type() {
+    use managym::state::card::{CardType, StaticScope};
+
+    let mut s = response_priority_setup(&["Candelabra of Tawnos"]);
+    let candelabra = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let card = card_of(&s, candelabra);
+    s.game_mut().state[card].statics = vec![continuous(
+        StaticScope::This,
+        vec![Modification::AddSubtypes(vec!["Bear".into()])],
+    )];
+    assert!(!s.game().characteristics(candelabra).has_subtype("Bear"));
+
+    s.game_mut().state[card].statics.push(continuous(
+        StaticScope::This,
+        vec![Modification::AddTypes(
+            vec![CardType::Creature].into_iter().collect(),
+        )],
+    ));
+    let view = s.game().characteristics(candelabra);
+    assert!(view.is_creature() && view.has_subtype("Bear"));
+}
+
+/// One static that grants a creature type and a creature subtype in order
+/// (`StaticTypeGrant`) leaves a noncreature with both.
+#[test]
+fn cr_613_8a_one_static_granting_creature_and_its_subtype_applies_both() {
+    use managym::state::card::StaticScope;
+
+    let mut s = response_priority_setup(&["Candelabra of Tawnos"]);
+    let candelabra = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let card = card_of(&s, candelabra);
+    s.game_mut().state[card].statics = vec![continuous(
+        StaticScope::This,
+        vec![
+            Modification::BecomeCreature,
+            Modification::AddSubtypes(vec!["Bear".into()]),
+        ],
+    )];
+    let view = s.game().characteristics(candelabra);
+    assert!(view.is_creature() && view.has_subtype("Bear"));
+}
+
+/// CR 205.3d: setting creature types on a noncreature gives it none.
+#[test]
+fn cr_205_3d_set_creature_types_gives_a_noncreature_no_creature_subtypes() {
+    use managym::state::card::StaticScope;
+
+    let mut s = response_priority_setup(&["Candelabra of Tawnos"]);
+    let candelabra = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let card = card_of(&s, candelabra);
+    s.game_mut().state[card].statics = vec![continuous(
+        StaticScope::This,
+        vec![Modification::SetCreatureTypes(vec!["Bear".into()])],
+    )];
+    assert!(!s.game().characteristics(candelabra).has_subtype("Bear"));
 }

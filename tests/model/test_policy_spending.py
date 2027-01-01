@@ -101,13 +101,21 @@ def test_policy_preserves_a_restriction_from_production_through_spending() -> No
         torch.manual_seed(609)
         model = Policy(32, 4).eval()
         enable_messages(model)
-        # Keep mana-color pip differences well above float32 ULP when
-        # record_vocabulary growth shifts the seeded weight draw.
-        with torch.no_grad():
-            model.number.weight.mul_(10.0)
+
+    score_inputs: list[torch.Tensor] = []
+
+    def capture_score_input(
+        _module: torch.nn.Module, args: tuple[torch.Tensor, ...]
+    ) -> None:
+        score_inputs.append(args[0])
+
+    # A seeded scalar readout can round distinct offer features to equal logits.
+    # Check distinguishability at the input to the learned scoring head.
     production = model.prepare(output)
-    logits, value = model(production)
-    assert logits.shape == (5,) and logits.unique().numel() == 5 and value.isfinite()
+    with model.score.register_forward_pre_hook(capture_score_input):
+        logits, value = model(production)
+    assert logits.shape == (5,) and logits.isfinite().all() and value.isfinite()
+    assert score_inputs.pop().unique(dim=0).shape[0] == 5
     restrictions = {managym.catalog_token_value(term) for term in ("Lesson", "Shrine")}
     for color_index, color in enumerate("WUBRG"):
         index = next(
@@ -138,8 +146,10 @@ def test_policy_preserves_a_restriction_from_production_through_spending() -> No
     graph = observe(env)
     ordinary, restricted = offer_edges(graph)
     assert literal_parts(ordinary)[0].text != literal_parts(restricted)[0].text
-    logits, _ = model(model.prepare(graph))
-    assert logits[0].item() != logits[1].item()
+    with model.score.register_forward_pre_hook(capture_score_input):
+        logits, _ = model(model.prepare(graph))
+    assert logits.shape == (2,) and logits.isfinite().all()
+    assert score_inputs.pop().unique(dim=0).shape[0] == 2
     # Spending the restricted unit leaves the ordinary green available.
     seat = env.current_agent_index()
     assert seat is not None

@@ -19,10 +19,10 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{
-            Ability, DamageKind, DamageRecipientFilter, Effect, EffectValue, ObjectSelector, Per,
-            TriggerCondition, TriggerSubject,
+            DamageKind, DamageRecipientFilter, Effect, EffectValue, ObjectSelector, Per,
+            TriggerCondition, TriggerSubject, TriggeredAbility,
         },
-        card::{BlockRestriction, CardType, Restriction, StaticAbility},
+        card::{BlockRestriction, CardType, Restriction, StaticAbility, StaticBlockRestriction},
         effect::Modification,
         game_object::PlayerId,
         permanent::CounterKind,
@@ -122,7 +122,7 @@ fn attack_trigger_creates_tapped_and_attacking_token() {
     inject_ability(
         &mut s,
         ogre_card,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
             program: vec![Effect::CreateToken {
@@ -132,6 +132,8 @@ fn attack_trigger_creates_tapped_and_attacking_token() {
                 tapped: false,
                 base_pt: None,
                 attach_to: None,
+                attacking: false,
+                blocking: None,
             }]
             .into(),
         },
@@ -169,7 +171,7 @@ fn combat_damage_to_a_creature_triggers_deals_damage() {
     inject_ability(
         &mut s,
         attacker_card,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::DealsDamage {
                 kind: DamageKind::Combat,
                 source: TriggerSubject::you_control(CardPredicate::creature()),
@@ -177,6 +179,7 @@ fn combat_damage_to_a_creature_triggers_deals_damage() {
                 per: managym::state::ability::Per::Object,
                 min_amount: None,
                 max_amount: None,
+                equal_to_recipient_toughness: false,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(EffectValue::TriggeringAmount)].into(),
@@ -213,7 +216,7 @@ fn deals_damage_binds_source_as_triggering_object() {
     inject_ability(
         &mut s,
         watcher_card,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::DealsDamage {
                 kind: DamageKind::Combat,
                 source: TriggerSubject::you_control(CardPredicate::creature()),
@@ -221,6 +224,7 @@ fn deals_damage_binds_source_as_triggering_object() {
                 per: managym::state::ability::Per::Object,
                 min_amount: None,
                 max_amount: None,
+                equal_to_recipient_toughness: false,
             },
             intervening_if: None,
             program: vec![Effect::put_counters(
@@ -258,7 +262,7 @@ fn one_or_more_attack_trigger_fires_once() {
     inject_ability(
         &mut s,
         ogre_a_card,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::attacks(
                 TriggerSubject::you_control(CardPredicate::creature()),
@@ -292,7 +296,7 @@ fn haste_attacker_fires_attack_trigger_on_entry_turn() {
     inject_ability(
         &mut s,
         goblin_card,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
             program: vec![Effect::gain_life(1)].into(),
@@ -321,13 +325,14 @@ fn becomes_tapped_fires_when_attacker_taps() {
     inject_ability(
         &mut s,
         ogre_card,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::BecomesTapped {
                 subject: TriggerSubject::This,
                 toward: None,
                 per: managym::state::ability::Per::Object,
                 first_this_turn: false,
+                by: managym::state::ability::Actor::AnyPlayer,
             },
             program: vec![Effect::gain_life(1)].into(),
         },
@@ -358,13 +363,14 @@ fn vigilance_attacker_does_not_become_tapped() {
     inject_ability(
         &mut s,
         angel_card,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::BecomesTapped {
                 subject: TriggerSubject::This,
                 toward: None,
                 per: managym::state::ability::Per::Object,
                 first_this_turn: false,
+                by: managym::state::ability::Actor::AnyPlayer,
             },
             program: vec![Effect::gain_life(1)].into(),
         },
@@ -399,7 +405,7 @@ fn tapped_for_mana_trigger() {
     inject_ability(
         &mut s,
         elves_card,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::TappedForMana {
                 subject: TriggerSubject::This,
@@ -432,7 +438,7 @@ fn attack_tap_is_not_tapped_for_mana() {
     inject_ability(
         &mut s,
         ogre_card,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::TappedForMana {
                 subject: TriggerSubject::This,
@@ -458,7 +464,7 @@ fn dies_trigger_fires_on_death() {
     inject_ability(
         &mut s,
         ogre_card,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::dies(TriggerSubject::This),
             program: vec![Effect::gain_life(1)].into(),
@@ -482,7 +488,7 @@ fn bounce_is_not_death() {
     inject_ability(
         &mut s,
         ogre_card,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::dies(TriggerSubject::This),
             program: vec![Effect::gain_life(1)].into(),
@@ -510,11 +516,12 @@ fn block_restriction_respects_effective_power() {
     s.game_mut().state[attacker_card]
         .statics
         .push(StaticAbility::BlockRestriction(
-            BlockRestriction::CantBeBlockedBy(CardPredicate {
-                card_type: Some(CardType::Creature),
-                max_power: Some(2),
-                ..Default::default()
-            }),
+            StaticBlockRestriction::this(BlockRestriction::CantBeBlockedBy(
+                CardPredicate::default().with(|fields| {
+                    fields.card_type = Some(CardType::Creature);
+                    fields.max_power = Some(2);
+                }),
+            )),
         ));
 
     let weak = s.force_permanent_on_battlefield(1, "Gray Ogre");

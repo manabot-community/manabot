@@ -246,15 +246,19 @@ def test_skills_and_qa_links_and_scripts_resolve() -> None:
 
 
 def test_training_templates_prefer_l40s_or_g4_over_l4() -> None:
-    """Active training templates default to packed L40S/G4 rather than L4."""
+    """Active training templates default to packed L40S/G4 rather than L4 or 20 GB L40S."""
     for rel in (
         Path("experiments/tla_frontier.py"),
+        Path("experiments/tla_trial_template.py"),
         Path("experiments/README.md"),
         Path("docs/experiments.md"),
     ):
         text = (ROOT / rel).read_text()
         assert "--rent l4\n" not in text and "--rent l4 " not in text, (
             f"{rel} still recommends `--rent l4`; use L40S or RTX PRO 6000 (G4)"
+        )
+        assert "--rent rp-l40s-p2" not in text, (
+            f"{rel} still recommends `--rent rp-l40s-p2` (20 GB disk hits ENOSPC); use `rp-l40s-d100`"
         )
 
 
@@ -285,7 +289,7 @@ def test_engine_authoring_tables_match_source() -> None:
     attribute = re.compile(r'#\[author\([^\]]*?\b(tag|rename) = "(\w+)"')
     item = re.compile(r"^\s*(?:pub(?:\([^)]*\))? )?(?:struct|enum) (\w+)")
     variant = re.compile(r"^    ([A-Z]\w*)\b")
-    field = re.compile(r"^\s*(?:pub(?:\([^)]*\))? )?(\w+):")
+    field = re.compile(r"^\s*(?:pub(?:\([^)]*\))? )?(\w+):(?!:)")
     tags: set[tuple[str, str]] = set()
     renames: set[tuple[str, str]] = set()
     for source in sorted((ROOT / "managym/state/src").rglob("*.rs")):
@@ -302,7 +306,14 @@ def test_engine_authoring_tables_match_source() -> None:
                 pending = []
             elif found := variant.match(line):
                 member = f"::{found[1]}"
-            if (found := field.match(line)) and pending:
+                if pending:
+                    renames.update(
+                        (name, f"{owner}{member}")
+                        for kind, name in pending
+                        if kind == "rename"
+                    )
+                    pending = []
+            elif (found := field.match(line)) and pending:
                 renames.update(
                     (name, f"{owner}{member}.{found[1]}")
                     for kind, name in pending
@@ -314,7 +325,7 @@ def test_engine_authoring_tables_match_source() -> None:
     section = doc.split("\n## Cards as programs\n", 1)[1].split("\n## ", 1)[0]
     documented_tags = set(re.findall(r'^\| `"(\w+)"` \| `(\w+)` \|', section, re.M))
     documented_renames = set(
-        re.findall(r"^\| `(\w+)` \| `([\w:]+\.\w+)` \|", section, re.M)
+        re.findall(r"^\| `(\w+)` \| `([\w:]+(?:\.\w+)?)` \|", section, re.M)
     )
     assert tags and renames
     assert documented_tags == tags

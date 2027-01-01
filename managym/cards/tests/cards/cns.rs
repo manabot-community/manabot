@@ -1,3 +1,6 @@
+use crate::support::game::planeswalker_with_loyalty;
+use crate::support::inspect::permanent;
+use crate::support::play::settle;
 use managym::{
     state::{card::Keyword, game_object::PlayerId, player::StartingCommandCard, zone::ZoneType},
     Game, PlayerConfig,
@@ -265,4 +268,391 @@ fn bragos_favor_reduces_overload_and_kicker_but_preserves_colored_mana() {
     let spell = top_spell(&s);
     assert!(spell.announced_costs.was_kicked());
     assert_eq!(spell.spent.total(), 4);
+}
+
+use crate::support::{
+    game::{five_color_setup, force_new_card_in_hand, Scenario},
+    inspect::{card_of, now, zone_of},
+    play::{cast, cast_card, resolve_top, select_card},
+};
+use managym::{
+    agent::action::Action,
+    flow::event::GameEvent,
+    state::{
+        game_object::{ObjectId, Target},
+        player::ManaPayment,
+    },
+};
+
+const JUDGMENT: &str = "Council's Judgment";
+const URENI: &str = "Ureni, the Song Unending";
+
+fn judgment_position() -> Scenario {
+    let mut s = five_color_setup(&[
+        JUDGMENT,
+        URENI,
+        "Sol Ring",
+        "Gray Ogre",
+        "Ephemerate",
+        "Lightning Bolt",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Island");
+    for seat in 0..2 {
+        force_new_card_in_hand(&mut s, seat, "Lightning Bolt");
+    }
+    s
+}
+
+fn assert_ballot(s: &Scenario, player: PlayerId, objects: &[ObjectId]) {
+    let space = s.action_space();
+    assert_eq!(space.player, Some(player));
+    assert_eq!(space.actions.len(), objects.len());
+    for &object in objects {
+        assert!(space
+            .actions
+            .contains(&Action::SelectCard { player, object }));
+    }
+}
+
+// CR 701.38, 702.16b, 117.2e. Both seats have an instant available outside resolution.
+#[test]
+fn councils_judgment_public_vote_exiles_protected_winner_and_any_tie() {
+    for split in [false, true] {
+        let mut s = judgment_position();
+        let dragon = s.force_permanent_on_battlefield(1, URENI);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let candidates @ [dragon, ring] = [card_of(&s, dragon), card_of(&s, ring)];
+        let spell = cast(&mut s, JUDGMENT);
+        resolve_top(&mut s);
+        assert_ballot(&s, PlayerId(0), &candidates);
+        select_card(&mut s, dragon);
+        assert_ballot(&s, PlayerId(1), &candidates);
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let context = s.game().decision_context(viewer).unwrap();
+            assert_eq!(context.actor, 1);
+            assert!(context
+                .recent_facts
+                .contains(&format!("Seat 1 voted for {URENI}.")));
+        }
+        s.assert_exact_restore(|s| {
+            select_card(s, if split { ring } else { dragon });
+            assert_eq!(zone_of(s, dragon), Some(ZoneType::Exile));
+            assert_eq!(
+                zone_of(s, ring),
+                Some(if split {
+                    ZoneType::Exile
+                } else {
+                    ZoneType::Battlefield
+                })
+            );
+            assert_eq!(zone_of(s, spell), Some(ZoneType::Graveyard));
+        });
+    }
+}
+
+// CR 400.7, 608.2h. Ephemerate returns a different object before voting begins.
+#[test]
+fn councils_judgment_votes_on_returned_object_after_response() {
+    let mut s = judgment_position();
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let original = card_of(&s, ogre);
+    let response = force_new_card_in_hand(&mut s, 1, "Ephemerate");
+    cast(&mut s, JUDGMENT);
+    s.pass_priority();
+    cast_card(&mut s, response);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    let returned = now(&s, original);
+    assert_ne!(original, returned);
+    assert!(!s
+        .drain_events()
+        .iter()
+        .any(|e| matches!(e, GameEvent::Voted { .. })));
+    resolve_top(&mut s);
+    for player in [PlayerId(0), PlayerId(1)] {
+        assert_ballot(&s, player, &[returned]);
+        select_card(&mut s, returned);
+    }
+    assert_eq!(zone_of(&s, returned), Some(ZoneType::Exile));
+}
+
+#[test]
+fn councils_judgment_skips_forced_votes_but_records_both() {
+    let mut s = judgment_position();
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ring = card_of(&s, ring);
+    s.game_mut().skip_trivial = true;
+    cast(&mut s, JUDGMENT);
+    let before = s.game().skip_trivial_count;
+    resolve_top(&mut s);
+    assert_eq!(s.game().skip_trivial_count, before + 2);
+    let votes: Vec<_> = s
+        .drain_events()
+        .into_iter()
+        .filter_map(|e| match e {
+            GameEvent::Voted { player, object } => Some((player, object)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(votes, [(PlayerId(0), ring), (PlayerId(1), ring)]);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Exile));
+}
+
+#[test]
+fn councils_judgment_without_candidates_exiles_nothing() {
+    let mut s = judgment_position();
+    let spell = cast(&mut s, JUDGMENT);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    assert!(!s
+        .drain_events()
+        .iter()
+        .any(|e| matches!(e, GameEvent::Voted { .. })));
+    for seat in 0..2 {
+        s.assert_zone_size(seat, ZoneType::Exile, 0);
+    }
+}
+
+const DACK: &str = "Dack Fayden";
+
+/// +1: the target player draws two cards, then discards two cards.
+#[test]
+fn dack_fayden_plus_one_loots_twice_for_the_target_player() {
+    use crate::support::{
+        inspect::{hand, library},
+        play::activate,
+    };
+    use managym::state::game_object::Target;
+    for seat in [0usize, 1] {
+        let mut s = crate::support::game::five_color_setup(&[DACK]);
+        let walker = planeswalker_with_loyalty(&mut s, DACK, 3);
+        let (cards, deck) = (hand(&s, seat).len(), library(&s, seat).len());
+        activate(&mut s, walker, 0);
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(seat))));
+        settle(&mut s);
+        assert_eq!(hand(&s, seat).len(), cards, "seat={seat}");
+        assert_eq!(library(&s, seat).len(), deck - 2, "seat={seat}");
+    }
+}
+
+/// −2: gain control of target artifact; creatures are not legal targets.
+#[test]
+fn dack_fayden_minus_two_steals_only_artifacts() {
+    use crate::support::{inspect::offered_targets, play::activate};
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = crate::support::game::five_color_setup(&[DACK, "Sol Ring", "Gray Ogre"]);
+    let walker = planeswalker_with_loyalty(&mut s, DACK, 3);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, walker, 1);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(ring)));
+    assert!(!offered.contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, ring).controller, PlayerId(0));
+    assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
+}
+
+/// −6: the emblem steals the permanents a spell you cast targets, but a spell
+/// that targets only a player takes nothing.
+#[test]
+fn dack_fayden_emblem_gains_control_of_targeted_permanents() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, now, permanent_of},
+        play::{activate, cast, cast_card},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = crate::support::game::five_color_setup(&[
+        DACK,
+        "Lightning Bolt",
+        "Serra Angel",
+        "Unsummon",
+    ]);
+    let walker = planeswalker_with_loyalty(&mut s, DACK, 6);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    activate(&mut s, walker, 2);
+    settle(&mut s);
+    assert_eq!(permanent(&s, angel).controller, PlayerId(1));
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(
+        permanent(&s, angel).controller,
+        PlayerId(1),
+        "a player target steals nothing"
+    );
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, angel).controller, PlayerId(0));
+
+    // CR 400.7: the emblem's control effect does not follow a recast card.
+    let card = card_of(&s, angel);
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(1, "3WW");
+    let returned = now(&s, card);
+    cast_card(&mut s, returned);
+    settle(&mut s);
+    let recast = permanent_of(&s, now(&s, card)).unwrap();
+    assert_eq!(permanent(&s, recast).controller, PlayerId(1));
+}
+
+/// Dack's −2 lasts indefinitely: the artifact stays yours after Dack leaves
+/// and the turn passes (Dack ruling 2016-06-08).
+#[test]
+fn dack_fayden_stolen_artifact_outlasts_dack_and_the_turn() {
+    use crate::support::{
+        inspect::card_of,
+        play::{activate, move_and_settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+    let mut s = crate::support::game::five_color_setup(&[DACK, "Sol Ring"]);
+    let walker = planeswalker_with_loyalty(&mut s, DACK, 3);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    let card = card_of(&s, walker);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(
+        s.game().state.permanents[ring].as_ref().unwrap().controller,
+        PlayerId(0)
+    );
+}
+
+/// Dack ruling 2016-06-08: the target draws two and discards two in a single
+/// resolution; the discard is chosen before anyone gets priority again.
+#[test]
+fn dack_fayden_plus_one_discards_before_anyone_gets_priority() {
+    use crate::support::{inspect::hand, play::activate};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::game_object::{PlayerId, Target},
+    };
+    let mut s = crate::support::game::five_color_setup(&[DACK]);
+    let walker = planeswalker_with_loyalty(&mut s, DACK, 3);
+    let cards = hand(&s, 0).len();
+    activate(&mut s, walker, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    s.pass_priority();
+    s.pass_priority();
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(hand(&s, 0).len(), cards + 2, "both cards drawn first");
+    assert!(
+        !s.game().state.stack_objects.is_empty(),
+        "ability still resolving"
+    );
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards);
+}
+
+/// Dack ruling 2016-06-08: the emblem's trigger goes above the spell that
+/// caused it and resolves first, so the stolen permanent is yours while the
+/// spell is still on the stack.
+#[test]
+fn dack_fayden_emblem_trigger_resolves_before_the_spell() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{activate, cast_card},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        stack_object::StackObject,
+    };
+    let mut s = crate::support::game::five_color_setup(&[DACK, "Lightning Bolt", "Serra Angel"]);
+    let walker = planeswalker_with_loyalty(&mut s, DACK, 6);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    activate(&mut s, walker, 2);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    assert!(!matches!(
+        s.game().state.stack_objects.last(),
+        Some(StackObject::Spell(_))
+    ));
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(
+        s.game().state.permanents[angel]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(0)
+    );
+    assert!(matches!(
+        s.game().state.stack_objects.last(),
+        Some(StackObject::Spell(_))
+    ));
+}
+
+/// Dack ruling 2016-06-08: the emblem trigger resolves before the spell, so the
+/// permanent stays stolen even when the spell is then countered.
+#[test]
+fn dack_fayden_emblem_still_steals_when_the_spell_is_countered() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::top_spell,
+        play::{activate, cast_card, pay_rest},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = crate::support::game::five_color_setup(&[
+        DACK,
+        "Lightning Bolt",
+        "Serra Angel",
+        "Counterspell",
+    ]);
+    let walker = planeswalker_with_loyalty(&mut s, DACK, 6);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    activate(&mut s, walker, 2);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    s.pass_priority();
+    s.pass_priority();
+    let spell = top_spell(&s).object;
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[angel]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(0)
+    );
+}
+
+/// Cogwork Librarian is a vanilla 3/3 artifact creature in gameplay; its
+/// draft text has no rules effect once the game starts.
+#[test]
+fn cogwork_librarian_is_a_vanilla_three_three() {
+    let mut s = crate::support::game::five_color_setup(&["Cogwork Librarian"]);
+    let c = s.force_permanent_on_battlefield(0, "Cogwork Librarian");
+    let ch = s.game().characteristics(c);
+    assert_eq!((ch.power, ch.toughness), (3, 3));
 }

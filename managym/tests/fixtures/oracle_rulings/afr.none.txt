@@ -1,5 +1,6 @@
 afr.deadly_dispute
 afr.devour_intellect
+afr.prosperous_innkeeper
+afr.shambling_ghast
 afr.treasure_vault
 afr.unexpected_windfall
-afr.prosperous_innkeeper

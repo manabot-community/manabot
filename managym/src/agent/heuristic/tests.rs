@@ -67,6 +67,7 @@ fn suspended(kind: DecisionKind) -> SuspendedDecision {
         kind,
         chosen_object_action: None,
         kept_on_top: Vec::new(),
+        voted_for: Vec::new(),
         pending_counters: Vec::new(),
         each_player: false,
         ordered_end: None,
@@ -897,6 +898,19 @@ fn spell_prompt(space: Space, name: &str) -> Observation {
 }
 
 #[test]
+fn heuristic_maximizes_multikicker_and_squad_but_preserves_cards_for_march() {
+    for (name, expected) in [
+        ("Everflowing Chalice", 2),
+        ("Securitron Squadron", 2),
+        ("March of Otherworldly Light", 0),
+    ] {
+        let mut obs = spell_prompt(Space::Modal, name);
+        obs.action_space.actions = modes(2, &[], false);
+        assert_eq!(choose(&obs), expected, "{name}");
+    }
+}
+
+#[test]
 fn heuristic_target_clauses_value_both_azula_modes_together() {
     let mut obs = spell_prompt(Space::Modal, "Azula Always Lies");
     obs.agent_permanents.push(creature(101, 10, 3, 3));
@@ -1058,7 +1072,9 @@ fn heuristic_untaps_the_best_tapped_creature_and_sacrifices_the_cheapest() {
             optional: false,
             effect: Box::new(effect),
         });
-        obs.decision = Some(Box::new(game.try_decision_holder(player).unwrap()));
+        obs.decision = Some(Box::new(
+            game.view(player).unwrap().try_decision_holder().unwrap(),
+        ));
         assert_eq!(choose(&obs), expected);
     }
 }
@@ -1277,7 +1293,7 @@ fn heuristic_surviving_mana_casts_with_magus_of_the_moon() {
 #[test]
 fn heuristic_surviving_mana_pays_with_imprisoned_land_and_saves_red() {
     use crate::{
-        flow::decision::EffectFrame,
+        flow::decision::Frame,
         state::{
             ability::{EffectValue, PaymentCost},
             mana::{Color, ManaCost},
@@ -1305,15 +1321,17 @@ fn heuristic_surviving_mana_pays_with_imprisoned_land_and_saves_red() {
     assert!(game.attach_permanent_to(aura, ogre));
     game.scenario_force_card_in_hand(player, "Lightning Bolt")
         .unwrap();
-    game.run_frame(EffectFrame::new(
+    game.run_execution(Frame::new(
         player,
         vec![Effect::OptionalPayment {
             cost: Box::new(PaymentCost::Mana(ManaCost::parse("{1}"))),
             repeat: false,
+            max_times: None,
             if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             if_declined: Vec::new(),
         }],
-    ));
+    ))
+    .unwrap();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
 
     let payment = env.decision_view(player.0).unwrap();
@@ -1337,7 +1355,7 @@ fn heuristic_surviving_mana_pays_with_imprisoned_land_and_saves_red() {
 #[test]
 fn heuristic_source_reluctance_excludes_plain_intrinsic_mana() {
     use crate::{
-        flow::{decision::EffectFrame, mana::Reluctance},
+        flow::{decision::Frame, mana::Reluctance},
         state::{
             ability::{EffectValue, PaymentCost},
             card::ActivatedAbilityDefinition,
@@ -1403,15 +1421,17 @@ fn heuristic_source_reluctance_excludes_plain_intrinsic_mana() {
             .scenario_force_battlefield(player, "Imprisoned in the Moon", true)
             .unwrap();
         assert!(game.attach_permanent_to(aura, sources[usize::from(order[1] == "Gray Ogre")]));
-        game.run_frame(EffectFrame::new(
+        game.run_execution(Frame::new(
             player,
             vec![Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::Mana(ManaCost::parse("1"))),
                 repeat: false,
+                max_times: None,
                 if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 if_declined: Vec::new(),
             }],
-        ));
+        ))
+        .unwrap();
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
 
         let view = env.decision_view(player.0).unwrap();

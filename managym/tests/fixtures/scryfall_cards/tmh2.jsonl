@@ -1,2 +1,3 @@
 {"id":"7ddb9e14-b299-4064-a41b-0fb6b078942e","set":"tmh2","layout":"token","name":"Golem","type_line":"Token Artifact Creature — Golem","mana_cost":"","colors":["R","W"],"power":"4","toughness":"4","oracle_text":"","keywords":[]}
 {"id":"b53e0681-603e-4180-bc86-3dadf214e61a","set":"tmh2","layout":"token","name":"Phyrexian Germ","type_line":"Token Creature — Phyrexian Germ","mana_cost":"","colors":["B"],"power":"0","toughness":"0","oracle_text":"","keywords":[]}
+{"id":"7ef7f37a-b7f5-45a1-8f2b-7097089ca2e5","set":"tmh2","layout":"token","name":"Crab","type_line":"Token Creature — Crab","mana_cost":"","colors":["U"],"power":"0","toughness":"3","oracle_text":"","keywords":[]}

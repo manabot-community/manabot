@@ -573,3 +573,71 @@ existing local cache. If a local file differs, preserve it separately and
 restore the frozen file; do not edit the manifest to bless different bytes.
 `PoolCorpus.read` checks that every pool has a valid split matching the hash
 ranking and that its human build uses only its pool's cards plus basics.
+
+## Standard constructed corpus
+
+The [Standard transfer experiment](../experiments/README.md#standard-constructed-warm-start-experiment)
+uses 88 MTGTop8 finishes, representing 77 distinct maindecks in 52 clusters.
+Restore the frozen sample with
+
+```sh
+doppler run -p manabot -c prd -- uv run --extra artifacts \
+    python -m manabot.data fetch experiments/data/standard/corpus-v1/corpus.json
+```
+
+`load_standard_corpus()` checks the manifest digest and reconstructs the split
+before admitting any cards. A cluster connects 60-card maindecks within four
+swaps, including transitive links through rejected lists. Its ID is the lowest
+numeric deck ID. Sideboards do not affect clustering.
+
+- Dimir Aggro, Orzhov Amalia and UW Control form `held_out_archetype`.
+- Of the remaining clusters, only those drawn entirely from events 95253,
+  95255 and 95486 enter `held_out_late`. All others stay in `train`.
+
+Admission uses the installed engine. Pass `include_sideboard=True` to
+`admit_standard_corpus` for a separate check of the combined lists.
+`admission.rejected` maps failing deck IDs to Managym issues.
+
+```python
+from collections import Counter
+from manabot.recipes.standard_corpus import (
+    admit_standard_corpus,
+    build_standard_training_roster,
+    load_standard_corpus,
+)
+
+admission = admit_standard_corpus(load_standard_corpus())
+print(Counter(d.split for d in admission.admitted))
+roster, schedule = build_standard_training_roster(admission)
+```
+
+At the [recorded baseline](../experiments/reports/standard_warm_start.md#which-decks-count),
+45 training lists, 14 unseen lists and 28 late lists passed both checks.
+Training balances all 15 admitted training archetypes equally via LCM list
+replication (770 slots per archetype, 11,550 Standard entries total) in
+deterministic deck-ID order. Independent draws allow mirrors. Evaluation uses
+the lowest admitted deck ID in each cluster.
+
+Pass `roster` and `schedule` to `tla_trophy.settings` as `deck_source` and
+`deck_schedule`. Pure Standard has no schedule. Use `mixed=True` for 80% Standard
+games and 5% each of FDN, TLA, FIN and VOW. Both seats draw from the same group.
+
+### Building and publishing a Standard corpus
+
+`capture-mtgtop8 --event ID --label LABEL --weight N --out DIR` on
+`scripts/standard_corpus.py` caches up to 16 lists per event, five seconds
+apart, with raw responses, `receipts.json` and `sample_census.json`.
+Review arrow labels, archetypes, macro buckets and late events in
+`manabot/recipes/standard_corpus.py`. The corpus keeps the original labels,
+event metadata and census SHA-256 alongside the resolved classifications.
+
+Use a new directory when lists or splits change. Commit the updated
+`experiments/data.manifest.json` and point `STANDARD_CORPUS` at the new file.
+
+```sh
+uv run --no-sync python scripts/standard_corpus.py import-sample \
+    --source PATH/TO/sample_census.json \
+    --out experiments/data/standard/corpus-v2/corpus.json
+doppler run -p manabot -c prd -- uv run --extra artifacts \
+    python -m manabot.data publish experiments/data/standard/corpus-v2
+```

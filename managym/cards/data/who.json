@@ -1,5 +1,64 @@
 [
   {
+    "key": "who.astrid_peth",
+    "scryfall_id": "4cda3aa2-5fac-4188-bdad-dc369a089d00",
+    "name": "Astrid Peth",
+    "mana_cost": "{1}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"subtypes_any": ["Clue", "Food"]}
+              }
+            }
+          },
+          "program": [
+            "RevealLibraryTop",
+            {
+              "effect": "If",
+              "condition": {"if": "CardsThisWayMatch", "card_types_any": ["Land"]},
+              "then": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Hand"}],
+              "otherwise": [
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+                {
+                  "effect": "If",
+                  "condition": {"if": "CardsThisWayMatch", "none_of": [{"card_type": "Land"}]},
+                  "then": [
+                    {
+                      "effect": "May",
+                      "effects": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Graveyard"}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever Astrid Peth enters or attacks, create a Food token.\nBrand-new Sky — Whenever you sacrifice a Clue or Food, Astrid Peth explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on this creature, then put the card back or put it into your graveyard.)"
+  },
+  {
     "key": "who.flesh_duplicate",
     "scryfall_id": "512e9bd2-77b9-4c1c-8d30-e6249dbd930e",
     "name": "Flesh Duplicate",

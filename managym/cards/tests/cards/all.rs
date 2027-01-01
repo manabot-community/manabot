@@ -68,6 +68,11 @@ fn force_of_will_pays_life_and_exiles_a_blue_card_instead_of_mana() {
     let spell = now(&s, victim);
     assert!(s.choose_target(Target::StackSpell(spell)));
     select_card(&mut s, blue);
+    use managym::state::payment::{How, PaymentReceipt, Toward};
+    let mut expected = PaymentReceipt::NONE;
+    expected.pay_life(1);
+    expected.contribute(now(&s, blue), How::Exiled, Toward::Alternative);
+    assert_eq!(crate::support::inspect::top_spell(&s).spent, expected);
     settle(&mut s);
     s.assert_life(0, 19);
     assert_eq!(zone_of(&s, force), Some(ZoneType::Graveyard));

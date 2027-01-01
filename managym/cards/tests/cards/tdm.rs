@@ -33,7 +33,9 @@ use managym::flow::combat::AttackTarget;
 use managym::flow::event::GameEvent;
 use managym::flow::turn::StepKind;
 use managym::flow::{cast_permission::PlayRoute, game::PendingChoice};
-use managym::state::ability::{Ability, DamageKind, Effect, Per, TriggerCondition, TriggerSubject};
+use managym::state::ability::{
+    DamageKind, Effect, Per, TriggerCondition, TriggerSubject, TriggeredAbility,
+};
 use managym::state::card::{
     ActivatedAbilityDefinition, CardType, DamageRecipient, DamageSource, DamageTransform, Keyword,
     ReplacementEffect, Restriction, StaticAbility, StaticScope,
@@ -270,6 +272,7 @@ fn teval_thrill_discards_hill_giant_then_delves_it() {
             what: GraveyardMover::cards_or_tokens_owned_by(Actor::Opponent),
             to: ReplacementZone::Exile,
             counter: None,
+            linked: false,
         });
     assert!(
         !castable(&mut s, thrill),
@@ -417,7 +420,7 @@ fn countered_omen_keeps_its_cast_profile_for_the_waiting_trigger() {
         play::cast_profile,
     };
     use managym::state::{
-        ability::{Ability, Actor, Condition, Effect, EffectValue, TriggerCondition},
+        ability::{Actor, Condition, Effect, EffectValue, TriggerCondition, TriggeredAbility},
         card::SpellProfile,
         game_object::Target,
         predicate::CardPredicate,
@@ -430,7 +433,7 @@ fn countered_omen_keeps_its_cast_profile_for_the_waiting_trigger() {
     inject_ability(
         &mut s,
         source,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::casts(Actor::Opponent, CardPredicate::default()),
             intervening_if: None,
             program: vec![Effect::If {
@@ -512,10 +515,11 @@ fn charring_bite_uses_the_selected_profiles_alternative_cost() {
     std::sync::Arc::make_mut(omen)
         .alternative_costs
         .push(AlternativeCost::Pay {
-            cost: PaymentCost::ExileFromHand(Box::new(CardPredicate {
-                colors_any: vec![Color::Red],
-                ..Default::default()
-            })),
+            cast_with: None,
+            cost: PaymentCost::ExileFromHand(Box::new(
+                CardPredicate::default().with(|fields| fields.colors_any = vec![Color::Red]),
+            ))
+            .into(),
             condition: None,
         });
     s.set_player_mana_pool(0, "RR");
@@ -3731,7 +3735,7 @@ fn windcrag_siege_mardu_respects_a_once_each_turn_attack_trigger() {
         None,
         PlayerId(0),
         [Affected::Object(object)],
-        Modification::GrantTriggered(Box::new(Ability::Triggered {
+        Modification::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::OnceEachTurn {
                 condition: Box::new(TriggerCondition::attacks(TriggerSubject::This, Per::Object)),
                 max: 1,
@@ -8747,7 +8751,7 @@ fn maelstrom_mana_casts_dragons_and_omens_only_and_finds_a_dragon() {
     assert_eq!(zone_of(&s, now(&s, dragon)), Some(ZoneType::Hand));
     let definition = s.game().state[now(&s, dragon)].definition_id;
     assert_eq!(
-        s.game().state.players[0].known_hand.get(&definition),
+        s.game().state.fixture_hand(0).get(&definition),
         Some(&1),
         "the revealed Dragon is public to the opponent"
     );
@@ -9418,12 +9422,27 @@ fn stillness_in_motion_rebuilds_an_emptied_library() {
             move_card(&mut s, card, ZoneType::Exile);
         }
         resolve_top(&mut s);
-        for _ in 0..12 {
-            if s.action_space().kind == ActionSpaceKind::Priority {
+        for _ in 0..5 {
+            if !library(&s, 0).is_empty() {
                 break;
             }
             s.step_action(0);
         }
+        let check_private = |s: &Scenario| {
+            let view = Observation::for_player(s.game(), PlayerId(1));
+            assert!(view.opponent.known_library.is_empty());
+            let mut world = s.game().clone();
+            world.determinize(PlayerId(1), 507).unwrap();
+            assert!(world.state.fixture_library(0).public.is_empty());
+        };
+        check_private(&s);
+        let mut draws = library(&s, 0);
+        draws.rotate_left(1);
+        for &card in &draws {
+            select_card(&mut s, card);
+        }
+        check_private(&s);
+        assert_eq!(library(&s, 0).into_iter().rev().collect::<Vec<_>>(), draws);
         assert_eq!(on_field(&s, 0, "Stillness in Motion"), 0);
         // Three milled cards are always there; five at most return.
         assert_eq!(library(&s, 0).len(), (graveyard + 3).min(5));

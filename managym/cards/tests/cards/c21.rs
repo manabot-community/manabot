@@ -310,6 +310,7 @@ fn laelia_grows_once_when_a_graveyard_is_exiled_at_once_whoever_exiles_it() {
         "Gray Ogre",
     ]);
     let laelia = s.force_permanent_on_battlefield(0, "Laelia, the Blade Reforged");
+    let other = s.force_permanent_on_battlefield(1, "Laelia, the Blade Reforged");
     for _ in 0..3 {
         plant_in_graveyard(&mut s, 0, "Gray Ogre");
         plant_in_graveyard(&mut s, 1, "Gray Ogre");
@@ -321,12 +322,17 @@ fn laelia_grows_once_when_a_graveyard_is_exiled_at_once_whoever_exiles_it() {
     assert!(opponents.choose_target(Target::Player(PlayerId(1))));
     settle(&mut opponents);
     assert_eq!(
+        counters_of(&opponents, other, CounterKind::PlusOnePlusOne),
+        1
+    );
+    assert_eq!(
         counters_of(&opponents, laelia, CounterKind::PlusOnePlusOne),
         0,
         "you exiled only your opponent's cards"
     );
     assert!(s.choose_target(Target::Player(PlayerId(0))));
     settle(&mut s);
+    assert_eq!(counters_of(&s, other, CounterKind::PlusOnePlusOne), 0);
     assert_eq!(
         counters_of(&s, laelia, CounterKind::PlusOnePlusOne),
         1,
@@ -445,4 +451,30 @@ fn laelia_permission_ends_when_the_played_card_returns_to_exile() {
     let giant = move_card(&mut s, giant, ZoneType::Exile);
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_cast(&s, giant));
+}
+
+/// Triplicate Titan dying leaves three distinct 3/3 Golems: flying, vigilance, trample.
+#[test]
+fn triplicate_titan_leaves_three_distinct_golems() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Triplicate Titan", "Disenchant"]);
+    let titan = s.force_permanent_on_battlefield(0, "Triplicate Titan");
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(titan)));
+    settle(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let golems = s.battlefield_permanents_named(0, "Golem Token");
+    assert_eq!(golems.len(), 3);
+    for kw in [Keyword::Flying, Keyword::Vigilance, Keyword::Trample] {
+        assert_eq!(
+            golems.iter().filter(|g| keywords(&s, **g).has(kw)).count(),
+            1
+        );
+    }
 }

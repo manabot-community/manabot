@@ -36,6 +36,22 @@
     "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nCreature spells can't be countered."
   },
   {
+    "key": "gpt.leyline_of_the_void",
+    "scryfall_id": "37dfe8b8-b39e-4e70-9e5b-be42c93b4f70",
+    "name": "Leyline of the Void",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Enchantment"],
+    "statics": ["BeginOnBattlefield"],
+    "replacement_effects": [
+      {
+        "replace": "GraveyardInstead",
+        "what": {"Matching": {"whose": {"owned_by": "Opponent"}}},
+        "to": "Exile"
+      }
+    ],
+    "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nIf a card would be put into an opponent's graveyard from anywhere, exile it instead."
+  },
+  {
     "key": "gpt.mortify",
     "scryfall_id": "3b2c5187-71c7-4801-8a76-339c67322d35",
     "name": "Mortify",
@@ -52,6 +68,29 @@
       }
     ],
     "text_box": "Destroy target creature or enchantment."
+  },
+  {
+    "key": "gpt.repeal",
+    "scryfall_id": "9e7dd929-4bba-46a6-86c9-b8ed853eb721",
+    "name": "Repeal",
+    "mana_cost": "{X}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+          "min": 1,
+          "max": 1,
+          "exact_mana_value": "X"
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Hand"},
+          {"effect": "DrawCards", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "Return target nonland permanent with mana value X to its owner's hand.\nDraw a card."
   },
   {
     "key": "gpt.shattering_spree",

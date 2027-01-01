@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{ser::SerializeStruct, Deserialize, Serialize};
 
+use crate::flow::view::View;
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind},
     cards::content_pack::default_content_pack,
@@ -195,29 +196,23 @@ impl std::fmt::Display for DecisionSurfaceError {
 
 impl std::error::Error for DecisionSurfaceError {}
 
-impl Game {
+impl View<'_> {
     /// Resolve the object addresses recorded by decision schema version 8.
     /// Invalid or constrained prompts issue no bindings.
-    pub(crate) fn object_candidate_bindings(&self) -> Vec<ObjectCandidateBinding> {
-        self.try_object_candidate_bindings().unwrap_or_default()
-    }
-
-    fn try_object_candidate_bindings(&self) -> Option<Vec<ObjectCandidateBinding>> {
-        if self.is_game_over() {
-            return None;
-        }
-        let space = self.action_space()?;
-        let viewer = space.player?;
-        wire_player_id(viewer).ok()?;
+    pub(crate) fn object_candidate_bindings(
+        &self,
+        space: &ActionSpace,
+    ) -> Option<Vec<ObjectCandidateBinding>> {
+        let game = self.game;
         match space.kind {
-            ActionSpaceKind::Priority => self.priority_candidate_bindings(&space.actions, viewer),
-            ActionSpaceKind::DeclareAttacker if !self.attacker_declaration_is_constrained() => {
-                let (player, attackers) = self.current_attacker_declaration().ok()?;
-                let defenders: Vec<_> = self.declaration_targets(player).collect();
+            ActionSpaceKind::Priority => self.priority_candidate_bindings(&space.actions),
+            ActionSpaceKind::DeclareAttacker if !game.attacker_declaration_is_constrained() => {
+                let (player, attackers) = game.current_attacker_declaration().ok()?;
+                let defenders: Vec<_> = game.declaration_targets(player).collect();
                 if defenders.len() <= 1 {
-                    self.attacker_candidate_bindings(&attackers)
+                    game.attacker_candidate_bindings(&attackers)
                 } else {
-                    self.defender_candidate_bindings(&attackers, &defenders)
+                    game.defender_candidate_bindings(&attackers, &defenders)
                 }
             }
             _ => None,
@@ -227,8 +222,8 @@ impl Game {
     fn priority_candidate_bindings(
         &self,
         actions: &[Action],
-        viewer: PlayerId,
     ) -> Option<Vec<ObjectCandidateBinding>> {
+        let game = self.game;
         let mut bindings = Vec::new();
         let mut offers = 0;
         for action in actions {
@@ -237,14 +232,14 @@ impl Game {
                 offers += 1;
                 continue;
             }
-            let Some((object, targets)) = self.priority_precondition_targets(action) else {
+            let Some((object, targets)) = game.priority_precondition_targets(action) else {
                 continue;
             };
             let offer = next_offer_id(offers).ok()?;
             offers += 1;
-            self.state.live(object)?;
-            for (index, target) in self
-                .deduplicate_interchangeable_targets(targets, viewer)
+            game.state.live(object)?;
+            for (index, target) in game
+                .deduplicate_interchangeable_targets(targets, self)
                 .into_iter()
                 .enumerate()
             {
@@ -254,22 +249,24 @@ impl Game {
                         wire_player_id(player).ok()?;
                     }
                     Target::Permanent(permanent) => {
-                        let object = self.permanent_object(permanent)?;
-                        self.object_event_ref(object)?;
+                        let object = game.permanent_object(permanent)?;
+                        game.object_event_ref(object)?;
                         bindings.push((offer, 1, candidate, object));
                     }
                     Target::GraveyardCard(object) | Target::ExiledCard(object) => {
-                        self.state.live(object)?;
+                        game.state.live(object)?;
                     }
                     Target::StackSpell(_) | Target::StackAbility(_) => {
-                        self.stack_index_of(target)?;
+                        game.stack_index_of(target)?;
                     }
                 }
             }
         }
         Some(bindings)
     }
+}
 
+impl Game {
     fn attacker_candidate_bindings(
         &self,
         attackers: &[PermanentId],
@@ -362,31 +359,49 @@ impl Game {
             .action_space()
             .ok_or(DecisionSurfaceError::NoActiveActionSpace)?;
         Ok(DecisionSurface {
-            projection: self.decision_projection(action_space)?,
+            projection: self
+                .decision_projection(action_space, &self.chooser_view(action_space)?)?,
             actions: action_space.actions.clone(),
             binding: DecisionBinding(self.decision_epoch),
         })
     }
 
-    pub(crate) fn decision_projection(
+    pub(crate) fn chooser_view(
         &self,
+        space: &ActionSpace,
+    ) -> Result<View<'_>, DecisionSurfaceError> {
+        let chooser = space.player.ok_or(DecisionSurfaceError::MissingActor)?;
+        self.view(chooser)
+            .map_err(|e| DecisionSurfaceError::Invariant(e.0))
+    }
+
+    pub(crate) fn decision_projection<'a>(
+        &'a self,
         action_space: &ActionSpace,
+        visible: &View<'a>,
     ) -> Result<DecisionProjection, DecisionSurfaceError> {
-        let actor = action_space
-            .player
-            .ok_or(DecisionSurfaceError::MissingActor)?;
-        let wire_actor = wire_player_id(actor)?;
+        if action_space.player != Some(visible.viewer) {
+            return Err(DecisionSurfaceError::WrongDecision);
+        }
+        let wire_actor = wire_player_id(visible.viewer)?;
         if action_space.actions.is_empty() {
             return Err(DecisionSurfaceError::Invariant(
                 "search action space is empty".to_string(),
             ));
         }
 
+        let mut descriptions = crate::agent::ability_description::TriggerDescriptions::default();
         let mut offers = Vec::with_capacity(action_space.actions.len());
         for action in &action_space.actions {
             let id = next_offer_id(offers.len())?;
             let label = self
-                .action_description(action)
+                .action_description_with_trigger(
+                    visible,
+                    action,
+                    self.action_trigger(action),
+                    &mut descriptions,
+                    None,
+                )
                 .unwrap_or_else(|| format!("{:?}", action.action_type()));
             let public_commitment = match (action_space.kind, action) {
                 (_, Action::PassPriority { .. }) => Some(PublicCommitment::PassPriority),
@@ -403,7 +418,7 @@ impl Game {
                         .spell_definition(&self.state[*object], action.spell_profile())
                         .expect("offered face")
                         .name
-                        .clone();
+                        .to_string();
                     Some(if matches!(action, Action::PlayLand { .. }) {
                         PublicCommitment::PlayLand { card }
                     } else {
@@ -413,12 +428,12 @@ impl Game {
                 (ActionSpaceKind::Learn, Action::LearnDiscard { object, .. })
                 | (ActionSpaceKind::Discard, Action::SelectCard { object, .. }) => {
                     Some(PublicCommitment::Discard {
-                        card: self.state[*object].name.clone(),
+                        card: self.state[*object].name.to_string(),
                     })
                 }
                 (ActionSpaceKind::Learn, Action::LearnTakeLesson { object, .. }) => {
                     Some(PublicCommitment::LearnTakeLesson {
-                        card: self.state.source_base(*object).1.name.clone(),
+                        card: self.state.source_base(*object).1.name.to_string(),
                     })
                 }
                 (ActionSpaceKind::Learn, Action::Decline { .. }) => {
@@ -710,6 +725,8 @@ fn search_offer_verb(action: &Action) -> DecisionVerb {
         Action::ActivateAbility { .. }
         | Action::ActivateCardAbility { .. }
         | Action::TurnFaceUp { .. }
+        | Action::UnlockDoor { .. }
+        | Action::LockDoor { .. }
         | Action::TakeCompanion { .. }
         | Action::Foretell { .. }
         | Action::Plot { .. }

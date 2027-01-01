@@ -171,7 +171,12 @@ def normalize(field: str, value: object) -> object:
         return sorted(PIPS.findall(value or ""))
     if field == "colors":
         return frozenset(value or ())
-    return None if value is None else str(value)
+    if value is None:
+        return None
+    if field in ("power", "toughness"):
+        # Addition commutes: Scryfall prints "*+1" or "1+*" per card.
+        return "+".join(sorted(str(value).split("+")))
+    return str(value)
 
 
 def compare_faces(

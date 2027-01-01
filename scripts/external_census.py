@@ -247,14 +247,42 @@ def ledger_rows(path: Path) -> Iterator[dict]:
                 raise ValueError(f"{path}:{number}: {error}") from error
 
 
-def stale_needs(row: dict, label: str, faces: dict[str, str]) -> Iterator[str]:
+def definition_identifiers(value: object) -> Iterator[str]:
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if key not in {"key", "name"}:
+                yield key
+                yield from definition_identifiers(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from definition_identifiers(child)
+    elif isinstance(value, str) and re.fullmatch(r"[A-Z][a-zA-Z0-9]*", value):
+        yield value
+
+
+def catalog_identifiers(root: Path) -> dict[str, str]:
+    """Report the first file using each identifier, including tokens and emblems."""
+    identifiers = {}
+    for path in sorted((root / CARD_ROOT / "data").glob("*.json")):
+        for identifier in definition_identifiers(json.loads(path.read_text("utf-8"))):
+            identifiers.setdefault(name_key(identifier), path.name)
+    return identifiers
+
+
+def stale_needs(
+    row: dict, label: str, faces: dict[str, str], identifiers: dict[str, str]
+) -> Iterator[str]:
     for slug in row.get("needs", ()):
-        if name_key(slug) in faces:
+        key = name_key(slug)
+        if key in faces:
             yield f"{label}: needs {slug}, now a catalog card"
+        elif source := identifiers.get(key):
+            yield f"{label}: needs {slug}, now used by {source}"
 
 
 def check(root: Path) -> bool:
     faces = catalog_faces(root)
+    identifiers = catalog_identifiers(root)
     owners = set(faces.values())
     if not owners:
         raise ValueError(f"{root / CARD_ROOT}: no non-basic catalog cards")
@@ -270,9 +298,9 @@ def check(root: Path) -> bool:
         engine, path, method = key
         if engine in checkouts and method not in checkouts[engine].tests(path):
             stale.append(f"{label}: no such test at the pin")
-        stale.extend(stale_needs(row, label, faces))
+        stale.extend(stale_needs(row, label, faces, identifiers))
     for row in ledger_rows(root / CR_LEDGER):
-        stale.extend(stale_needs(row, f"{row['rule']} #{row['n']}", faces))
+        stale.extend(stale_needs(row, f"{row['rule']} #{row['n']}", faces, identifiers))
 
     files = {(engine, path) for engine, path, _ in tests}
     counts = Counter(engine for engine, _, _ in tests)

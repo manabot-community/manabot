@@ -226,10 +226,11 @@ fn mazemind_tome_state_trigger_is_not_held_by_another_trigger_of_the_tome() {
     for item in &mut s.game_mut().state.stack_objects {
         if let StackObject::TriggeredAbility(trigger) = item {
             assert_eq!(trigger.ability_index, 0);
-            trigger.inline = Some(Box::new(InlineTrigger::new(
-                TriggerCarrier::Delayed,
-                Vec::new(),
-            )));
+            let inline =
+                std::sync::Arc::new(InlineTrigger::new(TriggerCarrier::Delayed, Vec::new()));
+            trigger.bound =
+                managym::state::bound_program::BoundProgram::inline_trigger(&inline, &[]).unwrap();
+            trigger.inline = Some(inline);
         }
     }
     s.game_mut().skip_trivial = false;
@@ -555,8 +556,8 @@ fn sublime_epiphany_binds_each_target_to_its_chosen_mode() {
             assert!(s.choose_target(Target::Permanent(target)));
         }
         let spell = top_spell(&s);
-        assert_eq!(spell.chosen_modes, [2, 3]);
-        assert_eq!(spell.answers.clauses, [0, 1]);
+        assert_eq!(spell.bound.chosen_modes().as_slice(), [2, 3]);
+        assert_eq!(spell.answers.indices().as_slice(), [0, 1]);
         assert_eq!(
             serde_json::to_value(spell).unwrap()["chosen_modes"],
             serde_json::json!([2, 3])
@@ -832,83 +833,22 @@ fn fiery_emancipation_and_prevention_apply_in_the_chosen_order() {
     assert_eq!(outcomes, [false, true]);
 }
 
-/// The opponent attacks with one Gray Ogre per entry of `at_planeswalker`:
-/// `true` aims it at the planeswalker `Ajani` that player 0 controls, `false`
-/// at player 0. Returns the ogres and player 0's hand size before the attack.
-fn mangara_attack(
-    at_planeswalker: &[bool],
-) -> (crate::support::game::Scenario, Vec<PermanentId>, usize) {
-    let (mut s, ogres, hand) = mangara_declared(at_planeswalker);
-    settle(&mut s);
-    (s, ogres, hand)
-}
-
-/// As [`mangara_attack`], stopping with Mangara's trigger still on the stack.
-fn mangara_declared(
-    at_planeswalker: &[bool],
-) -> (crate::support::game::Scenario, Vec<PermanentId>, usize) {
-    use managym::agent::action::{Action, ActionSpaceKind};
-    use managym::flow::turn::StepKind;
-    use managym::state::game_object::AttackTarget;
-    let mut s = five_color_setup(&[
-        "Mangara, the Diplomat",
-        "Gray Ogre",
-        "Ajani, Caller of the Pride",
-    ]);
-    s.force_permanent_on_battlefield(0, "Mangara, the Diplomat");
-    let ajani = s.force_permanent_on_battlefield(0, "Ajani, Caller of the Pride");
-    crate::support::game::set_counters(
-        &mut s,
-        ajani,
-        managym::state::permanent::CounterKind::Loyalty,
-        4,
-    );
-    let ajani_object = s.game().permanent_object(ajani).unwrap();
-    let ogres: Vec<_> = at_planeswalker
-        .iter()
-        .map(|_| {
-            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-            crate::support::game::clear_summoning_sickness(&mut s, ogre);
-            ogre
-        })
-        .collect();
-    s.advance_to_active_step(1, StepKind::DeclareAttackers);
-    let hand = s.zone_size(0, ZoneType::Hand);
-    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
-        let index = s.action_space().actions.iter().position(|action| {
-            matches!(action, Action::DeclareAttacker { permanent, attack: Some(attack), .. }
-            if ogres.iter().position(|o| o == permanent).is_some_and(|i| {
-                *attack == if at_planeswalker[i] {
-                    AttackTarget::Permanent(ajani_object)
-                } else {
-                    AttackTarget::Player(PlayerId(0))
-                }
-            }))
-        });
-        match index {
-            Some(index) => s.step_action(index),
-            None => s.decline_attack(),
-        }
-    }
-    (s, ogres, hand)
-}
-
 #[test]
 fn mangara_draws_once_for_two_attackers_at_you_and_your_planeswalkers() {
-    for (at_planeswalker, drawn) in [
-        (vec![false, true], 1),
-        (vec![true, true], 1),
-        (vec![false, false], 1),
-        (vec![false, false, true], 1),
-        (vec![false], 0),
-        (vec![true], 0),
+    use crate::support::cards::{declare_ogres, OgreTarget::*};
+    for (targets, drawn) in [
+        (&[Player, Ajani][..], 1),
+        (&[Ajani, Ajani], 1),
+        (&[Player, Player], 1),
+        (&[Player, Player, Ajani], 1),
+        (&[Player], 0),
+        (&[Ajani], 0),
+        (&[Player, Siege], 0),
     ] {
-        let (s, _, hand) = mangara_attack(&at_planeswalker);
-        assert_eq!(
-            s.zone_size(0, ZoneType::Hand),
-            hand + drawn,
-            "{at_planeswalker:?}"
-        );
+        let (mut s, _) = declare_ogres("Mangara, the Diplomat", targets);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + drawn, "{targets:?}");
     }
 }
 
@@ -933,8 +873,10 @@ fn mangara_draws_for_each_opponents_second_spell_only() {
 /// stack are still judged by who they were attacking, so you still draw.
 #[test]
 fn mangara_still_draws_when_the_attackers_leave_with_the_trigger_on_the_stack() {
-    for (at_planeswalker, drawn) in [(vec![false, true], 1), (vec![false, false], 1)] {
-        let (mut s, ogres, hand) = mangara_declared(&at_planeswalker);
+    use crate::support::cards::{declare_ogres, OgreTarget::*};
+    for targets in [[Player, Ajani], [Player, Player]] {
+        let (mut s, ogres) = declare_ogres("Mangara, the Diplomat", &targets);
+        let hand = s.zone_size(0, ZoneType::Hand);
         assert!(
             !s.game().state.stack_objects.is_empty(),
             "trigger is on the stack"
@@ -944,11 +886,7 @@ fn mangara_still_draws_when_the_attackers_leave_with_the_trigger_on_the_stack() 
             move_card(&mut s, card, ZoneType::Graveyard);
         }
         settle(&mut s);
-        assert_eq!(
-            s.zone_size(0, ZoneType::Hand),
-            hand + drawn,
-            "{at_planeswalker:?}"
-        );
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "{targets:?}");
     }
 }
 
@@ -957,8 +895,10 @@ fn mangara_still_draws_when_the_attackers_leave_with_the_trigger_on_the_stack() 
 /// attacker at you and the recheck fails; a departed one still counts.
 #[test]
 fn mangara_draws_nothing_when_an_attacker_is_removed_from_combat() {
+    use crate::support::cards::{declare_ogres, OgreTarget::Player};
     for (removed, left, drawn) in [(1, 0, 0), (0, 1, 1), (1, 1, 0)] {
-        let (mut s, ogres, hand) = mangara_declared(&[false, false]);
+        let (mut s, ogres) = declare_ogres("Mangara, the Diplomat", &[Player, Player]);
+        let hand = s.zone_size(0, ZoneType::Hand);
         let (first, second) = (ogres[0], ogres[1]);
         if removed == 1 {
             s.game_mut()
@@ -1196,4 +1136,477 @@ fn gadrak_stays_attacking_after_the_artifacts_leave() {
     }
     s.advance_to_step(StepKind::End);
     s.assert_life(1, 15);
+}
+
+mod jolrael_mwonvuli_recluse {
+    use super::*;
+    use crate::support::game::clear_hand;
+    use crate::support::play::resolve_top;
+
+    const JOLRAEL: &str = "Jolrael, Mwonvuli Recluse";
+
+    #[test]
+    fn second_card_drawn_each_turn_makes_one_cat() {
+        let mut s = five_color_setup(&[JOLRAEL, "Divination"]);
+        s.force_permanent_on_battlefield(0, JOLRAEL);
+        cast(&mut s, "Divination");
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 1);
+    }
+
+    #[test]
+    fn activation_sets_base_power_and_toughness_to_hand_size() {
+        let mut s = five_color_setup(&[JOLRAEL, "Gray Ogre"]);
+        let jolrael = s.force_permanent_on_battlefield(0, JOLRAEL);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_hand(&mut s, 0);
+        for _ in 0..3 {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        activate(&mut s, jolrael, 0);
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        for id in [jolrael, ogre] {
+            let c = s.game().characteristics(id);
+            assert_eq!((c.power, c.toughness), (3, 3));
+        }
+    }
+
+    #[test]
+    fn the_trigger_fires_only_once_each_turn() {
+        let mut s = five_color_setup(&[JOLRAEL, "Divination", "Divination"]);
+        s.force_permanent_on_battlefield(0, JOLRAEL);
+        for _ in 0..2 {
+            cast(&mut s, "Divination");
+            crate::support::play::spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 1);
+    }
+
+    #[test]
+    fn x_is_fixed_as_the_ability_resolves() {
+        let mut s = five_color_setup(&[JOLRAEL, "Gray Ogre"]);
+        let jolrael = s.force_permanent_on_battlefield(0, JOLRAEL);
+        clear_hand(&mut s, 0);
+        for _ in 0..2 {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        activate(&mut s, jolrael, 0);
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let c = s.game().characteristics(jolrael);
+        assert_eq!((c.power, c.toughness), (2, 2));
+    }
+
+    /// Later set-to-value effects overwrite Jolrael's; modifiers and counters
+    /// apply on top regardless of when they began (CR 613.4b, 613.4c).
+    #[test]
+    fn later_set_effects_overwrite_while_counters_and_modifiers_still_apply() {
+        use crate::support::game::{set_counters, until_end_of_turn};
+        use managym::state::{effect::Modification, permanent::CounterKind};
+        let mut s = five_color_setup(&[JOLRAEL, "Gray Ogre"]);
+        let jolrael = s.force_permanent_on_battlefield(0, JOLRAEL);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_hand(&mut s, 0);
+        for _ in 0..3 {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::ModifyPt {
+                power: 1,
+                toughness: 0,
+            },
+        );
+        activate(&mut s, jolrael, 0);
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        let c = s.game().characteristics(ogre);
+        assert_eq!((c.power, c.toughness), (5, 4), "3/3 base + counter + pump");
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::SetBasePt {
+                power: Some(6),
+                toughness: Some(6),
+            },
+        );
+        let c = s.game().characteristics(ogre);
+        assert_eq!((c.power, c.toughness), (8, 7), "later set overwrites 3/3");
+    }
+}
+
+mod conclave_mentor {
+    use crate::support::{
+        game::{five_color_setup, move_card, set_counters, Scenario},
+        inspect::{card_of, counters_of, permanent_of},
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    fn setup() -> Scenario {
+        five_color_setup(&["Conclave Mentor", "Voldaren Thrillseeker"])
+    }
+
+    /// CR 614.1c: each +1/+1 counter placement gets one more; Backup 2 puts
+    /// three on the entering creature, and the Mentor does not boost itself
+    /// entering with none.
+    #[test]
+    fn adds_one_counter_to_each_placement() {
+        let mut s = setup();
+        let mentor = s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        let id = enter_until_target(&mut s, "Voldaren Thrillseeker");
+        let thrill = permanent_of(&s, id).unwrap();
+        assert!(s.choose_target(Target::Permanent(thrill)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, thrill, CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(counters_of(&s, mentor, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// CR 614.1c: the Mentor does not add to itself, so entering with
+    /// Metallic Mimic's counter it keeps exactly that one.
+    #[test]
+    fn does_not_add_to_itself_entering_with_a_counter() {
+        use crate::support::{
+            game::five_color_setup,
+            play::{cast, choose_entry_value, enter_and_settle, resolve_top, spend_colorless},
+        };
+        let mut s = five_color_setup(&["Metallic Mimic", "Conclave Mentor"]);
+        cast(&mut s, "Metallic Mimic");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Centaur");
+        enter_and_settle(&mut s, "Conclave Mentor");
+        let mentor = s.battlefield_permanents_named(0, "Conclave Mentor")[0];
+        assert_eq!(counters_of(&s, mentor, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Two Mentors add two extra counters.
+    #[test]
+    fn two_mentors_stack() {
+        let mut s = setup();
+        s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        let id = enter_until_target(&mut s, "Voldaren Thrillseeker");
+        let thrill = permanent_of(&s, id).unwrap();
+        assert!(s.choose_target(Target::Permanent(thrill)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, thrill, CounterKind::PlusOnePlusOne), 4);
+    }
+
+    /// CR 608.2h: the dies trigger gains life equal to last known power.
+    #[test]
+    fn dies_gains_life_equal_to_last_known_power() {
+        let mut s = setup();
+        let mentor = s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        set_counters(&mut s, mentor, CounterKind::PlusOnePlusOne, 3);
+        let card = card_of(&s, mentor);
+        let before = s.life(0);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(s.life(0), before + 5);
+    }
+}
+
+/// Elder Gargaroth's modal trigger fires on attack and on block (CR 508.1, 509.1).
+mod elder_gargaroth {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, choose_mode, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    fn attacking() -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Elder Gargaroth"]);
+        let g = s.force_permanent_on_battlefield(0, "Elder Gargaroth");
+        clear_summoning_sickness(&mut s, g);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, g);
+        s
+    }
+
+    #[test]
+    fn attacking_can_create_a_beast() {
+        let mut s = attacking();
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
+    }
+
+    /// Ruling 2020-06-23: players get priority after the trigger resolves,
+    /// before blockers are declared.
+    #[test]
+    fn players_get_priority_after_the_trigger_resolves() {
+        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+        let mut s = attacking();
+        choose_mode(&mut s, 1);
+        for _ in 0..4 {
+            if s.life(0) == 23 {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.life(0), 23);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(s.current_step(), StepKind::DeclareAttackers);
+    }
+
+    #[test]
+    fn attacking_can_gain_three_life() {
+        let mut s = attacking();
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(s.life(0), 23);
+    }
+
+    #[test]
+    fn blocking_triggers_the_same_modes() {
+        let mut s = five_color_setup(&["Elder Gargaroth", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Elder Gargaroth");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::DeclareBlocker,
+        );
+        s.declare_block();
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(s.life(0), 23);
+    }
+}
+
+#[test]
+fn conclave_mentor_adds_a_counter_to_itself_after_entry() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Conclave Mentor", "Snakeskin Veil"]);
+    let mentor = s.force_permanent_on_battlefield(0, "Conclave Mentor");
+    cast(&mut s, "Snakeskin Veil");
+    assert!(s.choose_target(Target::Permanent(mentor)));
+    settle(&mut s);
+    assert_eq!(counters(&s, mentor), 2);
+}
+
+#[test]
+fn selfless_savior_gives_another_creature_indestructible() {
+    use crate::support::inspect::{can_activate, keywords};
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Selfless Savior", "Gray Ogre"]);
+    let savior = s.force_permanent_on_battlefield(0, "Selfless Savior");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, savior), "no other creature to target");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let savior_card = card_of(&s, savior);
+    activate(&mut s, savior, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, savior_card), Some(ZoneType::Graveyard));
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// CR 613.1f: an Aura that removes all abilities ends the life tax, so the
+/// second spell targeting Terror costs only its mana.
+#[test]
+fn terror_of_the_peaks_loses_its_tax_when_it_loses_all_abilities() {
+    let mut s = five_color_setup(&["Terror of the Peaks", "Lightning Bolt", "Eaten by Piranhas"]);
+    let terror = s.force_permanent_on_battlefield(1, "Terror of the Peaks");
+    s.game_mut().scenario_set_life(PlayerId(0), 20);
+    cast(&mut s, "Eaten by Piranhas");
+    assert!(s.choose_target(Target::Permanent(terror)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].life,
+        17,
+        "the Aura itself pays the tax"
+    );
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(terror)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].life,
+        17,
+        "Terror has no abilities left"
+    );
+}
+
+fn terror_bolt_setup(
+    terror_owner: usize,
+    life: i32,
+) -> (crate::support::game::Scenario, PermanentId) {
+    let mut s = five_color_setup(&["Terror of the Peaks", "Lightning Bolt"]);
+    let terror = s.force_permanent_on_battlefield(terror_owner, "Terror of the Peaks");
+    s.game_mut().scenario_set_life(PlayerId(0), life);
+    (s, terror)
+}
+
+#[test]
+fn terror_of_the_peaks_taxes_opponent_spells_that_target_it() {
+    let (mut s, terror) = terror_bolt_setup(1, 20);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(terror)));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 17);
+}
+
+#[test]
+fn terror_of_the_peaks_not_offered_when_tax_is_unpayable() {
+    let (mut s, _) = terror_bolt_setup(1, 2);
+    cast(&mut s, "Lightning Bolt");
+    assert_eq!(
+        offered_targets(&s),
+        [Target::Player(PlayerId(0)), Target::Player(PlayerId(1))]
+    );
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(0), 2);
+    assert_eq!(s.life(1), 17);
+}
+
+#[test]
+fn terror_of_the_peaks_charges_once_across_modes_alongside_thalia() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable_with_pool, choose_mode},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Dromoka's Command",
+        "Thalia, Guardian of Thraben",
+        "Terror of the Peaks",
+    ]);
+    let thalia = s.force_permanent_on_battlefield(0, "Thalia, Guardian of Thraben");
+    let terror = s.force_permanent_on_battlefield(1, "Terror of the Peaks");
+    let command = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_set_life(PlayerId(0), 5);
+    assert!(!castable_with_pool(&mut s, "GW", command));
+    assert!(castable_with_pool(&mut s, "1GW", command));
+    cast_card(&mut s, command);
+    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 3);
+    // CR 115.3 allows Terror as both the counter recipient and the fighter.
+    for target in [terror, thalia, terror] {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    settle(&mut s);
+    assert_eq!(s.life(0), 2);
+}
+
+#[test]
+fn terror_of_the_peaks_does_not_tax_its_controller() {
+    let (mut s, terror) = terror_bolt_setup(0, 20);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(terror)));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 20);
+}
+
+#[test]
+fn terror_of_the_peaks_second_terror_not_targeted_adds_no_tax() {
+    let (mut s, terror) = terror_bolt_setup(1, 20);
+    s.force_permanent_on_battlefield(1, "Terror of the Peaks");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(terror)));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 17);
+}
+
+/// Oracle ruling: the damage is the entering creature's power as it last
+/// existed when it dies before the trigger resolves.
+#[test]
+fn terror_of_the_peaks_uses_last_known_power_of_the_creature_that_died() {
+    use crate::support::play::{bolt, resolve_top};
+    let mut s = five_color_setup(&["Terror of the Peaks", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Terror of the Peaks");
+    cast(&mut s, "Gray Ogre");
+    crate::support::play::spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.life(1), 18);
+}
+
+fn rime_chill_setup(life: i32) -> (crate::support::game::Scenario, [PermanentId; 2]) {
+    let mut s = five_color_setup(&["Terror of the Peaks", "Rime Chill"]);
+    let terrors = [
+        s.force_permanent_on_battlefield(1, "Terror of the Peaks"),
+        s.force_permanent_on_battlefield(1, "Terror of the Peaks"),
+    ];
+    s.game_mut().scenario_set_life(PlayerId(0), life);
+    (s, terrors)
+}
+
+/// A clause with minimum 0 stays castable when every offered target is
+/// untargetable for lack of life to pay the tax.
+#[test]
+fn terror_of_the_peaks_tax_does_not_block_an_optional_target_clause() {
+    let (mut s, _) = rime_chill_setup(2);
+    let rime_chill = cast(&mut s, "Rime Chill");
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 2);
+    assert_eq!(zone_of(&s, rime_chill), Some(ZoneType::Graveyard));
+}
+
+/// Each targeted Terror adds its own 3 life: two targets cost 6.
+#[test]
+fn two_terrors_targeted_by_one_spell_cost_six_life() {
+    let (mut s, terrors) = rime_chill_setup(6);
+    cast(&mut s, "Rime Chill");
+    assert!(s.choose_target(Target::Permanent(terrors[0])));
+    assert!(s.choose_target(Target::Permanent(terrors[1])));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 0);
+}
+
+/// At 5 life the second Terror's tax is unpayable, so only one is offered.
+#[test]
+fn two_terror_tax_is_unpayable_at_five_life() {
+    let (mut s, terrors) = rime_chill_setup(5);
+    cast(&mut s, "Rime Chill");
+    assert!(s.choose_target(Target::Permanent(terrors[0])));
+    let targets = offered_targets(&s);
+    assert!(
+        !targets.contains(&Target::Permanent(terrors[1])),
+        "{targets:?}"
+    );
+}
+
+/// Life that can't change can't be paid, so Terror can't be targeted.
+#[test]
+fn terror_of_the_peaks_untargetable_while_life_total_cannot_change() {
+    use crate::support::game::player_effect;
+    use managym::state::effect::{EffectDuration, Modification};
+    let (mut s, terrors) = rime_chill_setup(20);
+    player_effect(
+        &mut s,
+        0,
+        Modification::LifeTotalCantChange,
+        EffectDuration::Indefinite,
+    );
+    cast(&mut s, "Rime Chill");
+    let targets = offered_targets(&s);
+    assert!(
+        !targets.contains(&Target::Permanent(terrors[0])),
+        "{targets:?}"
+    );
 }

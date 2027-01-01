@@ -499,3 +499,24 @@ def test_stack_spells_are_separate_from_card_rows() -> None:
     ]
     assert object_in(graph.nodes[bolt], "spell")
     assert columns(graph, bolt)["stack_depth"] == 1
+
+
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_emrakul_protection_reaches_both_viewers(card_frames: bool) -> None:
+    name = "Emrakul, the Aeons Torn"
+    env = priority_root((), (name,))
+    actor = env.current_agent_index()
+    catalog = managym.catalog_tokens()
+    definition = catalog["registry_names"].index(name)
+    start, end = catalog["definition_offsets"][definition : definition + 2]
+    printed = zip(
+        catalog["token_kind"][start:end], catalog["token_value"][start:end], strict=True
+    )
+    assert word("variant", "SourceQuality::ColoredSpells") in printed
+    for viewer in (0, 1):
+        obs = env.observation_for_player(viewer)
+        [emrakul] = obs.agent_permanents if viewer == actor else obs.opponent_permanents
+        assert emrakul.protection_from == ["colored spells"]
+        graph = _policy_input(env, viewer=viewer, card_frames=card_frames)
+        [permanent] = [node for node in graph.nodes if object_in(node, "permanent")]
+        assert permanent.definition == definition

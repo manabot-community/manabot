@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import type { PlayerState } from '$lib/types';
+  import type { PlayerControlView, PlayerState } from '$lib/types';
 
   const DUNGEONS = ['Lost Mine of Phandelver', 'Dungeon of the Mad Mage', 'Tomb of Annihilation'];
   // Rooms topmost first (CR 309.2b), mirroring managym/state/src/dungeon.rs.
@@ -13,17 +13,21 @@
     CantActivatePowerUp: "Can't power up",
     NextCreatureCastFlash: 'Next creature has flash',
     PayLifeToAddMana: 'May pay 1 life to add {C} this turn',
+    ExileLibraryInsteadOfPayLife: 'Exiles library cards instead of paying life',
     EachCreatureAttacksAndAvoidsController: 'Creatures must attack other players',
     NothingCanBeCountered: "Spells and abilities can't be countered",
     CantGainLife: "Can't gain life",
     CantDraw: "Can't draw cards",
+    LookAtOpponentFaceDownCreatures: 'May look at opponents’ face-down creatures',
     LifeTotalCantChange: "Life total can't change",
     CastOnlyFromHand: 'Can cast spells only from hand',
+    CantPlayFromHand: "Can't play cards from hand",
     CastOnlyAsSorcery: 'Can cast spells only at sorcery speed',
     CantCastOrActivate: "Can't cast spells or activate abilities",
     CantCastOrActivateNonmana: "Can't cast spells or activate nonmana abilities",
     HandRevealed: 'Hand revealed',
     AdditionalLandPlay: 'May play an additional land each turn',
+    UnlimitedLandPlays: 'May play any number of lands each turn',
     CantLoseAndOpponentsCantWin: "Can't lose the game and opponents can't win",
     DamageLifeFloor: 'Damage that would reduce life below 1 reduces it to 1 instead',
     FirstCoinFlipWins: 'Wins the first coin flip each turn',
@@ -41,6 +45,8 @@
     Hexproof: 'Hexproof',
     NextSpellCost: 'Next spell costs less',
   };
+
+  const COLOR_NAMES = ['white', 'blue', 'black', 'red', 'green'];
 
   function playerEffectStatuses(player: PlayerState): string[] {
     const counts = new Map<string, number>();
@@ -85,6 +91,8 @@
 
   interface Props {
     player: PlayerState;
+    controls?: PlayerControlView[];
+    otherName?: string;
     name: string;
     definitionNames?: Record<string, string>;
     caption: string | null;
@@ -115,7 +123,7 @@
     oncompanionpreview?: (element: HTMLElement | null) => void;
   }
 
-  let { drop = false, player, name, definitionNames, caption, offers, live, damage = 0, stopLifeDelta = 0, choosing = false, handToggle = null, pointed = false, compact = false, side, onactivate, onzone, ondeck, deckOpen = false, companion = null, oncompanion, oncompanionpreview }: Props = $props();
+  let { drop = false, player, name, controls = [], otherName = "opponent", definitionNames, caption, offers, live, damage = 0, stopLifeDelta = 0, choosing = false, handToggle = null, pointed = false, compact = false, side, onactivate, onzone, ondeck, deckOpen = false, companion = null, oncompanion, oncompanionpreview }: Props = $props();
 
   // The command zone (emblems, Pitfight Upgrades) is counted with what this
   // viewer cannot see in it: an opponent's face-down card is a back, never a name.
@@ -150,8 +158,27 @@
   const plain = $derived(total.map((amount, color) => Math.max(0, amount - special.reduce((sum, part) => sum + (part.mana[color] ?? 0), 0))));
   const hasPlain = $derived(plain.some(Boolean));
   const counters = $derived(Object.entries(player.counters ?? {}).map(([kind, count]) => `${count} ${kind}`).join(', '));
-  const statuses = $derived(playerEffectStatuses(player));
-  const label = $derived([name, `${player.life} life`, declared ?? '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', player.citys_blessing ? 'city’s blessing' : '', counters, ...statuses]
+  const statuses = $derived.by(() => {
+    const lines = playerEffectStatuses(player);
+    for (const control of controls) {
+      if (control.player !== player.player_index || (control.active && !control.effective)) continue;
+      const by = control.controller === player.player_index ? name : otherName;
+      const when = control.whole_turn ? 'Next turn' : 'Next combat';
+      lines.push(control.active
+        ? `Controlled by ${by}`
+        : `${when} controlled by ${by}${control.extra_turn_after ? ', then an extra turn' : ''}`);
+    }
+    if (player.extra_turns) lines.push(`${player.extra_turns} extra turn${player.extra_turns === 1 ? '' : 's'} queued`);
+    return lines;
+  });
+  const dealt = $derived((player.damage_dealt_this_turn ?? []).map(([combat, colors, amount]) => {
+    const names = COLOR_NAMES.filter((_, bit) => colors & (1 << bit));
+    return `Sources dealt ${amount} ${combat ? 'combat' : 'noncombat'} damage this turn (${names.join(' ') || 'colorless'} then).`;
+  }));
+  const sources = $derived(player.damage_sources_this_turn
+    ? [`${player.damage_sources_this_turn} source${player.damage_sources_this_turn === 1 ? '' : 's'} dealt damage this turn.`]
+    : []);
+  const label = $derived([name, `${player.life} life`, declared ?? '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', player.spells_cast_from_hand ? `${player.spells_cast_from_hand} ${player.spells_cast_from_hand === 1 ? 'spell' : 'spells'} cast from hand this turn` : '', player.ring_temptations ? `Ring tempted ${player.ring_temptations}` : '', player.monarch ? 'monarch' : '', player.citys_blessing ? 'city’s blessing' : '', counters, ...statuses, ...dealt, ...sources]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>
 
@@ -177,9 +204,14 @@
     {#if player.speed}<span class="type-caption" data-testid="player-speed">Speed {player.speed}</span>{/if}
     {#if player.venture_marker}<span class="type-caption" data-testid="player-venture">{DUNGEONS[player.venture_marker[0]]}, {DUNGEON_ROOMS[player.venture_marker[0]][player.venture_marker[1]]}</span>{/if}
     {#if player.completed_dungeons}<span class="type-caption" data-testid="player-completed-dungeons">Completed {DUNGEONS.filter((_, bit) => (player.completed_dungeons ?? 0) >> bit & 1).join(', ')}</span>{/if}
+    {#if player.spells_cast_from_hand}<span class="type-caption" data-testid="player-spells-cast-from-hand">{player.spells_cast_from_hand} cast from hand this turn</span>{/if}
+    {#if player.names_cast?.length}<span class="type-caption" data-testid="player-names-cast">Cast {player.names_cast.join(', ')}</span>{/if}
+    {#if player.monarch}<span class="type-caption" data-testid="player-monarch">Monarch</span>{/if}
+    {#if player.ring_temptations}<span class="type-caption" data-testid="player-ring">Ring tempted {player.ring_temptations}</span>{/if}
     {#if player.citys_blessing}<span class="type-caption" data-testid="player-citys-blessing">City’s blessing</span>{/if}
     {#if counters}<span class="type-caption">{counters}</span>{/if}
-    {#each statuses as status (status)}<span class="type-caption effect-status">{status}</span>{/each}
+    {#each statuses as status}<span class="type-caption effect-status">{status}</span>{/each}
+    {#each dealt as line (line)}<span class="type-caption effect-status" data-testid="player-damage-dealt">{line}</span>{/each}
   </button>
   {#if companion}
     <div class="companion" data-testid="plate-companion">

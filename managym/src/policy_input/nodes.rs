@@ -44,12 +44,15 @@ words!(EventWord {
     EntersTransformed,
     EntersBackFace,
     TurnsFaceUp,
+    UnlocksDoor,
     Draw,
     EntersBlocking,
     Connive,
     Mill,
     Destroy,
-    BeginExtraTurn
+    BeginExtraTurn,
+    BeginTurn,
+    Explore
 });
 #[derive(Clone, Copy)]
 enum ValueKind {

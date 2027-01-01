@@ -22,8 +22,9 @@ mod replay;
 pub struct GameSnapshot {
     digest: OnceLock<String>,
     state: GameState,
-    pool_history_reads: crate::flow::history_reads::HistoryReads,
+    pool_history_reads: crate::flow::history_reads::HistoryMask,
     pool_morph_or_suspend: bool,
+    pool_has_rooms: bool,
     hypothesized_for: crate::known_decklist::HypothesisSeat,
     seen: Option<Arc<[crate::known_decklist::SeenLedger; 2]>>,
     decision_memory: [DecisionLog; 2],
@@ -125,6 +126,7 @@ impl Env {
             state: GameState::clone(&game.state),
             pool_history_reads: game.pool_history_reads,
             pool_morph_or_suspend: game.pool_morph_or_suspend,
+            pool_has_rooms: game.pool_has_rooms,
             hypothesized_for: game.hypothesized_for,
             seen: game.seen.clone(),
             decision_memory: game.decision_memory.clone(),
@@ -246,6 +248,7 @@ impl GameSnapshot {
             state: TrackedState::new(self.state.clone()),
             pool_history_reads: self.pool_history_reads,
             pool_morph_or_suspend: self.pool_morph_or_suspend,
+            pool_has_rooms: self.pool_has_rooms,
             hypothesized_for: self.hypothesized_for,
             seen: self.seen.clone(),
             decision_memory: self.decision_memory.clone(),
@@ -689,7 +692,7 @@ mod card_history_tests {
                 .as_mut()
                 .unwrap()
                 .change_counters(CounterKind::PlusOnePlusOne, amount - 1);
-            game.resolve_combat_damage();
+            game.resolve_combat_damage().unwrap();
             let [trigger] = game.state.pending_triggers.as_slice() else {
                 panic!("one Hatcher trigger")
             };
@@ -705,7 +708,7 @@ mod card_history_tests {
             assert_eq!(restored.selected_witness().unwrap(), witness);
             let game = restored.game.as_mut().unwrap();
             assert!(game.flush_triggers().is_none());
-            game.resolve_top_of_stack();
+            game.resolve_top_of_stack().unwrap();
             assert_eq!(
                 game.state.permanents[source]
                     .as_ref()
@@ -820,7 +823,7 @@ mod card_history_tests {
                     .unwrap();
                 tests::check_stack_combat_hit(&input, (permanent == hit).then_some(victim));
             }
-            game.resolve_top_of_stack();
+            game.resolve_top_of_stack().unwrap();
             assert_eq!(game.state.permanents[token].is_none(), permanent == hit);
             if permanent == other {
                 let mut countered = pending.restore(RestoreOptions::default()).unwrap();
@@ -920,7 +923,7 @@ mod card_history_tests {
         let repeated = branch_env.game.as_mut().unwrap();
         let id = countered.state.stack_objects.last().unwrap().id();
         countered.counter_ability(id, None);
-        repeated.resolve_top_of_stack();
+        repeated.resolve_top_of_stack().unwrap();
         assert_eq!(repeated.characteristics(source).power, 2);
         assert_eq!(countered.characteristics(source).power, 1);
 
@@ -983,11 +986,11 @@ mod card_history_tests {
         bury("Fiendish Panda");
         bury("Serra Angel");
         game.gain_life(player, 3);
-        assert!(game.stabilize_before_priority().is_none());
-        game.resolve_top_of_stack();
+        assert!(game.stabilize_before_priority().unwrap().is_none());
+        game.resolve_top_of_stack().unwrap();
         assert_eq!(game.characteristics(panda).power, 4);
         let dead = game.move_object(game.permanent_object(panda).unwrap(), ZoneType::Graveyard);
-        let choice = game.stabilize_before_priority().unwrap();
+        let choice = game.stabilize_before_priority().unwrap().unwrap();
         let targets: Vec<_> = choice
             .actions
             .iter()
@@ -1038,7 +1041,7 @@ mod card_history_tests {
                         3
                     );
                 }
-                game.resolve_top_of_stack();
+                game.resolve_top_of_stack().unwrap();
                 assert_eq!(
                     game.state.zones.zone_of(game.state.object_of(card)),
                     Some(if move_target {

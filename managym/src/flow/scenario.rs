@@ -23,6 +23,21 @@ use crate::{
     },
 };
 
+#[cfg(test)]
+pub(crate) fn exile_card(game: &mut Game, object: ObjectId, face_down: bool) -> ObjectId {
+    game.move_object_with_entry(
+        game.latest_appearance(object).unwrap(),
+        ZoneType::Exile,
+        ZoneEntry {
+            face_down,
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .arrival
+    .into_id()
+}
+
 /// The checked-in, provenance-bearing name fixture adds no playable definitions.
 /// Shared by native, policy and Academy proofs; never installed by game setup.
 pub(crate) fn naming_fixture_vocabulary() -> Arc<NameVocabulary> {
@@ -71,7 +86,7 @@ impl Game {
     ) -> PermanentId {
         self.state
             .place_object(object, controller, ZoneType::Battlefield);
-        self.install_permanent(object, controller, entry, turn, sick)
+        self.install_permanent(object, controller, entry, turn, sick, false)
     }
 
     /// Replace only a pending naming decision with the validated large fixture.
@@ -123,13 +138,6 @@ impl Game {
         self.policy_history = Default::default();
         self.decision_memory = Default::default();
         self.set_day_night(to);
-    }
-
-    /// Direct placement bypasses the knowledge hooks of ordinary zone moves;
-    /// drop every fact about `player`'s hidden zones it could falsify.
-    fn scenario_forget_knowledge(&mut self, player: PlayerId) {
-        self.state.known_library_mut(player).forget_order();
-        self.state.known_hand_mut(player).clear();
     }
 
     /// Move every card in `player`'s hand to the bottom of their library.
@@ -211,6 +219,18 @@ impl Game {
         self.policy_history = Default::default();
         self.decision_memory = Default::default();
         Ok(self.place_injected_permanent(object_id, player, ZoneEntry::default(), 0, !ready))
+    }
+
+    /// Exile `object` face down through the zone-change authority (CR 406.3a),
+    /// as foretell does, and return the exiled object.
+    pub fn scenario_exile_face_down(&mut self, object: ObjectId) -> Option<ObjectId> {
+        let appearance = self.latest_appearance(object)?;
+        let face_down = ZoneEntry {
+            face_down: true,
+            ..ZoneEntry::default()
+        };
+        self.move_object_with_entry(appearance, ZoneType::Exile, face_down)
+            .map(|moved| moved.arrival.into_id())
     }
 
     /// Recompute the current priority action space after state injection.

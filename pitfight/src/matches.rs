@@ -2,7 +2,7 @@ use crate::builds::{Labels, Submission};
 use managym::{
     agent::{GameSnapshot, RestoreOptions},
     decision::{Command, Observation},
-    pitfight::{build_list, submitted_slots, DecklistDisclosure, FightResult, Outcome},
+    pitfight::{build_list, submitted_slots, CardPool, DecklistDisclosure, FightResult, Outcome},
     Env,
 };
 use serde_json::{json, Value};
@@ -51,17 +51,41 @@ impl Battle {
             Some(value) if value == "closed" => DecklistDisclosure::Closed,
             _ => return Err(REPLAY),
         };
-        let admitted = Submission::replay(
+        // Closed snapshots predating graveyard ordering omit the flag. The
+        // full comparison below checks both seats against this same rule.
+        let closed_graveyard_order = match disclosure {
+            DecklistDisclosure::Open => false,
+            DecklistDisclosure::Closed => match configs[0].get("closed_graveyard_order") {
+                None => false,
+                Some(value) => value.as_bool().ok_or(REPLAY)?,
+            },
+        };
+        // A cube can contain cards neither seat submitted. Its order also
+        // determines which cards the recorded random draws select.
+        let pool = match replay.get("sealed_packs") {
+            None => CardPool::catalog(),
+            Some(source) => {
+                let managym::state::player::SealedPacks::Cube { pool } =
+                    serde_json::from_value(source.clone()).map_err(|_| REPLAY)?
+                else {
+                    return Err(REPLAY);
+                };
+                CardPool::new(pool).map_err(|_| REPLAY)?
+            }
+        };
+        let (mut setup, labels) = Submission::replay(
             stage.try_into().map_err(|_| REPLAY)?,
             builds,
             map,
             disclosure,
+            pool,
         )
         .map_err(|_| REPLAY)?;
-        let mut battle = Self::start(seed, admitted).map_err(|_| REPLAY)?;
+        setup.closed_graveyard_order = closed_graveyard_order;
+        let mut battle = Self::start(seed, (setup, labels)).map_err(|_| REPLAY)?;
         // Snapshot v1 splits the start across format and player_configs (including sideboards).
         let initial: Value = serde_json::from_str(&battle.replay_json()?).map_err(|_| REPLAY)?;
-        for key in ["format", "player_configs"] {
+        for key in ["format", "player_configs", "sealed_packs"] {
             if initial[key] != replay[key] {
                 return Err(REPLAY);
             }
@@ -287,6 +311,98 @@ mod tests {
     }
 
     #[test]
+    fn restore_preserves_the_recorded_graveyard_rule_after_an_action() {
+        for (visibility, cube_with_order, ordered) in [
+            ("closed", false, false),
+            ("closed", true, true),
+            ("open", true, false),
+        ] {
+            let mut data = submission();
+            data["buildVisibility"] = json!(visibility);
+            if cube_with_order {
+                data["cardPool"] = json!([
+                    "Bonecrusher Giant",
+                    "Lightning Bolt",
+                    "Captain Lannery Storm",
+                    "Corpse Dance",
+                ]);
+            }
+            let builds = data["builds"].to_string();
+            let mut game = Battle::create(7, &data.to_string()).unwrap();
+            game.env.step(0).unwrap();
+            let raw = game.replay_json().unwrap();
+            let replay: Value = serde_json::from_str(&raw).unwrap();
+            for seat in replay["player_configs"].as_array().unwrap() {
+                assert_eq!(
+                    seat.get("closed_graveyard_order").cloned(),
+                    ordered.then_some(json!(true))
+                );
+            }
+            let restored = Battle::restore(&raw, &builds, "{}").unwrap();
+            assert_eq!(
+                restored.state_digest().unwrap(),
+                game.state_digest().unwrap()
+            );
+            assert_eq!(restored.replay_json().unwrap(), raw);
+        }
+    }
+
+    #[test]
+    fn restores_frozen_legacy_closed_snapshot() {
+        let raw = include_str!("../../managym/tests/fixtures/pitfight_legacy.jsonl")
+            .lines()
+            .next()
+            .unwrap();
+        let saved: Value = serde_json::from_str(raw).unwrap();
+        let cards = |seat: usize, section: &str, ids: &[&str]| {
+            ids.iter()
+                .enumerate()
+                .map(|(i, id)| json!({"instanceId": format!("{seat}-{section}-{i}"), "scryfallId": id}))
+                .collect::<Vec<_>>()
+        };
+        let basics = |seat: usize, lands: [&str; 3]| {
+            lands
+                .into_iter()
+                .enumerate()
+                .map(|(i, land)| json!({"instanceId": format!("{seat}-basic-{i}"), "land": land}))
+                .collect::<Vec<_>>()
+        };
+        let builds = json!([
+            {
+                "hand": cards(0, "hand", &[
+                    GIANT,
+                    "d573ef03-4730-45aa-93dd-e45ac1dbaf4a",
+                    "d4ddf9cc-40a7-4b4f-bb51-b08171453c9a",
+                ]),
+                "basics": basics(0, ["Mountain", "Mountain", "Plains"]),
+                "sideboard": cards(0, "side", &["2478a8d2-ca44-4c42-8d75-dd9cb1b59f61"]),
+                "upgrades": [],
+                "treasures": 2,
+                "poison": 3,
+            },
+            {
+                "hand": cards(1, "hand", &[
+                    "82d5ce46-7118-4ede-ba1d-c387e7ce16e7",
+                    "73f24785-c7b3-46ab-833e-666af3d86c63",
+                    "0b1a46ab-95cb-4c24-924f-fc2afd4fcac7",
+                ]),
+                "basics": basics(1, ["Plains", "Island", "Mountain"]),
+                "sideboard": cards(1, "side", &["02da8709-4228-4fed-9d2d-781e686661df"]),
+                "upgrades": [],
+                "treasures": 0,
+                "poison": 0,
+            },
+        ]);
+        let restored = Battle::restore(raw, &builds.to_string(), "{}").unwrap();
+        assert_eq!(
+            restored.state_digest().unwrap(),
+            saved["state_digest"].as_str().unwrap()
+        );
+        let reexported: Value = serde_json::from_str(&restored.replay_json().unwrap()).unwrap();
+        assert_eq!(reexported["player_configs"], saved["player_configs"]);
+    }
+
+    #[test]
     fn visibility_round_trips_without_resubmitting_pool() {
         for (mut data, target, face) in [
             (submission(), GIANT, "Stomp"),
@@ -348,6 +464,92 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn booster_tutor_restores_the_custom_pool_before_and_after_picking() {
+        use managym::agent::decision_surface::{DecisionVerb, PublicCommitment};
+        let mut data = submission();
+        let tutor = "cae082e5-f757-4e7e-9d8c-7d916adf3308";
+        data["printingMap"] = json!({(tutor): "a6eab631-77d8-4fc2-9305-a299ecf33e46"});
+        data["cardPool"] = json!([
+            "Opt",
+            "Booster Tutor",
+            "Bonecrusher Giant",
+            "Lightning Bolt",
+            "Captain Lannery Storm",
+            "Dark Ritual"
+        ]);
+        data["builds"][0]["hand"][0]["scryfallId"] = json!(tutor);
+        for basic in data["builds"][0]["basics"].as_array_mut().unwrap() {
+            basic["land"] = json!("Swamp");
+        }
+        let mut game = Battle::create(7, &data.to_string()).unwrap();
+        let restore = |game: &Battle| {
+            let raw = game.replay_json().unwrap();
+            let restored = Battle::restore(
+                &raw,
+                &data["builds"].to_string(),
+                &data["printingMap"].to_string(),
+            )
+            .unwrap();
+            let snapshot: Value = serde_json::from_str(&restored.replay_json().unwrap()).unwrap();
+            assert_eq!(snapshot["sealed_packs"]["pool"], data["cardPool"]);
+            assert_eq!(
+                game.state_digest().unwrap(),
+                restored.state_digest().unwrap()
+            );
+            for seat in 0..2 {
+                assert_eq!(
+                    game.view_json(seat).unwrap(),
+                    restored.view_json(seat).unwrap()
+                );
+            }
+            restored
+        };
+        for _ in 0..12 {
+            let frame = game.env.semantic_decision_frame().unwrap();
+            let pick = frame
+                .offers
+                .iter()
+                .find(|o| o.verb == DecisionVerb::SelectCard && o.label.contains("Dark Ritual"));
+            if pick.is_some() {
+                game = restore(&game);
+            }
+            let offer = pick.or_else(|| frame.offers.iter().find(|o| matches!(&o.public_commitment, Some(PublicCommitment::Cast {card}) if card == "Booster Tutor")))
+                .or_else(|| frame.offers.iter().find(|o| o.verb == DecisionVerb::PassPriority))
+                .unwrap_or(&frame.offers[0]);
+            let command = Command {
+                command_id: format!("play-{}", frame.revision),
+                expected_revision: frame.revision,
+                offer_id: offer.id.0,
+                object_preconditions: frame
+                    .object_candidates
+                    .into_iter()
+                    .filter(|c| c.offer_id == offer.id.0)
+                    .collect(),
+            };
+            game.apply_json(
+                frame.actor.into(),
+                &serde_json::to_string(&command).unwrap(),
+            )
+            .unwrap();
+            if pick.is_some() {
+                let restored = restore(&game);
+                let view = restored.env.decision_view(0).unwrap();
+                let ritual = view
+                    .board
+                    .agent_cards
+                    .iter()
+                    .find(|c| c.name == "Dark Ritual")
+                    .expect("picked Dark Ritual in hand");
+                assert!(!submitted_slots(&restored.env, 0).contains_key(&ritual.id));
+                let submitted = build_list(&restored.env, 0, 0).unwrap();
+                assert!(!submitted.main.iter().any(|e| e.name == "Dark Ritual"));
+                return;
+            }
+        }
+        panic!("no pack choice");
     }
 
     #[test]

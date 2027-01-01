@@ -624,11 +624,12 @@ fn painters_servant_colors_cards_in_hand_for_cast_prohibitions() {
     let warden_card = card_of(&s, warden);
     s.game_mut().state[warden_card].statics = vec![StaticAbility::PlayerHas {
         who: Actor::Opponent,
-        modification: Box::new(Modification::CantCast(Box::new(CardPredicate {
-            colors_any: [Color::Blue].into_iter().collect(),
-            ..Default::default()
-        }))),
+        modification: Box::new(Modification::CantCast(Box::new(
+            CardPredicate::default()
+                .with(|fields| fields.colors_any = [Color::Blue].into_iter().collect()),
+        ))),
         condition: None,
+        enchanted: false,
     }];
     let thunder = move_to_hand(&mut s, "Rolling Thunder");
     assert!(castable_with_pool(&mut s, "1RR", thunder));
@@ -1056,14 +1057,14 @@ fn crucible_kitchen_finks_persists_when_destroyed_as_an_enchantment() {
 fn crucible_duplicate_persist_triggers_only_return_kitchen_finks_once() {
     use crate::support::game::{five_color_setup, until_end_of_turn};
     use crate::support::play::{cast, pay_rest, resolve_top, settle};
-    use managym::state::{ability::Ability, effect::Modification};
+    use managym::state::{ability::TriggeredAbility, effect::Modification};
 
     let mut s = five_color_setup(&["Kitchen Finks", "Pyroclasm"]);
     let finks = s.force_permanent_on_battlefield(0, "Kitchen Finks");
     until_end_of_turn(
         &mut s,
         finks,
-        Modification::GrantTriggered(Box::new(Ability::persist())),
+        Modification::GrantTriggered(Box::new(TriggeredAbility::persist())),
     );
     cast(&mut s, "Pyroclasm");
     pay_rest(&mut s);
@@ -1204,4 +1205,168 @@ mod woodfall_primus {
         let back = permanent_of(&s, crate::support::inspect::now(&s, primus)).expect("persisted");
         assert_eq!(counters_of(&s, back, CounterKind::MinusOneMinusOne), 1);
     }
+}
+
+/// CR 605.3c: a Sunken Ruins's fee may be paid with another Ruins's output, so
+/// Swamp + two Ruins pay {1}{B}{B}, while two Ruins alone cannot start the chain.
+#[test]
+fn sunken_ruins_chain_through_a_second_ruins() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::castable,
+    };
+    use managym::state::player::ManaPayment;
+
+    for (extra, expected) in [
+        (Some("Swamp"), true),
+        (Some("Mountain"), false),
+        (None, false),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Sunken Ruins", "Sunken Ruins", "Phyrexian Arena"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Sunken Ruins");
+        s.force_permanent_on_battlefield(0, "Sunken Ruins");
+        if let Some(land) = extra {
+            s.force_permanent_on_battlefield(0, land);
+        }
+        let arena = move_to_hand(&mut s, "Phyrexian Arena");
+        assert_eq!(castable(&mut s, arena), expected, "{extra:?} + two Ruins");
+    }
+}
+
+/// CR 605.3c: Sunken Ruins's {U/B} filter must be paid by another source, and
+/// its two mana then pay a {B}{B} cost whichever color paid the fee.
+#[test]
+fn sunken_ruins_filters_hybrid_fee_into_two_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::castable,
+    };
+    use managym::state::player::ManaPayment;
+
+    for (basic, expected) in [("Swamp", true), ("Island", true), ("Mountain", false)] {
+        let mut s = five_color_unfunded_setup(&["Sunken Ruins", basic, "Timeline Culler"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Sunken Ruins");
+        let culler = move_to_hand(&mut s, "Timeline Culler");
+        assert!(!castable(&mut s, culler), "Ruins alone pays {{C}}");
+        s.force_permanent_on_battlefield(0, basic);
+        assert_eq!(castable(&mut s, culler), expected, "{basic} + Ruins for BB");
+    }
+}
+
+mod murderous_redcap {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{counters_of, permanent_of, zone_of},
+        play::{bolt, cast, pass_until, pay_rest, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    /// The enter trigger deals damage equal to its power to any target.
+    #[test]
+    fn enters_dealing_its_power_to_any_target() {
+        let mut s = five_color_setup(&["Murderous Redcap"]);
+        cast(&mut s, "Murderous Redcap");
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(1, 18);
+    }
+
+    /// Persist returns it once with a -1/-1 counter (so the ETB reads power 1),
+    /// and the second death sticks.
+    #[test]
+    fn persists_once_with_a_minus_counter_and_then_stays_dead() {
+        let mut s = five_color_setup(&["Murderous Redcap", "Lightning Bolt"]);
+        let redcap = s.force_permanent_on_battlefield(0, "Murderous Redcap");
+        let card = crate::support::inspect::card_of(&s, redcap);
+        bolt(&mut s, redcap);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(1, 19);
+        let back = permanent_of(&s, card).expect("persisted");
+        assert_eq!(counters_of(&s, back, CounterKind::MinusOneMinusOne), 1);
+        assert_eq!(s.game().characteristics(back).pt(), (1, 1));
+        bolt(&mut s, back);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Graveyard)
+        );
+        assert!(permanent_of(&s, card).is_none());
+    }
+
+    /// Ruling 2008-05-01: with the enter trigger on the stack, killing the
+    /// Redcap does not shrink the damage; it uses the power it last had (2),
+    /// not the 1/1 that persist returns.
+    #[test]
+    fn damage_uses_last_known_power_when_it_dies_in_response() {
+        let mut s = five_color_setup(&["Murderous Redcap", "Lightning Bolt"]);
+        cast(&mut s, "Murderous Redcap");
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let redcap = crate::support::inspect::permanent_named(&s, "Murderous Redcap");
+        bolt(&mut s, redcap);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        // 2 from the original (last-known power) trigger, 1 from the persisted copy.
+        s.assert_life(1, 17);
+    }
+
+    /// A creature that already carries a -1/-1 counter does not persist.
+    #[test]
+    fn a_minus_counter_stops_persist() {
+        let mut s = five_color_setup(&["Murderous Redcap", "Lightning Bolt"]);
+        let redcap = s.force_permanent_on_battlefield(0, "Murderous Redcap");
+        let card = crate::support::inspect::card_of(&s, redcap);
+        set_counters(&mut s, redcap, CounterKind::MinusOneMinusOne, 1);
+        bolt(&mut s, redcap);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Graveyard)
+        );
+    }
+}
+
+#[test]
+fn wurmcoil_lifelink_precedes_kitchen_finks_persist_and_entry() {
+    use crate::support::{
+        game::{clear_summoning_sickness, response_priority_setup},
+        inspect::{card_of, permanent_of, zone_of},
+        play::{attack_with, pass_until, resolve_top},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = response_priority_setup(&["Kitchen Finks", "Wurmcoil Engine"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Wurmcoil Engine");
+    let finks = s.force_permanent_on_battlefield(1, "Kitchen Finks");
+    let card = card_of(&s, finks);
+    clear_summoning_sickness(&mut s, wurm);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, wurm);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    s.assert_life(0, 26);
+    s.assert_life(1, 20);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    let returned = permanent_of(&s, card).unwrap();
+    assert_eq!(s.game().characteristics(returned).pt(), (2, 1));
+    s.assert_life(1, 20);
+    resolve_top(&mut s);
+    s.assert_life(1, 22);
 }

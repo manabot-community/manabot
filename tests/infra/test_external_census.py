@@ -77,7 +77,10 @@ def test_census_requires_a_row_for_each_method_at_the_pins(
             ]
         ),
     )
-    write(cards / "data/tokens.json", '[{"key": "token.spirit"}]')
+    write(
+        cards / "data/tokens.json",
+        '[{"key":"token.spirit","name":"Spirit","abilities":["MultiKicker"]}]',
+    )
     assert external_census.catalog_faces(tmp_path) == {
         "frontface": "abc.front_face",
         "reverseface": "abc.front_face",
@@ -155,6 +158,11 @@ def test_census_requires_a_row_for_each_method_at_the_pins(
     assert "missing ledger rows: 0" in output
     assert "stale ledger rows: 1" in output
     assert "106.7 #1: needs reverse-face, now a catalog card" in output
+    cr.write_text(json.dumps(dict(example, needs=["multi-kicker", "spirit"])))
+    assert not external_census.check(tmp_path)
+    output = capsys.readouterr().out
+    assert "stale ledger rows: 1" in output
+    assert "106.7 #1: needs multi-kicker, now used by tokens.json" in output
     cr.write_text(original + "{")
     with pytest.raises(ValueError, match=r"cr_examples\.jsonl:2: "):
         external_census.check(tmp_path)
@@ -166,13 +174,14 @@ def test_census_requires_a_row_for_each_method_at_the_pins(
         f"{xmage_dir}/cards/OtherSpellTest.java",
         "checksCompanionSpell",
         "needs",
-        needs=["reverse-face"],
+        needs=["reverse-face", "prepared"],
     )
     add_row("forge", f"{forge_dir}/{forge_file}", "renamedUpstream", "tested")
     assert not external_census.check(tmp_path)
     output = capsys.readouterr().out
-    assert "stale ledger rows: 2" in output
+    assert "stale ledger rows: 3" in output
     assert "needs reverse-face, now a catalog card" in output
+    assert "needs prepared, now used by abc.json" in output
     assert "renamedUpstream: no such test at the pin" in output
     ledger.write_text(rows)
 

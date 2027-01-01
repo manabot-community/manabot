@@ -37,6 +37,7 @@ jobs:
       frontend: ${{ steps.classify.outputs.frontend }}
       clean_machine_play: ${{ steps.classify.outputs.clean_machine_play }}
       engine_budget: ${{ steps.classify.outputs.engine_budget }}
+      stress_states: ${{ steps.classify.outputs.stress_states }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -417,7 +418,10 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Provision proof Chromium
-        run: npx --yes playwright@1.61.1 install --with-deps chromium
+        run: |
+          # Chromium uses Ubuntu packages and does not need the runner's Microsoft feed.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.{list,sources}
+          npx --yes playwright@1.61.1 install --with-deps chromium
 
       - name: Prove clean launch and offline reload
         run: ./scripts/verify-clean-machine
@@ -451,10 +455,68 @@ jobs:
     with:
       measure: ${{ inputs.measure || '' }}
 
+  stress-states:
+    name: Stress States Sentinel
+    needs: [changes]
+    if: needs.changes.outputs.stress_states == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_BUILD_JOBS: '2'
+      STRESS_ARTIFACT: target/stress-states
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      # Match the nightly job ID and workspace to reuse its release cache.
+      - name: Cache Rust artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            managym -> target
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.13'
+          enable-cache: false
+
+      - name: Build bench_states
+        timeout-minutes: 15
+        run: cargo build --release --locked --features benchmark --manifest-path managym/Cargo.toml --example bench_states
+
+      - name: Run stress states
+        timeout-minutes: 8
+        run: |
+          uv run --no-project --python 3.13 python scripts/stress_states.py \
+            --artifact "$STRESS_ARTIFACT" --sentinels
+
+      - name: Publish the stress states summary
+        if: always()
+        run: |
+          if [[ -f "$STRESS_ARTIFACT/summary.md" ]]; then
+            cat "$STRESS_ARTIFACT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload the stress states report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stress-states-sentinel
+          path: ${{ env.STRESS_ARTIFACT }}
+          if-no-files-found: ignore
+
   result:
     name: Tests Result
     runs-on: ubuntu-latest
-    needs: [changes, rust, python-unit, integration, academy-integration, protocol-v1, semantic-conformance, frontend, clean-machine-play, engine-budget]
+    needs: [changes, rust, python-unit, integration, academy-integration, protocol-v1, semantic-conformance, frontend, clean-machine-play, engine-budget, stress-states]
     if: always()
     steps:
       - name: Check all jobs
@@ -472,6 +534,7 @@ jobs:
             frontend=${{ needs.frontend.result }}
             clean-machine-play=${{ needs.clean-machine-play.result }}
             engine-budget=${{ needs.engine-budget.result }}
+            stress-states=${{ needs.stress-states.result }}
         run: |
           [ "$CHANGES" = success ] || exit 1
           failed=0

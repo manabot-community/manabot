@@ -1,8 +1,8 @@
 use managym::{
     agent::{action::ActionSpaceKind, observation::Observation},
-    flow::turn::StepKind,
+    flow::{combat::AttackTarget, turn::StepKind},
     state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         game_object::{PermanentId, PlayerId, Target},
         permanent::CounterKind,
         predicate::CardPredicate,
@@ -98,6 +98,7 @@ fn cr_509_1c_required_blocker_and_second_creature_must_block_menace() {
     s.game_mut().state[card]
         .statics
         .push(StaticAbility::Restriction(StaticRestriction {
+            any_zone: false,
             scope: StaticScope::This,
             kind: Restriction::BlocksEachCombat,
             unless: None,
@@ -122,7 +123,7 @@ fn cr_509_1c_required_blocker_and_second_creature_must_block_menace() {
 fn cr_509_3f_recoloring_a_blocker_does_not_retroactively_trigger() {
     use crate::support::{inspect::card_of, play::resolve_top};
     use managym::state::{
-        ability::{Ability, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
+        ability::{Effect, ObjectSelector, TriggerCondition, TriggerSubject, TriggeredAbility},
         effect::Modification,
         mana::Color,
         predicate::CardPredicate,
@@ -138,13 +139,12 @@ fn cr_509_3f_recoloring_a_blocker_does_not_retroactively_trigger() {
     inject_ability(
         &mut s,
         bear_card,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::BecomesBlocked {
                 subject: TriggerSubject::This,
-                by: Some(CardPredicate {
-                    colors_any: vec![Color::White],
-                    ..Default::default()
-                }),
+                by: Some(
+                    CardPredicate::default().with(|fields| fields.colors_any = vec![Color::White]),
+                ),
             },
             intervening_if: None,
             program: vec![Effect::at_end_of_combat(
@@ -201,7 +201,7 @@ fn cr_509_3_becomes_blocked_distinguishes_plain_and_per_blocker_triggers() {
         play::{attack_with, pass_until},
     };
     use managym::state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         predicate::CardPredicate,
     };
 
@@ -220,7 +220,7 @@ fn cr_509_3_becomes_blocked_distinguishes_plain_and_per_blocker_triggers() {
         inject_ability(
             &mut s,
             attacker_card,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::BecomesBlocked {
                     subject: TriggerSubject::This,
                     by,
@@ -247,7 +247,7 @@ fn cr_509_3_blocks_distinguishes_plain_and_per_attacker_triggers() {
         play::{attack_with, pass_until},
     };
     use managym::state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         mana::Color,
         predicate::CardPredicate,
     };
@@ -258,10 +258,7 @@ fn cr_509_3_blocks_distinguishes_plain_and_per_attacker_triggers() {
     let blocker_card = card_of(&setup, blocker);
     clear_summoning_sickness(&mut setup, attacker);
 
-    let white = CardPredicate {
-        colors_any: vec![Color::White],
-        ..Default::default()
-    };
+    let white = CardPredicate::default().with(|fields| fields.colors_any = vec![Color::White]);
     for (predicate, expected) in [
         (None, [blocker].as_slice()),
         (Some(CardPredicate::default()), [attacker].as_slice()),
@@ -271,7 +268,7 @@ fn cr_509_3_blocks_distinguishes_plain_and_per_attacker_triggers() {
         inject_ability(
             &mut s,
             blocker_card,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::Blocks {
                     subject: TriggerSubject::This,
                     attacker: predicate,
@@ -336,7 +333,7 @@ fn effect_block_fixture() -> (Scenario, [PermanentId; 2], PermanentId) {
         },
     ]
     .into_iter()
-    .map(|condition| Ability::Triggered {
+    .map(|condition| TriggeredAbility {
         condition,
         intervening_if: None,
         program: vec![Effect::gain_life(1)].into(),
@@ -627,7 +624,7 @@ fn cr_509_effect_block_trigger_resolves_on_counterpart_and_chosen_target() {
     let (mut s, [attacker, source], blocker) = effect_block_fixture();
     let source_card = card_of(&s, source);
     let spec = TargetSpec::creature_you_control();
-    s.game_mut().state[source_card].abilities = vec![Ability::Triggered {
+    s.game_mut().state[source_card].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::BecomesBlocked {
             subject: TriggerSubject::any(CardPredicate::creature()),
             by: Some(CardPredicate::creature()),
@@ -723,4 +720,258 @@ fn cr_509_effect_and_entering_blockers_deal_and_receive_combat_damage() {
     assert_eq!(s.game().state.permanents[bear].as_ref().unwrap().damage, 1);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
     s.assert_life(1, 20);
+}
+
+mod unblocked {
+    use super::*;
+    use crate::support::{
+        inspect::card_of,
+        play::{attack_with_group, choose, pass_until, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::ability::{Actor, AttackedKind, Per, PlayerSelector},
+    };
+
+    const ISSHIN: &str = "Isshin, Two Heavens as One";
+    const JACE: &str = "The Theorist, Jace Beleren";
+
+    fn setup(per: Per, attacked: Actor, attacked_kind: AttackedKind) -> Scenario {
+        let mut s =
+            five_color_unfunded_setup(&["Bear Cub", "Hill Giant", "Gray Ogre", JACE, ISSHIN]);
+        let watcher = s.force_permanent_on_battlefield(1, "Mountain");
+        let source = card_of(&s, watcher);
+        inject_ability(
+            &mut s,
+            source,
+            TriggeredAbility {
+                condition: TriggerCondition::AttacksUnblocked {
+                    subject: TriggerSubject::matching(
+                        Actor::Opponent,
+                        CardPredicate::creature(),
+                        false,
+                    ),
+                    per,
+                    attacked,
+                    attacked_kind,
+                },
+                intervening_if: None,
+                program: vec![Effect::GainLife {
+                    who: PlayerSelector::TriggeringPlayer,
+                    amount: 1.into(),
+                }]
+                .into(),
+            },
+        );
+        s
+    }
+
+    #[test]
+    fn cr_509_3g_object_and_batch_count_only_unblocked_attackers() {
+        for per in [Per::Object, Per::Batch] {
+            let mut s = setup(per, Actor::You, AttackedKind::Player);
+            let attackers = ["Bear Cub", "Hill Giant"].map(|name| {
+                let id = s.force_permanent_on_battlefield(0, name);
+                clear_summoning_sickness(&mut s, id);
+                id
+            });
+            // Isshin doubles attack declarations, not CR 509.3g triggers.
+            // https://github.com/Card-Forge/forge/blob/master/forge-gui/res/cardsfolder/i/isshin_two_heavens_as_one.txt
+            let blocker = s.force_permanent_on_battlefield(1, ISSHIN);
+            s.advance_to_step(StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &attackers);
+            s.advance_to_step(StepKind::DeclareBlockers);
+            for block in [false, true] {
+                let mut s = s.clone();
+                if block {
+                    choose(
+                        &mut s,
+                        |a| matches!(a, Action::DeclareBlocker{attacker: Some(id), ..} if *id == attackers[0]),
+                    );
+                } else {
+                    s.decline_block();
+                }
+                pass_until(&mut s, ActionSpaceKind::Priority);
+                let expected = &attackers[usize::from(block)..];
+                assert_eq!(s.current_step(), StepKind::DeclareBlockers);
+                match per {
+                    Per::Object => assert_block_trigger_contexts(&s, expected),
+                    Per::Batch => {
+                        let [StackObject::TriggeredAbility(trigger)] =
+                            s.game().state.stack_objects.as_slice()
+                        else {
+                            panic!("expected one batch")
+                        };
+                        assert_eq!(trigger.triggering_amount, expected.len() as i32);
+                        assert_eq!(trigger.player, Some(PlayerId(0)));
+                    }
+                }
+                if !block {
+                    assert!(s.game_mut().make_creature_block(blocker, attackers[0]));
+                    assert!(s.game_mut().make_attacker_blocked(attackers[1]));
+                }
+                for id in attackers {
+                    let object = card_of(&s, id);
+                    move_card(&mut s, object, ZoneType::Hand);
+                }
+                settle(&mut s);
+                s.assert_life(0, if !block && per == Per::Object { 22 } else { 21 });
+                s.assert_life(1, 20);
+            }
+        }
+    }
+
+    #[test]
+    fn cr_509_3g_only_attackers_present_at_declaration_trigger() {
+        let mut s = setup(Per::Object, Actor::You, AttackedKind::Player);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        let enter = |s: &mut Scenario| {
+            s.game_mut()
+                .create_token_attacking(
+                    "token.goblin_1_1_r",
+                    PlayerId(0),
+                    AttackTarget::Player(PlayerId(1)),
+                )
+                .unwrap()
+        };
+        let early = enter(&mut s);
+        s.advance_to_step(StepKind::DeclareBlockers);
+        assert_block_trigger_contexts(&s, &[early]);
+        enter(&mut s);
+        settle(&mut s);
+        s.assert_life(0, 21);
+        assert_eq!(s.current_step(), StepKind::DeclareBlockers);
+    }
+
+    #[test]
+    fn cr_509_1h_losing_the_only_blocker_does_not_trigger() {
+        let mut s = setup(Per::Object, Actor::You, AttackedKind::Player);
+        let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let attacker = s.force_permanent_on_battlefield(0, "Bear Cub");
+        clear_summoning_sickness(&mut s, attacker);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[attacker]);
+        s.advance_to_step(StepKind::DeclareBlockers);
+        s.declare_block();
+        assert_block_trigger_contexts(&s, &[]);
+        let object = card_of(&s, blocker);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        assert!(s.game().state.combat.as_ref().unwrap().is_blocked(attacker));
+        s.advance_to_step(StepKind::CombatDamage);
+        s.assert_life(0, 20);
+        s.assert_life(1, 20);
+    }
+
+    #[test]
+    fn cr_509_3g_a_departed_planeswalker_leaves_no_defender() {
+        for (actor, kind, live, departed) in [
+            (Actor::You, AttackedKind::Player, false, false),
+            (Actor::You, AttackedKind::PlayerOrPlaneswalker, true, false),
+            (Actor::AnyPlayer, AttackedKind::Any, true, true),
+        ] {
+            let mut s = setup(Per::Object, actor, kind);
+            let walker = s.force_permanent_on_battlefield(1, JACE);
+            set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+            let object = card_of(&s, walker);
+            s.advance_to_step(StepKind::DeclareAttackers);
+            let token = s
+                .game_mut()
+                .create_token_attacking(
+                    "token.goblin_1_1_r",
+                    PlayerId(0),
+                    AttackTarget::Permanent(object),
+                )
+                .unwrap();
+            for (remove, expected) in [(false, live), (true, departed)] {
+                let mut s = s.clone();
+                if remove {
+                    move_card(&mut s, object, ZoneType::Hand);
+                }
+                s.advance_to_step(StepKind::DeclareBlockers);
+                assert_block_trigger_contexts(
+                    &s,
+                    if expected {
+                        std::slice::from_ref(&token)
+                    } else {
+                        &[]
+                    },
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn cr_509_cant_block_alone_requires_company_only_at_declaration() {
+    use crate::support::play::{attack_with_group, choose, settle};
+    use managym::{
+        agent::action::Action,
+        state::{card::Restriction, effect::Modification},
+    };
+    for partner in [false, true] {
+        for split in [false, true] {
+            let mut s =
+                five_color_setup(&["Bear Cub", "Gray Ogre", "Runeclaw Bear", "Canyon Crawler"]);
+            let attackers =
+                ["Bear Cub", "Gray Ogre"].map(|name| s.force_permanent_on_battlefield(0, name));
+            for id in attackers {
+                clear_summoning_sickness(&mut s, id);
+            }
+            let other = partner.then(|| s.force_permanent_on_battlefield(1, "Runeclaw Bear"));
+            let beast = s.force_permanent_on_battlefield(1, "Canyon Crawler");
+            for kind in [Restriction::CantBlockAlone, Restriction::BlocksEachCombat] {
+                until_end_of_turn(&mut s, beast, Modification::Restriction(kind));
+            }
+            until_end_of_turn(
+                &mut s,
+                attackers[0],
+                Modification::Restriction(Restriction::MustBeBlocked),
+            );
+            s.advance_to_step(StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &attackers);
+            s.advance_to_step(StepKind::DeclareBlockers);
+            let targets = |s: &Scenario| {
+                s.action_space()
+                    .actions
+                    .iter()
+                    .map(|action| match action {
+                        Action::DeclareBlocker { attacker, .. } => *attacker,
+                        _ => panic!("expected block"),
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let Some(other) = other else {
+                assert_eq!(targets(&s), [None]);
+                s.decline_block();
+                continue;
+            };
+            let order: Vec<_> = s
+                .game()
+                .state
+                .combat
+                .as_ref()
+                .unwrap()
+                .attackers()
+                .map(Some)
+                .collect();
+            assert_eq!(targets(&s), order);
+            let first = attackers[usize::from(split)];
+            choose(
+                &mut s,
+                |a| matches!(a,Action::DeclareBlocker {attacker:Some(id),..} if *id==first),
+            );
+            if split {
+                assert_eq!(targets(&s), [Some(attackers[0])]);
+            } else {
+                assert_eq!(targets(&s), order);
+            }
+            choose(
+                &mut s,
+                |a| matches!(a,Action::DeclareBlocker {attacker:Some(id),..} if *id==attackers[0]),
+            );
+            settle(&mut s);
+            s.game_mut().phase_out([other]);
+            assert!(s.game().state.combat.as_ref().unwrap().is_blocking(beast));
+        }
+    }
 }

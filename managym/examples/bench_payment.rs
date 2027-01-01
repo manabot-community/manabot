@@ -13,7 +13,6 @@ use managym::agent::action::{ActionSpaceKind, ActionType};
 use managym::agent::env::Env;
 use managym::allocator;
 use managym::benchmark_payments::{reset, snapshot, Metrics};
-use managym::state::player::ManaFloats;
 use managym::state::player::{DecklistMode, GameSetup, PlayerConfig};
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -30,19 +29,17 @@ fn replay(path: &str) {
     let decks: Vec<BTreeMap<String, usize>> =
         serde_json::from_str(literal(&source, "DECKS", "\n]\n")).unwrap();
     let actions: Vec<i64> = serde_json::from_str(literal(&source, "ACTIONS", "]\n")).unwrap();
-    let players = decks
+    let players: Vec<_> = decks
         .into_iter()
         .enumerate()
         .map(|(seat, deck)| PlayerConfig::new(format!("seat {seat}"), deck).submit_to_world())
         .collect();
     let mut env = Env::new(seed, true, false);
     env.reset(GameSetup {
-        format: None,
-        players,
         decklists: DecklistMode::Closed,
-        mana_floats: [ManaFloats::Off; 2],
-        mana_payment: Default::default(),
-        minimum_deck_size: managym::format::constructed::CONSTRUCTED_MIN_CARDS as u16,
+        // Reporter scripts contain only the original indexed action stream.
+        closed_graveyard_order: false,
+        ..GameSetup::from(players)
     })
     .unwrap();
     let mut digest = env.action_count().unwrap() as u64;
@@ -187,6 +184,19 @@ fn coupled() {
         let (payment, cast) = board(label, &battlefield, &["Gilded Lotus"], Some(28));
         assert!(payment.coupled_forks > 0, "{label} skipped coupled search");
         assert_eq!(cast, forests == 1, "{label}");
+    }
+    // Orcish Lumberjack's {G}{G}{G} plus the sacrificed Forest's own {G}
+    // makes four, so Gilded Lotus needs a second Forest and a bounded board
+    // of sacrifice candidates stays on the coupled path.
+    for (label, forests, payable) in [
+        ("lumberjack-unpayable", 1, false),
+        ("lumberjack-payable", 2, true),
+        ("lumberjack-forests-8", 8, true),
+    ] {
+        let battlefield = [("Orcish Lumberjack", 1), ("Forest", forests)];
+        let (payment, cast) = board(label, &battlefield, &["Gilded Lotus"], None);
+        assert!(payment.coupled_forks > 0, "{label} skipped coupled search");
+        assert_eq!(cast, payable, "{label}");
     }
 }
 

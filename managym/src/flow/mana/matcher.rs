@@ -59,8 +59,7 @@ pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
         let mut flow = Flow::new(&pips, |_| 1, 0);
         for (color, restriction, count) in pooled_units(pool) {
             flow.supply(u32::from(count), false, |(colors, generic, _)| {
-                colors.contains(color)
-                    && restriction.is_none_or(|r| r.allows_pip(&cost.purpose, *generic))
+                colors.contains(color) && cost.purpose.admits(restriction, *generic)
             });
         }
         flow.unpaid(pips.len() as u32);
@@ -72,7 +71,7 @@ pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
     }
     let mut available = [0_u32; 6];
     for (color, restriction, count) in pooled_units(pool) {
-        if restriction.is_none_or(|r| r.allows(&cost.purpose)) {
+        if cost.purpose.admits(restriction, false) {
             available[color] += u32::from(count);
         }
     }
@@ -133,7 +132,7 @@ impl Units {
     }
 
     fn pays(&self, pip: &Pip<'_>) -> bool {
-        !self.ordinary.intersection(pip.colors).is_empty()
+        (!self.ordinary.intersection(pip.colors).is_empty() && pip.purpose.allows_mana())
             || self
                 .restricted
                 .iter()
@@ -242,16 +241,17 @@ fn pays_with(output: &Mana, pip: &Pip<'_>) -> bool {
 /// An independent tap whose other costs are fixed amounts of mana and graveyard cards.
 /// Its output has no other resource effects. Only use this on independent projections.
 fn fixed_fee_tap(ability: &ManaActivation) -> bool {
-    ability.tap_source
+    !ability.facts.chooses_graveyard() && ability.tap_source
         && ability.chosen.is_none()
         && !ability.limited
-        && ability.source_departure.is_none()
+        // A counter tap already survived counter and source reservations.
+        // Its departure consumes nothing another tap could use.
+        && (ability.facts.counter_tap || (ability.source_departure.is_none()
+            && ability.counter_cost.is_none() && !ability.facts.sacrifices))
         && ability.life_cost == 0
         && ability.life_delta == 0
-        && ability.counter_cost.is_none()
         && !ability.facts.counters
         && !ability.facts.life
-        && !ability.facts.sacrifices
         && !ability.facts.funded_tap_cost
         && !ability.facts.exhaust_closes_reuse
         && !ability.facts.unverified_suffix
@@ -272,6 +272,7 @@ fn counted_unit_cost(ability: &ManaActivation) -> Option<&ChosenObjects> {
         && ability.source_departure.is_none()
         && ability.life_cost == 0
         && ability.life_delta == 0
+        && !ability.facts.chooses_graveyard()
         && ability.graveyard_exile == 0
         && !ability.facts.life
         && !ability.facts.unverified_suffix
@@ -526,6 +527,17 @@ impl SupplyIndex {
             },
             untapped,
         }
+    }
+
+    /// Unallocated units of a single mana combination share a color domain.
+    /// They have no permanent identity and cannot be tapped for another cost.
+    pub(super) fn add_split(&mut self, choices: &[Mana], remaining: u8) {
+        let mut supply = TapSupply::default();
+        for choice in choices {
+            supply.free.include_colors(choice);
+        }
+        supply.free.normalize();
+        self.classes.push((supply, u32::from(remaining)));
     }
 
     /// Remove one independent tap. Rebuild lazily if removing the first
@@ -891,7 +903,7 @@ impl SupplyIndex {
         let Some(budget) = demand.budget else {
             return (!incomplete()).then_some(false);
         };
-        let life_capacity = demand.life_capacity(budget);
+        let life_capacity = demand.life_capacity;
         let graveyard = self.has_graveyard_supply && budget.graveyard > 0;
         if let [pip] = demand.pips.as_slice() {
             if remaining_taps == 0 && !graveyard {
@@ -1024,8 +1036,7 @@ struct Pip<'a> {
 
 impl Pip<'_> {
     fn accepts(&self, color: usize, restriction: Option<&ManaRestriction>) -> bool {
-        self.colors.contains(color)
-            && restriction.is_none_or(|r| r.allows_pip(self.purpose, self.generic))
+        self.colors.contains(color) && self.purpose.admits(restriction, self.generic)
     }
 }
 
@@ -1035,6 +1046,7 @@ pub(super) struct Demand<'a> {
     total: u32,
     budget: Option<CostBudget>,
     life_eligible: u32,
+    life_capacity: u32,
 }
 
 impl<'a> Demand<'a> {
@@ -1059,6 +1071,7 @@ impl<'a> Demand<'a> {
             .any(|owed| matches!(owed, Obligation::Output { .. }));
         let mut pips = Pips::new();
         let mut total = 0_u32;
+        let mut payable = budget.most_payable();
         let mut budget = Some(budget);
         let mut life_eligible = 0;
         let mut include = |cost: &'a ManaCost, taps, fee| {
@@ -1147,7 +1160,11 @@ impl<'a> Demand<'a> {
             for &pair in &cost.hybrid {
                 push(
                     ManaTypeSet::hybrid(pair),
-                    Taps::None,
+                    if taps == Taps::Convoke {
+                        taps
+                    } else {
+                        Taps::None
+                    },
                     1,
                     life_allowed && life_colors & (pair[0].bit() | pair[1].bit()) != 0,
                     false,
@@ -1175,6 +1192,7 @@ impl<'a> Demand<'a> {
                 )?,
                 Obligation::Exile(count) => budget = budget.and_then(|b| b.exile(*count)),
                 Obligation::PayLife(cost) => {
+                    payable = payable.saturating_sub(cost.amount);
                     budget = budget
                         .filter(|_| cost.permits(life_colors))
                         .and_then(|b| b.pay(cost.amount));
@@ -1204,12 +1222,10 @@ impl<'a> Demand<'a> {
             total,
             budget,
             life_eligible,
+            // CR 601.2h: the combined payment must fit the life total
+            // even when exile would leave that total unchanged.
+            life_capacity: life_eligible.min(payable / LifePayment::LIFE),
         })
-    }
-
-    fn life_capacity(&self, budget: CostBudget) -> u32 {
-        self.life_eligible
-            .min(budget.most_payable() / LifePayment::LIFE)
     }
 
     /// No mana may be activated to make an otherwise unpaid life-only cost
@@ -1219,16 +1235,12 @@ impl<'a> Demand<'a> {
         if self.total == 0 {
             return Some(self.budget.is_some());
         }
-        if let (Some(budget), [pip]) = (self.budget, self.pips.as_slice()) {
+        if let (Some(_), [pip]) = (self.budget, self.pips.as_slice()) {
             let pooled = pooled_units(pool)
                 .filter(|&(color, restriction, _)| pip.accepts(color, restriction))
                 .map(|(_, _, count)| u32::from(count))
                 .sum::<u32>();
-            let life = if pip.life {
-                self.life_capacity(budget)
-            } else {
-                0
-            };
+            let life = if pip.life { self.life_capacity } else { 0 };
             if pooled + life >= pip.count {
                 return Some(true);
             }

@@ -32,6 +32,25 @@
     "text_box": "Draw two cards."
   },
   {
+    "key": "m10.doom_blade",
+    "scryfall_id": "6e19acff-f3dd-417a-a9ab-ea3e36c1ba61",
+    "name": "Doom Blade",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "none_of": [{"colors_any": ["Black"]}],
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Destroy target nonblack creature."
+  },
+  {
     "key": "m10.elvish_archdruid",
     "scryfall_id": "544bc214-e32d-4370-a15f-62812a0420be",
     "notes": [
@@ -135,6 +154,54 @@
       {"Protection": {"Color": "Black"}}
     ],
     "text_box": "This spell can't be countered.\nProtection from blue and from black (This creature can't be blocked, targeted, dealt damage, or enchanted by anything blue or black.)"
+  },
+  {
+    "key": "m10.harms_way",
+    "scryfall_id": "d7e8a22d-a94e-4dfa-86a3-edb80a03d82a",
+    "name": "Harm's Way",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ChooseDamageSource",
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": {"Players": "You"},
+                "modification": {
+                  "Replacement": {
+                    "replace": "ModifyDamage",
+                    "source": "Selected",
+                    "recipient": {
+                      "Matching": {
+                        "players": "You",
+                        "whose": {"controlled_by": "You"},
+                        "permanents": {}
+                      }
+                    },
+                    "transform": {"RedirectNext": {"amount": 2, "to": "Selected"}}
+                  }
+                },
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "The next 2 damage that a source of your choice would deal to you and/or permanents you control this turn is dealt to any target instead."
   },
   {
     "key": "m10.honor_of_the_pure",

@@ -146,10 +146,7 @@ fn cr_601_2c_target_uniqueness_is_per_clause() {
         .enumerate()
         .map(|(index, card_type)| Effect::TargetClause {
             requirement: Box::new(TargetRequirement::one(TargetSpec::permanent(
-                CardPredicate {
-                    card_type: Some(card_type),
-                    ..Default::default()
-                },
+                CardPredicate::card_type(card_type),
             ))),
             effects: vec![Effect::destroy(ObjectSelector::ClauseTarget(index))],
         })
@@ -273,7 +270,7 @@ fn cr_601_2d_announced_division_survives_payment() {
     let spell = top_spell(&s);
     assert_eq!(spell.x, 3);
     assert_eq!(spell.answers.chosen, targets);
-    assert_eq!(spell.answers.clauses, [0, 0]);
+    assert_eq!(spell.answers.indices().as_slice(), [0, 0]);
     assert_eq!(spell.answers.divisions, [2, 1]);
     let frames = s.game().continuation_frames(PlayerId(0));
     let [stack, announcement] = frames.as_slice() else {
@@ -319,7 +316,7 @@ fn cr_601_2c_announced_mode_survives_payment() {
         s.game().pending_choice,
         Some(PendingChoice::Pay { .. })
     ));
-    assert_eq!(top_spell(&s).chosen_modes, [1]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [1]);
     assert_eq!(top_spell(&s).answers.chosen, [Target::Permanent(artifact)]);
     let frames = s.game().continuation_frames(PlayerId(0));
     let [stack, announcement] = frames.as_slice() else {
@@ -473,6 +470,7 @@ fn cr_601_2f_recorded_spell_costs_use_their_controller_condition_and_cast_origin
         CastOrigin::OutsideHand,
         CastOrigin::Graveyard,
         CastOrigin::GraveyardOrExile,
+        CastOrigin::Exile,
     ] {
         for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Exile] {
             for condition_holds in [false, true] {
@@ -551,6 +549,7 @@ fn cr_601_2f_recorded_spell_costs_use_their_controller_condition_and_cast_origin
                 let applies = condition_holds
                     && match origin {
                         CastOrigin::Any => true,
+                        CastOrigin::Exile => zone == ZoneType::Exile,
                         CastOrigin::OutsideHand => zone != ZoneType::Hand,
                         CastOrigin::Graveyard => zone == ZoneType::Graveyard,
                         CastOrigin::GraveyardOrExile => {
@@ -639,10 +638,9 @@ fn cr_601_2f_next_spell_cost_is_spent_if_it_matched_when_the_cost_was_locked() {
     let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
     let giant = move_to_hand(&mut s, "Hill Giant");
     s.set_player_mana_pool(0, "R");
-    let tapped_artifacts = ObjectSelector::each_you_control(CardPredicate {
-        tapped: true,
-        ..CardPredicate::card_type(CardType::Artifact)
-    });
+    let tapped_artifacts = ObjectSelector::each_you_control(
+        CardPredicate::card_type(CardType::Artifact).with(|fields| fields.tapped = true),
+    );
     let tapped_artifact = Condition::at_least(tapped_artifacts.count(), 1);
     let mut timestamps = Vec::new();
     for condition in [
@@ -961,7 +959,7 @@ fn creature_chosen_by_an_opponent() -> managym::state::ability::Effect {
     use managym::state::ability::{Effect, TargetRequirement, TargetSpec};
     Effect::TargetClause {
         requirement: Box::new(TargetRequirement {
-            opponent_chooses: true,
+            chooser: managym::state::ability::TargetChooser::Opponent,
             ..TargetRequirement::one(TargetSpec::creature())
         }),
         effects: vec![Effect::gain_life(1)],
@@ -1002,7 +1000,7 @@ fn cr_603_3d_an_opponent_chooses_a_trigger_target() {
     use managym::{
         agent::action::ActionSpaceKind,
         state::{
-            ability::{Ability, Actor, TriggerCondition, TurnStep},
+            ability::{Actor, TriggerCondition, TriggeredAbility, TurnStep},
             game_object::PlayerId,
         },
     };
@@ -1014,7 +1012,7 @@ fn cr_603_3d_an_opponent_chooses_a_trigger_target() {
     inject_ability(
         &mut s,
         object,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: None,
             program: vec![creature_chosen_by_an_opponent()].into(),
@@ -1024,6 +1022,15 @@ fn cr_603_3d_an_opponent_chooses_a_trigger_target() {
 
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
+
+    let frames = s.game().continuation_frames(PlayerId(1));
+    let placing = frames.iter().find(|frame| frame.kind == 8).unwrap();
+    assert_eq!(placing.controller, 0);
+    assert!(s
+        .game()
+        .continuation_frames(PlayerId(0))
+        .iter()
+        .all(|frame| frame.kind != 8));
 
     // The opponent's choice completes the announcement, and "you" is still
     // the controller as it resolves.
@@ -1112,4 +1119,35 @@ fn muldrotha_spends_the_creature_allowance_even_when_devotion_changes_the_type()
     cast_card(&mut s, enchantment);
     settle(&mut s);
     assert!(permanent_of(&s, enchantment).is_some());
+}
+
+/// CR 601.3b. Bestow changes which timing permission applies.
+#[test]
+fn cr_601_3b_flash_for_auras_allows_only_bestow() {
+    use crate::support::play::cast_profiles;
+    use managym::state::{
+        card::{SpellProfile, StaticAbility, TextSwap},
+        effect::Modification,
+        predicate::CardPredicate,
+    };
+
+    let mut s = combat_priority_setup(&["Gray Ogre", "Springheart Nantuko"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Springheart Nantuko");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "1G");
+    assert!(cast_profiles(&mut s, card).is_empty());
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::GrantStatic(Box::new(StaticAbility::CastSpellsAsThoughFlash {
+            predicate: CardPredicate::subtype("Aura"),
+            owned: false,
+            condition: None,
+        })),
+    );
+    assert_eq!(
+        cast_profiles(&mut s, card),
+        [SpellProfile::Swapped(TextSwap::Bestow)]
+    );
 }

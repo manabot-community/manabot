@@ -17,6 +17,21 @@
     "text_box": "Put X -1/-1 counters on each creature. Shuffle Black Sun's Zenith into its owner's library."
   },
   {
+    "key": "mbs.blightsteel_colossus",
+    "scryfall_id": "7928bb14-7631-4830-a756-26d1ea832ba2",
+    "name": "Blightsteel Colossus",
+    "mana_cost": "{12}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Phyrexian", "Golem"],
+    "power": 11,
+    "toughness": 11,
+    "keywords": ["trample", "indestructible", "infect"],
+    "replacement_effects": [
+      {"replace": "GraveyardInstead", "what": "This", "to": {"OwnerLibrary": {"reveal": true}}}
+    ],
+    "text_box": "Trample, infect, indestructible\nIf Blightsteel Colossus would be put into a graveyard from anywhere, reveal Blightsteel Colossus and shuffle it into its owner's library instead."
+  },
+  {
     "key": "mbs.contested_war_zone",
     "scryfall_id": "bee9b696-5203-4235-9bdd-f2a389d69813",
     "name": "Contested War Zone",
@@ -62,6 +77,25 @@
     "text_box": "Whenever a creature deals combat damage to you, that creature's controller gains control of this land.\n{T}: Add {C}.\n{1}, {T}: Attacking creatures get +1/+0 until end of turn."
   },
   {
+    "key": "mbs.go_for_the_throat",
+    "scryfall_id": "1c665cfc-7e9a-444b-96b5-e8e4ef57a98a",
+    "name": "Go for the Throat",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "none_of": [{"card_type": "Artifact"}],
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Destroy target nonartifact creature."
+  },
+  {
     "key": "mbs.green_suns_zenith",
     "scryfall_id": "02335747-54e3-4827-ae19-4e362863da9b",
     "name": "Green Sun's Zenith",
@@ -80,6 +114,71 @@
       {"effect": "ShuffleIntoLibrary", "player": "You", "what": "This"}
     ],
     "text_box": "Search your library for a green creature card with mana value X or less, put it onto the battlefield, then shuffle. Shuffle Green Sun's Zenith into its owner's library."
+  },
+  {
+    "key": "mbs.hero_of_bladehold",
+    "scryfall_id": "8a3853ec-e307-46e0-96d7-0706b5c45c5e",
+    "name": "Hero of Bladehold",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
+                "except": "This"
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.soldier_1_1_w",
+              "count": 2,
+              "tapped_and_attacking": true
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Battle cry (Whenever this creature attacks, each other attacking creature gets +1/+0 until end of turn.)\nWhenever this creature attacks, create two 1/1 white Soldier creature tokens that are tapped and attacking."
+  },
+  {
+    "key": "mbs.ichor_wellspring",
+    "scryfall_id": "2d1ea522-a0f6-45a8-8985-6fcca95d60cc",
+    "name": "Ichor Wellspring",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this artifact enters or is put into a graveyard from the battlefield, draw a card."
   },
   {
     "key": "mbs.inkmoth_nexus",
@@ -171,6 +270,28 @@
     "text_box": "When this creature enters, creatures your opponents control get -2/-2 until end of turn.\nWhenever a creature an opponent controls dies, that player loses 2 life."
   },
   {
+    "key": "mbs.phyrexian_revoker",
+    "scryfall_id": "7c7bec21-61b0-4e72-848b-82f38e1910e0",
+    "name": "Phyrexian Revoker",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Phyrexian", "Horror"],
+    "power": 2,
+    "toughness": 1,
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"predicate": {"source_relation": "ChosenName"}}},
+        "kind": "CantActivateAbilities",
+        "any_zone": true
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": {"CardName": {"filter": "Nonland"}}}
+    ],
+    "text_box": "As this creature enters, choose a nonland card name.\nActivated abilities of sources with the chosen name can't be activated."
+  },
+  {
     "key": "mbs.slagstorm",
     "scryfall_id": "9e318b03-2aad-462b-a2a9-8b6bdf0e93d6",
     "name": "Slagstorm",
@@ -194,5 +315,74 @@
       }
     },
     "text_box": "Choose one —\n• Slagstorm deals 3 damage to each creature.\n• Slagstorm deals 3 damage to each player."
+  },
+  {
+    "key": "mbs.sword_of_feast_and_famine",
+    "scryfall_id": "580b4818-2a01-46ad-b4d9-7d895a625bb3",
+    "name": "Sword of Feast and Famine",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "Attached",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [{"effect": "Discard"}]
+            },
+            {
+              "effect": "Untap",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 2}},
+          {"GrantStatic": {"Protection": {"Color": "Black"}}},
+          {"GrantStatic": {"Protection": {"Color": "Green"}}}
+        ]
+      }
+    ],
+    "text_box": "Equipped creature gets +2/+2 and has protection from black and from green.\nWhenever equipped creature deals combat damage to a player, that player discards a card and you untap all lands you control.\nEquip {2}"
   }
 ]

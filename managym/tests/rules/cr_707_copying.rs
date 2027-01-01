@@ -72,7 +72,7 @@ fn cr_707_12_cast_enchantment_copy_keeps_its_linked_play_permission() {
         play::{resolve_top, select_card},
     };
     use managym::state::{
-        ability::{Ability, CastFrom, CastWindow, LinkedExile, PlayerSelector},
+        ability::{CastFrom, CastWindow, LinkedExile, PlayerSelector, TriggeredAbility},
         card::{CardType, StaticAbility},
         game_object::ObjectKind,
         mana::ManaSpending,
@@ -85,7 +85,7 @@ fn cr_707_12_cast_enchantment_copy_keeps_its_linked_play_permission() {
     let theirs = pin_library_top(&mut s, 1, &["Hill Giant"])[0];
     let enchantment = move_from_library(&mut s, 0, "Omniscience", ZoneType::Exile);
     let printed = &mut s.game_mut().state[enchantment];
-    printed.abilities = vec![Ability::enters(vec![Effect::ForPlayer {
+    printed.abilities = vec![TriggeredAbility::enters(vec![Effect::ForPlayer {
         player: PlayerSelector::EachPlayer,
         effects: vec![Effect::exile_linked(
             ObjectSelector::LibraryTop(Box::new(1.into())),
@@ -452,7 +452,7 @@ fn cr_707_12_prosper_ignores_prepared_copies_in_card_counts() {
         play::play_and_settle,
     };
     use managym::state::{
-        ability::{Ability, TriggerCondition},
+        ability::{TriggerCondition, TriggeredAbility},
         game_object::PlayerId,
         player::ManaPayment,
     };
@@ -475,7 +475,7 @@ fn cr_707_12_prosper_ignores_prepared_copies_in_card_counts() {
         inject_ability(
             &mut s,
             source,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition,
                 intervening_if: None,
                 program: vec![Effect::gain_life(life)].into(),
@@ -544,7 +544,7 @@ fn cr_707_8a_token_copy_of_overriding_double_faced_permanent() {
     use crate::support::inspect::{card_of, permanent};
     use managym::{
         flow::zones::TransformCause,
-        state::ability::{Ability, TriggerCondition, TriggerSubject},
+        state::ability::{TriggerCondition, TriggerSubject, TriggeredAbility},
     };
     let mimic = "Mirrorhall Mimic";
     let assistant = "Stitched Assistant";
@@ -573,7 +573,7 @@ fn cr_707_8a_token_copy_of_overriding_double_faced_permanent() {
             s.game_mut()
                 .transform_permanent(source, TransformCause::Instruction);
         }
-        let trigger = CopyException::GrantTriggered(Box::new(Ability::Triggered {
+        let trigger = CopyException::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::Transforms {
                 subject: TriggerSubject::This,
                 into: None,

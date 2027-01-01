@@ -45,6 +45,33 @@ fn altar_s_reap_and_fling_each_sacrifice_one_creature_before_opponent_priority()
     }
 }
 
+/// Avacyn's Pilgrim is a creature mana source: summoning sickness stops its
+/// {T} ability (CR 302.6) until its controller has controlled it since the
+/// turn began, then it adds {W}.
+#[test]
+fn avacyns_pilgrim_taps_for_white_once_unsick() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::tap_for_mana,
+    };
+    use managym::agent::action::Action;
+
+    let mut s = five_color_setup(&["Avacyn's Pilgrim"]);
+    let pilgrim = s.force_permanent_on_battlefield(0, "Avacyn's Pilgrim");
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s.action_space().actions.iter().any(|a| matches!(
+        a,
+        Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. }
+            if *permanent == pilgrim
+    )));
+    clear_summoning_sickness(&mut s, pilgrim);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, pilgrim);
+    assert_eq!(s.game().state.players[0].mana_pool.mana[0], 1);
+}
+
 #[test]
 fn cr_616_1f_essence_of_the_wild_copies_before_sentinel_enters_tapped() {
     use crate::support::play::play_and_settle;
@@ -1047,6 +1074,29 @@ fn snapcaster_flashback_retains_timing_and_needs_a_payable_cost() {
 }
 
 #[test]
+fn snapcaster_flashback_exiles_corpse_dance_in_either_buyback_order() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{top_spell, zone_of},
+        play::{choose_replacement, pay_or_decline, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Snapcaster Mage", "Corpse Dance"]);
+    let dance = plant_in_graveyard(&mut s, 0, "Corpse Dance");
+    grant_snapcaster_flashback(&mut s, dance);
+    cast_card(&mut s, dance);
+    pay_or_decline(&mut s, true);
+    spend_colorless(&mut s);
+    assert!(top_spell(&s).announced_costs.was_buyback_paid());
+    for pick in [0, 1] {
+        let mut branch = s.clone();
+        choose_replacement(&mut branch, pick);
+        settle(&mut branch);
+        assert_eq!(zone_of(&branch, dance), Some(ZoneType::Exile));
+    }
+}
+
+#[test]
 fn snapcaster_flashback_keeps_x_and_applies_cost_increases() {
     use crate::support::game::plant_in_graveyard;
     use crate::support::inspect::{top_spell, zone_of};
@@ -1071,6 +1121,27 @@ fn snapcaster_flashback_keeps_x_and_applies_cost_increases() {
     assert_eq!(s.game().state[cast.object].mana_value_with_x(cast.x), 3);
     settle(&mut s);
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+/// XMage `FlashbackTest::testSnapcasterMageWithRepeal`: Repeal cast with
+/// granted flashback for X = 2 bounces Snapcaster Mage itself, then exiles.
+#[test]
+fn snapcaster_flashback_repeal_bounces_the_mage_and_exiles() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{choose_mode, spend_colorless};
+
+    let mut s = five_color_setup(&["Snapcaster Mage", "Repeal"]);
+    let repeal = plant_in_graveyard(&mut s, 0, "Repeal");
+    let mage = grant_snapcaster_flashback(&mut s, repeal);
+    cast_card(&mut s, repeal);
+    choose_mode(&mut s, 2);
+    let target = permanent_of(&s, mage).unwrap();
+    assert!(s.choose_target(Target::Permanent(target)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mage), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, repeal), Some(ZoneType::Exile));
 }
 
 #[test]
@@ -1274,6 +1345,7 @@ fn geist_of_saint_traft_angel_attacks_and_is_exiled_at_end_of_combat() {
     assert_eq!(s.game().characteristics(angels[0]).power, 4);
     s.advance_to_active_step(0, StepKind::Main);
     settle(&mut s);
+    s.assert_life(1, 14);
     assert!(s.battlefield_permanents_named(0, "Angel Token").is_empty());
     assert_eq!(
         s.battlefield_permanents_named(0, "Geist of Saint Traft")
@@ -1603,4 +1675,73 @@ fn liliana_of_the_veil_plus_one_works_when_nobody_can_discard() {
         crate::support::inspect::counters_of(&s, walker, CounterKind::Loyalty),
         4
     );
+}
+
+/// Dead Weight: -2/-2 kills a 2/2 as a state-based action and shrinks bigger ones.
+#[test]
+fn dead_weight_shrinks_and_kills() {
+    use crate::support::play::enchant_with;
+    let mut s = five_color_setup(&["Dead Weight", "Gray Ogre", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enchant_with(&mut s, "Dead Weight", "B", wurm);
+    assert_eq!(s.game().characteristics(wurm).pt(), (4, 2));
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "B");
+    crate::support::play::cast(&mut s, "Dead Weight");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+#[test]
+fn snapcaster_grants_each_half_of_fire_ice_its_own_flashback_cost() {
+    use crate::support::{game::plant_in_graveyard, play::cast_profiles};
+    use managym::state::card::SpellProfile::{SplitLeft, SplitRight};
+
+    let mut s = five_color_setup(&["Snapcaster Mage", "Fire // Ice"]);
+    let card = plant_in_graveyard(&mut s, 0, "Fire // Ice");
+    grant_snapcaster_flashback(&mut s, card);
+    for (pool, halves) in [
+        ("1RU", vec![SplitLeft, SplitRight]),
+        ("1R", vec![SplitLeft]),
+        ("1U", vec![SplitRight]),
+        ("RU", vec![SplitLeft, SplitRight]),
+        ("R", vec![]),
+    ] {
+        s.set_player_mana_pool(0, pool);
+        assert_eq!(cast_profiles(&mut s, card), halves, "{pool}");
+    }
+}
+
+/// Unburial Rites reanimates from the graveyard and flashbacks for {3}{W}.
+#[test]
+fn unburial_rites_reanimates_and_flashes_back() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{offered_targets, zone_of},
+        play::{cast, cast_card, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Unburial Rites", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    cast(&mut s, "Unburial Rites");
+    spend_colorless(&mut s);
+    let offered = offered_targets(&s);
+    assert!(
+        !offered.contains(&Target::GraveyardCard(bolt)),
+        "{offered:?}"
+    );
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    let rites = crate::support::inspect::find_owned_card_off_battlefield(&s, 0, "Unburial Rites");
+    assert_eq!(zone_of(&s, rites), Some(ZoneType::Graveyard));
+    let second = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "3W");
+    cast_card(&mut s, rites);
+    assert!(s.choose_target(Target::GraveyardCard(second)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+    assert_eq!(zone_of(&s, rites), Some(ZoneType::Exile));
 }
