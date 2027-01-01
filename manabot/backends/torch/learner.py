@@ -201,6 +201,7 @@ class Learner[M: nn.Module]:
         execution_nodes: int = 32_768,
         execution_edges: int = 131_072,
         fused_adam: bool = True,
+        adamw_weight_decay: float | None = None,
         compile_forward: bool = True,
     ) -> None:
         if minibatch_rows < 1:
@@ -225,10 +226,12 @@ class Learner[M: nn.Module]:
         # The learning rule sets the rate before stepping; retain the initial
         # Adam configuration in snapshots even when selection skips all rows.
         parameters = list(self.agent.parameters())
-        self.optimizer = torch.optim.Adam(
+        optimizer = torch.optim.Adam if adamw_weight_decay is None else torch.optim.AdamW
+        self.optimizer = optimizer(
             parameters,
             lr=2.5e-4,
             eps=1e-5,
+            weight_decay=adamw_weight_decay or 0.0,
             fused=fused_adam and _use_fused_adam(self.device, parameters),
         )
         self.profiler = Profiler()
