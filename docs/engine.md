@@ -3404,125 +3404,52 @@ colorless mana for `{C}` (CR 106.1b).
 
 ### Secret permanent choices
 
-Use `Effect::ChooseValue` with `"secret": true` and `Effect::RememberChoice`
-to record a private choice on a battlefield permanent, and `PaymentCost::RevealChosen`
-to reveal that choice as an activation cost.
-`ValueChoiceKind::CreatureTypes` accepts an explicit ordered list of CR 205.3m
-creature subtypes (also accepted by `AsEntersChoose`).
-
-[A Killer Among Us](../managym/cards/data/mkm.json) creates three creature
-tokens when it enters, secretly chooses among `Human`, `Merfolk`, and `Goblin`,
-and later sacrifices itself and reveals the chosen type to buff a matching
-attacking creature token:
+[A Killer Among Us](../managym/cards/data/mkm.json) creates three tokens,
+then asks its controller to choose a creature type privately. A secret
+`ChooseValue` requires a creature-type domain and exactly one `RememberChoice`.
+Use `CreatureTypes` to offer names in printed order, including in public
+`AsEntersChoose` prompts.
 
 ```json
 {
-  "abilities": [{
-    "Triggered": {
-      "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-      "program": [
-        {
-          "effect": "Simultaneously",
-          "effects": [
-            {"effect": "CreateToken", "token": "token.human", "count": 1},
-            {"effect": "CreateToken", "token": "token.merfolk_1_1_u", "count": 1},
-            {"effect": "CreateToken", "token": "token.goblin_1_1_r", "count": 1}
-          ]
-        },
-        {
-          "effect": "ChooseValue",
-          "secret": true,
-          "kind": {"CreatureTypes": ["Human", "Merfolk", "Goblin"]},
-          "effects": [{"effect": "RememberChoice", "on": "This"}]
-        }
-      ]
-    }
-  }],
-  "activated_abilities": [{
-    "mana_cost": "{0}",
-    "costs": [
-      {"cost": "Object", "what": "This", "how": "Sacrificed"},
-      "RevealChosen"
-    ],
-    "effects": [{
-      "effect": "TargetClause",
-      "requirement": {
-        "spec": {
-          "zones": ["Battlefield"],
-          "token": true,
-          "attacking": true,
-          "card_type": "Creature"
-        },
-        "min": 1,
-        "max": 1
-      },
-      "effects": [{
-        "effect": "If",
-        "condition": {"if": "TargetMatches", "predicate": {"source_relation": "ChosenSubtype"}},
-        "then": [
-          {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 3},
-          {"effect": "ApplyContinuous", "affected": "Target", "modification": {"AddKeywords": ["deathtouch"]}, "duration": "EndOfTurn"}
-        ]
-      }]
-    }]
-  }]
+  "effect": "ChooseValue",
+  "secret": true,
+  "kind": {"CreatureTypes": ["Human", "Merfolk", "Goblin"]},
+  "effects": [{"effect": "RememberChoice", "on": "This"}]
 }
 ```
 
-Until the activation cost is paid, only viewers sharing the chooser's
-information (`View::shares(chooser)`) see the value on `permanent.chosen`;
-other seats see `None`. Paying `"RevealChosen"` exposes the chosen type to both
-seats on the stack immediately:
+`KnowledgeState` stores the chooser, domain and answer by battlefield
+`ObjectId`. A later choice replaces the earlier one. Phasing preserves the
+record. Leaving the battlefield clears it (CR 702.26d, 400.7).
+
+`View::permanent_chosen` shows the answer only to seats sharing the chooser's
+information. `DecisionMemory` omits the answer row. Gaining control of the
+permanent grants neither visibility nor the right to pay `RevealChosen`.
+Only the chooser can pay, even if control changes and returns.
 
 ```python
-# After Alice's ETB resolves and she secretly chooses Human:
-alice_obs = env.observation_for_player(0)
-bob_obs = env.observation_for_player(1)
+# After seat 0 chooses Human, before activation
+def killer(permanents):
+    return next(p for p in permanents if p.characteristics.name == "A Killer Among Us")
 
-alice_killer = next(p for p in alice_obs.agent_permanents if p.characteristics.name == "A Killer Among Us")
-bob_killer = next(p for p in bob_obs.opponent_permanents if p.characteristics.name == "A Killer Among Us")
-assert alice_killer.chosen == "creature type Human"
-assert bob_killer.chosen is None
+assert killer(env.observation_for_player(0).agent_permanents).chosen == "creature type Human"
+assert killer(env.observation_for_player(1).opponent_permanents).chosen is None
 
-# After Alice activates (sacrificing the enchantment and revealing Human):
-bob_stack = env.observation_for_player(1).stack_objects[-1]
-assert bob_stack.chosen_creature_type == "Human"
+# After activation, while the ability is on the stack
+assert env.observation_for_player(1).stack_objects[-1].chosen_creature_type == "Human"
 ```
 
-- **Visibility and authority.** Unrevealed secret choices live in
-  `KnowledgeState` keyed by the permanent's battlefield appearance `ObjectId`,
-  leaving `Permanent.chosen` empty until reveal. Static abilities and
-  predicates that read `Permanent.chosen` therefore see no choice while it is
-  secret. `Observation`, `Experience`, `PolicyInput` (both `card_frames`
-  layouts), semantic `text_observation`, and Academy all project through
-  `View::permanent_chosen`, so opponent projections are byte-identical across
-  secret values. `DecisionMemory` omits public mode entries for secret
-  `ChooseEntryValue` prompts.
-- **Control changes and lifecycle.** Only the player who secretly chose for
-  that permanent can see the choice (unless another player controls their turn
-  via `View::shares`) or pay `RevealChosen` (CR 602.2, 607.2). If an opponent
-  gains control of the enchantment, they see `None` and cannot activate the
-  ability; if the original chooser regains control of the same object, they
-  can activate it again. Leaving the battlefield clears the secret choice
-  (CR 400.7), phasing out retains it (CR 702.26d), and a second secret choice
-  resolving for the same object overwrites the stored value (CR 607.3). A copy
-  or permanent whose entry choice never resolved has no secret choice and
-  cannot pay `RevealChosen`.
-- **Reveal, LKI, and stack copies.** Paying `RevealChosen` consumes the secret
-  record, writes the revealed value onto `Permanent.chosen` before any
-  co-occurring sacrifice commits (so last known information captures it for
-  `SourceRelation::ChosenSubtype` on resolution and on stack copies,
-  CR 608.2h, 707.10), and records a revealed creature type on the activation's
-  `PaymentReceipt` so `StackObject.chosen_creature_type` and the policy graph
-  expose it to all seats on the stack.
-- **Sampling and folding.** Unlike hidden command-zone Conspiracies, unrevealed
-  secret permanent choices do not block `determinize` or `PossibleWorldSpace`:
-  choices visible to the viewer stay fixed, and hidden ones resample uniformly
-  from their `ValueChoiceKind` domain on a dedicated seed stream without
-  peeking at the authority value or shifting hand/library draws.
-  `Game::interchangeable` never folds permanents with an unrevealed secret
-  choice for either seat, so multi-copy target offers cannot leak whether two
-  copies hold the same secret value.
+Paying `"RevealChosen"` moves the answer to `Permanent.chosen` before
+sacrifice. Until then predicates see no choice. On resolution the ability
+and its copies check `ChosenSubtype` against the source's last known
+information (CR 608.2h, 707.10). The activation's `PaymentReceipt` supplies
+the public stack display.
+
+`determinize` and `PossibleWorldSpace` preserve visible answers and sample
+hidden ones uniformly on a separate random stream. The reference census
+keeps each secret-bearing permanent distinct so folded offers cannot reveal
+whether two copies chose the same type.
 
 ### Sealed booster packs
 

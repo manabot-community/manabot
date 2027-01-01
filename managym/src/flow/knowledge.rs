@@ -94,9 +94,13 @@ pub(crate) struct KnowledgeState {
 
 impl TrackedState {
     // Reveal costs depend on this knowledge, so writes invalidate legality.
-    pub(in crate::flow) fn set_secret_choice(&mut self, choice: SecretChoice) {
+    pub(in crate::flow) fn secret_choices_mut(&mut self) -> &mut Vec<SecretChoice> {
         self.note_write();
-        let choices = &mut self.state.knowledge.secret_choices;
+        &mut self.state.knowledge.secret_choices
+    }
+
+    pub(in crate::flow) fn set_secret_choice(&mut self, choice: SecretChoice) {
+        let choices = self.secret_choices_mut();
         if let Some(old) = choices.iter_mut().find(|old| old.object == choice.object) {
             *old = choice;
         } else {
@@ -111,8 +115,7 @@ impl TrackedState {
             .secret_choices
             .iter()
             .position(|c| c.object == object)?;
-        self.note_write();
-        Some(self.state.knowledge.secret_choices.remove(index))
+        Some(self.secret_choices_mut().remove(index))
     }
 
     // Viewer knowledge changes neither legality nor layered characteristics or

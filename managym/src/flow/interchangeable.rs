@@ -3813,10 +3813,7 @@ impl Game {
     ) -> Option<(PermanentFingerprint, ObjectId)> {
         let perm = self.state.permanents.get(permanent.0)?.as_ref()?;
         let obj = self.state.object(perm.object).ok()?;
-        if obj.is_face_down()
-            || !perm.keyword_counter_timestamps.is_empty()
-            || self.state.knowledge.secret_choice(perm.object).is_some()
-        {
+        if obj.is_face_down() || !perm.keyword_counter_timestamps.is_empty() {
             return None;
         }
         // Mirrors `same_permanent_record_cheap`; fields it ignores stay out.

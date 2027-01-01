@@ -19,6 +19,7 @@ use crate::{
     known_decklist::SamplingExhausted,
     state::{
         game_object::{ObjectId, PlayerId},
+        permanent::ValueChoice,
         zone::ZoneType,
     },
 };
@@ -231,22 +232,19 @@ impl Game {
             if self.view_for_seat(perspective).shares(choice.chooser) {
                 continue;
             }
-            let (object, chooser, kind) = (choice.object, choice.chooser, choice.kind.clone());
-            let decision = super::proposed_event::EntryQuestion {
-                object: None,
-                kind: kind.clone(),
-            }
-            .decision(self, chooser);
-            let rng = rng.get_or_insert_with(|| ChaCha8Rng::seed_from_u64(mix_seed(seed, 242)));
-            let value = self
-                .sample_choice(chooser, &kind, decision, |_, rows| rng.gen_range(rows))
-                .ok_or(SamplingExhausted)?;
-            self.state.set_secret_choice(super::SecretChoice {
-                object,
-                chooser,
-                kind,
-                value: value.into(),
-            });
+            // Authoring restricts secrets to stable creature-type domains.
+            let names = choice.kind.creature_types();
+            let name = match names {
+                [] => return Err(SamplingExhausted),
+                [only] => *only,
+                _ => {
+                    let rng =
+                        rng.get_or_insert_with(|| ChaCha8Rng::seed_from_u64(mix_seed(seed, 242)));
+                    names[rng.gen_range(0..names.len())]
+                }
+            };
+            self.state.secret_choices_mut()[i].value =
+                ValueChoice::CreatureType(name.into()).into();
         }
         Ok(())
     }

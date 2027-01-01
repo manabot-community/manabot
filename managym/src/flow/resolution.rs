@@ -1486,32 +1486,6 @@ impl From<CounterDestination> for CounterFate {
 }
 
 impl Game {
-    pub(super) fn sample_choice(
-        &mut self,
-        player: PlayerId,
-        kind: &crate::state::card::ValueChoiceKind,
-        decision: Decision,
-        draw: impl FnOnce(&mut Self, std::ops::Range<usize>) -> usize,
-    ) -> Option<ValueChoice> {
-        // Sample the entire vocabulary, independent of prompt pagination.
-        let scope = match &decision {
-            Decision::ChooseEntryValue { scope, .. } | Decision::NameCard { scope, .. } => *scope,
-            _ => return None,
-        };
-        let row = match scope.len() {
-            0 => return None,
-            1 => scope.start,
-            _ => draw(self, scope.start..scope.end),
-        };
-        let value = match decision {
-            Decision::NameCard { names, .. } => {
-                ValueChoice::CardName(names.get(names.catalog_row(scope, row))?.name.clone())
-            }
-            _ => self.entry_value(player, kind, row).ok()?,
-        };
-        Some(value)
-    }
-
     fn conjure_into(&mut self, player: PlayerId, names: &[String], zone: ZoneType) {
         use crate::state::game_object::Card;
         self.remember_decklist(player, &[]);
@@ -7648,9 +7622,24 @@ impl Game {
                     frame.choose_value_scope(effects.clone(), secret_kind);
                     return Some(Ok(decision));
                 }
-                let value = self.sample_choice(frame.actor, kind, decision, |game, rows| {
-                    game.state.rng_mut().gen_range(rows)
-                })?;
+                // Sample the entire vocabulary, independent of prompt pagination.
+                let scope = match &decision {
+                    Decision::ChooseEntryValue { scope, .. } | Decision::NameCard { scope, .. } => {
+                        *scope
+                    }
+                    _ => return None,
+                };
+                let row = match scope.len() {
+                    0 => return None,
+                    1 => scope.start,
+                    _ => self.state.rng_mut().gen_range(scope.start..scope.end),
+                };
+                let value = match decision {
+                    Decision::NameCard { names, .. } => ValueChoice::CardName(
+                        names.get(names.catalog_row(scope, row))?.name.clone(),
+                    ),
+                    _ => self.entry_value(frame.actor, kind, row).ok()?,
+                };
                 frame.choose_value_scope(effects.clone(), secret_kind);
                 frame.scope_mut().chosen_value = Some(Box::new(value));
                 None
