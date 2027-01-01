@@ -255,18 +255,26 @@ for (const colorScheme of ['light', 'dark'] as const) {
       keyword_abilities: [{ label: 'Prowess' }] });
     Object.assign(unagi, { name: 'The Unagi of Kyoshi Island', power: 5, toughness: 5, keywords: ['flash'], tapped: false, keyword_abilities: [{ label: 'Ward—Waterbend {4}' }] });
     agent.battlefield = [cadets, tyLee, unagi, ...agent.battlefield.filter(p => p.types?.is_land)];
-    opponent.battlefield = opponent.battlefield.filter(p => p.types?.is_land);
-    await show(page, frame);
+    // The shallower hand leaves more room for the battlefield. Use a dense
+    // position with the move controls visible to test compact badges at 1280×800.
+    const lastLand = opponent.battlefield.filter(p => p.types?.is_land).at(-1)!;
+    await show(page, frame, [{
+      seq: 900, group: 900, from_revision: frame.revision - 1, to_revision: frame.revision,
+      caused_by: null, importance: 'normal', suggested_ms: 0, sound: null,
+      kind: { kind: 'land_played', player: opponent.id, object: { entity: lastLand.id, incarnation: 0 } },
+    }]);
     const card = (id: number) => page.locator(`button.field[data-object-id="${id}"]`);
+    const cadetsWidth = async () => (await card(cadets.id).boundingBox())!.width;
+    await expect(page.getByTestId('walk-bar')).toBeVisible();
+    await expect.poll(cadetsWidth).toBeLessThanOrEqual(82);
     await expect(card(cadets.id).locator('.chip')).toHaveText([/^Firebend(ing)? 2$/]);
     await expect(card(tyLee.id).locator('.chip')).toHaveText(["Doesn't untap", 'Prowess']);
     await expect(card(unagi.id).locator('.chip')).toHaveText(['Ward']);
     await expect(card(unagi.id).locator('.chip')).toHaveAttribute('title', 'Ward—Waterbend {4}');
-    // The board chooses the card size from both rows and the hand.
-    expect((await card(cadets.id).boundingBox())!.width).toBeLessThanOrEqual(82);
     await wholeChips(page);
+    const beforeResize = await cadetsWidth();
     await page.setViewportSize({ width: 1280, height: 788 });
-    await expect.poll(async () => (await card(cadets.id).boundingBox())!.width).toBeLessThanOrEqual(80);
+    await expect.poll(cadetsWidth).toBeLessThanOrEqual(Math.min(80, beforeResize - 1));
     await expect(card(cadets.id).locator('.chip')).toHaveText([/^Firebend(ing)? 2$/]);
     await expect(card(tyLee.id).locator('.chip')).toHaveText(["Doesn't untap", 'Prowess']);
     await wholeChips(page);
@@ -326,6 +334,7 @@ test('recorded Watch badges leave the policy percentage visible', async ({ page 
     history: [], history_labels: [], history_before: null, cursor: 0, transition_start: 0, consequences_recorded: true,
   } }));
   await page.goto('/replay?trace=badges&position=mai');
+  await expect(page.getByTestId('game')).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
   const card = page.locator(`button.field[data-object-id="${mai.id}"]`);
   await expect(card.getByTestId('card-policy')).toContainText('100%');
