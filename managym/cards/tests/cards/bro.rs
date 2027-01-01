@@ -2500,3 +2500,113 @@ mod unearth_1 {
         }
     }
 }
+
+mod beachhead_1 {
+    use crate::support::game::{
+        five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, move_to_hand,
+    };
+    use crate::support::inspect::{pt_modifications, tapped};
+    use crate::support::play::{activate, choose, settle};
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::{flow::event::GameEvent, state::game_object::PlayerId};
+
+    const LAND: &str = "Fortified Beachhead";
+    const SOLDIER: &str = "Auriok Salvagers";
+
+    fn setup(
+        soldier_on_battlefield: bool,
+        soldier_in_hand: bool,
+    ) -> crate::support::game::Scenario {
+        let mut s = five_color_unfunded_setup(&[LAND, SOLDIER, "Llanowar Elves"]);
+        if soldier_on_battlefield {
+            s.force_permanent_on_battlefield(0, SOLDIER);
+        } else {
+            // A non-Soldier permanent never satisfies "you control a Soldier".
+            s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        }
+        if soldier_in_hand {
+            force_new_card_in_hand(&mut s, 0, SOLDIER);
+        }
+        s
+    }
+
+    fn play(s: &mut crate::support::game::Scenario) {
+        let id = move_to_hand(s, LAND);
+        let i = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PlayLand { object, .. } if *object == id))
+            .expect("land offered");
+        s.step_action(i);
+    }
+
+    fn land(s: &crate::support::game::Scenario) -> managym::state::game_object::PermanentId {
+        crate::support::inspect::permanent_named(s, LAND)
+    }
+
+    fn revealed(s: &crate::support::game::Scenario) -> bool {
+        s.game().state.events.iter().any(|e| {
+            matches!(
+                e,
+                GameEvent::CardRevealed {
+                    owner: PlayerId(0),
+                    ..
+                }
+            )
+        })
+    }
+
+    /// CR 614.12: controlling a Soldier makes the land enter untapped with no
+    /// reveal question (revealing could not change the outcome).
+    #[test]
+    fn entering_untapped_without_a_prompt_while_you_control_a_soldier() {
+        for in_hand in [false, true] {
+            let mut s = setup(true, in_hand);
+            play(&mut s);
+            assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+            assert!(!tapped(&s, land(&s)), "soldier in hand: {in_hand}");
+            assert!(!revealed(&s));
+        }
+    }
+
+    #[test]
+    fn enters_tapped_without_a_prompt_with_no_soldier_anywhere() {
+        let mut s = setup(false, false);
+        play(&mut s);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        assert!(tapped(&s, land(&s)));
+    }
+
+    /// Revealing a Soldier card enters untapped and shows the opponent that
+    /// card; declining enters tapped and reveals nothing.
+    #[test]
+    fn reveal_a_soldier_from_hand_or_enter_tapped() {
+        for reveal in [true, false] {
+            let mut s = setup(false, true);
+            play(&mut s);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+            if reveal {
+                choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            } else {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            }
+            assert_eq!(tapped(&s, land(&s)), !reveal, "reveal: {reveal}");
+            assert_eq!(revealed(&s), reveal, "reveal: {reveal}");
+        }
+    }
+
+    #[test]
+    fn pumps_only_your_soldiers() {
+        let mut s = five_color_setup(&[SOLDIER, "Llanowar Elves", LAND]);
+        let soldier = s.force_permanent_on_battlefield(0, SOLDIER);
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        let theirs = s.force_permanent_on_battlefield(1, SOLDIER);
+        let land = s.force_permanent_on_battlefield(0, LAND);
+        activate(&mut s, land, 1);
+        settle(&mut s);
+        assert_eq!(pt_modifications(&s, soldier), (1, 1));
+        assert_eq!(pt_modifications(&s, elves), (0, 0));
+        assert_eq!(pt_modifications(&s, theirs), (0, 0));
+    }
+}

@@ -1941,7 +1941,7 @@ impl Game {
         frame
     }
 
-    fn behold_candidates<'a>(
+    pub(crate) fn behold_candidates<'a>(
         &'a self,
         player: PlayerId,
         source: Option<ObjectId>,

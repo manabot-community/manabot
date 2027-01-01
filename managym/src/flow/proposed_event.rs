@@ -6803,7 +6803,33 @@ impl Game {
                     {
                         ReplacementEffect::enters_tapped()
                     }
-                    ReplacementEffect::EntersTappedUnless(EntryUnless::Pay(_))
+                    ReplacementEffect::EntersTappedUnless(EntryUnless::PayOrCondition {
+                        condition,
+                        ..
+                    }) if self.entry_condition(
+                        Some(condition),
+                        object,
+                        entry,
+                        entering_controller,
+                        object,
+                    ) =>
+                    {
+                        return None;
+                    }
+                    // Nothing to behold: the land simply enters tapped.
+                    ReplacementEffect::EntersTappedUnless(EntryUnless::PayOrCondition {
+                        cost: crate::state::ability::PaymentCost::Behold { predicate, .. },
+                        ..
+                    }) if self
+                        .behold_candidates(entering_controller, Some(object), predicate)
+                        .next()
+                        .is_none() =>
+                    {
+                        ReplacementEffect::enters_tapped()
+                    }
+                    ReplacementEffect::EntersTappedUnless(
+                        EntryUnless::Pay(_) | EntryUnless::PayOrCondition { .. },
+                    )
                     | ReplacementEffect::EnterOrZone { .. } => effect.clone(),
                     _ => return None,
                 };
@@ -7775,7 +7801,9 @@ impl Game {
             }
             (
                 ProposedEvent::ZoneMove { .. },
-                ReplacementEffect::EntersTappedUnless(EntryUnless::Pay(cost)),
+                ReplacementEffect::EntersTappedUnless(
+                    EntryUnless::Pay(cost) | EntryUnless::PayOrCondition { cost, .. },
+                ),
             ) => {
                 pending.extras.get_or_insert_default().entry_payment = Some(Box::new(cost.clone()));
             }

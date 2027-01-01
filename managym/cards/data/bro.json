@@ -653,6 +653,72 @@
     "text_box": "When this creature enters, mill three cards. You may put a noncreature, nonland card from among the cards milled this way into your hand. If you don't, put a +1/+1 counter on this creature."
   },
   {
+    "key": "bro.fortified_beachhead",
+    "scryfall_id": "e248204c-865d-42d9-b745-8ff73225b4a1",
+    "name": "Fortified Beachhead",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{5}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Soldier"
+              }
+            },
+            "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "PayOrCondition": {
+            "cost": {"cost": "Behold", "predicate": {"subtype": "Soldier"}, "count": 1},
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Soldier"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "As this land enters, you may reveal a Soldier card from your hand. This land enters tapped unless you revealed a Soldier card this way or you control a Soldier.\n{T}: Add {W} or {U}.\n{5}, {T}: Soldiers you control get +1/+1 until end of turn."
+  },
+  {
     "key": "bro.giant_cindermaw",
     "scryfall_id": "1349465f-d29f-4d4b-a653-f4388574c336",
     "name": "Giant Cindermaw",
@@ -1419,6 +1485,30 @@
       }
     ],
     "text_box": "Obliterating Bolt deals 4 damage to target creature or planeswalker. If that creature or planeswalker would die this turn, exile it instead."
+  },
+  {
+    "key": "bro.one_with_the_multiverse",
+    "scryfall_id": "7868529f-8abb-4b1d-9c04-e628f81e08d2",
+    "name": "One with the Multiverse",
+    "mana_cost": "{6}{U}{U}",
+    "types": ["Enchantment"],
+    "statics": [
+      "LookAtLibraryTop",
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {"play_lands": true}
+      },
+      {
+        "static": "PlayPermission",
+        "from": {"AnyOf": [{"scope": "Zone", "zone": "Hand", "owner": "You"}, {"scope": "LibraryTop", "owner": "You"}]},
+        "who": "You",
+        "limit": "OnceEachTurn",
+        "terms": {"own_turn_only": true, "cost": "WithoutPayingManaCost"}
+      }
+    ],
+    "text_box": "You may look at the top card of your library any time.\nYou may play lands and cast spells from the top of your library.\nOnce during each of your turns, you may cast a spell from your hand or the top of your library without paying its mana cost."
   },
   {
     "key": "bro.phyrexian_dragon_engine",

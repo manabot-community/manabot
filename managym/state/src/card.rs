@@ -1895,6 +1895,13 @@ pub enum TransformAction {
 pub enum EntryUnless {
     Condition(Condition),
     Pay(PaymentCost),
+    /// "You may pay [cost]. This enters tapped unless you paid or [condition]"
+    /// (CR 614.1c): the payment is offered only while the condition fails,
+    /// since paying changes nothing once it holds.
+    PayOrCondition {
+        cost: PaymentCost,
+        condition: Condition,
+    },
 }
 
 /// What `ReplaceTokenCreation` creates in place of each replaced token.
