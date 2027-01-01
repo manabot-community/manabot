@@ -1,0 +1,1 @@
+Use the pinned wheel CLI to repack Maturin's native wheel after copying Python sources. This keeps Python changes independent of target-cache retention. Validate packaging locally with the existing CPython 3.13 extension from the stack parent (same Cargo, Rust and semantic inputs) because no Docker daemon is available and the implement step excludes release builds.
