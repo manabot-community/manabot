@@ -90,15 +90,7 @@ Migration-only pieces: none (`forage: bool` is omitted when false; no existing s
 
 ## Passes
 
-### Pass 1: Core engine & solver (inline Forage end-to-end)
-Proves the riskiest part first — that a single Forage `ManaActivation`, receipt-derived progress, `CoupledSearch::forage`, `complete_mana_upfront`, and `policy_input` compose cleanly without dead-ends, duplicate actions, or digest/vocabulary regressions.
-- Implement `has_forage_cost` / `mana_forage` / `mana_parts` / `mana_cost_has_side_effects` in `managym/state/src/card.rs` (+ unit tests).
-- Add `ManaUpfrontActivation.forage: bool`, `forage_exiles()` / `Decision::mana_forage_exiled` / `ActionSpace` / `execute_decision_action` in `managym/src/flow/decision.rs`.
-- Wire `scan_sources` single-activation emission and the flat-screen exclusions, `available_forage_foods`/`cards` (over `forage_food_cost()` / `graveyard_choices`), `mana_forage_actions`, `apply_mana_forage`, `complete_mana_upfront` (`emit_foraged` + simultaneous exile batch), and `automatic_payment_action` in `managym/src/flow/mana.rs` (plus `pub(super)` on `emit_foraged` and `graveyard_exile_proposal` in `managym/src/flow/payment.rs`).
-- Wire `ActivationFacts::forage`, `CoupledSearch::forage`, `PaymentCandidate::ForageObject`, `coupled/memo.rs`, `profile.rs`, `problem.rs`, and `matcher.rs`.
-- Wire `action.rs`, `decision_view.rs`, `decision_context.rs`, `policy_input/choices.rs`, `agent/heuristic/impact.rs`, and verify `record_vocabulary.rs`.
-- Add directed Rust unit tests in `managym/src/flow/mana/tests/manual_payment/coupled_boards.rs` (or `manual_payment.rs`) and `managym/src/policy_input/tests.rs` (acting + waiting seat, both `card_frames` layouts, Food + graveyard + Delve + Collect Evidence + Ygra self-sacrifice + fee-funding sacrifice supplying 3rd graveyard card + auto/manual payment).
-- Verify: `cargo test` on `managym-state`, `managym` (`flow::mana`, `policy_input`, `record_vocabulary`).
+Pass 1 complete in `ddec6df2df` — one inline activation, receipt-backed Forage choices, coupled search, payer-only views, and tests. Target `cargo test -p managym-engine --lib -- forage_mana` (the extension package matches zero tests). Use distinct graveyard cards in the BLB demo because identical Forest offers fold. For source-bound restrictions use `record_continuous` with the source object bound.
 
 ### Pass 2: Admit `blb.thornvault_forager`, fixtures, and directed card tests
 - Author `blb.thornvault_forager` in `managym/cards/data/blb.json` (format via `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`).
