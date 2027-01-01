@@ -84,6 +84,8 @@ struct CanonicalFrame<'a> {
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     surveilled_top: i32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
+    scried_bottom: u32,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
     countered: i32,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     countered_abilities: &'a Vec<(PublicId, PlayerId)>,
@@ -371,6 +373,7 @@ impl Serialize for FrameRef<'_> {
             counters_removed: results.counters_removed,
             counters_moved: results.counters_moved,
             surveilled_top: results.surveilled_top,
+            scried_bottom: results.scried_bottom,
             countered: results.countered,
             countered_abilities: &results.countered_abilities,
             countered_ability_sources: &results.countered_ability_sources,

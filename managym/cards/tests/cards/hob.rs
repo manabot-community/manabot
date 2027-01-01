@@ -6781,7 +6781,8 @@ fn great_fierce_bee_scries_once_per_simultaneous_death_batch() {
                 matches!(
                     event,
                     GameEvent::Scried {
-                        player: PlayerId(0)
+                        player: PlayerId(0),
+                        bottom: 0,
                     }
                 )
             })

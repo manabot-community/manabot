@@ -4450,7 +4450,7 @@ pub(crate) fn check_execution_choice(
                 matches!(&input.nodes[link(node, "player").target].data, NodeData::Player(p) if p.is_viewer == 1)
             );
             assert!(branch.drain_events().iter().any(|e| match e {
-                GameEvent::Scried { player } => choice == 0 && *player == viewer,
+                GameEvent::Scried { player, .. } => choice == 0 && *player == viewer,
                 GameEvent::Surveilled { player } => choice == 1 && *player == viewer,
                 _ => false,
             }));

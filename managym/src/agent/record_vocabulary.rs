@@ -1281,7 +1281,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
     // Frame completion projects only these operation events.
-    register_rules(out, &GameEvent::Scried { player });
+    register_rules(out, &GameEvent::Scried { player, bottom: 0 });
     register_rules(out, &GameEvent::Proliferated { player });
     register_rules(out, &GameEvent::FacedDilemma { player });
     register_rules(out, &GameEvent::Surveilled { player });
@@ -1384,6 +1384,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
     register_rules(out, &TriggerCondition::BecomesClassLevel(2));
+    register_rules(out, &TriggerCondition::ScryToBottom { who: Actor::You });
     register_rules(
         out,
         &TriggerCondition::LastCounterRemoved {

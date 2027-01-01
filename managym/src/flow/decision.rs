@@ -687,6 +687,8 @@ pub struct FrameResults {
     /// Cards the scope's latest surveil kept on top of the library (CR 701.25a),
     /// counted before any graveyard replacement can move a chosen card.
     pub surveilled_top: i32,
+    /// Cards the scope's latest scry put on the bottom of the library (CR 701.22a).
+    pub scried_bottom: u32,
     /// Spells and abilities the scope's latest `Counter` actually countered.
     pub countered: i32,
     /// Controllers of the abilities the scope's `Counter` removed from the
@@ -3272,6 +3274,8 @@ impl Game {
                         let parent = frame.results_mut();
                         (parent.moved, parent.moved_from) = (results.moved, results.moved_from);
                     }
+                } else if let GameEvent::Scried { bottom, .. } = &mut event {
+                    *bottom = child.results.map_or(0, |results| results.scried_bottom);
                 } else if matches!(event, GameEvent::Surveilled { .. }) {
                     let results = child.results.map(|r| *r).unwrap_or_default();
                     let parent = frame.results_mut();
@@ -6153,6 +6157,7 @@ impl Game {
                         looked.len() as u32,
                         bottom.len() as u32,
                     );
+                    suspended.execution.results_mut().scried_bottom = bottom.len() as u32;
                     self.run_execution(suspended.execution)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -7095,6 +7100,17 @@ impl Game {
     }
 
     /// The top `count` objects of `player`'s library, including transient visitors.
+    /// The bottom `count` cards of `player`'s library, bottom first (CR 401.5).
+    pub(crate) fn library_bottom_objects(&self, player: PlayerId, count: usize) -> Vec<ObjectId> {
+        self.state
+            .zones
+            .zone_objects(ZoneType::Library, player)
+            .iter()
+            .take(count)
+            .copied()
+            .collect()
+    }
+
     pub(crate) fn library_top_objects(&self, player: PlayerId, count: usize) -> Vec<ObjectId> {
         self.library_from_top(player).take(count).collect()
     }

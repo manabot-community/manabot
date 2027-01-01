@@ -658,7 +658,8 @@ fn drivnod_doubles_a_batch_of_deaths_even_when_it_dies_too() {
                 matches!(
                     event,
                     GameEvent::Scried {
-                        player: PlayerId(0)
+                        player: PlayerId(0),
+                        bottom: 0,
                     }
                 )
             })

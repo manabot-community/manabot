@@ -1405,6 +1405,9 @@ pub enum TriggerCondition {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         revealed: Option<CardPredicate>,
     },
+    /// "Whenever you scry and put one or more cards on the bottom" (CR 701.22a):
+    /// a scry that bottomed at least one card; the amount is how many.
+    ScryToBottom { who: Actor },
 }
 
 /// The one vocabulary for "if ..." and "as long as ...": a question asked
@@ -4802,6 +4805,9 @@ pub enum ObjectSelector {
     /// Top N cards of the resolving player's library, top first, fixed when
     /// the instruction runs.
     LibraryTop(Box<EffectValue>),
+    /// Bottom N cards of the resolving player's library (CR 401.5), bottom
+    /// first, read when the instruction runs.
+    LibraryBottom(Box<EffectValue>),
     /// Top N cards of the one resolved player's library, top first: the
     /// resolving controller still chooses and looks ("look at the top nine
     /// cards of target opponent's library").
@@ -5136,6 +5142,7 @@ impl ObjectSelector {
         match self {
             Self::LibraryExceptBottom
             | Self::LibraryTop(_)
+            | Self::LibraryBottom(_)
             | Self::LibraryTopOf { .. }
             | Self::Zone(ZoneType::Library)
             | Self::ZoneOf {
@@ -5215,6 +5222,7 @@ impl ObjectSelector {
             | Self::Unselected
             | Self::DrawnThisTurn
             | Self::LibraryTop(_)
+            | Self::LibraryBottom(_)
             | Self::Paid(_)
             | Self::PaidToward(_)
             | Self::Zone(_)
@@ -8113,7 +8121,9 @@ impl ObjectSelector {
             Self::GraveyardTopMatching { owner, predicate } => Needs::FRAME
                 .union(owner.needs())
                 .union(Needs::predicate(predicate)),
-            Self::LibraryTop(count) => Needs::FRAME.union(count.needs()),
+            Self::LibraryTop(count) | Self::LibraryBottom(count) => {
+                Needs::FRAME.union(count.needs())
+            }
             Self::LibraryTopOf { player, count } => {
                 Needs::FRAME.union(player.needs()).union(count.needs())
             }
@@ -8171,7 +8181,7 @@ impl ObjectSelector {
             }
             Self::ZoneOf { player, .. } => player.context_reads(),
             Self::GraveyardTopMatching { owner, .. } => owner.context_reads(),
-            Self::LibraryTop(count) => count.context_reads(),
+            Self::LibraryTop(count) | Self::LibraryBottom(count) => count.context_reads(),
             Self::LibraryTopOf { player, count } => player.context_reads() | count.context_reads(),
             Self::Each(each) => {
                 let EachSelector {
@@ -11474,6 +11484,7 @@ impl TriggerCondition {
             | Self::BecomesSaddled { .. }
             | Self::Enlists { .. }
             | Self::Explores { .. }
+            | Self::ScryToBottom { .. }
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
             | Self::TappedForMana { .. }

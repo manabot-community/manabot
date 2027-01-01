@@ -3583,3 +3583,50 @@ mod the_stone_brain {
         assert_eq!(s.zone_size(1, ZoneType::Hand), 0);
     }
 }
+
+mod the_temporal_anchor {
+    //! CR 701.22a: putting a card on the bottom while scrying exiles that many
+    //! cards from the bottom of the library, playable on its controller's turn.
+    use crate::support::{
+        game::{five_color_setup, pin_top, Scenario},
+        inspect::{can_play_land, library, now, zone_of},
+        play::{cast, choose, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    fn opt_scry(to_bottom: bool) -> (Scenario, managym::state::game_object::ObjectId) {
+        let mut s = five_color_setup(&["The Temporal Anchor", "Opt", "Island"]);
+        s.force_permanent_on_battlefield(0, "The Temporal Anchor");
+        let scried = pin_top(&mut s, &["Island", "Island"])[0];
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Opt");
+        pass_until(&mut s, ActionSpaceKind::Scry);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ScryCard { to_bottom: b, .. } if *b == to_bottom),
+        );
+        settle(&mut s);
+        (s, scried)
+    }
+
+    #[test]
+    fn exiles_as_many_cards_from_the_bottom_as_were_put_there_and_plays_them() {
+        let (s, scried) = opt_scry(true);
+        let scried = now(&s, scried);
+        assert_eq!(zone_of(&s, scried), Some(ZoneType::Exile));
+        assert!(!library(&s, 0).contains(&scried));
+        assert!(
+            can_play_land(&s, scried),
+            "playable from exile on your turn"
+        );
+    }
+
+    #[test]
+    fn a_scry_that_keeps_every_card_on_top_exiles_nothing() {
+        let (s, _) = opt_scry(false);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+    }
+}

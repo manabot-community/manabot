@@ -229,6 +229,7 @@ impl StateReads {
                 false
             }
             ObjectSelector::LibraryTop(amount)
+            | ObjectSelector::LibraryBottom(amount)
             | ObjectSelector::LibraryTopOf { count: amount, .. } => {
                 self.value(amount);
                 false

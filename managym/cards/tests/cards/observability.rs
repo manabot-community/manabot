@@ -526,6 +526,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::CreatedThisWay => "ObjectSelector::CreatedThisWay",
         ObjectSelector::Amassed => "ObjectSelector::Amassed",
         ObjectSelector::LibraryTop(_) => "ObjectSelector::LibraryTop",
+        ObjectSelector::LibraryBottom(_) => "ObjectSelector::LibraryBottom",
         ObjectSelector::LibraryTopOf { .. } => "ObjectSelector::LibraryTopOf",
         ObjectSelector::GraveyardTopMatching { .. } => "ObjectSelector::GraveyardTopMatching",
         ObjectSelector::LibraryExceptBottom => "ObjectSelector::LibraryExceptBottom",
@@ -599,6 +600,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::DrawnThisTurn,
         ObjectSelector::Unselected,
         ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
+        ObjectSelector::LibraryBottom(Box::new(EffectValue::TriggeringAmount)),
         ObjectSelector::Paid(How::Sacrificed),
         ObjectSelector::PaidToward(managym::state::payment::Toward::Convoke),
         ObjectSelector::Matching {
@@ -1978,6 +1980,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::BecomesSaddled { .. } => "TriggerCondition::BecomesSaddled",
         TriggerCondition::Enlists { .. } => "TriggerCondition::Enlists",
         TriggerCondition::Explores { .. } => "TriggerCondition::Explores",
+        TriggerCondition::ScryToBottom { .. } => "TriggerCondition::ScryToBottom",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
         TriggerCondition::BecomesTargeted { .. } => "TriggerCondition::BecomesTargeted",
@@ -2342,6 +2345,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: TriggerSubject::This,
             revealed: Some(CardPredicate::land()),
         },
+        TriggerCondition::ScryToBottom { who: Actor::You },
         TriggerCondition::TappedForMana { subject: this() },
         TriggerCondition::UnlocksDoor {
             door: managym_state::permanent::RoomDoor::Left,

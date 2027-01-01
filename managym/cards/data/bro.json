@@ -2423,6 +2423,44 @@
     "text_box": "{2}, {T}, Exile The Stone Brain: Choose a card name. Search target opponent's graveyard, hand, and library for up to four cards with that name and exile them. That player shuffles, then draws a card for each card exiled from their hand this way. Activate only as a sorcery."
   },
   {
+    "key": "bro.the_temporal_anchor",
+    "scryfall_id": "1a212d59-b72e-4939-a757-c131ca4323ce",
+    "name": "The Temporal Anchor",
+    "mana_cost": "{3}{U}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [{"effect": "Scry", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "ScryToBottom", "who": "You"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {"LibraryBottom": "TriggeringAmount"},
+              "to": "Exile",
+              "linked": "WithSource"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "ExiledWithSource", "owner": "You"},
+        "who": "You",
+        "terms": {"play_lands": true, "own_turn_only": true}
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, scry 2.\nWhenever you choose to put one or more cards on the bottom of your library while scrying, exile that many cards from the bottom of your library.\nDuring your turn, you may play cards exiled with The Temporal Anchor."
+  },
+  {
     "key": "bro.third_path_iconoclast",
     "scryfall_id": "f1a21287-e244-4960-84fb-c4f6e5c346d9",
     "name": "Third Path Iconoclast",

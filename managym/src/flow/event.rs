@@ -416,6 +416,9 @@ pub enum GameEvent {
     /// A player scried (CR 701.22).
     Scried {
         player: PlayerId,
+        /// Cards the scry put on the bottom of the library (CR 701.22a).
+        #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+        bottom: u32,
     },
     /// A player proliferated.
     Proliferated {

@@ -1402,7 +1402,7 @@ impl Game {
                     1,
                 );
             }
-            GameEvent::Scried { player } => {
+            GameEvent::Scried { player, .. } => {
                 self.state
                     .record_player(*player, PlayerHistoryFact::Scried)
                     .scried = true;

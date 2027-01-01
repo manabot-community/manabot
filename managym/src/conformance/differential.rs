@@ -418,7 +418,7 @@ impl HistoryFold {
                 history[player.0].loyalty_abilities_activated += 1
             }
             GameEvent::Bent { player, kind } => history[player.0].bent |= kind as u8,
-            GameEvent::Scried { player } => history[player.0].scried = true,
+            GameEvent::Scried { player, .. } => history[player.0].scried = true,
             GameEvent::Surveilled { player } => history[player.0].surveilled = true,
             GameEvent::LibrarySearched { player } => history[player.0].searched_library = true,
             GameEvent::Proliferated { player } => history[player.0].proliferated = true,

@@ -1747,6 +1747,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             counters_removed: _,
             counters_moved: _,
             surveilled_top: _,
+            scried_bottom: _,
             countered: _,
             countered_abilities: _,
             countered_ability_sources,

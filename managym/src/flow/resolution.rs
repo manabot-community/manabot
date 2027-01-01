@@ -7956,7 +7956,7 @@ impl Game {
                     return None;
                 }
                 let player = frame.actor;
-                frame.complete_with_event(GameEvent::Scried { player });
+                frame.complete_with_event(GameEvent::Scried { player, bottom: 0 });
                 let remaining = self.library_top_objects(player, count as usize);
                 if remaining.is_empty() {
                     self.record_public_choice(
@@ -9007,6 +9007,10 @@ impl Game {
             ObjectSelector::LibraryTop(count) => {
                 let count = self.effect_value(count, frame).max(0) as usize;
                 self.library_top_objects(frame.actor, count)
+            }
+            ObjectSelector::LibraryBottom(count) => {
+                let count = self.effect_value(count, frame).max(0) as usize;
+                self.library_bottom_objects(frame.actor, count)
             }
             ObjectSelector::LibraryTopOf { player, count } => {
                 let count = self.effect_value(count, frame).max(0) as usize;

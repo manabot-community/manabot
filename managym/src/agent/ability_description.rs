@@ -835,6 +835,11 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         TriggerCondition::BecomesMonstrous { subject } => {
             format!("When {} becomes monstrous", subject_description(subject, attached))
         }
+        TriggerCondition::ScryToBottom { who } => format!(
+            "Whenever {} {} and put one or more cards on the bottom",
+            actor_noun(*who),
+            keyword_action_text(*who, KeywordAction::Scry)
+        ),
         TriggerCondition::Explores { subject, revealed } => {
             let subject = subject_description(subject, attached);
             match revealed {
@@ -3137,6 +3142,10 @@ fn describe_selector(
             predicate_description(predicate, "card"),
             possessive(&player_description(triggering, owner))
         ),
+        ObjectSelector::LibraryBottom(count) => format!(
+            "the bottom {} cards of your library",
+            value_description(triggering.targeting_only(), count)
+        ),
         ObjectSelector::LibraryExceptBottom => "all but the bottom card of your library".into(),
         ObjectSelector::ExiledWithSource => "the cards exiled with this permanent".into(),
         ObjectSelector::Remembered => "the remembered objects".into(),
@@ -3356,7 +3365,9 @@ fn describe_selector(
 fn plural_objects(triggering: TriggerText, selector: &ObjectSelector) -> bool {
     use ObjectSelector::*;
     match selector {
-        LibraryTop(count) | LibraryTopOf { count, .. } => **count != EffectValue::Fixed(1),
+        LibraryTop(count) | LibraryBottom(count) | LibraryTopOf { count, .. } => {
+            **count != EffectValue::Fixed(1)
+        }
         Moved => triggering.moved_plural,
         Selected => triggering.selected_plural,
         ClauseTarget(_)
@@ -7657,6 +7668,7 @@ mod tests {
             name: "Bolt".into(),
             player: PlayerSelector::EachOpponent,
             count: None,
+            draw_for_hand_exiled: false,
         }]);
         assert!(text.contains("of each opponent"), "{text}");
     }
