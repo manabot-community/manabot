@@ -3303,6 +3303,20 @@ mod creatures_part_1 {
     }
 
     #[test]
+    fn alloy_animist_keeps_the_targets_other_subtypes() {
+        let mut s = five_color_setup(&["Alloy Animist", "Bonesplitter"]);
+        let animist = s.force_permanent_on_battlefield(0, "Alloy Animist");
+        let sword = s.force_permanent_on_battlefield(0, "Bonesplitter");
+        s.set_player_mana_pool(0, "2G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, animist, 0);
+        settle_targeting(&mut s, Target::Permanent(sword));
+        let c = s.game().characteristics(sword);
+        assert!(c.types.is_creature() && c.types.is_artifact());
+        assert!(c.has_subtype("Equipment"));
+    }
+
+    #[test]
     fn ambush_paratrooper_pumps_each_creature_you_control() {
         let mut s = five_color_setup(&["Ambush Paratrooper", "Gray Ogre"]);
         let trooper = s.force_permanent_on_battlefield(0, "Ambush Paratrooper");
@@ -4241,6 +4255,7 @@ mod creatures_part_3 {
             "Lightning Bolt",
             "Ancestral Reminiscence",
             "Gray Ogre",
+            "Dead Weight",
         ]);
         let cheap = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
         let dear = plant_in_graveyard(&mut s, 0, "Ancestral Reminiscence");
@@ -4312,6 +4327,28 @@ mod creatures_part_3 {
         settle_all(&mut s);
         assert_eq!(s.life(1), opponent - 3, "Lightning Bolt's copy resolved");
         assert_eq!(zone_of(&s, now(&s, cards[0])), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn arcane_proxy_target_becomes_illegal_when_its_power_shrinks_below_the_card() {
+        let (mut s, cards) = proxy_targets(SpellProfile::Front, "7");
+        let proxy = permanent_named(&s, "Arcane Proxy");
+        assert!(s.choose_target(Target::GraveyardCard(cards[1])));
+        let aura = s.force_permanent_on_battlefield(1, "Dead Weight");
+        s.game_mut().state.permanents[aura]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+            crate::support::inspect::permanent(&s, proxy).object,
+        ));
+        assert_eq!(pt(&s, proxy).0, 2);
+        settle_all(&mut s);
+        assert_eq!(
+            zone_of(&s, now(&s, cards[1])),
+            Some(ZoneType::Graveyard),
+            "illegal target: not exiled, no copy"
+        );
+        assert!(s.game().state.stack_objects.is_empty());
     }
 
     #[test]
