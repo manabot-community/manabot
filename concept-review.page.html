@@ -4,15 +4,14 @@
   Area: <code>managym</code> cast offers, pricing and payment previews (<code>flow/play.rs</code>,
   <code>flow/action.rs</code>, <code>flow/mana/preview.rs</code>, <code>compiler/facts.rs</code>), as exercised by
   seeded Limited games under <code>HeuristicPlayer</code>, training rollouts on one host, and Academy's payment
-  preview. This is a built review of <code>de747a3b91</code> and <code>1be002f14f</code> against
+  preview. Second built review: <code>de747a3b91</code>, <code>1be002f14f</code> and <code>851daad2ee</code> against
   <code>origin/main</code>.
 </p>
 
 <p>
-  Verdict: <strong>iterate once.</strong> The offer path is right and both reported crashes are closed.
-  <code>announced_cast</code> is described as the single owner of "on which state is this cast judged", and one
-  reachable surface still answers that question itself: <code>Game::payment_preview</code> prices a priority cast and
-  plans its taps with the card still in its origin zone, and labels the result "Exact".
+  Verdict: <strong>advance.</strong> The first review's one target is met. <code>Game::payment_preview</code> now
+  prices a priority cast and plans its taps on the announced board, through the same guard as offers and
+  <code>PolicyInput</code> prices. No surface that gates or displays a cast still judges it before the CR 601.2a move.
 </p>
 
 <h2>Domain vs code concepts</h2>
@@ -24,10 +23,12 @@
   <tbody>
     <tr>
       <td>CR 601.2a: the card moves to the stack before anything else about the cast is judged</td>
-      <td><code>Game::announced_cast(player, object, cast, probe)</code> (<code>play.rs:2421</code>) runs the probe in
-        place or on a <code>fork_unobserved</code> after <code>announce_spell_on_stack</code></td>
-      <td>Matches for offers, X menus, pricing in <code>PolicyInput</code>. <strong>Not asked by the payment
-        preview.</strong></td>
+      <td><code>Game::fork_for_cast</code> (<code>play.rs:2421</code>) owns the guard and returns the announced
+        fork, stack id and choices, or nothing when the move is unobservable. <code>announced_cast</code> is its
+        closure form for rules probes (<code>fork_unobserved</code>); the preview takes the fork itself
+        (<code>fork_observed</code>, because it names sources to a viewer)</td>
+      <td>Matches for offers, X menus, <code>PolicyInput</code> prices and the payment preview. One guard, five
+        callers.</td>
     </tr>
     <tr>
       <td>The move is a write to zone revisions</td>
@@ -63,75 +64,61 @@
 </table>
 
 <h2>Review targets</h2>
+<table>
+  <thead><tr><th>Target from the first review</th><th>Status</th><th>Evidence</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>The preview's price equals the <code>fixed_cast_price</code> quote when the move changes the cost</td>
+      <td>Met</td>
+      <td><code>cast_move_preview_prices_flashback_after_the_graveyard_reduction_shrinks</code>: both read
+        <code>{5}{R}</code>; before the fix the preview read <code>{4}{R}</code></td>
+    </tr>
+    <tr>
+      <td>The preview's sources are what payment then taps</td>
+      <td>Met</td>
+      <td><code>cast_move_preview_taps_audience_for_one_green_after_announcement</code>: Audience previews
+        <code>{G}</code>, the spell's recorded spend equals the previewed pool, and it resolves to exile</td>
+    </tr>
+    <tr>
+      <td>Still one guard</td>
+      <td>Met</td>
+      <td><code>cast_move_observed</code> has one caller, <code>fork_for_cast</code></td>
+    </tr>
+  </tbody>
+</table>
 <p>
-  <code>plan.md</code> carried no <code>## Review targets</code> into this pass. The three headless acceptance checks
-  are met by the recorded evidence: 11 engine and 40 card tests in debug, the verbatim #1348 script (flashback absent
-  until <code>{G}{G}</code> is floated), and SOS seed 780738 finishing in 251 steps. Release engine budget and
-  workspace clippy are deferred to CI. One target is added below.
+  Re-run in this review: all 9 <code>cast_move</code> tests pass in the debug build (0.29s). Release
+  <code>Engine Budget</code> and workspace clippy have not run here and are left to CI.
 </p>
 
-<h2>Biggest mismatch: the payment preview is a second copy of <code>fixed_cast_price</code> that skips the announcement</h2>
-
-<p>
-  <code>fixed_cast_price</code> and the <code>CastSpell</code> arm of <code>payment_preview</code> walk the same
-  sequence: settle the free choice, stop on X, fix cost choices, stop on counted costs, targets and hybrid, then
-  <code>effective_spell_cost</code>. On <code>main</code> both priced in place, so they agreed. This branch moved one
-  of them behind <code>announced_cast</code>.
-</p>
+<h2>Biggest mismatch, now closed: the payment preview skipped the announcement</h2>
 
 <lf-component name="before-after">
   <div slot="before">
-    <p><strong>Now.</strong> The price shown to the policy is judged after the move.</p>
-    <lf-file path="managym/src/flow/play.rs" lines="3502-3510"></lf-file>
-    <p>The preview of the same action prices on <code>self</code> and plans taps on a copy where the card never
-      left its zone.</p>
-    <lf-file path="managym/src/flow/mana/preview.rs" lines="185-192"></lf-file>
-    <lf-file path="managym/src/flow/mana/preview.rs" lines="260-267"></lf-file>
-    <lf-file path="managym/src/flow/mana/preview.rs" lines="443-444"></lf-file>
+    <p><strong>At the first review.</strong> <code>fixed_cast_price</code> priced behind
+      <code>announced_cast</code>; the preview priced on <code>self</code> and planned taps on a copy where the card
+      never left its zone. A flashback spell showed two prices, and Raucous Audience previewed <code>{G}{G}</code>
+      for a payment that found <code>{G}</code>.</p>
   </div>
   <div slot="after">
-    <p><strong>Recommended.</strong> The preview's <code>CastSpell</code>/<code>SelectCard</code> arm enters
-      <code>announced_cast</code> and keeps the probe state as its <code>position</code>, so the price and
-      <code>automatic_taps</code> both read the announced board.</p>
-    <pre><code>// preview.rs, cast arm: judge on the announced state, keep it as the position
-let announced = self.announced_cast(player, *object, &amp;cast, |game, spell, cast| {
-    Some((game.clone_for_preview(), spell, cast.clone()))   // or a variant that returns the fork
-});
-// then settle / fixed_cast_cost_choices / effective_spell_cost on that state,
-// and run automatic_taps + preview_tap on the same state.</code></pre>
-    <p>
-      The closure shape of <code>announced_cast</code> returns a value, not the state. The simplest fit is a small
-      sibling that returns <code>Cow&lt;Game&gt;</code> plus the spell id and choices, with the closure form
-      implemented on top of it, so there is still one guard. Sharing the step sequence with
-      <code>fixed_cast_price</code> is optional; sharing the state is the target.
-    </p>
+    <p><strong>Now.</strong> The guard returns the state; the preview keeps it as its <code>position</code>, so the
+      price, <code>automatic_taps</code> and <code>preview_tap</code> read one board.</p>
+    <lf-file path="managym/src/flow/play.rs" lines="2419-2451"></lf-file>
+    <lf-file path="managym/src/flow/mana/preview.rs" lines="187-203"></lf-file>
   </div>
 </lf-component>
 
-<p>What a person sees today, on two boards the new tests already build:</p>
-<ul>
-  <li><strong>Price.</strong> A flashback spell whose cost reduction counts graveyard cards: the
-    <code>PolicyInput</code> price now excludes the spell itself, the preview's <code>cost</code> still counts it.
-    Two numbers for one action.</li>
-  <li><strong>Sources.</strong> The #1348 board with enough spare lands that the cast is offered: the preview may
-    list Raucous Audience producing <code>{G}{G}</code> under "Exact automatic source plan", and payment then finds
-    <code>{G}</code>.</li>
-</ul>
 <p>
-  <code>managym/README.md</code> now says "castability, pricing and payment probes judge the spell on a fork after
-  that CR 601.2a move". The preview is the payment probe a person looks at, and it does not.
+  What remains between the two is a shared <em>sequence</em>, not a shared state: <code>fixed_cast_price</code> and
+  the preview's cast arm each walk settle, X, cost choices, counted costs, hybrid, targets. They stop at different
+  places for different reasons (the preview returns a message per stop), and the new test pins their prices equal.
+  Left as finding 6.
 </p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. payment_preview judges a priority cast before its announcement" recommendation="Fix here">
-  <p><em>This work.</em> Same rule, reachable surface (Academy, <code>managym/payment.py</code>,
-  <code>Env::payment_preview</code>), and the disagreement with <code>fixed_cast_price</code> is new on this branch.
-  No wire or schema change: <code>PaymentPreview</code> keeps its shape. Cost: one arm of
-  <code>preview.rs</code>, one state-returning form of <code>announced_cast</code>, one directed test. Recorded as
-  the Review target in <code>plan.md</code>.</p>
-  <lf-file path="managym/src/flow/mana/preview.rs" lines="160-183"></lf-file>
-</lf-component>
+<p><em>Finding 1 of the first review (preview judged before announcement) is fixed in
+<code>851daad2ee</code>.</em> Nothing new meets the bar for this work.</p>
 
 <lf-component name="decision" id="f2" title="2. priced_by_mode uses object == source as 'stayed in place'" recommendation="Leave">
   <p><em>Deferred, this work's area.</em> <code>payable_cast_branch</code> skips the mode-pricing shortcut whenever
@@ -161,6 +148,12 @@ let announced = self.announced_cast(player, *object, &amp;cast, |game, spell, ca
   <code>0.4.x</code>.</p>
 </lf-component>
 
+<lf-component name="decision" id="f6" title="6. The preview and fixed_cast_price repeat one choice sequence" recommendation="Leave">
+  <p><em>Deferred, this work's area.</em> Both predate this branch and now agree on state. Merging them means one
+  walker that reports where it stopped, which is a refactor of the preview's messages with no behavior to gain
+  today. About half a day; reversible.</p>
+</lf-component>
+
 <h3>Notes</h3>
 <ul>
   <li><em>Note.</em> The autotapper's follow-up reservation (<code>mana.rs:10460-10469</code>) prices other hand
@@ -172,4 +165,4 @@ let announced = self.announced_cast(player, *object, &amp;cast, |game, spell, ca
 </ul>
 
 <h2>Open questions</h2>
-<p>None irreversible. Finding 1 is the only item for the next <code>implement</code> pass.</p>
+<p>None. Nothing here changes a wire format, snapshot or public type.</p>

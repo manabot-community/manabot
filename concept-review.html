@@ -1223,15 +1223,14 @@ button.lf-mark-number {
   Area: <code>managym</code> cast offers, pricing and payment previews (<code>flow/play.rs</code>,
   <code>flow/action.rs</code>, <code>flow/mana/preview.rs</code>, <code>compiler/facts.rs</code>), as exercised by
   seeded Limited games under <code>HeuristicPlayer</code>, training rollouts on one host, and Academy's payment
-  preview. This is a built review of <code>de747a3b91</code> and <code>1be002f14f</code> against
+  preview. Second built review: <code>de747a3b91</code>, <code>1be002f14f</code> and <code>851daad2ee</code> against
   <code>origin/main</code>.
 </p>
 
 <p>
-  Verdict: <strong>iterate once.</strong> The offer path is right and both reported crashes are closed.
-  <code>announced_cast</code> is described as the single owner of "on which state is this cast judged", and one
-  reachable surface still answers that question itself: <code>Game::payment_preview</code> prices a priority cast and
-  plans its taps with the card still in its origin zone, and labels the result "Exact".
+  Verdict: <strong>advance.</strong> The first review's one target is met. <code>Game::payment_preview</code> now
+  prices a priority cast and plans its taps on the announced board, through the same guard as offers and
+  <code>PolicyInput</code> prices. No surface that gates or displays a cast still judges it before the CR 601.2a move.
 </p>
 
 <h2>Domain vs code concepts</h2>
@@ -1243,10 +1242,12 @@ button.lf-mark-number {
   <tbody>
     <tr>
       <td>CR 601.2a: the card moves to the stack before anything else about the cast is judged</td>
-      <td><code>Game::announced_cast(player, object, cast, probe)</code> (<code>play.rs:2421</code>) runs the probe in
-        place or on a <code>fork_unobserved</code> after <code>announce_spell_on_stack</code></td>
-      <td>Matches for offers, X menus, pricing in <code>PolicyInput</code>. <strong>Not asked by the payment
-        preview.</strong></td>
+      <td><code>Game::fork_for_cast</code> (<code>play.rs:2421</code>) owns the guard and returns the announced
+        fork, stack id and choices, or nothing when the move is unobservable. <code>announced_cast</code> is its
+        closure form for rules probes (<code>fork_unobserved</code>); the preview takes the fork itself
+        (<code>fork_observed</code>, because it names sources to a viewer)</td>
+      <td>Matches for offers, X menus, <code>PolicyInput</code> prices and the payment preview. One guard, five
+        callers.</td>
     </tr>
     <tr>
       <td>The move is a write to zone revisions</td>
@@ -1282,150 +1283,120 @@ button.lf-mark-number {
 </table>
 
 <h2>Review targets</h2>
+<table>
+  <thead><tr><th>Target from the first review</th><th>Status</th><th>Evidence</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>The preview's price equals the <code>fixed_cast_price</code> quote when the move changes the cost</td>
+      <td>Met</td>
+      <td><code>cast_move_preview_prices_flashback_after_the_graveyard_reduction_shrinks</code>: both read
+        <code>{5}{R}</code>; before the fix the preview read <code>{4}{R}</code></td>
+    </tr>
+    <tr>
+      <td>The preview's sources are what payment then taps</td>
+      <td>Met</td>
+      <td><code>cast_move_preview_taps_audience_for_one_green_after_announcement</code>: Audience previews
+        <code>{G}</code>, the spell's recorded spend equals the previewed pool, and it resolves to exile</td>
+    </tr>
+    <tr>
+      <td>Still one guard</td>
+      <td>Met</td>
+      <td><code>cast_move_observed</code> has one caller, <code>fork_for_cast</code></td>
+    </tr>
+  </tbody>
+</table>
 <p>
-  <code>plan.md</code> carried no <code>## Review targets</code> into this pass. The three headless acceptance checks
-  are met by the recorded evidence: 11 engine and 40 card tests in debug, the verbatim #1348 script (flashback absent
-  until <code>{G}{G}</code> is floated), and SOS seed 780738 finishing in 251 steps. Release engine budget and
-  workspace clippy are deferred to CI. One target is added below.
+  Re-run in this review: all 9 <code>cast_move</code> tests pass in the debug build (0.29s). Release
+  <code>Engine Budget</code> and workspace clippy have not run here and are left to CI.
 </p>
 
-<h2>Biggest mismatch: the payment preview is a second copy of <code>fixed_cast_price</code> that skips the announcement</h2>
-
-<p>
-  <code>fixed_cast_price</code> and the <code>CastSpell</code> arm of <code>payment_preview</code> walk the same
-  sequence: settle the free choice, stop on X, fix cost choices, stop on counted costs, targets and hybrid, then
-  <code>effective_spell_cost</code>. On <code>main</code> both priced in place, so they agreed. This branch moved one
-  of them behind <code>announced_cast</code>.
-</p>
+<h2>Biggest mismatch, now closed: the payment preview skipped the announcement</h2>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <p><strong>Now.</strong> The price shown to the policy is judged after the move.</p>
-    <div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/play.rs</span><span class="lf-codeblock-range">:3502-3510</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3502"><td class="lf-ln lf-ln-single">3502</td><td>    pub(crate) fn fixed_cast_price(</td></tr>
-<tr class="lf-code-row" data-line="3503"><td class="lf-ln lf-ln-single">3503</td><td>        &amp;self,</td></tr>
-<tr class="lf-code-row" data-line="3504"><td class="lf-ln lf-ln-single">3504</td><td>        player: PlayerId,</td></tr>
-<tr class="lf-code-row" data-line="3505"><td class="lf-ln lf-ln-single">3505</td><td>        object: ObjectId,</td></tr>
-<tr class="lf-code-row" data-line="3506"><td class="lf-ln lf-ln-single">3506</td><td>        cast: &amp;CastChoices,</td></tr>
-<tr class="lf-code-row" data-line="3507"><td class="lf-ln lf-ln-single">3507</td><td>    ) -&gt; Option&lt;ManaCost&gt; {</td></tr>
-<tr class="lf-code-row" data-line="3508"><td class="lf-ln lf-ln-single">3508</td><td>        self.announced_cast(player, object, cast, |game, object, cast| {</td></tr>
-<tr class="lf-code-row" data-line="3509"><td class="lf-ln lf-ln-single">3509</td><td>            let cast = game.settle_free_cast_choice(player, object, cast.clone())?;</td></tr>
-<tr class="lf-code-row" data-line="3510"><td class="lf-ln lf-ln-single">3510</td><td>            if game.cast_needs_x_before_costs(object, &amp;cast) {</td></tr>
-</tbody></table></div></div>
-    <p>The preview of the same action prices on <code>self</code> and plans taps on a copy where the card never
-      left its zone.</p>
-    <div class="lf-codeblock" data-path="managym/src/flow/mana/preview.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana/preview.rs</span><span class="lf-codeblock-range">:185-192</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="185"><td class="lf-ln lf-ln-single">185</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="186"><td class="lf-ln lf-ln-single">186</td><td>        let cost = match action {</td></tr>
-<tr class="lf-code-row" data-line="187"><td class="lf-ln lf-ln-single">187</td><td>            Action::CastSpell { object, .. } | Action::SelectCard { object, .. }</td></tr>
-<tr class="lf-code-row" data-line="188"><td class="lf-ln lf-ln-single">188</td><td>                if let Some(cast) = offered_cast =&gt;</td></tr>
-<tr class="lf-code-row" data-line="189"><td class="lf-ln lf-ln-single">189</td><td>            {</td></tr>
-<tr class="lf-code-row" data-line="190"><td class="lf-ln lf-ln-single">190</td><td>                let Some(cast) = self.settle_free_cast_choice(player, *object, cast) else {</td></tr>
-<tr class="lf-code-row" data-line="191"><td class="lf-ln lf-ln-single">191</td><td>                    return Ok(PaymentPreview::message(</td></tr>
-<tr class="lf-code-row" data-line="192"><td class="lf-ln lf-ln-single">192</td><td>                        PaymentPreviewState::NeedsChoice,</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="managym/src/flow/mana/preview.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana/preview.rs</span><span class="lf-codeblock-range">:260-267</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td>                if self.spell_priced_by_targets(*object, &amp;cast) {</td></tr>
-<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>                    return Ok(PaymentPreview::message(</td></tr>
-<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>                        PaymentPreviewState::NeedsChoice,</td></tr>
-<tr class="lf-code-row" data-line="263"><td class="lf-ln lf-ln-single">263</td><td>                        &quot;Choose targets before previewing this target-dependent cost.&quot;,</td></tr>
-<tr class="lf-code-row" data-line="264"><td class="lf-ln lf-ln-single">264</td><td>                    ));</td></tr>
-<tr class="lf-code-row" data-line="265"><td class="lf-ln lf-ln-single">265</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="266"><td class="lf-ln lf-ln-single">266</td><td>                self.effective_spell_cost(player, *object, &amp;cast, None)</td></tr>
-<tr class="lf-code-row" data-line="267"><td class="lf-ln lf-ln-single">267</td><td>            }</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="managym/src/flow/mana/preview.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana/preview.rs</span><span class="lf-codeblock-range">:443-444</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="443"><td class="lf-ln lf-ln-single">443</td><td>            ));</td></tr>
-<tr class="lf-code-row" data-line="444"><td class="lf-ln lf-ln-single">444</td><td>        };</td></tr>
-</tbody></table></div></div>
+    <p><strong>At the first review.</strong> <code>fixed_cast_price</code> priced behind
+      <code>announced_cast</code>; the preview priced on <code>self</code> and planned taps on a copy where the card
+      never left its zone. A flashback spell showed two prices, and Raucous Audience previewed <code>{G}{G}</code>
+      for a payment that found <code>{G}</code>.</p>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <p><strong>Recommended.</strong> The preview's <code>CastSpell</code>/<code>SelectCard</code> arm enters
-      <code>announced_cast</code> and keeps the probe state as its <code>position</code>, so the price and
-      <code>automatic_taps</code> both read the announced board.</p>
-    <pre><code>// preview.rs, cast arm: judge on the announced state, keep it as the position
-let announced = self.announced_cast(player, *object, &amp;cast, |game, spell, cast| {
-    Some((game.clone_for_preview(), spell, cast.clone()))   // or a variant that returns the fork
-});
-// then settle / fixed_cast_cost_choices / effective_spell_cost on that state,
-// and run automatic_taps + preview_tap on the same state.</code></pre>
-    <p>
-      The closure shape of <code>announced_cast</code> returns a value, not the state. The simplest fit is a small
-      sibling that returns <code>Cow&lt;Game&gt;</code> plus the spell id and choices, with the closure form
-      implemented on top of it, so there is still one guard. Sharing the step sequence with
-      <code>fixed_cast_price</code> is optional; sharing the state is the target.
-    </p>
+    <p><strong>Now.</strong> The guard returns the state; the preview keeps it as its <code>position</code>, so the
+      price, <code>automatic_taps</code> and <code>preview_tap</code> read one board.</p>
+    <div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/play.rs</span><span class="lf-codeblock-range">:2419-2451</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2419"><td class="lf-ln lf-ln-single">2419</td><td>    /// CR 601.2a precedes modes, targets, pricing and mana abilities. Keep</td></tr>
+<tr class="lf-code-row" data-line="2420"><td class="lf-ln lf-ln-single">2420</td><td>    /// the fork and its stack identity together for the entire payment plan.</td></tr>
+<tr class="lf-code-row" data-line="2421"><td class="lf-ln lf-ln-single">2421</td><td>    pub(super) fn fork_for_cast(</td></tr>
+<tr class="lf-code-row" data-line="2422"><td class="lf-ln lf-ln-single">2422</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="2423"><td class="lf-ln lf-ln-single">2423</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="2424"><td class="lf-ln lf-ln-single">2424</td><td>        object: ObjectId,</td></tr>
+<tr class="lf-code-row" data-line="2425"><td class="lf-ln lf-ln-single">2425</td><td>        cast: &amp;CastChoices,</td></tr>
+<tr class="lf-code-row" data-line="2426"><td class="lf-ln lf-ln-single">2426</td><td>        fork: impl FnOnce(&amp;Self) -&gt; Self,</td></tr>
+<tr class="lf-code-row" data-line="2427"><td class="lf-ln lf-ln-single">2427</td><td>    ) -&gt; Result&lt;Option&lt;(Self, ObjectId, CastChoices)&gt;, AgentError&gt; {</td></tr>
+<tr class="lf-code-row" data-line="2428"><td class="lf-ln lf-ln-single">2428</td><td>        if cast.origin.is_some() || !self.cast_move_observed(player, object) {</td></tr>
+<tr class="lf-code-row" data-line="2429"><td class="lf-ln lf-ln-single">2429</td><td>            return Ok(None);</td></tr>
+<tr class="lf-code-row" data-line="2430"><td class="lf-ln lf-ln-single">2430</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="2431"><td class="lf-ln lf-ln-single">2431</td><td>        let mut game = fork(self);</td></tr>
+<tr class="lf-code-row" data-line="2432"><td class="lf-ln lf-ln-single">2432</td><td>        let (spell, cast) = game.announce_spell_on_stack(player, object, cast.clone())?;</td></tr>
+<tr class="lf-code-row" data-line="2433"><td class="lf-ln lf-ln-single">2433</td><td>        Ok(Some((game, spell, cast)))</td></tr>
+<tr class="lf-code-row" data-line="2434"><td class="lf-ln lf-ln-single">2434</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="2435"><td class="lf-ln lf-ln-single">2435</td><td></td></tr>
+<tr class="lf-code-row" data-line="2436"><td class="lf-ln lf-ln-single">2436</td><td>    pub(super) fn announced_cast&lt;T&gt;(</td></tr>
+<tr class="lf-code-row" data-line="2437"><td class="lf-ln lf-ln-single">2437</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="2438"><td class="lf-ln lf-ln-single">2438</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="2439"><td class="lf-ln lf-ln-single">2439</td><td>        object: ObjectId,</td></tr>
+<tr class="lf-code-row" data-line="2440"><td class="lf-ln lf-ln-single">2440</td><td>        cast: &amp;CastChoices,</td></tr>
+<tr class="lf-code-row" data-line="2441"><td class="lf-ln lf-ln-single">2441</td><td>        probe: impl FnOnce(&amp;Game, ObjectId, &amp;CastChoices) -&gt; Option&lt;T&gt;,</td></tr>
+<tr class="lf-code-row" data-line="2442"><td class="lf-ln lf-ln-single">2442</td><td>    ) -&gt; Option&lt;T&gt; {</td></tr>
+<tr class="lf-code-row" data-line="2443"><td class="lf-ln lf-ln-single">2443</td><td>        match self</td></tr>
+<tr class="lf-code-row" data-line="2444"><td class="lf-ln lf-ln-single">2444</td><td>            .fork_for_cast(player, object, cast, Self::fork_unobserved)</td></tr>
+<tr class="lf-code-row" data-line="2445"><td class="lf-ln lf-ln-single">2445</td><td>            .ok()?</td></tr>
+<tr class="lf-code-row" data-line="2446"><td class="lf-ln lf-ln-single">2446</td><td>        {</td></tr>
+<tr class="lf-code-row" data-line="2447"><td class="lf-ln lf-ln-single">2447</td><td>            Some((game, spell, cast)) =&gt; probe(&amp;game, spell, &amp;cast),</td></tr>
+<tr class="lf-code-row" data-line="2448"><td class="lf-ln lf-ln-single">2448</td><td>            None =&gt; probe(self, object, cast),</td></tr>
+<tr class="lf-code-row" data-line="2449"><td class="lf-ln lf-ln-single">2449</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="2450"><td class="lf-ln lf-ln-single">2450</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="2451"><td class="lf-ln lf-ln-single">2451</td><td></td></tr>
+</tbody></table></div></div>
+    <div class="lf-codeblock" data-path="managym/src/flow/mana/preview.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana/preview.rs</span><span class="lf-codeblock-range">:187-203</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="187"><td class="lf-ln lf-ln-single">187</td><td>            Action::CastSpell { object, .. } | Action::SelectCard { object, .. }</td></tr>
+<tr class="lf-code-row" data-line="188"><td class="lf-ln lf-ln-single">188</td><td>                if let Some(cast) = offered_cast =&gt;</td></tr>
+<tr class="lf-code-row" data-line="189"><td class="lf-ln lf-ln-single">189</td><td>            {</td></tr>
+<tr class="lf-code-row" data-line="190"><td class="lf-ln lf-ln-single">190</td><td>                let (object, cast) =</td></tr>
+<tr class="lf-code-row" data-line="191"><td class="lf-ln lf-ln-single">191</td><td>                    match self.fork_for_cast(player, *object, &amp;cast, Self::fork_observed)? {</td></tr>
+<tr class="lf-code-row" data-line="192"><td class="lf-ln lf-ln-single">192</td><td>                        Some((game, spell, cast)) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="193"><td class="lf-ln lf-ln-single">193</td><td>                            position = Cow::Owned(game);</td></tr>
+<tr class="lf-code-row" data-line="194"><td class="lf-ln lf-ln-single">194</td><td>                            (spell, cast)</td></tr>
+<tr class="lf-code-row" data-line="195"><td class="lf-ln lf-ln-single">195</td><td>                        }</td></tr>
+<tr class="lf-code-row" data-line="196"><td class="lf-ln lf-ln-single">196</td><td>                        None =&gt; (*object, cast),</td></tr>
+<tr class="lf-code-row" data-line="197"><td class="lf-ln lf-ln-single">197</td><td>                    };</td></tr>
+<tr class="lf-code-row" data-line="198"><td class="lf-ln lf-ln-single">198</td><td>                let Some(cast) = position.settle_free_cast_choice(player, object, cast) else {</td></tr>
+<tr class="lf-code-row" data-line="199"><td class="lf-ln lf-ln-single">199</td><td>                    return Ok(PaymentPreview::message(</td></tr>
+<tr class="lf-code-row" data-line="200"><td class="lf-ln lf-ln-single">200</td><td>                        PaymentPreviewState::NeedsChoice,</td></tr>
+<tr class="lf-code-row" data-line="201"><td class="lf-ln lf-ln-single">201</td><td>                        &quot;Choose whether to cast without paying the mana cost before previewing payment.&quot;,</td></tr>
+<tr class="lf-code-row" data-line="202"><td class="lf-ln lf-ln-single">202</td><td>                    ));</td></tr>
+<tr class="lf-code-row" data-line="203"><td class="lf-ln lf-ln-single">203</td><td>                };</td></tr>
+</tbody></table></div></div>
   
   </div>
 </div>
 
 
-<p>What a person sees today, on two boards the new tests already build:</p>
-<ul>
-  <li><strong>Price.</strong> A flashback spell whose cost reduction counts graveyard cards: the
-    <code>PolicyInput</code> price now excludes the spell itself, the preview's <code>cost</code> still counts it.
-    Two numbers for one action.</li>
-  <li><strong>Sources.</strong> The #1348 board with enough spare lands that the cast is offered: the preview may
-    list Raucous Audience producing <code>{G}{G}</code> under "Exact automatic source plan", and payment then finds
-    <code>{G}</code>.</li>
-</ul>
 <p>
-  <code>managym/README.md</code> now says "castability, pricing and payment probes judge the spell on a fork after
-  that CR 601.2a move". The preview is the payment probe a person looks at, and it does not.
+  What remains between the two is a shared <em>sequence</em>, not a shared state: <code>fixed_cast_price</code> and
+  the preview's cast arm each walk settle, X, cost choices, counted costs, hybrid, targets. They stop at different
+  places for different reasons (the preview returns a message per stop), and the new test pins their prices equal.
+  Left as finding 6.
 </p>
 
 <h2>Findings</h2>
 
-<div class="lf-decision" data-decision-id="f1">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">1. payment_preview judges a priority cast before its announcement</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><em>This work.</em> Same rule, reachable surface (Academy, <code>managym/payment.py</code>,
-  <code>Env::payment_preview</code>), and the disagreement with <code>fixed_cast_price</code> is new on this branch.
-  No wire or schema change: <code>PaymentPreview</code> keeps its shape. Cost: one arm of
-  <code>preview.rs</code>, one state-returning form of <code>announced_cast</code>, one directed test. Recorded as
-  the Review target in <code>plan.md</code>.</p>
-  <div class="lf-codeblock" data-path="managym/src/flow/mana/preview.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana/preview.rs</span><span class="lf-codeblock-range">:160-183</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="160"><td class="lf-ln lf-ln-single">160</td><td>        // A resolving instruction&#39;s offer (CR 608.2g) or a priority play;</td></tr>
-<tr class="lf-code-row" data-line="161"><td class="lf-ln lf-ln-single">161</td><td>        // front-face resolution offers are card selections.</td></tr>
-<tr class="lf-code-row" data-line="162"><td class="lf-ln lf-ln-single">162</td><td>        let offered_cast = match (action, self.state.suspended_decision.as_ref()) {</td></tr>
-<tr class="lf-code-row" data-line="163"><td class="lf-ln lf-ln-single">163</td><td>            (</td></tr>
-<tr class="lf-code-row" data-line="164"><td class="lf-ln lf-ln-single">164</td><td>                Action::CastSpell { object, .. } | Action::SelectCard { object, .. },</td></tr>
-<tr class="lf-code-row" data-line="165"><td class="lf-ln lf-ln-single">165</td><td>                Some(suspended),</td></tr>
-<tr class="lf-code-row" data-line="166"><td class="lf-ln lf-ln-single">166</td><td>            ) if let Decision::CastDuringResolution { offer, .. } = &amp;suspended.decision =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="167"><td class="lf-ln lf-ln-single">167</td><td>                offer.cast_choices(&amp;self.state[*object], action.spell_profile())</td></tr>
-<tr class="lf-code-row" data-line="168"><td class="lf-ln lf-ln-single">168</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="169"><td class="lf-ln lf-ln-single">169</td><td>            (</td></tr>
-<tr class="lf-code-row" data-line="170"><td class="lf-ln lf-ln-single">170</td><td>                Action::CastSpell {</td></tr>
-<tr class="lf-code-row" data-line="171"><td class="lf-ln lf-ln-single">171</td><td>                    object,</td></tr>
-<tr class="lf-code-row" data-line="172"><td class="lf-ln lf-ln-single">172</td><td>                    route,</td></tr>
-<tr class="lf-code-row" data-line="173"><td class="lf-ln lf-ln-single">173</td><td>                    profile,</td></tr>
-<tr class="lf-code-row" data-line="174"><td class="lf-ln lf-ln-single">174</td><td>                    ..</td></tr>
-<tr class="lf-code-row" data-line="175"><td class="lf-ln lf-ln-single">175</td><td>                },</td></tr>
-<tr class="lf-code-row" data-line="176"><td class="lf-ln lf-ln-single">176</td><td>                _,</td></tr>
-<tr class="lf-code-row" data-line="177"><td class="lf-ln lf-ln-single">177</td><td>            ) =&gt; Some(self.selected_priority_cast(</td></tr>
-<tr class="lf-code-row" data-line="178"><td class="lf-ln lf-ln-single">178</td><td>                player,</td></tr>
-<tr class="lf-code-row" data-line="179"><td class="lf-ln lf-ln-single">179</td><td>                *object,</td></tr>
-<tr class="lf-code-row" data-line="180"><td class="lf-ln lf-ln-single">180</td><td>                *profile,</td></tr>
-<tr class="lf-code-row" data-line="181"><td class="lf-ln lf-ln-single">181</td><td>                *route,</td></tr>
-<tr class="lf-code-row" data-line="182"><td class="lf-ln lf-ln-single">182</td><td>                action.flash_cleanup_sacrifice(),</td></tr>
-<tr class="lf-code-row" data-line="183"><td class="lf-ln lf-ln-single">183</td><td>            )?),</td></tr>
-</tbody></table></div></div>
-</div>
-  <div data-choice="f1" data-label="1. payment_preview judges a priority cast before its announcement">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
+<p><em>Finding 1 of the first review (preview judged before announcement) is fixed in
+<code>851daad2ee</code>.</em> Nothing new meets the bar for this work.</p>
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
@@ -1437,23 +1408,23 @@ let announced = self.announced_cast(player, *object, &amp;cast, |game, spell, ca
   it forked. On the fork the price is exact, so the shortcut would still be valid; the comparison is conservative and
   costs one <code>spell_mode_selection</code> on forking boards only. Reversible; keep.</p>
   <div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/play.rs</span><span class="lf-codeblock-range">:3741-3757</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3741"><td class="lf-ln lf-ln-single">3741</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="3742"><td class="lf-ln lf-ln-single">3742</td><td>            if let Some(rule) = spell.spell_modes() {</td></tr>
-<tr class="lf-code-row" data-line="3743"><td class="lf-ln lf-ln-single">3743</td><td>                // For a choose-one tier, pricing can prove mode legality too.</td></tr>
-<tr class="lf-code-row" data-line="3744"><td class="lf-ln lf-ln-single">3744</td><td>                let priced_by_mode = !rule.costs.is_empty()</td></tr>
-<tr class="lf-code-row" data-line="3745"><td class="lf-ln lf-ln-single">3745</td><td>                    &amp;&amp; rule.up_to.is_none()</td></tr>
-<tr class="lf-code-row" data-line="3746"><td class="lf-ln lf-ln-single">3746</td><td>                    &amp;&amp; rule.when_kicked.is_none()</td></tr>
-<tr class="lf-code-row" data-line="3747"><td class="lf-ln lf-ln-single">3747</td><td>                    &amp;&amp; cast.priced_modes == 0</td></tr>
-<tr class="lf-code-row" data-line="3748"><td class="lf-ln lf-ln-single">3748</td><td>                    &amp;&amp; object == source;</td></tr>
-<tr class="lf-code-row" data-line="3749"><td class="lf-ln lf-ln-single">3749</td><td>                if !priced_by_mode</td></tr>
-<tr class="lf-code-row" data-line="3750"><td class="lf-ln lf-ln-single">3750</td><td>                    &amp;&amp; matches!(</td></tr>
-<tr class="lf-code-row" data-line="3751"><td class="lf-ln lf-ln-single">3751</td><td>                        game.spell_mode_selection(player, object, cast, &amp;[]),</td></tr>
-<tr class="lf-code-row" data-line="3752"><td class="lf-ln lf-ln-single">3752</td><td>                        ModeSelection::Impossible</td></tr>
-<tr class="lf-code-row" data-line="3753"><td class="lf-ln lf-ln-single">3753</td><td>                    )</td></tr>
-<tr class="lf-code-row" data-line="3754"><td class="lf-ln lf-ln-single">3754</td><td>                {</td></tr>
-<tr class="lf-code-row" data-line="3755"><td class="lf-ln lf-ln-single">3755</td><td>                    return None;</td></tr>
-<tr class="lf-code-row" data-line="3756"><td class="lf-ln lf-ln-single">3756</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="3757"><td class="lf-ln lf-ln-single">3757</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="3741"><td class="lf-ln lf-ln-single">3741</td><td>                announced = game.announced(object, cast.clone(), x);</td></tr>
+<tr class="lf-code-row" data-line="3742"><td class="lf-ln lf-ln-single">3742</td><td>                &amp;announced</td></tr>
+<tr class="lf-code-row" data-line="3743"><td class="lf-ln lf-ln-single">3743</td><td>            } else {</td></tr>
+<tr class="lf-code-row" data-line="3744"><td class="lf-ln lf-ln-single">3744</td><td>                cast</td></tr>
+<tr class="lf-code-row" data-line="3745"><td class="lf-ln lf-ln-single">3745</td><td>            };</td></tr>
+<tr class="lf-code-row" data-line="3746"><td class="lf-ln lf-ln-single">3746</td><td>            if (!spell.spell_effects.is_empty() || spliced)</td></tr>
+<tr class="lf-code-row" data-line="3747"><td class="lf-ln lf-ln-single">3747</td><td>                &amp;&amp; !game.spell_targets_available(</td></tr>
+<tr class="lf-code-row" data-line="3748"><td class="lf-ln lf-ln-single">3748</td><td>                    player,</td></tr>
+<tr class="lf-code-row" data-line="3749"><td class="lf-ln lf-ln-single">3749</td><td>                    object,</td></tr>
+<tr class="lf-code-row" data-line="3750"><td class="lf-ln lf-ln-single">3750</td><td>                    cast,</td></tr>
+<tr class="lf-code-row" data-line="3751"><td class="lf-ln lf-ln-single">3751</td><td>                    &amp;candidate_clauses(spell, &amp;[], &amp;cast.announced_costs),</td></tr>
+<tr class="lf-code-row" data-line="3752"><td class="lf-ln lf-ln-single">3752</td><td>                )</td></tr>
+<tr class="lf-code-row" data-line="3753"><td class="lf-ln lf-ln-single">3753</td><td>            {</td></tr>
+<tr class="lf-code-row" data-line="3754"><td class="lf-ln lf-ln-single">3754</td><td>                return None;</td></tr>
+<tr class="lf-code-row" data-line="3755"><td class="lf-ln lf-ln-single">3755</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="3756"><td class="lf-ln lf-ln-single">3756</td><td>            if let Some(rule) = spell.spell_modes() {</td></tr>
+<tr class="lf-code-row" data-line="3757"><td class="lf-ln lf-ln-single">3757</td><td>                // For a choose-one tier, pricing can prove mode legality too.</td></tr>
 </tbody></table></div></div>
 </div>
   <div data-choice="f2" data-label="2. priced_by_mode uses object == source as &#39;stayed in place&#39;">
@@ -1521,6 +1492,24 @@ let announced = self.announced_cast(player, *object, &amp;cast, |game, spell, ca
 </div>
 
 
+<div class="lf-decision" data-decision-id="f6">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">6. The preview and fixed_cast_price repeat one choice sequence</span>
+    <span class="lf-decision-rec">Recommended: Leave</span>
+  </div>
+  <div class="lf-decision-body">
+  <p><em>Deferred, this work's area.</em> Both predate this branch and now agree on state. Merging them means one
+  walker that reports where it stopped, which is a refactor of the preview's messages with no behavior to gain
+  today. About half a day; reversible.</p>
+</div>
+  <div data-choice="f6" data-label="6. The preview and fixed_cast_price repeat one choice sequence">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
 <h3>Notes</h3>
 <ul>
   <li><em>Note.</em> The autotapper's follow-up reservation (<code>mana.rs:10460-10469</code>) prices other hand
@@ -1532,9 +1521,9 @@ let announced = self.announced_cast(player, *object, &amp;cast, |game, spell, ca
 </ul>
 
 <h2>Open questions</h2>
-<p>None irreversible. Finding 1 is the only item for the next <code>implement</code> pass.</p>
+<p>None. Nothing here changes a wire format, snapshot or public type.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"0d0113"},"steer":{"kind":"work","work_id":"0d011389-6ba8-8199-a8e2-e24f6c667700"},"operations":[],"images":[],"base":"06d7cd00c3ca0e6337f8685875dfb2c95c661dba","head":"1be002f14f","path":".lf/scratch/concept-review.html","build_id":"b6e61ca61b259b58","controls":[{"kind":"choice","id":"f1","label":"1. payment_preview judges a priority cast before its announcement","reference":"`.lf/scratch/concept-review.html` § 1. payment_preview judges a priority cast before its announcement: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"2. priced_by_mode uses object == source as 'stayed in place'","reference":"`.lf/scratch/concept-review.html` § 2. priced_by_mode uses object == source as 'stayed in place': ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"3. Nested consumers each re-run cast_move_observed","reference":"`.lf/scratch/concept-review.html` § 3. Nested consumers each re-run cast_move_observed: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"4. ManaFloats::Off hides a legal line of play","reference":"`.lf/scratch/concept-review.html` § 4. ManaFloats::Off hides a legal line of play: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"5. Two analyzers answer what a cost modifier reads","reference":"`.lf/scratch/concept-review.html` § 5. Two analyzers answer what a cost modifier reads: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":80,"min_revision":80}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"0d0113"},"steer":{"kind":"work","work_id":"0d011389-6ba8-8199-a8e2-e24f6c667700"},"operations":[],"images":[],"base":"06d7cd00c3ca0e6337f8685875dfb2c95c661dba","head":"851daad2ee","path":".lf/scratch/concept-review.html","build_id":"ba9dd9be804c46ea","controls":[{"kind":"choice","id":"f2","label":"2. priced_by_mode uses object == source as 'stayed in place'","reference":"`.lf/scratch/concept-review.html` § 2. priced_by_mode uses object == source as 'stayed in place': ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"3. Nested consumers each re-run cast_move_observed","reference":"`.lf/scratch/concept-review.html` § 3. Nested consumers each re-run cast_move_observed: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"4. ManaFloats::Off hides a legal line of play","reference":"`.lf/scratch/concept-review.html` § 4. ManaFloats::Off hides a legal line of play: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"5. Two analyzers answer what a cost modifier reads","reference":"`.lf/scratch/concept-review.html` § 5. Two analyzers answer what a cost modifier reads: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f6","label":"6. The preview and fixed_cast_price repeat one choice sequence","reference":"`.lf/scratch/concept-review.html` § 6. The preview and fixed_cast_price repeat one choice sequence: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":80,"min_revision":80}}</script>
 <script>
 (function () {
   "use strict";
