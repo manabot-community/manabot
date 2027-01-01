@@ -900,7 +900,7 @@
             {/if}
           {/if}
           {#if sampleTrace}
-            <a class="type-caption text-ink-2 hover:text-ink hover:underline" href={`/replay?trace=${encodeURIComponent(sampleTrace)}&review=1`}>Explore a sample game review →</a>
+            <a class="type-caption text-ink-2 hover:text-ink hover:underline" href={`/replay?trace=${encodeURIComponent(sampleTrace)}&review=1`}>See a reviewed game</a>
           {/if}
           <details bind:open={coverageOpen} class="min-w-0 open:w-full">
             <summary class="type-caption cursor-pointer text-ink-3">Supported sets &amp; cards</summary>

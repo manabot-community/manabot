@@ -408,14 +408,43 @@ def test_sample_review_and_hosted_play_on(hosted_env, monkeypatch) -> None:
     assert client.get("/api/sample-review").json() == sample
 
 
-def test_sample_review_never_selects_private_history(hosted_env, monkeypatch) -> None:
-    from tests.academy.test_played_replay import played
-
+def test_sample_review_reads_frozen_decisions_without_history_or_policy(
+    hosted_env, monkeypatch
+) -> None:
     client, _ = hosted_env
-    _, private = played(trace_store.TRACES_DIR)
-    assert private.trace["end_reason"] == "game_over"
-    monkeypatch.setattr(server, "_seed_sample_review", lambda game: None)
+    monkeypatch.setattr(server, "policy_registry", lambda: pytest.fail("live policy"))
+    trace_id = client.get("/api/sample-review").json()["trace_id"]
+    path = f"/api/traces/{trace_id}"
+    recording = client.get(f"{path}/recording").json()
+    assert recording["status"] == "completed" and not recording["resumable"]
+    assert client.get(f"{path}/numbers").json()["numbers"]["complete"]
+    assert len(client.get(f"{path}/decklists").json()["seats"]) == 2
+    policies = client.get(f"{path}/analyses/policies").json()
+    assert policies["policies"] == [] and policies["default"] is None
+    [analysis] = client.get(f"{path}/analyses").json()["analyses"]
+    assert analysis["status"] == "complete"
+    assert analysis["policy"]["id"] == recording["opponent"]["sha256"]
+    assert analysis["policy"]["config"]["hosted_id"]
+    decisions = analysis["decisions"]
+    assert len(decisions) == analysis["total"] > 0
+    assert [d["event"] for d in decisions] == policies["events"]
+    line_path = f"{path}/analyses/{analysis['id']}/line"
+    for decision in decisions:
+        event = decision["event"]
+        line = client.post(line_path, json={"event": event}).json()
+        probabilities = decision["annotation"]["probabilities"]
+        assert line["event"] == event and line["steps"]
+        assert line["offer"] == probabilities.index(max(probabilities))
+    assert client.post(line_path, json={"event": -1}).status_code == 404
+    assert client.post(f"{path}/analyses/other/line", json={"event": 0}).status_code == 404
+    response = client.post(f"{path}/analyses", json={"policy": analysis["policy"]["id"]})
+    assert response.status_code == 403
+    assert not (trace_store.TRACES_DIR / "play.sqlite").exists()
+    assert not server.LIVE_GAMES
+
+    monkeypatch.setenv("ACADEMY_MODE", "ask")
     assert client.get("/api/sample-review").json() == {"trace_id": None}
+    assert client.get(f"{path}/recording").status_code == 404
 
 
 def test_hosted_play_enforces_active_game_cap(

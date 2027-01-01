@@ -92,21 +92,47 @@ test('replay animate mode walks move beats with the table walk bar and returns c
 
 async function openSampleReview(page: Page) {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  // Exercise hosted setup against the regular Play test server without loading a model.
-  await page.route('**/api/mode', route => route.fulfill({ json: { mode: 'hosted' } }));
-  await page.route('**/api/opponents', route => route.fulfill({
-    json: { opponents: [], default_opponent: 'random' },
-  }));
-  await page.route('**/analyses/policies', route => route.fulfill({
-    json: { policies: [], default: null, unavailable: null, events: [] },
-  }));
+  // The regular Play test server runs in full mode. Only the Hub needs hosted setup.
+  if (process.env.ACADEMY_MODE !== 'hosted') {
+    await page.route('**/api/mode', route => route.fulfill({ json: { mode: 'hosted' } }));
+    await page.route('**/api/opponents', route => route.fulfill({
+      json: { opponents: [], default_opponent: 'random' },
+    }));
+  }
   await page.goto('/');
-  const sample = page.getByRole('link', { name: 'Explore a sample game review →' });
+  const sample = page.getByRole('link', { name: 'See a reviewed game', exact: true });
   await expect(sample).toBeVisible({ timeout: 15_000 });
   await sample.click();
   const sheet = page.getByTestId('review-sheet');
   await expect(sheet).toBeVisible({ timeout: 15_000 });
   return sheet;
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`sample review follows a key moment and returns from its line in ${colorScheme} mode`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ colorScheme });
+    const starts: string[] = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && request.url().endsWith('/analyses')) starts.push(request.url());
+    });
+    const sheet = await openSampleReview(page);
+    await expect(page).toHaveURL(/\/replay\?.*review=1/);
+    const moment = sheet.getByTestId('review-moment-item').filter({ hasText: 'Differs' }).first();
+    await moment.click();
+    await expect(moment).toHaveAttribute('aria-current', 'step');
+    const position = page.url();
+    await sheet.getByRole('button', { name: 'See its line' }).click();
+    const line = page.getByTestId('agent-line');
+    await expect(line).toBeVisible();
+    await line.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(line.getByTestId('line-move').nth(1)).toHaveAttribute('aria-current', 'step');
+    await line.getByTestId('line-return').click();
+    await expect(line).toBeHidden();
+    await expect(moment).toHaveAttribute('aria-current', 'step');
+    await expect(page).toHaveURL(position);
+    expect(starts).toEqual([]);
+  });
 }
 
 test('review floats below 1120px without resizing the board or transport', async ({ page }) => {

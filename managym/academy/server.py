@@ -12,9 +12,11 @@ from contextlib import ExitStack, suppress
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta, timezone
+from functools import cache
 import hashlib
 import json
 import logging
+import lzma
 import os
 from pathlib import Path
 import random
@@ -1089,7 +1091,7 @@ class GameSession:
                 "seed": str(source["config"]["seed"]),
                 "open_hands": False,
             }
-            if academy_mode() == "hosted":
+            if academy_mode() == "hosted" or played_from.trace_id == _SAMPLE_REVIEW_ID:
                 raw_config = _apply_hosted_constraints(raw_config, keep_deal=True)
 
         config = _parse_game_config(raw_config)
@@ -1433,13 +1435,16 @@ class GameSession:
         ):
             raise ValueError("played_from needs a game and a decision.")
         trace_id, event = raw["trace_id"], raw["event"]
-        if academy_mode() == "hosted":
-            metadata = self.attempt_store.metadata(trace_id)
-            if metadata.get("status") != "completed":
-                raise ValueError(
-                    "played_from_unavailable: Choose a completed game saved here."
-                )
-        source = self.attempt_store.load(trace_id)
+        if sample := _sample_review(trace_id):
+            source = sample.recording.payload
+        else:
+            if academy_mode() == "hosted":
+                metadata = self.attempt_store.metadata(trace_id)
+                if metadata.get("status") != "completed":
+                    raise ValueError(
+                        "played_from_unavailable: Choose a completed game saved here."
+                    )
+            source = self.attempt_store.load(trace_id)
         if source is None:
             raise ValueError("played_from_unavailable: That game is not saved here.")
         if source["config"].get("watch_players") is not None:
@@ -3865,69 +3870,37 @@ def sample_deck_pool(pool_id: str, colors: str | None = None) -> JSONResponse:
     return JSONResponse(sample, headers={"Cache-Control": "no-store"})
 
 
-# Analysis re-executes the game. A new rules build gets its own sample.
-_SAMPLE_REVIEW_ID = f"sample-tla-{RULES_BINARY_SHA256[:16]}"
-_SAMPLE_REVIEW_LOCK = threading.Lock()
+_SAMPLE_REVIEW_ID = "sample-tla-7"
 
 
-def _seed_sample_review(game: GameSession) -> None:
-    """Play the bundled TLA matchup locally, publishing only the terminal record."""
-    config = _parse_game_config(
-        {
-            "hero_deck": "gw_allies",
-            "villain_deck": "ur_lessons",
-            "villain_type": "random",
-            "decklists": "closed",
-            "seed": 7,
-        }
-    )
-    hero = managym.Heuristic()
-    game.record_players = AttemptStore.players_for_game(config.to_record())
-    game._begin(
-        config,
-        *game._open_game(config),
-        match_id=_SAMPLE_REVIEW_ID,
-        timestamp=game._clock(),
-        played_from=None,
-    )
-    game._demo_name = _SAMPLE_REVIEW_ID
-    assert game.obs is not None and game.trace is not None
-    game._advance()
-    for _ in range(100):
-        prompt = game._publish_current_prompt()
-        if prompt is None:
-            break
-        command = game._authority_command(prompt, hero.select_action(game.obs), "sample")
-        game._apply_bound_command(prompt, command, source="client")
-        game._advance()
-    if game.obs.game_over and any(
-        event.actor == "hero" and not event.auto for event in game.trace.events
-    ):
-        game._persist_attempt(end_reason="game_over")
+@dataclass(frozen=True)
+class _SampleReview:
+    recording: Recording
+    metadata: dict[str, Any]
+    numbers: dict[str, Any]
+    analysis: dict[str, Any]
+    lines: dict[str, dict[str, Any]]
+
+
+@cache
+def _load_sample_review() -> _SampleReview:
+    """Keep the public game separate from the writable store and live policies."""
+    path = Path(__file__).with_name("fixtures") / "sample-review.json.xz"
+    with lzma.open(path, "rt", encoding="utf-8") as file:
+        data = json.load(file)
+    attempt = RetainedAttempt(data.pop("trace"), json.dumps(data.pop("world")))
+    return _SampleReview(Recording(_SAMPLE_REVIEW_ID, attempt.trace, attempt), **data)
+
+
+def _sample_review(trace_id: str) -> _SampleReview | None:
+    if trace_id == _SAMPLE_REVIEW_ID and academy_mode() != "ask":
+        return _load_sample_review()
+    return None
 
 
 @app.get("/api/sample-review")
 def get_sample_review() -> dict[str, str | None]:
-    """Never pick a visitor's game from the private history."""
-    if academy_mode() == "ask":
-        return {"trace_id": None}
-    with _SAMPLE_REVIEW_LOCK:
-        store = AttemptStore(trace_store.TRACES_DIR / "play.sqlite")
-        metadata = store.metadata(_SAMPLE_REVIEW_ID)
-        if not metadata:
-            game = GameSession()
-            try:
-                _seed_sample_review(game)
-            except (ValueError, RuntimeError):
-                logging.getLogger(__name__).exception("Could not play the sample game")
-            finally:
-                game.release()
-            metadata = store.metadata(_SAMPLE_REVIEW_ID)
-    available = (
-        metadata.get("origin") == "automated_validation"
-        and metadata.get("status") == "completed"
-    )
-    return {"trace_id": _SAMPLE_REVIEW_ID if available else None}
+    return {"trace_id": None if academy_mode() == "ask" else _SAMPLE_REVIEW_ID}
 
 
 @app.get("/api/coverage")
@@ -4066,6 +4039,8 @@ def save_game_numbers(
 def get_game_numbers(trace_id: str) -> dict[str, Any]:
     """A played game's numbers so far, computed on first read where none are
     saved for its stored steps (null where it does not re-execute here)."""
+    if sample := _sample_review(trace_id):
+        return {"numbers": sample.numbers}
     store = AttemptStore(trace_store.TRACES_DIR / "play.sqlite")
     saved = store.numbers(trace_id)
     if saved is None:
@@ -4091,6 +4066,8 @@ def _live_game_for_trace(trace_id: str) -> LiveGame:
 
 
 def _recording_read(trace_id: str) -> tuple["Recording", dict[str, Any]]:
+    if sample := _sample_review(trace_id):
+        return sample.recording, sample.metadata
     try:
         path = trace_store._trace_path(trace_id, trace_store.TRACES_DIR)
     except ValueError as exc:
@@ -4348,6 +4325,8 @@ def post_pitfight_validate(draft: dict[str, Any]) -> dict[str, Any]:
 def get_analyses(trace_id: str) -> dict[str, Any]:
     """The game's saved analyses: a read of their rows only, cheap enough to
     follow a running analysis."""
+    if sample := _sample_review(trace_id):
+        return {"analyses": [sample.analysis]}
     store = AttemptStore(trace_store.TRACES_DIR / "play.sqlite")
     if not store.has_attempt(trace_id):
         raise HTTPException(404, "recording_not_found")
@@ -4371,6 +4350,13 @@ def _hosted_analysis_policy_id() -> str | None:
 def get_analysis_policies(trace_id: str) -> dict[str, Any]:
     """Who may analyse this game, read once when Review opens: it re-executes
     the game and admits every registered policy."""
+    if sample := _sample_review(trace_id):
+        return {
+            "policies": [],
+            "default": None,
+            "unavailable": None,
+            "events": analysed_events(sample.recording.payload),
+        }
     if academy_mode() == "hosted":
         store = AttemptStore(trace_store.TRACES_DIR / "play.sqlite")
         meta = store.metadata(trace_id)
@@ -4421,6 +4407,8 @@ class AnalysisRequest(BaseModel):
 def start_analysis(trace_id: str, request: AnalysisRequest) -> dict[str, Any]:
     """Analyse the human's deliberate decisions of a played game, finished or
     not: the steps stored when asked."""
+    if _sample_review(trace_id):
+        raise HTTPException(403, "sample_review_read_only")
     store, attempt = _analysed_attempt(trace_id)
     hosted = academy_mode() == "hosted"
     registry = policy_registry()
@@ -4502,7 +4490,14 @@ class LineRequest(BaseModel):
 def see_line(trace_id: str, analysis_id: str, request: LineRequest) -> dict[str, Any]:
     """The analysing policy's line from one of its decisions (`agent_line`):
     its first choice played, then the policy and the game's opponent on to the
-    end of the next turn. Computed on each request; nothing is saved."""
+    end of the next turn. Only the public sample has precomputed lines."""
+    if sample := _sample_review(trace_id):
+        if analysis_id != sample.analysis["id"]:
+            raise HTTPException(404, "analysis_not_found")
+        saved_line = sample.lines.get(str(request.event))
+        if saved_line is None:
+            raise HTTPException(404, "line_decision_not_analysed")
+        return saved_line
     store, attempt = _analysed_attempt(trace_id)
     if academy_mode() == "hosted":
         meta = store.metadata(trace_id)
