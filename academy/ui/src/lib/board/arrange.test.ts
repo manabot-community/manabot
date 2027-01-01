@@ -62,13 +62,18 @@ describe('Scry arrangement', () => {
 });
 
 describe('Surveil arrangement', () => {
-  it('starts in Keep on top with explicit dynamic Confirm labels', () => {
+  it('requires every destination and submits only graveyard cards', () => {
     const initial = emptyArrangeDraft(surveilGroup);
-    expect(isArrangeComplete(initial, surveilGroup)).toBe(true);
-    expect(arrangeWords(initial, surveilGroup).confirmLabel).toBe('Keep all 2 on top');
+    expect(isArrangeComplete(initial, surveilGroup)).toBe(false);
+    expect(arrangeWords(initial, surveilGroup).confirmLabel).toBe('Place 2 more cards');
     if (initial.kind !== 'surveil') throw new Error('expected surveil draft');
 
     let draft = surveilPlace(initial, 20, 'graveyard');
+    expect(isArrangeComplete(draft, surveilGroup)).toBe(false);
+    draft = surveilPlace(draft, 21, 'top');
+    expect(isArrangeComplete(draft, surveilGroup)).toBe(true);
+    expect(sanitizeArrangeDraft(draft, surveilGroup)).toEqual(draft);
+    expect(arrangePlanOf(draft, surveilGroup)).toEqual({ kind: 'surveil', graveyard: [surveilGroup.items[0].item] });
     expect(arrangeWords(draft, surveilGroup).confirmLabel).toBe('Put 1 in graveyard, keep 1 on top');
 
     draft = surveilPlace(draft, 21, 'graveyard');
@@ -84,7 +89,7 @@ describe('OrderLibrary arrangement', () => {
   it('orders cards and carries the library end title', () => {
     const initial = emptyArrangeDraft(orderTopGroup);
     expect(isArrangeComplete(initial, orderTopGroup)).toBe(false);
-    expect(arrangeWords(initial, orderTopGroup).bucketTitle).toBe('Top of library — drawn first at top');
+    expect(arrangeWords(initial, orderTopGroup).bucketTitle).toBe('Top of library — drawn first at left');
     if (initial.kind !== 'order_library') throw new Error('expected order_library draft');
 
     let draft = orderPlace(initial, 31, true);

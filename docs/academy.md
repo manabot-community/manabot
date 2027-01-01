@@ -530,10 +530,10 @@ the import option to return to bundled decks.
 `managym academy play` starts the same game from the command line
 ([Start in a chosen game](#start-in-a-chosen-game)).
 
-The game fills the window: the board in the centre, your hand as a ribbon of
-cards along its bottom edge, out all the time under your lands, the opponent's
-along the top edge, and a rail with the stack, the current decision and every
-legal choice.
+The game fills the window. Your opening hand appears in the centre of the
+board. Once you keep, your hand sits along the bottom edge under your lands.
+Your opponent’s hand sits along the top. The rail shows the stack, the current
+decision and every legal choice.
 Cards a legal action applies to are raised off the board; clicking one with a
 single action commits it ([controls below](#playing-on-the-board)). Decisions with a single
 legal action are taken for you and never shown. Reloading the page restores the
@@ -720,8 +720,16 @@ completion (`game_over`), hitting the consecutive bot-decision limit
 
 ### Playing on the board
 
-Start a game and look at your hand: the cards you can play now are raised off
-the board with a soft shadow, and the ones you cannot are dimmed.
+Choose **Keep hand** or **Mulligan** on the centre table or press the matching
+number in the rail. After a mulligan, click one card per mulligan to put it
+on the bottom of your library, deepest first. Each click is final. The table
+shows how many you’ve placed, then offers Keep or Mulligan again.
+
+The table also shows spell modes, Scry and Surveil. **Look at the board**
+lowers it without answering. Press **Show** to return to the same decision.
+
+During play, cards you can play are raised off the board with a soft shadow.
+The others are dimmed.
 Click a land to play it; click a spell to cast it, then follow its target and
 payment prompts. A card with exactly one legal action commits that action when
 clicked, and its accessible name says which action that is. A card
@@ -1009,7 +1017,8 @@ The rail flows from the past into the present:
   long one is shortened and its full text is the button's accessible name and
   tooltip. Declining, and a combat answer that does not name another creature,
   are rows of the list, never a card, so a click on a card never declines. Each
-  choice is shown once. When some choice is on a card, the list folds from its
+  choice has one row in the rail. The list stays open for the centre table.
+  Otherwise, when some choice is on a card, the list folds from its
   count toggle, and while it is folded those answers are buttons under the
   primary one instead; a decision that is answers alone (a mulligan, a mode,
   yes or no) keeps its list and has no toggle. During a live
@@ -1146,31 +1155,19 @@ appears on that creature and the draft stays open for editing. Press **Confirm**
 (Space) once to commit the entire declaration in a single request: either the
 whole plan lands or none of it does.
 
-**Arranging looked-at cards (Scry, Surveil, OrderLibrary).** Cast a spell with
-Scry 2 and an arrangement panel opens with the two looked-at cards and two
-ordered buckets: **Top of library — drawn first at top** and **Bottom of
-library — top-most at top**. Both cards start unplaced and **Confirm** stays
-disabled until every card is placed. Move and reorder cards with the pointer or
-keyboard, then press **Confirm** once.
+**Arranging looked-at cards (Scry, Surveil, OrderLibrary).** Cards start
+unplaced. Choose a destination under each card. Click a placed card to switch
+sides, or use **×** to unplace it. **Confirm** enables when all cards have a
+destination and the engine accepts the preview. Confirm once to submit.
 
-- **Scry** (2+ cards): remaining cards start unplaced; **Confirm** enables once
-  every card is placed in **Top of library** or **Bottom of library** and the
-  engine preview marks the plan complete. Top cards are drawn first from top to
-  bottom; bottom cards sit on the bottom of your library in the same
-  top-to-bottom reading order (the bottom-most card in the bucket goes on the
-  very bottom of the library).
-- **Surveil** (2+ cards): two buckets, **Keep on top** and **Graveyard**.
-  Remaining cards start in **Keep on top** (matching the engine's decline
-  offer), and the Confirm button names the exact commitment ("Keep all 2 on
-  top", "Put 1 in graveyard, keep 1 on top", "Put all 2 in graveyard"). When two
-  or more cards stay on top, confirming the Surveil immediately opens
-  **OrderLibrary** as its own grouped confirmation.
-- **OrderLibrary** (2+ cards, top or bottom of library): one ordered list
-  headed **Top of library — drawn first at top** or **Bottom of library — drawn
-  first at top**. Remaining cards start unplaced and **Confirm** enables once
-  every card is ordered. A two-card order (such as after keeping two cards with
-  Surveil 2) stays in the arrangement panel even though native trivial-decision
-  skipping resolves the final card automatically.
+- For **Scry**, choose **Top** or **Bottom**. Use the arrows to reorder
+  cards on either side. Read both rows from left to right in draw order.
+  The rightmost card in **Bottom** goes deepest.
+- For **Surveil**, choose **Top** or **Graveyard**. The confirmation button
+  names the exact commitment. Keeping two or more cards on top opens
+  **OrderLibrary** as its own decision.
+- For **OrderLibrary**, click each card in draw order, then use the arrows
+  to adjust the order before confirming. The leftmost card comes first.
 - **PartitionPiles** (2+ cards, e.g., Curator of Destinies): two buckets,
   **Face-up** (revealed to your opponent) and **Face-down** (hidden count only).
   Fact or Fiction reveals both piles and lets the opponent split them. Its

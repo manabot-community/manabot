@@ -21,7 +21,7 @@ use crate::{
         effect_execution::{contribution_phrase, spent_mana_phrase},
         observation::spell_profile_code,
     },
-    decision_view::{DecisionHolder, ProgramHolder, VisibleReference},
+    decision_view::{DecisionHolder, HolderStep, OpeningStep, ProgramHolder, VisibleReference},
     experience::{
         DecisionContextView, DecisionObjectView, DecisionTargetView, KeepTargetView,
         ManaProgressView, OfferSubjectView, PaidView, RequiredNullable, RetargetSubjectView,
@@ -540,6 +540,8 @@ impl Game {
             pending: Vec::new(),
             actor: actor.0 as u8,
             stage: "priority".into(),
+            mulligans: None,
+            remaining: None,
             instruction: "Choose an explicit legal offer to commit one decision.".into(),
             source: RequiredNullable(None),
             targets: Vec::new(),
@@ -558,6 +560,16 @@ impl Game {
             let (stage, instruction) = opening.instruction();
             view.stage = stage.into();
             view.instruction = if visible.viewer == actor {
+                match holder.step {
+                    HolderStep::Opening(OpeningStep::KeepOrMulligan { mulligans }) => {
+                        view.mulligans = Some(mulligans);
+                    }
+                    HolderStep::Opening(OpeningStep::Bottom { remaining }) => {
+                        view.mulligans = Some(opening.seat(actor.0).mulligans);
+                        view.remaining = Some(remaining);
+                    }
+                    _ => {}
+                }
                 instruction.into()
             } else {
                 format!("Waiting for Seat {}.", actor.0 + 1)

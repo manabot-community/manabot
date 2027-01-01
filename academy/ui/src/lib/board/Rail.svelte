@@ -77,6 +77,7 @@
     cursorSourceSeq?: number | null;
     /** A live group's or draft's controls, in place of the single-step buttons. */
     draft?: Snippet;
+    staged?: boolean;
     /** Active group kind, for the collapsed raw-offer disclosure wording. */
     groupKind?: DecisionGroupKind | null;
     /** The board is auto-walking past beats; hold back upcoming legal choices until it catches up. */
@@ -92,7 +93,7 @@
   let {
     view, stack: stackGiven, frame, live, line, hint, primaryText, status, whose, thinking, opponentChoosing, workStarted, interrupted, canPassTurn, history, opponentName,
     stackSources, drop, onact, onpassturn, onstack, oninspect, onpointoffer, paymentNote, notices, over = false,
-    evidence = null, moveMarks = new Map(), shownMoves = new Set(), onjump, recording = false, currentMove = null, onselectline, cursorLineIds, cursorSourceSeq = null, draft, groupKind = null,
+    evidence = null, moveMarks = new Map(), shownMoves = new Set(), onjump, recording = false, currentMove = null, onselectline, cursorLineIds, cursorSourceSeq = null, draft, staged = false, groupKind = null,
     catchingUp = false, walkCaption = '', walkProgress = null, onnow,
   }: Props = $props();
 
@@ -151,7 +152,7 @@
    * Folding the list leaves the board's cards and the answer buttons to choose by. A live decision whose
    * every choice is a button (a mulligan, a mode, yes or no) has nothing else to show, so its list stays.
    */
-  const choicesFold = $derived(recording || view.list.length > view.buttons.length);
+  const choicesFold = $derived(recording || (!staged && view.list.length > view.buttons.length));
   /** The numbered list is on screen, so no other control repeats its rows. */
   const choicesListed = $derived(hasChoicesBlock && (choicesOpen || !choicesFold) && !waitingFor);
   const hasCursor = $derived((cursorLineIds?.size ?? 0) > 0);

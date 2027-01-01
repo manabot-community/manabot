@@ -7,7 +7,8 @@
    *
    * Both frames are a printed card's proportions (63:88). `portrait` (hand,
    * tray) is art over a bar with the name and type line, cost pips on the
-   * art; `bar="head"` puts that bar over the art instead. `field` (battlefield) puts the name bar on top, wrapping to a second
+   * art; `bar="head"` puts that bar over the art instead. On the centre table,
+   * `stage` gives both lines to the name. `field` (battlefield) puts the name bar on top, wrapping to a second
    * line rather than cutting the name, a pile's ×N right after it, with the
    * art below and no cost (the hand and inspect show it). The name bar
    * carries the card's colours (`frameColors`): one colour's tint, or several
@@ -45,7 +46,7 @@
     name: string;
     /** Upright width, px; a tapped permanent's footprint is this card on its side. */
     width: number;
-    shape?: 'portrait' | 'field';
+    shape?: 'portrait' | 'field' | 'stage';
     /**
      * A card's name bar: under the art, or over it for a card tucked past the board's bottom edge.
      * `none` draws art only, for a card whose name stands in a line beside it.
@@ -132,8 +133,8 @@
   // Battlefield names are 12 px at every size: a crowded row wraps them.
   const LINE: Record<number, number> = { 12: 16, 14: 20 };
   const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value));
-  const nameSize = $derived(field ? 12 : 14);
-  const showType = $derived(!field && upright >= 110);
+  const nameSize = $derived(shape === 'portrait' ? 14 : 12);
+  const showType = $derived(shape === 'portrait' && upright >= 110);
   const pip = $derived(clamp(upright * 0.07, 10, 14));
   const showCost = $derived(!field && width >= 58);
   const plate = $derived(upright >= 110 ? 14 : 12);
@@ -215,6 +216,8 @@
     type="button"
     class="tcard"
     class:field
+    class:portrait={shape === 'portrait'}
+    class:compact={shape === 'stage' && width < 80}
     class:bar-head={bar === 'head'}
     class:turned
     class:legal={live && (offers.length > 0 || draft === 'can')}
@@ -351,6 +354,7 @@
   }
   .field, .bar-head { flex-direction: column; }
   .field .bar { padding: 2px 4px 3px; }
+  .compact .bar { padding: 2px; }
   .name {
     font-family: var(--font-serif); font-weight: 600; color: inherit;
     overflow: hidden; overflow-wrap: break-word; hyphens: auto; text-wrap: balance;
@@ -364,7 +368,7 @@
   /* On a short turned card the art may have no row above P/T. Keep the
      count beside the name, where both it and the plate can still be read. */
   .field .title.with-overflow { display: flex; flex-direction: row-reverse; justify-content: space-between; }
-  .tcard:not(.field) .name { display: block; flex: 1 1 auto; min-width: 0; white-space: nowrap; text-overflow: ellipsis; text-wrap: nowrap; }
+  .portrait .name, .compact .name { display: block; flex: 1 1 auto; min-width: 0; white-space: nowrap; text-overflow: ellipsis; text-wrap: nowrap; }
   /* Lifted by pointer or focus, a covered card shows whole, as it is laid out uncovered. */
   .sliced:not(:hover, :focus-visible) :is(.title, .type) { max-width: var(--slice); }
   .sliced:not(:hover, :focus-visible) :is(.corner .cost, .on-type + .type), .sliced:is(:hover, :focus-visible) .bar-cost { display: none; }

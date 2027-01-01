@@ -309,9 +309,9 @@ test('Scry 2 opens ArrangePanel, requires placing both cards, and confirms in on
   const panel = page.getByTestId('arrange-panel');
   await expect(panel).toBeVisible();
   await expect(panel).toHaveAttribute('data-group-kind', 'scry');
-  const offeredCard = panel.locator('.card-id').filter({ hasText: name });
+  const offeredCard = panel.getByTestId('board-card').filter({ hasText: name });
   const art = /m11\.ajanis_pridemate\.jpg\?of=key/;
-  await expect(offeredCard.locator('.thumb')).toHaveCSS('background-image', art);
+  await expect(offeredCard.locator('.picture')).toHaveCSS('background-image', art);
   await offeredCard.focus();
   await expect(page.getByTestId('card-preview').locator('.art')).toHaveCSS('background-image', art);
   // Raw offers are collapsed under "Each card's choice".
@@ -331,6 +331,13 @@ test('Scry 2 opens ArrangePanel, requires placing both cards, and confirms in on
   await expect(confirm).toHaveAttribute('data-draft-ready', 'true');
   await expect(confirm).toBeEnabled();
   await expect(confirm).toHaveText(/Confirm \(1 top, 1 bottom\)/);
+
+  const stage = page.getByTestId('decision-stage');
+  await stage.getByText('Look at the board').click();
+  await page.keyboard.press('Space');
+  expect(recorded.groupCommands).toEqual([]);
+  await stage.getByText('Show Scry 2').click();
+  await expect(confirm).toBeEnabled();
 
   // Confirm sends exactly one decision_group_command.
   await confirm.click();
@@ -474,17 +481,15 @@ test('Surveil 2 transitions cleanly into OrderLibrary across two grouped Confirm
     },
   });
 
-  // Surveil starts with both cards in Keep on top and explicit dynamic Confirm label.
   const panel = page.getByTestId('arrange-panel');
   await expect(panel).toHaveAttribute('data-group-kind', 'surveil');
   const confirm = page.getByTestId('arrange-confirm');
-  await expect(confirm).toHaveText(/Keep all 2 on top/);
-  await expect(confirm).toHaveAttribute('data-draft-ready', 'true');
-
-  // Toggle one card to graveyard and back to verify dynamic label updates.
+  await expect(confirm).toBeDisabled();
   await panel.getByRole('button', { name: 'Put Forest in graveyard' }).click();
+  await expect(confirm).toBeDisabled();
+  await panel.getByRole('button', { name: 'Keep Esper Origins on top' }).click();
   await expect(confirm).toHaveText(/Put 1 in graveyard, keep 1 on top/);
-  await panel.getByRole('button', { name: 'Keep Forest on top' }).click();
+  await panel.getByRole('button', { name: /Keep Forest on top/ }).click();
   await expect(confirm).toHaveText(/Keep all 2 on top/);
   await expect(confirm).toHaveAttribute('data-draft-ready', 'true');
 
@@ -494,13 +499,13 @@ test('Surveil 2 transitions cleanly into OrderLibrary across two grouped Confirm
   expect(recorded.groupCommands[0].plan).toEqual({ kind: 'surveil', graveyard: [] });
 
   await expect(panel).toHaveAttribute('data-group-kind', 'order_library');
-  await expect(panel.getByTestId('arrange-bucket-order')).toContainText('Top of library — drawn first at top');
+  await expect(panel.getByTestId('arrange-bucket-order')).toContainText('Top of library — drawn first at left');
   await expect(confirm).toBeDisabled();
 
   // Order Esper Origins first, then Forest; then reorder with keyboard/button.
   await panel.getByRole('button', { name: 'Add Esper Origins to order' }).click();
   await panel.getByRole('button', { name: 'Add Forest to order' }).click();
-  await panel.getByRole('button', { name: 'Move Forest up' }).click();
+  await panel.getByRole('button', { name: 'Move Forest left' }).click();
   await expect(confirm).toHaveAttribute('data-draft-ready', 'true');
   await confirm.click();
 
@@ -511,4 +516,83 @@ test('Surveil 2 transitions cleanly into OrderLibrary across two grouped Confirm
   });
   await expect(panel).toHaveCount(0);
   await expect(page.getByTestId('game')).toHaveAttribute('data-action-space', 'PRIORITY');
+});
+
+test('the opening hand moves to the table, commits each bottom once and returns to the ribbon on Keep', async ({ page }) => {
+  await page.goto(SETUP);
+  await expect(page.getByTestId('connection-badge')).toHaveText('connected');
+  await page.getByTestId('opponent-select').selectOption('passive');
+  await page.getByRole('combobox', { name: 'Deal mode' }).selectOption('repeat');
+  await page.getByLabel('Seed', { exact: true }).fill('1467515640');
+  await page.getByRole('button', { name: 'Start game', exact: true }).click();
+
+  const stage = page.getByTestId('decision-stage');
+  const ribbon = page.locator('[data-ribbon=bottom]');
+  const rail = page.getByTestId('action-option');
+  await expect(stage).toContainText('7 cards · no mulligans taken', { timeout: 30_000 });
+  await expect(stage.getByTestId('board-card')).toHaveCount(7);
+  await expect(ribbon).toHaveCount(0);
+  await expect(rail).toHaveCount(2);
+  await stage.getByText('Look at the board').click();
+  await expect(rail.first()).toBeVisible();
+  await stage.getByText('Show Opening hand').click();
+  await stage.getByRole('button', { name: /Mulligan/ }).click();
+  await expect(stage).toContainText('0 of 1 placed');
+  await expect(stage.locator('[data-offer-count="1"]')).toHaveCount(7);
+  await stage.getByTestId('board-card').first().click();
+  await expect(stage).toContainText('6 cards · 1 mulligan taken');
+  await page.keyboard.press('2');
+  await expect(stage).toContainText('0 of 2 placed');
+  await expect(page.getByTestId('choices-toggle')).toHaveCount(0);
+  const first = stage.getByTestId('board-card').first();
+  const name = await first.getAttribute('data-card-name');
+  await first.click();
+  await expect(stage).toContainText('1 of 2 placed');
+  await expect(stage.locator('.placed').getByTestId('board-card')).toHaveAttribute('data-card-name', name!);
+  await page.keyboard.press('1');
+  await expect(stage).toContainText('5 cards · 2 mulligans taken');
+  await stage.getByRole('button', { name: /Keep hand/ }).click();
+  await expect(stage).toHaveCount(0);
+  await expect(ribbon.getByTestId('board-card')).toHaveCount(5);
+});
+
+test('a mode shows the source and sends the same numbered choice as the rail', async ({ page }) => {
+  const frame = makeFrame(60, 'MODAL', 'Choose a mode', [
+    offer(8, 'Target player draws a card', 'CHOOSE_MODE', []),
+    offer(4, 'Return target nonland permanent to its owner’s hand', 'CHOOSE_MODE', []),
+  ], obs => {
+    obs.agent.hand = [{ ...inspectedCard(91, 'Sublime Epiphany'), zone: 'HAND' }];
+    obs.decision_context = {
+      actor: 0, stage: 'mode', instruction: 'Choose a spell mode.', recent_facts: [],
+      source: { entity_id: 91, display_id: 91, subject: { kind: 'object', id: rid(91) }, label: 'Sublime Epiphany' },
+      announcing: 'spell', targets: [], mana_cost: null, chosen_mode: null, reserved_sacrifice: null,
+    };
+  });
+  const recorded = await mountScenario(page, { frame, group: null }, {});
+  const stage = page.getByTestId('decision-stage');
+  await expect(stage.getByTestId('board-card')).toHaveAttribute('data-card-name', 'Sublime Epiphany');
+  await expect(stage.locator('[data-offer-id] kbd')).toHaveText(['1', '2']);
+  await expect(page.getByTestId('action-option').locator('kbd')).toHaveText(['1', '2']);
+  await stage.locator('[data-offer-id="4"]').click();
+  await expect.poll(() => recorded.commands.map(command => command.offer_id)).toEqual([4]);
+});
+
+test('a single Surveil shows the inspected card and keeps both raw choices numbered', async ({ page }) => {
+  const frame = makeFrame(61, 'SCRY', 'Surveil', [
+    offer(7, 'Put Forest in graveyard', 'SELECT_CARD', [81]),
+    offer(9, 'Keep on top', 'DECLINE_CHOICE', []),
+  ], obs => {
+    obs.agent.inspected = [inspectedCard(81, 'Forest')];
+    obs.decision_context = {
+      actor: 0, stage: 'surveil', instruction: 'Choose a card for the graveyard.', recent_facts: [],
+      source: null, targets: [], mana_cost: null, chosen_mode: null, reserved_sacrifice: null,
+    };
+  });
+  const recorded = await mountScenario(page, { frame, group: null }, {});
+  const stage = page.getByTestId('decision-stage');
+  await expect(stage.getByTestId('board-card')).toHaveAttribute('data-card-name', 'Forest');
+  await expect(page.getByTestId('decision-prompt')).toContainText('Surveil');
+  await expect(page.getByTestId('action-option').locator('kbd')).toHaveText(['1', '2']);
+  await page.keyboard.press('2');
+  await expect.poll(() => recorded.commands.map(command => command.offer_id)).toEqual([9]);
 });

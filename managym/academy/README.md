@@ -177,8 +177,10 @@ opponent's as card backs plus rules-revealed cards, or full face-up cards while
 Open hands is on) and a rail holding the stack, the decision and every legal
 offer by number. Off-board offers such as Lessons sit in a board-level tray.
 `yourHand` says how the bottom hand behaves: `"out"` (Play)
-keeps it out all the time, in depth the battlefield reserves under your rows,
-and takes drags from it; `"tucked"` (Watch, Review and **See its line**) tucks
+shows the opening hand once on the centre table for mulligans and bottoming,
+then reserves space under your rows for the hand and takes drags from it.
+The table also shows modes and library arrangements. Lowering it leaves the
+decision and any draft intact. `"tucked"` (Watch, Review and **See its line**) tucks
 both hands over a fixed two-half battlefield, and the active seat's glides in
 with its offers and recorded probabilities on those cards. `boardView` places
 each offer once in that list and anchors it to its card or player when

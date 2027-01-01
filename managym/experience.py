@@ -132,6 +132,8 @@ class DecisionContextView(ProtocolModel):
     recent_facts: list[str]
     actor: UInt8
     stage: str
+    mulligans: int | None = Field(default=None, exclude_if=lambda value: value is None)
+    remaining: int | None = Field(default=None, exclude_if=lambda value: value is None)
     instruction: str
     source: DecisionObjectView | None
     targets: list[DecisionTargetView]

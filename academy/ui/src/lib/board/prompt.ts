@@ -52,6 +52,7 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
   if (context?.instruction.startsWith('Choose a creature to tap for harmonize')) {
     return `Tap a creature to cheapen ${source ?? 'this spell'}, or none`;
   }
+  if (context?.stage === 'surveil') return 'Surveil: keep on top or put into your graveyard';
   switch (frame.action_space) {
     case 'PRIORITY':
       if (top) return `${capitalized(top)} is on the stack. Respond, or ${keys ? 'Space to ' : ''}pass priority`;
@@ -103,6 +104,7 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
       if (context?.stage === 'each_player_chooses') return context.instruction.split('. ', 1)[0].replace(/\.$/, '');
       return `Choose from the offered cards${source ? ` (${source})` : ''}`;
     case 'MODAL':
+      if (context?.stage === 'opening_hand') return context.instruction.replace(/\.$/, '');
       if (context?.stage === 'additional_cost') return `Choose what to pay${source ? ` for ${source}` : ''}`;
       // Mid-payment, a modal choice is what a tap pays, not a mode of the spell.
       if (context?.stage === 'payment') return `Choose what the tap pays${source ? ` for ${source}` : ''}${balance ? ` · ${balance}` : ''}`;

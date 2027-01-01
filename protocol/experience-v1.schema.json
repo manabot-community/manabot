@@ -337,6 +337,15 @@
             }
           ]
         },
+        "mulligans": {
+          "description": "Mulligans taken by the chooser, including the current redraw.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
         "paid": {
           "description": "Contributions paid or reserved for the pending cost, in chosen order.",
           "type": "array",
@@ -356,6 +365,15 @@
           "items": {
             "type": "string"
           }
+        },
+        "remaining": {
+          "description": "Cards still to put on the bottom from this redraw.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
         },
         "reserved_sacrifice": {
           "$ref": "#/$defs/RequiredNullable2"

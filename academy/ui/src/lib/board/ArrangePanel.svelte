@@ -1,22 +1,9 @@
 <script lang="ts">
-  /**
-   * Arrangement panel for Scry, Surveil and OrderLibrary live groups.
-   *
-   * Driven solely by the authority's `ArrangeDecisionGroup` descriptor and preview
-   * response; nothing commits until the user presses Confirm once.
-   */
   import type { ArrangeDecisionGroup, DecisionCard, DecisionGroupRefusal } from '$lib/decision-group';
-  import Thumb from './Thumb.svelte';
+  import BoardCard from './BoardCard.svelte';
   import {
-    arrangeHasChanges,
-    arrangeWords,
-    emptyArrangeDraft,
-    orderMove,
-    orderPlace,
-    scryMove,
-    scryPlace,
-    surveilPlace,
-    type ArrangeDraft,
+    arrangeWords, emptyArrangeDraft, orderMove, orderPlace,
+    scryMove, scryPlace, surveilPlace, type ArrangeDraft,
   } from './arrange';
 
   interface Props {
@@ -31,504 +18,151 @@
     onpreviewcard: (entityId: number | null, element: HTMLElement | null) => void;
   }
 
-  let {
-    group,
-    draft,
-    live,
-    pending,
-    ready,
-    refused,
-    onchange,
-    onconfirm,
-    onpreviewcard,
-  }: Props = $props();
+  let { group, draft, live, pending, ready, refused, onchange, onconfirm, onpreviewcard }: Props = $props();
 
-  const byId = $derived(new Map<number, DecisionCard>(group.items.map(card => [card.item.entity, card])));
   const words = $derived(arrangeWords(draft, group));
   const disabled = $derived(!live || pending);
-  const hasChanges = $derived(arrangeHasChanges(draft));
+  const byId = $derived(new Map(group.items.map(card => [card.item.entity, card])));
 
-  const unplaced = $derived.by((): DecisionCard[] => {
-    if (draft.kind === 'scry') {
-      const placed = new Set([...draft.top, ...draft.bottom]);
-      return group.items.filter(card => !placed.has(card.item.entity));
+  type Lane = { key: 'top' | 'bottom' | 'graveyard' | 'order'; title: string; ids: number[] };
+  const lanes = $derived.by((): Lane[] => {
+    switch (draft.kind) {
+      case 'order_library':
+        return [{ key: 'order', title: words.bucketTitle!, ids: draft.order }];
+      case 'scry':
+        return [
+          { key: 'top', title: 'Top of library · drawn first at left', ids: draft.top },
+          { key: 'bottom', title: 'Bottom of library · deepest at right', ids: draft.bottom },
+        ];
+      case 'surveil':
+        return [
+          { key: 'top', title: 'Keep on top', ids: draft.top },
+          { key: 'graveyard', title: 'Graveyard', ids: draft.graveyard },
+        ];
     }
-    if (draft.kind === 'order_library') {
-      const placed = new Set(draft.order);
-      return group.items.filter(card => !placed.has(card.item.entity));
-    }
-    return [];
+  });
+  const unplaced = $derived.by(() => {
+    const placed = new Set(lanes.flatMap(lane => lane.ids));
+    return group.items.filter(card => !placed.has(card.item.entity));
+  });
+  const committed = $derived.by(() => {
+    const names = (cards: DecisionCard[]) => cards.map(card => card.label).join(', ');
+    if (group.kind === 'scry') return [
+      group.committed_top.length && `Top: ${names(group.committed_top)}`,
+      group.committed_bottom.length && `Bottom: ${names(group.committed_bottom)}`,
+    ].filter(Boolean).join(' · ');
+    if (group.kind === 'surveil') return group.committed_graveyard.length ? `Graveyard: ${names(group.committed_graveyard)}` : '';
+    return group.committed.map(card => card.label).join(' → ');
   });
 
-  const surveilKept = $derived.by((): DecisionCard[] => {
-    if (draft.kind !== 'surveil') return [];
-    const gy = new Set(draft.graveyard);
-    return group.items.filter(card => !gy.has(card.item.entity));
-  });
+  function place(id: number, destination: Lane['key'] | 'unplaced') {
+    if (disabled) return;
+    if (draft.kind === 'order_library') onchange(orderPlace(draft, id, destination === 'order'));
+    if (draft.kind === 'scry' && destination !== 'order' && destination !== 'graveyard') onchange(scryPlace(draft, id, destination));
+    if (draft.kind === 'surveil' && destination !== 'order' && destination !== 'bottom') onchange(surveilPlace(draft, id, destination));
+  }
 
-  const committedSummary = $derived.by((): { heading: string; parts: string[] } | null => {
-    if (group.kind === 'scry') {
-      const parts: string[] = [];
-      if (group.committed_top.length) parts.push(`Top: ${group.committed_top.map(c => c.label).join(', ')}`);
-      if (group.committed_bottom.length) parts.push(`Bottom: ${group.committed_bottom.map(c => c.label).join(', ')}`);
-      return parts.length ? { heading: 'Already placed', parts } : null;
-    }
-    if (group.kind === 'surveil') {
-      return group.committed_graveyard.length
-        ? { heading: 'Already in graveyard', parts: [group.committed_graveyard.map(c => c.label).join(', ')] }
-        : null;
-    }
-    return group.committed.length
-      ? { heading: 'Already ordered', parts: [group.committed.map(c => c.label).join(' → ')] }
-      : null;
-  });
+  function move(id: number, lane: Lane, delta: -1 | 1) {
+    if (draft.kind === 'order_library') onchange(orderMove(draft, id, delta));
+    if (draft.kind === 'scry' && (lane.key === 'top' || lane.key === 'bottom')) onchange(scryMove(draft, lane.key, id, delta));
+  }
 
-  function hoverCard(card: DecisionCard) {
-    return {
-      onmouseenter: (event: MouseEvent) => onpreviewcard(card.item.entity, event.currentTarget as HTMLElement),
-      onmouseleave: () => onpreviewcard(null, null),
-      onfocus: (event: FocusEvent) => onpreviewcard(card.item.entity, event.currentTarget as HTMLElement),
-      onblur: () => onpreviewcard(null, null),
-    };
+  function action(label: string, destination: Lane['key']) {
+    switch (destination) {
+      case 'order': return `Add ${label} to order`;
+      case 'top': return draft.kind === 'surveil' ? `Keep ${label} on top` : `Put ${label} on top`;
+      case 'bottom': return `Put ${label} on bottom`;
+      case 'graveyard': return `Put ${label} in graveyard`;
+    }
   }
 </script>
 
-{#snippet cardIdentity(card: DecisionCard)}
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_static_element_interactions (focus previews the card) -->
-  <span class="card-id" tabindex="0" {...hoverCard(card)}>
-    <Thumb name={card.label} object={card} />
-    <span class="card-name">{card.label}</span>
-  </span>
+{#snippet face(card: DecisionCard, destination?: Lane['key'])}
+  <BoardCard name={card.label} width={100} shape="stage" offered={card} travel={false}
+    live={!disabled} draft={destination ? 'can' : null}
+    note={destination ? action(card.label, destination) : null}
+    onactivate={() => destination && place(card.item.entity, destination)}
+    onpreview={element => onpreviewcard(element ? card.item.entity : null, element)} />
 {/snippet}
 
-{#snippet orderedBucket(
-  title: string,
-  testId: string,
-  emptyText: string,
-  ids: readonly number[],
-  options: {
-    single?: boolean;
-    onMove: (entityId: number, delta: -1 | 1) => void;
-    upLabel: (label: string) => string;
-    downLabel: (label: string) => string;
-    swap?: { text: string; ariaLabel: (label: string) => string; onSwap: (entityId: number) => void };
-    removeLabel: (label: string) => string;
-    onRemove: (entityId: number) => void;
-  },
-)}
-  <section class="bucket" class:single={options.single} aria-label={title} data-testid={testId}>
-    <h3 class="type-label text-ink-2">{title}</h3>
-    {#if ids.length === 0}
-      <p class="type-caption text-ink-3 empty">{emptyText}</p>
-    {:else}
-      <ol class="card-list">
-        {#each ids as entityId, index (entityId)}
-          {@const card = byId.get(entityId)!}
-          <li
-            class="card-row"
-            class:refused={refused?.item?.entity === entityId}
-            data-testid="arrange-card"
-            data-card-id={entityId}
-          >
-            <span class="rank type-caption">{index + 1}</span>
-            {@render cardIdentity(card)}
-            <span class="row-actions">
-              <button
-                type="button"
-                class="step"
-                disabled={disabled || index === 0}
-                aria-label={options.upLabel(card.label)}
-                onclick={() => options.onMove(entityId, -1)}
-              >↑</button>
-              <button
-                type="button"
-                class="step"
-                disabled={disabled || index === ids.length - 1}
-                aria-label={options.downLabel(card.label)}
-                onclick={() => options.onMove(entityId, 1)}
-              >↓</button>
-              {#if options.swap}
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs"
-                  disabled={disabled}
-                  aria-label={options.swap.ariaLabel(card.label)}
-                  onclick={() => options.swap!.onSwap(entityId)}
-                >{options.swap.text}</button>
-              {/if}
-              <button
-                type="button"
-                class="step"
-                disabled={disabled}
-                aria-label={options.removeLabel(card.label)}
-                onclick={() => options.onRemove(entityId)}
-              >×</button>
-            </span>
-          </li>
-        {/each}
-      </ol>
-    {/if}
-  </section>
-{/snippet}
-
-<section
-  class="arrange-panel"
-  aria-label={words.title}
-  data-testid="arrange-panel"
-  data-group-kind={group.kind}
->
-  <header class="arrange-head">
-    <h2 class="type-heading text-ink">{words.title}</h2>
-    <p class="type-caption text-ink-3">Nothing commits until you confirm.</p>
-  </header>
-
-  {#if committedSummary}
-    <div class="committed-box" data-testid="arrange-committed">
-      <p class="type-label text-ink-3">{committedSummary.heading}</p>
-      {#each committedSummary.parts as line (line)}
-        <p class="type-caption text-ink-2">{line}</p>
+<div class="arrange-panel" data-testid="arrange-panel" data-group-kind={group.kind}>
+  {#if committed}
+    <p class="type-caption text-ink-2" data-testid="arrange-committed">Already placed · {committed}</p>
+  {/if}
+  {#if unplaced.length}
+    <div class="cards" data-testid="arrange-unplaced">
+      {#each unplaced as card (card.item.entity)}
+        <div class="item" class:refused={refused?.item?.entity === card.item.entity} data-testid="arrange-card" data-card-id={card.item.entity}>
+          {@render face(card, draft.kind === 'order_library' ? 'order' : undefined)}
+          {#if draft.kind !== 'order_library'}
+            <div class="controls">
+              {#each lanes as lane}
+                <button type="button" class="btn btn-secondary type-caption" {disabled}
+                  aria-label={action(card.label, lane.key)} onclick={() => place(card.item.entity, lane.key)}>
+                  {lane.key === 'top' ? 'Top' : lane.key === 'bottom' ? 'Bottom' : 'Graveyard'}
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </div>
       {/each}
     </div>
   {/if}
 
-  {#if unplaced.length > 0}
-    <div class="unplaced" data-testid="arrange-unplaced">
-      <p class="type-label text-ink-3">Unplaced · {unplaced.length}</p>
-      <ul class="card-list">
-        {#each unplaced as card (card.item.entity)}
-          <li
-            class="card-row"
-            class:refused={refused?.item?.entity === card.item.entity}
-            data-testid="arrange-card"
-            data-card-id={card.item.entity}
-          >
-            {@render cardIdentity(card)}
-            <span class="row-actions">
-              {#if draft.kind === 'scry'}
-                <button
-                  type="button"
-                  class="btn btn-secondary btn-xs"
-                  disabled={disabled}
-                  aria-label={`Put ${card.label} on top`}
-                  onclick={() => onchange(scryPlace(draft, card.item.entity, 'top'))}
-                >Top</button>
-                <button
-                  type="button"
-                  class="btn btn-secondary btn-xs"
-                  disabled={disabled}
-                  aria-label={`Put ${card.label} on bottom`}
-                  onclick={() => onchange(scryPlace(draft, card.item.entity, 'bottom'))}
-                >Bottom</button>
-              {:else if draft.kind === 'order_library'}
-                <button
-                  type="button"
-                  class="btn btn-secondary btn-xs"
-                  disabled={disabled}
-                  aria-label={`Add ${card.label} to order`}
-                  onclick={() => onchange(orderPlace(draft, card.item.entity, true))}
-                >Place next</button>
-              {/if}
-            </span>
-          </li>
-        {/each}
-      </ul>
-    </div>
-  {/if}
-
-  {#if draft.kind === 'scry'}
-    <div class="buckets">
-      {@render orderedBucket(
-        'Top of library — drawn first at top',
-        'arrange-bucket-top',
-        'No cards on top',
-        draft.top,
-        {
-          onMove: (entityId, delta) => onchange(scryMove(draft, 'top', entityId, delta)),
-          upLabel: label => `Move ${label} up in top`,
-          downLabel: label => `Move ${label} down in top`,
-          swap: {
-            text: 'Bottom',
-            ariaLabel: label => `Move ${label} to bottom`,
-            onSwap: entityId => onchange(scryPlace(draft, entityId, 'bottom')),
-          },
-          removeLabel: label => `Unplace ${label}`,
-          onRemove: entityId => onchange(scryPlace(draft, entityId, 'unplaced')),
-        },
-      )}
-      {@render orderedBucket(
-        'Bottom of library — top-most at top',
-        'arrange-bucket-bottom',
-        'No cards on bottom',
-        draft.bottom,
-        {
-          onMove: (entityId, delta) => onchange(scryMove(draft, 'bottom', entityId, delta)),
-          upLabel: label => `Move ${label} up in bottom`,
-          downLabel: label => `Move ${label} down in bottom`,
-          swap: {
-            text: 'Top',
-            ariaLabel: label => `Move ${label} to top`,
-            onSwap: entityId => onchange(scryPlace(draft, entityId, 'top')),
-          },
-          removeLabel: label => `Unplace ${label}`,
-          onRemove: entityId => onchange(scryPlace(draft, entityId, 'unplaced')),
-        },
-      )}
-    </div>
-  {:else if draft.kind === 'surveil'}
-    <div class="buckets">
-      <section class="bucket" aria-label="Keep on top" data-testid="arrange-bucket-keep">
-        <h3 class="type-label text-ink-2">Keep on top · {surveilKept.length}</h3>
-        {#if surveilKept.length === 0}
-          <p class="type-caption text-ink-3 empty">None kept on top</p>
-        {:else}
-          <ul class="card-list">
-            {#each surveilKept as card (card.item.entity)}
-              <li
-                class="card-row"
-                class:refused={refused?.item?.entity === card.item.entity}
-                data-testid="arrange-card"
-                data-card-id={card.item.entity}
-              >
-                {@render cardIdentity(card)}
-                <span class="row-actions">
-                  <button
-                    type="button"
-                    class="btn btn-secondary btn-xs"
-                    disabled={disabled}
-                    aria-label={`Put ${card.label} in graveyard`}
-                    onclick={() => onchange(surveilPlace(draft, card.item.entity, 'graveyard'))}
-                  >Graveyard</button>
-                </span>
-              </li>
+  <div class="lanes" class:single={lanes.length === 1}>
+    {#each lanes as lane, side (lane.key)}
+      {@const other = lanes[1 - side]}
+      <section class="lane" aria-label={lane.title} data-testid={`arrange-bucket-${lane.key}`}>
+        <h3 class="type-label text-ink-2">{lane.title}</h3>
+        {#if lane.ids.length}
+          <div class="cards">
+            {#each lane.ids as id, index (id)}
+              {@const card = byId.get(id)!}
+              <div class="item" class:refused={refused?.item?.entity === id} data-testid="arrange-card" data-card-id={id}>
+                {@render face(card, other?.key)}
+                <div class="controls">
+                  {#if draft.kind !== 'surveil' && lane.ids.length > 1}
+                    {#each [-1, 1] as delta}
+                      <button type="button" class="btn btn-secondary" disabled={disabled || index + delta < 0 || index + delta >= lane.ids.length}
+                        aria-label={`Move ${card.label} ${delta < 0 ? 'left' : 'right'}`}
+                        onclick={() => move(id, lane, delta < 0 ? -1 : 1)}>{delta < 0 ? '←' : '→'}</button>
+                    {/each}
+                  {/if}
+                  <button type="button" class="btn btn-ghost" {disabled} aria-label={`Unplace ${card.label}`} onclick={() => place(id, 'unplaced')}>×</button>
+                </div>
+              </div>
             {/each}
-          </ul>
+          </div>
         {/if}
       </section>
-
-      <section class="bucket" aria-label="Graveyard" data-testid="arrange-bucket-graveyard">
-        <h3 class="type-label text-ink-2">Graveyard · {draft.graveyard.length}</h3>
-        {#if draft.graveyard.length === 0}
-          <p class="type-caption text-ink-3 empty">None to graveyard</p>
-        {:else}
-          <ul class="card-list">
-            {#each draft.graveyard as entityId (entityId)}
-              {@const card = byId.get(entityId)!}
-              <li
-                class="card-row"
-                class:refused={refused?.item?.entity === entityId}
-                data-testid="arrange-card"
-                data-card-id={entityId}
-              >
-                {@render cardIdentity(card)}
-                <span class="row-actions">
-                  <button
-                    type="button"
-                    class="btn btn-secondary btn-xs"
-                    disabled={disabled}
-                    aria-label={`Keep ${card.label} on top`}
-                    onclick={() => onchange(surveilPlace(draft, entityId, 'keep'))}
-                  >Keep on top</button>
-                </span>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </section>
-    </div>
-  {:else if draft.kind === 'order_library'}
-    {@render orderedBucket(
-      words.bucketTitle ?? 'Order cards',
-      'arrange-bucket-order',
-      'Place each card above in the order you want',
-      draft.order,
-      {
-        single: true,
-        onMove: (entityId, delta) => onchange(orderMove(draft, entityId, delta)),
-        upLabel: label => `Move ${label} up`,
-        downLabel: label => `Move ${label} down`,
-        removeLabel: label => `Remove ${label} from order`,
-        onRemove: entityId => onchange(orderPlace(draft, entityId, false)),
-      },
-    )}
-  {/if}
-
+    {/each}
+  </div>
   {#if refused}
-    <p class="refusal type-caption" role="alert" data-testid="arrange-refused">{refused.reason}</p>
+    <p class="type-caption refused" role="alert" data-testid="arrange-refused">{refused.reason}</p>
   {/if}
-
-  <footer class="arrange-actions">
-    <button
-      type="button"
-      class="btn btn-primary confirm"
-      data-testid="arrange-confirm"
-      data-draft-ready={ready}
-      disabled={disabled || !ready || refused !== null}
-      onclick={onconfirm}
-    >
-      <span>{words.confirmLabel}</span>{#if ready && !disabled}<kbd>Space</kbd>{/if}
+  <footer>
+    <button type="button" class="btn btn-primary" data-testid="arrange-confirm" data-draft-ready={ready}
+      disabled={disabled || !ready || refused !== null} onclick={onconfirm}>
+      {words.confirmLabel}{#if ready && !disabled}<kbd>Space</kbd>{/if}
     </button>
-    {#if hasChanges}
-      <button
-        type="button"
-        class="btn btn-secondary btn-sm"
-        data-testid="arrange-reset"
-        disabled={disabled}
-        onclick={() => onchange(emptyArrangeDraft(group))}
-      >Reset</button>
+    {#if unplaced.length < group.items.length}
+      <button type="button" class="btn btn-secondary" data-testid="arrange-reset" {disabled} onclick={() => onchange(emptyArrangeDraft(group))}>Reset</button>
     {/if}
   </footer>
-</section>
+</div>
 
 <style>
-  .arrange-panel {
-    position: absolute;
-    left: 50%;
-    top: 46%;
-    transform: translate(-50%, -50%);
-    z-index: var(--layer-panel);
-    width: min(640px, 92%);
-    max-height: calc(100% - 32px);
-    overflow-y: auto;
-    display: grid;
-    gap: 10px;
-    padding: 16px 18px;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-md);
-    background: var(--bg-surface);
-    box-shadow: var(--shadow-raised);
-  }
-  .arrange-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .committed-box {
-    padding: 6px 10px;
-    border-left: 2px solid var(--border-strong);
-    background: var(--bg-field);
-    border-radius: var(--radius-sm);
-    display: grid;
-    gap: 2px;
-  }
-  .unplaced {
-    display: grid;
-    gap: 6px;
-  }
-  .buckets {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-  .bucket {
-    display: grid;
-    align-content: start;
-    gap: 6px;
-    padding: 10px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-field);
-    min-height: 92px;
-  }
-  .empty {
-    padding: 6px 0;
-  }
-  .card-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 6px;
-  }
-  .card-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    padding: 4px 6px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-surface);
-  }
-  .card-row.refused {
-    border-color: var(--error);
-    background: var(--error-wash);
-  }
-  .rank {
-    flex: none;
-    width: 16px;
-    text-align: right;
-    color: var(--text-tertiary);
-    font-variant-numeric: tabular-nums;
-  }
-  .card-id {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    cursor: help;
-  }
-  .card-name {
-    min-width: 0;
-    font-family: var(--font-serif);
-    font-weight: 600;
-    font-size: 14px;
-    line-height: 20px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .row-actions {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .btn-xs {
-    padding: 2px 7px;
-    font-size: 12px;
-    line-height: 16px;
-    min-height: 24px;
-  }
-  .step {
-    width: 24px;
-    height: 24px;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    background: var(--bg-field);
-    color: var(--text);
-    font-size: 12px;
-    line-height: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .step:disabled {
-    opacity: 0.4;
-  }
-  .refusal {
-    padding: 6px 10px;
-    border: 1px solid color-mix(in srgb, var(--error) 50%, transparent);
-    border-radius: var(--radius-sm);
-    background: var(--error-wash);
-    color: var(--error-text);
-  }
-  .arrange-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .confirm {
-    flex: 1;
-    height: 38px;
-    justify-content: center;
-    gap: 8px;
-  }
-  .confirm:disabled {
-    background: var(--bg-muted);
-    color: var(--text-secondary);
-    opacity: 1;
-  }
+  .arrange-panel, .lanes { display: grid; gap: 12px; }
+  .arrange-panel { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lanes.single { grid-template-columns: 1fr; }
+  .lane { padding: 8px 12px 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); }
+  .cards, .controls, footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .cards { padding-top: 8px; gap: 12px; }
+  .item { display: grid; justify-items: center; gap: 8px; }
+  .controls { gap: 4px; }
+  .controls .btn { min-height: 28px; padding: 4px 8px; font-size: 12px; line-height: 16px; }
+  .refused { color: var(--error-text); background: var(--error-wash); }
+  footer .btn { min-height: 38px; }
+  footer .btn:disabled { background: var(--bg-muted); color: var(--text-secondary); opacity: 1; }
 </style>
