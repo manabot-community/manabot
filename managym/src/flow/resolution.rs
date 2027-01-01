@@ -916,13 +916,14 @@ impl ValueEnv for GameValueEnv<'_> {
                 })
             });
         }
-        let paid_property = |object, how| {
-            // If the paying appearance is gone, read it where it paid (CR 608.2h).
-            let object = game.paid_appearance(object, how).unwrap_or(object);
+        // CR 608.2h: read the recorded appearance even after it changes zones.
+        let recorded_property = |object| {
             live_or_lki(object)
                 .or_else(|| property_of(object))
                 .or_else(|| game.departed_card_property(object, property))
         };
+        let paid_property =
+            |object, how| recorded_property(game.paid_appearance(object, how).unwrap_or(object));
         match of {
             ObjectSelector::This => {
                 let value = match self.asker {
@@ -1027,15 +1028,25 @@ impl ValueEnv for GameValueEnv<'_> {
                         .filter_map(|paid| paid_property(paid.object, paid.how)),
                 ),
             ),
-            // A remembered permanent that has left is read as it last
-            // existed (CR 608.2h): "that creature deals damage equal to its power".
-            ObjectSelector::Remembered => Some(aggregate.properties(
-                self.frame?.scope().remembered.iter().filter_map(|binding| {
-                    live_or_lki(binding.object)
-                        .or_else(|| property_of(binding.object))
-                        .or_else(|| game.departed_card_property(binding.object, property))
-                }),
-            )),
+            ObjectSelector::Remembered => Some(
+                aggregate.properties(
+                    self.frame?
+                        .scope()
+                        .remembered
+                        .iter()
+                        .filter_map(|binding| recorded_property(binding.object)),
+                ),
+            ),
+            ObjectSelector::CardsThisWay => Some(
+                aggregate.properties(
+                    self.frame?
+                        .results()
+                        .this_way
+                        .iter()
+                        .copied()
+                        .filter_map(recorded_property),
+                ),
+            ),
             _ => aggregate.read(|add| {
                 self.for_each_object(of, |object, view| {
                     let value = if let Some((id, view)) = view {
@@ -1269,6 +1280,7 @@ impl ValueEnv for GameValueEnv<'_> {
             EffectValue::CardsDrawnThisWay => frame.results().cards_drawn,
             EffectValue::CountersRemovedThisWay => frame.results().counters_removed,
             EffectValue::CountersMovedThisWay => frame.results().counters_moved,
+            EffectValue::SurveilledOnTop => frame.results().surveilled_top,
             EffectValue::CoinsHeads => frame.results().heads,
             EffectValue::DieResult => frame.results().die_result,
             EffectValue::CounteredThisWay => frame.results().countered,
@@ -1784,6 +1796,7 @@ impl Game {
     ) -> PropertyValue {
         match property {
             ObjectProperty::Power => PropertyValue::Number(view().power),
+            ObjectProperty::BasePower => PropertyValue::Number(view().base_power),
             ObjectProperty::Toughness => PropertyValue::Number(view().toughness),
             ObjectProperty::ManaValue => PropertyValue::Number(self.permanent_mana_value(id)),
             ObjectProperty::DamageDealtThisTurn => PropertyValue::Number(
@@ -1877,6 +1890,7 @@ impl Game {
                 PropertyValue::Number(self.state.turn.crewers_of(lki.object) as i32)
             }
             ObjectProperty::Power => PropertyValue::Number(lki.power),
+            ObjectProperty::BasePower => PropertyValue::Number(lki.power),
             ObjectProperty::Toughness => PropertyValue::Number(lki.toughness),
             ObjectProperty::ManaValue => {
                 PropertyValue::Number(i32::from(lki.battlefield.mana_value))
@@ -2015,7 +2029,7 @@ impl Game {
             ObjectProperty::Subtypes(category) => {
                 PropertyValue::subtypes(category, &card.subtypes, card.has_all_creature_types())
             }
-            ObjectProperty::Power => PropertyValue::Number(pt().0),
+            ObjectProperty::Power | ObjectProperty::BasePower => PropertyValue::Number(pt().0),
             ObjectProperty::Toughness => PropertyValue::Number(pt().1),
             ObjectProperty::Counters(_)
             | ObjectProperty::TotalCounters
@@ -4247,13 +4261,32 @@ impl Game {
                         }),
                     )
                 } else {
-                    let count = self.effect_value(amount, frame);
-                    self.event_batch(
-                        EventBinding::CountersPut,
-                        self.resolve_affected(on, frame)
-                            .into_iter()
-                            .filter_map(|recipient| put(recipient, count)),
-                    )
+                    // CR 608.2c: an amount that reads the recipient is evaluated
+                    // for each one before any counter lands.
+                    let per_recipient = ValueNeeds::AFFECTED.fits(amount.needs());
+                    let shared = (!per_recipient).then(|| self.effect_value(amount, frame));
+                    let recipients = self.resolve_affected(on, frame);
+                    let events: Vec<_> = recipients
+                        .into_iter()
+                        .filter_map(|recipient| {
+                            let count = shared.unwrap_or_else(|| {
+                                let env = GameValueEnv {
+                                    affected_object: match recipient {
+                                        Affected::Object(object) => Some(object),
+                                        _ => None,
+                                    },
+                                    affected_player: match recipient {
+                                        Affected::Player(player) => Some(player),
+                                        _ => None,
+                                    },
+                                    ..GameValueEnv::resolving(self, frame)
+                                };
+                                evaluate_value(&env, amount)
+                            });
+                            put(recipient, count)
+                        })
+                        .collect();
+                    self.event_batch(EventBinding::CountersPut, events)
                 };
                 frame.batch = Some(batch);
                 None
@@ -5143,16 +5176,8 @@ impl Game {
                 frame.batch = Some(self.event_batch(
                     EventBinding::LifeExchange { player: me },
                     [
-                        ProposedEvent::LifeChange {
-                            lifelink: None,
-                            player: high,
-                            delta: -diff,
-                        },
-                        ProposedEvent::LifeChange {
-                            lifelink: None,
-                            player: low,
-                            delta: diff,
-                        },
+                        ProposedEvent::life_change(high, -diff),
+                        ProposedEvent::life_change(low, diff),
                     ],
                 ));
                 None
@@ -5168,11 +5193,7 @@ impl Game {
                             1 => self.can_gain_life(player),
                             _ => !self.life_total_cant_change(player),
                         };
-                        possible.then_some(ProposedEvent::LifeChange {
-                            lifelink: None,
-                            player,
-                            delta,
-                        })
+                        possible.then_some(ProposedEvent::life_change(player, delta))
                     })
                     .collect();
                 frame.batch = Some(self.event_batch(EventBinding::None, events));
@@ -5201,11 +5222,7 @@ impl Game {
                             .filter(|&(j, _)| j != i)
                             .find_map(|(_, top)| *top)?;
                         let amount = i32::from(self.object_mana_value(other));
-                        (amount > 0).then_some(ProposedEvent::LifeChange {
-                            lifelink: None,
-                            player,
-                            delta: -amount,
-                        })
+                        (amount > 0).then_some(ProposedEvent::life_change(player, -amount))
                     })
                     .collect();
                 frame.results_mut().this_way = revealed;
@@ -5219,16 +5236,8 @@ impl Game {
                 frame.batch = Some(self.event_batch(
                     EventBinding::None,
                     [
-                        ProposedEvent::LifeChange {
-                            lifelink: None,
-                            player: PlayerId(1 - frame.actor.0),
-                            delta: -amount,
-                        },
-                        ProposedEvent::LifeChange {
-                            lifelink: None,
-                            player: frame.actor,
-                            delta: amount,
-                        },
+                        ProposedEvent::life_change(PlayerId(1 - frame.actor.0), -amount),
+                        ProposedEvent::life_change(frame.actor, amount),
                     ],
                 ));
                 None
@@ -5672,8 +5681,9 @@ impl Game {
                     });
                 None
             }
-            Effect::AdditionalStep { step } => {
-                self.state.add_additional_step(*step);
+            Effect::AdditionalStep { step, count } => {
+                let count = self.effect_value(count, frame).max(0) as u32;
+                self.state.add_steps(*step, count);
                 None
             }
             Effect::TakeExtraTurn { who, during } => {
@@ -6243,6 +6253,41 @@ impl Game {
                 frame.select_scope(selected, rest, None, effects.clone());
                 None
             }
+            Effect::Discover { value } => {
+                // CR 701.57a, 107.1b: N is read once; the completion event
+                // follows the cast-or-hand and bottom placement (CR 701.57b).
+                let value = self.effect_value(value, frame).max(0);
+                let player = frame.actor;
+                let nonland = CardPredicate::nonland();
+                let (mut passed, hit) = self.exile_until(player, |game, top| {
+                    i32::from(game.object_mana_value(top)) <= value
+                        && game.object_matches_predicate(top, &nonland, Asker::Frame(frame))
+                });
+                if hit.is_some() {
+                    passed.pop();
+                }
+                // "The discovered card" (Hit the Mother Lode) reads what was exiled.
+                let hit: Vec<_> = hit.into_iter().collect();
+                frame.results_mut().this_way.clone_from(&hit);
+                frame.complete_with_event(GameEvent::Discovered {
+                    player,
+                    value: value as u32,
+                });
+                let mut cast = CastWindow::new(CastFrom::Objects(ObjectSelector::Selected)).free();
+                cast.mana_value = Some(CastManaValue::TotalAtMost(EffectValue::Fixed(value)));
+                cast.if_none_cast = vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)];
+                let mut to_bottom = Effect::move_to(ObjectSelector::Unselected, ZoneType::Library);
+                if let Effect::Move { library_end, .. } = &mut to_bottom {
+                    *library_end = Some(LibraryEnd::BottomRandom);
+                }
+                frame.select_scope(
+                    hit,
+                    passed,
+                    None,
+                    vec![Effect::MayCast(Box::new(cast)), to_bottom],
+                );
+                None
+            }
             Effect::Paradigm => {
                 self.start_paradigm(frame);
                 None
@@ -6553,13 +6598,9 @@ impl Game {
             }
             Effect::LoseLife { player, amount } => {
                 let amount = self.effect_value(amount, frame).max(0);
-                let events =
-                    self.selected_players(player, frame)
-                        .map(|player| ProposedEvent::LifeChange {
-                            lifelink: None,
-                            player,
-                            delta: -amount,
-                        });
+                let events = self
+                    .selected_players(player, frame)
+                    .map(|player| ProposedEvent::life_change(player, -amount));
                 frame.batch = Some(self.event_batch(EventBinding::LifeLost, events));
                 None
             }
@@ -7585,6 +7626,7 @@ impl Game {
                 Some(decision)
             }
             Effect::ChooseValue {
+                secret,
                 kind,
                 random,
                 effects,
@@ -7594,8 +7636,9 @@ impl Game {
                     kind: kind.clone(),
                 }
                 .decision(self, frame.actor);
+                let secret_kind = secret.then(|| Box::new(kind.clone()));
                 if !random {
-                    frame.choose_value_scope(effects.clone());
+                    frame.choose_value_scope(effects.clone(), secret_kind);
                     return Some(Ok(decision));
                 }
                 // Sample the entire vocabulary, independent of prompt pagination.
@@ -7616,7 +7659,7 @@ impl Game {
                     ),
                     _ => self.entry_value(frame.actor, kind, row).ok()?,
                 };
-                frame.choose_value_scope(effects.clone());
+                frame.choose_value_scope(effects.clone(), secret_kind);
                 frame.scope_mut().chosen_value = Some(Box::new(value));
                 None
             }
@@ -7855,13 +7898,9 @@ impl Game {
             }
             Effect::GainLife { who, amount } => {
                 let delta = self.effect_value(amount, frame).max(0);
-                let events =
-                    self.selected_players(who, frame)
-                        .map(|player| ProposedEvent::LifeChange {
-                            lifelink: None,
-                            player,
-                            delta,
-                        });
+                let events = self
+                    .selected_players(who, frame)
+                    .map(|player| ProposedEvent::life_change(player, delta));
                 frame.batch = Some(self.event_batch(EventBinding::None, events));
                 None
             }
@@ -8070,8 +8109,19 @@ impl Game {
                     let value = Arc::new(value.clone());
                     for object in self.select(on, frame) {
                         if let Ok(permanent) = self.lookup_current_permanent(object) {
+                            let secret = frame.scope().secret_kind.as_deref();
+                            if let Some(kind) = secret {
+                                self.state.set_secret_choice(super::SecretChoice {
+                                    object,
+                                    chooser: frame.actor,
+                                    kind: kind.clone(),
+                                    value: value.clone(),
+                                });
+                            } else {
+                                self.state.take_secret_choice(object);
+                            }
                             self.state.edit_permanent(permanent, |permanent| {
-                                permanent.chosen = Some(value.clone());
+                                permanent.chosen = secret.is_none().then(|| value.clone());
                             });
                         }
                     }
@@ -8080,6 +8130,7 @@ impl Game {
             }
             Effect::Surveil { count } => {
                 frame.results_mut().this_way.clear();
+                frame.results_mut().surveilled_top = 0;
                 let count = self.effect_value(count, frame).max(0) as usize;
                 if count > 0 {
                     frame.complete_with_event(GameEvent::Surveilled {

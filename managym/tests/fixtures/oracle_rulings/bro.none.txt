@@ -9,3 +9,9 @@ bro.portal_to_phyrexia
 bro.razorlash_transmogrant
 bro.third_path_iconoclast
 bro.fallaji_archaeologist
+bro.aeronauts_wings
+bro.dredging_claw
+bro.fortified_beachhead
+bro.levitating_statue
+bro.military_discipline
+bro.mishras_domination

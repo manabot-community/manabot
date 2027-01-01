@@ -650,6 +650,8 @@ impl TurnHistory {
                 creature_cards_put_into_graveyard: actual.creature_cards_put_into_graveyard,
                 // Trigger-only GameEvent::CrimeCommitted is not in game.state.events.
                 crimes_committed: 0,
+                // Declared-attack target kinds are not in the ledger fold.
+                attacked_player_or_planeswalker: false,
                 // Face-down entry and turn-face-up are not in the ledger.
                 face_down_permanents_entered: 0,
                 permanents_turned_face_up: 0,

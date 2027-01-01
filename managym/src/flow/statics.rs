@@ -381,6 +381,11 @@ impl Characteristics {
             .any(|s| matches!(s, StaticAbility::Disguise(_)))
     }
 
+    /// Unearth (CR 702.84a) among the abilities it has now (CR 613.1f).
+    pub(super) fn has_unearth(&self) -> bool {
+        self.details.activated_abilities.iter().any(|a| a.unearth)
+    }
+
     pub(super) fn has_abilities(
         &self,
         statics_present: Option<bool>,

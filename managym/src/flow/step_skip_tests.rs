@@ -11,7 +11,7 @@ use crate::{
         turn::{AdditionalCombat, StepKind},
     },
     state::{
-        ability::{Actor, TurnStep},
+        ability::{Actor, AdditionalStep, TurnStep},
         card::{ReplacementEffect, Skipped},
         effect::{Affected, EffectDuration, Modification},
         game_object::PlayerId,
@@ -80,6 +80,38 @@ fn passing_in_upkeep_leads_past_a_skipped_draw_step() {
 
     pass_until(&mut game, |game| at(game, 0, StepKind::Upkeep));
     assert_passes_to(&mut game, StepKind::Main);
+}
+
+#[test]
+fn passing_predicts_upkeep_only_phases_including_skips() {
+    use StepKind::*;
+    let mut game = game_with("Mountain");
+    pass_until(&mut game, |game| at(game, 0, EndOfCombat));
+    game.state
+        .turn
+        .add_steps(AdditionalStep::UpkeepAfterPhase, 2);
+    let mut skipped = game.clone();
+    assert_passes_to(&mut game, Upkeep);
+    assert_eq!(game.step_after_passes(), Upkeep);
+    pass_until(&mut game, |game| {
+        game.state.turn.total_additional_upkeep_steps() == 0
+    });
+    assert!(at(&game, 0, Upkeep));
+    assert_passes_to(&mut game, PostcombatMain);
+
+    skipped.apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Player(PlayerId(0))],
+        Modification::replacement(ReplacementEffect::Skip {
+            optional: false,
+            then: Vec::new(),
+            who: Actor::You,
+            what: Skipped::Step(TurnStep::Upkeep),
+        }),
+        EffectDuration::Indefinite,
+    );
+    assert_passes_to(&mut skipped, PostcombatMain);
 }
 
 #[test]
@@ -231,10 +263,9 @@ fn the_postcombat_main_count_separates_second_from_additional_main_phases() {
     pass_until(&mut game, |game| at(game, 0, StepKind::Main));
     assert_eq!(game.state.turn.history[0].postcombat_mains, 0);
     for _ in 0..2 {
-        game.state.turn.additional_combats.push(AdditionalCombat {
-            attackers: None,
+        game.state.turn.push_additional_combat(AdditionalCombat {
             followed_by_main: true,
-            after_main: false,
+            ..Default::default()
         });
     }
     for count in 1..=3 {

@@ -468,6 +468,19 @@ impl Game {
                             ) if play.terms.cost == PlayCost::WithoutPayingManaCost => {
                                 "from hand without paying its mana cost".into()
                             }
+                            (PlayRoute::Static { source, .. }, PlayScope::AnyOf(_), _)
+                                if play.terms.cost == PlayCost::WithoutPayingManaCost =>
+                            {
+                                let zone = self
+                                    .state
+                                    .zones
+                                    .zone_of(*object)
+                                    .map_or("outside the game", zone_word);
+                                format!(
+                                    "from {zone} without paying its mana cost ({}, object {})",
+                                    self.state[source].name, self.state[source].id.0
+                                )
+                            }
                             (
                                 _,
                                 PlayScope::Zone {
@@ -926,6 +939,14 @@ impl Game {
                         format!("{verb} {name}{suffix}")
                     }
                 };
+                let forage = || if self.state.permanent_of(*object_id).is_some() {
+                    leaving("Sacrifice", " (forage)")
+                } else {
+                    format!("Exile {name} (forage)")
+                };
+                if self.state.suspended_decision.as_ref().and_then(|s| s.decision.mana_forage_exiled()).is_some() {
+                    return Some(forage());
+                }
                 let paying = self.paying().and_then(|(payer, payment, component)| match component {
                     CostComponent::ExileFromHand { .. } | CostComponent::Exile { .. } | CostComponent::ExileTotalManaValue { .. } => {
                         Some(format!("Exile {name} to pay"))
@@ -968,13 +989,7 @@ impl Game {
                     | CostComponent::ExileFromGraveyardCardTypes { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
-                    CostComponent::Forage { .. } => {
-                        Some(if self.state.permanent_of(*object_id).is_some() {
-                            leaving("Sacrifice", " (forage)")
-                        } else {
-                            format!("Exile {name} (forage)")
-                        })
-                    }
+                    CostComponent::Forage { .. } => Some(forage()),
                     CostComponent::Mana { .. }
                         if self.payment_help(payer, payment).delve.is_some() && self.state.suspended_decision.is_none() =>
                     {
@@ -1001,6 +1016,7 @@ impl Game {
                     | CostComponent::RemovePlayerCounters(..)
                     | CostComponent::GetCounters(..)
                     | CostComponent::DiscardAtRandom
+                    | CostComponent::RevealChosen
                     | CostComponent::DiscardHand
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
@@ -1527,9 +1543,7 @@ impl Game {
             Some(Decision::ChooseEntryValue {
                 question, scope, ..
             }) => {
-                use crate::state::{
-                    card::ValueChoiceKind, mana::Color, subtype::creature_type_names,
-                };
+                use crate::state::{card::ValueChoiceKind, mana::Color};
                 Some(match (&question.kind, scope.option(mode)?) {
                     (ValueChoiceKind::Opponent, NameOption::Name(_)) => "Choose opponent".into(),
                     (ValueChoiceKind::Player, NameOption::Name(row)) => if row == 0 {
@@ -1547,14 +1561,8 @@ impl Game {
                     (ValueChoiceKind::PlayerCountersToPay(kind), NameOption::Name(row)) => {
                         format!("Pay {row} {} counters", kind.name())
                     }
-                    (ValueChoiceKind::CreatureType, NameOption::Name(row)) => {
-                        format!("Choose {}", creature_type_names()[row])
-                    }
-                    (ValueChoiceKind::LorwynCreatureType, NameOption::Name(row)) => {
-                        format!(
-                            "Choose {}",
-                            crate::state::subtype::LORWYN_CREATURE_TYPES[row]
-                        )
+                    (kind, NameOption::Name(row)) if !kind.creature_types().is_empty() => {
+                        format!("Choose {}", kind.creature_types()[row])
                     }
                     (ValueChoiceKind::Number { min, .. }, NameOption::Name(row)) => {
                         format!("Choose {}", usize::from(*min) + row)
@@ -1597,11 +1605,13 @@ impl Game {
                     (ValueChoiceKind::LifeToPay, NameOption::Group(group)) => {
                         format!("Pay {} through {} life", group.start, group.end - 1)
                     }
-                    (ValueChoiceKind::CreatureType, NameOption::Group(group)) => format!(
-                        "Types {} through {}",
-                        creature_type_names()[group.start],
-                        creature_type_names()[group.end - 1]
-                    ),
+                    (kind, NameOption::Group(group)) if !kind.creature_types().is_empty() => {
+                        format!(
+                            "Types {} through {}",
+                            kind.creature_types()[group.start],
+                            kind.creature_types()[group.end - 1]
+                        )
+                    }
                     _ => return None,
                 })
             }
@@ -3234,6 +3244,7 @@ impl Game {
             | CostComponent::RemovePlayerCounters(..)
             | CostComponent::GetCounters(..)
             | CostComponent::DiscardAtRandom
+            | CostComponent::RevealChosen
             | CostComponent::DiscardHand
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)

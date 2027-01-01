@@ -8137,7 +8137,7 @@ mod karlov_creatures_combat_suspect_clues {
         );
         s.declare_block();
         settle(&mut s);
-        assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+        assert_eq!(s.game().state.turn.additional_combats().count(), 1);
         assert!(!permanent(&s, anzrag).tapped);
     }
 }
@@ -17001,5 +17001,284 @@ mod cryptex {
         settle(&mut s);
         assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Graveyard));
         assert_eq!(hand(&s, 0), [2, 0, 3].map(|i| now(&s, top[i])));
+    }
+}
+
+mod a_killer_among_us {
+    use super::*;
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{keywords, now, permanent_named},
+        play::{attack_with_group, choose_entry_value, spend_colorless},
+    };
+    use managym::{
+        agent::{env::GameSnapshot, observation::Observation},
+        state::{card::Keyword, effect::EffectDuration, permanent::ValueChoice},
+    };
+
+    const KILLER: &str = "A Killer Among Us";
+
+    fn enter(s: &mut Scenario, name: &str) -> PermanentId {
+        let card = cast_owned(s, KILLER);
+        spend_colorless(s);
+        resolve_top(s);
+        let id = permanent_of(s, now(s, card)).unwrap();
+        resolve_top(s);
+        choose_entry_value(s, name);
+        settle(s);
+        id
+    }
+
+    fn attacking(choice: &str) -> (Scenario, PermanentId, PermanentId) {
+        let mut s = five_color_setup(&[KILLER, "Gray Ogre", "Peter Parker's Camera"]);
+        let killer = enter(&mut s, choice);
+        for token in ["Human Token", "Goblin Token", "Merfolk Token"] {
+            assert_eq!(s.battlefield_permanents_named(0, token).len(), 1);
+        }
+        let human = permanent_named(&s, "Human Token");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        for id in [human, ogre] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[human, ogre]);
+        settle(&mut s);
+        (s, killer, human)
+    }
+
+    #[test]
+    fn replay_preserves_the_secret_and_public_reveal_on_an_unrelated_token() {
+        use crate::support::game::deck;
+        use managym::{
+            agent::{action::ActionType, env::Env},
+            flow::state_edit::{CardDestination, GameStateEdit},
+            state::player::{GameSetup, PlayerConfig},
+        };
+
+        let mut live = Env::new(487, false, false);
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new("chooser", deck(&[("Forest", 39), (KILLER, 1)])),
+            PlayerConfig::new("other", deck(&[("Island", 40)])),
+        ]);
+        setup.mana_payment = [ManaPayment::Auto; 2];
+        live.reset(setup).unwrap();
+        live.step(0).unwrap();
+        live.step(0).unwrap();
+        live.edit_game_state([
+            GameStateEdit::ClearHand { player: 0 },
+            GameStateEdit::ClearHand { player: 1 },
+        ])
+        .unwrap();
+        let mut edits = vec![
+            GameStateEdit::MoveToBattlefield {
+                player: 0,
+                name: "Forest".into(),
+                zone: None,
+                controller: None,
+                ready: true,
+                tapped: false,
+                attached_to: None,
+            };
+            5
+        ];
+        edits.extend([
+            GameStateEdit::MoveCard {
+                player: 0,
+                name: KILLER.into(),
+                zone: None,
+                to: CardDestination::Hand,
+            },
+            GameStateEdit::CreateToken {
+                key: "token.human".into(),
+                controller: 0,
+                ready: true,
+                tapped: false,
+            },
+        ]);
+        live.edit_game_state(edits).unwrap();
+        let step = |env: &mut Env, kind| {
+            let obs = env.decision_observation().unwrap();
+            let index = obs
+                .action_space
+                .actions
+                .iter()
+                .position(|a| a.action_type == kind && a.declared != Some(false))
+                .unwrap_or_else(|| panic!("missing {kind:?} in {:?}", obs.action_space.actions));
+            env.step(index as i64).unwrap();
+        };
+        let restore = |env: &Env| {
+            let snapshot = env.snapshot().unwrap();
+            let cold = GameSnapshot::from_replay_json(&snapshot.to_replay_json().unwrap())
+                .unwrap()
+                .restore(Default::default())
+                .unwrap();
+            assert_eq!(env.state_digest().unwrap(), cold.state_digest().unwrap());
+            cold
+        };
+        while live.decision_observation().unwrap().turn.step != StepKind::Main {
+            step(&mut live, ActionType::PriorityPassPriority);
+        }
+        step(&mut live, ActionType::PriorityCastSpell);
+        for _ in 0..4 {
+            step(&mut live, ActionType::PriorityPassPriority);
+        }
+        step(&mut live, ActionType::ChooseMode);
+        let mut cold = restore(&live);
+        while cold.decision_observation().unwrap().turn.step != StepKind::DeclareAttackers {
+            step(&mut cold, ActionType::PriorityPassPriority);
+        }
+        step(&mut cold, ActionType::DeclareAttacker);
+        step(&mut cold, ActionType::PriorityActivateAbility);
+        step(&mut cold, ActionType::ChooseTarget);
+        let revealed = restore(&cold).decision_observation().unwrap();
+        assert_eq!(
+            revealed
+                .stack_objects
+                .last()
+                .unwrap()
+                .chosen_creature_type
+                .as_deref(),
+            Some("Human")
+        );
+    }
+
+    #[test]
+    fn reveals_on_payment_and_checks_the_type_only_at_resolution() {
+        for (choice, matches) in [("Human", true), ("Goblin", false)] {
+            let (mut s, killer, human) = attacking(choice);
+            for seat in [0, 1] {
+                let view = Observation::for_player(s.game(), PlayerId(seat));
+                assert_eq!(
+                    visible_permanent(s.game(), &view, killer).chosen,
+                    (seat == 0).then(|| ValueChoice::CreatureType(choice.into()))
+                );
+            }
+            let ogre = permanent_named(&s, "Gray Ogre");
+            let goblin = permanent_named(&s, "Goblin Token");
+            activate(&mut s, killer, 0);
+            assert!(!s.choose_target(Target::Permanent(ogre)));
+            assert!(!s.choose_target(Target::Permanent(goblin)));
+            assert!(s.choose_target(Target::Permanent(human)));
+            assert!(s.battlefield_permanents_named(0, KILLER).is_empty());
+            for seat in [0, 1] {
+                let view = Observation::for_player(s.game(), PlayerId(seat));
+                assert_eq!(
+                    view.stack_objects
+                        .last()
+                        .unwrap()
+                        .chosen_creature_type
+                        .as_deref(),
+                    Some(choice)
+                );
+            }
+            resolve_top(&mut s);
+            assert_eq!(counters(&s, human), if matches { 3 } else { 0 });
+            assert_eq!(keywords(&s, human).has(Keyword::Deathtouch), matches);
+            s.advance_to_active_step(1, StepKind::Main);
+            assert!(!keywords(&s, human).has(Keyword::Deathtouch));
+        }
+    }
+
+    #[test]
+    fn copy_reads_the_sacrificed_sources_choice() {
+        let (mut s, killer, human) = attacking("Human");
+        let camera = s.force_permanent_on_battlefield(0, "Peter Parker's Camera");
+        set_counters(&mut s, camera, CounterKind::Film, 3);
+        activate(&mut s, killer, 0);
+        assert!(s.choose_target(Target::Permanent(human)));
+        let ability = s.game().state.stack_objects.last().unwrap().id();
+        s.set_player_mana_pool(0, "CC");
+        activate(&mut s, camera, 0);
+        assert!(s.choose_target(Target::StackAbility(ability)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(counters(&s, human), 6);
+    }
+
+    #[test]
+    fn only_the_chooser_can_reveal_even_after_control_changes() {
+        let (mut s, killer, _) = attacking("Merfolk");
+        let no_trigger = s.force_permanent_on_battlefield(0, KILLER);
+        assert!(!offers_ability(&mut s, no_trigger, 0));
+        assert!(offers_ability(&mut s, killer, 0));
+        let affected = s.game().affected_permanent(killer).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(1),
+            [affected],
+            Modification::Control,
+            EffectDuration::EndOfTurn,
+        );
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert!(!offers_ability(&mut s, killer, 0));
+        let view = Observation::for_player(s.game(), PlayerId(1));
+        assert_eq!(visible_permanent(s.game(), &view, killer).chosen, None);
+        until_end_of_turn(&mut s, killer, Modification::Control);
+        s.pass_priority();
+        assert!(offers_ability(&mut s, killer, 0));
+    }
+
+    #[test]
+    fn can_target_an_opponents_attacking_token() {
+        let mut s = five_color_setup(&[KILLER]);
+        let killer = enter(&mut s, "Merfolk");
+        let merfolk = permanent_named(&s, "Merfolk Token");
+        let affected = s.game().affected_permanent(merfolk).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(1),
+            [affected],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[merfolk]);
+        s.pass_priority();
+        activate(&mut s, killer, 0);
+        assert!(s.choose_target(Target::Permanent(merfolk)));
+        resolve_top(&mut s);
+        assert_eq!(counters(&s, merfolk), 3);
+    }
+
+    #[test]
+    fn gaining_the_chosen_type_in_response_counts() {
+        let (mut s, killer, human) = attacking("Goblin");
+        activate(&mut s, killer, 0);
+        assert!(s.choose_target(Target::Permanent(human)));
+        until_end_of_turn(&mut s, human, Modification::AllCreatureTypes);
+        resolve_top(&mut s);
+        assert_eq!(counters(&s, human), 3);
+    }
+
+    #[test]
+    fn returning_starts_without_a_choice_and_departure_does_not_stop_the_trigger() {
+        let (mut s, killer, _) = attacking("Goblin");
+        let old = card_of(&s, killer);
+        let exiled = move_card(&mut s, old, ZoneType::Exile);
+        let returned = move_card(&mut s, exiled, ZoneType::Battlefield);
+        let fresh = permanent_of(&s, returned).unwrap();
+        assert!(!offers_ability(&mut s, fresh, 0));
+        let view = Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(visible_permanent(s.game(), &view, fresh).chosen, None);
+        move_card(&mut s, returned, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !s.game().state.pending_triggers.is_empty() {
+            s.pass_priority();
+        }
+        settle(&mut s);
+        for token in ["Human Token", "Merfolk Token", "Goblin Token"] {
+            assert_eq!(s.battlefield_permanents_named(0, token).len(), 2);
+        }
+    }
+
+    #[test]
+    fn copies_never_fold_whether_the_choices_match_or_differ() {
+        for name in ["Human", "Goblin"] {
+            let mut s = five_color_setup(&[KILLER]);
+            let a = enter(&mut s, "Human");
+            let b = enter(&mut s, name);
+            assert!(!s.game().interchangeable(card_of(&s, a), card_of(&s, b)));
+        }
     }
 }

@@ -40,18 +40,17 @@ use crate::{
         mana::PaymentModel,
         modes::ModeSelection,
         payment::{
-            forage_food_cost, CostComponent, CostPermissionContext, GraveyardExile,
-            GraveyardExileNeed, Help, HelpSource, Operation, Payment, TappedReturn, FORAGE_CARDS,
+            CostComponent, CostPermissionContext, GraveyardExile, GraveyardExileNeed, Help,
+            HelpSource, Operation, Payment, TappedReturn, FORAGE_CARDS, FORAGE_FOOD,
         },
         proposed_event::{EntryFace, EventBinding, LibraryDeparture, ZoneEntry},
         statics::{Asker, BoardFeature, CastProhibition, PlayerPlayRules},
         trigger::ExileLink,
-        turn::{PhaseKind, StepKind},
+        turn::StepKind,
     },
     state::{
         ability::{
             Effect, EffectValue, Modes, PaymentCost, Program, TargetClauses, TargetRequirement,
-            TurnOccurrence,
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, AlternativeCost, CardType,
@@ -2955,7 +2954,6 @@ impl Game {
                 |game, arrivals| payable(game, arrivals, None, sacrifice),
             )
         };
-        let food;
         let (how, sacrifice, toward, asker) = if let Some((how, cost, toward)) = sacrifice {
             (how, cost, toward, Asker::Source(object))
         } else if let Some(what) = extra.iter().find_map(|part| match part {
@@ -2974,8 +2972,7 @@ impl Game {
             if forage_by_exile(None) {
                 return true;
             }
-            food = forage_food_cost();
-            (How::Sacrificed, &food, Toward::Forage, Asker::Rules)
+            (How::Sacrificed, &*FORAGE_FOOD, Toward::Forage, Asker::Rules)
         } else {
             return payable(self, discarded, None, None);
         };
@@ -3006,14 +3003,7 @@ impl Game {
                 return true;
             }
             return self
-                .component_candidates(
-                    player,
-                    How::Sacrificed,
-                    &forage_food_cost(),
-                    Toward::Forage,
-                    Asker::Rules,
-                    None,
-                )
+                .forage_food_candidates(player, Asker::Rules)
                 .any(|food| {
                     let rest: Vec<_> = candidates
                         .iter()
@@ -6339,7 +6329,7 @@ impl Game {
         if ability.restrictions.sorcery_timing && !self.can_cast_sorceries(player) {
             return Err(AgentError("activation requires sorcery timing".into()));
         }
-        if ability.restrictions.before_attackers && !self.before_attackers_declared() {
+        if ability.restrictions.before_attackers && !self.state.turn.before_attackers_declared() {
             return Err(AgentError(
                 "activation requires a time before attackers".into(),
             ));
@@ -6369,19 +6359,6 @@ impl Game {
             return Err(AgentError("source can't be sacrificed".into()));
         }
         Ok(())
-    }
-
-    /// Whether this turn's attackers are not yet declared: the beginning
-    /// phase, the first main phase or the beginning of the first combat.
-    fn before_attackers_declared(&self) -> bool {
-        match self.state.turn.current_phase_kind() {
-            PhaseKind::Beginning | PhaseKind::PrecombatMain => true,
-            PhaseKind::Combat => {
-                self.state.turn.current_step_kind() == StepKind::BeginningOfCombat
-                    && self.state.turn.first_of_turn(TurnOccurrence::CombatPhase)
-            }
-            _ => false,
-        }
     }
 
     /// Index off-battlefield activations in order of the current face's abilities,

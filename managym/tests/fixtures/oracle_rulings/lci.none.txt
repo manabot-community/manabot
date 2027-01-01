@@ -35,6 +35,13 @@ lci.bat_colony
 lci.bloodthorn_flail
 lci.careening_mine_cart
 lci.diamond_pick_axe
+lci.acolyte_of_aclazotz
+lci.attentive_sunscribe
+lci.bartolome_del_presidio
+lci.captain_storm_cosmium_raider
+lci.cogwork_wrestler
+lci.colossadactyl
+lci.compass_gnome
 lci.malamet_brawler
 lci.malamet_war_scribe
 lci.marauding_brinefang
@@ -62,3 +69,13 @@ lci.huatlis_final_strike
 lci.out_of_air
 lci.quicksand_whirlpool
 lci.staggering_size
+lci.screaming_phantom
+lci.scytheclaw_raptor
+lci.seismic_monstrosaur
+lci.skullcap_snail
+lci.soaring_sandwing
+lci.staunch_crewmate
+lci.synapse_necromage
+lci.vanguard_of_the_rose
+lci.vitos_inquisitor
+lci.volatile_wanderglyph

@@ -2882,6 +2882,10 @@ pub enum TurnCount {
     /// activated or put on the stack that target an opponent, something an
     /// opponent controls, or a card in an opponent's graveyard.
     CrimesCommitted,
+    /// 1 if the player declared an attacker at a player or a planeswalker
+    /// this turn, else 0 (CR 508.1a); a battle or a creature put onto the
+    /// battlefield attacking (CR 508.4) does not count.
+    AttackedPlayerOrPlaneswalker,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -2905,7 +2909,7 @@ pub enum TurnOccurrence {
     Upkeep,
 }
 
-/// A step the turn can gain another of (CR 500.9).
+/// Repeat a step in this phase (CR 500.9) or after it (CR 500.10).
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
@@ -2920,6 +2924,7 @@ pub enum TurnOccurrence {
 pub enum AdditionalStep {
     Upkeep,
     End,
+    UpkeepAfterPhase,
 }
 
 /// The turn whose completed events a condition reads.
@@ -2978,6 +2983,8 @@ pub enum KeywordAction {
     Proliferate,
     /// "Whenever you face a dilemma" (CR 700.17).
     FaceDilemma,
+    /// Once per completed discover, even if parts were impossible (CR 701.57b).
+    Discover,
     /// Once per investigation, regardless of the tokens created (CR 701.16a).
     Investigate,
     /// A completed forage: a Food sacrificed or three graveyard cards exiled (CR 701.61a).
@@ -3426,6 +3433,10 @@ pub enum ObjectProperty {
     /// Its card types that are permanent types (CR 205.2a), as one set:
     /// instant, sorcery and kindred never count.
     PermanentTypes,
+    /// Its power before layer 7c modifiers and counters: the result of
+    /// characteristic-defining abilities and base-setting effects (CR 613.4a,
+    /// 613.4b). A card or object off the battlefield reads its printed power.
+    BasePower,
 }
 
 #[derive(
@@ -3845,6 +3856,9 @@ pub enum EffectValue {
     CountersRemovedThisWay,
     /// Counters actually moved by this scope's latest `MoveCounters` (CR 122.5).
     CountersMovedThisWay,
+    /// Kept cards the scope's latest surveil put back on top of the library
+    /// (CR 701.25a): those not put into the graveyard.
+    SurveilledOnTop,
     /// Coins that came up heads in the scope's latest flip (CR 705.1).
     CoinsHeads,
     /// The result of the scope's latest die roll (CR 706.2).
@@ -4116,6 +4130,8 @@ pub enum PaymentCost {
     /// "Discard your hand" (CR 118.3): every card in the payer's hand at
     /// once, with no choice; an empty hand pays it.
     DiscardHand,
+    /// Reveal the secret choice the payer made for this permanent.
+    RevealChosen,
     /// Pay with one named object rather than a choice (CR 602.2b, 118.3):
     /// tap ({T}, CR 107.5), sacrifice, exile, return to hand or discard the
     /// source (`This`), or exile or tap the permanent that granted the
@@ -4179,10 +4195,14 @@ pub enum PaymentCost {
     /// Craft (CR 702.167a): exile this permanent and `min` or more other
     /// permanents you control or cards in your graveyard matching
     /// `predicate`, chosen one at a time as the cost is paid; all are exiled
-    /// together.
+    /// together. When `slots` is nonempty each material fills a distinct slot
+    /// ("Craft with a Dinosaur, a Merfolk, a Pirate, and a Vampire"); `min`
+    /// is then the slot count and exactly that many are chosen.
     Craft {
         predicate: CardPredicate,
         min: u8,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        slots: Vec<CardPredicate>,
     },
     /// CR 608.2g, 202.1: pay the named object’s mana cost, reduced by
     /// up to this much generic mana. Read the cost during resolution.
@@ -4287,6 +4307,7 @@ impl PaymentCost {
             | Self::Choose(_)
             | Self::DiscardAtRandom
             | Self::DiscardHand
+            | Self::RevealChosen
             | Self::Tap(..)
             | Self::TapPower { .. }
             | Self::SacrificePower { .. }
@@ -4503,6 +4524,7 @@ impl PaymentCost {
             | Self::Choose(_)
             | Self::DiscardAtRandom
             | Self::DiscardHand
+            | Self::RevealChosen
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
@@ -6030,9 +6052,12 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         after_main: bool,
     },
-    /// "There is an additional [step] after this step" (CR 500.9).
+    /// Repeat a step (CR 500.9) or add upkeep-only beginning phases (CR 500.10).
     AdditionalStep {
         step: AdditionalStep,
+        #[author(default = EffectValue::Fixed(1))]
+        #[serde(skip_serializing_if = "is_fixed_one")]
+        count: EffectValue,
     },
     /// Ask all players in APNAP order, then run the program for those accepting.
     EachPlayerMay {
@@ -6045,6 +6070,9 @@ pub enum Effect {
         token: String,
     },
     ChooseValue {
+        #[author(default)]
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        secret: bool,
         #[author(default)]
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         random: bool,
@@ -6722,6 +6750,15 @@ pub enum Effect {
         count: EffectValue,
     },
     ManifestDread,
+    /// Discover `value` (CR 701.57a): exile cards from the top of the library
+    /// until a nonland card with mana value `value` or less is exiled, cast it
+    /// without paying its mana cost or put it into hand, then put the rest on
+    /// the bottom in a random order. Completes with `GameEvent::Discovered`
+    /// (CR 701.57b) even when parts were impossible.
+    Discover {
+        #[serde(serialize_with = "serialize_fixed_as_count")]
+        value: EffectValue,
+    },
     /// Put the top card of the controller's library onto the battlefield
     /// face down as a 2/2 creature with ward {2} (CR 701.58a). The permanent
     /// is `Moved` for what follows.
@@ -6945,8 +6982,15 @@ pub enum Effect {
     },
     /// Add one mana of each color among matching permanents the controller
     /// controls, using their current colors (CR 105.2, 613.1e).
+    ///
+    /// With `of`, one mana of each type that source names instead (CR 105.2,
+    /// 607.2a, 702.167b): Sunbird Effigy adds one mana of each color among
+    /// the cards exiled with it; colorless adds nothing.
     AddManaPerColor {
+        // compatibility: remove in 0.5.0 (fold predicate into of: ManaTypeSource)
         predicate: Box<CardPredicate>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        of: Option<ManaTypeSource>,
     },
     /// Add one mana whose type is read from permanents as the mana is
     /// produced (CR 106.1b, 605.3b): Meteor Crater, Reflecting Pool. No
@@ -8236,6 +8280,7 @@ impl PaymentCost {
             | Self::Discard
             | Self::DiscardAtRandom
             | Self::DiscardHand
+            | Self::RevealChosen
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
@@ -8295,6 +8340,7 @@ impl PaymentCost {
             | Self::Choose(_)
             | Self::DiscardAtRandom
             | Self::DiscardHand
+            | Self::RevealChosen
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
@@ -8721,6 +8767,7 @@ impl Effect {
             | Self::EnterRoom { .. }
             | Self::Repeat { .. }
             | Self::Scry { .. }
+            | Self::Discover { .. }
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
@@ -8820,6 +8867,7 @@ impl Effect {
             | Self::AddManaCombination { amount, .. }
             | Self::AddSpellEntryCounters { amount, .. }
             | Self::MoveCounters { count: amount, .. }
+            | Self::AdditionalStep { count: amount, .. }
             | Self::DrawCards { count: amount, .. }
             | Self::Discard { count: amount, .. }
             | Self::MillCards { count: amount, .. }
@@ -8829,6 +8877,7 @@ impl Effect {
             | Self::Endure { count: amount, .. }
             | Self::Fabricate { count: amount, .. }
             | Self::Scry { count: amount }
+            | Self::Discover { value: amount }
             | Self::Surveil { count: amount }
             | Self::RemoveCounters { count: amount, .. }
             | Self::Connive { count: amount, .. }
@@ -8865,7 +8914,6 @@ impl Effect {
             | Self::Airbend { .. }
             | Self::BecomePlotted { .. }
             | Self::AdditionalCombatPhase { .. }
-            | Self::AdditionalStep { .. }
             | Self::Paradigm
             | Self::Vote { .. }
             | Self::EachPlayerMay { .. }
@@ -9136,6 +9184,7 @@ impl Effect {
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }
             | Self::Scry { .. }
+            | Self::Discover { .. }
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
@@ -9343,6 +9392,7 @@ impl Effect {
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
+            | Self::Discover { .. }
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
@@ -9526,6 +9576,7 @@ impl Effect {
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
+            | Self::Discover { .. }
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
@@ -9865,6 +9916,7 @@ impl Effect {
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
+            | Self::Discover { .. }
             | Self::Investigate { .. }
             | Self::GiveGift { .. }
             | Self::Proliferate
@@ -10831,6 +10883,7 @@ impl EffectValue {
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
             | Self::CountersMovedThisWay
+            | Self::SurveilledOnTop
             | Self::CoinsHeads
             | Self::DieResult
             | Self::CounteredThisWay
@@ -10907,6 +10960,7 @@ impl EffectValue {
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
             | Self::CountersMovedThisWay
+            | Self::SurveilledOnTop
             | Self::CoinsHeads
             | Self::DieResult
             | Self::CounteredThisWay

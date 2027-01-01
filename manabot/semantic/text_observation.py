@@ -437,6 +437,8 @@ def _turn_history(player: managym.Player) -> str:
     parts = []
     if history.attacked:
         parts.append("attacked")
+    if history.attacked_player_or_planeswalker:
+        parts.append("attacked a player or planeswalker")
     if count := history.permanents_sacrificed:
         parts.append(f"sacrificed {count} permanent{'' if count == 1 else 's'}")
     if history.land_entered:

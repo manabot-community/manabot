@@ -1746,8 +1746,9 @@ each tap can pay the counted cost or produce mana. Taps like Molt Tender's
 share the graveyard cards left after reserved exiles. If a permanent can
 also tap for free and the exile abilities pay different sets of pips, the
 engine checks the competing uses by exact search.
-[Collect-evidence mana abilities](../docs/engine.md#collect-evidence-mana-abilities)
-also require exact search because each card can pay only one cost.
+[Collect-evidence](../docs/engine.md#collect-evidence-mana-abilities) and
+[forage mana abilities](../docs/engine.md#forage-mana-abilities) also require
+exact search because each Food or graveyard card can pay only one cost.
 Priority windows and exact search forks share each player's unreserved
 sources and their index.
 On a board where every mana ability requires tapping its source, the scan
@@ -2273,7 +2274,10 @@ Two objects in the same zone (or outside-game sideboard entries for
   that only copies the spell keeps its targets and choices and allows
   equivalent lands to share a payment offer.
 - **No layer-ordering timestamp or hidden identity.** Face-down objects never
-  fold in any zone. Battlefield permanents with any keyword counter, or with
+  fold in any zone, and battlefield permanents carrying an unrevealed
+  [secret choice](../docs/engine.md#secret-permanent-choices) never fold for
+  either seat (so multi-copy target offers never leak whether two copies chose
+  the same value). Battlefield permanents with any keyword counter, or with
   a layered static ability (printed or granted) that does more than grant
   their own triggered ability, never fold; equal ordinary counters (such as
   three tokens each carrying one `+1/+1` counter) still fold.
@@ -2571,6 +2575,21 @@ Two Cryptexes can fund a two-mana spell with graveyard mana values `[3, 2, 1]`.
 If you pick the 2 first, the game saves the 3 for the second activation.
 With `[2, 2, 2]`, each activation needs two cards, so only one can be paid.
 
+Thornvault Forager can tap for `{G}` or tap and forage for two mana in any
+combination of colors. Choose `Sacrifice <Name> (forage)` to spend a Food,
+or `Exile <Name> (forage)` to start choosing three graveyard cards. The first
+exile pick commits you to that payment. All three cards leave together.
+
+- At priority you choose from all 15 color pairs, including two of one color.
+- During manual payment you see only picks and color pairs that let you
+  finish paying the spell or ability.
+- During automatic payment the engine can activate the Forager and choose
+  the colors. You still choose what to forage with, subject to `skip_trivial`.
+
+With two Foragers, a nontoken Food, and two cards in your graveyard,
+sacrifice the Food to the first Forager. It becomes the third card the
+second Forager can exile. A Food token cannot supply that third card.
+
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat
 [asks for it](#mana-taps-at-priority-and-during-payment).
@@ -2595,6 +2614,12 @@ chooses counters. Announcing X turns `RemoveCountersX` into a fixed
 [counter-removal cost](../docs/engine.md#counter-removal-costs) on the source
 (The Astonishing Ant-Man) or player (Chthonian Nightmare). At X = 0, any
 other costs still apply.
+
+`RevealChosen` (A Killer Among Us) requires the activating player to be the
+player who secretly chose for that permanent. Paying it reveals the choice onto
+the permanent right before any co-occurring sacrifice commits so last known
+information carries it into resolution and both seats see the revealed creature
+type on the stack ([secret permanent choices](../docs/engine.md#secret-permanent-choices)).
 
 ### Mana taps at priority and during payment
 
@@ -3175,6 +3200,14 @@ turn, using their resources. If they skip that turn, control waits. Each
 resolved trigger gives them an extra turn afterward, even if another effect
 takes over their decisions. See [Player control](../docs/engine.md#player-control)
 for turn order and visibility.
+
+### Additional upkeep steps after combat
+
+When Obeka, Splitter of Seconds deals 2 combat damage to a player, you get
+two upkeeps after combat. You skip untap and draw in both. Phyrexian Arena
+triggers twice, while Mishra's Bauble and Paradox Haze do not repeat.
+See [Additional steps and upkeep-only phases](../docs/engine.md#additional-steps-and-upkeep-only-phases)
+for how extra combats affect the order.
 
 ## Licence
 

@@ -250,7 +250,8 @@ impl Game {
         );
         let keeps_player_source = matches!(
             modification,
-            Modification::Replacement(_)
+            Modification::DamageLifeFloor
+                | Modification::Replacement(_)
                 | Modification::GrantStatic(_)
                 | Modification::PayLifeToAddMana
         );

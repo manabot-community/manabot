@@ -193,3 +193,29 @@ fn cr_205_3d_removing_kindred_clears_creature_types_before_animation() {
     assert!(view.creature_types.is_empty());
     assert!(!view.has_subtype("Shapeshifter"));
 }
+
+#[test]
+fn cr_205_3e_listed_creature_types_offer_only_printed_names_in_order() {
+    use managym::state::card::{ReplacementEffect, ValueChoiceKind};
+
+    let mut s = five_color_setup(&["Adaptive Automaton"]);
+    let card = cast(&mut s, "Adaptive Automaton");
+    spend_colorless(&mut s);
+    let spell = crate::support::inspect::now(&s, card);
+    s.game_mut().state[spell].replacement_effects = vec![ReplacementEffect::AsEntersChoose {
+        kind: ValueChoiceKind::CreatureTypes(vec!["Human", "Merfolk", "Goblin"]),
+        look_at_opponent_hand: false,
+    }];
+    resolve_top(&mut s);
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let labels: Vec<_> = frame
+        .offers
+        .iter()
+        .map(|offer| offer.label.as_str())
+        .collect();
+    assert_eq!(labels, ["Choose Human", "Choose Merfolk", "Choose Goblin"]);
+    choose_entry_value(&mut s, "Merfolk");
+    let permanent = permanent_of(&s, card).unwrap();
+    assert!(s.game().characteristics(permanent).has_subtype("Merfolk"));
+    assert!(!s.game().characteristics(permanent).has_subtype("Human"));
+}

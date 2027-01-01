@@ -117,4 +117,7 @@ cohorts! {
     lci_instants => "lci_instants.rs",
     lci_creatures => "lci_creatures.rs",
     lci_creatures_3 => "lci_creatures_3.rs",
+    lci_creatures_4 => "lci_creatures_4.rs",
+    lci_first => "lci_first.rs",
+    bro => "bro.rs",
 }
