@@ -5857,7 +5857,10 @@ impl Game {
         // CR 606.3 / CR 607.5: a granted extra activation covers only abilities the
         // permanent has as printed, not ones another effect supplied.
         if ability.loyalty_cost().is_some() && matches!(key.set, AbilitySet::Printed(_)) {
-            limits.extra_loyalty = self.extra_loyalty_activations(permanent.object);
+            limits.extra_loyalty = self
+                .loyalty_activations_per_turn(permanent.object, permanent.controller)
+                .saturating_sub(1)
+                .saturating_add(self.extra_loyalty_activations(permanent.object));
         }
         // CR 702.142a: only creatures get the extra boast activation.
         let extra_boast = ability.restrictions.boast

@@ -3756,3 +3756,69 @@ mod urzas_sylex {
         assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     }
 }
+
+mod urza_planeswalker {
+    //! CR 606.3 and CR 101.1: Urza activates loyalty abilities twice each turn; CR 613.1f: only
+    //! while it has the ability.
+    use super::settle_targeting;
+    use crate::support::{
+        game::{five_color_setup, planeswalker_with_loyalty, until_end_of_turn},
+        play::{activate, offers_ability, settle},
+    };
+    use managym::state::{effect::Modification, game_object::Target};
+
+    const URZA: &str = "Urza, Planeswalker";
+
+    #[test]
+    fn activates_twice_each_turn_and_not_a_third_time() {
+        let mut s = five_color_setup(&[URZA]);
+        let urza = planeswalker_with_loyalty(&mut s, URZA, 7);
+        activate(&mut s, urza, 2);
+        settle(&mut s);
+        assert!(offers_ability(&mut s, urza, 2), "the same ability again");
+        assert!(offers_ability(&mut s, urza, 3), "a different ability");
+        activate(&mut s, urza, 2);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 4);
+        assert!(!offers_ability(&mut s, urza, 2));
+        assert!(!offers_ability(&mut s, urza, 3));
+    }
+
+    #[test]
+    fn extra_activations_add_to_the_twice_each_turn_count() {
+        let mut s = five_color_setup(&[URZA]);
+        let urza = planeswalker_with_loyalty(&mut s, URZA, 7);
+        until_end_of_turn(&mut s, urza, Modification::ExtraLoyaltyActivations(2));
+        for _ in 0..4 {
+            assert!(offers_ability(&mut s, urza, 2));
+            activate(&mut s, urza, 2);
+            settle(&mut s);
+        }
+        assert!(!offers_ability(&mut s, urza, 2));
+    }
+
+    #[test]
+    fn exiles_a_target_nonland_permanent() {
+        let mut s = five_color_setup(&[URZA, "Gray Ogre"]);
+        let urza = planeswalker_with_loyalty(&mut s, URZA, 7);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        activate(&mut s, urza, 3);
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+
+    #[test]
+    fn ultimate_destroys_nonland_permanents_except_its_controllers_artifacts_and_walkers() {
+        let mut s = five_color_setup(&[URZA, "Gray Ogre", "Sol Ring"]);
+        let urza = planeswalker_with_loyalty(&mut s, URZA, 12);
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        activate(&mut s, urza, 4);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, URZA).len(), 1);
+    }
+}

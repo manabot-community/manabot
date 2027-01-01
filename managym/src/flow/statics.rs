@@ -2620,6 +2620,23 @@ impl Game {
             .fold(0, u8::saturating_add)
     }
 
+    /// Loyalty activations per turn the permanent's own functioning statics
+    /// allow its controller (CR 606.3, CR 101.1); the greatest count wins, and a
+    /// permanent that lost the ability has none (CR 613.1f).
+    pub(crate) fn loyalty_activations_per_turn(&self, object: ObjectId, controller: PlayerId) -> u8 {
+        if self.with_layer_board(|board| board.player_modifications[controller.0].is_empty()) {
+            return 1;
+        }
+        self.layer_board().player_modifications[controller.0]
+            .iter()
+            .filter(|rule| rule.source == object && rule.applies(self))
+            .filter_map(|rule| match rule.modification {
+                Modification::LoyaltyActivationsPerTurn(n) => Some(n),
+                _ => None,
+            })
+            .fold(1, u8::max)
+    }
+
     /// What stretches `player`'s per-object activation limits right now.
     pub(crate) fn activation_limits(&self, player: PlayerId) -> ActivationLimits {
         let active = self.active_player() == player;

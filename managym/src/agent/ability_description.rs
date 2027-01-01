@@ -6628,6 +6628,9 @@ fn modification_sentence(
             let times = if *extra == 1 { "time" } else { "times" };
             format!("{subject} may activate loyalty abilities {extra} more {times} this turn{until}")
         }
+        Modification::LoyaltyActivationsPerTurn(times) => format!(
+            "{subject} may activate loyalty abilities up to {times} times each turn rather than only once{until}"
+        ),
         Modification::ExtraBoastActivation => format!(
             "During their turn, {subject} may activate each boast ability one more time{until}"
         ),

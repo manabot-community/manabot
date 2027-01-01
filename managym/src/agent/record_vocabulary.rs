@@ -1011,6 +1011,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CantActivate(predicate()),
         CantDrawMoreThan(1),
         ExtraLoyaltyActivations(2),
+        LoyaltyActivationsPerTurn(2),
         AttackTax(ManaCost::parse("{2}")),
         OpponentEffectsCantCauseDiscard,
         OpponentEffectsCantCauseSacrifice,
