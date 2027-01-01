@@ -7063,14 +7063,20 @@ into a [`PaymentProblem`](../managym/src/flow/mana/problem.rs). A candidate
 can reserve additional sources or require a particular first step.
 
 `is_feasible` and `step_is_legal` filter the action mask. Independent sources
-can use direct arithmetic or `matcher::SupplyIndex`. Projected search handles
+can use direct arithmetic or `matcher::SupplyIndex`. `SupplyIndex` indexes
+verified single-unit life-suffix taps separately from suffix-free taps,
+matching suffix-free taps first and adding life-suffix modes only for
+remaining unpaid pips when the demand does not spend payer life; demands that
+spend life fall back to projected search. Projected search handles
 competition between costs that matching cannot settle. The compiled payment
 facts and `BoardArithmeticProfile` identify interactions that require
 `coupled::CoupledSearch` to run native transitions on game forks.
 `witness` returns an ordered payment for execution. `next_auto_step` respects
-the mana ability window and `choose_auto_taps` uses the autotapper to rank
-independent fixed sources. Counted taps and `ManaProduction::Split` choices
-remain staged so each offer accounts for the rest of the payment.
+the mana ability window; `choose_auto_taps` uses `autotapper` to rank
+independent fixed sources, while `SupplyIndex::plan` owns
+suffix-free-before-life-suffix order for activated taps. Counted taps and
+`ManaProduction::Split` choices remain staged so each offer accounts for the
+rest of the payment.
 
 ## Worlds
 

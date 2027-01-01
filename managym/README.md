@@ -2342,6 +2342,23 @@ The preview shows that source and its output. In manual payment mode, sacrifices
 effects remain explicit payment choices. Native spending choices determine
 the exact mana receipt. Source preference has no setting.
 
+Under `mana_payment="auto"`, casting Siege Rhino (`{1}{W}{B}{G}`) with
+untapped painlands (Battlefield Forge, Brushland, Llanowar Wastes) taps four
+lands — one painless `{C}` tap for `{1}` and three colored taps for `{W}`,
+`{B}` and `{G}` (3 damage), leaving any additional painlands untapped. For
+verified single-unit, fee-free life-suffix mana taps (painlands, Talismans,
+Elves of Deep Shadow, Tarnished Citadel, Grove of the Burnwillows) when the
+cost does not spend payer life and no coupled trigger, replacement or
+life-change reader interacts with the tap, `SupplyIndex::plan`
+(`flow/mana/matcher.rs`) matches floating mana and suffix-free taps first,
+then uses life-suffix modes only for remaining unpaid pips and never for a
+pip the same source's suffix-free mode already pays. No life-suffix mode is
+taken when suffix-free taps cover the cost; this two-pass preference is
+bounded rather than globally damage-minimal across every multi-source board.
+Costs that spend payer life (`PayLife`, Phyrexian life payments or life-cost
+mana abilities), multi-mana life-suffix sources (Ancient Tomb, The Great
+Henge) and coupled boards fall back to exact or coupled search.
+
 ### Manual mana sources
 
 Under the default `mana_payment="manual"` (with `mana_floats="off"`), a cast,
