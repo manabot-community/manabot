@@ -5857,13 +5857,22 @@ impl Game {
     ) -> bool {
         let mut limits = limits;
         let key = self.activation_key(permanent, ability);
-        // CR 606.3 / CR 607.5: a granted extra activation covers only abilities the
-        // permanent has as printed, not ones another effect supplied.
-        if ability.loyalty_cost().is_some() && matches!(key.set, AbilitySet::Printed(_)) {
-            limits.extra_loyalty = self
-                .loyalty_activations_per_turn(permanent.object, permanent.controller)
-                .saturating_sub(1)
-                .saturating_add(self.extra_loyalty_activations(permanent.object));
+        // CR 606.3: the per-turn cap covers every loyalty ability the planeswalker
+        // has; CR 607.5: an additive extra activation covers only printed ones.
+        if ability.loyalty_cost().is_some() {
+            let per_turn = self
+                .state
+                .permanent_of(permanent.object)
+                .map_or(1, |id| {
+                    self.loyalty_activations_per_turn(id, permanent.controller)
+                })
+                .saturating_sub(1);
+            let extra = if matches!(key.set, AbilitySet::Printed(_)) {
+                self.extra_loyalty_activations(permanent.object)
+            } else {
+                0
+            };
+            limits.extra_loyalty = per_turn.saturating_add(extra);
         }
         // CR 702.142a: only creatures get the extra boast activation.
         let extra_boast = ability.restrictions.boast

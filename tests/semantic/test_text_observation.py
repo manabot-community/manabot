@@ -136,7 +136,7 @@ def test_until_next_end_step_duration_is_phrased() -> None:
 NATIVELY_DESCRIBED = frozenset(
     """AddChosenColor AddChosenCreatureType AddColors AddTypes CantActivate CantCast CantCastMoreThan
     CantDrawMoreThan Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
-    GrantStatic GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
+    GrantStatic GrantTriggered GraveyardInstead LoyaltyActivationsPerTurn LoyaltyAtInstantSpeed MaxHandSize
     ModifyCounters ModifyDamage MultiplyTokens OpponentEffectsCantCauseDiscard OpponentEffectsCantCauseSacrifice Regenerate RemoveTypes
     SetBasicLandType SetChosenBasicLandType SetChosenColor SetColors SetEnchant SetName SetTypes
     SourcesDamageCantBePrevented StateBasedActionDoesntApply TriggersAdditionalTime""".split()

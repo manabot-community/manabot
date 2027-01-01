@@ -387,10 +387,14 @@ pub enum Modification<N = i32> {
     /// The affected planeswalker's controller may activate its loyalty
     /// abilities this many more times this turn (CR 606.3).
     ExtraLoyaltyActivations(u8),
-    /// The affected planeswalker may activate its loyalty abilities this many
-    /// times each turn rather than only once (CR 606.3, CR 101.1). Sources take
-    /// the greatest count and do not stack.
-    LoyaltyActivationsPerTurn(u8),
+    /// The affected player may activate the loyalty abilities of each matching
+    /// planeswalker they control up to `count` times each turn rather than only
+    /// once (CR 606.3, CR 101.1). The predicate is asked from the static's own
+    /// source; sources take the greatest count and do not stack.
+    LoyaltyActivationsPerTurn {
+        planeswalkers: Box<super::predicate::CardPredicate>,
+        count: u8,
+    },
     /// During their turn, the affected player may activate each boast ability
     /// one more time (CR 702.142a). Sources do not stack.
     ExtraBoastActivation,
@@ -571,7 +575,7 @@ impl<N> Modification<N> {
             | Self::ReuseExhaustOnceEachTurn
             | Self::ExtraPowerUpActivation
             | Self::ExtraLoyaltyActivations(_)
-            | Self::LoyaltyActivationsPerTurn(_)
+            | Self::LoyaltyActivationsPerTurn { .. }
             | Self::ExtraBoastActivation
             | Self::SeesOpponentsHands
             | Self::LookAtOpponentFaceDownCreatures
@@ -686,7 +690,7 @@ impl<N> Modification<N> {
             | Self::ReuseExhaustOnceEachTurn
             | Self::ExtraPowerUpActivation
             | Self::ExtraLoyaltyActivations(_)
-            | Self::LoyaltyActivationsPerTurn(_)
+            | Self::LoyaltyActivationsPerTurn { .. }
             | Self::ExtraBoastActivation
             | Self::SeesOpponentsHands
             | Self::LookAtOpponentFaceDownCreatures
@@ -848,7 +852,13 @@ impl<N> Modification<N> {
             Self::ReuseExhaustOnceEachTurn => Modification::ReuseExhaustOnceEachTurn,
             Self::ExtraPowerUpActivation => Modification::ExtraPowerUpActivation,
             Self::ExtraLoyaltyActivations(n) => Modification::ExtraLoyaltyActivations(*n),
-            Self::LoyaltyActivationsPerTurn(n) => Modification::LoyaltyActivationsPerTurn(*n),
+            Self::LoyaltyActivationsPerTurn {
+                planeswalkers,
+                count,
+            } => Modification::LoyaltyActivationsPerTurn {
+                planeswalkers: planeswalkers.clone(),
+                count: *count,
+            },
             Self::ExtraBoastActivation => Modification::ExtraBoastActivation,
             Self::SeesOpponentsHands => Modification::SeesOpponentsHands,
             Self::LookAtOpponentFaceDownCreatures => Modification::LookAtOpponentFaceDownCreatures,

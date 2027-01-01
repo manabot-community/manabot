@@ -418,7 +418,13 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::ReuseExhaustOnceEachTurn),
         (true, Modification::ExtraPowerUpActivation),
         permanent(Modification::ExtraLoyaltyActivations(2)),
-        permanent(Modification::LoyaltyActivationsPerTurn(2)),
+        (
+            true,
+            Modification::LoyaltyActivationsPerTurn {
+                planeswalkers: Box::default(),
+                count: 2,
+            },
+        ),
         (true, Modification::ExtraBoastActivation),
         (true, Modification::SeesOpponentsHands),
         (true, Modification::LookAtOpponentFaceDownCreatures),

@@ -2620,25 +2620,34 @@ impl Game {
             .fold(0, u8::saturating_add)
     }
 
-    /// Loyalty activations per turn the permanent's own functioning statics
-    /// allow its controller (CR 606.3, CR 101.1); the greatest count wins, and a
-    /// permanent that lost the ability has none (CR 613.1f).
+    /// Loyalty activations per turn the controller's effects and functioning
+    /// statics allow `permanent` (CR 606.3, CR 101.1); the greatest count wins
+    /// and a static whose source lost the ability no longer applies
+    /// (CR 613.1f).
     pub(crate) fn loyalty_activations_per_turn(
         &self,
-        object: ObjectId,
+        permanent: PermanentId,
         controller: PlayerId,
     ) -> u8 {
+        let granted = |modification: &Modification, asker: Asker<'_>| match modification {
+            Modification::LoyaltyActivationsPerTurn {
+                planeswalkers,
+                count,
+            } if self.permanent_matches_predicate(permanent, planeswalkers, asker) => Some(*count),
+            _ => None,
+        };
+        let from_effects = self
+            .player_effects(controller)
+            .filter_map(|effect| granted(&effect.modification, Asker::SourceNotKept));
         if self.with_layer_board(|board| board.player_modifications[controller.0].is_empty()) {
-            return 1;
+            return from_effects.fold(1, u8::max);
         }
-        self.layer_board().player_modifications[controller.0]
+        let board = self.layer_board();
+        let from_statics = board.player_modifications[controller.0]
             .iter()
-            .filter(|rule| rule.source == object && rule.applies(self))
-            .filter_map(|rule| match rule.modification {
-                Modification::LoyaltyActivationsPerTurn(n) => Some(n),
-                _ => None,
-            })
-            .fold(1, u8::max)
+            .filter(|rule| rule.applies(self))
+            .filter_map(|rule| granted(&rule.modification, Asker::Source(rule.source)));
+        from_effects.chain(from_statics).fold(1, u8::max)
     }
 
     /// What stretches `player`'s per-object activation limits right now.

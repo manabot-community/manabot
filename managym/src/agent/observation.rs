@@ -1188,7 +1188,10 @@ impl ContinuousEffectData {
             }
             Modification::SetLoyalty(loyalty) => data.amount = Some(*loyalty),
             Modification::ExtraLoyaltyActivations(extra) => data.amount = Some(i32::from(*extra)),
-            Modification::LoyaltyActivationsPerTurn(times) => data.amount = Some(i32::from(*times)),
+            Modification::LoyaltyActivationsPerTurn { count, .. } => {
+                data.amount = Some(i32::from(*count));
+                data.describe_program(modification, &ObjectSelector::you());
+            }
             Modification::AttackTax(_) => {
                 data.describe_program(modification, &ObjectSelector::you());
             }

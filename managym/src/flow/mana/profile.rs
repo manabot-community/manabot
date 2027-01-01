@@ -465,7 +465,7 @@ impl PaymentProfileBuilder {
             | ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation
             | ExtraLoyaltyActivations(_)
-            | LoyaltyActivationsPerTurn(_)
+            | LoyaltyActivationsPerTurn { .. }
             | ExtraBoastActivation
             | PayLifeForMana(_)
             | CantCastOrActivate
