@@ -14407,6 +14407,25 @@ fn two_bloodletters_of_aclazotz_quadruple_life_loss() {
     assert_eq!(s.life(1), 8);
 }
 
+/// CR 119.7/119.8: a life total that can't change is untouched, so Bloodletter's
+/// doubling has nothing to double.
+#[test]
+fn bloodletter_of_aclazotz_leaves_a_locked_life_total_alone() {
+    use managym::state::effect::{EffectDuration, Modification};
+    let mut s = five_color_setup(&["Bloodletter of Aclazotz", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Bloodletter of Aclazotz");
+    crate::support::game::player_effect(
+        &mut s,
+        1,
+        Modification::LifeTotalCantChange,
+        EffectDuration::Indefinite,
+    );
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 20);
+}
+
 /// Slice-4 Oracle ruling witnesses for the LCI creature batch.
 mod slice4_rulings {
     use super::*;
@@ -15076,6 +15095,75 @@ mod review_fixes {
         cast_each_discover_hit(&mut s, &top[1..]);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 3);
         assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 0);
+    }
+
+    /// CR 701.57b: discover is complete on a library with no nonland card.
+    /// Curator still triggers, and its own discover finds nothing either.
+    #[test]
+    fn curator_triggers_when_discover_finds_nothing_in_a_lands_only_library() {
+        use crate::support::game::enter_battlefield;
+        let mut s = crate::support::game::five_color_setup_counts(&[
+            ("Trumpeting Carnosaur", 1),
+            ("Curator of Sun's Creation", 1),
+        ]);
+        enter_battlefield(&mut s, "Curator of Sun's Creation");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_battlefield(&mut s, "Trumpeting Carnosaur");
+        drain_to_priority(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    }
+
+    /// Ruling 2023-11-10: Curator's trigger goes on the stack above the spell
+    /// cast from the discover that caused it.
+    #[test]
+    fn curator_trigger_goes_above_the_discovered_spell() {
+        use crate::support::game::enter_battlefield;
+        use managym::state::stack_object::StackObject;
+        let mut s = five_color_setup(&[
+            "Trumpeting Carnosaur",
+            "Curator of Sun's Creation",
+            "Gray Ogre",
+        ]);
+        enter_battlefield(&mut s, "Curator of Sun's Creation");
+        let top = pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+        enter_battlefield(&mut s, "Trumpeting Carnosaur");
+        s.advance_until(
+            |s| s.action_space().kind != ActionSpaceKind::Priority,
+            "offer discover cast".into(),
+        );
+        select_card(&mut s, top[0]);
+        s.advance_until(
+            |s| {
+                s.action_space().kind != ActionSpaceKind::Priority
+                    || s.game().state.stack_objects.len() >= 2
+            },
+            "curator trigger above the spell".into(),
+        );
+        let stack = &s.game().state.stack_objects;
+        assert!(matches!(stack.last(), Some(StackObject::TriggeredAbility(_))));
+        assert!(stack.iter().any(|o| matches!(o, StackObject::Spell(_))));
+    }
+
+    /// Ruling 2023-11-10: leaving in response to its own entry trigger does not
+    /// stop the gain while another Dinosaur remains.
+    #[test]
+    fn armored_kincaller_gains_three_after_leaving_in_response() {
+        let mut s = five_color_setup(&["Armored Kincaller", "Trumpeting Carnosaur"]);
+        s.force_permanent_on_battlefield(0, "Trumpeting Carnosaur");
+        let before = s.life(0);
+        let id = library_card(&mut s, 0, "Armored Kincaller");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.advance_until(
+            |s| !s.game().state.stack_objects.is_empty(),
+            "entry trigger on the stack".into(),
+        );
+        move_card(&mut s, id, ZoneType::Graveyard);
+        drain_to_priority(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Armored Kincaller").is_empty());
+        assert_eq!(s.life(0), before + 3);
     }
 
     /// Sakashima copying Breeches (CR 707.9b keeps both): two attacking Pirates
