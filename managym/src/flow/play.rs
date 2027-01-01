@@ -2494,7 +2494,7 @@ impl Game {
             cast.origin.is_some()
                 || sacrifices.is_some()
                 || self.state.zones.zone_of(object) == Some(ZoneType::Stack)
-                || cost == self.payable_announced_cost(player, object, cast, targets),
+                || self.cast_move_preserves_cost(player, object, cast, targets, cost.as_ref()),
             "untracked cast move changed the cost of {}",
             self.state[object].name
         );
@@ -2572,18 +2572,34 @@ impl Game {
     }
 
     /// Independent check of the in-place probe against an actual announcement.
-    fn payable_announced_cost(
+    fn cast_move_preserves_cost(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: &CastChoices,
         targets: Option<&[Target]>,
-    ) -> Option<ManaCost> {
+        before: Option<&ManaCost>,
+    ) -> bool {
         let mut announced = self.fork_unobserved();
-        let (spell, cast) = announced
+        let mut after = announced
             .announce_spell_on_stack(player, object, cast.clone())
-            .ok()?;
-        announced.probe_spell_cost(player, spell, &cast, targets, None)
+            .ok()
+            .and_then(|(spell, cast)| {
+                announced.probe_spell_cost(player, spell, &cast, targets, None)
+            });
+        // Layered subtypes can allocate identical spell characteristics twice.
+        // Normalize their snapshot identity before comparing the entire cost.
+        match (
+            before.map(|cost| &cost.purpose),
+            after.as_mut().map(|cost| &mut cost.purpose),
+        ) {
+            (
+                Some(SpendingContext::Cast { spell: before, .. }),
+                Some(SpendingContext::Cast { spell: after, .. }),
+            ) if before.0 == after.0 => *after = before.clone(),
+            _ => {}
+        }
+        before == after.as_ref()
     }
 
     /// The first payable cost of a harmonize cast whose tap is unannounced:
@@ -2683,10 +2699,14 @@ impl Game {
     ) -> Option<ManaCost> {
         let extra = probe.parts();
         let face = cast.spell(&self.state[object]);
+        // The joint payment check can use a card this spell discards to forage.
+        let separate_costs = extra
+            .iter()
+            .filter(|part| !matches!(part, CostComponent::Forage { .. }));
         if !self.nonmana_parts_payable_as(
             player,
             object,
-            extra,
+            separate_costs,
             Some(object),
             Asker::PendingSpell(face),
         ) {
