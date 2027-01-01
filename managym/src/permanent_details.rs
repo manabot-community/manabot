@@ -16,7 +16,7 @@ use crate::{
             AbilityOrigin, Effect, EffectValue, Per, TriggerCondition, TriggerSubject,
             TriggeredAbility,
         },
-        card::{ActivatedAbilityDefinition, EffectiveActivation, Keywords, Restriction},
+        card::{EffectiveActivation, Keywords, Restriction},
         game_object::PlayerId,
         mana::Color,
     },
@@ -81,16 +81,12 @@ fn keyword_label(ability: &TriggeredAbility) -> Option<String> {
 
 /// Show every survivor after ability loss, otherwise only mana grants
 /// that supplement the printed face.
-fn visible_activations(view: &Characteristics) -> impl Iterator<Item = &EffectiveActivation> {
+pub(crate) fn visible_activations(
+    view: &Characteristics,
+) -> impl Iterator<Item = &EffectiveActivation> {
     view.activated_abilities.iter().filter(move |a| {
         view.abilities_lost || (a.acquired.is_some() || a.copy_granted) && a.is_mana_ability()
     })
-}
-
-pub(crate) fn projected_activations(
-    view: &Characteristics,
-) -> impl Iterator<Item = ActivatedAbilityDefinition> + '_ {
-    visible_activations(view).map(|a| public_activation(&a.ability))
 }
 
 impl Game {

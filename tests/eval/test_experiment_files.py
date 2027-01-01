@@ -62,6 +62,7 @@ from experiments import (
     seat_comparison,
     small_exit,
     small_exit_v2,
+    standard_warm_start,
     tla_batch_closure,
     tla_fdn_epoch_bracket,
     tla_frontier,
@@ -231,6 +232,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     (mana_taps, (), {"mana-taps-w64-off": 3, "mana-taps-w64-usable": 3}),
     (small_exit, (), {"anchor-u400": 2}),
     (small_exit_v2, (), {"throughput-probe-colab-g4": 1}),
+    (standard_warm_start, (), {arm: 2 for arm in standard_warm_start.ARMS}),
 ]
 
 
@@ -298,6 +300,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "seat_comparison",
         "small_exit",
         "small_exit_v2",
+        "standard_warm_start",
         "state_reinjection",
         "tla_batch_closure",
         "tla_fdn_epoch_bracket",
@@ -2306,11 +2309,50 @@ def test_curriculum_2x2_training_and_smoke_use_matched_bounded_configs(
         assert job.checkpoints[0].at["updates"] == 1
 
 
-def test_declared_eval_callbacks_and_seatings_are_canonical(tmp_path: Path) -> None:
+def test_declared_eval_callbacks_and_seatings_are_canonical(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """EvalJob callbacks come from canonical importable modules and seatings are plain JSON."""
     import json
 
     from pydantic import BaseModel
+
+    from manabot.recipes import standard_corpus
+
+    if not (ROOT / standard_corpus.STANDARD_CORPUS).exists():
+        # Clean CI lacks R2 credentials; stub corpus loading/admission on the
+        # canonical module so runpy-loaded standard_warm_start still checks its
+        # callbacks and JSON-stable seatings.
+        synthetic_decks: list[standard_corpus.StandardDeck] = []
+        deck_id = 1
+        for split, count, archetype, macro in (
+            ("train", 12, "Selesnya Aggro", "aggro"),
+            ("held_out_archetype", 2, "UW Control", "control"),
+            ("held_out_late", 12, "Dimir Control", "control"),
+        ):
+            for _ in range(count):
+                key = str(deck_id)
+                synthetic_decks.append(
+                    standard_corpus.StandardDeck(
+                        deck_id=key,
+                        event_id="93781" if split != "held_out_late" else "95253",
+                        event_label="Event",
+                        weight=1,
+                        source_label=archetype,
+                        main={"Forest": 60},
+                        sideboard={},
+                        archetype=archetype,
+                        macro=macro,
+                        cluster_id=key,
+                        split=split,
+                    )
+                )
+                deck_id += 1
+        admission = standard_corpus.StandardAdmission(tuple(synthetic_decks), {})
+        monkeypatch.setattr(standard_corpus, "load_standard_corpus", lambda: None)
+        monkeypatch.setattr(
+            standard_corpus, "admit_standard_corpus", lambda _corpus: admission
+        )
 
     run = _finished_run(tmp_path, (0, 100, 200), name="train@1", job="train", seed=1)
     curriculum_arms = {

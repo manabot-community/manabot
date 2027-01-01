@@ -657,7 +657,7 @@ fn varragoth_boasts_once_across_an_additional_combat() {
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with_group(&mut s, &[varragoth, aurelia]);
     settle(&mut s);
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
     s.set_player_mana_pool(0, "20BB");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate(&s, varragoth), "first combat boast");

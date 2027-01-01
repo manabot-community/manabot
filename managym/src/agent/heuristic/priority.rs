@@ -235,7 +235,8 @@ fn land(board: &Board<'_>, available: &Mana) -> Option<usize> {
                         on: crate::state::card::EntryScope::This,
                     } => true,
                     ReplacementEffect::EntersTappedUnless(
-                        crate::state::card::EntryUnless::Condition(condition),
+                        crate::state::card::EntryUnless::Condition(condition)
+                        | crate::state::card::EntryUnless::PayOrCondition { condition, .. },
                     ) => condition
                         .control_count_threshold()
                         .is_some_and(|(rule, count)| {

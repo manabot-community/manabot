@@ -22,6 +22,7 @@ pub(crate) mod history_reads;
 pub mod identity;
 pub mod interchangeable;
 use game::knowledge;
+pub(crate) use knowledge::SecretChoice;
 mod layers;
 mod monarch;
 mod player_designations;

@@ -381,6 +381,11 @@ impl Characteristics {
             .any(|s| matches!(s, StaticAbility::Disguise(_)))
     }
 
+    /// Unearth (CR 702.84a) among the abilities it has now (CR 613.1f).
+    pub(super) fn has_unearth(&self) -> bool {
+        self.details.activated_abilities.iter().any(|a| a.unearth)
+    }
+
     pub(super) fn has_abilities(
         &self,
         statics_present: Option<bool>,
@@ -3883,12 +3888,7 @@ impl Game {
                 })
             }
             Condition::RememberedAttackersAtYou(at_least) => frame.is_none_or(|frame| {
-                let at_you = |target| match target {
-                    AttackTarget::Player(player) => player == controller,
-                    AttackTarget::Permanent(object) => {
-                        self.source_controller(object) == Some(controller)
-                    }
-                };
+                let at_you = |target| self.attack_target_is_player_or_planeswalker(target, controller);
                 let count = frame
                     .scope().remembered
                     .iter()
@@ -3903,6 +3903,7 @@ impl Game {
                                 .any(|&(row, target)| row == id && target.is_some_and(at_you))
                         }),
                     })
+                    .take(usize::from(*at_least))
                     .count();
                 count >= usize::from(*at_least)
             }),
@@ -6167,11 +6168,11 @@ mod cache_tests {
 
     fn assert_cast_reuses_board(game: &mut Game) {
         let board = game.layer_board();
-        game.snapshot_trigger_sources();
+        game.snapshot_trigger_sources(|_| true);
         let triggers = game.derived.borrow().trigger_index.clone().unwrap();
         announce_from_hand(game);
         assert!(Arc::ptr_eq(&board, &game.layer_board()));
-        game.snapshot_trigger_sources();
+        game.snapshot_trigger_sources(|_| true);
         assert!(Arc::ptr_eq(
             &triggers,
             game.derived.borrow().trigger_index.as_ref().unwrap()

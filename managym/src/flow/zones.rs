@@ -2157,6 +2157,13 @@ impl Game {
         {
             self.remember_hand_arrival(owner, entered_definition);
         }
+        // CR 702.167a: exiled from the battlefield while its controller is
+        // activating a craft ability, whether as a material or as a mana
+        // ability's cost.
+        let craft_material = entry.craft_material
+            || (old_zone == Some(ZoneType::Battlefield)
+                && to_zone == ZoneType::Exile
+                && self.activating_craft_player() == Some(event_controller));
         // CR 400.7k requires a zone change. Re-exile creates a new object
         // within the same zone (CR 406.7).
         let madness_fallback =
@@ -2421,6 +2428,7 @@ impl Game {
             controller: event_controller,
             discarded: discard.is_some(),
             madness_fallback,
+            craft_material,
             face_down: entry_face_down,
             public_source,
             visible,
@@ -2474,6 +2482,7 @@ impl Game {
                     controller: event_controller,
                     discarded: false,
                     madness_fallback: false,
+                    craft_material: false,
                     face_down: false,
                     public_source,
                     visible: true,
@@ -3131,6 +3140,7 @@ mod tests {
             object: hand_object,
             cast: CastChoices::default(),
             next_spell_costs: Vec::new(),
+            latched_static: None,
         };
         let cost_err = game.cost_components(player, &operation).unwrap_err();
         assert_eq!(cost_err.0, expected);

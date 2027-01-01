@@ -290,6 +290,7 @@ macro_rules! witnesses {
 
 pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     attacked: true,
+    attacked_player_or_planeswalker: true,
     speed_trigger_fired: true,
     permanents_sacrificed: 1,
     land_entered: true,
@@ -468,6 +469,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Color,
         CreatureType,
         LorwynCreatureType,
+        CreatureTypes(vec!["Human", "Merfolk", "Goblin"]),
         CardName {
             filter: NameFilter::Nonland
         },
@@ -608,7 +610,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
         PermanentsReturnedToHand, CreaturesLeft, CreaturesExiled, FoodsSacrificed, ArtifactsSacrificed, Descended,
         FaceDownPermanentsEntered, PermanentsTurnedFaceUp, ArtifactsDied,
-        CreatureCardsPutIntoGraveyard, CrimesCommitted,
+        CreatureCardsPutIntoGraveyard, CrimesCommitted, AttackedPlayerOrPlaneswalker,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
@@ -627,7 +629,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, DamageKind; Any, Combat, Noncombat);
     witnesses!(out, KeywordAction;
         Search, Scry, Surveil, Connive, Waterbend, Earthbend, Firebend, Airbend, Discard,
-        Proliferate, FaceDilemma, Investigate, Forage, CollectEvidence, GiveGift, ManifestDread, SolveCase,
+        Proliferate, FaceDilemma, Discover, Investigate, Forage, CollectEvidence, GiveGift, ManifestDread, SolveCase,
     );
     for kind in Restriction::ALL {
         register_rules(out, &kind);
@@ -783,6 +785,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &CandidateEffect::BuybackHand);
     register_rules(out, &CandidateEffect::MadnessExile);
     register_rules(out, &CandidateEffect::Dredge(3));
+    register_rules(out, &CandidateEffect::DamageLifeFloor);
     witnesses!(out, ManaSpending; AnyColor, AnyType);
     witnesses!(out, CreatureTypes;
         Listed(vec!["Wizard".into()]),
@@ -859,6 +862,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Unattach(predicate()),
         DiscardAtRandom,
         DiscardHand,
+        RevealChosen,
         Blight(1),
         Reveal(predicate()),
         DiscardMatching(predicate()),
@@ -876,7 +880,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         CollectEvidence { min_value: 6, value: 2, linked: false },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4, types: Default::default() },
-        Craft { predicate: creature(), min: 1, chosen: 1 },
+        Craft { predicate: creature(), min: 1, slots: vec![creature()], chosen: 1 },
         Mana { cost: ManaCost::parse("{1}"), help },
         RemoveCounters {
             from: this.clone(),
@@ -891,6 +895,11 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         // Announced payment renders its own projection and joins.
         ; omit ExileFromHand, TapPays, RemoveSourceCounters, Loyalty,
             Grantor, LifeForMana,
+    );
+    witnesses!(out, EntryUnless;
+        Condition(Condition::YourTurn),
+        Pay(PaymentCost::Life(1)),
+        PayOrCondition { cost: PaymentCost::Reveal(creature()), condition: Condition::YourTurn },
     );
     witnesses!(out, PaymentCost;
         Mana(ManaCost::parse("{1}{B/P}")),
@@ -924,6 +933,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Choose(Box::new(ObjectClause::creature_you_control())),
         DiscardAtRandom,
         DiscardHand,
+        RevealChosen,
         Blight(1),
         BlightX {
             max: Box::new(EffectValue::Fixed(1)),
@@ -947,7 +957,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ExileTotalManaValueX { predicate: creature(), another: true },
         ExileTotalManaValue { predicate: creature(), another: true, total: 3 },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
-        Craft { predicate: creature(), min: 1 },
+        Craft { predicate: creature(), min: 1, slots: vec![creature()] },
         GenericMana(Box::new(EffectValue::Fixed(1))),
     );
     register_rules(
@@ -1070,6 +1080,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ConniveInstead { whose, predicate: creature(), effects: vec![] },
         ExploreInstead { whose, predicate: creature(), effects: vec![] },
         ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
+        ModifyLifeLoss { who: Actor::Opponent, multiplier: 2, additional: 0 },
         ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
         ModifyDraw { who: Actor::You, additional: 1 },
         Skip {
@@ -1101,7 +1112,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             controlled_by: managym_state::ability::Actor::You,
             effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1, divisor: 1, who: Actor::AnyPlayer, players: false
         },
-        MultiplyTokens { controlled_by: Actor::You, multiplier: 2 },
+        MultiplyTokens { controlled_by: Actor::You, predicate: creature(), multiplier: 2 },
         Regenerate,
         ShieldDestruction,
         DestroyInstead { whose, predicate: Box::new(creature()), another: true, remove: CounterKind::PlusOnePlusOne },
@@ -1282,6 +1293,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
     register_rules(out, &GameEvent::Connived { player });
+    // Explore operands are visible references, not serialized object IDs.
+    out.push(runtime_token(TokenKind::Variant, "GameEvent::Explored"));
     register_rules(
         out,
         &GameEvent::RingTempted {
@@ -1289,6 +1302,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             bearer: None,
         },
     );
+    register_rules(out, &GameEvent::Discovered { player, value: 0 });
     register_rules(out, &GameEvent::Investigated { player });
     register_rules(out, &GameEvent::Foraged { player });
     register_rules(out, &GameEvent::CollectedEvidence { player });

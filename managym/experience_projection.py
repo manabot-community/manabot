@@ -341,6 +341,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
     """What a player has done this turn, absent facts omitted."""
     values = {
         "attacked": history.attacked,
+        "attacked_player_or_planeswalker": history.attacked_player_or_planeswalker,
         "permanents_sacrificed": history.permanents_sacrificed,
         "land_entered": history.land_entered,
         "cards_drawn": history.cards_drawn,

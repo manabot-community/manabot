@@ -2186,3 +2186,69 @@ pub fn investigators(s: &Scenario) -> Vec<usize> {
         })
         .collect()
 }
+
+#[derive(Debug)]
+pub enum OgreTarget {
+    Player,
+    Ajani,
+    Siege,
+}
+
+/// Declare one opposing Gray Ogre per target, stopping before triggers resolve.
+pub fn declare_ogres(defender: &str, targets: &[OgreTarget]) -> (Scenario, Vec<PermanentId>) {
+    use crate::game::{
+        clear_summoning_sickness, five_color_setup, planeswalker_with_loyalty, set_counters,
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{AttackTarget, PlayerId},
+            permanent::CounterKind,
+        },
+    };
+
+    let mut s = five_color_setup(&[
+        defender,
+        "Gray Ogre",
+        "Ajani, Caller of the Pride",
+        "Invasion of Gobakhan",
+    ]);
+    s.force_permanent_on_battlefield(0, defender);
+    let ajani = planeswalker_with_loyalty(&mut s, "Ajani, Caller of the Pride", 4);
+    let siege = s.force_permanent_on_battlefield(1, "Invasion of Gobakhan");
+    set_counters(&mut s, siege, CounterKind::Defense, 3);
+    let attacks: Vec<_> = targets
+        .iter()
+        .map(|target| {
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            let defender = match target {
+                OgreTarget::Player => AttackTarget::Player(PlayerId(0)),
+                OgreTarget::Ajani => {
+                    AttackTarget::Permanent(s.game().permanent_object(ajani).unwrap())
+                }
+                OgreTarget::Siege => {
+                    AttackTarget::Permanent(s.game().permanent_object(siege).unwrap())
+                }
+            };
+            (ogre, defender)
+        })
+        .collect();
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        let index = s.action_space().actions.iter().position(|action| {
+            matches!(action, Action::DeclareAttacker { permanent, attack: Some(attack), .. }
+                if attacks.contains(&(*permanent, *attack)))
+        });
+        match index {
+            Some(index) => s.step_action(index),
+            None => s.decline_attack(),
+        }
+    }
+    let combat = s.game().state.combat.as_ref().unwrap();
+    for &(ogre, target) in &attacks {
+        assert_eq!(combat.defender(ogre), Some(target));
+    }
+    (s, attacks.into_iter().map(|(ogre, _)| ogre).collect())
+}

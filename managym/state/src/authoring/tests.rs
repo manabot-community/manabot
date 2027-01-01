@@ -345,3 +345,45 @@ fn runtime_choices_and_copy_projections_cannot_be_authored() {
             .contains("unknown or misshapen Modification variant")
     );
 }
+
+#[test]
+fn listed_creature_types_preserve_printed_order_and_reject_invalid_domains() {
+    let entry = |names: &str| {
+        card(&format!(
+            r#""replacement_effects": [{{"replace": "AsEntersChoose", "kind": {{"CreatureTypes": {names}}}}}]"#
+        ))
+    };
+    let valid = entry(r#"["Human", "Merfolk", "Goblin"]"#);
+    valid.validate().unwrap();
+    assert_eq!(binary(&valid), valid);
+    for names in [
+        "[]",
+        r#"["Merflok"]"#,
+        r#"["Human", "Food"]"#,
+        r#"["Human", "Goblin", "Human"]"#,
+    ] {
+        assert!(entry(names)
+            .validate()
+            .unwrap_err()
+            .contains("CreatureTypes"));
+    }
+}
+
+#[test]
+fn secret_choices_require_a_stable_domain_and_private_consumer() {
+    let choice = |kind: &str, effect: &str| {
+        card(&format!(
+            r#""spell_effects": [{{"effect": "ChooseValue", "secret": true, "kind": "{kind}", "effects": [{effect}]}}]"#
+        ))
+    };
+    let remember = r#"{"effect": "RememberChoice", "on": "This"}"#;
+    let valid = choice("CreatureType", remember);
+    valid.validate().unwrap();
+    assert_eq!(binary(&valid), valid);
+    for invalid in [choice("LifeToPay", remember), choice("CreatureType", BOLT)] {
+        assert!(invalid
+            .validate()
+            .unwrap_err()
+            .contains("secret ChooseValue"));
+    }
+}

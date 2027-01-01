@@ -3245,6 +3245,9 @@
           "attacked": {
             "kind": "attribute"
           },
+          "attacked_player_or_planeswalker": {
+            "kind": "attribute"
+          },
           "bent": {
             "kind": "attribute"
           },

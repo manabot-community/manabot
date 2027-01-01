@@ -113,4 +113,11 @@ cohorts! {
     otj_creatures => "otj_creatures.rs",
     lci_permanents => "lci_permanents.rs",
     lci_artifacts => "lci_artifacts.rs",
+    lci_spells => "lci_spells.rs",
+    lci_instants => "lci_instants.rs",
+    lci_creatures => "lci_creatures.rs",
+    lci_creatures_3 => "lci_creatures_3.rs",
+    lci_creatures_4 => "lci_creatures_4.rs",
+    lci_first => "lci_first.rs",
+    bro => "bro.rs",
 }

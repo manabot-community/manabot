@@ -11,7 +11,7 @@ use crate::{
         cast_permission::PlayRoute,
         history_reads::{HistoryMask, PlayerHistoryFact},
         statics::Characteristics,
-        turn::{Bending, TurnState},
+        turn::{AdditionalPhase, Bending, TurnState},
     },
     state::{
         ability::{
@@ -266,64 +266,76 @@ pub(super) fn player_programs(
             }
         }
     }
-    let extra_turns = turn
+    for extra in turn
         .extra_turns
         .iter()
         .rev()
-        .filter(|extra| extra.player == seat);
-    scheduled_programs(
-        programs,
-        TextTerm::ExtraTurn,
-        extra_turns.map(|extra| (!extra.during.is_empty()).then_some(&extra.during)),
-    )?;
-    if seat == game.active_player() {
-        scheduled_programs(
+        .filter(|extra| extra.player == seat)
+    {
+        scheduled_program(
             programs,
-            TextTerm::AdditionalCombat,
-            turn.additional_combats.iter().rev().map(|combat| {
-                (combat.attackers.is_some() || combat.follows_main()).then_some(combat)
-            }),
+            TextTerm::ExtraTurn,
+            (!extra.during.is_empty()).then_some(&extra.during),
         )?;
+    }
+    if seat == game.active_player() {
+        let phase_start = programs.len();
+        let mut has_upkeep_phase = turn.upkeep_only_after.is_some();
+        let steps = |term, count: u32| fact(term, number(count.min(i32::MAX as u32) as i32));
+        for phase in turn.additional_phases.iter().rev() {
+            match phase {
+                AdditionalPhase::Combat(combat) => scheduled_program(
+                    programs,
+                    TextTerm::AdditionalCombat,
+                    (combat.attackers.is_some() || combat.follows_main()).then_some(combat),
+                )?,
+                AdditionalPhase::UpkeepOnly { upkeep_only } => {
+                    has_upkeep_phase = true;
+                    programs.push(steps(TextTerm::AdditionalUpkeepSteps, *upkeep_only));
+                }
+            }
+        }
         if turn.additional_upkeep_steps > 0 {
-            programs.push(fact(
-                TextTerm::AdditionalUpkeepSteps,
-                number(turn.additional_upkeep_steps as i32),
-            ));
+            // Keep the old combat-before-repeat order outside CR 500.10.
+            let index = if has_upkeep_phase {
+                phase_start
+            } else {
+                programs.len()
+            };
+            programs.insert(
+                index,
+                steps(
+                    TextTerm::AdditionalUpkeepSteps,
+                    turn.additional_upkeep_steps,
+                ),
+            );
         }
         if turn.additional_end_steps > 0 {
-            programs.push(fact(
+            programs.push(steps(
                 TextTerm::AdditionalEndSteps,
-                number(turn.additional_end_steps as i32),
+                turn.additional_end_steps,
             ));
         }
     }
     Ok(())
 }
 
-fn scheduled_programs<T: serde::Serialize>(
+/// Consecutive turns or combats with identical instructions share one count.
+fn scheduled_program<T: serde::Serialize>(
     programs: &mut Vec<Program>,
     term: TextTerm,
-    schedule: impl Iterator<Item = Option<T>>,
+    instructions: Option<&T>,
 ) -> Result<(), PolicyInputError> {
-    let mut groups: Vec<(Program, i32)> = Vec::new();
-    for scheduled in schedule {
-        let text = scheduled
-            .map(|tail| program(&tail))
-            .transpose()?
-            .unwrap_or_default();
-        if let Some((previous, count)) = groups.last_mut() {
-            if *previous == text {
-                *count += 1;
-                continue;
-            }
+    let tail = instructions.map(program).transpose()?.unwrap_or_default();
+    if let Some([previous, (_, count), rest @ ..]) = programs.last_mut().map(Vec::as_mut_slice) {
+        if *previous == term.word() && rest == tail {
+            *count = count.saturating_add(1);
+            return Ok(());
         }
-        groups.push((text, 1));
     }
-    for (text, count) in groups {
-        let mut entry = fact(term, number(count));
-        entry.extend(text);
-        programs.push(entry);
-    }
+    let mut entry = fact(term, number(1));
+    entry.extend(tail);
+    programs.push(entry);
     Ok(())
 }
 
@@ -412,6 +424,11 @@ fn player_history(
 
     for (fact, enabled, spelling) in [
         (Attacked, history.attacked, "attacked"),
+        (
+            AttackedPlayerOrPlaneswalker,
+            history.attacked_player_or_planeswalker,
+            "attacked_player_or_planeswalker",
+        ),
         (LandEntered, history.land_entered, "land_entered"),
         (Warped, history.warped_this_turn, "warped_this_turn"),
     ] {

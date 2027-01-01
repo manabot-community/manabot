@@ -17,7 +17,7 @@ use crate::{
         decision::{Decision, DecisionKind, Frame, ManaProduction, ResolutionRef},
         decision_group::LibraryEnd as OrderedEnd,
         game::{ActivationSource, DivisionParent, Game, PendingChoice},
-        payment::{CostComponent, Operation},
+        payment::{CostComponent, Operation, FORAGE_CARDS},
         trigger::{DelayedTrigger, DelayedTriggerEvent, PendingTrigger},
         turn::{PhaseKind, PlayerControl},
     },
@@ -589,9 +589,7 @@ impl Game {
                 attackers: turn.combat_attackers.as_deref().cloned(),
             });
         let queued = turn
-            .additional_combats
-            .iter()
-            .rev()
+            .additional_combats()
             .enumerate()
             .map(|(index, combat)| ScheduledCombat {
                 ordinal: index + 1,
@@ -797,7 +795,11 @@ impl View<'_> {
                     *departure_remaining
                 };
                 suspended.count = (remaining > 0).then_some(remaining);
-                suspended.cost = Some(activation.mana_cost.clone());
+                if let Some(exiled) = decision.mana_forage_exiled() {
+                    suspended.count = (exiled > 0).then_some(usize::from(FORAGE_CARDS - exiled));
+                } else if decision.mana_evidence_threshold().is_none() {
+                    suspended.cost = Some(activation.mana_cost.clone());
+                }
             }
             Decision::ManaSpend { player, cost, .. } => {
                 suspended.player = *player;

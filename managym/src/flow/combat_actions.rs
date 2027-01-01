@@ -512,11 +512,24 @@ impl Game {
             }
         };
         let board = self.layer_board();
+        // A player-scoped record (a resolved ability's "can't attack you or
+        // planeswalkers you control this turn") outlives its source and also
+        // reaches creatures that enter later (CR 611.2c).
+        let player_bars = self
+            .player_effects(self.live_permanent(attacker).controller)
+            .any(|record| {
+                record.controller == defender
+                    && record.modification
+                        == crate::state::effect::Modification::Restriction(
+                            Restriction::CantAttackYouOrPlaneswalkers,
+                        )
+            });
         let bars = |restriction| {
             self.restriction_sources(&board, attacker, restriction)
                 .any(|source| self.live_permanent(source).controller == defender)
         };
-        !(bars(Restriction::CantAttackYouOrPlaneswalkers)
+        !(player_bars
+            || bars(Restriction::CantAttackYouOrPlaneswalkers)
             || !planeswalker && bars(Restriction::CantAttackYou))
     }
 
@@ -1240,6 +1253,24 @@ impl Game {
     /// attacker it blocked stays blocked (CR 506.4).
     pub(crate) fn still_in_combat(&self, permanent_id: PermanentId) -> bool {
         self.state.permanents[permanent_id].is_some() && !self.is_phased_out(permanent_id)
+    }
+
+    /// Whether an attack at `target` is at `controller` or a planeswalker they
+    /// control; a Battle or another player's planeswalker is not (CR 506.2).
+    pub(crate) fn attack_target_is_player_or_planeswalker(
+        &self,
+        target: AttackTarget,
+        controller: PlayerId,
+    ) -> bool {
+        match target {
+            AttackTarget::Player(player) => player == controller,
+            AttackTarget::Permanent(object) => {
+                self.lookup_current_permanent(object).is_ok_and(|id| {
+                    self.live_permanent(id).controller == controller
+                        && self.characteristics(id).types.is_planeswalker()
+                })
+            }
+        }
     }
 
     /// The attacker this creature blocks, if the attacker is still in combat.

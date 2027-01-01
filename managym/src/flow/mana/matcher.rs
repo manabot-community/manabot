@@ -241,7 +241,7 @@ fn pays_with(output: &Mana, pip: &Pip<'_>) -> bool {
 /// An independent tap whose other costs are fixed amounts of mana and graveyard cards.
 /// Its output has no other resource effects. Only use this on independent projections.
 fn fixed_fee_tap(ability: &ManaActivation) -> bool {
-    ability.tap_source
+    !ability.facts.chooses_graveyard() && ability.tap_source
         && ability.chosen.is_none()
         && !ability.limited
         // A counter tap already survived counter and source reservations.
@@ -272,6 +272,7 @@ fn counted_unit_cost(ability: &ManaActivation) -> Option<&ChosenObjects> {
         && ability.source_departure.is_none()
         && ability.life_cost == 0
         && ability.life_delta == 0
+        && !ability.facts.chooses_graveyard()
         && ability.graveyard_exile == 0
         && !ability.facts.life
         && !ability.facts.unverified_suffix
