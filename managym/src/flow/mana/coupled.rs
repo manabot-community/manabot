@@ -471,6 +471,13 @@ impl<'a> CoupledPayment<'a> {
             // Inspect underlying rules too. A suppressed grant or an ability
             // removal must not become active after a sacrifice.
             for ability in &object.statics {
+                // CR 601.2e-g. Casting legality is settled before payment.
+                // A turn check on casting cannot change mana production.
+                if matches!(ability, StaticAbility::PlayerHas { modification, .. }
+                    if matches!(modification.as_ref(), Modification::CantCast(_) | Modification::CantCastMoreThan { .. }))
+                {
+                    continue;
+                }
                 if let StaticAbility::SetsLandType(set) = ability {
                     if set.condition.is_some()
                         || !set.predicate.only_type_line_and_colors()

@@ -749,7 +749,9 @@ fn squandered_resources_uses_city_of_brass_once_for_each_of_two_colors() {
     use crate::support::{
         game::{five_color_unfunded_setup, move_to_hand},
         inspect::{card_of, zone_of},
-        play::{activate, cast_card, castable, pay_rest, select_card, tap_for_mana},
+        play::{
+            activate, cast_card, castable, pay_rest, select_card, select_cost_cards, tap_for_mana,
+        },
     };
     use managym::state::player::ManaPayment;
 
@@ -779,8 +781,15 @@ fn squandered_resources_uses_city_of_brass_once_for_each_of_two_colors() {
             tap_for_mana(&mut s, forest);
             tap_for_mana(&mut s, mountain);
             pay_rest(&mut s);
+        } else {
+            // Auto leaves the choice between distinct sacrifice payers to the player.
+            select_cost_cards(&mut s);
         }
-        assert_eq!(zone_of(&s, city_card), Some(ZoneType::Graveyard));
+        assert_eq!(
+            zone_of(&s, city_card),
+            Some(ZoneType::Graveyard),
+            "{mode:?}"
+        );
         assert_eq!(s.game().state.stack_objects.len(), 2);
         s.assert_life(0, 20);
         s.pass_priority();
