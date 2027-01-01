@@ -16442,3 +16442,77 @@ fn input_projects_attacks_on_players_and_planeswalkers_apart_from_battles() {
         );
     }
 }
+
+#[test]
+fn forage_mana_projects_only_the_payers_receipt_and_offers() {
+    use crate::flow::{decision::Decision, payment::CostComponent};
+    use crate::state::ability::PaymentCost;
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre", "Bear Cub", "Hill Giant", "Savannah Lions"]);
+    game.mana_floats[0] = crate::state::player::ManaFloats::All;
+    game.mana_payment[0] = ManaPayment::Manual;
+    let source = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let id = game.permanent_object(source).unwrap();
+    let mut ability = green_mana_tap();
+    ability.costs.push(PaymentCost::Forage);
+    game.state[id].activated_abilities = vec![ability];
+    let food = game.create_token("token.food", player).unwrap();
+    let food = game.permanent_object(food).unwrap();
+    let [cub, _, _] = ["Bear Cub", "Hill Giant", "Savannah Lions"].map(|name| {
+        let card = hand_card(&mut game, player, name);
+        game.move_object(card, ZoneType::Graveyard)
+    });
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility {permanent,..} if *permanent == source),
+    );
+    let pick = |object| Action::SelectCard { player, object };
+    assert_eq!(
+        game.action_description(&pick(food)).as_deref(),
+        Some("Sacrifice Food Token (forage)")
+    );
+    assert_eq!(
+        game.action_description(&pick(cub)).as_deref(),
+        Some("Exile Bear Cub (forage)")
+    );
+    for exiled in [0, 1] {
+        if exiled == 1 {
+            step_offer(&mut game, |a| *a == pick(cub));
+        }
+        for frames in [false, true] {
+            let input = admitted_input(&game, frames);
+            assert_eq!(
+                ask_text(&input),
+                program(&CostComponent::Forage { exiled }).unwrap()
+            );
+            assert_eq!(answers(&input, "selected").count(), usize::from(exiled));
+            assert_eq!(offers(&input).count(), if exiled == 0 { 4 } else { 2 });
+            let waiting = project_for_player(&game, PlayerId(1), 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert_eq!(offers(&waiting).count(), 0);
+            assert_eq!(answers(&waiting, "selected").count(), 0);
+            assert_eq!(waiting.ask.remaining, None);
+        }
+    }
+    let receipt = |game: &Game| {
+        let Decision::ManaUpfront { activation, .. } =
+            &game.state.suspended_decision.as_ref().unwrap().decision
+        else {
+            panic!()
+        };
+        serde_json::to_value(activation).unwrap()
+    };
+    let before = receipt(&game);
+    assert_eq!(before["forage"], true);
+    assert!(before.get("chosen").is_some());
+    assert!(before.get("exiled").is_none());
+    for action in [pick(cub), pick(food), pick(id), Action::PayCost { player }] {
+        assert!(game.execute_decision_action(&action).is_err());
+        assert_eq!(receipt(&game), before);
+    }
+}

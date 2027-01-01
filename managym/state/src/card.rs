@@ -2454,12 +2454,32 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
         vec![mana.clone()],
     );
     assert!(hand_and_tap.is_mana_ability() && hand_and_tap.pays_inline());
-    // Forage requires a choice the inline payment engine cannot make (CR 701.61a).
     let forage = with(
         vec![PaymentCost::source(How::Tapped), PaymentCost::Forage],
         vec![mana.clone()],
     );
-    assert!(forage.is_mana_ability() && !forage.pays_inline());
+    assert!(forage.is_mana_ability() && forage.pays_inline());
+    assert!(forage.mana_tap_needs_decision());
+    assert!(forage.mana_activation_has_side_effects());
+    for extra in [
+        PaymentCost::Forage,
+        PaymentCost::CollectEvidence(3),
+        PaymentCost::ExileFromGraveyard {
+            predicate: CardPredicate::default(),
+            count: 1,
+        },
+        PaymentCost::Sacrifice(SacrificeCost {
+            predicate: CardPredicate::default(),
+            count: 1,
+            another: false,
+            attached_to_source: false,
+            distinct_names: false,
+        }),
+    ] {
+        let mut mixed = forage.clone();
+        mixed.costs.push(extra);
+        assert!(!mixed.pays_inline());
+    }
     // Mana added by a nested instruction counts.
     let nested = with(
         tap(),
@@ -3085,10 +3105,9 @@ impl ActivatedAbilityDefinition {
     /// Output and later instructions of a mana activation supported by the
     /// payment engine. Each activation consumes a resource even if it adds
     /// no usable mana. A counter-only activation cannot replenish counters.
-    /// The payment engine pays one unrestricted "exile N cards from your
-    /// graveyard" cost or one fixed collect evidence cost, but not a
-    /// chosen tap together with a chosen departure, so those activations
-    /// go on the stack.
+    /// Inline graveyard costs are a single unrestricted exile count,
+    /// fixed evidence threshold or forage. Forage owns the choice of
+    /// which permanent (if any) to sacrifice.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
         let (output, suffix) = match &self.effects {
             Program::Effects(effects) => effects.split_first()?,
@@ -3106,7 +3125,7 @@ impl ActivatedAbilityDefinition {
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
             || self.discards_single_card()
-            || self.costs.contains(&PaymentCost::Forage)
+            || self.has_forage_cost() && !self.mana_forage()
             || self.has_grantor_cost()
             || self.tap_power().is_some()
             || self.stations()
@@ -3158,6 +3177,18 @@ impl ActivatedAbilityDefinition {
         })
     }
 
+    pub fn has_forage_cost(&self) -> bool {
+        self.costs.contains(&PaymentCost::Forage)
+    }
+
+    /// CR 701.61a. A single forage can branch between Food and graveyard cards.
+    pub fn mana_forage(&self) -> bool {
+        matches!(self.sole_graveyard_cost(), Some(PaymentCost::Forage))
+            && self.tap_cost().is_none()
+            && self.sacrifice().is_none()
+            && self.mana_exile().is_none()
+    }
+
     fn sole_graveyard_cost(&self) -> Option<&PaymentCost> {
         let mut costs = self.costs.iter().filter(|cost| {
             matches!(
@@ -3166,6 +3197,7 @@ impl ActivatedAbilityDefinition {
                     | PaymentCost::ExileFromGraveyardSymbols { .. }
                     | PaymentCost::ExileFromGraveyardCardTypes { .. }
                     | PaymentCost::Craft { .. }
+                    | PaymentCost::Forage
                     | PaymentCost::CollectEvidence(_)
                     | PaymentCost::CollectEvidenceLinked(_)
                     | PaymentCost::CollectEvidenceValue(_)
@@ -3532,6 +3564,7 @@ impl ActivatedAbilityDefinition {
 
     fn mana_cost_has_side_effects(&self) -> bool {
         self.has_collect_evidence_cost()
+            || self.has_forage_cost()
             || self.life_cost() > 0
             || self.remove_counters().is_some()
             || self.add_counters().is_some()

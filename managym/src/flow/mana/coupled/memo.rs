@@ -173,6 +173,12 @@ impl Probe<'_> {
                         ..
                     } => {
                         (permanent, ability_index, activation.announced_x).hash(hash);
+                        if activation.forage {
+                            activation.forage.hash(hash);
+                            for object in activation.forage_exiles() {
+                                object.hash(hash);
+                            }
+                        }
                         resume
                     }
                     Decision::ManaChoice {

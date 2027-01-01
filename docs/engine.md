@@ -4619,8 +4619,8 @@ Thornvault Forager a Food) while excluding permanents held by an outer cost.
 every remaining cost, including delve, collect evidence, Food-creature mana
 or rule sources, and another forage activation (such as sacrificing a nontoken
 Food to supply the third graveyard card). It collapses interchangeable Foods
-through `interchangeable_permanents` and groups interchangeable graveyard
-cards (or groups by mana value when collect evidence is present). See
+through `interchangeable_permanent_reps` and groups interchangeable graveyard
+cards by mana value when collect evidence is present. See
 [Manual mana sources](../managym/README.md#manual-mana-sources) for examples
 in both payment modes.
 
