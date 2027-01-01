@@ -23,7 +23,7 @@
   import WorkStatus from '$lib/components/WorkStatus.svelte';
   import StopsPanel from '$lib/components/StopsPanel.svelte';
   import { policyChoice, gameStore, type PlayerChoice } from '$lib/game.svelte';
-  import { friendlyDeckName, loadHostedGames, recordHostedGame, type HostedGameEntry } from '$lib/hosted-games';
+  import { friendlyDeckName, loadHostedGames, recordHostedGame, removeHostedGame, type HostedGameEntry } from '$lib/hosted-games';
   import { modeStore } from '$lib/mode.svelte';
   import { hasHostedSetupParams } from '$lib/setup-url';
   import { presentationPlayer } from '$lib/presentation.svelte';
@@ -786,6 +786,7 @@
           {hosted}
           recentGames={recentHostedGames}
           onResume={id => resumeGame(id)}
+          onRemoveRecent={id => { recentHostedGames = removeHostedGame(id); }}
         />
         <div class="setup-extras">
           <details>

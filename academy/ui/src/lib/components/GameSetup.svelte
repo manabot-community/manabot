@@ -3,7 +3,7 @@
   import { policyChoice, type DeckFilePayload, type GameStore, type PlayerChoice } from '$lib/game.svelte';
   import { DECK_CHOICES, ELEMENTAL_DECK_CHOICES, isPoolDeckChoice, poolKeyWithColors, type DeckChoice, type DeckPoolSummary, type PoolDeckChoice } from '$lib/decks';
   import { isKeptDeckChoice, keptDeckChoice, loadKeptDecks, removeKeptDeck, type KeptDeck } from '$lib/kept-decks';
-  import { friendlyBotHighlight, friendlyColorCode, type HostedGameEntry } from '$lib/hosted-games';
+  import { friendlyBotHighlight, friendlyColorCode, hostedRecordSummary, summarizeDeckSource, type HostedGameEntry } from '$lib/hosted-games';
   import { buildHostedSetupUrl, parseHostedSetup, WUBRG, type HostedSetup } from '$lib/setup-url';
   import type { OpponentCatalog, TrainedOpponent } from '$lib/types';
   import PlayerPicker from './PlayerPicker.svelte';
@@ -22,6 +22,7 @@
     hosted?: boolean;
     recentGames?: HostedGameEntry[];
     onResume?: (id: string) => void;
+    onRemoveRecent?: (id: string) => void;
   }
   let {
     setup,
@@ -31,6 +32,7 @@
     hosted = false,
     recentGames = [],
     onResume,
+    onRemoveRecent,
   }: Props = $props();
 
   let trained = $state<TrainedOpponent[]>([]);
@@ -205,8 +207,10 @@
   let opponentPoolKey = $state<PoolDeckChoice>('pool:held-out');
   let selectedSavedHeroId = $state<string>('');
   let selectedSavedVillainId = $state<string>('');
-  let importedHero = $state<DeckFilePayload | null>(null);
+  let heroImportPanel = $state<HTMLDivElement>();
+  let heroDraft = $state<DeckFilePayload | null>(null);
   let importedHeroInspection = $state<DeckInspection | null>(null);
+  const importedHero = $derived(importedHeroInspection?.admitted ? heroDraft : null);
   let importedVillain = $state<DeckFilePayload | null>(null);
 
   const defaultPool = $derived(deckPools.find(pool => pool.key === 'pool:held-out') ?? deckPools[0]);
@@ -255,25 +259,24 @@
     });
   });
 
-  let copyResult = $state<{ url: string; copied: boolean } | null>(null);
-  async function copySetupLink(): Promise<void> {
-    const url = setupUrl;
-    if (!url) return;
+  let copyResult = $state<{ target: string | KeptDeck; copied: boolean } | null>(null);
+  async function copy(target: string | KeptDeck): Promise<void> {
     try {
-      await navigator.clipboard.writeText(url);
-      copyResult = { url, copied: true };
+      await navigator.clipboard.writeText(typeof target === 'string' ? target : target.source);
+      copyResult = { target, copied: true };
     } catch {
-      copyResult = { url, copied: false };
+      copyResult = { target, copied: false };
     }
   }
 
   $effect(() => {
     if (!copyResult) return;
-    if (copyResult.url !== setupUrl) {
+    const { target } = copyResult;
+    if (typeof target === 'string' ? target !== setupUrl : hostedTab !== 'saved') {
       copyResult = null;
       return;
     }
-    if (!copyResult.copied) return;
+    if (!copyResult.copied && typeof target === 'string') return;
     const timer = setTimeout(() => { copyResult = null; }, 2000);
     return () => clearTimeout(timer);
   });
@@ -350,8 +353,16 @@
     syncHostedSetup();
   }
 
+  async function editSavedDeck({ name, filename, source }: KeptDeck): Promise<void> {
+    heroDraft = { name, filename, source };
+    importedHeroInspection = null;
+    selectHostedTab('import');
+    await tick();
+    heroImportPanel?.querySelector('textarea')?.focus();
+  }
+
   function handleHeroImportReady(deck: DeckFilePayload | null, inspection: DeckInspection | null): void {
-    importedHero = deck;
+    heroDraft = deck;
     importedHeroInspection = inspection;
     if (inspection?.admitted && !opponentModeEdited) {
       opponentMode = inspection.main_count >= 50 ? 'mirror' : 'same_pool';
@@ -435,10 +446,12 @@
   );
   const hostedCanStart = $derived(!disabled && hostedHeroReady && hostedVillainReady);
   const resumableGame = $derived(recentGames.find(game => game.status === 'active') ?? null);
+  const record = $derived(hostedRecordSummary(recentGames));
   function formatResult(game: HostedGameEntry): string {
     if (game.status === 'active') return 'In progress';
     if (game.result === 'won') return 'Victory';
     if (game.result === 'lost') return 'Defeat';
+    if (game.result === 'draw') return 'Draw';
     return 'Completed';
   }
   function formatWhen(iso: string): string {
@@ -646,10 +659,10 @@
             {/if}
           </div>
         {:else if hostedTab === 'import'}
-          <div class="space-y-3" data-testid="hosted-import-panel">
+          <div bind:this={heroImportPanel} class="space-y-3" data-testid="hosted-import-panel">
             <DeckImportPanel
               label="Your deck"
-              initial={importedHero}
+              initial={heroDraft}
               {disabled}
               onReady={handleHeroImportReady}
               onSaved={next => { keptDecks = next; }}
@@ -664,10 +677,12 @@
                 from MTGGoldfish, Moxfield, Archidekt, or 17Lands and save it here.
               </p>
             {:else}
-              <ul class="divide-y divide-line border-y border-line">
+              <ul class="divide-y divide-line">
                 {#each keptDecks as deck (deck.id)}
-                  <li class="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-                    <label class="flex min-w-0 cursor-pointer items-center gap-2.5">
+                  {@const counts = summarizeDeckSource(deck.source)}
+                  {@const feedback = copyResult?.target === deck ? copyResult : null}
+                  <li class="flex flex-wrap items-center gap-2 py-2 first:pt-0 last:pb-0">
+                    <label class="flex min-w-0 cursor-pointer items-center gap-2">
                       <input
                         type="radio"
                         name="hosted-saved-hero"
@@ -677,9 +692,18 @@
                           syncHostedSetup();
                         }}
                       />
-                      <span class="font-medium text-ink">{deck.name}</span>
+                      <span class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                        <span class="font-medium wrap-anywhere text-ink">{deck.name}</span>
+                        <span class="type-caption text-ink-3">{counts.main} main{#if counts.sideboard}{' · '}{counts.sideboard} side{/if}</span>
+                      </span>
                     </label>
-                    <button type="button" class="btn btn-ghost btn-sm" {disabled} onclick={() => handleDeleteSaved(deck.id)}>Remove</button>
+                    <div class="ml-auto flex items-center gap-1">
+                      <button type="button" class="btn btn-ghost btn-sm" {disabled} onclick={() => editSavedDeck(deck)}>Edit</button>
+                      <button type="button" class="btn btn-ghost btn-sm min-w-16" aria-live="polite" {disabled} onclick={() => copy(deck)}>
+                        {feedback ? (feedback.copied ? 'Copied' : 'Copy failed') : 'Copy'}
+                      </button>
+                      <button type="button" class="btn btn-ghost btn-sm" {disabled} onclick={() => handleDeleteSaved(deck.id)}>Remove</button>
+                    </div>
                   </li>
                 {/each}
               </ul>
@@ -809,7 +833,7 @@
         <div class="flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-3">
           {#if setupUrl}
             <button type="button" class="-my-2 cursor-pointer self-start text-ink-2 hover:text-ink hover:underline"
-              aria-live="polite" onclick={copySetupLink}>
+              aria-live="polite" onclick={() => setupUrl && copy(setupUrl)}>
               <span class="type-caption block">{copyResult?.copied ? 'Copied link' : 'Copy setup link'}</span>
             </button>
             {#if copyResult && !copyResult.copied}
@@ -842,7 +866,14 @@
 
       {#if recentGames.length > 0}
         <section class="border-t border-line pt-4" aria-label="Your recent games" data-testid="hosted-recent-games">
-          <p class="type-label text-ink-3">Your recent games (this browser)</p>
+          <h3 class="text-ink-3">
+            <span class="type-label">Your recent games (this browser)</span>
+            {#if record.completed > 0}
+              <span class="type-caption">
+                {' · '}{record.wins}–{record.losses} vs Manabot{#if record.draws}{' · '}{record.draws} {record.draws === 1 ? 'draw' : 'draws'}{/if}
+              </span>
+            {/if}
+          </h3>
           <ul class="mt-2 divide-y divide-line">
             {#each recentGames.slice(0, 6) as item (item.id)}
               <li class="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
@@ -855,6 +886,10 @@
                     <button type="button" class="btn btn-secondary btn-sm" {disabled} onclick={() => onResume(item.id)}>Resume</button>
                   {/if}
                   <a class="btn btn-ghost btn-sm" href={`/replay?trace=${encodeURIComponent(item.id)}&review=1`}>Review</a>
+                  {#if onRemoveRecent}
+                    <button type="button" class="btn btn-ghost btn-sm" aria-label="Remove from recent games"
+                      {disabled} onclick={() => onRemoveRecent(item.id)}><span class="type-prompt">×</span></button>
+                  {/if}
                 </div>
               </li>
             {/each}

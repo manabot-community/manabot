@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import type { DeckFilePayload } from '$lib/game.svelte';
+  import { parseDeckCardLine } from '$lib/hosted-games';
   import { saveKeptDeck, type KeptDeck } from '$lib/kept-decks';
 
   export interface DeckGroupCard {
@@ -215,9 +216,9 @@
     if (!inspection?.unsupported_cards.length) return;
     const bad = new Set(inspection.unsupported_cards.map(name => name.toLowerCase()));
     const kept = rawSource.split(/\r?\n/).filter(line => {
-      const m = /^\s*(?:[xX]\s*)?\d+\s*[xX]?\s+(.+?)\s*$/.exec(line);
-      if (!m) return true;
-      const candidate = m[1]
+      const card = parseDeckCardLine(line);
+      if (!card) return true;
+      const candidate = card.name
         .replace(/\s+\^[^^]*\^\s*$/, '')
         .replace(/\s+\[[^\]]+\]\s*$/, '')
         .replace(/\s+\([A-Za-z0-9]{2,6}\)(?:\s+[A-Za-z0-9★†-]+)?\s*$/, '')
@@ -244,6 +245,7 @@
 
   function onNameInput(name: string): void {
     deckName = name;
+    savedMessage = null;
     if (inspection?.admitted) emitInspection(inspection);
   }
 </script>

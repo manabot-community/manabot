@@ -18,6 +18,46 @@ export interface HostedGameEntry {
   result?: 'won' | 'lost' | 'draw';
 }
 
+export function hostedRecordSummary(games: readonly HostedGameEntry[]) {
+  const record = { wins: 0, losses: 0, draws: 0, completed: 0 };
+  for (const game of games) {
+    if (game.status !== 'completed') continue;
+    record.completed++;
+    if (game.result === 'won') record.wins++;
+    if (game.result === 'lost') record.losses++;
+    if (game.result === 'draw') record.draws++;
+  }
+  return record;
+}
+
+/** Accept the same x4 and 4x quantities as deck import. */
+export function parseDeckCardLine(line: string) {
+  const match = /^(?:x\s*)?(\d+)(?:\s*x)?\s+(.+)$/i.exec(line.trim());
+  if (!match) return null;
+  const count = Number(match[1]);
+  return Number.isSafeInteger(count) ? { count, name: match[2] } : null;
+}
+
+/** Display counts for saved lists. Admission still belongs to deck inspection. */
+export function summarizeDeckSource(source: string) {
+  const counts = { main: 0, sideboard: 0 };
+  let section: keyof typeof counts = 'main';
+  for (const line of source.split(/\r?\n/)) {
+    const card = parseDeckCardLine(line);
+    if (card) {
+      counts[section] += card.count;
+      continue;
+    }
+    const heading = line.trim().replace(/:$/, '').toLowerCase();
+    if (['sideboard', 'side board', 'companion'].includes(heading)) {
+      section = 'sideboard';
+    } else if (['deck', 'main', 'mainboard', 'main deck', 'maindeck'].includes(heading)) {
+      section = 'main';
+    }
+  }
+  return counts;
+}
+
 const MONO_COLORS: Record<string, string> = {
   W: 'Mono-White',
   U: 'Mono-Blue',
