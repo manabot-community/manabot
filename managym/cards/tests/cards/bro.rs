@@ -6106,3 +6106,336 @@ mod creatures_part_3 {
         assert!(s.game().state.stack_objects.is_empty());
     }
 }
+
+mod review_witnesses {
+    //! External-engine and shared-mechanism witnesses for BRO part 2: Teferi's
+    //! owner routing, Urza's discount and cap, the Sylex search, the Anchor
+    //! scry, the Matrix's power test, Thran Vigil's batch and the Altar's payment.
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+            force_new_card_in_hand, pin_top, planeswalker_with_loyalty, plant_in_graveyard,
+            player_effect, Scenario,
+        },
+        inspect::{can_cast, counters_of, now, permanent_named, zone_of},
+        play::{
+            activate, choose, choose_mode, enter_and_settle, offers_ability, pay_rest, settle,
+            spend_colorless,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            effect::{EffectDuration, Modification},
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            predicate::CardPredicate,
+            zone::ZoneType,
+        },
+    };
+
+    use super::cast_card;
+
+    /// Drive to rest, answering every non-priority decision with the first option
+    /// satisfying `prefer`, else the first option.
+    fn drive(s: &mut Scenario, prefer: impl Fn(&Action) -> bool) {
+        for _ in 0..80 {
+            match s.action_space().kind {
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty()
+                        && s.game().state.suspended_decision.is_none() =>
+                {
+                    return;
+                }
+                ActionSpaceKind::Priority => s.pass_priority(),
+                ActionSpaceKind::ChooseTarget => {
+                    if !s.choose_target(Target::Player(PlayerId(1))) {
+                        s.step_action(0);
+                    }
+                }
+                _ => {
+                    let i = s
+                        .action_space()
+                        .actions
+                        .iter()
+                        .position(&prefer)
+                        .unwrap_or(0);
+                    s.step_action(i);
+                }
+            }
+        }
+        panic!("did not settle");
+    }
+
+    fn steal(s: &mut Scenario, permanent: managym::state::game_object::PermanentId) {
+        let affected = s.game().affected_permanent(permanent).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(1),
+            [affected],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+    }
+
+    fn cards_held(s: &Scenario, seat: usize) -> usize {
+        s.zone_size(seat, ZoneType::Hand) + s.zone_size(seat, ZoneType::Library)
+    }
+
+    /// CR 108.3: a card always returns to its owner's zone, whoever controls it.
+    #[test]
+    fn teferi_ultimate_routes_a_stolen_permanent_to_its_owner() {
+        let mut s = five_color_setup(&[
+            "Teferi, Temporal Pilgrim",
+            "Hill Giant",
+            "Gray Ogre",
+            "Forest",
+        ]);
+        let teferi = planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 12);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        steal(&mut s, giant);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Forest");
+        let (mine, theirs) = (cards_held(&s, 0), cards_held(&s, 1));
+        activate(&mut s, teferi, 2);
+        drive(&mut s, |_| true);
+        assert_eq!(cards_held(&s, 0), mine + 1, "Hill Giant went to its owner");
+        assert!(cards_held(&s, 1) > theirs);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+
+    #[test]
+    fn teferi_ultimate_with_nothing_to_shuffle_leaves_libraries_alone() {
+        let mut s = five_color_setup(&["Teferi, Temporal Pilgrim", "Forest"]);
+        let teferi = planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 12);
+        s.force_permanent_on_battlefield(1, "Forest");
+        let library = (
+            s.zone_size(0, ZoneType::Library),
+            s.zone_size(1, ZoneType::Library),
+        );
+        activate(&mut s, teferi, 2);
+        drive(&mut s, |_| true);
+        assert_eq!(
+            (
+                s.zone_size(0, ZoneType::Library),
+                s.zone_size(1, ZoneType::Library)
+            ),
+            library
+        );
+    }
+
+    fn urza_setup(extra: &[&str]) -> (Scenario, managym::state::game_object::PermanentId) {
+        let mut names = vec!["Urza, Planeswalker"];
+        names.extend_from_slice(extra);
+        let mut s = five_color_unfunded_setup(&names);
+        let urza = planeswalker_with_loyalty(&mut s, "Urza, Planeswalker", 7);
+        (s, urza)
+    }
+
+    /// +2: artifact, instant and sorcery spells cost {2} less; creatures do not.
+    #[test]
+    fn urza_plus_two_discounts_artifact_instant_and_sorcery_spells_only() {
+        let (mut s, urza) = urza_setup(&["Sol Ring", "Divination", "Gray Ogre", "Brainstorm"]);
+        activate(&mut s, urza, 0);
+        settle(&mut s);
+        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        let sorcery = force_new_card_in_hand(&mut s, 0, "Divination");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, ring), "{{1}} artifact costs nothing");
+        assert!(can_cast(&s, sorcery), "{{2}}{{U}} sorcery costs {{U}}");
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, ogre), "a creature spell is not discounted");
+    }
+
+    /// Sources of "twice each turn" take the greatest count; they do not stack.
+    #[test]
+    fn two_sources_of_twice_each_turn_cap_at_two() {
+        let mut s = five_color_setup(&["Gideon, Ally of Zendikar"]);
+        let gideon = planeswalker_with_loyalty(&mut s, "Gideon, Ally of Zendikar", 10);
+        for _ in 0..2 {
+            player_effect(
+                &mut s,
+                0,
+                Modification::LoyaltyActivationsPerTurn {
+                    planeswalkers: Box::new(CardPredicate::default()),
+                    count: 2,
+                },
+                EffectDuration::EndOfTurn,
+            );
+        }
+        for _ in 0..2 {
+            assert!(offers_ability(&mut s, gideon, 1));
+            activate(&mut s, gideon, 1);
+            settle(&mut s);
+        }
+        assert!(!offers_ability(&mut s, gideon, 1), "not a third time");
+    }
+
+    /// Paying {2} on the exile trigger fetches a planeswalker; indestructible survives the wipe.
+    #[test]
+    fn sylex_search_finds_a_planeswalker_and_an_indestructible_survives() {
+        let mut s = five_color_setup(&[
+            "Urza's Sylex",
+            "Darksteel Colossus",
+            "Gray Ogre",
+            "Gideon, Ally of Zendikar",
+        ]);
+        let sylex = s.force_permanent_on_battlefield(0, "Urza's Sylex");
+        clear_summoning_sickness(&mut s, sylex);
+        s.force_permanent_on_battlefield(0, "Darksteel Colossus");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let gideon = crate::support::inspect::library_card(&s, 0, "Gideon, Ally of Zendikar");
+        s.set_player_mana_pool(0, "4WW");
+        activate(&mut s, sylex, 0);
+        spend_colorless(&mut s);
+        for _ in 0..60 {
+            if s.action_space().kind == ActionSpaceKind::PayOrNot {
+                choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+                if s.action_space().kind == ActionSpaceKind::PayOrNot {
+                    pay_rest(&mut s);
+                }
+            } else if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+                && s.game().state.suspended_decision.is_none()
+            {
+                break;
+            } else if s.action_space().kind == ActionSpaceKind::Priority {
+                s.pass_priority();
+            } else {
+                let i = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::SelectCard { .. }))
+                    .unwrap_or(0);
+                s.step_action(i);
+            }
+        }
+        assert_eq!(zone_of(&s, gideon), Some(ZoneType::Hand));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Darksteel Colossus")
+                .len(),
+            1
+        );
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+
+    /// The Anchor's own upkeep scry 2 bottoms both cards, which it then exiles.
+    #[test]
+    fn the_anchors_upkeep_scry_two_exiles_both_bottomed_cards() {
+        let mut s = five_color_setup(&["The Temporal Anchor", "Island"]);
+        s.force_permanent_on_battlefield(0, "The Temporal Anchor");
+        let top = pin_top(&mut s, &["Island", "Island"]);
+        let library = s.zone_size(0, ZoneType::Library);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        for _ in 0..2 {
+            crate::support::play::pass_until(&mut s, ActionSpaceKind::Scry);
+            choose(&mut s, |a| {
+                matches!(
+                    a,
+                    Action::ScryCard {
+                        to_bottom: true,
+                        ..
+                    }
+                )
+            });
+        }
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 2);
+        let _ = top;
+    }
+
+    /// Symmetry Matrix reads the creature's current power and toughness.
+    #[test]
+    fn symmetry_matrix_respects_a_power_anthem_and_an_entry_counter() {
+        use crate::support::inspect::library_card;
+
+        let mut s = five_color_unfunded_setup(&[
+            "Symmetry Matrix",
+            "Judith, the Scourge Diva",
+            "Gray Ogre",
+            "Walking Ballista",
+        ]);
+        s.force_permanent_on_battlefield(0, "Symmetry Matrix");
+        s.force_permanent_on_battlefield(0, "Judith, the Scourge Diva");
+        let ogre = library_card(&s, 0, "Gray Ogre");
+        s.game_mut().move_object(ogre, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            s.game().state.pending_triggers.is_empty() && s.game().state.stack_objects.is_empty(),
+            "Judith makes the Ogre 3/2"
+        );
+        assert!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len() == 1,
+            "the Ogre entered"
+        );
+    }
+
+    /// Walking Ballista enters with one +1/+1 counter as a 1/1.
+    #[test]
+    fn symmetry_matrix_counts_a_counter_the_creature_enters_with() {
+        let mut s = five_color_unfunded_setup(&["Symmetry Matrix", "Walking Ballista"]);
+        s.force_permanent_on_battlefield(0, "Symmetry Matrix");
+        let ballista = force_new_card_in_hand(&mut s, 0, "Walking Ballista");
+        s.set_player_mana_pool(0, "3");
+        cast_card(&mut s, ballista);
+        choose_mode(&mut s, 1);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::PayOrNot,
+            "Matrix offers payment for the 1/1 Ballista".into(),
+        );
+    }
+
+    /// One Tormod's Crypt exile of two cards is one batch: one counter.
+    #[test]
+    fn thran_vigil_triggers_once_for_a_batch_of_two_cards() {
+        let mut s = five_color_setup(&["Thran Vigil", "Tormod's Crypt", "Gray Ogre", "Sol Ring"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_and_settle(&mut s, "Thran Vigil");
+        let crypt = s.force_permanent_on_battlefield(0, "Tormod's Crypt");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        activate(&mut s, crypt, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        drive(&mut s, |_| true);
+        let ogre = s
+            .battlefield_permanents_named(0, "Gray Ogre")
+            .into_iter()
+            .find(|id| *id == ogre)
+            .unwrap();
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Manual payment with a lone mana creature: it taps for {B} and is the sacrifice.
+    #[test]
+    fn transmogrant_altar_can_sacrifice_the_only_creature_that_pays_for_it() {
+        use managym::state::player::ManaPayment;
+
+        let mut s = five_color_unfunded_setup(&["Transmogrant Altar", "Elves of Deep Shadow"]);
+        let altar = s.force_permanent_on_battlefield(0, "Transmogrant Altar");
+        let elves = s.force_permanent_on_battlefield(0, "Elves of Deep Shadow");
+        clear_summoning_sickness(&mut s, elves);
+        s.allow_priority_floats();
+        s.game_mut().mana_payment[0] = ManaPayment::Manual;
+        assert!(
+            offers_ability(&mut s, altar, 0),
+            "{{B}} comes from the creature"
+        );
+        activate(&mut s, altar, 0);
+        drive(&mut s, |_| true);
+        assert!(s
+            .battlefield_permanents_named(0, "Elves of Deep Shadow")
+            .is_empty());
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+        let _ = (now, permanent_named, spend_colorless);
+    }
+}
