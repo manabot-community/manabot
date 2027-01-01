@@ -3951,7 +3951,7 @@ mod compositions {
         ]);
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.force_permanent_on_battlefield(0, "Gray Ogre");
-        crate::support::game::pin_library_top(
+        let pinned = crate::support::game::pin_library_top(
             &mut s,
             0,
             &["Clone", "Hill Giant", "Goblin Firebomb"],
@@ -3972,8 +3972,20 @@ mod compositions {
             s.action_space().actions.iter().any(choice),
             "a copy choice is offered"
         );
-        let view = Observation::for_player(s.game(), PlayerId(1)).to_json();
-        let before = view.matches("Goblin Firebomb").count();
+        let opponent_sees = |s: &crate::support::game::Scenario, card: managym::state::game_object::ObjectId| {
+            let obs = Observation::for_player(s.game(), PlayerId(1));
+            obs.agent_cards
+                .iter()
+                .chain(&obs.opponent_cards)
+                .any(|o| o.zone == ZoneType::Library && o.id == s.game().state[card].id.0 as i32)
+        };
+        assert!(opponent_sees(&s, pinned[0]), "revealed Clone is public");
+        assert!(opponent_sees(&s, pinned[1]), "revealed Hill Giant is public");
+        assert!(!opponent_sees(&s, pinned[2]), "unrevealed Firebomb is hidden");
+        let before = Observation::for_player(s.game(), PlayerId(1))
+            .to_json()
+            .matches("Goblin Firebomb")
+            .count();
         let mut fork = fork_choosing(&s, choice);
         settle_all(&mut fork);
         assert_eq!(
@@ -4019,6 +4031,15 @@ mod compositions {
             });
         assert!(!unattached, "no unattached Aura on the battlefield");
         assert_eq!(permanent_count(&s, 0, "Animate Dead"), 0);
+        let in_graveyard = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(0))
+            .iter()
+            .filter(|id| s.game().state[**id].name == "Animate Dead")
+            .count();
+        assert_eq!(in_graveyard, 1, "the Aura goes to the graveyard, not the library");
     }
 
     /// 2022-10-14 ruling: "can't be countered" beats ward's counter, so Raze
