@@ -156,7 +156,7 @@ impl Mana {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(super) struct Price<'a> {
     pub(super) cost: Option<&'a ManaCost>,
     pub(super) kicker: Option<&'a ManaCost>,

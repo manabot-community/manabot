@@ -211,7 +211,7 @@ fn activate(board: &Board<'_>, mana: &Mana, index: usize, id: i32) -> Option<Pla
         index,
         object: id,
         price: Price::printed(cost),
-        impact: ctx.activation(activation),
+        impact: ctx.activation(activation, mana),
         wait_until_after_combat: false,
     })
 }
