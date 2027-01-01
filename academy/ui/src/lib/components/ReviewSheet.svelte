@@ -29,6 +29,7 @@
     onselect: (positionIndex: number) => void;
     onanalyse?: () => void;
     onclose: () => void;
+    shareUrl: string | null;
     playAgainHref: string;
   }
 
@@ -51,10 +52,34 @@
     onselect,
     onanalyse,
     onclose,
+    shareUrl,
     playAgainHref,
   }: Props = $props();
 
   let sortBy = $state<'turn' | 'diff'>('turn');
+  let copyResult = $state<{ url: string; copied: boolean } | null>(null);
+
+  async function copyLink(): Promise<void> {
+    const url = shareUrl;
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      copyResult = { url, copied: true };
+    } catch {
+      copyResult = { url, copied: false };
+    }
+  }
+
+  $effect(() => {
+    if (!copyResult) return;
+    if (copyResult.url !== shareUrl) {
+      copyResult = null;
+      return;
+    }
+    if (!copyResult.copied) return;
+    const timer = setTimeout(() => { copyResult = null; }, 1800);
+    return () => clearTimeout(timer);
+  });
 
   const sortedMoments = $derived(
     sortBy === 'diff'
@@ -71,8 +96,16 @@
   <div class="sheet-block head">
     <div class="head-row">
       <h2 class="type-title text-ink">{headline}</h2>
-      <button type="button" class="btn btn-ghost btn-sm" onclick={onclose} title="Hide review sheet">Hide</button>
+      <div class="flex items-center">
+        {#if shareUrl}
+          <button type="button" class="btn btn-ghost btn-sm" {disabled} onclick={copyLink} aria-live="polite">{copyResult?.copied ? 'Copied' : 'Copy link'}</button>
+        {/if}
+        <button type="button" class="btn btn-ghost btn-sm" onclick={onclose} title="Hide review sheet">Hide</button>
+      </div>
     </div>
+    {#if copyResult && !copyResult.copied}
+      <p class="type-caption text-ink-2" role="status">Clipboard unavailable. Copy this <a class="underline" href={copyResult.url}>review link</a>.</p>
+    {/if}
     {#if subtitle}
       <p class="type-caption text-ink-2">{subtitle}</p>
     {/if}

@@ -1087,6 +1087,8 @@ class GameSession:
                 "seed": str(source["config"]["seed"]),
                 "open_hands": False,
             }
+            if academy_mode() == "hosted":
+                raw_config = _apply_hosted_constraints(raw_config, keep_deal=True)
 
         config = _parse_game_config(raw_config)
         seed = config.seed if config.seed is not None else secrets.randbits(32)
@@ -1421,8 +1423,7 @@ class GameSession:
         return self.current_message()
 
     def _played_from_source(self, raw: Any) -> tuple[PlayedFrom, dict[str, Any]]:
-        """The game to play on from and its stored trace: any saved played
-        game, finished or not, at one of the person's deliberate decisions."""
+        """Only deliberate decisions in saved Play games can start a new game."""
         if (
             not isinstance(raw, dict)
             or not isinstance(raw.get("trace_id"), str)
@@ -1430,6 +1431,12 @@ class GameSession:
         ):
             raise ValueError("played_from needs a game and a decision.")
         trace_id, event = raw["trace_id"], raw["event"]
+        if academy_mode() == "hosted":
+            metadata = self.attempt_store.metadata(trace_id)
+            if metadata.get("status") != "completed":
+                raise ValueError(
+                    "played_from_unavailable: Choose a completed game saved here."
+                )
         source = self.attempt_store.load(trace_id)
         if source is None:
             raise ValueError("played_from_unavailable: That game is not saved here.")
@@ -3252,16 +3259,19 @@ def _is_hosted_allowed_pool(raw: Any) -> bool:
 
 
 def _apply_hosted_constraints(
-    config: dict[str, Any], *, is_rematch: bool
+    config: dict[str, Any], *, keep_deal: bool
 ) -> dict[str, Any]:
     """Enforce hosted public-play rules: hosted trophy pools or admitted custom decks vs default bot."""
-    forbidden = ("pitfight", "mirror", "played_from", "demo", "launch")
+    forbidden = ("pitfight", "mirror", "demo", "launch")
     for field_name in forbidden:
         if config.get(field_name) is not None:
             raise ValueError(
                 f"hosted_unsupported: {field_name} is disabled in hosted play."
             )
-    if not deck_pools():
+    if config.get("played_from") is not None:
+        # GameSession checks the source and applies these rules to its saved deal.
+        return {"played_from": config["played_from"]}
+    if not keep_deal and not deck_pools():
         defaults = ensure_default_deck_pools()
         if defaults:
             set_deck_pools(defaults)
@@ -3280,7 +3290,7 @@ def _apply_hosted_constraints(
     sanitized.update(opponent_fields)
     sanitized["decklists"] = "closed"
 
-    if not is_rematch:
+    if not keep_deal:
         hero_choice = sanitized.get("hero_deck")
         villain_choice = sanitized.get("villain_deck")
         if not has_hero_import:
@@ -3313,7 +3323,7 @@ def _start_config(request: NewGameMessage | RematchMessage) -> dict[str, Any]:
     if isinstance(request, NewGameMessage):
         config = dict(request.config)
         if academy_mode() == "hosted":
-            return _apply_hosted_constraints(config, is_rematch=False)
+            return _apply_hosted_constraints(config, keep_deal=False)
         launch_id = config.pop("launch", None)
         if launch_id is None:
             return config
@@ -3341,7 +3351,7 @@ def _start_config(request: NewGameMessage | RematchMessage) -> dict[str, Any]:
         raise ValueError("rematch_unavailable: A watched game has no seat of yours.")
     merged = continuation_config(setup_draft(played), request.config, request.intent)
     if academy_mode() == "hosted":
-        return _apply_hosted_constraints(merged, is_rematch=True)
+        return _apply_hosted_constraints(merged, keep_deal=True)
     return merged
 
 
@@ -3834,6 +3844,71 @@ async def get_deck_pools() -> dict[str, Any]:
     if academy_mode() == "hosted":
         pools = [pool for pool in pools if not str(pool.get("id", "")).endswith("train")]
     return {"pools": pools}
+
+
+# Analysis re-executes the game. A new rules build gets its own sample.
+_SAMPLE_REVIEW_ID = f"sample-tla-{RULES_BINARY_SHA256[:16]}"
+_SAMPLE_REVIEW_LOCK = threading.Lock()
+
+
+def _seed_sample_review(game: GameSession) -> None:
+    """Play the bundled TLA matchup locally, publishing only the terminal record."""
+    config = _parse_game_config(
+        {
+            "hero_deck": "gw_allies",
+            "villain_deck": "ur_lessons",
+            "villain_type": "random",
+            "decklists": "closed",
+            "seed": 7,
+        }
+    )
+    hero = managym.Heuristic()
+    game.record_players = AttemptStore.players_for_game(config.to_record())
+    game._begin(
+        config,
+        *game._open_game(config),
+        match_id=_SAMPLE_REVIEW_ID,
+        timestamp=game._clock(),
+        played_from=None,
+    )
+    game._demo_name = _SAMPLE_REVIEW_ID
+    assert game.obs is not None and game.trace is not None
+    game._advance()
+    for _ in range(100):
+        prompt = game._publish_current_prompt()
+        if prompt is None:
+            break
+        command = game._authority_command(prompt, hero.select_action(game.obs), "sample")
+        game._apply_bound_command(prompt, command, source="client")
+        game._advance()
+    if game.obs.game_over and any(
+        event.actor == "hero" and not event.auto for event in game.trace.events
+    ):
+        game._persist_attempt(end_reason="game_over")
+
+
+@app.get("/api/sample-review")
+def get_sample_review() -> dict[str, str | None]:
+    """Never pick a visitor's game from the private history."""
+    if academy_mode() == "ask":
+        return {"trace_id": None}
+    with _SAMPLE_REVIEW_LOCK:
+        store = AttemptStore(trace_store.TRACES_DIR / "play.sqlite")
+        metadata = store.metadata(_SAMPLE_REVIEW_ID)
+        if not metadata:
+            game = GameSession()
+            try:
+                _seed_sample_review(game)
+            except (ValueError, RuntimeError):
+                logging.getLogger(__name__).exception("Could not play the sample game")
+            finally:
+                game.release()
+            metadata = store.metadata(_SAMPLE_REVIEW_ID)
+    available = (
+        metadata.get("origin") == "automated_validation"
+        and metadata.get("status") == "completed"
+    )
+    return {"trace_id": _SAMPLE_REVIEW_ID if available else None}
 
 
 @app.get("/api/coverage")

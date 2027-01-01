@@ -18,6 +18,7 @@ from managym.policy import (
     PolicySession,
     PolicyView,
 )
+from tests.academy.socket_messages import settled_message
 
 
 class _StubRecommendedPolicy:
@@ -179,9 +180,7 @@ def test_hosted_play_enforces_random_limited_decks_and_default_bot(hosted_env) -
                 },
             }
         )
-        msg = ws.receive_json()
-        while msg.get("type") == "work_status":
-            msg = ws.receive_json()
+        msg = settled_message(ws)
         assert msg["type"] in ("observation", "game_over")
         game_id = msg["game"]
         assert msg["opponent"]["sha256"] == best_id
@@ -206,9 +205,7 @@ def test_hosted_play_enforces_random_limited_decks_and_default_bot(hosted_env) -
                 },
             }
         )
-        mirror_msg = ws.receive_json()
-        while mirror_msg.get("type") == "work_status":
-            mirror_msg = ws.receive_json()
+        mirror_msg = settled_message(ws)
         assert mirror_msg["type"] in ("observation", "game_over")
         assert mirror_msg["opponent"]["sha256"] == best_id
 
@@ -251,9 +248,7 @@ def test_hosted_play_enforces_random_limited_decks_and_default_bot(hosted_env) -
                 },
             }
         )
-        rematch = ws.receive_json()
-        while rematch.get("type") == "work_status":
-            rematch = ws.receive_json()
+        rematch = settled_message(ws)
         assert rematch["type"] in ("observation", "game_over")
         assert rematch["game"] != game_id
         assert rematch["opponent"]["sha256"] == best_id
@@ -291,6 +286,70 @@ def test_hosted_play_enforces_random_limited_decks_and_default_bot(hosted_env) -
     )
 
 
+def _start(ws, **config):
+    ws.send_json({"type": "new_game", "config": config})
+    return settled_message(ws)
+
+
+def test_hosted_play_on_requires_a_completed_game(hosted_env) -> None:
+    client, _ = hosted_env
+    with client.websocket_connect("/ws/play") as ws:
+        active = _start(ws, human_seat=0)["game"]
+        for trace_id in (active, "missing"):
+            reply = _start(ws, played_from={"trace_id": trace_id, "event": 0})
+            assert reply["type"] == "error"
+            assert "played_from_unavailable" in reply["message"]
+        assert list(server.LIVE_GAMES) == [active]
+
+
+def test_sample_review_and_hosted_play_on(hosted_env, monkeypatch) -> None:
+    client, registry = hosted_env
+    monkeypatch.setenv("ACADEMY_HOSTED_MAX_GAMES", "1")
+    sample = client.get("/api/sample-review").json()
+    trace_id = sample["trace_id"]
+    assert trace_id and not server.LIVE_GAMES
+    recording = client.get(f"/api/traces/{trace_id}/recording").json()
+    assert recording["status"] == "completed"
+    assert [player["deck"] for player in recording["players"]] == [
+        "gw_allies",
+        "ur_lessons",
+    ]
+    choices = [p for p in recording["positions"] if p["kind"] == "choice"]
+    decision = choices[len(choices) // 2]
+    assert decision["event"] > 0
+    position = client.get(
+        f"/api/traces/{trace_id}/positions/{decision['key']}"
+    ).json()
+    source = {"trace_id": trace_id, "event": decision["event"]}
+    with client.websocket_connect("/ws/play") as ws:
+        reply = _start(
+            ws, played_from=source, decklists="open", villain_type="passive", seed=42
+        )
+        assert reply["type"] == "observation", reply.get("message")
+        assert reply["game"] != trace_id
+        assert reply["opponent"]["sha256"] == registry.descriptor("manabot").id
+        assert reply["setup"]["decklists"] == "closed"
+        assert "villain_deck" not in reply["setup"]
+        frame = reply["recovery"]["frame"]
+        assert frame["offers"] == position["decision"]["frame"]["offers"]
+        assert frame["projection"] == position["decision"]["frame"]["projection"]
+        with client.websocket_connect("/ws/play") as second:
+            assert "server_busy" in _start(second, played_from=source)["message"]
+
+    monkeypatch.setenv("ACADEMY_MODE", "full")
+    assert client.get("/api/sample-review").json() == sample
+
+
+def test_sample_review_never_selects_private_history(hosted_env, monkeypatch) -> None:
+    from tests.academy.test_played_replay import played
+
+    client, _ = hosted_env
+    _, private = played(trace_store.TRACES_DIR)
+    assert private.trace["end_reason"] == "game_over"
+    monkeypatch.setattr(server, "_seed_sample_review", lambda game: None)
+    assert client.get("/api/sample-review").json() == {"trace_id": None}
+
+
 def test_hosted_play_enforces_active_game_cap(
     hosted_env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -298,15 +357,11 @@ def test_hosted_play_enforces_active_game_cap(
     monkeypatch.setenv("ACADEMY_HOSTED_MAX_GAMES", "1")
 
     with client.websocket_connect("/ws/play") as ws1:
-        ws1.send_json({"type": "new_game", "config": {}})
-        msg = ws1.receive_json()
-        while msg.get("type") == "work_status":
-            msg = ws1.receive_json()
+        msg = _start(ws1)
         assert msg["type"] in ("observation", "game_over")
 
         with client.websocket_connect("/ws/play") as ws2:
-            ws2.send_json({"type": "new_game", "config": {}})
-            err = ws2.receive_json()
+            err = _start(ws2)
             assert err["type"] == "error"
             assert "server_busy" in err["message"]
 

@@ -89,3 +89,50 @@ test('replay animate mode walks move beats with the table walk bar and returns c
 
   expect(pageErrors, `page errors: ${pageErrors.join('\n')}`).toEqual([]);
 });
+
+test('a shared review reopens the selected decision and plays on from there', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  // Exercise hosted setup against the regular Play test server without loading a model.
+  await page.route('**/api/mode', route => route.fulfill({ json: { mode: 'hosted' } }));
+  await page.route('**/analyses/policies', route => route.fulfill({
+    json: { policies: [], default: null, unavailable: null, events: [] },
+  }));
+  await page.goto('/');
+  const sample = page.getByRole('link', { name: 'Explore a sample game review →' });
+  await expect(sample).toBeVisible({ timeout: 15_000 });
+  await sample.click();
+  const sheet = page.getByTestId('review-sheet');
+  await expect(sheet).toBeVisible({ timeout: 15_000 });
+  const playOn = page.getByTestId('play-on');
+  const first = await playOn.getAttribute('href');
+  await page.getByRole('button', { name: 'Next decision' }).click();
+  await expect(playOn).not.toHaveAttribute('href', first!);
+  await expect(playOn).toBeVisible();
+  const decision = await playOn.getAttribute('href');
+  const current = new URL(page.url());
+  await sheet.getByRole('button', { name: 'Copy link' }).click();
+  await expect(sheet.getByRole('button', { name: 'Copied' })).toBeVisible();
+  const link = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+  expect(link.origin).toBe(current.origin);
+  expect(Object.fromEntries(link.searchParams)).toEqual({
+    trace: current.searchParams.get('trace'), review: '1', position: current.searchParams.get('position'),
+  });
+
+  await page.keyboard.press('Home');
+  await expect(playOn).toHaveAttribute('href', first!);
+  await page.goto(link.href);
+  await expect(sheet).toBeVisible();
+  await expect(playOn).toHaveAttribute('href', decision!);
+  const turn = await page.getByTestId('turn-number').textContent();
+  await playOn.click();
+  await page.getByTestId('start-played-from').click();
+  await expect(page.getByTestId('action-option').first()).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByTestId('turn-number')).toHaveText(turn!);
+
+  // A live game id grants resume access, so its review offers neither action.
+  const active = new URL(page.url()).searchParams.get('game');
+  await page.goto(`/replay?trace=${active}&review=1`);
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Copy link' })).toHaveCount(0);
+  await expect(playOn).toHaveCount(0);
+});

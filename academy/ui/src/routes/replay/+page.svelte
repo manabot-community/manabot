@@ -10,8 +10,8 @@
    * same board, and "Next key moment" walks the analysis's key moments.
    *
    * The address is the state: `trace`, `position`, `near` (0, 1 or chooser),
-   * `view` (acting or spectator), plus `review` to start from the first
-   * position. Without a `trace` there is nothing to replay: History opens.
+   * `view` (acting or spectator), plus `review` to open the sheet at the
+   * addressed position or the beginning of the game.
    * The replay store owns the read cursor and Watch production;
    * this page only binds them to the board.
    */
@@ -378,10 +378,12 @@
     return winner === null ? 'to a draw' : winner === lineSeat ? 'to a win for your seat' : `to a win for ${saidOf(1 - heroSeat)}`;
   });
 
-  // Play on from one of the person's decisions in a played game, finished or
-  // not: a new Play game whose moves before it are this game's (`played_from`).
-  // A Pitfight battle is played from its start.
-  const playOnHref = $derived(played && index && !index.pitfight
+  // An unfinished hosted game's id also grants access to resume it.
+  const canShare = $derived(index?.status === 'completed' || modeStore.mode === 'full' && modeStore.loaded);
+  const shareUrl = $derived(canShare && index && current
+    ? `${page.url.origin}/replay?${new URLSearchParams({ trace: index.id, review: '1', position: current.key })}`
+    : null);
+  const playOnHref = $derived(canShare && played && index && !index.pitfight
     && current?.kind === 'choice' && current.event !== undefined
     && current.viewer === humanSeatAt(startingHeroSeat, seatSwaps, current.event)
     ? `/?played_from=${encodeURIComponent(index.id)}&event=${current.event}` : null);
@@ -474,14 +476,14 @@
     beatQueue = [];
     walkHeld = false;
     pendingAnimateForward = false;
-    // Review starts the game from its first position, whatever was read last.
     const review = params.has('review');
+    const position = params.get('position');
     reviewSheetOpen = review;
     // The address, then what was last chosen here, then the recording's default (both hands in a Watch).
     const view = params.get('view');
     replayStore.reveal = view !== null ? view === 'spectator' : saved.reveal ?? null;
-    await replayStore.open(id, review ? undefined : params.get('position') ?? saved.key);
-    if (review && replayStore.index) await replayStore.seek(0);
+    await replayStore.open(id, position ?? (review ? undefined : saved.key));
+    if (review && !position && replayStore.selected !== 0) await replayStore.seek(0);
     const near = params.get('near') ?? (saved.near === undefined ? null : String(saved.near));
     perspective = perspectiveOf(near, replayStore.index ?? { players: [] });
     if (replayStore.index?.arena_ask) {
@@ -620,6 +622,7 @@
   $effect(() => {
     if (!current || !index) return;
     const saved = { key: selectedKey, near: perspective, reveal: replayStore.reveal, mode: replayMode };
+    const review = reviewSheetOpen;
     untrack(() => {
       sessionStorage.setItem(`etude.replay.${index.id}`, JSON.stringify(saved));
       const url = new URL(location.href);
@@ -627,7 +630,8 @@
       url.searchParams.set('near', String(saved.near)); url.searchParams.set('view', saved.reveal ? 'spectator' : 'acting');
       if (saved.mode === 'animate') url.searchParams.set('animate', '1');
       else url.searchParams.delete('animate');
-      url.searchParams.delete('review');
+      if (review) url.searchParams.set('review', '1');
+      else url.searchParams.delete('review');
       replaceState(url, {});
     });
   });
@@ -1157,6 +1161,7 @@
     onselect={pos => seek(pos)}
     onanalyse={analyseWith ? () => void analyse(analyseWith) : undefined}
     onclose={() => (reviewSheetOpen = false)}
+    {shareUrl}
     playAgainHref="/"
   />
 {/snippet}
@@ -1179,7 +1184,7 @@
     yourHand="tucked"
     status={replayStore.busy || atLiveEdge ? status : ''}
     you={{ name: nameOf(pilotAt(viewerSeat)), deck: deckOf(viewerSeat) }}
-    opponent={{ name: hosted ? 'Manabot' : nameOf(pilotAt(otherSeat(viewerSeat))), deck: deckOf(otherSeat(viewerSeat)), description: identity(pilotAt(otherSeat(viewerSeat))).description }}
+    opponent={{ name: hosted && index.opponent ? 'Manabot' : nameOf(pilotAt(otherSeat(viewerSeat))), deck: deckOf(otherSeat(viewerSeat)), description: identity(pilotAt(otherSeat(viewerSeat))).description }}
     stops={frame.stops}
     canPassTurn={false}
     {presentation}

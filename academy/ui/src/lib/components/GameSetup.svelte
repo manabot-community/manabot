@@ -33,6 +33,7 @@
 
   let trained = $state<TrainedOpponent[]>([]);
   let deckPools = $state<DeckPoolSummary[]>([]);
+  let sampleTrace = $state<string | null>(null);
   let keptDecks = $state<KeptDeck[]>([]);
   let catalogError = $state<string | null>(null);
   let extension = $state<string | null | undefined>(undefined);
@@ -58,6 +59,16 @@
     const match = list.find(entry => entry.available && (entry.aliases?.includes(id) || entry.sha256 === id));
     return match ? policyChoice(match.sha256) : null;
   }
+
+  $effect(() => {
+    if (!hosted) return;
+    const controller = new AbortController();
+    void fetch('/api/sample-review', { signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(sample => { sampleTrace = sample?.trace_id ?? null; })
+      .catch(() => { /* The optional example never blocks setup. */ });
+    return () => controller.abort();
+  });
 
   onMount(() => {
     let active = true;
@@ -739,6 +750,9 @@
         {/if}
 
         <div class="flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-3">
+          {#if sampleTrace}
+            <a class="type-caption text-ink-2 hover:text-ink hover:underline" href={`/replay?trace=${encodeURIComponent(sampleTrace)}&review=1`}>Explore a sample game review →</a>
+          {/if}
           <details ontoggle={e => { if ((e.currentTarget as HTMLDetailsElement).open) void ensureCoverageLoaded(); }}>
             <summary class="type-caption cursor-pointer text-ink-3">Supported sets &amp; cards</summary>
             <div class="mt-2 max-w-2xl space-y-1.5">

@@ -584,9 +584,19 @@ prefix. Missing policy load refuses without marking divergence (leaving the
 game unfinished); engine divergence refuses with
 `"no longer plays as recorded at step N"` and marks `record_diverged`.
 
+**Copy link** opens Review at the selected position. With no position,
+`/replay?trace=<id>&review=1` opens at the beginning. Hosted Play offers
+sharing and **Play on from here** only for completed games. Keep unfinished
+game addresses private because the id also allows resuming play.
+
+`GET /api/sample-review` returns `{"trace_id": "<id>"}` or `{"trace_id": null}`.
+Hosted and full mode cache a dedicated TLA game on first request. A native
+heuristic plays GW Allies against a seeded random UR Lessons opponent.
+
 `new_game {"played_from": {"trace_id", "event"}}` starts a new Play game from
-any of the person's deliberate decisions (`actor` hero, not `auto`) of any
-saved played game, finished or unfinished, without in-memory roots. It takes the
+a deliberate decision (`actor` hero, not `auto`) of a saved played game.
+Full mode also accepts unfinished games. Hosted mode requires a completed
+record and uses closed decklists and the current default opponent. Play takes the
 source's setup and seed (`setup_draft` plus the seed), replays the opening steps
 through the Command path (`_play_recorded_prefix`) so the new game has its own
 frames and Command ids, persists the prefix once, and continues against a fresh
