@@ -4152,9 +4152,105 @@ mod urza_planeswalker {
         game::{five_color_setup, planeswalker_with_loyalty, until_end_of_turn},
         play::{activate, offers_ability, settle},
     };
-    use managym::state::{effect::Modification, game_object::Target};
+    use crate::support::game::Scenario;
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            ability::{Effect, PaymentCost},
+            card::{ActivatedAbilityDefinition, LoyaltyCost},
+            effect::Modification,
+            game_object::{PermanentId, Target},
+            zone::ZoneType,
+        },
+    };
 
     const URZA: &str = "Urza, Planeswalker";
+
+    /// CR 613.1f: after losing all abilities, Urza's static no longer stretches the cap,
+    /// so an ability granted afterward (CR 606.3) is usable once.
+    #[test]
+    fn losing_all_abilities_drops_back_to_one_activation() {
+        let mut s = five_color_setup(&[URZA]);
+        let urza = planeswalker_with_loyalty(&mut s, URZA, 7);
+        until_end_of_turn(&mut s, urza, Modification::LoseAllAbilities);
+        grant_plus_one(&mut s, urza);
+        let granted = 0;
+        assert!(offers_ability(&mut s, urza, granted));
+        activate(&mut s, urza, granted);
+        settle(&mut s);
+        assert!(!offers_ability(&mut s, urza, granted));
+    }
+
+    /// A loyalty ability with no printed source: "+1: You gain 1 life."
+    fn grant_plus_one(s: &mut Scenario, urza: PermanentId) {
+        until_end_of_turn(
+            s,
+            urza,
+            Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Loyalty(LoyaltyCost::Fixed(1))],
+                effects: vec![Effect::gain_life(1)].into(),
+                ..Default::default()
+            })),
+        );
+    }
+
+    /// "Urza" alone: another planeswalker the same player controls stays at one.
+    #[test]
+    fn another_planeswalker_stays_capped_at_one_activation() {
+        let mut s = five_color_setup(&[URZA, "Gideon, Ally of Zendikar"]);
+        planeswalker_with_loyalty(&mut s, URZA, 7);
+        let gideon = planeswalker_with_loyalty(&mut s, "Gideon, Ally of Zendikar", 6);
+        activate(&mut s, gideon, 1);
+        settle(&mut s);
+        assert!(!offers_ability(&mut s, gideon, 1));
+    }
+
+    /// CR 606.3: the cap is per planeswalker, so a loyalty ability granted to Urza is
+    /// covered by it.
+    #[test]
+    fn a_granted_loyalty_ability_can_be_used_twice() {
+        let mut s = five_color_setup(&[URZA]);
+        let urza = planeswalker_with_loyalty(&mut s, URZA, 7);
+        grant_plus_one(&mut s, urza);
+        let granted = 5;
+        for _ in 0..2 {
+            assert!(offers_ability(&mut s, urza, granted));
+            activate(&mut s, urza, granted);
+            settle(&mut s);
+        }
+        assert!(!offers_ability(&mut s, urza, granted));
+        assert_eq!(s.life(0), 22);
+    }
+
+    #[test]
+    fn plus_two_gains_two_life() {
+        let mut s = five_color_setup(&[URZA]);
+        let urza = planeswalker_with_loyalty(&mut s, URZA, 7);
+        activate(&mut s, urza, 0);
+        settle(&mut s);
+        assert_eq!(s.life(0), 22);
+    }
+
+    #[test]
+    fn plus_one_draws_two_then_discards_one() {
+        let mut s = five_color_setup(&[URZA]);
+        let urza = planeswalker_with_loyalty(&mut s, URZA, 7);
+        let before = s.zone_size(0, ZoneType::Hand);
+        activate(&mut s, urza, 1);
+        for _ in 0..20 {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                s.pass_priority();
+            } else {
+                s.step_action(0);
+            }
+        }
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
 
     #[test]
     fn activates_twice_each_turn_and_not_a_third_time() {
