@@ -2907,14 +2907,28 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         ..Default::default()
     };
     let pending = game.spell_targeting_source(opponent, &face);
-    assert!(!game.target_fits_pending_spell_clause(target, &requirement, &pending, &face, 0));
+    assert!(!game.target_fits_pending_spell_clause(
+        target,
+        &requirement,
+        &pending,
+        &face,
+        opponent,
+        0
+    ));
     let bumped = TargetRequirement {
         max_mana_value: Some(Box::new(power.plus(1))),
         ..requirement.clone()
     };
-    assert!(game.target_fits_pending_spell_clause(target, &bumped, &pending, &face, 0));
+    assert!(game.target_fits_pending_spell_clause(target, &bumped, &pending, &face, opponent, 0));
     face.power = Some(3);
-    assert!(game.target_fits_pending_spell_clause(target, &requirement, &pending, &face, 0));
+    assert!(game.target_fits_pending_spell_clause(
+        target,
+        &requirement,
+        &pending,
+        &face,
+        opponent,
+        0
+    ));
 }
 
 #[test]

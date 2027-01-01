@@ -3769,7 +3769,7 @@ impl Game {
         let chosen: Vec<_> = payment.reserved_hand_cards().collect();
         let mut cards = match &payment.operation {
             Operation::Spell { object, cast, .. } => {
-                let asker = Asker::PendingSpell(cast.spell(&self.state[*object]));
+                let asker = Asker::PendingSpell(cast.spell(&self.state[*object]), player);
                 let mut slots = payment.owed.iter().flat_map(|part| {
                     let (mut cards, count) = self
                         .hand_cost_candidates(player, *object, Some(*object), asker, part)

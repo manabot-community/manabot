@@ -3429,7 +3429,10 @@ mod bro_spells {
         choose_mode(&mut s, 3);
         drain(&mut s);
         s.assert_life(0, 22);
-        assert_eq!(s.battlefield_permanents_named(0, "Construct Token").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Construct Token").len(),
+            1
+        );
     }
 
     #[test]
@@ -3539,5 +3542,31 @@ mod bro_spells {
             Some(ZoneType::Battlefield)
         );
         assert!(library(&s, 0).len() >= before - 2);
+    }
+
+    #[test]
+    fn lay_down_arms_exiles_a_creature_cheap_enough_for_your_plains() {
+        let mut s = five_color_setup(&["Lay Down Arms", "Gray Ogre", "Plains"]);
+        auto(&mut s);
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Plains");
+        }
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Lay Down Arms");
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert!(s.game().state.permanents[ogre].is_none());
+        s.assert_life(1, 23);
+    }
+
+    #[test]
+    fn lay_down_arms_cannot_target_a_creature_above_your_plains_count() {
+        let mut s = five_color_setup(&["Lay Down Arms", "Gray Ogre", "Plains"]);
+        auto(&mut s);
+        s.force_permanent_on_battlefield(0, "Plains");
+        s.force_permanent_on_battlefield(0, "Plains");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let spell = find_owned_card(&s, 0, "Lay Down Arms");
+        assert!(!crate::support::play::castable(&mut s, spell));
+        assert!(s.game().state.permanents[ogre].is_some());
     }
 }

@@ -1553,6 +1553,36 @@
     "text_box": "Look at the top seven cards of your library. Put up to X artifact and/or creature cards with mana value 3 or less from among them onto the battlefield. Put the rest on the bottom of your library in a random order."
   },
   {
+    "key": "bro.lay_down_arms",
+    "scryfall_id": "5649ee5a-4485-40a2-96d1-2e061905a71e",
+    "name": "Lay Down Arms",
+    "mana_cost": "{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "source_relation": "ManaValueAtMostYourPlains",
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Exile"},
+          {
+            "effect": "ForPlayer",
+            "player": "TargetController",
+            "effects": [{"effect": "GainLife", "amount": 3}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Exile target creature with mana value less than or equal to the number of Plains you control. Its controller gains 3 life."
+  },
+  {
     "key": "bro.levitating_statue",
     "scryfall_id": "9c0a17e2-e019-4686-9795-651da2d2955c",
     "name": "Levitating Statue",

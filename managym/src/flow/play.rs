@@ -2657,7 +2657,7 @@ impl Game {
             object,
             extra,
             Some(object),
-            Asker::PendingSpell(face),
+            Asker::PendingSpell(face, player),
         ) {
             return None;
         }
@@ -2880,7 +2880,7 @@ impl Game {
                 game.spell_hand_mana(
                     player,
                     object,
-                    Asker::PendingSpell(cast.spell(&game.state[object])),
+                    Asker::PendingSpell(cast.spell(&game.state[object]), player),
                     extra,
                 ),
                 sacrifice,
@@ -2927,7 +2927,7 @@ impl Game {
                         CostComponent::DiscardMatching(predicate) => self.object_matches_predicate(
                             *card,
                             predicate,
-                            Asker::PendingSpell(cast.spell(&self.state[object])),
+                            Asker::PendingSpell(cast.spell(&self.state[object]), player),
                         ),
                         _ => false,
                     })

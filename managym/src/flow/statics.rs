@@ -87,7 +87,7 @@ pub(crate) enum Asker<'a> {
     Entering(ObjectId, &'a ValueChoice),
     /// A spell copy choosing targets before it has an appearance.
     /// A chosen-type check fails until that choice exists on the copy.
-    PendingSpell(&'a PrintedCharacteristics),
+    PendingSpell(&'a PrintedCharacteristics, PlayerId),
     /// A resolving frame. A frame made by the rules can have no source.
     Frame(&'a Frame),
     /// An ability predicate evaluated without a retained source.
@@ -120,7 +120,7 @@ impl Asker<'_> {
             Self::Frame(frame) => frame.source(),
             Self::Linked(linked) => Some(linked.creator),
             Self::TargetList(linked, _) => Some(linked.creator),
-            Self::PendingSpell(_) | Self::SourceNotKept | Self::Rules => None,
+            Self::PendingSpell(..) | Self::SourceNotKept | Self::Rules => None,
         }
     }
 }
@@ -2290,7 +2290,7 @@ impl Game {
         if !predicate.reads(PredicateDomain::SOURCE) {
             return None;
         }
-        if let Asker::PendingSpell(face) = asker {
+        if let Asker::PendingSpell(face, caster) = asker {
             return Some(PredicateSource {
                 name: face.name,
                 chosen: None,
@@ -2304,7 +2304,7 @@ impl Game {
                 room_name_you_control: None,
                 combat: Some(self),
                 power: None,
-                controller: None,
+                controller: Some(caster),
                 object: None,
                 mana_spent: None,
                 colors: face.color_bits() | self.global_added_colors(),
@@ -2359,7 +2359,10 @@ impl Game {
                 Asker::Frame(frame) => Some(frame.actor),
                 _ => permanent
                     .map(|id| self.live_permanent(id).controller)
-                    .or_else(|| self.object_lki(object).map(|lki| lki.controller)),
+                    .or_else(|| self.object_lki(object).map(|lki| lki.controller))
+                    // A spell being cast or on the stack is its caster's (CR 112.2).
+                    .or_else(|| self.spell_on_stack(object).map(|spell| spell.controller))
+                    .or_else(|| self.state.object(object).ok().map(|o| o.owner)),
             },
             object: Some(object),
             colors: if predicate.reads(PredicateDomain::COLORS) {
