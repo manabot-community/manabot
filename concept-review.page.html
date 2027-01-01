@@ -1,0 +1,75 @@
+<h1>Concept review: inline Forage mana abilities</h1>
+<p><strong>Area:</strong> how a mana ability pays a Forage cost off the stack — <code>Decision::ManaUpfront</code>, the payment scan, and the coupled solver — for the one card that needs it, Thornvault Forager, played on one MacBook through the native engine and Academy. <strong>Plan review: no code exists yet.</strong> The plan was corrected in place; nothing in production was touched.</p>
+<p><strong>Verdict:</strong> the outcome and the placement (forage inside <code>ManaUpfront</code>, no new decision kind, no new action) are right. Two of the plan's new nouns restated things the engine already holds, and both are now collapsed in <code>.lf/scratch/plan.md</code>.</p>
+
+<h2>Domain vs code concepts</h2>
+<table>
+<thead><tr><th>Domain concept (CR)</th><th>Where the code holds it today</th><th>What the plan proposed</th><th>Alignment</th></tr></thead>
+<tbody>
+<tr><td>Forage in progress (701.61a): a Food, or three cards, some chosen so far</td><td><code>CostComponent::Forage { exiled }</code> plus receipt entries <code>Toward::Forage</code></td><td>A second enum, <code>ForageUpfront { Pending { exiled } | Paid }</code></td><td><strong>Mismatch</strong> — second spelling; collapsed</td></tr>
+<tr><td>One activated ability is one thing to activate (602.2)</td><td><code>(permanent, ManaActivationKind::Activated(index))</code></td><td>Two <code>ManaActivation</code> entries with the same kind, one per branch</td><td><strong>Mismatch</strong> — collapsed to one entry</td></tr>
+<tr><td>What a forage may use</td><td><code>forage_food_cost()</code>, <code>component_candidates</code>, <code>graveyard_choices</code> in <code>flow/payment.rs</code></td><td>New <code>available_forage_foods</code> / <code>available_forage_cards</code>, predicates unnamed</td><td><strong>Gap</strong> — plan now names the shared predicates</td></tr>
+<tr><td>Mana ability resolves with no priority (605.3b)</td><td><code>complete_mana_upfront</code> commits costs then output</td><td>Same, with <code>emit_foraged</code> and the exile batch</td><td>Matches</td></tr>
+<tr><td>Cards reserved until payment completes (601.2h)</td><td><code>reserved_exiles</code> already lists <code>Toward::Forage</code></td><td>Reuses it</td><td>Matches</td></tr>
+<tr><td>Stack-only combinations (double or mixed graveyard costs)</td><td><code>sole_graveyard_cost()</code> gates <code>mana_parts()</code></td><td>"Reuses" it — but Forage is not in that match today</td><td>Matches once Forage is added to the match; plan now says so</td></tr>
+</tbody>
+</table>
+
+<h2>Review targets</h2>
+<p>The plan had none coming in. Four were written for the next <code>implement</code> pass; all are <strong>unmet</strong> because no code exists:</p>
+<ul>
+<li>One <code>forage: bool</code> on <code>ManaUpfrontActivation</code>, no progress field; progress read as 0, 1, 2 from the receipt.</li>
+<li>One <code>ManaActivation</code> per Forage ability; exactly one activate action on a Food-plus-graveyard board with no dedupe code.</li>
+<li>Food-only, graveyard-only and neither boards offer, offer, and withhold the ability.</li>
+<li>A Food that can't be sacrificed is not offered on the inline path either.</li>
+</ul>
+
+<h2>Biggest mismatch: forage progress was about to be stored three times</h2>
+<p>The suspended activation already carries a receipt, and evidence already shows the pattern: keep only what the cost asks for, read progress off the receipt.</p>
+<lf-file path="managym/src/flow/decision.rs" lines="89-96"></lf-file>
+<lf-file path="managym/src/flow/decision.rs" lines="129-131"></lf-file>
+<p>And the stack-paid side already has the CR's name for an unfinished forage:</p>
+<lf-file path="managym/src/flow/payment.rs" lines="247-254"></lf-file>
+<lf-component name="before-after">
+<div slot="before">
+<p><strong>Plan as written</strong></p>
+<pre><code>forage: Option&lt;ForageUpfront&gt;
+enum ForageUpfront { Pending { exiled: u8 }, Paid }
+// plus chosen: PaymentReceipt holding the same picks
+// plus CostComponent::Forage { exiled } on the stack path</code></pre>
+<p><code>Paid</code> is set in the same step that takes the decision and completes it, so nothing can ever read it. <code>exiled</code> can disagree with the receipt. The enum would serialize into suspended-decision JSON on the 0.4.x line.</p>
+</div>
+<div slot="after">
+<p><strong>Plan now</strong></p>
+<pre><code>forage: bool            // omitted when false
+fn forage_exiles(&amp;self) // chosen.contributed(Exiled, Toward::Forage)
+fn mana_forage_exiled() // gate like mana_evidence_threshold, count the receipt</code></pre>
+<p>One record of progress. Serializes as <code>"forage": true</code>. The solver memo hashes the flag; the receipt it already hashes carries the count.</p>
+</div>
+</lf-component>
+
+<h2>Second mismatch: one ability, two solver entries</h2>
+<p>The plan emitted a graveyard branch and a Food branch, both tagged <code>Activated(index)</code>, then added three fixes to undo the duplication (an <code>.any</code> in <code>can_activate_mana_ability</code>, action dedupe, search-loop dedupe). The solver names an activation by permanent and kind, and under coupling — which the plan's own <code>facts.forage</code> forces — legality never looks at the entry:</p>
+<lf-file path="managym/src/flow/mana/problem.rs" lines="380-386"></lf-file>
+<lf-file path="managym/src/flow/mana/coupled.rs" lines="1003-1005"></lf-file>
+<p>Both entries would ask the identical question. The branch choice belongs inside the decision, where the plan already puts it (<code>PaymentCandidate::ForageObject</code>), the same way evidence uses one entry and <code>EvidenceCard</code>:</p>
+<lf-file path="managym/src/flow/mana.rs" lines="5234-5241"></lf-file>
+<p>The price of one entry: its cost is invisible to the flat model, so the five screens that already say "not evidence" must also say "not forage". The plan lists them.</p>
+
+<h2>Findings and open questions</h2>
+<lf-component name="decision" id="f1" title="Collapse ForageUpfront into a flag plus the receipt" recommendation="Fix here">
+<p><em>This work.</em> Applied to the plan. <strong>The one sticky choice:</strong> the serialized shape of the field ships on 0.4.x; a bool now avoids migrating an enum later. The brief's title names <code>ForageUpfront</code>; read here as "forage inside ManaUpfront".</p>
+</lf-component>
+<lf-component name="decision" id="f2" title="One ManaActivation per Forage ability" recommendation="Fix here">
+<p><em>This work.</em> Applied to the plan. <strong>Challenges recorded direction:</strong> the brief says "scan_sources emitting both activations", verified in a prototype whose reasoning could not be read (<code data-no-check>7124f909</code> resolves to no Work or commit here). Fallback is written down: restore the second entry only with a named flat-model screen that needs it.</p>
+</lf-component>
+<lf-component name="decision" id="f3" title="Inline forage candidates reuse the stack path's predicates" recommendation="Fix here">
+<p><em>This work.</em> Applied to the plan: Foods through <code>forage_food_cost()</code> and <code>component_candidates(.., Toward::Forage, ..)</code>, cards through <code>graveyard_choices</code>. Otherwise "can't be sacrificed" would hold on one path and not the other.</p>
+</lf-component>
+<lf-component name="decision" id="f4" title="Two ways a mana ability picks graveyard cards" recommendation="File Task">
+<p><em>Separate outcome, note only.</em> Count-based <code>graveyard_exile</code> picks at completion through a select frame; evidence and forage pick upfront into the receipt. Unifying is roughly a day plus a replay check and touches a mechanism this Task leaves alone.</p>
+</lf-component>
+<lf-component name="decision" id="f5" title="Evidence is marked twice on a ManaActivation" recommendation="Drop">
+<p><em>Note.</em> <code>ManaActivation.collect_evidence</code> and <code>ActivationFacts::collect_evidence</code> overlap. Forage adds only the fact, so it does not grow the duplication.</p>
+</lf-component>
+<p><strong>Not verified:</strong> that no flat-model screen needs a per-branch obligation. The argument is from reading the lookup sites and the evidence precedent, not from a run. The Food-only / graveyard-only / neither target is the check.</p>

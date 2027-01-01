@@ -1,0 +1,6 @@
+# Questions and assumptions
+
+## Assumptions taken in concept review (2026-12-31), all reversible before publish
+
+- **Forage progress lives on the receipt, not in a `ForageUpfront` enum.** The brief's title names `ForageUpfront`; read as "forage inside `Decision::ManaUpfront`", which holds. The enum itself duplicated `CostComponent::Forage { exiled }` and the receipt. Serialized shape becomes `"forage": true`. This is the one choice that gets sticky once shipped on 0.4.x (suspended-decision JSON), so object now if the enum shape was wanted.
+- **One `ManaActivation` per Forage ability, not two sharing an `ability_index`.** Contradicts the brief's "scan_sources emitting both activations" (design context from a prototype whose reasoning could not be read: `7124f909` resolves to no Work or commit here). Taken because the solver identifies activations by `(permanent, kind)` and coupling, which `facts.forage` forces, never reads the second entry. Fallback: restore the second entry only with a named flat-model screen that needs it.
