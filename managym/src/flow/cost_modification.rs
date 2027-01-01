@@ -48,6 +48,7 @@ impl DisguiseCounts {
             exact_mana_value: None,
             max_toughness: None,
             min_power: None,
+            could_produce: None,
         } = each.as_ref()
         else {
             return evaluate();
