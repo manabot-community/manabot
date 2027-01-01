@@ -25,8 +25,8 @@ use crate::{
         event::GameEvent,
         game::{serialize_announced_ability, ActivationSource, CastChoices, Game, PendingChoice},
         proposed_event::{
-            CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, LifeChangeCause,
-            ProposedEvent, ZoneEntry,
+            CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, ProposedEvent,
+            ZoneEntry,
         },
         statics::Asker,
     },
@@ -5399,11 +5399,10 @@ impl Game {
                     if !self.can_gain_life(opponent) {
                         return Err(AgentError("opponent cannot gain life".into()));
                     }
-                    chosen.push(ProposedEvent::LifeChange {
-                        player: opponent,
-                        delta: i32::try_from(*life).unwrap_or(i32::MAX),
-                        cause: LifeChangeCause::Effect,
-                    });
+                    chosen.push(ProposedEvent::life_change(
+                        opponent,
+                        i32::try_from(*life).unwrap_or(i32::MAX),
+                    ));
                 }
             }
         }

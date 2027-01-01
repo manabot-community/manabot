@@ -30,8 +30,7 @@ use crate::{
         payment::{CostComponent, PaymentProgress},
         proposed_event::{
             CounterProvenance, DiscardCause, EntryFace, EventBatch, EventBinding, EventCause,
-            LibraryDeparture, LifeChangeCause, ProposedDamageTarget, ProposedEvent, TokenSource,
-            ZoneEntry,
+            LibraryDeparture, ProposedDamageTarget, ProposedEvent, TokenSource, ZoneEntry,
         },
         statics::{Asker, BoardFeature, Characteristics, LayerBoard, TargetNames},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
@@ -5177,16 +5176,8 @@ impl Game {
                 frame.batch = Some(self.event_batch(
                     EventBinding::LifeExchange { player: me },
                     [
-                        ProposedEvent::LifeChange {
-                            cause: LifeChangeCause::Effect,
-                            player: high,
-                            delta: -diff,
-                        },
-                        ProposedEvent::LifeChange {
-                            cause: LifeChangeCause::Effect,
-                            player: low,
-                            delta: diff,
-                        },
+                        ProposedEvent::life_change(high, -diff),
+                        ProposedEvent::life_change(low, diff),
                     ],
                 ));
                 None
@@ -5202,11 +5193,7 @@ impl Game {
                             1 => self.can_gain_life(player),
                             _ => !self.life_total_cant_change(player),
                         };
-                        possible.then_some(ProposedEvent::LifeChange {
-                            cause: LifeChangeCause::Effect,
-                            player,
-                            delta,
-                        })
+                        possible.then_some(ProposedEvent::life_change(player, delta))
                     })
                     .collect();
                 frame.batch = Some(self.event_batch(EventBinding::None, events));
@@ -5235,11 +5222,7 @@ impl Game {
                             .filter(|&(j, _)| j != i)
                             .find_map(|(_, top)| *top)?;
                         let amount = i32::from(self.object_mana_value(other));
-                        (amount > 0).then_some(ProposedEvent::LifeChange {
-                            cause: LifeChangeCause::Effect,
-                            player,
-                            delta: -amount,
-                        })
+                        (amount > 0).then_some(ProposedEvent::life_change(player, -amount))
                     })
                     .collect();
                 frame.results_mut().this_way = revealed;
@@ -5253,16 +5236,8 @@ impl Game {
                 frame.batch = Some(self.event_batch(
                     EventBinding::None,
                     [
-                        ProposedEvent::LifeChange {
-                            cause: LifeChangeCause::Effect,
-                            player: PlayerId(1 - frame.actor.0),
-                            delta: -amount,
-                        },
-                        ProposedEvent::LifeChange {
-                            cause: LifeChangeCause::Effect,
-                            player: frame.actor,
-                            delta: amount,
-                        },
+                        ProposedEvent::life_change(PlayerId(1 - frame.actor.0), -amount),
+                        ProposedEvent::life_change(frame.actor, amount),
                     ],
                 ));
                 None
@@ -6623,13 +6598,9 @@ impl Game {
             }
             Effect::LoseLife { player, amount } => {
                 let amount = self.effect_value(amount, frame).max(0);
-                let events =
-                    self.selected_players(player, frame)
-                        .map(|player| ProposedEvent::LifeChange {
-                            cause: LifeChangeCause::Effect,
-                            player,
-                            delta: -amount,
-                        });
+                let events = self
+                    .selected_players(player, frame)
+                    .map(|player| ProposedEvent::life_change(player, -amount));
                 frame.batch = Some(self.event_batch(EventBinding::LifeLost, events));
                 None
             }
@@ -7927,13 +7898,9 @@ impl Game {
             }
             Effect::GainLife { who, amount } => {
                 let delta = self.effect_value(amount, frame).max(0);
-                let events =
-                    self.selected_players(who, frame)
-                        .map(|player| ProposedEvent::LifeChange {
-                            cause: LifeChangeCause::Effect,
-                            player,
-                            delta,
-                        });
+                let events = self
+                    .selected_players(who, frame)
+                    .map(|player| ProposedEvent::life_change(player, delta));
                 frame.batch = Some(self.event_batch(EventBinding::None, events));
                 None
             }

@@ -442,11 +442,7 @@ impl Game {
     }
 
     pub(crate) fn change_life(&mut self, player: PlayerId, delta: i32) -> Result<bool, AgentError> {
-        self.apply_immediate_event(ProposedEvent::LifeChange {
-            player,
-            delta,
-            cause: LifeChangeCause::Effect,
-        })
+        self.apply_immediate_event(ProposedEvent::life_change(player, delta))
     }
 
     pub(super) fn can_gain_life(&self, player: PlayerId) -> bool {

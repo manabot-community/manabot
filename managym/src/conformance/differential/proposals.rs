@@ -8,7 +8,7 @@ use crate::{
         decision::Decision,
         game::Game,
         proposed_event::{
-            BatchProgress, CounterProvenance, EventBinding, EventCause, EventNode, LifeChangeCause,
+            BatchProgress, CounterProvenance, EventBinding, EventCause, EventNode,
             ProposedDamageTarget, ProposedEvent, ReplacementCandidate, ReplacementId, TokenSource,
             ZoneEntry,
         },
@@ -47,14 +47,6 @@ fn damage(
         amount,
         combat,
         cant_be_prevented: false,
-    }
-}
-
-fn life_change(player: PlayerId, delta: i32) -> ProposedEvent {
-    ProposedEvent::LifeChange {
-        player,
-        delta,
-        cause: LifeChangeCause::Effect,
     }
 }
 
@@ -348,7 +340,7 @@ fn check_replacements(game: &Game, seed: u64) -> Result<ReplacementChecks, Strin
             "Damage to player",
             damage(source, ProposedDamageTarget::Player(player), 2, rng.gen()),
         ),
-        ("LifeChange", life_change(player, 1)),
+        ("LifeChange", ProposedEvent::life_change(player, 1)),
         ("PlayerCounterChange", player_counters(player, 1)),
         ("CreateTokens", tokens(player, 1)),
         ("Mill", mill(player, 1)),
@@ -403,7 +395,7 @@ fn check_replacements(game: &Game, seed: u64) -> Result<ReplacementChecks, Strin
         EffectDuration::EndOfTurn,
     );
     for (name, delta) in [("prohibited life gain", 1), ("prohibited life loss", -1)] {
-        prohibited(&mut branch, name, life_change(player, delta))?;
+        prohibited(&mut branch, name, ProposedEvent::life_change(player, delta))?;
         checked.prohibitions.insert(name);
     }
     let indestructible = live_permanents(&branch).find(|(id, _)| {
@@ -630,7 +622,12 @@ mod tests {
         });
         game.state[object].keywords.insert(Keyword::Indestructible);
         game.process_game_events();
-        prohibited(&mut game, "prohibited life gain", life_change(player, 1)).unwrap();
+        prohibited(
+            &mut game,
+            "prohibited life gain",
+            ProposedEvent::life_change(player, 1),
+        )
+        .unwrap();
         assert!(game
             .characteristics(permanent)
             .keywords
@@ -745,7 +742,7 @@ mod tests {
         audit_proposal(
             &game,
             "Life gain",
-            life_change(PlayerId(0), 1),
+            ProposedEvent::life_change(PlayerId(0), 1),
             &mut ChaCha8Rng::seed_from_u64(1),
             &mut checked,
         )
@@ -832,7 +829,10 @@ mod tests {
             }));
         let mut batch = game.event_batch(
             EventBinding::None,
-            [life_change(other, 1), life_change(active, 1)],
+            [
+                ProposedEvent::life_change(other, 1),
+                ProposedEvent::life_change(active, 1),
+            ],
         );
         for expected in [active, other] {
             let (player, candidates) = replacement_order(&mut game, &mut batch);

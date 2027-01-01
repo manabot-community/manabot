@@ -675,6 +675,14 @@ pub(crate) enum ProposedEvent {
 }
 
 impl ProposedEvent {
+    pub(crate) fn life_change(player: PlayerId, delta: i32) -> Self {
+        Self::LifeChange {
+            player,
+            delta,
+            cause: LifeChangeCause::Effect,
+        }
+    }
+
     /// Redirect the whole hit in place, or return the portion that splits off.
     fn redirect_damage(&mut self, moved: u32, destination: ProposedDamageTarget) -> Option<Self> {
         let Self::Damage {
@@ -1867,8 +1875,11 @@ impl std::ops::IndexMut<usize> for EventGraph {
 /// known information are read as the batch commits rather than retained.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct EventBatch {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub lifelink_proposed: bool,
+    #[serde(
+        rename = "lifelink_proposed",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub damage_consequences_proposed: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_mill: bool,
     pub events: EventGraph,
@@ -2864,7 +2875,7 @@ impl Game {
         let events = events.into_iter();
         let capacity = events.size_hint().0;
         let mut batch = EventBatch {
-            lifelink_proposed: false,
+            damage_consequences_proposed: false,
             has_mill: false,
             events: EventGraph {
                 nodes: smallvec::SmallVec::with_capacity(capacity),
@@ -3626,14 +3637,14 @@ impl Game {
             if let Some(decision) = self.prepare_event_members(batch, effect_controller) {
                 return Ok(BatchProgress::Decision(Box::new(decision)));
             }
-            if batch.lifelink_proposed {
+            if batch.damage_consequences_proposed {
                 break;
             }
             let consequences = self.damage_consequences(&batch.events);
             if consequences.is_empty() {
                 break;
             }
-            batch.lifelink_proposed = true;
+            batch.damage_consequences_proposed = true;
             for event in consequences {
                 if let Some(pending) = self.pending_event(batch.events.len(), event) {
                     batch.events.push(pending);
@@ -3664,7 +3675,7 @@ impl Game {
         // A floor can replace the entire loss. Even a zero member owns
         // the life change for all damage to that seat (CR 120.4c).
         let mut loss_proposed = [false; 2];
-        if batch.lifelink_proposed {
+        if batch.damage_consequences_proposed {
             for member in batch.events.iter() {
                 if let ProposedEvent::LifeChange {
                     cause: LifeChangeCause::Damage,
@@ -6190,7 +6201,11 @@ impl Game {
                 ).collect();
                 let life = self.state.players[player.0].life;
                 if *cause == LifeChangeCause::Damage && life >= 1 && life.saturating_add(*delta) < 1 {
-                    self.add_damage_life_floors(&mut candidates, *player);
+                    self.add_player_replacements(
+                        &mut candidates, *player, None,
+                        |m| matches!(m, Modification::DamageLifeFloor),
+                        || CandidateEffect::DamageLifeFloor,
+                    );
                 }
                 candidates
             }
@@ -6744,43 +6759,12 @@ impl Game {
         out
     }
 
-    fn add_damage_life_floors(&self, candidates: &mut Candidates, player: PlayerId) {
-        let board = self.layer_board();
-        candidates.extend(
-            board.player_modifications[player.0]
-                .iter()
-                .filter(|rule| {
-                    matches!(rule.modification, Modification::DamageLifeFloor) && rule.applies(self)
-                })
-                .map(|rule| {
-                    ReplacementCandidate::from_static(
-                        rule.source,
-                        rule.slot,
-                        CandidateEffect::DamageLifeFloor,
-                    )
-                }),
-        );
-        candidates.extend(
-            self.player_effects(player)
-                .filter(|record| matches!(record.modification, Modification::DamageLifeFloor))
-                .filter_map(|record| {
-                    Some(ReplacementCandidate::effect_replacement(
-                        record.source_object?,
-                        record,
-                        player,
-                        CandidateEffect::DamageLifeFloor,
-                    ))
-                }),
-        );
-    }
-
     fn add_player_protection(
         &self,
         candidates: &mut Candidates,
         player: PlayerId,
         damage_source: Option<ObjectId>,
     ) {
-        let board = self.layer_board();
         let source = LazyCell::new(|| {
             let source = damage_source?;
             Some(self.targeting_source(self.source_controller(source)?, source))
@@ -6797,21 +6781,33 @@ impl Game {
             }
             _ => false,
         };
+        self.add_player_replacements(candidates, player, damage_source, protects, || {
+            prevent_all_damage().into()
+        });
+    }
+
+    fn add_player_replacements(
+        &self,
+        candidates: &mut Candidates,
+        player: PlayerId,
+        fallback_source: Option<ObjectId>,
+        applies: impl Fn(&Modification) -> bool,
+        effect: impl Fn() -> CandidateEffect,
+    ) {
+        let board = self.layer_board();
         let statics = board.player_modifications[player.0]
             .iter()
-            .filter(|rule| protects(&rule.modification) && rule.applies(self))
-            .map(|rule| {
-                ReplacementCandidate::from_static(rule.source, rule.slot, prevent_all_damage())
-            });
+            .filter(|rule| applies(&rule.modification) && rule.applies(self))
+            .map(|rule| ReplacementCandidate::from_static(rule.source, rule.slot, effect()));
         let records = self
             .player_effects(player)
-            .filter(|record| protects(&record.modification))
+            .filter(|record| applies(&record.modification))
             .filter_map(|record| {
                 Some(ReplacementCandidate::effect_replacement(
-                    record.source_object.or(damage_source)?,
+                    record.source_object.or(fallback_source)?,
                     record,
                     player,
-                    prevent_all_damage(),
+                    effect(),
                 ))
             });
         candidates.extend(statics.chain(records));
@@ -8283,8 +8279,8 @@ mod tests {
 
     use super::{
         CandidateEffect, CounterKind, CounterProvenance, DamageRecipient, DamageSource,
-        DamageTransform, Decision, EventBatch, EventBinding, EventCause, LifeChangeCause,
-        ProposedDamageTarget, ProposedEvent, ReplacementCandidate, ReplacementEffect, ZoneEntry,
+        DamageTransform, Decision, EventBatch, EventBinding, EventCause, ProposedDamageTarget,
+        ProposedEvent, ReplacementCandidate, ReplacementEffect, ZoneEntry,
     };
 
     #[test]
@@ -9165,14 +9161,7 @@ mod tests {
         let (mut game, _) = game_with_ogre();
         let player = PlayerId(0);
         *game.state.life_mut(player).unwrap() = i32::MAX - 1;
-        let batch = game.event_batch(
-            EventBinding::None,
-            [ProposedEvent::LifeChange {
-                cause: LifeChangeCause::Effect,
-                player,
-                delta: 3,
-            }],
-        );
+        let batch = game.event_batch(EventBinding::None, [ProposedEvent::life_change(player, 3)]);
         let results = game.complete_immediate_batch(batch).unwrap();
         assert_eq!(game.state.players[0].life, i32::MAX);
         assert_eq!(results[0].life_delta, 1);
@@ -9304,11 +9293,7 @@ mod tests {
                     ..Default::default()
                 },
             );
-            let gain = ProposedEvent::LifeChange {
-                cause: LifeChangeCause::Effect,
-                player: life_player,
-                delta: 1,
-            };
+            let gain = ProposedEvent::life_change(life_player, 1);
             let events = if entry_player == active {
                 [gain, entry]
             } else {
@@ -10605,11 +10590,7 @@ mod tests {
             .collect();
         let batch = game.event_batch(
             EventBinding::None,
-            [ProposedEvent::LifeChange {
-                cause: LifeChangeCause::Effect,
-                player: PlayerId(0),
-                delta,
-            }],
+            [ProposedEvent::life_change(PlayerId(0), delta)],
         );
         (game, batch)
     }
@@ -11589,11 +11570,7 @@ mod tests {
         game.state.events.clear();
 
         assert!(game
-            .apply_immediate_event(ProposedEvent::LifeChange {
-                cause: LifeChangeCause::Effect,
-                player: PlayerId(0),
-                delta: -3,
-            })
+            .apply_immediate_event(ProposedEvent::life_change(PlayerId(0), -3))
             .unwrap());
 
         assert_eq!(game.state.players[0].life, 17);

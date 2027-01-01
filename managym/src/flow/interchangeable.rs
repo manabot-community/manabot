@@ -1905,7 +1905,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
 
     fn walk_event_batch(&mut self, batch: &EventBatch) {
         let EventBatch {
-            lifelink_proposed: _,
+            damage_consequences_proposed: _,
             has_mill: _,
             events,
             cursor: _,

@@ -3069,79 +3069,36 @@ be prevented and never triggers prevention abilities (CR 615.12–13).
 
 ### Life-loss replacements
 
-Suppose you are at 3 life on an opponent's turn with
-[Angel's Grace](../managym/cards/data/tsp.json) active
-(`Modification::DamageLifeFloor`) while that opponent controls
-[Bloodletter of Aclazotz](../managym/cards/data/lci.json)
-(`ReplacementEffect::ModifyLifeLoss` with `multiplier: 2`). When Lightning Bolt
-deals 3 damage to you, damage replacements finish first (CR 120.4b), then the
-resulting 3 life loss enters `ProposedEvent::LifeChange` (CR 120.3a, 120.4c)
-and pauses on `Decision::OrderReplacement` for you as the affected player
-(CR 616.1):
+Damage replacements settle first (CR 120.4b). Lifelink uses the damage dealt.
+The resulting life loss enters `ProposedEvent::LifeChange` (CR 120.3a, 120.4c),
+where the affected player orders competing replacements (CR 616.1).
 
-- Applying Bloodletter first doubles the loss to 6, and Angel's Grace then
-  floors your life total to `1`.
-- Applying Angel's Grace first reduces the 3 life loss to 2 (`3 -> 1`), and
-  Bloodletter then doubles that 2 life loss to 4, leaving you at `-1` life
-  (surviving the turn under Angel's Grace's `CantLoseAndOpponentsCantWin`).
+Suppose Lightning Bolt deals 3 damage to you on an opponent's turn. You have
+[Angel's Grace](../managym/cards/data/tsp.json) active and that opponent
+controls [Bloodletter of Aclazotz](../managym/cards/data/lci.json).
 
-At 5 life in the same matchup, Angel's Grace does not initially apply
-(`5 - 3 = 2`), so Bloodletter applies automatically (`3 -> 6`), after which
-Angel's Grace becomes applicable (CR 616.1e) and reduces your life total to `1`
-with no prompt.
+| Starting life | First replacement | Result |
+|---|---|---|
+| 3 | Bloodletter | Double the loss to 6, then Grace reduces it to 2. You end at 1. |
+| 3 | Grace | Reduce the loss to 2, then Bloodletter doubles it to 4. You survive at −1 under Grace. |
+| 5 | Bloodletter (automatic) | Only the doubled loss crosses the floor. Grace then applies automatically (CR 616.1e). You end at 1. |
 
-```jsonc
-// Bloodletter of Aclazotz: "If an opponent would lose life during your turn,
-// they lose twice that much life instead."
-{
-  "replace": "ActiveIf",
-  "active_if": "YourTurn",
-  "effect": {"replace": "ModifyLifeLoss", "who": "Opponent", "multiplier": 2}
-}
+`ReplacementEffect::ModifyLifeLoss` computes `lost * multiplier + additional`
+(defaults 1 and 0) for damage, direct loss, life payments, and setting a lower
+total (CR 119.5). Evaluate `who` and `ActiveIf` relative to the controller of
+the permanent or command-zone source (CR 114.4), or the affected player for
+a continuous `Modification::Replacement` on that player.
 
-// Angel's Grace: "Until end of turn, damage that would reduce your life total
-// to less than 1 reduces it to 1 instead."
-{
-  "effect": "ApplyContinuous",
-  "affected": {"Players": "You"},
-  "modification": "DamageLifeFloor",
-  "duration": "EndOfTurn"
-}
-```
+`Modification::DamageLifeFloor` from `ApplyContinuous` or `PlayerHas` applies
+only when damage would take a player from at least 1 life to below 1.
+It sets the loss to `life - 1`. At 1 life this ends replacement processing
+without a `LifeChanged` event. Infect (CR 120.3b) and locked life totals
+(CR 119.7–119.8) produce no damage life loss.
 
-`ReplacementEffect::ModifyLifeLoss { who, multiplier, additional }` turns
-`lost` life into `lost * multiplier + additional` (`multiplier` defaults to `1`
-and `additional` defaults to `0`). It works from battlefield permanents
-(`replacement_effects`), command-zone emblems and conspiracies (CR 114.4), and
-duration-limited continuous `Modification::Replacement` records on a player,
-including `ActiveIf`-wrapped effects. As with skip replacements, `who` and
-`ActiveIf` evaluate relative to the source's controller on a permanent or
-emblem and relative to the affected player on a player-attached continuous
-record.
-
-- `ModifyLifeLoss` applies to every form of life loss (`delta < 0`): direct
-  life-loss effects, paying life as a cost, setting a player's life total lower
-  (CR 119.5), and damage dealt to a player (CR 120.3a).
-- `Modification::DamageLifeFloor` (from `ApplyContinuous` or a battlefield
-  `PlayerHas` static) applies only to damage-caused life loss when the player's
-  life total is at least `1` and would drop below `1`. It sets the loss to
-  `life - 1` so the player's life total becomes `1`; at `1` life, the loss
-  becomes `0`, emitting no `LifeChanged` event and ending further life-loss
-  replacements (so tapping a painland at `1` life under Angel's Grace leaves
-  you at `1`). Direct life loss, paying life, infect damage (CR 120.3b), and
-  players whose life total can't change (CR 119.7–119.8) ignore it.
-- Damage replacements finish before life-loss replacements run (CR 120.4b–c).
-  With Twinflame Tyrant and Bloodletter of Aclazotz, a 3-damage hit doubles to
-  6 damage first, then doubles to 12 life lost. Lifelink sees the 6 damage
-  dealt.
-- When the board could supply a life-loss replacement, simultaneous hits
-  produce one damage life-loss proposal per damaged player. This includes
-  conditional effects such as Bloodletter on its controller's opponent's turn.
-  Otherwise, the engine preserves the 0.4.x replay order by committing life
-  loss with each hit. Two unblocked attackers can therefore produce one
-  `LifeChanged` event on the former board and two on the latter.
-
-[Bloodletter of Aclazotz](../managym/cards/data/lci.json) · [Angel's Grace](../managym/cards/data/tsp.json)
+When the board could supply a life-loss replacement, simultaneous hits produce
+one loss per damaged player, even if a condition like `YourTurn` is false.
+Otherwise the engine keeps the 0.4.x replay order and commits loss per hit.
+Two unblocked attackers can therefore trigger life loss once or twice.
 
 ### Skip replacements
 
@@ -3233,8 +3190,7 @@ Twinflame Tyrants turn 2 damage into 8, two Daunting Defenders reduce 3 damage
 to a Cleric you control to 1, two fixed `+1` damage replacements (such as
 non-legendary copies of Tomik, Izzet Sparkmage) turn 2 noncombat damage into 4,
 two Angels of Vitality turn 2 life gained into 4, two Bloodletters of Aclazotz
-turn 3 life lost into 12, two Angel's Graces collapse into one damage-life
-floor, two Anointed Processions create 4 tokens instead of 1, Doubling Season
+turn 3 life lost into 12, two copies of Angel's Grace offer one floor choice, two Anointed Processions create 4 tokens instead of 1, Doubling Season
 plus The Earth Crystal put 4 +1/+1 counters on a creature from an effect, and
 two non-legendary copies of The Water Crystal turn an opponent's mill 2 into
 mill 10 — all with no prompt. Genuine non-commuting choices still appear: two
