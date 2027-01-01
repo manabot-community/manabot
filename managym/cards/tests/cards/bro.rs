@@ -3436,6 +3436,41 @@ mod bro_spells {
     }
 
     #[test]
+    fn kaylas_command_counters_a_creature_and_searches_for_a_plains() {
+        use crate::support::inspect::{counters_of, zone_of};
+        use crate::support::play::select_card;
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Kayla's Command", "Gray Ogre"]);
+        auto(&mut s);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Kayla's Command");
+        choose_mode(&mut s, 1);
+        choose_mode(&mut s, 2);
+        let hand = hand_size(&s);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        // First prompt: the creature for the counter; second: the Plains.
+        let mut plains = None;
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect {
+            let Some(managym::agent::action::Action::SelectCard { object, .. }) =
+                s.action_space().actions.first().cloned()
+            else {
+                break;
+            };
+            if zone_of(&s, object) == Some(ZoneType::Library) {
+                plains = Some(object);
+            }
+            select_card(&mut s, object);
+        }
+        let plains = plains.expect("a Plains was offered from the library");
+        drain(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(zone_of(&s, plains), Some(ZoneType::Hand));
+        assert_eq!(hand_size(&s), hand + 1);
+    }
+
+    #[test]
     fn defabricate_counters_an_artifact_spell_and_exiles_it() {
         use crate::support::{inspect::stack_spell_card, play::cast_card};
         let mut s = five_color_setup(&["Defabricate", "Dredging Claw"]);
