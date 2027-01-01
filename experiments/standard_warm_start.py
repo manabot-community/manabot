@@ -76,8 +76,11 @@ ACTIVE_SECONDS = 14_400.0
 GRID = 50
 DEALS = 64
 DECISIONS_PER_UPDATE = tla_trophy.Config().decisions_per_update
-PARENT_TAU = 0.0067
 PARENT_RUN = "big_scene_9set_jace_r2/jace-geometric-fast@40902"
+PARENT_UPDATE = 2500
+# ab5398067400 IterationSchedule sampled before each update. After u2500,
+# 2500 of the 3999 intervals from iteration 1 to iteration 4000 have elapsed.
+PARENT_TAU = 0.1 / (1 + PARENT_UPDATE / (4000 - 1) * (10_000 - 1)) ** 0.3
 PARENT_FILE = "out/policies/00002500-ema.safetensors"
 PARENT_SHA256 = "d108602d94f5f6b9b2a5a1763571e0a9b9e3a51d80c555762d178e8cdcfda9ca"
 PARENT_BYTES = 168_156_896
@@ -87,7 +90,7 @@ GEO_FAST_U2500 = CheckpointRef(
     seed=40902,
     role="policy",
     name=PARENT_FILE,
-    at={"updates": 2500},
+    at={"updates": PARENT_UPDATE},
     artifact=ArtifactRef(
         uri=f"r2://manabot/jobs/{PARENT_RUN}/{PARENT_FILE}",
         sha256=PARENT_SHA256,
@@ -199,7 +202,7 @@ def training_jobs(revision: str | None = None) -> list[TrainingJob[Config]]:
                 ),
                 resources=Resources(vram_gb=20, ram_gb=16, vcpus=4),
                 max_hours=5.0,
-                max_usd=Decimal("2.45"),
+                max_usd=Decimal("2.50"),
                 max_attempts=6,
             )
         )
@@ -399,15 +402,16 @@ def _comparisons(state: ExperimentState) -> Iterator[Comparison]:
                 )
     for a, b in combinations(ARMS, 2):
         for seed in SEEDS:
-            yield Comparison(
-                f"{a}-{b}-{seed}",
-                (
-                    checkpoint_player(endpoints[a, seed]),
-                    checkpoint_player(endpoints[b, seed]),
-                ),
-                (f"h2h-{a}-{b}",),
-                ("train",),
-            )
+            left, right = runs[a, seed], runs[b, seed]
+            pairs = {(update, update): ["matched"]}
+            pairs.setdefault((max(left), max(right)), []).append("endpoint")
+            for (u, v), labels in pairs.items():
+                yield Comparison(
+                    f"{a}-{b}-{seed}-u{u}-u{v}",
+                    (checkpoint_player(left[u]), checkpoint_player(right[v])),
+                    tuple(f"{clock}-h2h-{a}-{b}" for clock in labels),
+                    ("train",),
+                )
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
@@ -490,6 +494,13 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 def report() -> Report:
     curves = []
     for clock in ("matched", "endpoint"):
+        for a, b in combinations(ARMS, 2):
+            curves.append(
+                Curve(
+                    title=f"{a} vs {b} ({clock})",
+                    matches=Matches(tag=f"train-{clock}-h2h-{a}-{b}"),
+                )
+            )
         for panel in (*SPLITS, *RETENTION):
             for anchor in ("parent", "native"):
                 curves.append(
@@ -516,13 +527,6 @@ def report() -> Report:
                     filter={"split": panel},
                 )
             )
-    for a, b in combinations(ARMS, 2):
-        curves.append(
-            Curve(
-                title=f"{a} vs {b} (endpoint)",
-                matches=Matches(tag=f"train-h2h-{a}-{b}"),
-            )
-        )
     return Report(
         title="Does Limited pretraining transfer to Standard?",
         summary="Compare two warm starts and a cold control at equal learner decisions, then check Limited retention.",

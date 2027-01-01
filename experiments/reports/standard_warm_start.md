@@ -56,11 +56,13 @@ Each cell counts games the parent played with that archetype. A dash means the p
 
 ## How to read the training comparison
 
-Can a Limited policy beat a model trained from scratch on Standard after the same number of learner decisions? I expect the warm start to help most on familiar combat decisions and the 20% Limited mix to preserve more Limited strength at a cost on Standard. The warm runs retain the parent's lower policy damping, so the comparison measures the whole transfer recipe. The six training runs have a combined cap of $14.70. Local evaluation costs $0 in rentals.
+Can a Limited policy beat a model trained from scratch on Standard after the same number of learner decisions? I expect the warm start to help most on familiar combat decisions and the 20% Limited mix to preserve more Limited strength at a cost on Standard. The warm runs retain the parent's lower policy damping, so the comparison measures the whole transfer recipe. The six training runs have a combined cap of $15.00. Local evaluation costs $0 in rentals.
 
-Start with the largest multiple of 50 updates saved by all six runs. Each update covers 16,384 learner decisions. Compare the two seeds separately before interpreting averages. The four-hour endpoints show how hardware placement and game length affect the result. A run that exhausts its budget early cannot stand in for a full endpoint.
+Start with the three in-meta head-to-head curves at the largest multiple of 50 updates saved by all six runs. Each pair plays the same 64 deals within each seed. Each update covers 16,384 learner decisions. Compare the two seeds separately before interpreting averages. Repeat those comparisons at the four-hour endpoints to see how placement and game length affect the result. A pair that finishes on the common update counts toward both readings once. A run that exhausts its budget early cannot stand in for a full endpoint.
 
-Both warm arms import only the u2500 EMA of the nine-set Limited champion. All arms start with empty AdamW moments, 0.01 decoupled weight decay and a fresh 25-update linear ramp to 0.0001. The rate stays there. Warm arms hold tau at 0.0067. The cold control starts at 0.1 with a power of 0.3.
+Both warm arms import only the u2500 EMA of the nine-set Limited champion. All arms start with empty AdamW moments, 0.01 decoupled weight decay and a fresh 25-update linear ramp to 0.0001. The rate stays there. The parent used plain Adam, so all three arms depart from its recipe. AdamW can shrink Limited-only word rows even when Standard games never touch them. This can affect measured forgetting.
+
+Warm arms hold tau at **0.00726433** (rounded). The parent's saved `_training/config.json` and final `attempts/2478.json` specify a 4,000-update iteration schedule with 10,000 reference steps. At commit `ab5398067400`, the first and last iterations span 3,999 intervals. The next step after u2500 therefore uses `0.1 / (1 + 2500 / 3999 × 9999)^0.3`. The cold control starts at 0.1 with a power of 0.3.
 
 Held-out TLA, FDN and DFT pools test retention with another 64 deals per set. DFT has 100 playable held-out pools. After 50 disjoint pairings, 28 pools return with different opponents.
 
@@ -117,7 +119,9 @@ The audit deliberately oversampled five control and synergy decks. The baseline 
 
 ## Launch decision
 
-Keep the four-hour target and **$2.45 per run**. On 2026-12-31, `rp-l40s-p2` initially reached its machine limit. When capacity returned, Etude rejected the paired quote at $1.09 per machine-hour. Even splitting 4.5 hours evenly would cost $2.4525 per seed, just over the cap. Etude also rejected `rp-pro6000-s8` at $2.69 per machine-hour. The `vast-4090-s2` provider had no available machines. No provider returned a qualifying quote. No GPU was rented. Recheck before launch and allow at least 4.5 funded hours per run including setup. The job timeout is five hours.
+**Hold launch.** On 2026-12-31 Etude rejected all three paired `rp-l40s-p2` quotes (`warm-standard-pure`, `warm-standard-mix`, `cold-standard`) at $1.09 per machine-hour. No GPU was rented.
+
+The rejection returned the hourly rate only. Etude's scheduler prices **5.25 hours** for a new rental, combining the five-hour job timeout with the template's 900-second startup reserve. With two equal seeds, that implies **$2.86125 per run**, above the $2.50 cap. The earlier $2.4525 estimate assumed 4.5 hours. Keep the four-hour active target and $15.00 total cap. At this timeout a fresh paired rental fits at $0.95 per machine-hour or less.
 
 Use the [local evaluation instructions](../README.md#standard-constructed-warm-start-experiment) for scoring. For training, quote each arm separately so Etude only considers its two seeds. An unfiltered launch can also queue paid evaluation. The L40S fits both seeds, a 4090 fits one run and a PRO 6000 fits four. Repeat the quotes with the corresponding template if placement changes. Only after approval and a fitting quote for all six runs, remove `--quote` to submit.
 
@@ -136,6 +140,8 @@ The comparison was specified in `52a657ce26`. The frozen checkpoint is `big_scen
 On 2026-12-31, CPU smoke training saved one update per arm without loading parent weights. Etude reopened the three checkpoints, completed all three smoke matches with zero failures in 25.6 seconds and rendered the report in 0.3 seconds. A separate test loaded the actual parent into the policy and EMA and checked the empty AdamW state. The M4 Max MLX bfloat16 audit took 52.0 seconds for play and replay, with 1.14 GiB peak process RSS.
 
 The single-worker MLX bfloat16 baseline took 140.1 seconds including startup. Etude recorded `standard-train-1dc8410d7b47`, `standard-held_out_archetype-e728f487b0a8` and `standard-held_out_late-a378e49fffba`. Each stored tournament contributed 64 completed matches with four valid legs. We joined the parent’s `plays` rows (seat 0) to deliveries by run and match and verified scores, seats and cutoff counts against all 768 game records.
+
+The pre-launch replay used a fresh local track and the revised scoring sources (`3dd03e3e2d07`, previously `8afdf21dd058`). It took 152.1 seconds with one MLX worker and 1.27 GiB peak process RSS. All three tournament IDs, 768 winners and four clipped choices matched the published baseline. Seven games followed different action sequences despite matching policy seeds through the first difference. Five changed length, giving **72,980** parent decisions on replay. The traces omit action probabilities, so the cause is unresolved. The tables above use the original **72,984** decisions in `baseline.json`.
 
 Fetch `admission.json` (all lists), `audit.json` (self-play) and `baseline.json` (one row per parent game with replay digest and clipped choices) together.
 

@@ -469,8 +469,8 @@ ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 
 ```text
 experiments/standard_warm_start.py: ok, as a first launch sees it (no stored runs)
-training  6 runs, up to 30 machine-hours, $14.70
-  standard_warm_start/warm-standard-pure@40901  max_hours 5.0  max_usd 2.45
+training  6 runs, up to 30 machine-hours, $15.00
+  standard_warm_start/warm-standard-pure@40901  max_hours 5  max_usd 2.50
   ...
 ```
 
@@ -484,8 +484,9 @@ training  6 runs, up to 30 machine-hours, $14.70
   `batch_closure="exact-quota"`, `checkpoint_weights="ema"`,
   `checkpoint_learner=False`, and a fresh AdamW optimizer (0.01 decoupled
   weight decay) with a fresh WSD warmup/plateau LR schedule (`peak_lr=1e-4`,
-  `final_lr=1e-5`, 25-update warmup). Warm arms hold the parent's mature
-  `tau` (`0.0067`, `tau_power=0.0`).
+  `final_lr=1e-5`, 25-update warmup). Warm arms hold the parent's
+  `tau` after 2,500 updates of its 4,000-update iteration schedule
+  (about `0.00726433`, `tau_power=0.0`).
   `cold-standard` keeps the fresh `tau` schedule (`tau_scale=0.1`,
   `tau_power=0.3`).
 - **Local `$0` safety audit and zero-shot baseline:** `audit` runs
@@ -520,7 +521,8 @@ training  6 runs, up to 30 machine-hours, $14.70
   Aggro`, `Orzhov Amalia`, `UW Control`, `>= 36` swaps from `train`), held-out
   late-event Standard (`>= 5` swaps from `train`), and Limited retention (`TLA`,
   `FDN`, `DFT`; `MSH` excluded), against `geo-fast-u2500` and `native-v4`.
-  In-meta endpoint head-to-heads pair arms within each seed. Standard seatings
+  In-meta head-to-heads pair all three arms within each seed at both the
+  common update and the four-hour endpoints. Standard seatings
   carry `arch:<slug>` and `macro:<bucket>` tags for both decks. The `plays`
   table labels each participant by the deck it piloted. Read results at
   macro-bucket resolution
@@ -528,9 +530,10 @@ training  6 runs, up to 30 machine-hours, $14.70
   descriptive.
 - **Quoting, launching, and reporting:** Each training job requests
   `Resources(vram_gb=20, ram_gb=16, vcpus=4)` (`max_hours=5.0`,
-  `max_usd=Decimal("2.45")`, `$14.70` total cap), packing 2/2 on `rp-l40s-p2`,
-  1/1 on `vast-4090-s2`, and 4/4 on `rp-pro6000-s8`. Check the quote before
-  launching so each run stays within `$2.45` for at least `4.5h`. Select each
+  `max_usd=Decimal("2.50")`, `$15.00` total cap), packing 2/2 on `rp-l40s-p2`,
+  1/1 on `vast-4090-s2`, and 4/4 on `rp-pro6000-s8`. Check that the quote covers
+  the full timeout and startup within `$2.50` per run (5.25 hours for a fresh
+  L40S pair at the recorded 900-second startup reserve). Select each
   job explicitly to pair its two seeds on an L40S. An unfiltered launch can
   also rent a machine for the baseline. Use the template's delivery storage
   (`r2://manabot/jobs`) and check all three quotes before committing funds.

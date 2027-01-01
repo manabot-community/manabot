@@ -1,10 +1,11 @@
 """Transfer the real EMA through self-play admission and exercise paired evaluation."""
 
 from dataclasses import replace
+from itertools import combinations
 from pathlib import Path
 from random import Random
 
-from etude.checkpoints import CheckpointRecord
+from etude.checkpoints import CheckpointRecord, PolicyKey
 from etude.eval.records import Match
 from etude.jobs import Checkpoints, ExperimentState, TrainingRunSummary
 from etude.records import ArtifactRef
@@ -73,6 +74,9 @@ def test_fresh_warmup_preserves_parent_damping_and_isolates_formats(
     monkeypatch.setattr(
         limited_pools, "playable_population_pools", lambda pop, split: (pool,)
     )
+    # Frozen IterationSchedule.at(2501), the next step after the u2500 EMA.
+    position = 1 + (2501 - 1) / (4000 - 1) * 9999
+    assert study.PARENT_TAU == pytest.approx(0.1 / position**0.3)
     for job in study.training_jobs():
         config = job.config
         inputs = {entry.name: entry for entry in job.inputs}
@@ -122,6 +126,7 @@ def test_shared_grid_ignores_hourly_saves_and_keeps_full_endpoints() -> None:
                 CheckpointRecord(
                     experiment=run.experiment,
                     run=name,
+                    policy=PolicyKey(job=arm, seed=seed),
                     ordinal=i,
                     at={
                         "updates": u,
@@ -138,20 +143,34 @@ def test_shared_grid_ignores_hourly_saves_and_keeps_full_endpoints() -> None:
             runs.append(replace(run, state="finished", checkpoints=checkpoints))
     state = ExperimentState(experiment="standard_warm_start", runs=tuple(runs))
     assert len(list(study._comparisons(replace(state, runs=tuple(runs[:-1]))))) == 1
-    first = runs[0]
-    stop = first.checkpoints[1].model_copy(
-        update={"at": {"updates": 100, "training_seconds": 14400}}
-    )
-    shorter = replace(first, checkpoints=Checkpoints([stop]))
+
+    def finish_at_grid(run: TrainingRunSummary) -> TrainingRunSummary:
+        stop = run.checkpoints[1].model_copy(
+            update={"at": {"updates": 100, "training_seconds": 14400}}
+        )
+        return replace(run, checkpoints=Checkpoints([stop]))
+
+    shorter = finish_at_grid(runs[0])
     shared = list(study._comparisons(replace(state, runs=(shorter, *runs[1:]))))
     assert (
         sum("matched-parent" in c.tags and "endpoint-parent" in c.tags for c in shared)
+        == 1
+    )
+    second = finish_at_grid(runs[2])
+    shared_pair = replace(state, runs=(shorter, runs[1], second, *runs[3:]))
+    pair = "h2h-warm-standard-pure-warm-standard-mix"
+    assert (
+        sum(
+            f"matched-{pair}" in c.tags and f"endpoint-{pair}" in c.tags
+            for c in study._comparisons(shared_pair)
+        )
         == 1
     )
     jobs = study.eval_jobs(state)
     assert {j.name for j in jobs} == {
         f"standard-{p}" for p in (*study.SPLITS, "TLA", "FDN", "DFT")
     }
+    curves = {curve.matches.tag for curve in study.report().evals}
     for job in jobs:
         panel = job.name.removeprefix("standard-")
         for clock, updates in (("matched", {100}), ("endpoint", set(range(114, 120)))):
@@ -162,6 +181,20 @@ def test_shared_grid_ignores_hourly_saves_and_keeps_full_endpoints() -> None:
             ]
             assert len(seats) == 6 * 64
             assert {s.players[0].checkpoint.at["updates"] for s in seats} == updates
+            if panel == "train":
+                tags = {
+                    f"train-{clock}-h2h-{a}-{b}" for a, b in combinations(study.ARMS, 2)
+                }
+                assert tags <= curves
+                h2h = [s for s in job.tournament.seatings if tags.intersection(s.tags)]
+                assert len(h2h) == 3 * 2 * 64
+                assert {
+                    p.checkpoint.at["updates"] for s in h2h for p in s.players
+                } == updates
+                for s in h2h:
+                    a, b = (p.checkpoint.policy for p in s.players)
+                    assert a.seed == b.seed
+                    assert f"train-{clock}-h2h-{a.job}-{b.job}" in s.tags
         if panel in study.RETENTION:
             pairs = set()
             for seat in seats[::6]:
