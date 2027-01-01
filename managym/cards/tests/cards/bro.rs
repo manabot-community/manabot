@@ -3972,16 +3972,22 @@ mod compositions {
             s.action_space().actions.iter().any(choice),
             "a copy choice is offered"
         );
-        let opponent_sees = |s: &crate::support::game::Scenario, card: managym::state::game_object::ObjectId| {
-            let obs = Observation::for_player(s.game(), PlayerId(1));
-            obs.agent_cards
-                .iter()
-                .chain(&obs.opponent_cards)
-                .any(|o| o.zone == ZoneType::Library && o.id == s.game().state[card].id.0 as i32)
-        };
+        let opponent_sees =
+            |s: &crate::support::game::Scenario, card: managym::state::game_object::ObjectId| {
+                let obs = Observation::for_player(s.game(), PlayerId(1));
+                obs.agent_cards.iter().chain(&obs.opponent_cards).any(|o| {
+                    o.zone == ZoneType::Library && o.id == s.game().state[card].id.0 as i32
+                })
+            };
         assert!(opponent_sees(&s, pinned[0]), "revealed Clone is public");
-        assert!(opponent_sees(&s, pinned[1]), "revealed Hill Giant is public");
-        assert!(!opponent_sees(&s, pinned[2]), "unrevealed Firebomb is hidden");
+        assert!(
+            opponent_sees(&s, pinned[1]),
+            "revealed Hill Giant is public"
+        );
+        assert!(
+            !opponent_sees(&s, pinned[2]),
+            "unrevealed Firebomb is hidden"
+        );
         let before = Observation::for_player(s.game(), PlayerId(1))
             .to_json()
             .matches("Goblin Firebomb")
@@ -4039,7 +4045,10 @@ mod compositions {
             .iter()
             .filter(|id| s.game().state[**id].name == "Animate Dead")
             .count();
-        assert_eq!(in_graveyard, 1, "the Aura goes to the graveyard, not the library");
+        assert_eq!(
+            in_graveyard, 1,
+            "the Aura goes to the graveyard, not the library"
+        );
     }
 
     /// 2022-10-14 ruling: "can't be countered" beats ward's counter, so Raze
@@ -4465,11 +4474,20 @@ mod compositions {
         let plays_land_back_face = |s: &mut crate::support::game::Scenario| {
             s.game_mut().scenario_refresh_priority().unwrap();
             s.action_space().actions.iter().any(|a| {
-                matches!(a, Action::PlayLand { profile: SpellProfile::BackFace, .. })
+                matches!(
+                    a,
+                    Action::PlayLand {
+                        profile: SpellProfile::BackFace,
+                        ..
+                    }
+                )
             })
         };
         s.set_player_mana_pool(1, "3U");
-        assert!(!castable(&mut s, card), "front face is short by the {{2}} tax");
+        assert!(
+            !castable(&mut s, card),
+            "front face is short by the {{2}} tax"
+        );
         s.set_player_mana_pool(1, "");
         assert!(plays_land_back_face(&mut s), "back-face land needs no mana");
         s.set_player_mana_pool(1, "4U");
