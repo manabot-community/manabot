@@ -1,0 +1,14 @@
+at: f95be21ecea8add82e36d3fb4824472e0911cf09
+first:
+  - path: managym/README.md
+    why: Documents cast-move affordability and pre-floating
+  - path: managym/src/compiler/facts.rs
+    why: FactMask::zone_move shared mask
+  - path: managym/src/flow/play.rs
+    why: Fork for cast, announced-board checks
+  - path: managym/src/flow/action.rs
+  - path: managym/src/flow/game.rs
+  - path: managym/src/flow/mana/preview.rs
+    why: Preview uses announced board
+  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
+    why: Incident regression tests
