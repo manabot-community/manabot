@@ -1239,6 +1239,7 @@ effect_variants! {
     ChooseDamageSource,
     VentureIntoTheDungeon,
     EnterRoom,
+    ExileFaceDownPiles,
 }
 
 /// One value of every `Effect` variant.
