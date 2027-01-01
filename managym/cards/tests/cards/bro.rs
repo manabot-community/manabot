@@ -3531,6 +3531,51 @@ mod noncreature_permanents_2 {
     }
 
     #[test]
+    fn slagstone_refinery_triggers_when_a_nontoken_artifact_is_exiled_but_not_returned_to_hand() {
+        let mut s = five_color_setup(&["Slagstone Refinery", "Sol Ring"]);
+        enter_and_settle(&mut s, "Slagstone Refinery");
+        let ring = enter_and_settle(&mut s, "Sol Ring");
+        move_and_settle(&mut s, ring, ZoneType::Hand);
+        assert!(s
+            .battlefield_permanents_named(0, "Powerstone Token")
+            .is_empty());
+        let ring = enter_and_settle(&mut s, "Sol Ring");
+        move_and_settle(&mut s, ring, ZoneType::Exile);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Powerstone Token").len(),
+            1
+        );
+    }
+
+    #[test]
+    fn thran_vigil_counts_an_artifact_card_leaving_your_graveyard() {
+        let mut s = five_color_setup(&["Thran Vigil", "Gray Ogre", "Sol Ring"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_and_settle(&mut s, "Thran Vigil");
+        let card = crate::support::game::plant_in_graveyard(&mut s, 0, "Sol Ring");
+        let object = crate::support::inspect::now(&s, card);
+        move_and_settle(&mut s, object, ZoneType::Hand);
+        for _ in 0..4 {
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(Target::Permanent(ogre)));
+            }
+            settle(&mut s);
+        }
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
+    fn teferi_spirit_token_has_vigilance() {
+        let mut s = five_color_setup(&["Teferi, Temporal Pilgrim", "Gray Ogre"]);
+        let teferi =
+            crate::support::game::planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 4);
+        activate(&mut s, teferi, 1);
+        settle(&mut s);
+        let spirit = permanent_named(&s, "Spirit Token");
+        assert!(keywords(&s, spirit).has(Keyword::Vigilance));
+    }
+
+    #[test]
     fn saheeli_enters_with_three_loyalty() {
         let mut s = five_color_setup(&["Saheeli, Filigree Master"]);
         let id = crate::support::play::enter_and_settle(&mut s, "Saheeli, Filigree Master");
