@@ -133,6 +133,7 @@ from .deck_pools import (
     is_pool_key,
     parse_pool_key,
     resolve_deck_pool,
+    sample_deck_payload,
     set_deck_pools,
 )
 from .deck_presets import DECK_PRESETS, DeckPreset
@@ -3835,16 +3836,33 @@ def get_deck_presets() -> dict[str, tuple[DeckPreset, ...]]:
     return {"presets": DECK_PRESETS}
 
 
-@app.get("/api/deck-pools")
-async def get_deck_pools() -> dict[str, Any]:
+async def _load_deck_pools() -> None:
     if not deck_pools():
         defaults = await asyncio.to_thread(ensure_default_deck_pools)
         if defaults and not deck_pools():
             set_deck_pools(defaults)
+
+
+@app.get("/api/deck-pools", dependencies=[Depends(_load_deck_pools)])
+def get_deck_pools() -> dict[str, Any]:
     pools = deck_pool_catalog()
     if academy_mode() == "hosted":
-        pools = [pool for pool in pools if not str(pool.get("id", "")).endswith("train")]
+        pools = [pool for pool in pools if _is_hosted_allowed_pool(pool["key"])]
     return {"pools": pools}
+
+
+@app.get("/api/deck-pools/{pool_id}/sample", dependencies=[Depends(_load_deck_pools)])
+def sample_deck_pool(pool_id: str, colors: str | None = None) -> JSONResponse:
+    pool = deck_pools().get(pool_id)
+    if pool is None or (
+        academy_mode() == "hosted" and not _is_hosted_allowed_pool(pool.key)
+    ):
+        raise HTTPException(404, "Unknown deck pool.")
+    try:
+        sample = sample_deck_payload(pool, colors)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return JSONResponse(sample, headers={"Cache-Control": "no-store"})
 
 
 # Analysis re-executes the game. A new rules build gets its own sample.

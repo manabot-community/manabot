@@ -107,6 +107,26 @@ def hosted_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         set_deck_pools(None)
 
 
+def test_hosted_sample_excludes_training_splits(hosted_env) -> None:
+    client, _ = hosted_env
+    set_deck_pools([
+        _sample_limited_pool(),
+        _train_pool(),
+        DeckPool(id="tdm-train", label="Train", decks=_train_pool().decks),
+    ])
+    for pool_id in ("train", "tdm-train"):
+        assert client.get(f"/api/deck-pools/{pool_id}/sample").status_code == 404
+
+    response = client.get("/api/deck-pools/held-out/sample?colors=U")
+    assert response.status_code == 200
+    sample = response.json()
+    assert sample["name"] == "TLA Trophy · U · bbb"
+    assert sample["source"] == "20 Island\n20 Wind Drake\n"
+    assert sample["sideboard"] == []
+    assert sample["main"][1]["is_creature"]
+    assert sample["main"][1]["mana_value"] == 3
+
+
 def test_hosted_mode_gates_local_and_global_endpoints(hosted_env) -> None:
     client, _ = hosted_env
 

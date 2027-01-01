@@ -24,6 +24,7 @@ from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
 import managym
+from managym.academy.deck_sources import _card_metadata_index
 from managym.disclosure import DecklistDisclosure
 
 POOL_ID_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+$")
@@ -153,6 +154,28 @@ def deck_to_source(deck: managym.Deck) -> str:
             f"{count} {name}" for name, count in sorted(deck.sideboard.items())
         )
     return "\n".join(lines) + "\n"
+
+
+def sample_deck_payload(pool: DeckPool, colors: str | None) -> dict[str, Any]:
+    """Deal a build and its remaining pool, preserving the exact import names."""
+    named = pool.sample(random.SystemRandom(), colors=colors)
+    metadata = _card_metadata_index()
+
+    def cards(counts: dict[str, int]) -> list[dict[str, Any]]:
+        return [
+            {**metadata[name.lower()], "name": name, "count": count}
+            for name, count in sorted(counts.items())
+        ]
+
+    return {
+        "pool_key": pool.key,
+        "set_code": pool.set_code,
+        "name": named.name,
+        "colors": named.colors,
+        "main": cards(named.deck.main),
+        "sideboard": cards(named.deck.sideboard),
+        "source": deck_to_source(named.deck),
+    }
 
 
 def deck_file_payload(

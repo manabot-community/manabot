@@ -176,6 +176,63 @@ def test_color_filtered_pool_and_mirror_resolution() -> None:
         set_deck_pools([])
 
 
+def test_sample_pool_filters_and_describes_both_zones(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ACADEMY_MODE", "full")
+    deck = managym.Deck({"Island": 18, "Forest": 18, "Opt": 4}, {"Llanowar Elves": 2})
+    pool = DeckPool(
+        id="tdm-train",
+        label="Tarkir",
+        set_code="TDM",
+        decks=(
+            NamedDeck("Green", managym.Deck({"Forest": 40})),
+            NamedDeck("Simic", deck),
+        ),
+    )
+    set_deck_pools([pool])
+    try:
+        client = TestClient(app)
+        path = "/api/deck-pools/tdm-train/sample"
+        response = client.get(path, params={"colors": "gu"})
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        sample = response.json()
+        assert sample["pool_key"] == pool.key
+        assert sample["set_code"] == "TDM"
+        assert sample["name"] == "Simic"
+        assert sample["colors"] == "UG"
+        assert sample["source"] == "18 Forest\n18 Island\n4 Opt\nSideboard\n2 Llanowar Elves\n"
+        assert sample["main"][0] == {
+            "name": "Forest",
+            "count": 18,
+            "mana_value": 0,
+            "colors": ["G"],
+            "is_land": True,
+            "is_creature": False,
+        }
+        assert sample["main"][2] == {
+            "name": "Opt",
+            "count": 4,
+            "mana_value": 1,
+            "colors": ["U"],
+            "is_land": False,
+            "is_creature": False,
+        }
+        assert sample["sideboard"] == [
+            {
+                "name": "Llanowar Elves",
+                "count": 2,
+                "mana_value": 1,
+                "colors": ["G"],
+                "is_land": False,
+                "is_creature": True,
+            }
+        ]
+        assert client.get(path, params={"colors": "R"}).status_code == 400
+        assert client.get("/api/deck-pools/missing/sample").status_code == 404
+    finally:
+        set_deck_pools(None)
+
+
 def test_api_inspect_coverage_and_moxfield_url() -> None:
     client = TestClient(app)
 
