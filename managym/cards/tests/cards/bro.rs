@@ -3489,6 +3489,208 @@ mod noncreature_permanents_2 {
         assert_eq!(pt(&s, ogre), base, "a non-artifact creature is unchanged");
     }
 
+    /// Saheeli's first ability: nothing is tapped on activation, and the artifact is chosen
+    /// as the ability resolves (after the scry); declining taps nothing and draws nothing.
+    #[test]
+    fn saheelis_first_ability_chooses_the_artifact_to_tap_as_it_resolves() {
+        use crate::support::{inspect::hand, play::select_card};
+        use managym::agent::action::ActionSpaceKind;
+
+        let mut s = five_color_setup(&["Saheeli, Filigree Master", "Sol Ring"]);
+        let saheeli =
+            crate::support::game::planeswalker_with_loyalty(&mut s, "Saheeli, Filigree Master", 5);
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let ring_card = crate::support::inspect::card_of(&s, ring);
+        activate(&mut s, saheeli, 0);
+        assert!(
+            !tapped(&s, ring),
+            "no artifact is tapped while the ability is on the stack"
+        );
+        let mut declined = s.clone();
+        let hand_before = hand(&s, 0).len();
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::ScryCard { .. }));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, ring_card);
+        settle(&mut s);
+        assert!(tapped(&s, ring));
+        assert_eq!(hand(&s, 0).len(), hand_before + 1);
+
+        resolve_top(&mut declined);
+        choose(&mut declined, |a| matches!(a, Action::ScryCard { .. }));
+        choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut declined);
+        assert!(!tapped(&declined, ring));
+        assert_eq!(hand(&declined, 0).len(), hand_before);
+    }
+
+    /// Activates Saheeli's -4 once per turn across two turns so she grants two emblems.
+    fn two_saheeli_emblems(cards: &[&str]) -> crate::support::game::Scenario {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(cards);
+        let saheeli =
+            crate::support::game::planeswalker_with_loyalty(&mut s, "Saheeli, Filigree Master", 9);
+        activate(&mut s, saheeli, 2);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Command), 1);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        activate(&mut s, saheeli, 2);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Command), 2);
+        s
+    }
+
+    fn castable_with(s: &mut crate::support::game::Scenario, name: &str, pool: &str) -> bool {
+        use crate::support::{game::force_new_card_in_hand, inspect::can_cast};
+        let card = force_new_card_in_hand(s, 0, name);
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        can_cast(s, card)
+    }
+
+    /// Each emblem applies independently: two emblems make artifact creatures +2/+2 and
+    /// artifact spells cost {2} less.
+    #[test]
+    fn two_saheeli_emblems_stack_their_pump_and_cost_reduction() {
+        let mut s = two_saheeli_emblems(&["Saheeli, Filigree Master", "Rusted Sentinel", "Symmetry Matrix"]);
+        let sentinel = s.force_permanent_on_battlefield(0, "Rusted Sentinel");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(pt(&s, sentinel), (3 + 2, 4 + 2));
+        assert!(!castable_with(&mut s, "Symmetry Matrix", "1"));
+        assert!(castable_with(&mut s, "Symmetry Matrix", "2"));
+    }
+
+    /// The emblem only reduces generic mana: {1}{G} is never cheaper than {G}.
+    #[test]
+    fn saheelis_emblem_cannot_reduce_colored_mana() {
+        let mut s = two_saheeli_emblems(&["Saheeli, Filigree Master", "Ozolith, the Shattered Spire"]);
+        assert!(!castable_with(&mut s, "Ozolith, the Shattered Spire", "1"));
+        assert!(castable_with(&mut s, "Ozolith, the Shattered Spire", "G"));
+    }
+
+    /// Static Net leaving before its exile trigger resolves: the target is never exiled.
+    #[test]
+    fn static_net_leaving_before_its_trigger_resolves_exiles_nothing() {
+        use crate::support::{game::move_card, play::enter_until_target};
+        let mut s = five_color_setup(&["Static Net", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let net = enter_until_target(&mut s, "Static Net");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        move_card(&mut s, net, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    }
+
+    /// Two one-shot effects: the exile happens as the trigger resolves, and the card returns
+    /// immediately after Static Net later leaves the battlefield.
+    #[test]
+    fn static_net_exiles_on_resolution_and_returns_the_card_after_it_leaves() {
+        use crate::support::{game::move_card, play::enter_until_target};
+        let mut s = five_color_setup(&["Static Net", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let net = enter_until_target(&mut s, "Static Net");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 1);
+        move_card(&mut s, net, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    }
+
+    /// Power equal to toughness is judged on the entering creature as modified by the
+    /// replacement effect that makes it a copy: Clone (0/0) copying a 6/4 does not trigger.
+    #[test]
+    fn symmetry_matrix_judges_a_clone_by_the_creature_it_copies() {
+        use managym::agent::action::ActionSpaceKind;
+        for (copied, triggers) in [("Gray Ogre", true), ("Craw Wurm", false)] {
+            let mut s = five_color_setup(&["Symmetry Matrix", "Clone", copied]);
+            s.force_permanent_on_battlefield(0, "Symmetry Matrix");
+            let target = s.force_permanent_on_battlefield(1, copied);
+            cast(&mut s, "Clone");
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+            assert!(s.choose_target(Target::Permanent(target)));
+            s.set_player_mana_pool(0, "1");
+            for _ in 0..6 {
+                if s.action_space().kind == ActionSpaceKind::PayOrNot {
+                    break;
+                }
+                if s.action_space().kind == ActionSpaceKind::Priority
+                    && s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty()
+                {
+                    break;
+                }
+                s.pass_priority();
+            }
+            assert_eq!(
+                s.action_space().kind == ActionSpaceKind::PayOrNot,
+                triggers,
+                "Clone as {copied}"
+            );
+        }
+    }
+
+    /// Protection from everything: the attacker's combat damage to you is prevented.
+    #[test]
+    fn the_stasis_coffin_prevents_damage_and_stops_targeting() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            inspect::offered_targets,
+            play::{attack_with, cast_card},
+        };
+        use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+        let mut s = five_color_setup(&["The Stasis Coffin", "Gray Ogre", "Lightning Bolt"]);
+        let coffin = s.force_permanent_on_battlefield(0, "The Stasis Coffin");
+        clear_summoning_sickness(&mut s, coffin);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, coffin, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let life = s.life(0);
+        s.advance_to_active_step(1, StepKind::Main);
+        let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        s.set_player_mana_pool(1, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, bolt);
+        let targets = offered_targets(&s);
+        assert!(!targets.contains(&Target::Player(PlayerId(0))));
+        assert!(targets.contains(&Target::Player(PlayerId(1))));
+        let mut attack = s.clone();
+        let ogre = attack.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut attack, ogre);
+        attack.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut attack, ogre);
+        attack.advance_to_active_step(1, StepKind::PostcombatMain);
+        assert_eq!(attack.life(0), life);
+    }
+
+    /// Damage that can't be prevented still reaches a player with protection from everything.
+    #[test]
+    fn the_stasis_coffin_does_not_stop_unpreventable_damage() {
+        use crate::support::play::attack_with;
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["The Stasis Coffin", "Questing Beast"]);
+        let coffin = s.force_permanent_on_battlefield(0, "The Stasis Coffin");
+        clear_summoning_sickness(&mut s, coffin);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, coffin, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let life = s.life(0);
+        s.advance_to_active_step(1, StepKind::Main);
+        let beast = s.force_permanent_on_battlefield(1, "Questing Beast");
+        clear_summoning_sickness(&mut s, beast);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, beast);
+        s.advance_to_active_step(1, StepKind::PostcombatMain);
+        assert_eq!(s.life(0), life - 4);
+    }
+
     #[test]
     fn tocasias_dig_site_taps_for_colorless_and_surveils_for_three() {
         let mut s = five_color_setup(&["Tocasia's Dig Site"]);
