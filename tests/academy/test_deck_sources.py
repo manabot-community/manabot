@@ -90,7 +90,7 @@ def test_import_url_mtggoldfish_and_archidekt(monkeypatch: pytest.MonkeyPatch) -
         if url == "https://www.mtggoldfish.com/deck/12345":
             return "<html><head><title>Mono Red Burn Deck</title></head></html>"
         if url == "https://www.mtggoldfish.com/deck/download/12345":
-            return "20 Mountain\n4 Lightning Bolt\n\n2 Negate\n"
+            return "20 Mountain\n4 Lightning Bolt\n\n2 Lorien Revealed\n"
         if url == "https://archidekt.com/api/decks/999/":
             return json.dumps(
                 {
@@ -130,6 +130,7 @@ def test_import_url_mtggoldfish_and_archidekt(monkeypatch: pytest.MonkeyPatch) -
     assert gf["inspection"]["admitted"] is True
     assert gf["inspection"]["main_count"] == 24
     assert gf["inspection"]["sideboard_count"] == 2
+    assert "Sideboard\n2 Lórien Revealed" in gf["source"]
 
     arch = deck_sources.import_deck_from_url("https://archidekt.com/decks/999/blue_control")
     assert arch["status"] == "ok"

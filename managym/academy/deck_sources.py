@@ -35,9 +35,10 @@ _BASIC_LAND_COLORS = {
     "mountain": "R",
     "forest": "G",
 }
-_SEVENTEEN_LANDS_FIXES = {
+_CARD_NAME_FIXES = {
     "Bespoke B?": "Bespoke Bō",
     "All Good Things . . .": "All Good Things...",
+    "Lorien Revealed": "Lórien Revealed",
 }
 
 _MAX_URL_BYTES = 512 * 1024
@@ -102,10 +103,7 @@ def _strip_card_decorations(raw_name: str) -> str:
     # Normalize single-slash split cards (`Fire / Ice` -> `Fire // Ice`).
     if " / " in name and " // " not in name:
         name = _SINGLE_SLASH_SPLIT_RE.sub(" // ", name)
-    # Normalize 17Lands ASCII substitutions.
-    if name in _SEVENTEEN_LANDS_FIXES:
-        name = _SEVENTEEN_LANDS_FIXES[name]
-    return name
+    return _CARD_NAME_FIXES.get(name, name)
 
 
 def normalize_decklist_source(
@@ -126,7 +124,7 @@ def normalize_decklist_source(
     saw_explicit_section = False
     had_commander = False
     had_maybeboard = False
-    stripped_printing = False
+    normalized_names = False
 
     def emit(text: str, orig_line: int) -> None:
         out_lines.append(text)
@@ -197,7 +195,7 @@ def normalize_decklist_source(
         count_str, raw_card = match.groups()
         card_name = _strip_card_decorations(raw_card)
         if card_name != raw_card.strip():
-            stripped_printing = True
+            normalized_names = True
         if section == "main":
             saw_main_entry = True
         emit(f"{count_str} {card_name}", idx)
@@ -208,8 +206,8 @@ def normalize_decklist_source(
         )
     if had_maybeboard:
         notes.append("Ignored Maybeboard / Considering section.")
-    if stripped_printing:
-        notes.append("Normalized printing/set tags to card names.")
+    if normalized_names:
+        notes.append("Normalized card names and printing tags.")
 
     normalized_text = ("\n".join(out_lines) + "\n") if out_lines else ""
     return NormalizedDecklist(

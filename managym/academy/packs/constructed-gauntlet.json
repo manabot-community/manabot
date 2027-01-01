@@ -306,5 +306,59 @@
       "4 Spell Pierce",
       "1 Turn Inside Out"
     ]
+  },
+  {
+    "archetype": "Burn",
+    "format": "Pauper",
+    "date": "2026-12-29",
+    "source_url": "https://www.mtggoldfish.com/deck/8086823",
+    "lines": [
+      "4 Chain Lightning",
+      "4 Fireblast",
+      "4 Ghitu Lavarunner",
+      "4 Keldon Marauders",
+      "4 Lava Spike",
+      "4 Lightning Bolt",
+      "18 Mountain",
+      "3 Reckless Impulse",
+      "4 Rift Bolt",
+      "4 Skewer the Critics",
+      "4 Voldaren Epicure",
+      "3 Wrenn's Resolve",
+      "Sideboard",
+      "2 Cast into the Fire",
+      "3 End the Festivities",
+      "4 Pyroblast",
+      "3 Smash to Smithereens",
+      "3 Tormod's Crypt"
+    ]
+  },
+  {
+    "archetype": "Blue Terror",
+    "format": "Pauper",
+    "date": "2026-12-26",
+    "source_url": "https://www.mtggoldfish.com/deck/8083811",
+    "lines": [
+      "2 Artful Dodge",
+      "4 Brainstorm",
+      "4 Counterspell",
+      "4 Cryptic Serpent",
+      "2 Deem Inferior",
+      "1 Deprive",
+      "3 Dispel",
+      "14 Island",
+      "4 Lórien Revealed",
+      "4 Mental Note",
+      "4 Ponder",
+      "4 Preordain",
+      "2 Sleep of the Dead",
+      "4 Thought Scour",
+      "4 Tolarian Terror",
+      "Sideboard",
+      "4 Annul",
+      "4 Blue Elemental Blast",
+      "3 Gut Shot",
+      "4 Hydroblast"
+    ]
   }
 ]

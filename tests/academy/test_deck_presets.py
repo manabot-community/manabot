@@ -19,6 +19,12 @@ def test_gauntlet_admits_complete_lists() -> None:
     decks = json.loads(path.read_text(encoding="utf-8"))
     assert 6 <= len(decks) == len({d["source_url"] for d in decks}) <= 10
     assert len({(d["archetype"], d["format"]) for d in decks}) == len(decks)
+    assert {
+        d["archetype"]: (d["source_url"], d["date"]) for d in decks if d["format"] == "Pauper"
+    } == {
+        "Burn": ("https://www.mtggoldfish.com/deck/8086823", "2026-12-29"),
+        "Blue Terror": ("https://www.mtggoldfish.com/deck/8083811", "2026-12-26"),
+    }
     for deck in decks:
         assert deck["archetype"].strip()
         assert deck["format"] in {"Standard", "Pioneer", "Pauper"}
