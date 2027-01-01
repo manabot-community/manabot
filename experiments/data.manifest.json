@@ -78426,6 +78426,14 @@
    "sha256": "6ab4464e64503c7e06f512f227feb6335e219921f72e4f0ba85333bbbfce3fb9",
    "bytes": 107608
   },
+  "experiments/data/standard_warm_start/admission.json": {
+   "sha256": "cb4acd75dbbab67ea2a351d3190a4a67a81ab4c2b922dc5d4dae6c22c2e2cc16",
+   "bytes": 13532
+  },
+  "experiments/data/standard_warm_start/audit.json": {
+   "sha256": "90c63b9d9bdc6686dbd2f975ff3740ab70b10055366d76e674ff32fca100dd0c",
+   "bytes": 13198
+  },
   "experiments/data/state-representation-5da5f4/allocation.json": {
    "sha256": "b4e386ed185f149b27cfe013452cdd1863c08bcf368939863e9d113bbfa807c4",
    "bytes": 1107
