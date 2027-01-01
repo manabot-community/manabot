@@ -16659,3 +16659,188 @@ fn forage_mana_projects_only_the_payers_receipt_and_offers() {
         assert_eq!(game.state.suspended_decision, before);
     }
 }
+
+fn check_damage_life_loss_order(game: &Game, floor: bool) {
+    let defender = PlayerId(1);
+    assert!(matches!(
+        &game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { player, candidates }
+            if *player == defender && candidates.len() == 2
+    ));
+    assert_eq!(game.action_space().unwrap().player, Some(defender));
+    check_views(game, |input| {
+        if input.viewer == defender {
+            assert!(ask_text(input).contains(&EventWord::Damage.word()));
+            let choices: Vec<_> = offers(input).collect();
+            assert_ne!(choices[0].target, choices[1].target);
+            assert_ne!(choices[0].literal, choices[1].literal);
+            assert_eq!(
+                choices.iter().any(|edge| edge
+                    .literal
+                    .contains(&variant("ReplacementEffect::DamageLifeFloor"))),
+                floor
+            );
+        }
+    });
+    let waiting = |name, frames| {
+        let mut branch = game.fork_observed();
+        hand_card(&mut branch, defender, name);
+        project_for_player(&branch, PlayerId(0), usize::MAX, frames)
+            .unwrap()
+            .admit()
+            .unwrap()
+    };
+    for frames in [false, true] {
+        let view = waiting("Lightning Bolt", frames);
+        assert_eq!(view, waiting("Mountain", frames));
+        assert!(view.action_metadata.is_empty());
+    }
+}
+
+#[test]
+fn damage_life_loss_order_replays_angels_grace_from_cold() {
+    use crate::{
+        agent::env::GameSnapshot,
+        flow::state_edit::{CardDestination, GameStateEdit},
+    };
+    let mut env = replay_position(
+        DecklistMode::Closed,
+        &["Lightning Bolt", "Angel's Grace"],
+        &["Bloodletter of Aclazotz", "Mountain"],
+        "Plains",
+        0,
+    );
+    env.edit_game_state([
+        GameStateEdit::SetLife { player: 1, life: 3 },
+        GameStateEdit::MoveCard {
+            player: 1,
+            name: "Angel's Grace".into(),
+            zone: None,
+            to: CardDestination::Hand,
+        },
+        GameStateEdit::MoveToBattlefield {
+            player: 1,
+            name: "Plains".into(),
+            zone: None,
+            controller: None,
+            ready: true,
+            tapped: false,
+            attached_to: None,
+        },
+    ])
+    .unwrap();
+    take_offer(&mut env, |a| {
+        matches!(
+            a,
+            Action::CastSpell {
+                player: PlayerId(0),
+                ..
+            }
+        )
+    });
+    take_offer(&mut env, |a| {
+        matches!(
+            a,
+            Action::ChooseTarget {
+                target: Target::Player(PlayerId(1)),
+                ..
+            }
+        )
+    });
+    take_offer(&mut env, |a| {
+        matches!(
+            a,
+            Action::CastSpell {
+                player: PlayerId(1),
+                ..
+            }
+        )
+    });
+    pass_until_offer(&mut env, |a| matches!(a, Action::ChooseMode { .. }));
+    let game = env.game.as_ref().unwrap();
+    check_damage_life_loss_order(game, true);
+    let json = env.snapshot().unwrap().to_replay_json().unwrap();
+    for (slot, action) in game.action_space().unwrap().actions.iter().enumerate() {
+        let mut cold = GameSnapshot::from_replay_json(&json)
+            .unwrap()
+            .restore(Default::default())
+            .unwrap();
+        let mut fork = env.fork().unwrap();
+        assert_eq!(cold.state_digest().unwrap(), env.state_digest().unwrap());
+        assert_eq!(fork.state_digest().unwrap(), env.state_digest().unwrap());
+        fork.step(slot as i64).unwrap();
+        cold.step(slot as i64).unwrap();
+        assert_eq!(cold.state_digest().unwrap(), fork.state_digest().unwrap());
+        let first = game.action_description(action).unwrap();
+        let expected = if first.starts_with("Angel's Grace") {
+            -1
+        } else {
+            1
+        };
+        assert_eq!(cold.game.as_ref().unwrap().state.players[1].life, expected);
+    }
+}
+
+#[test]
+fn damage_life_loss_order_replays_distinct_modifiers() {
+    use crate::state::{ability::Actor, card::ReplacementEffect};
+    let mut game = priority_fixture(&[
+        "Bloodletter of Aclazotz",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Mountain",
+    ]);
+    game.scenario_force_battlefield(PlayerId(0), "Bloodletter of Aclazotz", true)
+        .unwrap();
+    let ogre = game
+        .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    let object = game.permanent_object(ogre).unwrap();
+    game.state[object]
+        .replacement_effects
+        .push(ReplacementEffect::ModifyLifeLoss {
+            who: Actor::You,
+            multiplier: 1,
+            additional: 1,
+        });
+    hand_card(&mut game, PlayerId(0), "Lightning Bolt");
+    *game.state.mana_pool_mut(PlayerId(0)) = Mana::parse("R").into();
+    game.scenario_refresh_priority().unwrap();
+    let mut replay = game.clone();
+    replay_choice(&mut game, &mut replay, |a| {
+        matches!(a, Action::CastSpell { .. })
+    });
+    replay_choice(&mut game, &mut replay, |a| {
+        matches!(
+            a,
+            Action::ChooseTarget {
+                target: Target::Player(PlayerId(1)),
+                ..
+            }
+        )
+    });
+    replay_resolution(&mut game, &mut replay);
+    check_damage_life_loss_order(&game, false);
+    for slot in 0..2 {
+        let mut fork = game.fork_unobserved();
+        let mut branch = replay.clone();
+        replay_choice(
+            &mut fork,
+            &mut branch,
+            |a| matches!(a, Action::ChooseMode {mode, ..} if *mode == slot),
+        );
+        let pack = default_content_pack();
+        assert_eq!(fork.state_digest_over(pack), branch.state_digest_over(pack));
+        let first = game
+            .action_description(&game.action_space().unwrap().actions[slot])
+            .unwrap();
+        assert_eq!(
+            fork.state.players[1].life,
+            if first.starts_with("Gray Ogre") {
+                12
+            } else {
+                13
+            }
+        );
+    }
+}

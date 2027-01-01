@@ -458,7 +458,7 @@ impl PaymentProfileBuilder {
                 self.flags
                     .include_if(PaymentMask::WRITES_NON_PT, keywords.has(Keyword::Haste));
             }
-            LifeTotalCantChange | CantGainLife | ExileLibraryInsteadOfPayLife => {
+            DamageLifeFloor | LifeTotalCantChange | CantGainLife | ExileLibraryInsteadOfPayLife => {
                 self.flags.include(PaymentMask::LIFE_REPLACEMENTS)
             }
             FirstCoinFlipWins
@@ -565,7 +565,6 @@ impl PaymentProfileBuilder {
             | SpendAnyColorToCast(_)
             | SpendAnyColorToActivate(_)
             | CantLoseAndOpponentsCantWin
-            | DamageLifeFloor
             | PayLifeToAddMana
             | SetEnchant(_)
             | Hexproof => {}
@@ -662,8 +661,11 @@ impl PaymentProfileBuilder {
     }
 
     pub(in crate::flow) fn add_effect(&mut self, modification: &Modification) {
-        if let Modification::Replacement(effect) = modification {
-            self.add_replacement(effect);
+        if matches!(
+            modification,
+            Modification::Replacement(_) | Modification::DamageLifeFloor
+        ) {
+            self.add_static_modification(modification);
         }
     }
 
@@ -1098,7 +1100,27 @@ fn mana_departure_reads_include_both_output_and_condition() {
     assert!(departure_reads(&ability).is_none());
 }
 
-/// A life-cost mana ability is only worth probing when a static reads life.
+#[cfg(test)]
+#[test]
+fn damage_life_floor_couples_mana_activations_for_printed_and_resolved_effects() {
+    let mut printed = PaymentProfileBuilder::default();
+    let mut resolved = PaymentProfileBuilder::default();
+    let floor = Modification::DamageLifeFloor;
+    printed.add_static_modification(&floor);
+    resolved.add_effect(&floor);
+    for builder in [printed, resolved] {
+        assert!(!builder.allows_independent_taps());
+        let profile = builder.finish(StateReads::default(), StateReads::default());
+        assert!(profile.activation_mutates(
+            ActivationFacts {
+                life: true,
+                ..Default::default()
+            },
+            Help::default(),
+        ));
+    }
+}
+
 #[cfg(test)]
 #[test]
 fn life_cost_activation_ignores_speed_only_reads() {

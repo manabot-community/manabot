@@ -15,9 +15,9 @@ use crate::{
     flow::{
         decision::{AfterNaming, Decision, Execution, RootCompletion},
         proposed_event::{
-            CandidateEffect, DiscardCause, EventBatch, EventBinding, MemberQuestion,
-            ProposedDamageTarget, ProposedEvent, ReplacementCandidate, ReplacementFocus,
-            TokenSource, ZoneEntry,
+            CandidateEffect, DiscardCause, EventBatch, EventBinding, LifeChangeCause,
+            MemberQuestion, ProposedDamageTarget, ProposedEvent, ReplacementCandidate,
+            ReplacementFocus, TokenSource, ZoneEntry,
         },
     },
     state::{
@@ -342,17 +342,25 @@ impl Projection<'_> {
             ProposedEvent::LifeChange {
                 player,
                 delta,
-                lifelink,
+                cause,
             } => {
                 let mut terms = program(delta)?;
-                if lifelink.is_some() {
-                    terms.push(EventWord::Lifelink.word());
-                }
+                let source = match cause {
+                    LifeChangeCause::Lifelink(source) => {
+                        terms.push(EventWord::Lifelink.word());
+                        Some(*source)
+                    }
+                    LifeChangeCause::Damage => {
+                        terms.push(EventWord::Damage.word());
+                        frame.source()
+                    }
+                    LifeChangeCause::Effect => frame.source(),
+                };
                 (
                     EventWord::LifeChange,
                     terms,
                     Some(self.target(Target::Player(*player))),
-                    lifelink.or(frame.source()),
+                    source,
                 )
             }
             ProposedEvent::ZoneMove {
