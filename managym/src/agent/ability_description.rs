@@ -5659,7 +5659,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Scry { count } => format!("Scry {}", value_description(triggering.targeting_only(), count)),
         ManifestDread => "Manifest dread".into(),
         Cloak => "Cloak the top card of your library".into(),
-        ExileFaceDownPiles { per_pile } => format!("Separate the exiled cards into a pile of the first {per_pile} and a pile of the rest, both face down. Turn one pile face up. An opponent chooses a pile to put into your hand and the other into your graveyard."),
+        ExileFaceDownPiles { per_pile, .. } => format!("Exile the top {per_pile} cards of your library in a face-down pile, then another {per_pile} in a second face-down pile, looking at each. Turn one pile face up. An opponent chooses a pile to put into your hand and the other into your graveyard."),
         SeparatePiles { permanents_of: Some(player), .. } => {
             let player = player_description(triggering, player);
             format!("Separate all permanents {player} controls into two piles. That player sacrifices all permanents in the pile of their choice.")

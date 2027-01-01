@@ -2307,7 +2307,10 @@ impl Decision {
                 ..
             }
             | Self::ChoosePile {
-                outcome: PileOutcome::SacrificeChosen,
+                outcome:
+                    PileOutcome::SacrificeChosen
+                    | PileOutcome::ExileTurnFaceUp
+                    | PileOutcome::ExileHandOrGraveyard,
                 ..
             } => None,
             Self::PartitionPiles {
@@ -2383,9 +2386,14 @@ impl Decision {
     /// viewer's projection and both samplers read this one classification.
     pub fn publicly_revealed(&self) -> &[ObjectId] {
         match self {
-            // Battlefield permanents are already public.
+            // Battlefield permanents are already public, and exiled piles
+            // are owned by `FaceDownExile` (turned-up cards are public in
+            // exile), not by the decision.
             Self::ChoosePile {
-                outcome: PileOutcome::SacrificeChosen,
+                outcome:
+                    PileOutcome::SacrificeChosen
+                    | PileOutcome::ExileTurnFaceUp
+                    | PileOutcome::ExileHandOrGraveyard,
                 ..
             }
             | Self::PartitionPiles {
@@ -2441,6 +2449,10 @@ impl Decision {
                 ..
             } => &object_ids[*next..],
             _ if !self.publicly_revealed().is_empty() => self.publicly_revealed(),
+            Self::ChoosePile {
+                outcome: PileOutcome::ExileTurnFaceUp | PileOutcome::ExileHandOrGraveyard,
+                ..
+            } => &[],
             Self::ChoosePile { face_up, .. } => face_up,
             _ => self
                 .library_inspection()

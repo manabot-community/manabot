@@ -8050,10 +8050,55 @@ impl Game {
                     outcome: PileOutcome::SacrificeChosen,
                 })
             }
-            Effect::ExileFaceDownPiles { per_pile } => {
+            Effect::ExileFaceDownPiles {
+                per_pile,
+                separated: false,
+            } => {
+                // CR 608.2c: two sequential exile batches, each looked at by
+                // the controller; the first pile is remembered between them.
+                let pile = || {
+                    let mut exile = Effect::move_to(
+                        ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(*per_pile as i32))),
+                        ZoneType::Exile,
+                    );
+                    if let Effect::Move { face_down, .. } = &mut exile {
+                        *face_down = true;
+                    }
+                    exile
+                };
+                let look = || Effect::MayLookAtWhileExiled {
+                    what: ObjectSelector::Moved,
+                    viewer: ExileViewer::SourceController,
+                    condition: None,
+                    until: Default::default(),
+                };
+                let program = frame.program.edit();
+                program.push_front(Effect::ExileFaceDownPiles {
+                    per_pile: *per_pile,
+                    separated: true,
+                });
+                program.push_front(look());
+                program.push_front(pile());
+                program.push_front(Effect::Remember {
+                    what: ObjectSelector::Moved,
+                });
+                program.push_front(look());
+                program.push_front(pile());
+                None
+            }
+            Effect::ExileFaceDownPiles {
+                separated: true, ..
+            } => {
                 let owner = frame.actor;
-                let looked = frame.results().moved.clone();
-                let face_up: Vec<_> = looked.iter().copied().take(*per_pile).collect();
+                let second = frame.results().moved.clone();
+                let face_up: Vec<_> = frame
+                    .scope()
+                    .remembered
+                    .iter()
+                    .map(|binding| binding.object)
+                    .filter(|object| !second.contains(object))
+                    .collect();
+                let looked: Vec<_> = face_up.iter().chain(&second).copied().collect();
                 Some(Decision::ChoosePile {
                     player: owner,
                     owner,

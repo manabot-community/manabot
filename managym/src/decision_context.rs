@@ -1592,7 +1592,7 @@ impl Game {
                     outcome: crate::flow::decision::PileOutcome::ExileTurnFaceUp,
                     ..
                 } => (
-                    "choose_pile",
+                    "turn_pile_face_up",
                     "Choose which pile of face-down exiled cards to turn face up. The other pile stays face down.",
                 ),
                 Decision::ChoosePile {

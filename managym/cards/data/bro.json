@@ -2659,8 +2659,6 @@
     "mana_cost": "{3}{B}",
     "types": ["Instant"],
     "spell_effects": [
-      {"effect": "Move", "face_down": true, "what": {"LibraryTop": 6}, "to": "Exile"},
-      {"effect": "MayLookAtWhileExiled", "what": "Moved", "viewer": "SourceController"},
       {"effect": "ExileFaceDownPiles", "per_pile": 3},
       {"effect": "LoseLife", "player": "You", "amount": 3}
     ],

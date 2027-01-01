@@ -3180,6 +3180,23 @@ fn project_decision(out: &mut Projection<'_, '_>, decision: &Decision) -> Result
             }
         }
         Decision::ChoosePile {
+            owner,
+            looked,
+            face_up,
+            outcome: PileOutcome::ExileTurnFaceUp,
+            ..
+        } => {
+            // Both piles are face down: only the seat that looked at them
+            // sees their membership.
+            if visible.shares(*owner) {
+                out.object_ids(field::FIRST_PILE, face_up);
+                out.object_ids(
+                    field::SECOND_PILE,
+                    &pile_members(looked, face_up, 1).collect::<Vec<_>>(),
+                );
+            }
+        }
+        Decision::ChoosePile {
             looked,
             face_up,
             public,

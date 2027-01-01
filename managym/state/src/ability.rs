@@ -6804,13 +6804,19 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         permanents_of: Option<PlayerSelector>,
     },
-    /// Separate the objects the latest `Move` moved into two piles (CR 700.3):
-    /// the first `per_pile` (top first) and the rest, both exiled face down
-    /// (CR 406.3). The controller turns one pile face up, then an opponent
-    /// chooses a pile for the controller's hand; the other goes to their
-    /// graveyard.
+    /// Exile the top `per_pile` cards of the controller's library face down
+    /// as a pile, then another `per_pile` as a second pile (CR 406.3, 608.2c:
+    /// two sequential exile batches, each looked at by the controller). The
+    /// controller turns one pile face up, then an opponent chooses a pile for
+    /// the controller's hand (CR 700.3); the other goes to their graveyard.
+    ///
+    /// Resolution expands the authored form into the two batches followed by
+    /// the pile choice (`separated`), which reads the first pile from the
+    /// remembered objects and the second from the latest `Move`.
     ExileFaceDownPiles {
         per_pile: usize,
+        #[serde(default, skip_serializing_if = "crate::is_zero")]
+        separated: bool,
     },
     /// Surveil `count` (CR 701.25): look at the top cards and put any
     /// number of them into the graveyard, then order the kept cards on top.

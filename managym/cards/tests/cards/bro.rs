@@ -5165,7 +5165,10 @@ mod bro_spells {
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         cast(&mut s, "Lay Down Arms");
         assert!(s.choose_target(Target::Permanent(ogre)));
-        let object = s.game().state.permanents[plains[0]].as_ref().unwrap().object;
+        let object = s.game().state.permanents[plains[0]]
+            .as_ref()
+            .unwrap()
+            .object;
         crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
         settle(&mut s);
         assert!(s.game().state.permanents[ogre].is_some());
@@ -5343,6 +5346,73 @@ mod bro_spells {
         let mine = Observation::for_player(s.game(), PlayerId(0));
         assert_eq!(in_exile(&theirs.opponent_cards), 3);
         assert_eq!(in_exile(&mine.agent_cards), 6);
+    }
+
+    #[test]
+    fn hostile_negotiations_hides_both_piles_from_the_opponent_until_one_is_turned_up() {
+        use managym::agent::observation::Observation;
+        let mut s = five_color_setup(&["Hostile Negotiations"]);
+        auto(&mut s);
+        cast(&mut s, "Hostile Negotiations");
+        let known = |s: &crate::support::game::Scenario| -> usize {
+            s.game()
+                .known_decklist(PlayerId(1))
+                .unwrap()
+                .known_main
+                .values()
+                .sum()
+        };
+        let before = known(&s);
+        crate::support::play::resolve_top(&mut s);
+        let theirs = Observation::for_player(s.game(), PlayerId(1));
+        assert_eq!(
+            theirs
+                .opponent_cards
+                .iter()
+                .filter(|c| c.zone == ZoneType::Exile)
+                .count(),
+            0,
+            "no exiled identity is visible while both piles are face down"
+        );
+        assert_eq!(known(&s), before);
+    }
+
+    /// Ruling 22685b6885f6: a four-card library makes piles of 3 and 1; the
+    /// controller may turn either face up and the opponent takes either (mode 0 is the turned-up pile).
+    #[test]
+    fn hostile_negotiations_with_four_cards_makes_piles_of_three_and_one() {
+        for (turn, takes, hand) in [(0, 0, 3), (0, 1, 1), (1, 0, 1), (1, 1, 3)] {
+            let mut s = five_color_setup(&["Hostile Negotiations"]);
+            auto(&mut s);
+            let spell = find_owned_card(&s, 0, "Hostile Negotiations");
+            let library: Vec<_> = s
+                .game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Library, PlayerId(0))
+                .iter()
+                .copied()
+                .collect();
+            for object in library.into_iter().filter(|o| *o != spell).skip(4) {
+                s.game_mut()
+                    .state
+                    .place_object(object, PlayerId(0), ZoneType::Exile);
+            }
+            cast(&mut s, "Hostile Negotiations");
+            let hand_before = s.zone_size(0, ZoneType::Hand);
+            let exile_before = s.zone_size(0, ZoneType::Exile);
+            crate::support::play::resolve_top(&mut s);
+            choose_mode(&mut s, turn);
+            assert_eq!(s.zone_size(0, ZoneType::Exile) - exile_before, 4);
+            choose_mode(&mut s, takes);
+            drain(&mut s);
+            assert_eq!(
+                s.zone_size(0, ZoneType::Hand) - hand_before,
+                hand,
+                "turn {turn} takes {takes}"
+            );
+            assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+        }
     }
 
     #[test]
