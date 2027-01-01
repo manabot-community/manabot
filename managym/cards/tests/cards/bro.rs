@@ -3636,6 +3636,46 @@ mod bro_spells {
         )
     }
 
+    fn hostile_negotiations_with_library(keep: usize) -> (i32, usize, usize, usize) {
+        let mut s = five_color_setup(&["Hostile Negotiations"]);
+        auto(&mut s);
+        let library: Vec<_> = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .iter()
+            .copied()
+            .collect();
+        let spell = find_owned_card(&s, 0, "Hostile Negotiations");
+        for object in library.into_iter().filter(|o| *o != spell).skip(keep) {
+            s.game_mut()
+                .state
+                .place_object(object, PlayerId(0), ZoneType::Exile);
+        }
+        let life = s.life(0);
+        cast(&mut s, "Hostile Negotiations");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let exile = s.zone_size(0, ZoneType::Exile);
+        crate::support::play::resolve_top(&mut s);
+        drain(&mut s);
+        (
+            s.life(0) - life,
+            s.zone_size(0, ZoneType::Hand) - hand,
+            s.zone_size(0, ZoneType::Library),
+            s.zone_size(0, ZoneType::Exile) - exile,
+        )
+    }
+
+    #[test]
+    fn hostile_negotiations_with_a_short_library_still_loses_3_and_empties_it() {
+        for keep in [0, 2] {
+            let (life, hand, library, exiled) = hostile_negotiations_with_library(keep);
+            assert_eq!((life, library), (-3, 0), "keep {keep}");
+            assert!(hand <= keep && exiled == 0, "keep {keep}: {hand} {exiled}");
+        }
+    }
+
     #[test]
     fn hostile_negotiations_gives_the_opponents_pile_and_bins_the_other_then_loses_3() {
         for (face_up_pile, takes) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
