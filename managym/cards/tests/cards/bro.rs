@@ -3720,6 +3720,32 @@ mod bro_spells {
         assert!(s.game().state.permanents[token].is_some());
     }
 
+    /// CR 608.2b: with its only target illegal, the spell does nothing, so
+    /// same-name tokens are not exiled.
+    #[test]
+    fn legions_to_ashes_with_an_illegal_target_fizzles_and_exiles_no_tokens() {
+        let mut s = five_color_setup(&["Legions to Ashes", "Gray Ogre"]);
+        auto(&mut s);
+        let target = s
+            .game_mut()
+            .create_token("token.powerstone", PlayerId(1))
+            .unwrap();
+        let twin = s
+            .game_mut()
+            .create_token("token.powerstone", PlayerId(1))
+            .unwrap();
+        cast(&mut s, "Legions to Ashes");
+        assert_eq!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::ChooseTarget
+        );
+        assert!(s.choose_target(Target::Permanent(target)));
+        let object = s.game().state.permanents[target].as_ref().unwrap().object;
+        crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s.game().state.permanents[twin].is_some());
+    }
+
     fn hostile_negotiations_pick(face_up_pile: usize, opponent_takes: usize) -> (i32, [usize; 4]) {
         let mut s = five_color_setup(&["Hostile Negotiations"]);
         auto(&mut s);
