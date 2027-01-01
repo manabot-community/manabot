@@ -3017,4 +3017,32 @@ mod mom_permanents {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
         assert_eq!(s.zone_size(0, ZoneType::Exile), hand);
     }
+
+    fn equip_to(s: &mut crate::support::game::Scenario, equipment: &str, creature: &str) -> managym::state::game_object::PermanentId {
+        use managym::state::game_object::AttachmentTarget;
+        let host = s.force_permanent_on_battlefield(0, creature);
+        let host_object = s.game().state.permanents[host].as_ref().unwrap().object;
+        let gear = s.force_permanent_on_battlefield(0, equipment);
+        s.game_mut().state.permanents[gear].as_mut().unwrap().attached_to =
+            Some(AttachmentTarget::Permanent(host_object));
+        host
+    }
+
+    /// Beamtown Beatstick gives +1/+0 and menace to the equipped creature.
+    #[test]
+    fn beamtown_beatstick_gives_plus_one_power_and_menace() {
+        let mut s = five_color_setup(&["Beamtown Beatstick", "Gray Ogre"]);
+        let ogre = equip_to(&mut s, "Beamtown Beatstick", "Gray Ogre");
+        assert_eq!(observed(&s, ogre).power, 3);
+        assert_eq!(observed(&s, ogre).toughness, 2);
+    }
+
+    /// Bladed Battle-Fan gives +1/+0 only.
+    #[test]
+    fn bladed_battle_fan_gives_plus_one_power() {
+        let mut s = five_color_setup(&["Bladed Battle-Fan", "Gray Ogre"]);
+        let ogre = equip_to(&mut s, "Bladed Battle-Fan", "Gray Ogre");
+        assert_eq!(observed(&s, ogre).power, 3);
+        assert_eq!(observed(&s, ogre).toughness, 2);
+    }
 }
