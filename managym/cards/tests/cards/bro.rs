@@ -2689,6 +2689,13 @@ mod one_with_the_multiverse {
                 .any(|l| l.contains("without paying its mana cost") && l.contains(ENGINE)),
             "{labels:?}"
         );
+        let free: Vec<_> = labels
+            .iter()
+            .filter(|l| l.contains("without paying its mana cost"))
+            .collect();
+        let distinct: std::collections::HashSet<_> = free.iter().collect();
+        assert_eq!(free.len(), distinct.len(), "copies are indistinguishable: {free:?}");
+        assert!(free.iter().all(|l| l.contains("object ")), "{free:?}");
         for id in &ids[..2] {
             assert!(castable(&mut s, *id));
             cast_card(&mut s, *id);

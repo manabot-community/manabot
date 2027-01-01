@@ -477,8 +477,8 @@ impl Game {
                                     .zone_of(*object)
                                     .map_or("outside the game", zone_word);
                                 format!(
-                                    "from {zone} without paying its mana cost ({})",
-                                    self.state[source].name
+                                    "from {zone} without paying its mana cost ({}, object {})",
+                                    self.state[source].name, self.state[source].id.0
                                 )
                             }
                             (
