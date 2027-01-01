@@ -1,0 +1,1 @@
+- Use the shared sidebar as the slide-over whenever review is open, including when a tracker or pinned card shares it. Keep key-moment navigation open for repeated jumps. Hide returns focus to the toggle just like Escape.
