@@ -3443,3 +3443,390 @@ mod creatures_part_1 {
         let _ = attack_with;
     }
 }
+
+mod creatures_part_2 {
+    use super::{powerstones, pt, settle_targeting};
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+            force_new_card_in_hand, plant_in_graveyard, put_onto_battlefield,
+        },
+        inspect::{can_activate, can_cast, hand, offered_cards, permanent_named, tapped, zone_of},
+        play::{
+            activate, activate_card, attack_with, choose_mode, pass_until, pay_or_decline, settle,
+        },
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{PermanentId, PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    fn has(s: &crate::support::game::Scenario, id: PermanentId, keyword: Keyword) -> bool {
+        s.game().characteristics(id).keywords.has(keyword)
+    }
+
+    fn enter_modal(name: &str, mode: usize) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&[name, "Gray Ogre"]);
+        put_onto_battlefield(&mut s, 0, name);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, mode);
+        s
+    }
+
+    #[test]
+    fn arbalest_engineers_pings_any_target() {
+        let mut s = enter_modal("Arbalest Engineers", 0);
+        settle_targeting(&mut s, Target::Player(PlayerId(1)));
+        assert_eq!(s.life(1), 19);
+    }
+
+    #[test]
+    fn arbalest_engineers_pumps_a_creature_with_trample_and_haste() {
+        let mut s = five_color_setup(&["Arbalest Engineers", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        put_onto_battlefield(&mut s, 0, "Arbalest Engineers");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert_eq!(pt(&s, ogre), (3, 3));
+        assert!(has(&s, ogre, Keyword::Trample) && has(&s, ogre, Keyword::Haste));
+    }
+
+    #[test]
+    fn arbalest_engineers_and_opportunist_create_tapped_powerstones() {
+        let mut s = enter_modal("Arbalest Engineers", 2);
+        settle(&mut s);
+        assert_eq!(powerstones(&s, 0), vec![true]);
+        let mut s = five_color_setup(&["Argothian Opportunist"]);
+        crate::support::play::enter_and_settle(&mut s, "Argothian Opportunist");
+        assert_eq!(powerstones(&s, 0), vec![true]);
+    }
+
+    #[test]
+    fn artificers_dragon_pumps_only_artifact_creatures_present_on_resolution() {
+        let mut s = five_color_setup(&["Artificer's Dragon", "Haywire Mite", "Gray Ogre"]);
+        let dragon = s.force_permanent_on_battlefield(0, "Artificer's Dragon");
+        let mite = s.force_permanent_on_battlefield(0, "Haywire Mite");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, dragon, 0);
+        settle(&mut s);
+        assert_eq!(pt(&s, dragon), (5, 4));
+        assert_eq!(pt(&s, mite), (2, 1));
+        assert_eq!(pt(&s, ogre), (2, 2));
+        let later = s.force_permanent_on_battlefield(0, "Haywire Mite");
+        assert_ne!(later, mite, "a second Mite enters after the pump resolved");
+        assert_eq!(pt(&s, later), (1, 1));
+    }
+
+    #[test]
+    fn artificers_dragon_unearths_with_haste_and_is_exiled_when_it_dies() {
+        let mut s = five_color_setup(&["Artificer's Dragon", "Lightning Bolt"]);
+        let card = plant_in_graveyard(&mut s, 0, "Artificer's Dragon");
+        s.set_player_mana_pool(0, "3RR");
+        activate_card(&mut s, card, 1);
+        settle(&mut s);
+        let dragon = permanent_named(&s, "Artificer's Dragon");
+        assert!(has(&s, dragon, Keyword::Haste));
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn ashnods_harvester_exiles_a_card_from_either_graveyard_when_attacking() {
+        for owner in [0, 1] {
+            let mut s = five_color_setup(&["Ashnod's Harvester", "Gray Ogre"]);
+            let harvester = s.force_permanent_on_battlefield(0, "Ashnod's Harvester");
+            clear_summoning_sickness(&mut s, harvester);
+            let card = plant_in_graveyard(&mut s, owner, "Gray Ogre");
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, harvester);
+            settle_targeting(&mut s, Target::GraveyardCard(card));
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile), "owner {owner}");
+        }
+    }
+
+    #[test]
+    fn ashnods_harvester_unearths_and_attacks_immediately() {
+        let mut s = five_color_setup(&["Ashnod's Harvester"]);
+        let card = plant_in_graveyard(&mut s, 0, "Ashnod's Harvester");
+        s.set_player_mana_pool(0, "1B");
+        activate_card(&mut s, card, 0);
+        settle(&mut s);
+        let harvester = permanent_named(&s, "Ashnod's Harvester");
+        assert!(has(&s, harvester, Keyword::Haste));
+        assert_eq!(pt(&s, harvester), (3, 1));
+    }
+
+    #[test]
+    fn ashnod_sacrifices_another_creature_for_a_tapped_powerstone_or_declines() {
+        for pay in [true, false] {
+            let mut s = five_color_setup(&["Ashnod, Flesh Mechanist", "Gray Ogre"]);
+            let ashnod = s.force_permanent_on_battlefield(0, "Ashnod, Flesh Mechanist");
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ashnod);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, ashnod);
+            for _ in 0..8 {
+                match s.action_space().kind {
+                    ActionSpaceKind::PayOrNot => pay_or_decline(&mut s, pay),
+                    ActionSpaceKind::LookAndSelect => {
+                        let offered = offered_cards(&s);
+                        assert!(!offered.contains(&crate::support::inspect::card_of(&s, ashnod)));
+                        if pay {
+                            crate::support::play::select_card(&mut s, offered[0]);
+                        } else {
+                            crate::support::play::choose(&mut s, |a| {
+                                matches!(a, managym::agent::action::Action::Decline { .. })
+                            });
+                        }
+                    }
+                    ActionSpaceKind::Priority if !s.game().state.stack_objects.is_empty() => {
+                        s.pass_priority()
+                    }
+                    ActionSpaceKind::Priority => break,
+                    _ => s.pass_priority(),
+                }
+            }
+            settle(&mut s);
+            assert_eq!(s.game().state.permanents[ogre].is_none(), pay);
+            assert!(s.game().state.permanents[ashnod].is_some(), "never herself");
+            assert_eq!(powerstones(&s, 0), if pay { vec![true] } else { vec![] });
+        }
+    }
+
+    #[test]
+    fn ashnod_exiles_your_graveyard_creature_for_a_tapped_zombie() {
+        let mut s = five_color_setup(&["Ashnod, Flesh Mechanist", "Gray Ogre"]);
+        let ashnod = s.force_permanent_on_battlefield(0, "Ashnod, Flesh Mechanist");
+        let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        s.set_player_mana_pool(0, "5");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, ashnod, 0);
+        crate::support::play::select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+        let zombie = permanent_named(&s, "Zombie Token");
+        assert!(tapped(&s, zombie));
+        assert_eq!(pt(&s, zombie), (3, 3));
+        assert!(s.game().characteristics(zombie).types.is_creature());
+    }
+
+    #[test]
+    fn battery_bearer_grants_restricted_mana_to_ready_creatures() {
+        let mut s = five_color_unfunded_setup(&[
+            "Battery Bearer",
+            "Gray Ogre",
+            "Sol Ring",
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(0, "Battery Bearer");
+        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, ring), "summoning-sick Bearer cannot tap");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, ring), "restricted mana pays an artifact spell");
+        assert!(!can_cast(&s, bolt), "not a nonartifact spell");
+    }
+
+    #[test]
+    fn battery_bearer_draws_for_an_artifact_spell_with_mana_value_six_or_more() {
+        let mut s = five_color_setup(&["Battery Bearer", "Argivian Avenger", "Sol Ring"]);
+        s.force_permanent_on_battlefield(0, "Battery Bearer");
+        for (card, drew) in [("Sol Ring", 0), ("Argivian Avenger", 1)] {
+            let id = force_new_card_in_hand(&mut s, 0, card);
+            s.set_player_mana_pool(0, "6");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let before = hand(&s, 0).len();
+            crate::support::play::cast_card(&mut s, id);
+            crate::support::play::spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(hand(&s, 0).len(), before - 1 + drew, "{card}");
+        }
+    }
+
+    #[test]
+    fn battlefield_butcher_costs_one_less_per_creature_card_in_your_graveyard() {
+        for (creatures, pool, can) in [
+            (0, "4", false),
+            (0, "5", true),
+            (3, "2", true),
+            (3, "1", false),
+            (6, "", true),
+        ] {
+            let mut s =
+                five_color_unfunded_setup(&["Battlefield Butcher", "Gray Ogre", "Hill Giant"]);
+            let butcher = s.force_permanent_on_battlefield(0, "Battlefield Butcher");
+            clear_summoning_sickness(&mut s, butcher);
+            for n in 0..creatures {
+                plant_in_graveyard(
+                    &mut s,
+                    0,
+                    if n % 2 == 0 {
+                        "Gray Ogre"
+                    } else {
+                        "Hill Giant"
+                    },
+                );
+            }
+            plant_in_graveyard(&mut s, 1, "Gray Ogre");
+            s.set_player_mana_pool(0, pool);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert_eq!(
+                can_activate(&s, butcher),
+                can,
+                "{creatures} creatures, pool {pool:?}"
+            );
+            if can {
+                activate(&mut s, butcher, 0);
+                settle(&mut s);
+                assert_eq!(s.life(1), 18);
+                assert!(tapped(&s, butcher));
+            }
+        }
+    }
+
+    #[test]
+    fn battlefield_butcher_still_needs_to_tap_while_summoning_sick() {
+        let mut s = five_color_unfunded_setup(&["Battlefield Butcher", "Gray Ogre", "Hill Giant"]);
+        let butcher = s.force_permanent_on_battlefield(0, "Battlefield Butcher");
+        for n in 0..6 {
+            plant_in_graveyard(
+                &mut s,
+                0,
+                if n % 2 == 0 {
+                    "Gray Ogre"
+                } else {
+                    "Hill Giant"
+                },
+            );
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_activate(&s, butcher));
+    }
+
+    #[test]
+    fn citanul_stalwart_taps_another_artifact_or_creature_and_never_itself() {
+        let mut s = five_color_unfunded_setup(&["Citanul Stalwart", "Gray Ogre", "Lightning Bolt"]);
+        let stalwart = s.force_permanent_on_battlefield(0, "Citanul Stalwart");
+        clear_summoning_sickness(&mut s, stalwart);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !can_cast(&s, bolt),
+            "no partner: cannot pay its own second tap"
+        );
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, bolt), "summoning-sick partner pays any color");
+        crate::support::play::cast_card(&mut s, bolt);
+        crate::support::play::target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(1), 17);
+        assert!(tapped(&s, stalwart) && tapped(&s, ogre));
+    }
+
+    #[test]
+    fn summoning_sick_citanul_stalwart_cannot_pay() {
+        let mut s = five_color_unfunded_setup(&["Citanul Stalwart", "Gray Ogre", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Citanul Stalwart");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, bolt));
+    }
+
+    #[test]
+    fn clay_revenant_enters_tapped_and_returns_from_the_graveyard() {
+        let mut s = five_color_setup(&["Clay Revenant"]);
+        put_onto_battlefield(&mut s, 0, "Clay Revenant");
+        settle(&mut s);
+        assert!(tapped(&s, permanent_named(&s, "Clay Revenant")));
+        let mut s = five_color_setup(&["Clay Revenant"]);
+        let card = plant_in_graveyard(&mut s, 0, "Clay Revenant");
+        s.set_player_mana_pool(0, "2B");
+        activate_card(&mut s, card, 0);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Hand)
+        );
+    }
+
+    #[test]
+    fn coastal_bulwark_gets_plus_two_power_only_with_an_island() {
+        let mut s = five_color_setup(&["Coastal Bulwark", "Island", "Hallowed Fountain"]);
+        let wall = s.force_permanent_on_battlefield(0, "Coastal Bulwark");
+        assert_eq!(pt(&s, wall), (1, 3));
+        let island = s.force_permanent_on_battlefield(0, "Island");
+        assert_eq!(pt(&s, wall), (3, 3));
+        let island_card = crate::support::inspect::card_of(&s, island);
+        crate::support::game::move_card(&mut s, island_card, ZoneType::Graveyard);
+        assert_eq!(pt(&s, wall), (1, 3));
+        s.force_permanent_on_battlefield(0, "Hallowed Fountain");
+        assert_eq!(pt(&s, wall), (3, 3), "nonbasic Island");
+    }
+
+    #[test]
+    fn coastal_bulwark_surveils_one() {
+        let mut s = five_color_setup(&["Coastal Bulwark"]);
+        let wall = s.force_permanent_on_battlefield(0, "Coastal Bulwark");
+        clear_summoning_sickness(&mut s, wall);
+        s.set_player_mana_pool(0, "2");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let library = s.zone_size(0, ZoneType::Library);
+        activate(&mut s, wall, 0);
+        crate::support::play::resolve_top(&mut s);
+        settle(&mut s);
+        assert!(tapped(&s, wall));
+        assert!(s.zone_size(0, ZoneType::Library) >= library - 1);
+    }
+
+    #[test]
+    fn combat_courier_sacrifices_to_draw_and_an_unearthed_one_is_exiled() {
+        let mut s = five_color_setup(&["Combat Courier"]);
+        let courier = s.force_permanent_on_battlefield(0, "Combat Courier");
+        let card = crate::support::inspect::card_of(&s, courier);
+        s.set_player_mana_pool(0, "2");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let before = hand(&s, 0).len();
+        activate(&mut s, courier, 0);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Graveyard)
+        );
+
+        let mut s = five_color_setup(&["Combat Courier"]);
+        let card = plant_in_graveyard(&mut s, 0, "Combat Courier");
+        s.set_player_mana_pool(0, "U");
+        activate_card(&mut s, card, 1);
+        settle(&mut s);
+        let courier = permanent_named(&s, "Combat Courier");
+        assert!(has(&s, courier, Keyword::Haste));
+        s.set_player_mana_pool(0, "2");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let before = hand(&s, 0).len();
+        activate(&mut s, courier, 0);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Exile)
+        );
+    }
+}
