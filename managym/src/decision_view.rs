@@ -17,7 +17,7 @@ use crate::{
         decision::{Decision, DecisionKind, Frame, ManaProduction, ResolutionRef},
         decision_group::LibraryEnd as OrderedEnd,
         game::{ActivationSource, DivisionParent, Game, PendingChoice},
-        payment::{CostComponent, Operation},
+        payment::{CostComponent, Operation, FORAGE_CARDS},
         trigger::{DelayedTrigger, DelayedTriggerEvent, PendingTrigger},
         turn::{PhaseKind, PlayerControl},
     },
@@ -797,7 +797,9 @@ impl View<'_> {
                     *departure_remaining
                 };
                 suspended.count = (remaining > 0).then_some(remaining);
-                if decision.mana_evidence_threshold().is_none() {
+                if let Some(exiled) = decision.mana_forage_exiled() {
+                    suspended.count = (exiled > 0).then_some(usize::from(FORAGE_CARDS - exiled));
+                } else if decision.mana_evidence_threshold().is_none() {
                     suspended.cost = Some(activation.mana_cost.clone());
                 }
             }

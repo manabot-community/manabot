@@ -5261,3 +5261,168 @@ fn collect_evidence_mana_leaves_an_exile_for_molt_tender() {
         }
     }
 }
+
+fn forage_board(cards: usize) -> (Game, ObjectId, PermanentId, Vec<ObjectId>) {
+    let mut game = payment_game(
+        365,
+        [
+            ("Forest", 9),
+            ("Mountain", 9),
+            ("Plains", 9),
+            ("Gray Ogre", 10),
+            ("Gingerbrute", 2),
+            ("Thornvault Forager", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    game.mana_floats[0] = ManaFloats::All;
+    game.mana_payment[0] = ManaPayment::Manual;
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("UG"));
+    let source = put(&mut game, "Thornvault Forager");
+    let cards = ["Forest", "Mountain", "Plains"]
+        .into_iter()
+        .take(cards)
+        .map(|name| put_in_graveyard(&mut game, name))
+        .collect();
+    game.scenario_refresh_priority().unwrap();
+    (game, spell, source, cards)
+}
+
+fn forage_pick(object: ObjectId) -> Action {
+    Action::SelectCard {
+        player: PAYER,
+        object,
+    }
+}
+
+#[test]
+fn forage_mana_excludes_food_that_cannot_be_sacrificed() {
+    for count in [2, 3] {
+        let (mut game, spell, source, _) = forage_board(count);
+        let activate = activate(source, 0);
+        assert_eq!(cast_offer(&game, spell).is_some(), count == 3);
+        let food = game.create_token("token.food", PAYER).unwrap();
+        let pick = forage_pick(game.permanent_object(food).unwrap());
+        game.scenario_refresh_priority().unwrap();
+        assert!(cast_offer(&game, spell).is_some());
+        game.record_continuous(
+            game.permanent_object(source),
+            game.permanent_object(source),
+            PAYER,
+            [game.affected_permanent(food).unwrap()],
+            Modification::Restriction(Restriction::CantBeSacrificed),
+            EffectDuration::WhileSourceOnBattlefield,
+        );
+        game.scenario_refresh_priority().unwrap();
+        assert!(!game.can_be_sacrificed(food));
+        assert_eq!(offer(&game, &activate), count == 3);
+        if count == 3 {
+            step_action(&mut game, activate).unwrap();
+            assert!(!offer(&game, &pick));
+        }
+    }
+}
+
+#[test]
+fn forage_mana_reserves_cards_for_delve_and_evidence() {
+    for extra in [false, true] {
+        let (mut game, spell, source, cards) = forage_board(3);
+        game.state[spell].mana_cost = Some(ManaCost::parse("1UG"));
+        game.state[spell].mana_assists = ManaPaymentAssists::new([ManaPaymentAssist::Delve]);
+        let spare = extra.then(|| put_in_graveyard(&mut game, "Gray Ogre"));
+        let outer = put(&mut game, "Gray Ogre");
+        let id = game.permanent_object(outer).unwrap();
+        game.state[id].activated_abilities = vec![ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("UG"),
+            costs: vec![PaymentCost::CollectEvidence(3)],
+            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
+            ..Default::default()
+        }];
+        game.scenario_refresh_priority().unwrap();
+        assert_eq!(cast_offer(&game, spell).is_some(), extra);
+        assert_eq!(offer(&game, &activate(outer, 0)), extra);
+        if let Some(spare) = spare {
+            step_action(&mut game, activate(outer, 0)).unwrap();
+            step_action(&mut game, activate(source, 0)).unwrap();
+            assert!(!offer(&game, &forage_pick(spare)));
+            assert!(offer(&game, &forage_pick(cards[0])));
+        } else {
+            let food = game.create_token("token.food", PAYER).unwrap();
+            let pick = forage_pick(game.permanent_object(food).unwrap());
+            game.scenario_refresh_priority().unwrap();
+            game.step(cast_offer(&game, spell).unwrap()).unwrap();
+            step_action(&mut game, activate(source, 0)).unwrap();
+            assert_eq!(game.action_space().unwrap().actions, [pick]);
+        }
+    }
+}
+
+#[test]
+fn forage_mana_must_wait_for_the_only_food_to_tap_for_red() {
+    let (mut game, spell, source, _) = forage_board(0);
+    game.state[spell].mana_cost = Some(ManaCost::parse("RUG"));
+    let food = put(&mut game, "Gingerbrute");
+    let id = game.permanent_object(food).unwrap();
+    game.state[id].mana_abilities.push(ManaAbility {
+        mana: Mana::parse("R"),
+    });
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+    assert!(!offer(&game, &activate(source, 0)));
+    step_action(&mut game, tap(food)).unwrap();
+    step_action(&mut game, activate(source, 0)).unwrap();
+    step_action(&mut game, forage_pick(id)).unwrap();
+    choose_mana(&mut game, "UG");
+    finish_payment(&mut game);
+}
+
+#[test]
+fn forage_mana_fee_can_supply_the_third_graveyard_card() {
+    let (mut game, _, source, _) = forage_board(2);
+    let id = game.permanent_object(source).unwrap();
+    game.state[id].activated_abilities[0].mana_cost = ManaCost::parse("1");
+    let fuel = put(&mut game, "Gray Ogre");
+    let fuel_id = game.permanent_object(fuel).unwrap();
+    game.state[fuel_id].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Sacrificed)],
+        effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
+        ..Default::default()
+    }];
+    game.scenario_refresh_priority().unwrap();
+    step_action(&mut game, activate(source, 0)).unwrap();
+    step_action(&mut game, activate(fuel, 0)).unwrap();
+    choose_mana(&mut game, "R");
+    let cards = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PAYER)
+        .to_vec();
+    assert_eq!(cards.len(), 3);
+    for card in cards {
+        step_action(&mut game, forage_pick(card)).unwrap();
+    }
+    choose_mana(&mut game, "UG");
+    assert_eq!(game.state.zones.size(ZoneType::Exile, PAYER), 3);
+}
+
+#[test]
+fn forage_mana_cannot_consume_the_food_owed_to_an_outer_activation() {
+    let (mut game, _, source, _) = forage_board(0);
+    let food = put(&mut game, "Gingerbrute");
+    let id = game.permanent_object(food).unwrap();
+    game.state[id].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("UG"),
+        costs: vec![PaymentCost::source(How::Sacrificed)],
+        effects: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
+        ..Default::default()
+    }];
+    game.scenario_refresh_priority().unwrap();
+    assert!(!offer(&game, &activate(food, 0)));
+    let spare = game.create_token("token.food", PAYER).unwrap();
+    let spare = game.permanent_object(spare).unwrap();
+    game.scenario_refresh_priority().unwrap();
+    step_action(&mut game, activate(food, 0)).unwrap();
+    step_action(&mut game, activate(source, 0)).unwrap();
+    assert_eq!(game.action_space().unwrap().actions, [forage_pick(spare)]);
+}
