@@ -2087,6 +2087,15 @@ pub enum ReplacementEffect {
         multiplier: i32,
         additional: i32,
     },
+    /// Life lost becomes `lost * multiplier + additional` (CR 119.3, 614.1a).
+    /// It covers every loss of life, damage to a player included (CR 120.3a).
+    ModifyLifeLoss {
+        who: super::ability::Actor,
+        #[author(default = 1)]
+        #[serde(skip_serializing_if = "is_one_multiplier")]
+        multiplier: i32,
+        additional: i32,
+    },
     /// Cards milled become `milled * multiplier + additional` (CR 614.1a).
     ModifyMill {
         who: super::ability::Actor,

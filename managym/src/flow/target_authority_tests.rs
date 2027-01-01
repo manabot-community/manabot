@@ -2136,6 +2136,36 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
 }
 
 #[test]
+fn trigger_descriptions_distinguish_pending_modes_from_choosing_none() {
+    use crate::agent::ability_description::TriggerDescriptions;
+
+    let (game, source, ..) = fixture();
+    let visible = game.view_for_seat(PlayerId(0));
+    let pending = trigger(
+        source,
+        Program::from(Modes {
+            up_to: Some(EffectValue::Fixed(1)),
+            modes: vec![vec![Effect::gain_life(5)], vec![Effect::gain_life(6)]],
+            ..Default::default()
+        }),
+        0,
+    );
+    let mut declined = pending.clone();
+    declined.id = TriggerId(1);
+    declined.modes_chosen = true;
+
+    let mut descriptions = TriggerDescriptions::default();
+    assert!(descriptions
+        .pending(&visible, &pending)
+        .unwrap()
+        .contains("gain 5 life"));
+    assert!(descriptions
+        .pending(&visible, &declined)
+        .unwrap()
+        .ends_with("no modes chosen"));
+}
+
+#[test]
 fn trigger_descriptions_keep_delayed_events_bindings_and_chosen_modes() {
     let (mut game, source, ..) = fixture();
     let player = PlayerId(0);

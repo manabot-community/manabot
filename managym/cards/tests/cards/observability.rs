@@ -1083,6 +1083,7 @@ macro_rules! effect_variants {
 
 effect_variants! {
     Cloak,
+    Discover,
     CreateTokenCopy,
     ExileMeldPair,
     MeldExiled,
@@ -1359,6 +1360,9 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::This,
             count: EffectValue::X,
             token: "token.spirit_x_w".into(),
+        },
+        Effect::Discover {
+            value: EffectValue::Fixed(3),
         },
         Effect::Investigate {
             token: "token.clue".into(),
@@ -3887,6 +3891,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         KeywordAction::Search,
         KeywordAction::Scry,
         KeywordAction::Surveil,
+        KeywordAction::Discover,
         KeywordAction::Investigate,
         KeywordAction::GiveGift,
         KeywordAction::Proliferate,
@@ -8202,6 +8207,10 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
         (
             "Angel of Vitality",
             &["ReplacementEffect::ModifyLifeGain"][..],
+        ),
+        (
+            "Bloodletter of Aclazotz",
+            &["ReplacementEffect::ModifyLifeLoss"][..],
         ),
         ("Crystal Barricade", &["DamageTransform::PreventAll"][..]),
         (

@@ -990,6 +990,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         E::LibrarySearched { player },
         E::Scried { player },
         E::Surveilled { player },
+        E::Discovered { player, value: 3 },
         E::Connived { player },
         E::Investigated { player },
         E::Proliferated { player },

@@ -35,6 +35,13 @@ lci.bat_colony
 lci.bloodthorn_flail
 lci.careening_mine_cart
 lci.diamond_pick_axe
+lci.acolyte_of_aclazotz
+lci.attentive_sunscribe
+lci.bartolome_del_presidio
+lci.captain_storm_cosmium_raider
+lci.cogwork_wrestler
+lci.colossadactyl
+lci.compass_gnome
 lci.malamet_brawler
 lci.malamet_war_scribe
 lci.marauding_brinefang

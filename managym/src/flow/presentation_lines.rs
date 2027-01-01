@@ -593,6 +593,7 @@ impl Game {
             DieRolled { .. } => return vec![],
             Connived { .. } => return vec![],
             RingTempted { .. }
+            | Discovered { .. }
             | Investigated { .. }
             | Foraged { .. }
             | CollectedEvidence { .. }

@@ -1181,6 +1181,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | GameEvent::ManifestedDread { .. }
             | GameEvent::Connived { .. }
             | GameEvent::RingTempted { .. }
+            | GameEvent::Discovered { .. }
             | GameEvent::Investigated { .. }
             | GameEvent::Foraged { .. }
             | GameEvent::CollectedEvidence { .. }
