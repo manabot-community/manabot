@@ -618,6 +618,7 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 | Academy UI | `npm test`, `npm run check`, `npm run test:e2e:release`, Academy drift gates |
 | Clean-machine Play | `./scripts/verify-clean-machine` |
 | Engine Budget | `engine-budget.yml` (release `bench_search` and `bench_steps`, candidate against the reference commit of `managym/perf/baseline.json` on one runner) |
+| Stress States Sentinel | Release `bench_states` via `scripts/stress_states.py --sentinels` against the `sentinels` list and ceilings in `managym/perf/stress_states.json` ([stress states](#stress-states)) |
 
 The card test ownership check reads the full suite's JUnit report. Rust Tests
 uploads that report as `rust-test-junit` and the feature-gated report as
@@ -730,7 +731,8 @@ neither skipped nor succeeded.
 | `managym/cards/tests/fixtures/rust_literals.*` | Rust, Python unit |
 | `managym/tests/`, `managym/cards/tests/` | Rust, semantic conformance |
 | `managym/.config/nextest.toml` | Rust |
-| `managym/examples/bench_footprint.rs`, `managym/examples/bench_states.rs`, `managym/examples/bench_states/` | Rust |
+| `managym/examples/bench_footprint.rs` | Rust |
+| `managym/examples/bench_states.rs`, `managym/examples/bench_states/` | Rust, stress states |
 | Other `managym/examples/bench_*.rs`, `managym/examples/curated/` | Rust, engine budget |
 | `protocol/` | Rust, protocol, UI, semantic conformance |
 | Curated packs and UI fixtures | All but Python unit |
@@ -745,7 +747,8 @@ neither skipped nor succeeded.
 | `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, other `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
 | `manabot/infra/`, `tests/infra/test_external_consumer.py`, `tests/fixtures/trophy_pool_cards/`, `experiments/data.manifest.json` | Python unit, integration |
 | `scripts/verify_plan.py`, `scripts/card_tests.py`, `scripts/build_managym_extension.py` | Rust, Python unit |
-| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/judge_qa_census.py`, `scripts/nightly_report.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py`, `scripts/select_changed_cards.py`, `scripts/stress_states.py`, `managym/perf/stress_states.json`, `stress-states-nightly.yml`, `ability-coverage-nightly.yml`, `macos-nightly.yml`, `baseline.yml` | Python unit |
+| `scripts/stress_states.py`, `managym/perf/stress_states.json` | Python unit, stress states |
+| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/judge_qa_census.py`, `scripts/nightly_report.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py`, `scripts/select_changed_cards.py`, `stress-states-nightly.yml`, `ability-coverage-nightly.yml`, `macos-nightly.yml`, `baseline.yml` | Python unit |
 | `manabot-integration.yml` | Python unit, integration |
 | `academy-integration.yml` | Python unit, Academy integration |
 | `engine-budget.yml`, `managym/examples/curated/`, other `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
@@ -764,7 +767,8 @@ when adding a package or consumer.
 debug `semantic_conformance coverage --sets all` sweep nightly (and on manual
 dispatch) on `ubuntu-latest`, uploading its JSON report, `summary.md`, and any
 failure receipts as `ability-coverage-nightly`. `stress-states-nightly.yml` runs
-the registered [stress states](#stress-states) nightly and on manual dispatch.
+the full catalog of registered [stress states](#stress-states) nightly and on
+manual dispatch.
 `baseline.yml` trains the CPU test variant nightly on seeds 197, 281 and 419
 and combines them with `manabot.verify.learning_regression`. All four publish
 commit-range summaries and [nightly failure alerts](#nightly-reports-and-failure-alerts).
@@ -1194,39 +1198,54 @@ A large constructed board is a workload. Follow [TESTING.md](../TESTING.md)
 and keep sizes small enough that the whole harness finishes in about a
 minute. Stop a state at the size where its cost is already clear.
 
-**Nightly CI.** Before merging a new state, check it with the release runner.
-This example selects two states.
+**PR and nightly CI.** Pull requests touching the Rust engine, card definitions
+or data, Cargo manifests, `bench_states`, or `stress_states` run the
+`Stress States Sentinel` job in `.github/workflows/ci.yml`, which executes the
+wide-board `sentinels` list from `managym/perf/stress_states.json` and gates
+`Tests Result`. Run the same sentinel slice locally with the release runner:
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo build --release --locked --features benchmark \
   --manifest-path managym/Cargo.toml --example bench_states
+uv run --no-project --python 3.13 python scripts/stress_states.py --sentinels
+```
+
+Before merging a new state, check it directly with `--states`.
+
+```bash
 uv run --no-project --python 3.13 python scripts/stress_states.py \
   --states teamwork-elves,diverse-mana
 ```
 
-Omit `--states` to run the whole catalog. Manual dispatch accepts the same
-`states`, `suites`, `sizes` and `layers` filters, for example
+Run without filters for the whole catalog. `--sentinels` cannot be combined
+with `--states` or `--suites`. Manual dispatch of
+`stress-states-nightly.yml` runs the full catalog or accepts the `states`,
+`suites`, `sizes` and `layers` filters, for example
 `gh workflow run stress-states-nightly.yml --ref <branch> -f states=<name>`.
 
 The runner finishes the remaining states after a benchmark error, a per-state
 timeout (30 s), or a work count above its ceiling, then exits with a failure.
-Ceilings live in `managym/perf/stress_states.json`. When a state exceeds
-half a default, set its `known_heavy` override to the smallest value of the
-form 1, 2 or 5 times a power of ten that is at least twice the measured peak.
-An unfiltered run also checks that every override names a registered state.
+Timeout, ceilings, `known_heavy` overrides, and `sentinels` all live in
+`managym/perf/stress_states.json`. When a state exceeds half a default, set
+its `known_heavy` override to the smallest value of the form 1, 2 or 5 times a
+power of ten that is at least twice the measured peak. An unfiltered run checks
+that every `known_heavy` override and every `sentinels` entry names a
+registered state.
 
-The job summary shows slowest cells, work peaks by suite and state, and per-state
-reproduction commands (`scripts/stress_states.py --states <name>`) under
-`## Failures` when a state fails. The `stress-states` artifact retains
-`summary.md`, `summary.json`, `rows.jsonl` and any `failures.json` for 30 days.
-Locally, pass `--artifact <dir>` to write the same files. See
-[nightly failure alerts](#nightly-reports-and-failure-alerts) for CI reporting.
-Compare work counts across machines. For PR timing comparisons, run the affected states before and
-after on the same machine and put both tables in the PR. macOS also records
-retired instructions via `/usr/bin/time -l`. On hosted Linux,
-`instructions_retired` is `null`. `bench_payment boards` (its source mixes) and
-`bench_layers` remain for attributing one layer in detail once a state has
-pointed at it.
+The job summary shows slowest cells, work peaks by suite and state, and
+per-state reproduction commands (`scripts/stress_states.py --states <name>`)
+under `## Failures` when a state fails. Both `Stress States Sentinel` (artifact
+`stress-states-sentinel`) and `stress-states-nightly.yml` (artifact
+`stress-states`, retained 30 days) upload `summary.md`, `summary.json`,
+`rows.jsonl` and any `failures.json` even on failure. Locally, pass
+`--artifact <dir>` to write the same files. See
+[nightly failure alerts](#nightly-reports-and-failure-alerts) for nightly CI
+reporting. Compare work counts across machines. For PR timing comparisons, run
+the affected states before and after on the same machine and put both tables in
+the PR. macOS also records retired instructions via `/usr/bin/time -l`. On
+hosted Linux, `instructions_retired` is `null`. `bench_payment boards` (its
+source mixes) and `bench_layers` remain for attributing one layer in detail
+once a state has pointed at it.
 
 #### The reported game
 

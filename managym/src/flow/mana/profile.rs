@@ -1,11 +1,12 @@
 //! Board facts that determine whether a frozen payment model is sufficient.
 
 use super::*;
-use crate::compiler::facts::mana_ability_reads;
+use crate::compiler::facts::{mana_ability_reads, mana_parts_reads};
 use crate::flow::history_reads::HistoryMask;
 use crate::flow::layers::{fixed_entry_mana, seed_statics};
 use crate::state::card::{
-    DamageTransform, Keyword, Keywords, PrintedCharacteristics, StaticAbility, TriggeredManaAbility,
+    is_static_mana_output, DamageTransform, Keyword, Keywords, PrintedCharacteristics,
+    StaticAbility, TriggeredManaAbility,
 };
 use crate::state::{
     ability::Condition,
@@ -40,6 +41,7 @@ impl PaymentMask {
     pub(in crate::flow) const SKIP_REPLACEMENTS: Self = Self(1 << 9);
     /// A payment rule inspects keywords or abilities.
     const READS_KEYWORDS: Self = Self(1 << 10);
+    const DYNAMIC_ACTIVATIONS: Self = Self(1 << 11);
 
     pub(in crate::flow) fn has(self, mask: Self) -> bool {
         self.0 & mask.0 != 0
@@ -173,18 +175,28 @@ impl PaymentProfileBuilder {
         self.reads.merge_state(reads);
     }
 
+    pub(in crate::flow) fn has_dynamic_activations(&self) -> bool {
+        self.flags.has(PaymentMask::DYNAMIC_ACTIVATIONS)
+    }
+
     fn add_activation(&mut self, ability: &ActivatedAbilityDefinition) {
-        let Some(reads) = mana_ability_reads(ability) else {
+        let parts = ability.mana_parts();
+        let dynamic = parts.is_some_and(|(output, _)| !is_static_mana_output(output));
+        self.flags.include_if(
+            PaymentMask::DYNAMIC_ACTIVATIONS,
+            dynamic || activation_cost_is_dynamic(ability),
+        );
+        let Some((output, suffix)) = parts else {
             return;
         };
-        if ability_reads_board(ability) {
+        if dynamic || availability_reads_board(ability) {
             self.flags.include(PaymentMask::STATEFUL_ABILITIES);
             self.flags.include_if(
                 PaymentMask::UNTRACKED_ABILITIES,
-                departure_reads(ability).is_none(),
+                !suffix.is_empty() || output_departure_reads(ability, output).is_none(),
             );
         }
-        self.add_reads(reads);
+        self.add_reads(mana_parts_reads(ability, output, suffix));
     }
 
     pub(in crate::flow) fn add_static(&mut self, ability: &StaticAbility) {
@@ -285,7 +297,8 @@ impl PaymentProfileBuilder {
                     CostSubject::This
                     | CostSubject::Spells { .. }
                     | CostSubject::Plot
-                    | CostSubject::Unlock => return None,
+                    | CostSubject::Unlock
+                    | CostSubject::ThisDisguise => return None,
                 };
                 if matches!(modifier.change, CostChange::Loyalty(_)) {
                     return None;
@@ -306,8 +319,10 @@ impl PaymentProfileBuilder {
                     rule.unless.is_some() || !static_scope_reads_only_types(&rule.scope),
                 );
             }
-            HasActivatedAbilitiesOf { predicate, .. } => {
-                reads.inherited_abilities(predicate);
+            HasActivatedAbilitiesOf {
+                source, predicate, ..
+            } => {
+                reads.inherited_abilities(*source, predicate);
                 profile.flags.note_non_pt_write(true);
             }
             AttachedHas(ability) => {
@@ -350,6 +365,7 @@ impl PaymentProfileBuilder {
             | Plot(_)
             | Dredge(_)
             | Morph(_)
+            | Disguise(_)
             | Suspend { .. }
             | Ward(_)
             | Toxic(_)
@@ -358,11 +374,12 @@ impl PaymentProfileBuilder {
             | Fading(_)
             | Reconfigure
             | LookAtLibraryTop
-            | LookAtOpponentFaceDownCreatures
+            | PlotLibraryTop
             | RevealLibraryTop
             | Restriction(_)
             | CreatureRule { .. }
             | AttackTax { .. }
+            | BlockTax { .. }
             | SuppressEntersTriggers(_)
             | IgnoreHexproof(_)
             | SuppressWardTriggers(_)
@@ -441,7 +458,7 @@ impl PaymentProfileBuilder {
                 self.flags
                     .include_if(PaymentMask::WRITES_NON_PT, keywords.has(Keyword::Haste));
             }
-            LifeTotalCantChange | CantGainLife | ExileLibraryInsteadOfPayLife => {
+            DamageLifeFloor | LifeTotalCantChange | CantGainLife | ExileLibraryInsteadOfPayLife => {
                 self.flags.include(PaymentMask::LIFE_REPLACEMENTS)
             }
             FirstCoinFlipWins
@@ -519,6 +536,7 @@ impl PaymentProfileBuilder {
             | MaxHandSize(_)
             | NothingCanBeCountered
             | AttackRequirement(_)
+            | BlockRequirement(_)
             | EachCreatureAttacksAndAvoidsController
             | CreaturesAttackEachCombat
             | AttackTax(_)
@@ -540,13 +558,13 @@ impl PaymentProfileBuilder {
             | CantCastOrActivateNonmana
             | HandRevealed
             | SeesOpponentsHands
+            | LookAtOpponentFaceDownCreatures
             | ControlledWhileSearchingLibrary
             | SearchedCardsExiled
             | SpendAnyManaToCast(_)
             | SpendAnyColorToCast(_)
             | SpendAnyColorToActivate(_)
             | CantLoseAndOpponentsCantWin
-            | DamageLifeFloor
             | PayLifeToAddMana
             | SetEnchant(_)
             | Hexproof => {}
@@ -603,7 +621,7 @@ impl PaymentProfileBuilder {
                 self.flags.include(PaymentMask::MANA_MULTIPLIERS);
                 self.add_trigger(predicate);
             }
-            ReplacementEffect::ModifyLifeGain { .. } => {
+            ReplacementEffect::ModifyLifeGain { .. } | ReplacementEffect::ModifyLifeLoss { .. } => {
                 self.flags.include(PaymentMask::LIFE_REPLACEMENTS)
             }
             ReplacementEffect::ExileInstead
@@ -624,6 +642,7 @@ impl PaymentProfileBuilder {
             | ReplacementEffect::ModifyMill { .. }
             | ReplacementEffect::ModifyDraw { .. }
             | ReplacementEffect::ConniveInstead { .. }
+            | ReplacementEffect::ExploreInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::EntersTapped { .. }
             | ReplacementEffect::EntersAttacking { .. }
@@ -633,6 +652,7 @@ impl PaymentProfileBuilder {
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
             | ReplacementEffect::AsTransforms(_)
+            | ReplacementEffect::TurnedFaceUpWithCounters { .. }
             | ReplacementEffect::MultiplyTokens { .. }
             | ReplacementEffect::AddTokens { .. }
             | ReplacementEffect::ReplaceTokenCreation { .. }
@@ -641,8 +661,11 @@ impl PaymentProfileBuilder {
     }
 
     pub(in crate::flow) fn add_effect(&mut self, modification: &Modification) {
-        if let Modification::Replacement(effect) = modification {
-            self.add_replacement(effect);
+        if matches!(
+            modification,
+            Modification::Replacement(_) | Modification::DamageLifeFloor
+        ) {
+            self.add_static_modification(modification);
         }
     }
 
@@ -679,16 +702,29 @@ impl BoardArithmeticProfile {
         reads
     }
 
+    pub(super) fn independent_counter_taps(self) -> bool {
+        !self.stateful_tap()
+            && !self.sensitive_tap()
+            && !self
+                .flags
+                .has(PaymentMask::STATEFUL_ABILITIES | PaymentMask::DYNAMIC_ACTIVATIONS)
+            && !self.counter_change_matters()
+    }
+
+    fn counter_change_matters(self) -> bool {
+        self.reads.facts.has(FactMask::COUNTERS)
+            || self.flags.has(PaymentMask::COUNTER_OR_ZONE_REPLACEMENTS)
+    }
+
     pub(super) fn activation_mutates(self, facts: ActivationFacts, help: Help) -> bool {
         let reads = self.reads;
-        facts.announces_x
+        facts.chooses_graveyard()
+            || facts.announces_x
             || facts.chosen_exile
             || facts.exhaust_closes_reuse
             || facts.funded_tap_cost
             || facts.counters
-            || facts.counter_tap
-                && (reads.facts.has(FactMask::COUNTERS)
-                    || self.flags.has(PaymentMask::COUNTER_OR_ZONE_REPLACEMENTS))
+            || facts.counter_tap && self.counter_change_matters()
             || facts.discards_hand
             || facts.unverified_suffix
             || facts.life
@@ -721,6 +757,8 @@ pub(super) struct ActivationFacts {
     pub(super) life: bool,
     pub(super) sacrifices: bool,
     pub(super) announces_x: bool,
+    pub(super) collect_evidence: bool,
+    pub(super) forage: bool,
     pub(super) chosen_exile: bool,
     pub(super) rule_source: bool,
     /// Another mana ability's output or activation condition may read the departing source.
@@ -731,6 +769,10 @@ pub(super) struct ActivationFacts {
 }
 
 impl ActivationFacts {
+    pub(super) fn chooses_graveyard(self) -> bool {
+        self.collect_evidence || self.forage
+    }
+
     /// `activation_mutates` holds for the union exactly when it holds for
     /// either side. It asks about a departing source only when it departs.
     pub(super) fn union(self, other: Self) -> Self {
@@ -741,6 +783,8 @@ impl ActivationFacts {
             counter_tap: self.counter_tap || other.counter_tap,
             life: self.life || other.life,
             sacrifices: self.sacrifices || other.sacrifices,
+            collect_evidence: self.collect_evidence || other.collect_evidence,
+            forage: self.forage || other.forage,
             announces_x: self.announces_x || other.announces_x,
             chosen_exile: self.chosen_exile || other.chosen_exile,
             rule_source: self.sacrifices && self.rule_source
@@ -756,9 +800,19 @@ impl ActivationFacts {
 
 /// Read the original definition before dynamic output is priced on this board.
 fn ability_reads_board(ability: &ActivatedAbilityDefinition) -> bool {
-    ability.has_dynamic_mana_output()
-        || ability.restrictions.condition.is_some()
-        || cost_reads_board(ability)
+    ability.has_dynamic_mana_output() || availability_reads_board(ability)
+}
+
+pub(in crate::flow) fn activation_cost_is_dynamic(ability: &ActivatedAbilityDefinition) -> bool {
+    ability.restrictions.power_up
+        || ability
+            .cost_modifications
+            .iter()
+            .any(|modifier| modifier.target.is_none())
+}
+
+fn availability_reads_board(ability: &ActivatedAbilityDefinition) -> bool {
+    ability.restrictions.condition.is_some() || cost_reads_board(ability)
 }
 
 fn cost_reads_board(ability: &ActivatedAbilityDefinition) -> bool {
@@ -781,37 +835,47 @@ fn departure_reads(
     let (output, []) = ability.mana_parts()? else {
         return None;
     };
+    output_departure_reads(ability, output)
+}
+
+fn output_departure_reads<'a>(
+    ability: &'a ActivatedAbilityDefinition,
+    output: &'a Effect,
+) -> Option<SmallVec<[DepartureRead<'a>; 2]>> {
     if cost_reads_board(ability) {
         return None;
     }
 
     let mut reads = SmallVec::new();
     match output {
-        Effect::AddManaPerColor { predicate }
-        | Effect::AddManaOfType {
-            of: ManaTypeSource::ColorsAmong(predicate),
+        Effect::AddManaPerColor {
+            predicate,
+            of: None,
         } => reads.push(DepartureRead {
             predicate,
             colors_only: true,
         }),
-        Effect::AddManaOfType {
-            of: ManaTypeSource::CouldProduce(predicate),
-        } => reads.push(DepartureRead {
-            predicate,
-            colors_only: false,
-        }),
-        // Linked notes and fixed combinations do not read other permanents.
-        Effect::AddManaOfType {
-            of: ManaTypeSource::LastNoted,
-        }
-        | Effect::AddManaCombination {
+        Effect::AddManaPerColor { of: Some(of), .. } | Effect::AddManaOfType { of } => match of {
+            ManaTypeSource::ColorsAmong(predicate) => reads.push(DepartureRead {
+                predicate,
+                colors_only: true,
+            }),
+            ManaTypeSource::CouldProduce(predicate) => reads.push(DepartureRead {
+                predicate,
+                colors_only: false,
+            }),
+            // Linked notes and exiled cards do not read other permanents.
+            ManaTypeSource::LastNoted | ManaTypeSource::ColorsOfExiledWithSource => {}
+        },
+        // Fixed combinations do not read other permanents.
+        Effect::AddManaCombination {
             amount: EffectValue::Fixed(_),
             ..
         } => {}
         // Food Chain reads only the mana value of its own paid cost.
         Effect::AddOneColorManaValue { amount, .. } if value_reads_only_paid_mana_value(amount) => {
         }
-        _ if ability.has_dynamic_mana_output() => return None,
+        _ if !is_static_mana_output(output) => return None,
         _ => {}
     }
     if let Some(condition) = &ability.restrictions.condition {
@@ -943,6 +1007,38 @@ impl Game {
 
 #[cfg(test)]
 #[test]
+fn dynamic_activation_prices_are_separate_from_conditional_mana_availability() {
+    let mut ability = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
+        ..Default::default()
+    };
+    ability.restrictions.condition = Some(Box::new(Condition::SourceMatches(
+        CardPredicate::creature(),
+    )));
+    let mut profile = PaymentProfileBuilder::default();
+    profile.add_activation(&ability);
+    assert!(profile.flags.has(PaymentMask::STATEFUL_ABILITIES));
+    assert!(!profile.has_dynamic_activations());
+
+    ability.effects = vec![Effect::AddManaPerColor {
+        predicate: Box::new(CardPredicate::creature()),
+        of: None,
+    }]
+    .into();
+    profile.add_activation(&ability);
+    assert!(profile.has_dynamic_activations());
+
+    let mut nonmana = ActivatedAbilityDefinition::default();
+    nonmana.restrictions.power_up = true;
+    let mut profile = PaymentProfileBuilder::default();
+    profile.add_activation(&nonmana);
+    assert!(profile.has_dynamic_activations());
+    assert!(!profile.flags.has(PaymentMask::STATEFUL_ABILITIES));
+}
+
+#[cfg(test)]
+#[test]
 fn mana_departure_profile_distinguishes_stable_conditions_and_fixed_combinations() {
     let pack = default_content_pack();
     for (name, untracked) in [
@@ -1004,7 +1100,27 @@ fn mana_departure_reads_include_both_output_and_condition() {
     assert!(departure_reads(&ability).is_none());
 }
 
-/// A life-cost mana ability is only worth probing when a static reads life.
+#[cfg(test)]
+#[test]
+fn damage_life_floor_couples_mana_activations_for_printed_and_resolved_effects() {
+    let mut printed = PaymentProfileBuilder::default();
+    let mut resolved = PaymentProfileBuilder::default();
+    let floor = Modification::DamageLifeFloor;
+    printed.add_static_modification(&floor);
+    resolved.add_effect(&floor);
+    for builder in [printed, resolved] {
+        assert!(!builder.allows_independent_taps());
+        let profile = builder.finish(StateReads::default(), StateReads::default());
+        assert!(profile.activation_mutates(
+            ActivationFacts {
+                life: true,
+                ..Default::default()
+            },
+            Help::default(),
+        ));
+    }
+}
+
 #[cfg(test)]
 #[test]
 fn life_cost_activation_ignores_speed_only_reads() {

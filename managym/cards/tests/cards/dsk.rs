@@ -1,4 +1,5 @@
 //! Duskmourn card behavior and viewer-specific projections.
+use crate::support::cards::offers_tap_for_mana;
 use crate::support::{
     game::{
         clear_summoning_sickness, five_color_setup, five_color_setup_counts,
@@ -30,7 +31,7 @@ use managym::{
         card::{Keyword, Restriction, SpellProfile, StaticAbility, StaticRestriction, StaticScope},
         effect::Modification,
         game_object::{AttackTarget, ObjectId, PermanentId, PlayerId, Target},
-        mana::{Color, ManaCost},
+        mana::{Color, Mana, ManaCost},
         permanent::{CounterKind, Designation, RoomDoor},
         player::{DecklistDisclosure, ManaPayment},
         zone::ZoneType,
@@ -4402,6 +4403,282 @@ fn dissection_tools_attach_to_the_manifested_card_not_the_milled_one() {
     assert_eq!(permanent(&s, tools).attached_object(), Some(object));
     let view = s.game().characteristics(id);
     assert_eq!((view.power, view.toughness), (4, 4));
+}
+
+fn manifest_with_tools(s: &mut Scenario) -> [ObjectId; 2] {
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let [kept, milled] = pin_top(s, &["Gray Ogre", "Forest"]).try_into().unwrap();
+    cast(s, "Dissection Tools");
+    spend_colorless(s);
+    resolve_top(s);
+    resolve_top(s);
+    select_card(s, kept);
+    [kept, milled]
+}
+
+#[test]
+fn paranormal_analyst_returns_the_card_manifest_dread_put_into_the_graveyard() {
+    let mut s = five_color_setup(&["Dissection Tools", "Paranormal Analyst", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Paranormal Analyst");
+    let [kept, milled] = manifest_with_tools(&mut s);
+
+    settle(&mut s);
+
+    assert_eq!(zone_of(&s, now(&s, milled)), Some(ZoneType::Hand));
+    assert!(s.game().state[now(&s, kept)].is_face_down());
+}
+
+#[test]
+fn paranormal_analyst_triggers_on_a_short_library_and_returns_nothing() {
+    for remaining in [0, 1] {
+        let mut s = five_color_setup(&["Manifest Dread", "Paranormal Analyst"]);
+        s.force_permanent_on_battlefield(0, "Paranormal Analyst");
+        cast(&mut s, "Manifest Dread");
+        spend_colorless(&mut s);
+        for card in library(&s, 0).into_iter().skip(remaining) {
+            s.game_mut().move_object(card, ZoneType::Exile);
+        }
+        let before = hand(&s, 0).len();
+        resolve_top(&mut s);
+        // CR 701.62b: the trigger still goes on the stack.
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        resolve_top(&mut s);
+        assert_eq!(hand(&s, 0).len(), before);
+    }
+}
+
+/// CR 614.6, 701.62a: with Leyline of the Void the milled card is exiled
+/// instead, so it never reaches the graveyard and the Analyst returns nothing.
+#[test]
+fn paranormal_analyst_returns_nothing_when_leyline_exiles_the_milled_card() {
+    let mut s = five_color_setup(&[
+        "Dissection Tools",
+        "Paranormal Analyst",
+        "Leyline of the Void",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Paranormal Analyst");
+    s.force_permanent_on_battlefield(1, "Leyline of the Void");
+    let [kept, milled] = manifest_with_tools(&mut s);
+    // Ruling 7ba80c11d6e6: the Analyst still triggers; it just finds nothing.
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "Analyst's trigger is on the stack"
+    );
+
+    settle(&mut s);
+
+    assert_eq!(zone_of(&s, now(&s, milled)), Some(ZoneType::Exile));
+    assert!(s.game().state[now(&s, kept)].is_face_down());
+}
+
+/// CR 701.62a: the Analyst returns a card "put into your graveyard this way";
+/// if it left the graveyard before the trigger resolved there is nothing to return.
+#[test]
+fn paranormal_analyst_returns_nothing_when_the_milled_card_left_the_graveyard() {
+    let mut s = five_color_setup(&["Dissection Tools", "Paranormal Analyst", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Paranormal Analyst");
+    let [_, milled] = manifest_with_tools(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "Analyst's trigger is still on the stack"
+    );
+    let milled_now = now(&s, milled);
+    s.game_mut().move_object(milled_now, ZoneType::Exile);
+
+    settle(&mut s);
+
+    assert_eq!(zone_of(&s, now(&s, milled)), Some(ZoneType::Exile));
+}
+
+/// Two Analysts each trigger, but the one milled card can only be returned once.
+#[test]
+fn two_paranormal_analysts_both_resolve_and_the_milled_card_ends_in_hand() {
+    let mut s = five_color_setup(&["Dissection Tools", "Paranormal Analyst", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Paranormal Analyst");
+    s.force_permanent_on_battlefield(0, "Paranormal Analyst");
+    let [_, milled] = manifest_with_tools(&mut s);
+
+    settle(&mut s);
+
+    assert_eq!(zone_of(&s, now(&s, milled)), Some(ZoneType::Hand));
+}
+
+/// Ruling: Rip's trigger checks "if Rip is tapped" again on resolution (CR 603.4),
+/// so untapping it in response reveals nothing.
+#[test]
+fn rip_spawn_hunter_does_nothing_when_untapped_in_response() {
+    let top = ["Gray Ogre", "Hill Giant", "Forest", "Forest"];
+    let mut before = 0;
+    let (mut s, _) = rip_reveals_after(&top, |s, rip| {
+        before = library(s, 0).len();
+        s.game_mut().state.permanents[rip].as_mut().unwrap().tapped = false;
+    });
+    assert!(!crate::support::inspect::has_action(&s, |a| {
+        matches!(a, Action::SelectCard { .. } | Action::Decline { .. })
+    }));
+    settle(&mut s);
+    assert_eq!(library(&s, 0).len(), before);
+}
+
+/// CR 604.3: a `*/*` characteristic-defining ability works in the library, so
+/// Tarmogoyf's power there counts the card types in graveyards (creature + artifact = 2).
+#[test]
+fn rip_spawn_hunter_reads_a_cda_power_in_the_library() {
+    let top = ["Gray Ogre", "Tarmogoyf", "Forest", "Forest"];
+    let (mut s, cards) = rip_reveals_after(&top, |s, _| {
+        for name in ["Hill Giant", "Smuggler's Copter"] {
+            let card = move_to_hand(s, name);
+            s.game_mut().move_object(card, ZoneType::Graveyard);
+        }
+    });
+    let [ogre, goyf, ..] = cards[..] else {
+        panic!()
+    };
+    select_card(&mut s, goyf);
+    assert!(
+        !offered_cards(&s).contains(&ogre),
+        "Tarmogoyf's library power 2 equals Gray Ogre's"
+    );
+}
+
+/// Rip at its second main phase, tapped, with `top` pinned over its library.
+fn rip_reveals(top: &[&str]) -> (Scenario, Vec<ObjectId>) {
+    rip_reveals_after(top, |_, _| {})
+}
+
+/// As [`rip_reveals`], with `before_resolution` run while the Survival
+/// trigger is on the stack.
+fn rip_reveals_after(
+    top: &[&str],
+    before_resolution: impl FnOnce(&mut Scenario, PermanentId),
+) -> (Scenario, Vec<ObjectId>) {
+    let mut names = vec![
+        "Rip, Spawn Hunter",
+        "Gray Ogre",
+        "Hill Giant",
+        "Smuggler's Copter",
+    ];
+    names.extend_from_slice(top);
+    let mut s = five_color_unfunded_setup(&names);
+    let rip = s.force_permanent_on_battlefield(0, "Rip, Spawn Hunter");
+    clear_summoning_sickness(&mut s, rip);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[rip]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    before_resolution(&mut s, rip);
+    let cards = pin_top(&mut s, top);
+    // Let the trigger resolve up to its card selection.
+    for _ in 0..20 {
+        if crate::support::inspect::has_action(&s, |a| {
+            matches!(a, Action::SelectCard { .. } | Action::Decline { .. })
+        }) {
+            break;
+        }
+        choose(&mut s, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    (s, cards)
+}
+
+/// CR 208.3, 701.20a: the picks must have different powers; a Vehicle card
+/// has its printed power in the library (CR 301.7b), and the rest go to the
+/// bottom.
+#[test]
+fn rip_spawn_hunter_offers_only_cards_with_powers_the_picks_lack() {
+    let (mut s, cards) = rip_reveals(&["Gray Ogre", "Hill Giant", "Smuggler's Copter", "Forest"]);
+    let [ogre, giant, copter, forest] = cards[..] else {
+        panic!()
+    };
+    let mut offered = offered_cards(&s);
+    offered.sort();
+    let mut all = vec![ogre, giant, copter];
+    all.sort();
+    assert_eq!(offered, all, "the Forest is not a creature or Vehicle");
+    select_card(&mut s, giant);
+    assert_eq!(
+        offered_cards(&s),
+        vec![ogre],
+        "the 3-power Vehicle shares Hill Giant's power"
+    );
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    for card in [giant, ogre] {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
+    }
+    let library = library(&s, 0);
+    assert!(library.len() >= 2);
+    let bottom: Vec<_> = library.iter().take(2).copied().collect();
+    for card in [copter, forest] {
+        assert!(bottom.contains(&now(&s, card)));
+    }
+    assert!(hand(&s, 0).contains(&now(&s, giant)));
+}
+
+/// Declining takes no card; all X revealed cards go to the bottom.
+#[test]
+fn rip_spawn_hunter_can_decline_and_puts_every_revealed_card_on_the_bottom() {
+    let (mut s, cards) = rip_reveals(&["Gray Ogre", "Hill Giant", "Forest", "Forest"]);
+    let before = library(&s, 0).len();
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let library = library(&s, 0);
+    assert_eq!(library.len(), before);
+    let bottom: Vec<_> = library.iter().take(4).copied().collect();
+    for card in cards {
+        assert!(bottom.contains(&now(&s, card)));
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Library));
+    }
+}
+
+/// Ruling: X is Rip's power as the ability resolves, so pumping Rip in
+/// response reveals more cards.
+#[test]
+fn rip_spawn_hunter_reveals_its_power_as_the_trigger_resolves() {
+    let top = [
+        "Gray Ogre",
+        "Hill Giant",
+        "Forest",
+        "Forest",
+        "Forest",
+        "Forest",
+    ];
+    let (mut s, cards) = rip_reveals_after(&top, |s, rip| {
+        set_counters(s, rip, CounterKind::PlusOnePlusOne, 2);
+    });
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let bottom: Vec<_> = library(&s, 0).into_iter().take(6).collect();
+    for card in cards {
+        assert!(bottom.contains(&now(&s, card)), "all six were revealed");
+    }
+}
+
+/// Ruling: if Rip left the battlefield while tapped, its last-known power
+/// (CR 113.7a) sets X and the trigger still reveals.
+#[test]
+fn rip_spawn_hunter_departed_while_tapped_uses_its_last_known_power() {
+    let top = ["Gray Ogre", "Hill Giant", "Forest", "Forest"];
+    let (mut s, cards) = rip_reveals_after(&top, |s, rip| {
+        let object = s.game().permanent_object(rip).unwrap();
+        s.game_mut().move_object(object, ZoneType::Graveyard);
+    });
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let bottom: Vec<_> = library(&s, 0).into_iter().take(4).collect();
+    for card in cards {
+        assert!(bottom.contains(&now(&s, card)), "four were revealed");
+    }
+}
+
+/// Ruling: an untapped Rip does not trigger.
+#[test]
+fn rip_spawn_hunter_does_nothing_when_untapped() {
+    let (mut s, _) = survive("Rip, Spawn Hunter", false);
+    let before = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), before);
 }
 
 #[test]
@@ -15495,4 +15772,647 @@ mod hauntwoods_shrieker {
         // Only the manifest entering counted; no turn-up was announced.
         assert_eq!(counters_of(&s, inspector, CounterKind::PlusOnePlusOne), 1);
     }
+}
+
+#[test]
+fn marvin_gains_only_activated_abilities_of_differently_named_controlled_creatures() {
+    let mut s = five_color_setup(&["Marvin, Murderous Mimic", "Llanowar Elves", "Eyetwitch"]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    clear_summoning_sickness(&mut s, marvin);
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+    assert!(
+        !offers_tap_for_mana(&mut s, marvin),
+        "an opponent's creature donates nothing"
+    );
+
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(0, "Eyetwitch");
+    s.allow_priority_floats();
+    assert_eq!(s.game().producible_mana(PlayerId(0)), Mana::parse("G"));
+    assert!(offers_tap_for_mana(&mut s, marvin));
+    // Ruling d1eb069ca1dd: Eyetwitch's Flying (static) and its death trigger
+    // (triggered) are not activated abilities, so Marvin gains neither.
+    let view = s.game().characteristics(marvin);
+    assert!(!view.keywords.has(managym::state::card::Keyword::Flying));
+    assert!(view.triggered_abilities.is_empty());
+    assert_eq!(
+        view.activated_abilities.len(),
+        1,
+        "only Elves' mana ability"
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == marvin),
+    );
+    assert!(tapped(&s, marvin));
+    assert!(!tapped(&s, elves), "Marvin's copy is its own ability");
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
+}
+
+#[test]
+fn marvin_activation_resolves_after_donor_leaves_battlefield() {
+    let mut s = five_color_setup(&["Marvin, Murderous Mimic", "Spectral Sailor"]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    let sailor = s.force_permanent_on_battlefield(0, "Spectral Sailor");
+    s.set_player_mana_pool(0, "3U");
+    activate(&mut s, marvin, 0);
+    let object = card_of(&s, sailor);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// CR 613.8a: Marvin reads the donor's layered abilities, so a loss applied
+/// by a later-timestamp Aura is dependency-ordered ahead of Marvin's copy.
+#[test]
+fn marvin_loses_a_donated_ability_when_a_later_aura_strips_the_donor() {
+    let mut s = five_color_setup(&[
+        "Marvin, Murderous Mimic",
+        "Llanowar Elves",
+        "Unable to Scream",
+    ]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    clear_summoning_sickness(&mut s, marvin);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.set_player_mana_pool(0, "2U");
+    s.allow_priority_floats();
+    assert!(offers_tap_for_mana(&mut s, marvin));
+    cast(&mut s, "Unable to Scream");
+    assert!(s.choose_target(Target::Permanent(elves)));
+    settle(&mut s);
+    assert!(s.game().characteristics(elves).mana_abilities.is_empty());
+    s.allow_priority_floats();
+    assert!(
+        !offers_tap_for_mana(&mut s, marvin),
+        "the donor lost the ability, so Marvin no longer inherits it"
+    );
+}
+
+#[test]
+fn marvin_keeps_only_the_unenchanted_sailors_activation() {
+    let mut s = five_color_setup(&[
+        "Marvin, Murderous Mimic",
+        "Spectral Sailor",
+        "Unable to Scream",
+    ]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    let sailor = s.force_permanent_on_battlefield(0, "Spectral Sailor");
+    s.force_permanent_on_battlefield(0, "Spectral Sailor");
+    let before = s.game().characteristics(marvin).activated_abilities.clone();
+    assert_eq!(before.len(), 2);
+    s.set_player_mana_pool(0, "2U");
+    s.allow_priority_floats();
+    cast(&mut s, "Unable to Scream");
+    assert!(s.choose_target(Target::Permanent(sailor)));
+    settle(&mut s);
+    assert_eq!(
+        &s.game().characteristics(marvin).activated_abilities[..],
+        &before[1..]
+    );
+}
+
+/// CR 201.2a, 613.8: two identical donors each grant Marvin an independent
+/// copy; each copy is identified by its donor and its slot within that donor.
+#[test]
+fn marvin_two_identical_donors_grant_two_independent_abilities() {
+    let mut s = five_color_setup(&["Marvin, Murderous Mimic", "Spectral Sailor"]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    s.force_permanent_on_battlefield(0, "Spectral Sailor");
+    s.force_permanent_on_battlefield(0, "Spectral Sailor");
+    let view = s.game().characteristics(marvin);
+    let ids: Vec<_> = view
+        .activated_abilities
+        .iter()
+        .map(|a| (a.acquired.map(|g| g.key), a.slot))
+        .collect();
+    assert_eq!(ids.len(), 2, "one copy per donor");
+    assert_ne!(ids[0], ids[1], "donor keys keep the copies apart: {ids:?}");
+}
+
+/// Marvin's inherited identities stay put when an earlier donor leaves, so
+/// "activate only once each turn" is not reset by a different creature dying.
+#[test]
+fn marvin_inherited_ability_identity_survives_an_earlier_donor_dying() {
+    let mut s = five_color_setup(&[
+        "Marvin, Murderous Mimic",
+        "Llanowar Elves",
+        "Three Tree Mascot",
+    ]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(0, "Three Tree Mascot");
+    s.force_permanent_on_battlefield(0, "Three Tree Mascot");
+    let ids = |s: &Scenario| -> Vec<_> {
+        s.game()
+            .characteristics(marvin)
+            .activated_abilities
+            .iter()
+            .map(|a| (a.acquired.map(|g| g.key), a.slot))
+            .collect()
+    };
+    let before = ids(&s);
+    assert_eq!(before.len(), 3);
+    let elves_card = card_of(&s, elves);
+    move_and_settle(&mut s, elves_card, ZoneType::Graveyard);
+    let after = ids(&s);
+    assert_eq!(after.len(), 2);
+    for identity in &after {
+        assert!(before.contains(identity), "{identity:?} changed identity");
+    }
+}
+
+/// A donor's granted activation keeps its grantor: Marvin's copy of a
+/// Fishing Pole ability taps the Pole and projects into PolicyInput.
+#[test]
+fn marvin_inherits_a_later_attached_fishing_pole_ability() {
+    use managym::state::permanent::CounterKind::Bait;
+    let mut s = five_color_setup(&["Marvin, Murderous Mimic", "Fishing Pole", "Gray Ogre"]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    clear_summoning_sickness(&mut s, marvin);
+    let pole = s.force_permanent_on_battlefield(0, "Fishing Pole");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, pole, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let copy = s.game().characteristics(marvin).activated_abilities[0].clone();
+    assert!(copy.acquired.and_then(|g| g.attachment).is_some());
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.game().capture_decision(PlayerId(0), 0).unwrap();
+    activate(&mut s, marvin, 0);
+    spend_colorless(&mut s);
+    assert!(tapped(&s, marvin) && tapped(&s, pole));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, pole, Bait), 1);
+}
+
+/// CR 301.7, 613.1d: a crewed Vehicle is a creature, so Marvin inherits its
+/// Crew ability while it is one.
+#[test]
+fn marvin_inherits_crew_from_a_crewed_smugglers_copter() {
+    let mut s = five_color_setup(&["Marvin, Murderous Mimic", "Smuggler's Copter", "Gray Ogre"]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    let copter = s.force_permanent_on_battlefield(0, "Smuggler's Copter");
+    clear_summoning_sickness(&mut s, copter);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(s
+        .game()
+        .characteristics(marvin)
+        .activated_abilities
+        .is_empty());
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, copter, 0);
+    let crew = card_of(&s, ogre);
+    select_card(&mut s, crew);
+    settle(&mut s);
+    assert!(s.game().characteristics(copter).types.is_creature());
+    assert_eq!(
+        s.game().characteristics(marvin).activated_abilities.len(),
+        1
+    );
+}
+
+/// CR 201.2a: Sakashima copies Marvin's name, so neither copy donates to the other.
+#[test]
+fn marvin_does_not_inherit_from_a_same_named_copy() {
+    let mut s = five_color_setup(&[
+        "Marvin, Murderous Mimic",
+        "Llanowar Elves",
+        "Sakashima of a Thousand Faces",
+    ]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let sakashima = move_to_hand(&mut s, "Sakashima of a Thousand Faces");
+    cast_card(&mut s, sakashima);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(marvin)));
+    settle(&mut s);
+    let copy = permanent_of(&s, sakashima).expect("the copy is on the battlefield");
+    assert_eq!(
+        s.game().characteristics(copy).name,
+        "Marvin, Murderous Mimic"
+    );
+    let marvins = [marvin, copy];
+    for m in marvins {
+        assert_eq!(
+            s.game().characteristics(m).activated_abilities.len(),
+            1,
+            "only Elves donates; the other Marvin shares its name"
+        );
+    }
+}
+
+/// CR 113.6: cycling works only from hand, so a Bedhead Beastie on the
+/// battlefield donates nothing.
+#[test]
+fn marvin_does_not_inherit_hand_only_cycling() {
+    let mut s = five_color_setup(&["Marvin, Murderous Mimic", "Bedhead Beastie"]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    s.force_permanent_on_battlefield(0, "Bedhead Beastie");
+    assert!(s
+        .game()
+        .characteristics(marvin)
+        .activated_abilities
+        .is_empty());
+}
+
+/// An Aura that strips Marvin removes his static ability, not the donors'.
+#[test]
+fn marvin_stripped_of_abilities_inherits_nothing() {
+    let mut s = five_color_setup(&[
+        "Marvin, Murderous Mimic",
+        "Llanowar Elves",
+        "Unable to Scream",
+    ]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    clear_summoning_sickness(&mut s, marvin);
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Unable to Scream");
+    assert!(s.choose_target(Target::Permanent(marvin)));
+    settle(&mut s);
+    s.allow_priority_floats();
+    assert!(!offers_tap_for_mana(&mut s, marvin));
+}
+
+fn niko_with_shards(extra: &[&str]) -> (Scenario, PermanentId, Vec<PermanentId>) {
+    let mut names = vec!["Niko, Light of Hope"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    enter_and_settle(&mut s, "Niko, Light of Hope");
+    let niko = permanent_named(&s, "Niko, Light of Hope");
+    clear_summoning_sickness(&mut s, niko);
+    let shards = s.battlefield_permanents_named(0, "Shard Token");
+    assert_eq!(shards.len(), 2, "Niko creates two Shard tokens");
+    (s, niko, shards)
+}
+
+fn activate_niko(s: &mut Scenario, niko: PermanentId, target: PermanentId) {
+    s.set_player_mana_pool(0, "2");
+    activate(s, niko, 0);
+    assert!(s.choose_target(Target::Permanent(target)));
+}
+
+fn is_creature(s: &Scenario, id: PermanentId) -> bool {
+    s.game().characteristics(id).types.is_creature()
+}
+
+#[test]
+fn niko_shard_scries_then_draws() {
+    let (mut s, _, shards) = niko_with_shards(&[]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, shards[0], 0);
+    pass_until(&mut s, ActionSpaceKind::Scry);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::ScryCard {
+                to_bottom: false,
+                ..
+            }
+        )
+    });
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Shard Token").len(), 1);
+}
+
+#[test]
+fn niko_turns_shards_into_copies_until_the_next_end_step_then_returns_the_creature() {
+    let (mut s, niko, shards) = niko_with_shards(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    activate_niko(&mut s, niko, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    for &shard in &shards {
+        assert!(is_creature(&s, shard), "a Shard is now a copy of Gray Ogre");
+        assert_eq!(s.game().characteristics(shard).pt(), (2, 2));
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    for &shard in &shards {
+        assert!(!is_creature(&s, shard), "reverts as the end step begins");
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+#[test]
+fn niko_fizzles_when_the_target_is_gone_at_resolution() {
+    let (mut s, niko, shards) = niko_with_shards(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    activate_niko(&mut s, niko, ogre);
+    move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    settle(&mut s);
+    for &shard in &shards {
+        assert!(!is_creature(&s, shard), "illegal target: no copy happens");
+    }
+}
+
+#[test]
+fn niko_activated_in_the_end_step_lasts_through_cleanup_to_the_next_end_step() {
+    let (mut s, niko, shards) = niko_with_shards(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    activate_niko(&mut s, niko, ogre);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    for &shard in &shards {
+        assert!(is_creature(&s, shard), "survives the cleanup step");
+    }
+    s.advance_to_active_step(1, StepKind::End);
+    for &shard in &shards {
+        assert!(!is_creature(&s, shard));
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+fn bookworm_end_step(extra: &[&str]) -> Scenario {
+    let mut names = vec!["Oblivious Bookworm", "Gray Ogre"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    s.force_permanent_on_battlefield(0, "Oblivious Bookworm");
+    s.force_card_in_hand(0, "Gray Ogre");
+    s
+}
+
+/// Run the end step with the "may draw" answered; returns (hand, graveyard)
+/// sizes relative to the start.
+fn bookworm_end_step_result(s: &mut Scenario, accept: bool) -> (i64, i64) {
+    let hand = s.zone_size(0, ZoneType::Hand) as i64;
+    let graveyard = s.zone_size(0, ZoneType::Graveyard) as i64;
+    s.advance_to_active_step(0, StepKind::End);
+    for _ in 0..60 {
+        match s.action_space().kind {
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                break
+            }
+            ActionSpaceKind::Modal => choose_mode(s, usize::from(!accept)),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => s.step_action(0),
+        }
+    }
+    (
+        s.zone_size(0, ZoneType::Hand) as i64 - hand,
+        s.zone_size(0, ZoneType::Graveyard) as i64 - graveyard,
+    )
+}
+
+#[test]
+fn oblivious_bookworm_declined_draws_and_discards_nothing() {
+    let mut s = bookworm_end_step(&[]);
+    assert_eq!(bookworm_end_step_result(&mut s, false), (0, 0));
+}
+
+#[test]
+fn oblivious_bookworm_draws_then_discards_without_face_down_or_face_up() {
+    let mut s = bookworm_end_step(&[]);
+    assert_eq!(bookworm_end_step_result(&mut s, true), (0, 1));
+}
+
+#[test]
+fn oblivious_bookworm_skips_the_discard_after_a_permanent_entered_face_down() {
+    let mut s = bookworm_end_step(&[]);
+    let card = pin_top(&mut s, &["Plains"])[0];
+    s.game_mut().manifest(card, PlayerId(0));
+    assert_eq!(bookworm_end_step_result(&mut s, true), (1, 0));
+}
+
+/// The face-down permanent need not still be there at the end step.
+#[test]
+fn oblivious_bookworm_counts_a_face_down_permanent_that_already_left() {
+    let mut s = bookworm_end_step(&[]);
+    let card = pin_top(&mut s, &["Plains"])[0];
+    let manifest = s.game_mut().manifest(card, PlayerId(0));
+    s.game_mut().move_object(manifest, ZoneType::Graveyard);
+    assert_eq!(bookworm_end_step_result(&mut s, true), (1, 0));
+}
+
+#[test]
+fn oblivious_bookworm_counts_an_opponents_manifest_not_at_all() {
+    let mut s = bookworm_end_step(&[]);
+    let card = pin_top(&mut s, &["Plains"])[0];
+    s.game_mut().manifest(card, PlayerId(1));
+    assert_eq!(bookworm_end_step_result(&mut s, true), (0, 1));
+}
+
+#[test]
+fn oblivious_bookworm_skips_the_discard_after_you_turned_a_permanent_face_up() {
+    let mut s = bookworm_end_step(&["Hill Giant"]);
+    let card = pin_top(&mut s, &["Hill Giant"])[0];
+    let manifest = s.game_mut().manifest(card, PlayerId(0));
+    // The manifest entered this turn; clear that fact to model an earlier turn.
+    s.game_mut().state.turn.history[0].face_down_permanents_entered = 0;
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TurnFaceUp { object, .. } if *object == manifest),
+    );
+    assert_eq!(
+        s.game().state.turn.history[0].permanents_turned_face_up,
+        1,
+        "turning it face up is recorded"
+    );
+    assert_eq!(bookworm_end_step_result(&mut s, true), (1, 0));
+}
+
+/// CR 701.40g: a manifested instant can't be turned face up, so Bookworm's
+/// face-up condition stays unmet and the discard happens.
+#[test]
+fn oblivious_bookworm_is_not_satisfied_by_a_manifested_instant() {
+    let mut s = bookworm_end_step(&["Lightning Bolt"]);
+    let card = pin_top(&mut s, &["Lightning Bolt"])[0];
+    s.game_mut().manifest(card, PlayerId(0));
+    s.game_mut().state.turn.history[0].face_down_permanents_entered = 0;
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!crate::support::inspect::has_action(&s, |a| matches!(
+        a,
+        Action::TurnFaceUp { .. }
+    )));
+    assert_eq!(s.game().state.turn.history[0].permanents_turned_face_up, 0);
+    assert_eq!(bookworm_end_step_result(&mut s, true), (0, 1));
+}
+
+/// Cranial Insertion 4298#q3: Shards that became copies of Oblivious Bookworm
+/// stop being copies as the end step begins, before "at the beginning of your
+/// end step" triggers look for them. The returned Bookworm enters after the
+/// step began, so it does not trigger either.
+#[test]
+fn niko_exiling_oblivious_bookworm_does_not_trigger_shards_at_end_step() {
+    let (mut s, niko, shards) = niko_with_shards(&["Oblivious Bookworm", "Gray Ogre"]);
+    let bookworm = s.force_permanent_on_battlefield(0, "Oblivious Bookworm");
+    activate_niko(&mut s, niko, bookworm);
+    settle(&mut s);
+    for &shard in &shards {
+        assert!(is_creature(&s, shard), "a Shard is a Bookworm copy");
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(
+        s.game().state.pending_triggers.is_empty(),
+        "no Bookworm trigger is waiting at the end step"
+    );
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "nothing drew");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Oblivious Bookworm")
+            .len(),
+        1
+    );
+}
+
+/// Ruling a9d8847b6908: Marvin's copy of "Shuffle Floodpits Drowner and target
+/// creature" shuffles Marvin, not the donor.
+#[test]
+fn marvin_self_reference_acts_on_marvin_not_donor() {
+    let mut s = five_color_setup(&["Marvin, Murderous Mimic", "Floodpits Drowner", "Gray Ogre"]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    clear_summoning_sickness(&mut s, marvin);
+    let drowner = s.force_permanent_on_battlefield(0, "Floodpits Drowner");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::Stun, 1);
+    let (marvin_card, drowner_card, ogre_card) =
+        (card_of(&s, marvin), card_of(&s, drowner), card_of(&s, ogre));
+    s.set_player_mana_pool(0, "1U");
+    activate(&mut s, marvin, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_ne!(zone_of(&s, marvin_card), Some(ZoneType::Battlefield));
+    assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, drowner_card), Some(ZoneType::Battlefield));
+}
+
+/// Ruling 80c0abd3f8dd: exiling a Clone that copies Gray Ogre makes the Shards
+/// copies of Gray Ogre.
+#[test]
+fn niko_exiling_clone_copies_clones_copiable_values() {
+    let (mut s, niko, shards) = niko_with_shards(&["Clone", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let clone = crate::support::play::cast_clone_as(&mut s, ogre);
+    let clone = crate::support::inspect::permanent_of(&s, clone).expect("clone entered");
+    assert_eq!(s.game().characteristics(clone).name, "Gray Ogre");
+    activate_niko(&mut s, niko, clone);
+    settle(&mut s);
+    for &shard in &shards {
+        assert_eq!(s.game().characteristics(shard).name, "Gray Ogre");
+        assert_eq!(s.game().characteristics(shard).pt(), (2, 2));
+    }
+}
+
+/// CR 400.7, 303.4a: a stolen creature exiled by Niko comes back under its
+/// owner's control at the next end step, not Niko's controller's.
+#[test]
+fn niko_returns_a_stolen_creature_under_its_owner() {
+    let (mut s, niko, shards) = niko_with_shards(&["Control Magic", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Control Magic");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    activate_niko(&mut s, niko, ogre);
+    settle(&mut s);
+    assert!(shards
+        .iter()
+        .all(|&shard| s.game().characteristics(shard).name == "Gray Ogre"));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}
+
+/// CR 111.7, 707.2: exiling a creature token makes the Shards copy the token's
+/// last known values; a token that left the battlefield never returns.
+#[test]
+fn niko_exiling_a_creature_token_copies_it_and_the_token_does_not_return() {
+    let (mut s, niko, shards) = niko_with_shards(&["Dragon Fodder"]);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Dragon Fodder");
+    settle(&mut s);
+    let goblins = s.battlefield_permanents_named(0, "Goblin Token");
+    assert_eq!(goblins.len(), 2);
+    activate_niko(&mut s, niko, goblins[0]);
+    settle(&mut s);
+    for &shard in &shards {
+        let view = s.game().characteristics(shard);
+        assert_eq!((view.name.as_str(), view.pt()), ("Goblin Token", (1, 1)));
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Shard Token").len(), 2);
+}
+
+/// Ruling 80c0abd3f8dd: a Clone copying a creature with {X} in its mana cost
+/// has X = 0, and so do the Shards copying that Clone.
+#[test]
+fn niko_exiling_a_clone_of_an_x_creature_copies_it_with_x_zero() {
+    let (mut s, niko, shards) = niko_with_shards(&["Clone", "Slumbering Trudge"]);
+    let trudge = s.force_permanent_on_battlefield(1, "Slumbering Trudge");
+    let clone = crate::support::play::cast_clone_as(&mut s, trudge);
+    let clone = crate::support::inspect::permanent_of(&s, clone).expect("clone entered");
+    activate_niko(&mut s, niko, clone);
+    settle(&mut s);
+    for &shard in &shards {
+        let view = s.game().characteristics(shard);
+        assert_eq!(view.name, "Slumbering Trudge");
+        assert_eq!(view.pt(), (6, 6));
+        assert_eq!(
+            crate::support::inspect::observed(&s, shard).mana_value(),
+            1,
+            "{{X}}{{G}} with X = 0"
+        );
+    }
+}
+
+/// Ruling bccc64dae543: counters and non-copy pumps on the exiled creature do
+/// not carry over to the Shards.
+#[test]
+fn niko_shards_copy_lki_copiable_values_without_counters() {
+    let (mut s, niko, shards) = niko_with_shards(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+    activate_niko(&mut s, niko, ogre);
+    settle(&mut s);
+    for &shard in &shards {
+        assert_eq!(s.game().characteristics(shard).pt(), (2, 2));
+        assert_eq!(counters_of(&s, shard, CounterKind::PlusOnePlusOne), 0);
+    }
+}
+
+/// Ruling 6ac8c6aa59b9: a face-down creature that could be turned up for its
+/// cost is too late once the Bookworm trigger resolves; the discard stands.
+#[test]
+fn oblivious_bookworm_draw_and_discard_resolve_without_priority_window() {
+    let mut s = bookworm_end_step(&[]);
+    let card = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.game_mut().manifest(card, PlayerId(0));
+    s.game_mut().state.turn.history[0].face_down_permanents_entered = 0;
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2R");
+    assert_eq!(bookworm_end_step_result(&mut s, true), (0, 1));
+    assert_eq!(s.game().state.turn.history[0].permanents_turned_face_up, 0);
 }

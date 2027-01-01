@@ -179,6 +179,7 @@ fn combat_damage_to_a_creature_triggers_deals_damage() {
                 per: managym::state::ability::Per::Object,
                 min_amount: None,
                 max_amount: None,
+                equal_to_recipient_toughness: false,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(EffectValue::TriggeringAmount)].into(),
@@ -223,6 +224,7 @@ fn deals_damage_binds_source_as_triggering_object() {
                 per: managym::state::ability::Per::Object,
                 min_amount: None,
                 max_amount: None,
+                equal_to_recipient_toughness: false,
             },
             intervening_if: None,
             program: vec![Effect::put_counters(

@@ -313,6 +313,8 @@ pub(super) struct EvaluatedBoard<'a> {
     /// ability loss), even when nothing on the battlefield matches yet. Entry
     /// builds its prospective view only on such a board (CR 614.12).
     pub removes_abilities: bool,
+    /// Every layer source, including dormant plans, only strips creatures.
+    pub only_creature_ability_loss: bool,
     /// Colors a functioning `StaticScope::AllObjects` color addition gives
     /// every card outside the battlefield and every spell (Painter's
     /// Servant, CR 613.1e). Battlefield permanents get theirs through the
@@ -730,6 +732,7 @@ struct SourcePlan {
     cda: bool,
     layers: u16,
     scope: StaticScope,
+    local_type_read: bool,
     creature_subtypes: Option<Box<CreatureSubtypeMatch>>,
     condition: Option<Condition>,
     parts: Vec<(Layer, Operation)>,
@@ -780,7 +783,6 @@ pub(super) struct SourceSeed {
     pub(super) is_aura: bool,
     pub(super) has_printed_replacements: bool,
     pub(super) has_shared_activations: bool,
-    pub(super) has_dynamic_activations: bool,
     pub(super) arithmetic: PaymentProfileBuilder,
 }
 
@@ -790,6 +792,7 @@ impl SourcePlan {
             cda: false,
             layers: 0,
             scope: StaticScope::This,
+            local_type_read: false,
             creature_subtypes: None,
             condition: None,
             parts: Vec::new(),
@@ -837,6 +840,16 @@ impl SourcePlan {
     fn summarize(mut self) -> Self {
         let mut reads = StateReads::default();
         reads.scope(&self.scope, self.condition.as_ref());
+        // CR 205.3d: subtype eligibility on This reads only its own types.
+        // An AttachedTo condition can independently read the host's types.
+        self.local_type_read = matches!(self.scope, StaticScope::This)
+            && reads.facts.fields() & CARD_TYPES == 0
+            && self.parts.iter().all(|(_, op)| {
+                matches!(
+                    op,
+                    Operation::Modify(Modification::RemoveTypes(_) | Modification::AddSubtypes(_))
+                )
+            });
         let mut layers = 0u16;
         for (part_layer, operation) in &self.parts {
             layers |= part_layer.bit();
@@ -845,9 +858,9 @@ impl SourcePlan {
                 Operation::AttachedActivated { ability, .. } => {
                     reads.merge_state(mana_ability_reads(ability).unwrap_or_default())
                 }
-                Operation::InheritedActivated { predicate, .. } => {
-                    reads.inherited_abilities(predicate)
-                }
+                Operation::InheritedActivated {
+                    source, predicate, ..
+                } => reads.inherited_abilities(*source, predicate),
                 _ => {}
             }
         }
@@ -1121,6 +1134,7 @@ enum Operation<N = EffectValue> {
     InheritedActivated {
         source: InheritedAbilitySource,
         predicate: CardPredicate,
+        once_each_turn: bool,
     },
 }
 // Intermediate fields that instructions can read or change. State-only reads
@@ -1193,6 +1207,40 @@ impl<N> Operation<N> {
                 _ => u16::MAX,
             },
         }
+    }
+}
+
+struct BattlefieldDonor<'a> {
+    id: PermanentId,
+    view: &'a Characteristics,
+}
+
+impl BattlefieldDonor<'_> {
+    fn mana(&self) -> Option<EffectiveActivation> {
+        fixed_activation(
+            &self.view.mana_abilities,
+            self.view.activated_abilities.len(),
+        )
+    }
+
+    fn abilities(&self) -> impl Iterator<Item = &EffectiveActivation> {
+        self.view
+            .activated_abilities
+            .iter()
+            .filter(|ability| ability.zone == ActivationZone::Battlefield)
+    }
+}
+
+impl PartialEq for BattlefieldDonor<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+            && (Arc::ptr_eq(&self.view.details, &other.view.details)
+                || (self.view.activated_abilities == other.view.activated_abilities
+                    && self.view.mana_abilities == other.view.mana_abilities)
+                || self
+                    .abilities()
+                    .chain(&self.mana())
+                    .eq(other.abilities().chain(&other.mana())))
     }
 }
 
@@ -1437,7 +1485,6 @@ impl Drop for ScratchGuard {
         self.0.nodes.clear();
         self.0.pass.granted.clear();
         self.0.pass.probe_objects.clear();
-        self.0.pass.probe_views.clear();
         let scratch = std::mem::take(&mut self.0);
         let _ = LAYER_SCRATCH.try_with(|cell| {
             let prev = cell.take();
@@ -2011,6 +2058,10 @@ pub(super) fn evaluate_board<T>(
         seeds: seeds_slice,
         pool_history_reads: game.pool_history_reads,
         removes_abilities,
+        only_creature_ability_loss: removes_abilities
+            && !has_effects
+            && !has_attachments
+            && only_creature_ability_loss(nodes, seeds_slice),
         global_added_colors,
         off_battlefield_creature_types,
         global_color_sources,
@@ -2019,6 +2070,27 @@ pub(super) fn evaluate_board<T>(
         command_static_sources,
         reads,
         keyword_reads,
+    })
+}
+
+#[cold]
+#[inline(never)]
+fn only_creature_ability_loss(nodes: &[EvalNode], seeds: &[Option<Arc<SourceSeed>>]) -> bool {
+    nodes.iter().all(|node| {
+        node.plan(seeds).is_some_and(|plan| {
+            plan.condition.is_none()
+                && matches!(
+                    plan.parts.as_slice(),
+                    [(
+                        Layer::Ability,
+                        Operation::Modify(Modification::LoseAllAbilities)
+                    )]
+                )
+                && plan
+                    .scope
+                    .inclusive_predicate(Whose::default())
+                    .is_some_and(|p| *p == CardPredicate::creature())
+        })
     })
 }
 
@@ -2214,7 +2286,6 @@ fn build_seed(
             nodes_reads.merge_state(node.plan.reads);
         }
     }
-    let has_dynamic_activations = view.has_dynamic_activations();
     let arithmetic = compiled
         .and_then(|face| face.payment)
         .unwrap_or_else(|| PaymentProfileBuilder::of(&view, &source.replacement_effects));
@@ -2233,7 +2304,6 @@ fn build_seed(
         nodes_layers,
         nodes_reads,
         nodes_keyword_reads,
-        has_dynamic_activations,
         arithmetic,
     }
 }
@@ -2864,12 +2934,18 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .distinct_permanent_names(self.controller, predicate, self.source, usize::MAX)
     }
 
-    fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize {
+    fn entered_permanents(
+        &self,
+        predicate: &CardPredicate,
+        another: bool,
+        except: Option<ObjectId>,
+    ) -> usize {
         let source = self.source.map(|source| source.object);
         let history = self.eval.input.game().matching_entries(
             self.controller,
             source,
             another,
+            except,
             predicate,
             |object, entered_as| match entered_as {
                 Some(lki) => matches_departure(
@@ -2911,6 +2987,16 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
                     )
             })
             .count()
+    }
+
+    fn spells_cast(&self, predicate: &CardPredicate, seat: PlayerId, another: bool) -> usize {
+        let excluded = self.source.map(|source| source.object).filter(|_| another);
+        self.eval.input.game().spells_cast_this_turn(
+            seat,
+            predicate,
+            excluded,
+            Asker::if_present(self.source.map(|source| source.object)),
+        )
     }
 
     fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
@@ -3076,7 +3162,15 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 return false;
             }
             let writer = &nodes[pending[b]];
-            if a == b || read_fields(node) & writes[b] == 0 || node.cda(seeds) != writer.cda(seeds)
+            let overlap = read_fields(node) & writes[b];
+            if a == b || overlap == 0 || node.cda(seeds) != writer.cda(seeds) {
+                return false;
+            }
+            if overlap == CARD_TYPES
+                && node.plan(seeds).is_some_and(|plan| plan.local_type_read)
+                && !instructions[ranges[b].clone()]
+                    .iter()
+                    .any(|i| Some(i.target) == node.source_permanent())
             {
                 return false;
             }
@@ -3114,6 +3208,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             && layer == Layer::Type
             && pending.iter().enumerate().all(|(slot, &index)| {
                 match nodes[index].resolved_modification() {
+                    Some(Modification::BecomeCreature) => true,
                     Some(Modification::AddTypes(types)) => types.as_slice() == [CardType::Creature],
                     Some(Modification::AddSubtypes(types)) => {
                         ranges[slot].is_empty() && types.iter().all(|s| s.is_creature_type())
@@ -3177,6 +3272,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         probe.clear();
                         after.instruction_range(&nodes[other], layer, probe, None, None);
                         instructions[ranges[a].clone()] != *probe.as_slice()
+                            || (layer == Layer::Ability
+                                && self.inheritance_changed(&after, &nodes[other], probe))
                     };
                     dependencies[a * n + b] = changed;
                     debug_assert!(
@@ -3193,6 +3290,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             *probe_objects = after.objects;
             *probe_views = after.owned_views;
         }
+        // Release shared details before applying the selected effects with Arc::make_mut.
+        probe_views.clear();
         if independent || animations {
             debug_assert!(!selected.is_empty());
             debug_assert!(selected
@@ -3871,6 +3970,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     mana_spent: None,
                     colors: crate::state::mana::Color::bits(&self.view(id).colors),
                     attached: self.input.permanent(id).attached_object(),
+                    grantor: None,
                 });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
@@ -4060,6 +4160,70 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         }
     }
 
+    // CR 613.8a: equal instructions can still copy different abilities from
+    // the same recipients' donors. Compare while both layer views are live.
+    fn inheritance_changed(
+        &self,
+        after: &Self,
+        node: &EvalNode,
+        instructions: &[Instruction],
+    ) -> bool {
+        let Some(plan) = node.plan(self.seeds) else {
+            return false;
+        };
+        instructions.iter().any(|instruction| {
+            let Operation::InheritedActivated {
+                source:
+                    InheritedAbilitySource::Battlefield {
+                        who,
+                        different_name,
+                    },
+                predicate,
+                ..
+            } = &plan.parts[instruction.part].1
+            else {
+                return false;
+            };
+            let source = node.source(self.seeds);
+            self.battlefield_donors(instruction.target, source, *who, *different_name, predicate)
+                .ne(after.battlefield_donors(
+                    instruction.target,
+                    source,
+                    *who,
+                    *different_name,
+                    predicate,
+                ))
+        })
+    }
+
+    fn battlefield_donors<'a>(
+        &'a self,
+        recipient: PermanentId,
+        source: NodeSource,
+        who: Actor,
+        different_name: bool,
+        predicate: &'a CardPredicate,
+    ) -> impl Iterator<Item = BattlefieldDonor<'a>> {
+        let controller = self.controller(recipient);
+        let name = self.view(recipient).name;
+        let query = self.layer_predicate(predicate, Some(source));
+        self.live.iter().filter_map(move |&donor| {
+            if donor == recipient
+                || !self.input.phased_in(donor)
+                || !who.includes(controller, self.controller(donor))
+                || !self.matches_in_layer(donor, &query)
+            {
+                return None;
+            }
+            let view = self.view(donor);
+            // A nameless object shares no name (CR 201.2a).
+            if different_name && !view.name.is_empty() && view.name == name {
+                return None;
+            }
+            Some(BattlefieldDonor { id: donor, view })
+        })
+    }
+
     fn for_each_ability_donor(
         &self,
         from: InheritedAbilitySource,
@@ -4094,6 +4258,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     }
                 }
             }
+            // Read from the layered views, not from card faces.
+            InheritedAbilitySource::Battlefield { .. } => {}
         }
     }
 
@@ -4232,7 +4398,49 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
                 }
             }
-            Operation::InheritedActivated { source, predicate } => {
+            Operation::InheritedActivated {
+                source:
+                    InheritedAbilitySource::Battlefield {
+                        who,
+                        different_name,
+                    },
+                predicate,
+                once_each_turn,
+            } => {
+                let mut activated = Vec::new();
+                for donor in
+                    self.battlefield_donors(id, ctx.source, *who, *different_name, predicate)
+                {
+                    let donated = key.donated_by(self.input.permanent(donor.id).object);
+                    // Slots are local to each donor so another donor leaving cannot renumber them.
+                    let abilities = donor.abilities().cloned().chain(donor.mana());
+                    for (slot, ability) in abilities.enumerate() {
+                        if activated.is_empty() {
+                            activated.reserve(self.live.len());
+                        }
+                        let mut donated_ability = EffectiveActivation {
+                            slot,
+                            acquired: Some(AbilityGrant {
+                                key: donated,
+                                attachment: ability.acquired.and_then(|grant| grant.attachment),
+                            }),
+                            ..ability
+                        };
+                        donated_ability.ability.restrictions.once_each_turn |= *once_each_turn;
+                        activated.push(donated_ability);
+                    }
+                }
+                if !activated.is_empty() {
+                    let details = self.view_mut(id).details_mut();
+                    details.activated_abilities.extend(activated);
+                    self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
+                }
+            }
+            Operation::InheritedActivated {
+                source,
+                predicate,
+                once_each_turn,
+            } => {
                 let game = self.input.game();
                 // Fixed mana abilities are activated abilities too (CR 605.1a).
                 let mut activated = Vec::new();
@@ -4275,6 +4483,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                                     .filter(|ability| ability.zone == ActivationZone::Battlefield)
                                     .map(|mut ability| {
                                         ability.acquired = set;
+                                        ability.ability.restrictions.once_each_turn |=
+                                            *once_each_turn;
                                         ability
                                     }),
                             );
@@ -4756,6 +4966,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Plot(_)
         | StaticAbility::Dredge(_)
         | StaticAbility::Morph(_)
+        | StaticAbility::Disguise(_)
         | StaticAbility::Suspend { .. }
         | StaticAbility::Ward(_)
         | StaticAbility::Toxic(_)
@@ -4764,12 +4975,13 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure
         | StaticAbility::LookAtLibraryTop
-        | StaticAbility::LookAtOpponentFaceDownCreatures
+        | StaticAbility::PlotLibraryTop
         | StaticAbility::RevealLibraryTop
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
         | StaticAbility::CreatureRule { .. }
         | StaticAbility::AttackTax { .. }
+        | StaticAbility::BlockTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::IgnoreHexproof(_)
         | StaticAbility::SuppressWardTriggers(_)
@@ -4859,7 +5071,9 @@ fn build_source_plan(
         StaticAbility::TypeGrant(g) => {
             plan.scope = g.scope.clone();
             plan.condition = g.condition.clone();
-            add(Layer::Type, Modification::AddTypes(g.types.clone()));
+            if !g.types.is_empty() {
+                add(Layer::Type, Modification::AddTypes(g.types.clone()));
+            }
             add(Layer::Type, Modification::AddSubtypes(g.subtypes.clone()));
         }
         StaticAbility::KeywordGrant(g) => {
@@ -4934,6 +5148,7 @@ fn build_source_plan(
             source,
             predicate,
             scope,
+            once_each_turn,
         } => {
             plan.scope = scope.clone();
             plan.parts.push((
@@ -4941,6 +5156,7 @@ fn build_source_plan(
                 Operation::InheritedActivated {
                     source: *source,
                     predicate: predicate.clone(),
+                    once_each_turn: *once_each_turn,
                 },
             ));
         }
@@ -5164,6 +5380,27 @@ impl DerivedStatus<'_> {
         }
     }
 
+    fn has_activated_ability(&self) -> bool {
+        match self {
+            Self::Live { view, .. } | Self::Entering { view, .. } => view.has_activations(),
+            Self::Departed { .. } => false,
+        }
+    }
+
+    fn has_unearth(&self) -> bool {
+        match self {
+            Self::Live { view, .. } | Self::Entering { view, .. } => view.has_unearth(),
+            Self::Departed { .. } => false,
+        }
+    }
+
+    fn has_disguise(&self) -> bool {
+        match self {
+            Self::Live { view, .. } | Self::Entering { view, .. } => view.has_disguise(),
+            Self::Departed { .. } => false,
+        }
+    }
+
     fn has_abilities(&self, statics_present: Option<bool>) -> bool {
         match self {
             Self::Live {
@@ -5280,6 +5517,15 @@ impl DerivedStatus<'_> {
     fn crewed_vehicle(&self, vehicle: ObjectId) -> bool {
         match self {
             Self::Live { game, object, .. } => game.state.turn.crewed_by(*object, vehicle),
+            Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
+    /// Whether the permanent saddled `mount` this turn; departed and
+    /// entering objects never did.
+    fn saddled_mount(&self, mount: ObjectId) -> bool {
+        match self {
+            Self::Live { game, object, .. } => game.state.turn.saddled_by(*object, mount),
             Self::Entering { .. } | Self::Departed { .. } => false,
         }
     }
@@ -5427,6 +5673,9 @@ impl PredicateTarget for CharacteristicView<'_> {
             FromBattlefield | Graveyard | Discarded | Warped => false,
             Adventure => self.derived.has_adventure(),
             NoAbilities => !self.derived.has_abilities(self.statics_present),
+            Disguise => self.derived.has_disguise(),
+            Unearth => self.derived.has_unearth(),
+            HasActivatedAbility => self.derived.has_activated_ability(),
             Attacked => {
                 matches!(self.derived,DerivedStatus::Live{game,object,..} if game.state.turn.attack_count(object)>0)
             }
@@ -5435,6 +5684,9 @@ impl PredicateTarget for CharacteristicView<'_> {
             Crewed => source
                 .and_then(|s| s.object)
                 .is_some_and(|vehicle| self.derived.crewed_vehicle(vehicle)),
+            Saddled => source
+                .and_then(|s| s.object)
+                .is_some_and(|mount| self.derived.saddled_mount(mount)),
             Equipped => self.equipped.unwrap_or_else(|| self.derived.equipped()),
             Enchanted => self.enchanted.unwrap_or_else(|| self.derived.enchanted()),
             EnchantedByYou => source.and_then(|s| s.controller).is_some_and(|you| {
@@ -5443,7 +5695,7 @@ impl PredicateTarget for CharacteristicView<'_> {
             }),
             AboveBasePower => self.power > self.base_power,
             Modified => self.modified.unwrap_or_else(|| self.derived.modified()),
-            HasX | EvenManaValue | ToughnessGreaterThanPower => {
+            HasX | EvenManaValue | NoName | ToughnessGreaterThanPower => {
                 unreachable!("shared characteristic tests")
             }
         }
@@ -5482,6 +5734,7 @@ fn turn_entry_thresholds_count_arrivals_after_replacements() {
     let another = EffectValue::PermanentsEnteredThisTurn {
         predicate: Box::new(CardPredicate::creature()),
         another: true,
+        except_triggering: false,
     };
     for (moment, prior, expected) in [
         (EntryMoment::Replacement, false, 0),
@@ -5678,6 +5931,31 @@ fn prepared_subtype_scope_matches_exact_names_and_keeps_other_restrictions() {
 
 #[cfg(test)]
 #[test]
+fn donor_dependency_compares_the_combined_fixed_tap() {
+    use crate::state::card::ManaAbility;
+    fn donor(view: &Characteristics) -> BattlefieldDonor<'_> {
+        BattlefieldDonor {
+            id: PermanentId(0),
+            view,
+        }
+    }
+    let mut split = Characteristics::default();
+    split.details_mut().mana_abilities = ["G", "R"]
+        .map(|mana| ManaAbility {
+            mana: Mana::parse(mana),
+        })
+        .into();
+    let mut combined = split.clone();
+    combined.details_mut().mana_abilities = vec![ManaAbility {
+        mana: Mana::parse("GR"),
+    }];
+    assert!(donor(&split) == donor(&combined));
+    combined.details_mut().mana_abilities.clear();
+    assert!(donor(&split) != donor(&combined));
+}
+
+#[cfg(test)]
+#[test]
 fn ability_writes_separate_loss_from_grants() {
     use crate::state::card::StaticAbility;
 
@@ -5811,10 +6089,11 @@ fn damage_dealt_log_invalidates_the_layer_board() {
     let ogre = game
         .scenario_force_battlefield(player, "Gray Ogre", true)
         .unwrap();
+    let source = game.permanent_object(ogre).unwrap();
     game.apply_continuous(
         None,
         player,
-        [Affected::Object(game.permanent_object(ogre).unwrap())],
+        [Affected::Object(source)],
         Modification::GrantStatic(Box::new(StaticAbility::continuous(
             StaticScope::This,
             None,
@@ -5836,6 +6115,7 @@ fn damage_dealt_log_invalidates_the_layer_board() {
             combat: false,
             amount: 3,
             colors: Color::Red.bit(),
+            source: Some(source),
         });
     assert_eq!(game.characteristics(ogre).pt(), (5, 2));
 }

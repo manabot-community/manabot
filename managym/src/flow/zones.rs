@@ -71,6 +71,7 @@ impl ZoneEntry {
         let mut permanent = Permanent::new(id, object_id, object);
         permanent.chosen = self.chosen;
         permanent.entered_face_down = self.face.is_face_down();
+        permanent.plain_face_down_entry = self.face == EntryFace::FaceDown && self.spell.is_none();
         permanent.controller = controller;
         permanent.entry_turn = entry_turn;
         permanent.without_continuous_control = without_continuous_control;
@@ -87,7 +88,7 @@ impl ZoneEntry {
                 show_back_face(object);
             }
             // A face-down spell's profile has already turned it face down.
-            EntryFace::FaceDown if !object.is_face_down() => {
+            EntryFace::FaceDown | EntryFace::Manifested if !object.is_face_down() => {
                 object.turn_face_down(PrintedCharacteristics::face_down().clone());
             }
             EntryFace::Cloaked if !object.is_face_down() => {
@@ -496,6 +497,7 @@ impl Game {
                     min: max,
                     max,
                     distinct_names: false,
+                    distinct_powers: false,
                     may: false,
                     walk: None,
                     effects: vec![Effect::ApplyContinuous {
@@ -842,6 +844,8 @@ impl Game {
                 self.end_effects(|effect| {
                     effect.duration == EffectDuration::WhileSourceTapped
                         && effect.source_object == Some(object)
+                        || effect.duration == EffectDuration::WhileAffectedTapped
+                            && effect.affects_object(object)
                 });
             }
             self.emit(GameEvent::PermanentUntapped {
@@ -1180,19 +1184,33 @@ impl Game {
 
     /// CR 720.3b: solving an already solved Case does nothing.
     pub(crate) fn solve(&mut self, id: PermanentId) {
+        let permanent = self.live_permanent(id);
+        if permanent.has_designation(Designation::Solved) {
+            return;
+        }
+        let player = permanent.controller;
         self.state
             .edit_permanent(id, |p| p.set_designation(Designation::Solved, true));
+        self.emit(GameEvent::SolvedCase {
+            player,
+            permanent: id,
+        });
     }
 
     /// CR 701.60a, 701.60c: a suspected permanent has menace and can't block,
     /// both as Layer 6 effects from when it became suspected. Suspecting one
     /// already suspected does nothing (CR 701.60b).
-    pub(super) fn suspect(&mut self, id: PermanentId) {
+    /// Returns whether it became suspected.
+    pub(super) fn suspect(&mut self, id: PermanentId) -> bool {
         let permanent = self.live_permanent(id);
         if permanent.has_designation(Designation::Suspected) {
-            return;
+            return false;
         }
         let (source, controller) = (permanent.object, permanent.controller);
+        // CR 101.2: "can't become suspected" beats the instruction.
+        if self.has_restriction(id, crate::state::card::Restriction::CantBecomeSuspected) {
+            return false;
+        }
         self.state
             .edit_permanent(id, |p| p.set_designation(Designation::Suspected, true));
         let timestamp = self.state.id_gen_mut().next_timestamp();
@@ -1202,7 +1220,7 @@ impl Game {
             controller,
             affected: Affected::Object(source),
             modification,
-            duration: EffectDuration::Indefinite,
+            duration: EffectDuration::WhileAffectedHasDesignation(Designation::Suspected),
             source_object: None,
         };
         self.push_effects([
@@ -1216,6 +1234,26 @@ impl Game {
                 ),
             ))),
         ]);
+        true
+    }
+
+    /// CR 701.60c, 611.2b: end only the grants tied to lost designations.
+    pub(super) fn unsuspect(&mut self, ids: Vec<PermanentId>) {
+        let mut cleared = std::collections::HashSet::new();
+        for id in ids {
+            let permanent = self.live_permanent(id);
+            if permanent.has_designation(Designation::Suspected) {
+                cleared.insert(permanent.object);
+                self.state
+                    .edit_permanent(id, |p| p.set_designation(Designation::Suspected, false));
+            }
+        }
+        if !cleared.is_empty() {
+            self.end_effects(|effect| {
+                effect.duration == EffectDuration::WhileAffectedHasDesignation(Designation::Suspected)
+                    && matches!(effect.affected, Affected::Object(object) if cleared.contains(&object))
+            });
+        }
     }
 
     pub(super) fn remove_prepared_copy(&mut self, source: ObjectId) {
@@ -1712,7 +1750,7 @@ impl Game {
             return None;
         }
         let face: &PrintedCharacteristics = match entry.face {
-            EntryFace::FaceDown => PrintedCharacteristics::face_down(),
+            EntryFace::FaceDown | EntryFace::Manifested => PrintedCharacteristics::face_down(),
             EntryFace::Cloaked => PrintedCharacteristics::cloaked(),
             _ if entry.entry_copy => object,
             // CR 702.103e: the bestowed Aura spell enters as the card itself.
@@ -1790,7 +1828,7 @@ impl Game {
     ) -> PermanentId {
         let id = PermanentId(self.state.permanents.len());
         let target = entry.attack_target;
-        let entered_attached_to = entry.attached_to;
+        let mut entered_attached_to = entry.attached_to;
         let public_id = self.state.id_gen_mut().next_id();
         let permanent = entry.permanent(
             public_id,
@@ -1803,6 +1841,34 @@ impl Game {
         self.state.permanents.push(Some(permanent));
         self.state.object_to_permanent[object.slot()] = Some(id);
         self.create_entry_emblems(id, object, controller);
+        // CR 301.5c: an Equipment that can't legally attach to its stated
+        // host enters unattached.
+        if let Some(crate::state::game_object::AttachmentTarget::Permanent(host_object)) =
+            entered_attached_to
+        {
+            // Judged unattached, so layers do not see the Equipment already
+            // attached to a host it may not be legal for.
+            if !self.layer_view(id).has_subtype("Aura") {
+                if let Some(permanent) = self.state.permanents[id].as_mut() {
+                    permanent.attached_to = None;
+                }
+                let legal = self
+                    .lookup_current_permanent(host_object)
+                    .is_ok_and(|host| self.can_attach_to(id, host));
+                if legal {
+                    // CR 702.151b: a reconfigure Equipment entering attached to
+                    // a creature is no creature while it stays attached.
+                    if let Some(permanent) = self.state.permanents[id].as_mut() {
+                        permanent.attached_to = entered_attached_to;
+                    }
+                    if self.has_reconfigure(id) {
+                        self.apply_reconfigured_noncreature(id);
+                    }
+                } else {
+                    entered_attached_to = None;
+                }
+            }
+        }
         // Only a creature enters attacking (CR 506.3, 508.4): a noncreature
         // copy of an animated permanent stays out of combat.
         if let Some(target) = target {
@@ -1941,6 +2007,7 @@ impl Game {
                     PlayerHistoryFact::NontokenCreaturesDied,
                     PlayerHistoryFact::CreaturesLeft,
                     PlayerHistoryFact::CreaturesExiled,
+                    PlayerHistoryFact::ArtifactsDied,
                 ],
             );
             super::turn::saturating_bump(&mut history.permanents_left, 1);
@@ -1963,6 +2030,10 @@ impl Game {
             super::turn::saturating_bump(
                 &mut history.nontoken_creatures_died,
                 u16::from(to_zone == ZoneType::Graveyard && lki.was_creature() && is_card),
+            );
+            super::turn::saturating_bump(
+                &mut history.artifacts_died,
+                u16::from(to_zone == ZoneType::Graveyard && lki.was_artifact()),
             );
             if to_zone == ZoneType::Hand {
                 super::turn::saturating_bump(
@@ -2063,6 +2134,9 @@ impl Game {
                 self.schedule_exile_return(object_id, source);
             }
         }
+        if entry.exile_plotted && to_zone == ZoneType::Exile && self.state[object_id].is_card() {
+            self.become_plotted(object_id);
+        }
         let entered_definition = self.state[object_id].definition_id;
         // A copied or transformed source can restore a different printing.
         let public_printing = shown_printing
@@ -2083,6 +2157,13 @@ impl Game {
         {
             self.remember_hand_arrival(owner, entered_definition);
         }
+        // CR 702.167a: exiled from the battlefield while its controller is
+        // activating a craft ability, whether as a material or as a mana
+        // ability's cost.
+        let craft_material = entry.craft_material
+            || (old_zone == Some(ZoneType::Battlefield)
+                && to_zone == ZoneType::Exile
+                && self.activating_craft_player() == Some(event_controller));
         // CR 400.7k requires a zone change. Re-exile creates a new object
         // within the same zone (CR 406.7).
         let madness_fallback =
@@ -2100,6 +2181,18 @@ impl Game {
                         .state
                         .record_player(owner, PlayerHistoryFact::Descended)
                         .descended,
+                    1,
+                );
+            }
+            if is_card
+                && old_zone.is_some_and(|zone| zone != to_zone)
+                && self.state[object_id].types.is_creature()
+            {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(owner, PlayerHistoryFact::CreatureCardsPutIntoGraveyard)
+                        .creature_cards_put_into_graveyard,
                     1,
                 );
             }
@@ -2310,6 +2403,16 @@ impl Game {
                     .record_player(holder, PlayerHistoryFact::LandEntered)
                     .land_entered = true;
             }
+            // CR 708.2: counted on entry, whatever becomes of the permanent.
+            if self.live_permanent(permanent_id).entered_face_down {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(holder, PlayerHistoryFact::FaceDownPermanentsEntered)
+                        .face_down_permanents_entered,
+                    1,
+                );
+            }
             if prepared {
                 self.prepare(permanent_id);
             }
@@ -2325,6 +2428,7 @@ impl Game {
             controller: event_controller,
             discarded: discard.is_some(),
             madness_fallback,
+            craft_material,
             face_down: entry_face_down,
             public_source,
             visible,
@@ -2378,6 +2482,7 @@ impl Game {
                     controller: event_controller,
                     discarded: false,
                     madness_fallback: false,
+                    craft_material: false,
                     face_down: false,
                     public_source,
                     visible: true,
@@ -2458,9 +2563,29 @@ impl Game {
         }
     }
 
-    /// CR 708.8, 603.2. Check triggers on the revealed face, with the
-    /// permanent's identity and continuous effects intact.
-    pub(super) fn turn_permanent_face_up(&mut self, object: ObjectId, by: PlayerId) -> bool {
+    /// CR 708.8, 603.2: turn face up and collect its "as this is turned face
+    /// up" counters; triggers wait for `finish_turn_face_up` once they commit.
+    pub(super) fn turn_permanent_face_up(
+        &mut self,
+        object: ObjectId,
+        by: PlayerId,
+        x: u8,
+        counters: &mut Vec<ProposedEvent>,
+    ) -> bool {
+        let turned = self.begin_turn_face_up(object, counters);
+        if turned {
+            self.finish_turn_face_up(object, by, x);
+        }
+        turned
+    }
+
+    /// CR 708.8: the face-up half. Identity and continuous effects stay
+    /// intact; counter placements go to the caller's batch (CR 614.1c).
+    pub(super) fn begin_turn_face_up(
+        &mut self,
+        object: ObjectId,
+        counters: &mut Vec<ProposedEvent>,
+    ) -> bool {
         let Some(id) = self.state.permanent_of(object) else {
             return false;
         };
@@ -2484,8 +2609,56 @@ impl Game {
         }
         self.renew_permanent_timestamp(id);
         self.refresh_control();
-        self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp { permanent: id, by });
+        self.turned_face_up_counters(id, counters);
         true
+    }
+
+    /// CR 603.2: check triggers on the revealed face once its counters are on.
+    pub(super) fn finish_turn_face_up(&mut self, object: ObjectId, by: PlayerId, x: u8) {
+        let Some(id) = self.state.permanent_of(object) else {
+            return;
+        };
+        super::turn::saturating_bump(
+            &mut self
+                .state
+                .record_player(by, PlayerHistoryFact::PermanentsTurnedFaceUp)
+                .permanents_turned_face_up,
+            1,
+        );
+        self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp {
+            permanent: id,
+            by,
+            x,
+        });
+    }
+
+    /// "As this is turned face up, put counters on it" (CR 614.1c, 708.8):
+    /// the face now showing, unless the permanent has lost its abilities
+    /// (CR 614.12). Counter modifiers apply to the placement (CR 122.6), so
+    /// the caller runs these events as its frame's batch and a choice among
+    /// competing modifiers suspends it (CR 616.1).
+    fn turned_face_up_counters(&self, id: PermanentId, out: &mut Vec<ProposedEvent>) {
+        let Some(permanent) = self.state.permanents[id].as_ref() else {
+            return;
+        };
+        let (object, controller) = (permanent.object, permanent.controller);
+        let printed = self.copiable_printed(object);
+        if printed.replacement_effects.is_empty() {
+            return;
+        }
+        let replacements =
+            self.with_layer_board(|board| board.view(id).printed_replacements(printed));
+        for effect in replacements {
+            if let ReplacementEffect::TurnedFaceUpWithCounters { kind, count } = effect {
+                let amount = self.bound_value(count, controller, Some(object), None);
+                out.extend(ProposedEvent::put_counters(
+                    Affected::Object(object),
+                    *kind,
+                    amount,
+                    controller,
+                ));
+            }
+        }
     }
 
     /// Install the faces chosen from one layer view. Determine control from
@@ -2967,6 +3140,7 @@ mod tests {
             object: hand_object,
             cast: CastChoices::default(),
             next_spell_costs: Vec::new(),
+            latched_static: None,
         };
         let cost_err = game.cost_components(player, &operation).unwrap_err();
         assert_eq!(cost_err.0, expected);
@@ -2978,6 +3152,7 @@ mod tests {
                 owed: vec![CostComponent::mana(ManaCost::default())],
                 receipt: Default::default(),
                 stage: Default::default(),
+                evidence_batches: Vec::new(),
             }),
         });
         let obs_err = Observation::try_new(&game, &[]).unwrap_err();

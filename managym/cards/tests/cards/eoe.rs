@@ -2900,6 +2900,7 @@ fn composition_beyond_the_quiet_exiles_the_union_simultaneously() {
                     to: Some(ZoneType::Exile),
                     except_to: None,
                     per: managym::state::ability::Per::Object,
+                    while_activating_craft: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::gain_life(1)].into(),

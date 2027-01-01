@@ -6,19 +6,71 @@ use super::{
     statics::{Asker, LayerBoard},
 };
 use crate::state::{
-    ability::{clause_requirements, EffectValue, TargetRequirement},
-    card::{ActivatedAbilityDefinition, PrintedCharacteristics, StaticAbility},
+    ability::{clause_requirements, EffectValue, PaymentCost, TargetRequirement},
+    card::{ActivatedAbilityDefinition, PrintedCharacteristics, SpellProfile, StaticAbility},
     cost_modification::{
         CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
     },
-    effect::{ContinuousEffect, Modification, SpellCostRecord},
+    effect::{ContinuousEffect, Modification, PlayerEffectRecord, SpellCostRecord},
     game_object::{ObjectId, PermanentId, PlayerId, Target, Timestamp},
     mana::{ManaCost, ManaSpending},
     permanent::CounterKind,
+    predicate::CardPredicate,
     zone::ZoneType,
 };
 use smallvec::SmallVec;
 use std::{borrow::Cow, cell::LazyCell, sync::Arc};
+
+/// One immutable priority enumeration. Only plain type tests on cards in
+/// your graveyard are independent of the permanent being turned face up.
+#[derive(Default)]
+pub(super) struct DisguiseCounts(Option<(PlayerId, CardPredicate, i32)>);
+
+impl DisguiseCounts {
+    fn read(
+        &mut self,
+        player: PlayerId,
+        value: &EffectValue,
+        evaluate: impl FnOnce() -> i32,
+    ) -> i32 {
+        use crate::state::ability::{EachSelector, ObjectClause, ObjectSelector};
+        let EffectValue::Objects { of, in_zone: None } = value else {
+            return evaluate();
+        };
+        let ObjectSelector::Each(each) = of.as_ref() else {
+            return evaluate();
+        };
+        let EachSelector {
+            clause,
+            controller: None,
+            except: None,
+            max_mana_value: None,
+            exact_mana_value: None,
+            max_toughness: None,
+            min_power: None,
+        } = each.as_ref()
+        else {
+            return evaluate();
+        };
+        let predicate = &clause.predicate;
+        // ChosenCardType also reads only the types domain, but its leaf
+        // consults the choice recorded on this particular source.
+        if !predicate.only_card_types()
+            || !predicate.leaves().is_empty()
+            || **clause != ObjectClause::graveyard_card_you_own(predicate.clone())
+        {
+            return evaluate();
+        }
+        if let Some((owner, prior, count)) = &self.0 {
+            if *owner == player && prior == predicate {
+                return *count;
+            }
+        }
+        let count = evaluate();
+        self.0 = Some((player, predicate.clone(), count));
+        count
+    }
+}
 
 /// A functioning battlefield or command-zone modifier, indexed by the payer.
 #[derive(Clone, Debug, PartialEq)]
@@ -304,6 +356,15 @@ impl Game {
     }
 
     pub(crate) fn spell_priced_by_targets(&self, object: ObjectId, cast: &CastChoices) -> bool {
+        cast.spell(&self.state[object]).payment_costs().any(|cost| {
+            matches!(
+                cost,
+                crate::state::ability::PaymentCost::CollectEvidenceValue(_)
+            )
+        }) || self.has_target_price_modifier(object, cast)
+    }
+
+    pub(super) fn has_target_price_modifier(&self, object: ObjectId, cast: &CastChoices) -> bool {
         cast.spell(&self.state[object])
             .statics
             .iter()
@@ -672,6 +733,18 @@ impl Game {
             let Some(test) = &modifier.target else {
                 continue;
             };
+            if matches!(test, CostTarget::BeyondFirst) {
+                // CR 601.2f: once for each target beyond the first. Before
+                // targets are chosen, the clauses' minimum already owes it.
+                let count = match targets {
+                    Some(targets) => targets.len(),
+                    None => requirements.iter().map(|req| req.min).sum(),
+                };
+                for _ in 1..count {
+                    cost = increase_spell_cost(cost, modifier, || true, bound);
+                }
+                continue;
+            }
             cost = increase_spell_cost(
                 cost,
                 modifier,
@@ -708,7 +781,11 @@ impl Game {
         let mana_reduction = effects.has_spell_cost(player, SpellCostRecord::ManaReduction);
         if mana_reduction
             || (cost.generic() != 0
-                && effects.has_spell_cost(player, SpellCostRecord::GenericReduction))
+                && (effects.has_spell_cost(player, SpellCostRecord::GenericReduction)
+                    // Before announcement the profile supplies the face. On the stack
+                    // the object itself carries it (CR 601.2a, 708.2).
+                    || (effects.has_spell_cost(player, SpellCostRecord::FaceDownGenericReduction)
+                        && (cast.profile == SpellProfile::FaceDown || self.state[object].is_face_down()))))
         {
             for (modifier, controller, source) in recorded() {
                 cost = reduce_spell_cost(
@@ -807,12 +884,17 @@ impl Game {
             .filter_map(|rule| {
                 grant(&rule.modification, Asker::Source(rule.source)).filter(|_| rule.applies(self))
             });
-        let effects = self.player_effects(player).filter_map(|effect| {
-            grant(
-                &effect.modification,
-                Asker::if_present(effect.source_object),
-            )
-        });
+        let effects = effects
+            .has_player_effect(player, PlayerEffectRecord::Spending)
+            .then(|| self.player_effects(player))
+            .into_iter()
+            .flatten()
+            .filter_map(|effect| {
+                grant(
+                    &effect.modification,
+                    Asker::if_present(effect.source_object),
+                )
+            });
         let spending = statics.chain(effects).chain(route_spending).max();
         // When mana is forbidden, preserve the original pips for convoke.
         let Some(spending) = spending.filter(|_| cost.purpose.allows_mana()) else {
@@ -873,34 +955,89 @@ impl Game {
             })
     }
 
-    pub(crate) fn plot_cost(&self, player: PlayerId, object: ObjectId) -> Option<ManaCost> {
-        let cost = self.state.object(object).ok()?.plot()?;
-        let board = self.layer_board();
-        Some(self.price_special_action(
-            cost.clone(),
-            &board.play_rules[player.0].plot_cost_modifiers,
-        ))
+    /// The priced cost to plot `object` (CR 702.170a): its printed plot cost
+    /// from hand or the top of the library, or when `granted` its mana cost
+    /// from the top of the library (CR 702.170f; `{X}` is 0, CR 107.3b).
+    pub(crate) fn plot_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        granted: bool,
+    ) -> Option<ManaCost> {
+        let record = self.state.object(object).ok()?;
+        let printed = if granted {
+            None
+        } else {
+            // Priority checks every candidate. Reject non-plot cards before scanning the hand.
+            let cost = record.plot()?;
+            if self.state.zones.contains(object, ZoneType::Hand, player) {
+                // Doc Aurlock only discounts plots from hand.
+                let board = self.layer_board();
+                return Some(self.price_special_action(
+                    cost.clone(),
+                    &board.play_rules[player.0].plot_cost_modifiers,
+                ));
+            }
+            Some(cost)
+        };
+        if record.types.is_land()
+            || self.state.zones.top(ZoneType::Library, player) != Some(object)
+            || !self.layer_board().play_rules[player.0].plot_library_top
+        {
+            return None;
+        }
+        if let Some(cost) = printed {
+            return Some(cost.clone());
+        }
+        let mut cost = record.mana_cost.clone()?;
+        cost.x = 0;
+        Some(cost)
     }
 
-    /// Plotting and unlocking apply increases before generic reductions
-    /// (CR 601.2f, 118.7b, 702.170a, 709.5e).
-    fn price_special_action(&self, cost: ManaCost, modifiers: &[CostModifierSource]) -> ManaCost {
-        let prices = modifiers
+    // CR 702.168e: read disguise modifiers from the face-up printing.
+    pub(super) fn price_turn_up_cost(
+        &self,
+        object: ObjectId,
+        controller: PlayerId,
+        printing: &PrintedCharacteristics,
+        cost: ManaCost,
+        mut counts: Option<&mut DisguiseCounts>,
+    ) -> ManaCost {
+        let prices = printing
+            .statics
             .iter()
-            .filter(|source| {
-                self.modifier_condition(
-                    &source.modifier,
-                    source.controller,
-                    Some(source.object),
-                    None,
-                )
-            })
-            .filter_map(|source| {
-                activation_price(&source.modifier.change, |value| {
-                    self.bound_value(value, source.controller, Some(source.object), None)
-                })
+            .filter_map(cost_modification)
+            .filter(|modifier| matches!(modifier.subject, CostSubject::ThisDisguise))
+            .filter_map(|modifier| {
+                self.special_action_price(object, controller, modifier, counts.as_deref_mut())
             });
         apply_activation_prices(cost, prices)
+    }
+
+    fn price_special_action(&self, cost: ManaCost, modifiers: &[CostModifierSource]) -> ManaCost {
+        let prices = modifiers.iter().filter_map(|source| {
+            self.special_action_price(source.object, source.controller, &source.modifier, None)
+        });
+        apply_activation_prices(cost, prices)
+    }
+
+    fn special_action_price(
+        &self,
+        object: ObjectId,
+        controller: PlayerId,
+        modifier: &CostModification,
+        counts: Option<&mut DisguiseCounts>,
+    ) -> Option<ActivationPrice> {
+        if !self.modifier_condition(modifier, controller, Some(object), None) {
+            return None;
+        }
+        activation_price(&modifier.change, |value| {
+            let evaluate = || self.bound_value(value, controller, Some(object), None);
+            match counts {
+                Some(counts) => counts.read(controller, value, evaluate),
+                None => evaluate(),
+            }
+        })
     }
 
     pub(super) fn price_card_activation_cost(
@@ -983,7 +1120,8 @@ impl Game {
                     CostSubject::This
                     | CostSubject::Spells { .. }
                     | CostSubject::Plot
-                    | CostSubject::Unlock => false,
+                    | CostSubject::Unlock
+                    | CostSubject::ThisDisguise => false,
                 };
                 if !subject
                     || !self.modifier_condition(
@@ -1040,10 +1178,12 @@ impl Game {
             .any(|modifier| modifier.target.is_some())
             || ability.equip
                 && self.with_layer_board(|board| {
-                    board.play_rules[player.0]
-                        .activation_cost_modifiers
+                    let modifiers = &board.play_rules[player.0].activation_cost_modifiers;
+                    modifiers
                         .iter()
                         .any(|source| source.modifier.target.is_some())
+                        || !modifiers.is_empty()
+                            && ability.costs.iter().any(PaymentCost::has_mana_branch)
                 })
     }
 
@@ -1077,7 +1217,8 @@ impl Game {
             CostSubject::This
             | CostSubject::Spells { .. }
             | CostSubject::Plot
-            | CostSubject::Unlock => false,
+            | CostSubject::Unlock
+            | CostSubject::ThisDisguise => false,
         };
         subject
             && source
@@ -1090,6 +1231,24 @@ impl Game {
                 Some(source.object),
                 None,
             )
+    }
+
+    /// CR 601.2f, 702.6a. The mana branch of an alternative activation cost
+    /// takes the battlefield's untargeted modifiers (Firion's equip
+    /// reduction) before the target-priced ones.
+    pub(crate) fn price_activation_branch(
+        &self,
+        player: PlayerId,
+        object: Option<ObjectId>,
+        ability: &ActivatedAbilityDefinition,
+        targets: impl Iterator<Item = Target> + Clone,
+        cost: ManaCost,
+    ) -> ManaCost {
+        let cost = match object.and_then(|object| self.state.permanent_of(object)) {
+            Some(id) => self.price_activation_cost(&self.layer_board(), id, ability, cost),
+            None => cost,
+        };
+        self.price_activation_targets(player, object, ability, targets, cost)
     }
 
     /// The printed and battlefield prices are already fixed. Target choices
@@ -1274,6 +1433,38 @@ fn activation_increases_precede_even_earlier_reductions_with_floors() {
 #[cfg(test)]
 mod activation_price_tests {
     use super::*;
+
+    #[test]
+    fn disguise_counts_share_only_identical_source_independent_reads() {
+        use crate::state::ability::{Except, ObjectClause, ObjectSelector};
+        let mut counts = DisguiseCounts::default();
+        let objects = |predicate| EffectValue::Objects {
+            of: Box::new(ObjectSelector::each(ObjectClause::graveyard_card_you_own(
+                predicate,
+            ))),
+            in_zone: None,
+        };
+        let spells = objects(CardPredicate::instant_or_sorcery());
+        assert_eq!(counts.read(PlayerId(0), &spells, || 3), 3);
+        assert_eq!(counts.read(PlayerId(0), &spells, || unreachable!()), 3);
+        assert_eq!(counts.read(PlayerId(1), &spells, || 1), 1);
+        let chosen = objects(CardPredicate::default().with(|fields| {
+            fields.source_relation = Some(crate::state::predicate::SourceRelation::ChosenCardType);
+        }));
+        assert_eq!(counts.read(PlayerId(1), &chosen, || 2), 2);
+        assert_eq!(counts.read(PlayerId(1), &chosen, || 5), 5);
+        let mut creatures = objects(CardPredicate::creature());
+        assert_eq!(counts.read(PlayerId(1), &creatures, || 4), 4);
+        let EffectValue::Objects { of, .. } = &mut creatures else {
+            unreachable!()
+        };
+        let ObjectSelector::Each(each) = of.as_mut() else {
+            unreachable!()
+        };
+        each.except = Some(Except::This);
+        assert_eq!(counts.read(PlayerId(1), &creatures, || 2), 2);
+        assert_eq!(counts.read(PlayerId(1), &creatures, || 3), 3);
+    }
 
     #[test]
     fn unlock_costs_match_ordered_pricing() {

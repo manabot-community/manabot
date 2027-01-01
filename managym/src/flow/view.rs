@@ -94,6 +94,27 @@ impl View<'_> {
         self.opponent_hand.get_or_init(|| self.read_opponent_hand())
     }
 
+    // Hands and libraries contain only their owner's cards (CR 400.3).
+    // Check the appearance before reading its owner (CR 400.7).
+    fn in_owned_zone(&self, object: ObjectId, zone: ZoneType, owner: PlayerId) -> bool {
+        let state = &self.game.state;
+        let present = state.zones.zone_of(object) == Some(zone) && state[object].owner == owner;
+        debug_assert_eq!(present, state.zones.contains(object, zone, owner));
+        present
+    }
+
+    // A zone-only read need not materialize and sort every public object.
+    fn filtered_public(&self, keep: impl Fn(&ObjectId) -> bool) -> Vec<ObjectId> {
+        if let Some(public) = self.public.get() {
+            public.iter().copied().filter(keep).collect()
+        } else {
+            self.game
+                .pending_public_object_iter()
+                .filter(keep)
+                .collect()
+        }
+    }
+
     /// Exact opponent hand objects the viewer can see at this decision.
     /// A remembered name alone gives no permission to identify a hand slot.
     fn read_opponent_hand(&self) -> Vec<ObjectId> {
@@ -101,10 +122,14 @@ impl View<'_> {
         let viewer = self.viewer;
         let owner = PlayerId(1 - viewer.0);
         let hand = game.state.zones.zone_objects(ZoneType::Hand, owner);
+        if hand.is_empty() {
+            return Vec::new();
+        }
         if self.sees_entire_hand(owner) {
             return hand.to_vec();
         }
-        let mut exposed = self.public().to_vec();
+        let in_hand = |&object: &ObjectId| self.in_owned_zone(object, ZoneType::Hand, owner);
+        let mut exposed = self.filtered_public(in_hand);
         let decisions = game
             .state
             .suspended_decision
@@ -116,18 +141,23 @@ impl View<'_> {
             }
             if matches!(decision, Decision::DiscardFromRevealedHand { owner: revealed, .. } if *revealed == owner)
             {
-                exposed.extend(game.revealed_hand_objects(decision));
-            } else if let Decision::SelectObjects { candidates, .. } = decision {
-                // The offers name these cards to whoever picks among them.
-                exposed.extend(candidates);
-                exposed.extend(decision.revealed_objects());
-            } else {
-                exposed.extend(decision.revealed_objects());
+                exposed.extend(
+                    game.revealed_hand_objects(decision)
+                        .into_iter()
+                        .filter(in_hand),
+                );
+                continue;
             }
+            if let Decision::SelectObjects { candidates, .. } = decision {
+                // The offers name these cards to whoever picks among them.
+                exposed.extend(candidates.iter().copied().filter(in_hand));
+            }
+            exposed.extend(decision.revealed_objects().iter().copied().filter(in_hand));
         }
-        exposed.retain(|object| hand.contains(*object));
-        exposed.sort_unstable();
-        exposed.dedup();
+        if exposed.len() > 1 {
+            exposed.sort_unstable();
+            exposed.dedup();
+        }
         exposed
     }
 
@@ -140,34 +170,53 @@ impl View<'_> {
     fn read_library(&self, owner: PlayerId) -> Vec<ObjectId> {
         let game = self.game;
         let library = game.state.zones.zone_objects(ZoneType::Library, owner);
+        if library.is_empty() {
+            return Vec::new();
+        }
         if self.inspects_zone(owner, ZoneType::Library) {
             let mut exposed = library.to_vec();
             exposed.sort_unstable();
             return exposed;
         }
 
+        let in_library = |&object: &ObjectId| self.in_owned_zone(object, ZoneType::Library, owner);
         let mut exposed = Vec::new();
-        if self.sees_library_top(owner) {
-            exposed.extend(library.last().copied());
-        }
         if let Some(suspended) = &game.state.suspended_decision {
-            exposed.extend_from_slice(self.public());
+            exposed = self.filtered_public(in_library);
             for decision in suspended.decisions() {
-                exposed.extend(decision.public_pile_objects());
-                if self.shares(decision.player()) {
-                    exposed.extend(decision.revealed_objects());
+                // Public piles and reveals are already included above. The
+                // chooser and inspector can share that very same slice.
+                let public = decision.publicly_revealed();
+                let chosen = if self.shares(decision.player()) {
+                    decision.revealed_objects()
+                } else {
+                    &[]
+                };
+                if !std::ptr::eq(chosen, public) {
+                    exposed.extend(chosen.iter().copied().filter(in_library));
                 }
                 if let Some((inspector, objects)) = decision.library_inspection() {
-                    if self.shares(inspector) {
-                        exposed.extend(objects);
+                    if self.shares(inspector)
+                        && !std::ptr::eq(objects, public)
+                        && !std::ptr::eq(objects, chosen)
+                    {
+                        exposed.extend(objects.iter().copied().filter(in_library));
                     }
                 }
             }
-            exposed.extend(self.inspected_library_movers());
-            exposed.retain(|object| library.contains(*object));
+            exposed.extend(
+                self.inspected_library_movers()
+                    .into_iter()
+                    .filter(in_library),
+            );
         }
-        exposed.sort_unstable();
-        exposed.dedup();
+        if self.sees_library_top(owner) {
+            exposed.extend(library.last().copied());
+        }
+        if exposed.len() > 1 {
+            exposed.sort_unstable();
+            exposed.dedup();
+        }
         exposed
     }
 
@@ -219,6 +268,20 @@ impl Game {
 }
 
 impl<'a> View<'a> {
+    pub(crate) fn permanent_chosen<'b>(
+        &'b self,
+        permanent: &'b crate::state::permanent::Permanent,
+    ) -> Option<&'b crate::state::permanent::ValueChoice> {
+        permanent.chosen.as_deref().or_else(|| {
+            self.game
+                .state
+                .knowledge
+                .secret_choice(permanent.object)
+                .filter(|choice| self.shares(choice.chooser))
+                .map(|choice| choice.value.as_ref())
+        })
+    }
+
     pub(crate) fn frame_references(
         &self,
         effect: crate::flow::decision::FrameRef<'_>,
@@ -246,27 +309,33 @@ impl<'a> View<'a> {
     }
 
     pub(crate) fn reference(&self, object: ObjectId) -> VisibleReference {
-        let (game, viewer) = (self.game, self.viewer);
-        if game.state.live(object).is_none() {
-            if let Some(card) = game.state.card_id(object).filter(|card| {
-                let owner = game.state.cards[*card].owner;
-                game.outside_game_card(owner, object).is_some()
-                    && (owner == viewer || game.revealed_outside_game().contains(&object))
-            }) {
-                let card = &game.state.cards[card];
-                return VisibleReference {
-                    object: Some(card.public_id.0 as i32),
-                    definition: Some(card.definition.0),
-                    player: None,
-                };
-            }
-            return VisibleReference {
-                definition: game
+        self.live_reference(object)
+            .unwrap_or_else(|| VisibleReference {
+                definition: self
+                    .game
                     .object_lki(object)
                     .and_then(|lki| lki.definition_id.catalog_id())
                     .map(|id| id.0),
                 ..VisibleReference::default()
-            };
+            })
+    }
+
+    /// Only departed objects need last known information. A hidden live object
+    /// has an empty reference so it never falls through to departure history.
+    pub(crate) fn live_reference(&self, object: ObjectId) -> Option<VisibleReference> {
+        let (game, viewer) = (self.game, self.viewer);
+        if game.state.live(object).is_none() {
+            let card = game.state.card_id(object).filter(|card| {
+                let owner = game.state.cards[*card].owner;
+                game.outside_game_card(owner, object).is_some()
+                    && (owner == viewer || game.revealed_outside_game().contains(&object))
+            })?;
+            let card = &game.state.cards[card];
+            return Some(VisibleReference {
+                object: Some(card.public_id.0 as i32),
+                definition: Some(card.definition.0),
+                player: None,
+            });
         }
         let record = &game.state[object];
         let zone = game.state.zones.zone_of(object);
@@ -285,7 +354,7 @@ impl<'a> View<'a> {
             _ => false,
         };
         if !visible && self.public().binary_search(&object).is_err() {
-            return VisibleReference::default();
+            return Some(VisibleReference::default());
         }
         let permanent = game
             .state
@@ -298,7 +367,7 @@ impl<'a> View<'a> {
         } else {
             None
         };
-        VisibleReference {
+        Some(VisibleReference {
             object: Some(
                 permanent
                     .map(|p| p.id)
@@ -321,12 +390,12 @@ impl<'a> View<'a> {
                 )
                 .map(|id| id.0),
             player: None,
-        }
+        })
     }
 
     /// Use the observed object ID (including a face-down alias) for a visible focus row.
     pub(crate) fn focus_id(&self, object: ObjectId) -> Option<PublicId> {
-        self.reference(object)
+        self.live_reference(object)?
             .object
             .map(|_| self.game.observed_object_id(object))
     }
@@ -462,6 +531,9 @@ impl<'a> View<'a> {
     }
 
     pub(super) fn reveals_opponent_hand(&self) -> bool {
+        if !self.game.may_have_board_feature(BoardFeature::Visibility) {
+            return false;
+        }
         self.game
             .player_has(self.viewer, &Modification::SeesOpponentsHands)
             || self.game.player_has(
@@ -492,13 +564,13 @@ impl<'a> View<'a> {
         if !self.game.may_have_board_feature(BoardFeature::Visibility) {
             return false;
         }
-        let may_look = self.game.with_layer_board(|board| {
-            (0..self.game.state.players.len()).any(|seat| {
-                let seat = PlayerId(seat);
-                seat != permanent.controller
-                    && self.shares(seat)
-                    && board.play_rules[seat.0].look_at_opponent_face_down_creatures
-            })
+        let may_look = (0..self.game.state.players.len()).any(|seat| {
+            let seat = PlayerId(seat);
+            seat != permanent.controller
+                && self.shares(seat)
+                && self
+                    .game
+                    .player_has(seat, &Modification::LookAtOpponentFaceDownCreatures)
         });
         may_look
             && self
@@ -525,8 +597,11 @@ impl<'a> View<'a> {
         // Announcing the special action shows the creature and its cost
         // before the controller chooses which mana to spend.
         let showing = self.game.state.suspended_decision.as_ref().is_some_and(|pending| {
-            matches!(pending.execution.root, super::decision::RootCompletion::TurnFaceUp(id) if id == permanent.object)
-        });
+            matches!(pending.execution.root, super::decision::RootCompletion::TurnFaceUp { object, .. } if object == permanent.object)
+        }) || matches!(
+            self.game.pending_choice,
+            Some(super::game::PendingChoice::TurnFaceUpX { object, .. }) if object == permanent.object
+        );
         (showing
             || self.shares(permanent.controller)
             || self.looks_at_opponent_face_down_creature(permanent))
@@ -732,5 +807,42 @@ impl<'a> View<'a> {
             return movers;
         }
         self.game.live_sorted(movers.into_iter())
+    }
+}
+
+#[test]
+fn mixed_reveals_expose_only_current_appearances_in_each_owners_zone() {
+    use crate::state::player::PlayerConfig;
+
+    let players = ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 20)].into()));
+    let mut game = Game::new(Vec::from(players), 7, false);
+    game.keep_opening_hands();
+    let [a, b] = [PlayerId(0), PlayerId(1)];
+    let old = game.state.zones.top(ZoneType::Library, a).unwrap();
+    game.reveal_cards(&[old]);
+    game.shuffle_library(a);
+    assert_eq!(game.state.zones.zone_of(old), None);
+
+    // A suspended chooser can still hold the pre-shuffle reference.
+    let [first, second] = [a, b].map(|p| game.state.zones.top(ZoneType::Library, p).unwrap());
+    let [mine, theirs] = [a, b].map(|p| game.state.zones.top(ZoneType::Hand, p).unwrap());
+    game.suspend_rule_decision(Decision::OpponentSplitsRevealed {
+        player: a,
+        owner: b,
+        revealed: vec![old, second, mine, first, theirs],
+        chosen: Vec::new(),
+        remaining: 1,
+        effects: Vec::new(),
+    });
+    for (viewer, opponent_card) in [(a, theirs), (b, mine)] {
+        let view = game.view_for_seat(viewer);
+        let cached = game.view_for_seat(viewer);
+        assert!(!cached.public().contains(&old));
+        assert_eq!(cached.library(a), view.library(a));
+        assert_eq!(cached.library(b), view.library(b));
+        assert_eq!(cached.opponent_hand(), view.opponent_hand());
+        assert_eq!(view.library(a), [first]);
+        assert_eq!(view.library(b), [second]);
+        assert_eq!(view.opponent_hand(), [opponent_card]);
     }
 }

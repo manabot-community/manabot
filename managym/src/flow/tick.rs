@@ -15,7 +15,7 @@ use crate::{
         turn::{PhaseKind, StepKind, TurnState, PHASE_STEPS},
     },
     state::{
-        ability::{Effect, TurnStep},
+        ability::{Effect, HistoryTurn, TurnStep},
         card::Skipped,
         game_object::{AbilitySource, PermanentId, PlayerId},
         permanent::CounterKind,
@@ -230,8 +230,20 @@ impl Game {
             return StepKind::CombatDamage;
         }
         let mut position = turn.next_step_position();
+        let mut preview = None;
         while let Some(step) = self.skipped_step(position) {
-            position = super::turn::position_after(position.0, step);
+            if turn.additional_phases.is_empty()
+                && turn.upkeep_only_after.is_none()
+                && turn.extra_main_resume.is_none()
+            {
+                position = super::turn::position_after(position.0, step);
+            } else {
+                // Advancing through a skip can consume a phase or resume a main.
+                let preview = preview.get_or_insert_with(|| turn.clone());
+                preview.advance_step();
+                preview.current_step = step;
+                position = preview.next_step_position();
+            }
         }
         match PHASE_STEPS[position.0][position.1] {
             StepKind::CombatDamage if self.first_strikers().next().is_some() => {
@@ -477,6 +489,7 @@ impl Game {
                     .record_player(active, PlayerHistoryFact::EndSteps);
                 super::turn::saturating_bump(&mut history.end_steps, 1);
                 self.expire_end_step_cast_grants(active);
+                self.end_next_end_step_effects();
             }
             _ => {}
         }
@@ -587,6 +600,9 @@ impl Game {
                 self.untap_all_permanents(active);
                 self.end_controllers_next_untap_step(active);
                 self.untap_during_other_untap_steps(active);
+                // CR 502.4, 503.1a: triggers read the untap step they fired in,
+                // then wait on the stack for the upkeep's priority.
+                self.process_game_events();
                 None
             }
             StepKind::Main => {
@@ -631,7 +647,7 @@ impl Game {
                 }
                 if self.state.combat.as_ref().is_some_and(|combat| {
                     combat.attackers_to_declare.is_empty() && !combat.attack_tax_charged
-                }) && self.charge_attack_tax(active)
+                }) && self.charge_declaration_tax(DeclarationKind::Attackers)
                 {
                     return Ok(self.suspended_decision_action_space());
                 }
@@ -655,8 +671,30 @@ impl Game {
                     self.state
                         .record_player(active, PlayerHistoryFact::Attacked)
                         .attacked = true;
+                    let record_attacked_player_or_planeswalker = self.pool_history_reads.reads(
+                        PlayerHistoryFact::AttackedPlayerOrPlaneswalker
+                            .bit(HistoryTurn::ThisTurn)
+                            .union(
+                                PlayerHistoryFact::AttackedPlayerOrPlaneswalker
+                                    .bit(HistoryTurn::LastTurn),
+                            ),
+                    );
+                    let mut attacked_player_or_planeswalker = false;
                     for (attacker, target) in declared {
                         attackers.push(attacker);
+                        // CR 508.1a: only a declared attack on a player or a
+                        // planeswalker counts; a battle does not.
+                        if record_attacked_player_or_planeswalker {
+                            attacked_player_or_planeswalker |= match target {
+                                Some(super::combat::AttackTarget::Player(_)) => true,
+                                Some(super::combat::AttackTarget::Permanent(defender)) => {
+                                    self.state.permanent_of(defender).is_some_and(|id| {
+                                        self.characteristics(id).types.is_planeswalker()
+                                    })
+                                }
+                                None => false,
+                            };
+                        }
                         let object = self.permanent_object(attacker).expect("declared attacker");
                         self.state.record_attack(object);
                         if let Some(target @ super::combat::AttackTarget::Permanent(defender)) =
@@ -675,6 +713,11 @@ impl Game {
                         .iter()
                         .filter_map(|&permanent| self.permanent_event_ref(permanent))
                         .collect();
+                    if attacked_player_or_planeswalker {
+                        self.state
+                            .record_player(active, PlayerHistoryFact::AttackedPlayerOrPlaneswalker)
+                            .attacked_player_or_planeswalker = true;
+                    }
                     let total_power = self.with_layer_board(|board| {
                         attackers
                             .iter()
@@ -711,6 +754,12 @@ impl Game {
             }
             StepKind::DeclareBlockers => {
                 let defending = self.non_active_player();
+                if self.state.combat.as_ref().is_some_and(|combat| {
+                    combat.blockers_to_declare.is_empty() && !combat.block_tax_charged
+                }) && self.charge_declaration_tax(DeclarationKind::Blockers)
+                {
+                    return Ok(self.suspended_decision_action_space());
+                }
                 let Some(blocker) = self.state.next_declarer(DeclarationKind::Blockers) else {
                     self.state.finish_declaration(DeclarationKind::Blockers);
                     let mut assignments = Vec::new();

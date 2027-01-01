@@ -2134,6 +2134,7 @@ fn completed_private_capture(player: PlayerId) -> Game {
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: Box::new(CardPredicate::default()),
@@ -2292,6 +2293,7 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: Box::new(CardPredicate::default()),
@@ -2415,6 +2417,7 @@ fn hidden_selection_from_remembered_keeps_decision_and_child_aliases() {
         trigger.effects = crate::flow::trigger::DelayedEffects::new(vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             from: ObjectSelector::Remembered,
             predicate: Box::new(CardPredicate::default()),
@@ -3312,6 +3315,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
             condition: Some(Condition::SourceMatches(CardPredicate::card_type(
                 CardType::Land,
             ))),
+            extra_counters: Vec::new(),
         }];
         game.state[enemy].replacement_effects = vec![ReplacementEffect::EntersTapped {
             on: EntryScope::opponents_control(CardPredicate::creature()),
@@ -3624,7 +3628,7 @@ fn a_library_reveal_names_every_watched_occurrence_of_only_that_object() {
         .expect("two library slots sharing their low six bits");
 
     game.reveal_cards(&[shown]);
-    for count in [3, 19, 66] {
+    for count in [3, 19, 64, 66] {
         let mut watch = vec![hidden; count];
         watch[0] = shown;
         watch[count - 1] = shown;
@@ -3927,6 +3931,7 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
             vec![Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 random: false,
                 from: ObjectSelector::ZoneOf {
                     player: crate::state::ability::PlayerSelector::target(TargetSpec::opponent()),
@@ -4186,9 +4191,11 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 object,
                 cast,
                 next_spell_costs: Vec::new(),
+                latched_static: None,
             },
             owed: Vec::new(),
             receipt: Default::default(),
+            evidence_batches: Vec::new(),
         }
     };
     let mut casting = source.clone();
@@ -4593,6 +4600,7 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
             Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 random: false,
                 from: ObjectSelector::Moved,
                 predicate: Box::new(CardPredicate::creature()),
@@ -5404,6 +5412,7 @@ fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
         let select = |min, max, effects| Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             max_total_mana_value: None,
             exact_mana_value: None,
@@ -5787,6 +5796,7 @@ fn exiled_counter_entry(game: &mut Game, player: PlayerId) -> ObjectId {
         count: 1.into(),
         condition: None,
         kind: CounterKind::PlusOnePlusOne,
+        extra_counters: Vec::new(),
     }];
     object
 }
@@ -6505,6 +6515,7 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
             Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 random: false,
                 from: ObjectSelector::Zone(ZoneType::Hand),
                 predicate: Box::new(CardPredicate::default()),
@@ -6967,6 +6978,7 @@ fn hidden_selection_public_entry_is_pinned_through_both_samplers() {
             vec![Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 random: false,
                 from: ObjectSelector::Zone(zone),
                 predicate: Box::new(CardPredicate::creature()),
@@ -7203,6 +7215,7 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
         count: 1.into(),
         condition: None,
         kind: CounterKind::PlusOnePlusOne,
+        extra_counters: Vec::new(),
     }];
     for multiplier in [2, 3] {
         let id = game
@@ -7210,6 +7223,7 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
         game.state[object].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
+            predicate: Default::default(),
             controlled_by: Actor::You,
             multiplier,
         }];
@@ -7453,6 +7467,7 @@ fn hidden_hand_slotted_selection_rereads_candidates_in_a_resampled_hand() {
         vec![Effect::SelectObjects {
             may: true,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: Box::new(CardPredicate::default()),
@@ -7508,6 +7523,7 @@ fn selection_mana_value_bound_below_zero_admits_no_card() {
             vec![Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 random: false,
                 from: ObjectSelector::Zone(ZoneType::Library),
                 predicate: Box::new(CardPredicate::default()),
@@ -8749,6 +8765,7 @@ fn snapshot_constrained_determinize_retry_preserves_live_capture() {
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             max_total_mana_value: None,
             exact_mana_value: None,
@@ -8994,6 +9011,7 @@ fn hidden_selection_manifest_fill_leaves_the_committed_library_cards() {
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             max_total_mana_value: None,
             exact_mana_value: None,
@@ -9096,6 +9114,7 @@ fn sole_forest_manifest_selecting(card_type: CardType, library: &[&str], picked:
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             max_total_mana_value: None,
             exact_mana_value: None,
@@ -9219,6 +9238,56 @@ fn foretold_and_manifest_slots_fill_without_prefix_bias() {
         .count();
     let share = ogre_manifests as f64 / samples as f64;
     assert!((share - 0.5).abs() < 0.08, "Ogre manifest share {share}");
+}
+
+#[test]
+fn face_down_spells_are_dealt_only_cards_with_their_own_face_down_keyword() {
+    use crate::{
+        flow::game::CastChoices,
+        state::{card::SpellProfile, card::StaticAbility, mana::ManaCost},
+    };
+    let player = PlayerId(0);
+    let viewer = PlayerId(1);
+    let (mut root, objects) = emptied_root(player);
+    let ogres = named(&root, &objects, "Gray Ogre", 6);
+    let cost = || ManaCost::parse("{1}");
+    for (ogre, ability) in ogres.iter().zip([
+        Some(StaticAbility::Morph(cost())),
+        Some(StaticAbility::Disguise(cost())),
+        Some(StaticAbility::Morph(cost())),
+        Some(StaticAbility::Disguise(cost())),
+        None,
+        None,
+    ]) {
+        root.state[*ogre].statics.extend(ability);
+    }
+    let mut spells = Vec::new();
+    for (i, ogre) in ogres.iter().enumerate() {
+        if i < 2 {
+            let ogre = root.move_object(*ogre, ZoneType::Hand);
+            let cast = CastChoices::default()
+                .with_profile(SpellProfile::FaceDown)
+                .unwrap();
+            spells.push(root.announce_spell_on_stack(player, ogre, cast).unwrap().0);
+        } else {
+            root.move_object(*ogre, ZoneType::Library);
+        }
+    }
+    root.state.knowledge.known_library[player.0].forget_order();
+    root.state.knowledge.known_hand[player.0].clear();
+    assert!(!root.state[spells[0]].is_cloaked());
+    assert!(root.state[spells[1]].is_cloaked());
+
+    for seed in 0..60 {
+        let mut sampled = root.clone();
+        sampled.determinize(viewer, seed).unwrap();
+        let bears = |spell: ObjectId| {
+            let base = sampled.state[spell].retained_base().1;
+            (base.morph().is_some(), base.disguise().is_some())
+        };
+        assert_eq!(bears(spells[0]), (true, false), "seed {seed}");
+        assert_eq!(bears(spells[1]), (false, true), "seed {seed}");
+    }
 }
 
 /// Exhaust the labeled deals in slot order, with the foretold slots first.
@@ -9391,6 +9460,7 @@ fn constrained_foretold_deals_match_labeled_library_frequencies() {
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             max_total_mana_value: None,
             exact_mana_value: None,
@@ -9498,6 +9568,29 @@ fn sampled_known_library_redeals_a_manifest_the_owner_cannot_see() {
         })
         .count();
     assert_deal_share(ogre_backing, &foretold_deals(0, 2, 0), |deal| deal[0] == 0);
+}
+
+#[test]
+fn checked_unseen_zones_preserve_card_order_and_library_pins() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    game.perform_state_based_actions().unwrap();
+    assert!(game.state.transients_checked);
+    let mut unchecked = game.clone();
+    unchecked.state.transients_checked = false;
+    let pin = game.state.zones.zone_objects(ZoneType::Library, owner)[1];
+    for viewer in [owner, PlayerId(1)] {
+        for pins in [&[][..], &[pin][..]] {
+            let actual = game.view_for_seat(viewer).unseen_with_pins(owner, pins);
+            assert_eq!(
+                actual,
+                unchecked
+                    .view_for_seat(viewer)
+                    .unseen_with_pins(owner, pins)
+            );
+            assert_eq!(actual.contains(&pin), pins.is_empty());
+        }
+    }
 }
 
 #[test]
@@ -9635,6 +9728,7 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
         game.state[object].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
+            predicate: Default::default(),
             controlled_by: Actor::You,
             multiplier,
         }];
@@ -10067,6 +10161,7 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
 
     // The departed slot still supplies LKI to its own clause, and an
     // occupied but illegal slot cannot contribute even when it is live.
+    // The permanent selected in both clauses contributes once to AllTargets.
     let illegal = game
         .scenario_force_battlefield(player, "Gray Ogre", true)
         .unwrap();
@@ -10094,7 +10189,7 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
         (ObjectSelector::target(TargetSpec::creature()), 4),
         (ObjectSelector::Targets, 6),
         (ObjectSelector::ClauseTarget(1), 2),
-        (ObjectSelector::AllTargets, 8),
+        (ObjectSelector::AllTargets, 6),
     ] {
         assert_eq!(
             game.effect_value(
@@ -10465,6 +10560,16 @@ fn departed_copy_with_exception_keeps_its_face_predicates_and_hash() {
         ["Ogre", "Wizard"]
     );
     assert_eq!(plain.source_face(clone, face).unwrap().subtypes, ["Ogre"]);
+
+    // Same face, different objects. Only the departed Clone was a Wizard.
+    game.move_object(ogre, ZoneType::Graveyard);
+    assert_eq!(game.source_face(ogre, face).unwrap().subtypes, ["Ogre"]);
+    assert_eq!(
+        game.source_face(clone, face).unwrap().subtypes,
+        ["Ogre", "Wizard"]
+    );
+    game.state.release_resolved_forms();
+    assert_eq!(game.source_face(clone, face).unwrap().subtypes, ["Ogre"]);
 }
 
 #[test]
@@ -11159,9 +11264,11 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                             object,
                             cast,
                             next_spell_costs: Vec::new(),
+                            latched_static: None,
                         },
                         owed: Vec::new(),
                         receipt: Default::default(),
+                        evidence_batches: Vec::new(),
                     };
                     game.commit_spell_payment(player, payment).unwrap();
                     game.collect_waiting_triggers();
@@ -12293,6 +12400,7 @@ fn zone_of_library_search_counts_only_the_controllers_own_library() {
             vec![Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 random: false,
                 from: ObjectSelector::ZoneOf {
                     player: who,
@@ -12509,6 +12617,7 @@ fn reflexive_trigger_counts_committed_matching_tokens_and_rechecks_its_condition
         (None, true, true, 1),
         (
             Some(ReplacementEffect::MultiplyTokens {
+                predicate: Default::default(),
                 controlled_by: Actor::You,
                 multiplier: 2,
             }),
@@ -12646,6 +12755,7 @@ fn cast_target_exclusion_survives_redirecting_the_spell() {
             },
             owner: Default::default(),
             nth: None,
+            min_nth: None,
             cast_from: None,
             cast_outside_hand: false,
             card_only: false,
@@ -14305,4 +14415,86 @@ fn bound_program_fork_prepends_only_to_the_unread_suffix() {
     assert_eq!(fork.state.players[0].life, 27);
     checked_command(&mut game, Action::ChooseMode { player, mode: 0 });
     assert_eq!(game.state.players[0].life, 25);
+}
+
+/// CR 701.40b, 701.58b, 708.2a: only a manifested or cloaked creature card
+/// turns up for its mana cost. A card an effect put onto the battlefield face
+/// down (Yarus, Roar of the Old Gods) is a plain face-down creature, so
+/// nothing turns it up for its mana cost, even once it is allowed to turn up.
+#[test]
+fn only_manifested_and_cloaked_creatures_turn_up_for_their_mana_cost() {
+    use crate::flow::proposed_event::{EntryFace, ZoneEntry};
+    let controller = PlayerId(0);
+    for (face, turns_up) in [
+        (EntryFace::Manifested, true),
+        (EntryFace::Cloaked, true),
+        (EntryFace::FaceDown, false),
+    ] {
+        let (mut game, _, _) = fixture(controller);
+        let ogre = game
+            .library_from_top(controller)
+            .find(|&object| game.state[object].name == "Gray Ogre")
+            .unwrap();
+        let appearance = game.latest_appearance(ogre).unwrap();
+        let moved = game
+            .move_object_with_entry(
+                appearance,
+                ZoneType::Battlefield,
+                ZoneEntry {
+                    face,
+                    controller: Some(controller),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let object = moved.arrival.into_id();
+        let permanent = game.state.permanent_of(object).unwrap();
+        assert_eq!(
+            game.state.permanents[permanent]
+                .as_ref()
+                .unwrap()
+                .plain_face_down_entry,
+            face == EntryFace::FaceDown
+        );
+        assert_eq!(
+            game.turn_up_mana_costs(object).count(),
+            usize::from(turns_up),
+            "{face:?}"
+        );
+    }
+}
+
+#[test]
+fn reveal_chosen_legality_tracks_only_the_secret_write() {
+    use crate::state::{card::ValueChoiceKind, permanent::ValueChoice};
+
+    let mut game = preparation_position(&["Gray Ogre"]);
+    let player = game.active_player();
+    let permanent = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let object = game.permanent_object(permanent).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::RevealChosen],
+        effects: vec![Effect::exile(ObjectSelector::This)].into(),
+        ..Default::default()
+    }];
+    let offered = |game: &Game| {
+        game.priority_actions(player, false)
+            .contains(&Action::ActivateAbility {
+                player,
+                permanent,
+                ability_index: 0,
+            })
+    };
+    assert!(!offered(&game));
+    game.state.set_secret_choice(crate::flow::SecretChoice {
+        object,
+        chooser: player,
+        kind: ValueChoiceKind::CreatureTypes(vec!["Human", "Goblin"]),
+        value: ValueChoice::CreatureType("Goblin".into()).into(),
+    });
+    assert!(offered(&game));
+    game.state.take_secret_choice(object);
+    assert!(!offered(&game));
 }

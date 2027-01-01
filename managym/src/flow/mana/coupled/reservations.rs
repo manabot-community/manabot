@@ -146,6 +146,7 @@ fn announced(game: &Game, source: PermanentId, stage: CostStage) -> Payment {
         owed: vec![CostComponent::mana(ManaCost::parse("G"))],
         receipt: PaymentReceipt::default(),
         stage,
+        evidence_batches: Vec::new(),
     }
 }
 
@@ -376,7 +377,9 @@ fn tapped_return_excludes_pending_payment_departures() {
 
     let mut payment = announced(&game, source, CostStage::ManaAbilities);
     payment.owed.push(tapped_return_cost(1, false));
-    payment.owed.push(CostComponent::ExileGrantor(object));
+    payment
+        .owed
+        .push(CostComponent::Grantor(object, How::Exiled));
     assert_tapped_return_availability(&mut game, &payment, false);
 
     payment.owed.pop();

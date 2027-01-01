@@ -7,7 +7,7 @@ use crate::{
     flow::{
         event::{CombatPlayerHit, DamageTarget, EventSubject, GameEvent},
         game::Game,
-        proposed_event::{EventResult, ProposedDamageTarget, ProposedEvent},
+        proposed_event::{EventResult, LifeChangeCause, ProposedDamageTarget, ProposedEvent},
         statics::Asker,
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
@@ -32,7 +32,7 @@ impl Game {
     /// The consequences a batch's surviving damage proposes once its
     /// replacements settle: CR 120.3d wither and infect `-1/-1` counters on
     /// damaged creatures, CR 120.3b infect poison counters on damaged
-    /// players, then CR 119.9 / 120.3f lifelink gains (one per source across
+    /// players, CR 120.3a life loss per player, then CR 119.9 / 120.3f lifelink gains (one per source across
     /// simultaneous recipients). Proposing them after prevention and doubling
     /// but before committing any member lets counter and life replacements
     /// apply, and a gain's replacement choice also suspends the damage.
@@ -40,11 +40,12 @@ impl Game {
         &self,
         events: &super::proposed_event::EventGraph,
     ) -> Vec<ProposedEvent> {
-        let mut counters = Vec::new();
+        let mut consequences = Vec::new();
+        let mut losses = smallvec::SmallVec::<[(PlayerId, i32); 2]>::new();
         let mut gains: Vec<(ObjectId, PlayerId, i32)> = Vec::new();
         for event in events.iter() {
             let ProposedEvent::Damage {
-                source: Some(source),
+                source,
                 target,
                 amount,
                 combat,
@@ -53,10 +54,22 @@ impl Game {
             else {
                 continue;
             };
-            if amount <= 0 {
+            if event.suppressed || amount <= 0 {
                 continue;
             }
-            let keywords = self.source_keywords(source);
+            let keywords = source
+                .map(|id| self.source_keywords(id))
+                .unwrap_or_default();
+            if let ProposedDamageTarget::Player(player) = target {
+                if !keywords.has(Keyword::Infect) && self.may_have_life_loss_replacements() {
+                    if let Some((_, total)) = losses.iter_mut().find(|(seat, _)| *seat == player) {
+                        *total = total.saturating_add(amount);
+                    } else {
+                        losses.push((player, amount));
+                    }
+                }
+            }
+            let Some(source) = source else { continue };
             let placed = match target {
                 // One set of counters from a source with both (CR 702.90e).
                 ProposedDamageTarget::Object(target)
@@ -80,7 +93,7 @@ impl Game {
                     if let Some(placement) = self.source_controller(source).and_then(|by| {
                         ProposedEvent::damage_counters(target, CounterKind::Poison, toxic, by, true)
                     }) {
-                        counters.push(placement);
+                        consequences.push(placement);
                     }
                 }
             }
@@ -90,7 +103,7 @@ impl Game {
                     .source_controller(source)
                     .and_then(|by| ProposedEvent::damage_counters(target, kind, amount, by, combat))
                 {
-                    counters.push(placement);
+                    consequences.push(placement);
                 }
             }
             if !keywords.has(Keyword::Lifelink) {
@@ -105,14 +118,23 @@ impl Game {
                 gains.push((source, controller, amount));
             }
         }
-        counters.extend(gains.into_iter().map(|(source, player, delta)| {
+        for (player, total) in losses {
+            if !self.life_total_cant_change(player) {
+                consequences.push(ProposedEvent::LifeChange {
+                    cause: LifeChangeCause::Damage,
+                    player,
+                    delta: -total,
+                });
+            }
+        }
+        consequences.extend(gains.into_iter().map(|(source, player, delta)| {
             ProposedEvent::LifeChange {
-                lifelink: Some(source),
+                cause: LifeChangeCause::Lifelink(source),
                 player,
                 delta,
             }
         }));
-        counters
+        consequences
     }
 
     /// Excess after replacement, measured against the greatest lethal amount of
@@ -194,12 +216,24 @@ impl Game {
         events
     }
 
+    #[cfg(test)]
     pub(crate) fn commit_damage(
         &mut self,
         source: Option<ObjectId>,
         target: ProposedDamageTarget,
         amount: i32,
         combat: bool,
+    ) -> EventResult {
+        self.commit_damage_member(source, target, amount, combat, false)
+    }
+
+    pub(super) fn commit_damage_member(
+        &mut self,
+        source: Option<ObjectId>,
+        target: ProposedDamageTarget,
+        amount: i32,
+        combat: bool,
+        loss_proposed: bool,
     ) -> EventResult {
         let mut result = EventResult::default();
         if amount <= 0 {
@@ -219,20 +253,15 @@ impl Game {
                 // change; only the life loss doesn't happen (CR 119.7).
                 self.player_damage_capture(source, player, amount);
                 // CR 120.3b: infect gives poison instead of losing life.
-                let locked = keywords.has(Keyword::Infect) || self.life_total_cant_change(player);
-                let floored = self.player_has(player, &Modification::DamageLifeFloor);
+                let lose_life = !loss_proposed
+                    && !keywords.has(Keyword::Infect)
+                    && !self.life_total_cant_change(player);
                 let Some(life) = self.state.life_mut(player) else {
                     return result;
                 };
                 let old_life = *life;
-                if !locked {
-                    // The floor holds only a life total still at 1 or more.
-                    let floor = if floored && old_life >= 1 {
-                        1
-                    } else {
-                        i32::MIN
-                    };
-                    *life = life.saturating_sub(amount).max(floor);
+                if lose_life {
+                    *life = life.saturating_sub(amount);
                 }
                 let new_life = *life;
                 let history = self.state.record_player(
@@ -276,6 +305,8 @@ impl Game {
                     amount: amount as u32,
                     combat,
                     only_target: false,
+                    excess: 0,
+                    recipient_toughness: None,
                 });
                 if let Some(source) = combat_source {
                     self.emit_observation_event(GameEvent::CombatDamageDealt {
@@ -355,6 +386,8 @@ impl Game {
                     amount: amount as u32,
                     combat,
                     only_target,
+                    excess: result.excess_damage.unwrap_or(0).max(0) as u32,
+                    recipient_toughness: view.is_creature().then_some(view.toughness),
                 });
                 if let (Some(source), Some(target)) = (combat_source, event_target) {
                     self.emit_observation_event(GameEvent::CombatDamageDealt {
@@ -401,15 +434,15 @@ impl Game {
                 combat,
                 amount,
                 colors,
+                source: self
+                    .pool_history_reads
+                    .reads(HistoryMask::DAMAGE_SOURCES)
+                    .then_some(source),
             });
     }
 
     pub(crate) fn change_life(&mut self, player: PlayerId, delta: i32) -> Result<bool, AgentError> {
-        self.apply_immediate_event(ProposedEvent::LifeChange {
-            player,
-            delta,
-            lifelink: None,
-        })
+        self.apply_immediate_event(ProposedEvent::life_change(player, delta))
     }
 
     pub(super) fn can_gain_life(&self, player: PlayerId) -> bool {

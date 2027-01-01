@@ -82,6 +82,8 @@ struct CanonicalFrame<'a> {
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     counters_moved: i32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
+    surveilled_top: i32,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
     countered: i32,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     countered_abilities: &'a Vec<(PublicId, PlayerId)>,
@@ -94,6 +96,8 @@ struct CanonicalFrame<'a> {
     applied_replacements: &'a Option<Vec<crate::flow::proposed_event::ReplacementId>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     chosen_value: &'a Option<Box<ValueChoice>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    secret_kind: Option<&'a crate::state::card::ValueChoiceKind>,
     #[serde(skip_serializing_if = "is_no_player")]
     accepting: [bool; 2],
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -133,6 +137,8 @@ struct CanonicalFrame<'a> {
     die_result: i32,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     counters_put: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    suspected: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     counters_put_on: &'a Vec<ObjectId>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -364,11 +370,13 @@ impl Serialize for FrameRef<'_> {
             cards_drawn: results.cards_drawn,
             counters_removed: results.counters_removed,
             counters_moved: results.counters_moved,
+            surveilled_top: results.surveilled_top,
             countered: results.countered,
             countered_abilities: &results.countered_abilities,
             countered_ability_sources: &results.countered_ability_sources,
             applied_replacements: &env.applied_replacements,
             chosen_value: &scope.chosen_value,
+            secret_kind: scope.secret_kind.as_deref(),
             accepting: scope.accepting,
             this_way: &results.this_way,
             hidden_this_way: &results.hidden_this_way,
@@ -386,6 +394,7 @@ impl Serialize for FrameRef<'_> {
             heads: results.heads,
             die_result: results.die_result,
             counters_put: results.counters_put,
+            suspected: results.suspected,
             counters_put_on: &results.counters_put_on,
             iterating_colors: self.iterating_colors(),
             chosen: &results.chosen,

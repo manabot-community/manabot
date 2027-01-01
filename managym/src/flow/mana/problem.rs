@@ -39,7 +39,7 @@ impl<'a> PaymentModel<'a> {
     ) -> Self {
         let graveyard = if payment.paying_mana() {
             let arrivals = game.graveyard_arrivals(player, payment);
-            game.graveyard_shortfall(player, &payment.operation, Some(&payment.owed), &arrivals)
+            game.graveyard_cost(&payment.operation, Some(&payment.owed), &arrivals)
         } else {
             None
         };
@@ -84,6 +84,10 @@ impl<'a> PaymentModel<'a> {
     ) -> Self {
         let scan = game.shared_payment_sources(player);
         let mut model = Self::from_scan(game, player, scan);
+        // A funded graveyard bill still competes with evidence and forage.
+        let graveyard = graveyard.filter(|cost| {
+            scan.activation_facts.chooses_graveyard() || !game.graveyard_holds(player, cost)
+        });
         let profile = game.with_layer_board(|board| board.arithmetic);
         // Reservations and closure use the same retained caller chain.
         let continuation = game
@@ -108,9 +112,8 @@ impl<'a> PaymentModel<'a> {
                 .next()
                 .is_some(),
         );
-        // Delve and graveyard-exile costs read the cards a mana ability would
-        // exile, and the coupled search does not simulate that exile: neither
-        // shares the graveyard with one.
+        // Coupled search and delve account for individual cards. The count
+        // matcher must not spend those cards a second time.
         let help = help.live(game, player);
         if model.coupled.is_some() || help.delve.is_some() {
             model.life.graveyard = 0;
@@ -188,13 +191,13 @@ impl<'a> PaymentModel<'a> {
             Some(SourceReservation::owed(
                 game.state
                     .permanent_of(ability.acquired?.attachment?.grantor)?,
-                ability.taps_grantor(),
-                ability.exiles_grantor(),
+                ability.grantor_costs().any(|how| how == How::Tapped),
+                ability.grantor_costs().any(|how| how.leaves_battlefield()),
             ))
         } else {
             None
         };
-        let graveyard = game.graveyard_shortfall(player, operation, None, &[]);
+        let graveyard = game.graveyard_cost(operation, None, &[]);
         let tapped_return = game.operation_tapped_return(operation);
         let mut model = PaymentModel::for_cost(
             game,
@@ -382,6 +385,7 @@ impl<'a> PaymentProblem<'a> {
         }
         // At priority a fee-free activation doesn't need to fund a caller.
         if self.obligations.is_empty()
+            && !ability.facts.chooses_graveyard()
             && ability.cost.mana_value == 0
             && ability
                 .chosen
@@ -478,6 +482,28 @@ impl<'a> PaymentProblem<'a> {
         }
         let solve = |model: &PaymentModel| {
             if let Some(coupled) = &model.coupled {
+                if mode == SearchMode::Feasibility
+                    && self.policy == SourcePolicy::All
+                    && self.counted.is_none()
+                {
+                    if let Some(payable) =
+                        coupled.time_taps_payable(model, self.pool, self.obligations, step.as_ref())
+                    {
+                        debug_assert_eq!(
+                            payable,
+                            coupled
+                                .search(
+                                    self.pool.clone(),
+                                    self.obligations.to_vec(),
+                                    self.policy,
+                                    step.clone(),
+                                    mode
+                                )
+                                .is_some()
+                        );
+                        return payable.then(Vec::new);
+                    }
+                }
                 if step.is_none()
                     && coupled.payment_shortfall(&model.sources, self.pool, self.obligations)
                 {
@@ -632,10 +658,12 @@ impl<'a> PaymentProblem<'a> {
     }
 
     fn independent(&self, local: &OnceLock<SupplyIndex>) -> bool {
-        let matched = self
-            .fixed_payable()
-            .or_else(|| self.match_demand(self.obligations, None, local));
-        self.resolve_payability(self.obligations, None, matched)
+        self.resolve_payability(self.obligations, None, self.independent_match(local))
+    }
+
+    pub(super) fn independent_match(&self, local: &OnceLock<SupplyIndex>) -> Option<bool> {
+        self.fixed_payable()
+            .or_else(|| self.match_demand(self.obligations, None, local))
     }
 
     fn match_demand(

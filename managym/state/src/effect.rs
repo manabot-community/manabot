@@ -27,7 +27,7 @@ use super::{
         DamageSource, DamageTransform, Keywords, PrintedCharacteristics, ReplacementEffect,
         Restriction, StaticAbility,
     },
-    cost_modification::{CostChange, ManaAmount},
+    cost_modification::{CostChange, CostSubject, ManaAmount},
     game_object::{CopiableValues, ObjectId, PlayerId, Timestamp},
     mana::{Color, Colors, ManaCost},
 };
@@ -101,6 +101,25 @@ pub enum RequiredDefender {
     Object(crate::ability::ObjectSelector),
     #[author(runtime)]
     Exact(crate::game_object::AttackTarget),
+}
+
+/// CR 509.1c. Resolution locks the attacker to its exact identity.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum RequiredAttacker {
+    /// "blocks [that attacker] this combat if able": the object the selector
+    /// picks as the effect resolves.
+    Object(crate::ability::ObjectSelector),
+    #[author(runtime)]
+    Exact(#[serde(serialize_with = "super::game_object::exact")] crate::game_object::ObjectId),
 }
 
 /// What a continuous effect changes. `N` is the type of its P/T amounts:
@@ -414,6 +433,11 @@ pub enum Modification<N = i32> {
     /// CR 305.2: no limit on the number of lands played on your turn.
     UnlimitedLandPlays,
     AttackRequirement(Box<RequiredDefender>),
+    /// The affected player may look at face-down creatures their opponents
+    /// control (CR 708.5).
+    LookAtOpponentFaceDownCreatures,
+    /// CR 509.1c: the affected creature blocks this attacker this combat if able.
+    BlockRequirement(Box<RequiredAttacker>),
 }
 
 impl Modification<EffectValue> {
@@ -439,6 +463,16 @@ impl<N> Modification<N> {
         match defender.as_ref() {
             RequiredDefender::Exact(target) => Some(*target),
             RequiredDefender::Player(_) | RequiredDefender::Object(_) => None,
+        }
+    }
+
+    pub fn required_attacker(&self) -> Option<crate::game_object::ObjectId> {
+        let Self::BlockRequirement(attacker) = self else {
+            return None;
+        };
+        match attacker.as_ref() {
+            RequiredAttacker::Exact(attacker) => Some(*attacker),
+            RequiredAttacker::Object(_) => None,
         }
     }
 
@@ -497,6 +531,7 @@ impl<N> Modification<N> {
             | Self::SourcesDamageCantBePrevented { .. }
             | Self::NothingCanBeCountered
             | Self::AttackRequirement(_)
+            | Self::BlockRequirement(_)
             | Self::EachCreatureAttacksAndAvoidsController
             | Self::CreaturesAttackEachCombat
             | Self::AttackTax(_)
@@ -534,6 +569,7 @@ impl<N> Modification<N> {
             | Self::ExtraLoyaltyActivations(_)
             | Self::ExtraBoastActivation
             | Self::SeesOpponentsHands
+            | Self::LookAtOpponentFaceDownCreatures
             | Self::ControlledWhileSearchingLibrary
             | Self::SearchedCardsExiled
             | Self::PayLifeForMana(_)
@@ -605,6 +641,7 @@ impl<N> Modification<N> {
             | Self::SourcesDamageCantBePrevented { .. }
             | Self::NothingCanBeCountered
             | Self::AttackRequirement(_)
+            | Self::BlockRequirement(_)
             | Self::EachCreatureAttacksAndAvoidsController
             | Self::CreaturesAttackEachCombat
             | Self::AttackTax(_)
@@ -646,6 +683,7 @@ impl<N> Modification<N> {
             | Self::ExtraLoyaltyActivations(_)
             | Self::ExtraBoastActivation
             | Self::SeesOpponentsHands
+            | Self::LookAtOpponentFaceDownCreatures
             | Self::ControlledWhileSearchingLibrary
             | Self::SearchedCardsExiled
             | Self::PayLifeForMana(_)
@@ -723,6 +761,7 @@ impl<N> Modification<N> {
             Self::NoManaCost => Modification::NoManaCost,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
             Self::AttackRequirement(defender) => Modification::AttackRequirement(defender.clone()),
+            Self::BlockRequirement(attacker) => Modification::BlockRequirement(attacker.clone()),
             Self::SetEnchant(enchant) => Modification::SetEnchant(enchant.clone()),
             Self::GrantTriggered(ability) => Modification::GrantTriggered(ability.clone()),
             Self::GrantStatic(ability) => Modification::GrantStatic(ability.clone()),
@@ -805,6 +844,7 @@ impl<N> Modification<N> {
             Self::ExtraLoyaltyActivations(n) => Modification::ExtraLoyaltyActivations(*n),
             Self::ExtraBoastActivation => Modification::ExtraBoastActivation,
             Self::SeesOpponentsHands => Modification::SeesOpponentsHands,
+            Self::LookAtOpponentFaceDownCreatures => Modification::LookAtOpponentFaceDownCreatures,
             Self::ControlledWhileSearchingLibrary => Modification::ControlledWhileSearchingLibrary,
             Self::SearchedCardsExiled => Modification::SearchedCardsExiled,
             Self::PayLifeForMana(color) => Modification::PayLifeForMana(*color),
@@ -1334,10 +1374,18 @@ pub enum EffectDuration {
     /// source isn't tapped, and ends once it untaps, leaves the battlefield
     /// or phases out, whoever controls it (CR 611.2b).
     WhileSourceTapped,
+    /// "For as long as it's [designation]": ends for good once the affected
+    /// permanent loses the designation (CR 611.2b). Phasing out keeps
+    /// designations (CR 702.26d), so it doesn't end this.
+    WhileAffectedHasDesignation(crate::permanent::Designation),
     /// "For as long as [that permanent] has a [kind] counter on it": ends
     /// for good once the affected object has none, even if it gets another
     /// later (CR 611.2b).
     WhileAffectedHasCounter(crate::permanent::CounterKind),
+    /// "For as long as it remains tapped": never starts on an affected
+    /// permanent that isn't tapped, and ends for good once it untaps, leaves
+    /// the battlefield or phases out (CR 611.2b).
+    WhileAffectedTapped,
     /// "Until end of combat": ends as the end of combat step ends, or in the
     /// cleanup step if combat never ended (CR 511.3, 514.2).
     EndOfCombat,
@@ -1348,6 +1396,17 @@ pub enum EffectDuration {
     /// attachment is unattached or leaves the battlefield (CR 611.2b), even if
     /// the ability that started it is gone.
     WhileAttached,
+    /// "For as long as that Aura is attached to it" (CR 611.2b): like
+    /// `WhileAttached`, bound to the attachment the trigger remembered
+    /// (`remembered[0]`) rather than to the ability's source, so the effect
+    /// outlives its source. It never starts if that attachment is no longer
+    /// attached to the affected permanent.
+    WhileRememberedAttached,
+    /// "Until the next end step" (CR 611.2a, 513.1a): ends as the next end
+    /// step begins, before its "at the beginning of the end step" triggers
+    /// look. Made during an end step, it survives that turn's cleanup (CR
+    /// 514.2 ends only `EndOfTurn` records) and lasts to the next turn's.
+    UntilNextEndStep,
 }
 
 impl EffectDuration {
@@ -1359,16 +1418,20 @@ impl EffectDuration {
             | Self::WhileSourceTapped
             | Self::WhileAttached
             | Self::UntilSourceCastFromExile => super::ability::ContextMask::SOURCE_OBJECT,
+            Self::WhileRememberedAttached => super::ability::ContextMask::REMEMBERED,
             Self::WhileYouControlAffected
             | Self::EndOfTurn
             | Self::EndOfCombat
             | Self::Indefinite
+            | Self::UntilNextEndStep
             | Self::UntilYourNextTurn
             | Self::UntilEndOfYourNextTurn
             | Self::ControllersNextUntapStep
             | Self::ControllersNextTurn
             | Self::YourNextUntapStep
-            | Self::WhileAffectedHasCounter(_) => super::ability::ContextMask::NONE,
+            | Self::WhileAffectedHasCounter(_)
+            | Self::WhileAffectedTapped
+            | Self::WhileAffectedHasDesignation(_) => super::ability::ContextMask::NONE,
         }
     }
 }
@@ -1435,6 +1498,8 @@ pub enum SpellCostRecord {
     GenericReduction = 2,
     ManaReduction = 4,
     OneShot = 8,
+    FaceDownGenericReduction = 16,
+    ReadsCastMove = 32,
 }
 
 impl SpellCostRecord {
@@ -1449,14 +1514,60 @@ impl SpellCostRecord {
             CostChange::Reduce {
                 amount: ManaAmount::Generic(_),
                 ..
-            } => Self::GenericReduction as u8,
+            } => {
+                // A top-level flag is required even when the predicate has alternatives.
+                if modifier.condition.is_none()
+                    && modifier.target.is_none()
+                    && matches!(&modifier.subject, CostSubject::Spells { predicate, .. }
+                        if predicate.fast().has(crate::predicate::FastFlag::FaceDown))
+                {
+                    Self::FaceDownGenericReduction as u8
+                } else {
+                    Self::GenericReduction as u8
+                }
+            }
             CostChange::Reduce {
                 amount: ManaAmount::Mana(_) | ManaAmount::Repeated { .. },
                 ..
             } => Self::ManaReduction as u8,
             CostChange::Alternative(_) | CostChange::Loyalty(_) | CostChange::IncreaseLife(_) => 0,
         };
-        price | one_shot
+        // Only these inputs can make CostModification::reads_cast_move true.
+        let reads = modifier.condition.is_some()
+            || !matches!(modifier.amount(), None | Some(EffectValue::Fixed(_)));
+        price | one_shot | if reads { Self::ReadsCastMove as u8 } else { 0 }
+    }
+}
+
+/// Player records queried repeatedly while enumerating casts and payments.
+#[derive(Clone, Copy)]
+pub enum PlayerEffectRecord {
+    Spending = 1,
+    PayLifeForMana = 2,
+    LifeTotalCantChange = 4,
+    ExileLibraryInsteadOfPayLife = 8,
+    NextCreatureCastFlash = 16,
+    NextSpellFree = 32,
+    CantPlayFromHand = 64,
+    PayLifeToAddMana = 128,
+}
+
+impl PlayerEffectRecord {
+    fn bits(modification: &Modification) -> u8 {
+        let kind = match modification {
+            Modification::SpendAnyManaToCast(_) | Modification::SpendAnyColorToCast(_) => {
+                Self::Spending
+            }
+            Modification::PayLifeForMana(_) => Self::PayLifeForMana,
+            Modification::LifeTotalCantChange => Self::LifeTotalCantChange,
+            Modification::ExileLibraryInsteadOfPayLife => Self::ExileLibraryInsteadOfPayLife,
+            Modification::NextCreatureCastFlash => Self::NextCreatureCastFlash,
+            Modification::NextSpellFree(_) => Self::NextSpellFree,
+            Modification::CantPlayFromHand => Self::CantPlayFromHand,
+            Modification::PayLifeToAddMana => Self::PayLifeToAddMana,
+            _ => return 0,
+        };
+        kind as u8
     }
 }
 
@@ -1481,11 +1592,13 @@ struct EffectRecordsInner {
     next_spell: [Vec<usize>; 2],
     /// Common battlefield reads skip the object index when these records are absent.
     restriction_bits: u32,
-    /// Four SpellCostRecord bits per player.
-    spell_cost_bits: u8,
+    player_effect_bits: [u8; 2],
+    spell_cost_bits: [u8; 2],
     has_additional_trigger: bool,
+    has_added_subtypes: bool,
     has_copy: bool,
     has_attack_requirement: bool,
+    has_block_requirement: bool,
     has_attack_tax: bool,
     has_card_ability: bool,
     has_replacement: bool,
@@ -1522,13 +1635,16 @@ impl EffectRecordsInner {
     /// Fold one record into the summary bits that let common reads skip the table.
     fn summarize(&mut self, record: &ContinuousEffect) {
         if let Affected::Player(player) = record.affected {
-            self.spell_cost_bits |= SpellCostRecord::bits(&record.modification) << (4 * player.0);
+            self.player_effect_bits[player.0] |= PlayerEffectRecord::bits(&record.modification);
+            self.spell_cost_bits[player.0] |= SpellCostRecord::bits(&record.modification);
         }
         match record.modification {
             Modification::TriggersAdditionalTime => self.has_additional_trigger = true,
+            Modification::AddSubtypes(_) => self.has_added_subtypes = true,
             Modification::AttackRequirement(_) | Modification::CreaturesAttackEachCombat => {
                 self.has_attack_requirement = true
             }
+            Modification::BlockRequirement(_) => self.has_block_requirement = true,
             Modification::AttackTax(_) => self.has_attack_tax = true,
             Modification::Copy(_) => self.has_copy = true,
             Modification::GrantActivated(ref ability)
@@ -1580,10 +1696,13 @@ impl EffectRecordsInner {
         self.next_spell.iter_mut().for_each(reindex);
         let records = std::mem::take(&mut self.records);
         self.restriction_bits = 0;
-        self.spell_cost_bits = 0;
+        self.player_effect_bits = [0; 2];
+        self.spell_cost_bits = [0; 2];
         self.has_additional_trigger = false;
+        self.has_added_subtypes = false;
         self.has_copy = false;
         self.has_attack_requirement = false;
+        self.has_block_requirement = false;
         self.has_attack_tax = false;
         self.has_card_ability = false;
         self.has_replacement = false;
@@ -1736,11 +1855,17 @@ impl EffectRecords {
     /// Records affecting `object`, in timestamp order.
     #[inline]
     pub fn on(&self, object: ObjectId) -> impl DoubleEndedIterator<Item = &ContinuousEffect> {
+        let records = self.as_slice();
+        self.indices_on(object).iter().map(|&i| &records[i])
+    }
+
+    /// Positions in `as_slice` for this appearance, in timestamp order.
+    #[inline]
+    pub fn indices_on(&self, object: ObjectId) -> &[usize] {
         self.inner
             .as_deref()
-            .and_then(|inner| Some((inner, inner.by_object.get(&object)?)))
-            .into_iter()
-            .flat_map(|(inner, indices)| indices.iter().map(|&index| &inner.records[index]))
+            .and_then(|inner| inner.by_object.get(&object))
+            .map_or(&[], Vec::as_slice)
     }
 
     /// The latest layer-1 copy on this appearance (CR 613.2a, 613.7).
@@ -1755,6 +1880,13 @@ impl EffectRecords {
                 Modification::Copy(values) => Some((values.as_ref(), record.timestamp)),
                 _ => None,
             })
+    }
+
+    #[inline]
+    pub fn has_added_subtypes(&self) -> bool {
+        self.inner
+            .as_deref()
+            .is_some_and(|inner| inner.has_added_subtypes)
     }
 
     pub fn has_card_ability(&self) -> bool {
@@ -1775,6 +1907,13 @@ impl EffectRecords {
         self.inner
             .as_deref()
             .is_some_and(|inner| inner.has_attack_requirement)
+    }
+
+    #[inline]
+    pub fn has_block_requirement(&self) -> bool {
+        self.inner
+            .as_deref()
+            .is_some_and(|inner| inner.has_block_requirement)
     }
 
     /// Activated abilities granted to this card that function outside the
@@ -1857,16 +1996,22 @@ impl EffectRecords {
         self.inner.is_none()
     }
 
+    pub fn has_player_effect(&self, player: PlayerId, kind: PlayerEffectRecord) -> bool {
+        self.inner
+            .as_ref()
+            .is_some_and(|inner| inner.player_effect_bits[player.0] & kind as u8 != 0)
+    }
+
     pub fn has_spell_cost(&self, player: PlayerId, kind: SpellCostRecord) -> bool {
         self.inner
             .as_ref()
-            .is_some_and(|inner| inner.spell_cost_bits & ((kind as u8) << (4 * player.0)) != 0)
+            .is_some_and(|inner| inner.spell_cost_bits[player.0] & kind as u8 != 0)
     }
 
     pub fn has_spell_costs(&self, player: PlayerId) -> bool {
-        self.inner
-            .as_ref()
-            .is_some_and(|inner| (inner.spell_cost_bits >> (4 * player.0)) & 0b1111 != 0)
+        self.inner.as_ref().is_some_and(|inner| {
+            inner.spell_cost_bits[player.0] & !(SpellCostRecord::ReadsCastMove as u8) != 0
+        })
     }
 
     /// Whether any record carries this kind of restriction.
@@ -2040,6 +2185,53 @@ mod effect_records_tests {
             duration,
             source_object: None,
         }
+    }
+
+    #[test]
+    fn added_subtypes_follow_the_spell_until_its_grant_ends() {
+        let player = PlayerId(0);
+        let spell = ObjectId::in_slot(1, 0);
+        let other = ObjectId::in_slot(2, 0);
+        let mut effects = EffectRecords::default();
+        effects.push(record(Affected::Object(other), EffectDuration::Indefinite));
+        assert!(!effects.has_added_subtypes());
+
+        effects.push(ContinuousEffect {
+            modification: Modification::AddSubtypes(vec!["Vampire".into()]),
+            ..record(Affected::NextSpell(player), EffectDuration::EndOfTurn)
+        });
+        assert!(effects.has_added_subtypes());
+        effects.bind_next_spell(player, spell, Default::default());
+        assert!(effects.has_added_subtypes());
+
+        effects.retain(|effect| !effect.affects_object(spell));
+        assert_eq!(effects.on_count(other), 1);
+        assert!(!effects.has_added_subtypes());
+    }
+
+    #[test]
+    fn expiring_player_effects_preserves_other_seats_and_forks() {
+        let mut effects = EffectRecords::default();
+        for player in [PlayerId(0), PlayerId(1)] {
+            effects.push(ContinuousEffect {
+                modification: Modification::LifeTotalCantChange,
+                ..record(Affected::Player(player), EffectDuration::EndOfTurn)
+            });
+        }
+        effects.push(ContinuousEffect {
+            modification: Modification::PayLifeToAddMana,
+            ..record(Affected::Player(PlayerId(0)), EffectDuration::EndOfTurn)
+        });
+        let original = effects.clone();
+        effects.retain(|effect| effect.affected == Affected::Player(PlayerId(1)));
+        let channel = PlayerEffectRecord::PayLifeToAddMana;
+        assert!(original.has_player_effect(PlayerId(0), channel));
+        assert!(!original.has_player_effect(PlayerId(1), channel));
+        assert!(!effects.has_player_effect(PlayerId(0), channel));
+        let lock = PlayerEffectRecord::LifeTotalCantChange;
+        assert!(original.has_player_effect(PlayerId(0), lock));
+        assert!(!effects.has_player_effect(PlayerId(0), lock));
+        assert!(effects.has_player_effect(PlayerId(1), lock));
     }
 
     #[test]

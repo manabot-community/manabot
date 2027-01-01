@@ -189,6 +189,22 @@ pub enum CounterKind {
     Supply,
     /// CR 122.1: no rules meaning of its own; Unwilling Vessel adds it and counts every counter on it.
     Possession,
+    /// CR 122.1: no rules meaning of its own; Blood Spatter Analysis counts it.
+    Bloodstain,
+    /// CR 122.1: no rules meaning of its own; Illicit Masquerade's death trigger looks for it.
+    Impostor,
+    /// No rules meaning of its own; Bandit's Haul puts one on itself and
+    /// removes two to draw (CR 122.1).
+    Loot,
+    /// No rules meaning of its own; Braided Net removes one to tap a permanent.
+    Net,
+    /// No rules meaning of its own; Brass's Tunnel-Grinder counts it.
+    Bore,
+    /// No rules meaning of its own; Grasping Shadows counts it and Shadows'
+    /// Lair removes it.
+    Dread,
+    /// Cryptex counts these to allow its sacrifice ability (CR 122.1).
+    Unlock,
 }
 
 impl CounterKind {
@@ -278,6 +294,13 @@ impl CounterKind {
             CounterKind::Flood => "flood",
             CounterKind::Supply => "supply",
             CounterKind::Possession => "possession",
+            CounterKind::Bloodstain => "bloodstain",
+            CounterKind::Impostor => "impostor",
+            CounterKind::Loot => "loot",
+            CounterKind::Net => "net",
+            CounterKind::Bore => "bore",
+            CounterKind::Dread => "dread",
+            CounterKind::Unlock => "unlock",
         }
     }
 
@@ -316,7 +339,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 83] = [
+    pub const ALL: [CounterKind; 90] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -400,6 +423,13 @@ impl CounterKind {
         CounterKind::Flood,
         CounterKind::Supply,
         CounterKind::Possession,
+        CounterKind::Bloodstain,
+        CounterKind::Impostor,
+        CounterKind::Loot,
+        CounterKind::Net,
+        CounterKind::Bore,
+        CounterKind::Dread,
+        CounterKind::Unlock,
     ];
 }
 
@@ -963,6 +993,11 @@ pub struct Permanent {
     /// it is face down now is `Object::is_face_down`.
     #[serde(rename = "manifested", skip_serializing_if = "std::ops::Not::not")]
     pub entered_face_down: bool,
+    /// Entered face down without being manifested, cloaked or cast face down
+    /// (CR 708.2a): an effect put it onto the battlefield face down, so no
+    /// special action turns it up for its mana cost (CR 701.40b, 701.58b).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub plain_face_down_entry: bool,
     pub id: PublicId,
     #[serde(rename = "card")]
     pub object: ObjectId,
@@ -1151,6 +1186,7 @@ impl Permanent {
             chosen: None,
             transforms: 0,
             entered_face_down: false,
+            plain_face_down_entry: false,
             id,
             object: object_id,
             controller: object.owner,

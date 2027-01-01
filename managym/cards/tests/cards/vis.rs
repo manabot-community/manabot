@@ -424,7 +424,7 @@ fn relentless_assault_follows_the_active_players_main_phase_and_only_untaps_in_c
         settle(&mut s);
         assert!(!tapped(&s, ogre));
         assert_eq!(
-            s.game().state.turn.additional_combats.len(),
+            s.game().state.turn.additional_combats().count(),
             usize::from(in_main)
         );
         if in_main {

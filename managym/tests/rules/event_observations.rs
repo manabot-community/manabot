@@ -170,6 +170,8 @@ fn combat_damage_emits_damage_and_life_change_events() {
         amount: 1,
         combat: true,
         only_target: false,
+        excess: 0,
+        recipient_toughness: None,
     }));
     assert!(events.contains(&GameEvent::LifeChanged {
         player: PlayerId(1),
