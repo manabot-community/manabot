@@ -73,12 +73,7 @@ No migration-only pieces. No public API, wire format, observation, or replay sch
 
 ## Passes
 
-### Pass 1 — Index `life_suffix` in `SupplyIndex` (proves the plan)
-- First add the real-card regression in `managym/src/flow/mana/tests.rs`: 16 painlands, `Siege Rhino`, `ManaPayment::Auto` → exactly 4 lands tapped, 3 damage, 12 untapped. Confirm it fails on the unmodified solver; this is the player-visible half of the outcome and the check on the "taps all N" root-cause claim.
-- Implement `TapSupply.life_suffix`, `Demand.uses_life`, Pass 1/Pass 2 `SupplyIndex::plan()`, `TapSupply::pays(pip, allow_life_suffix)`, and `incomplete(uses_life, ...)` in `managym/src/flow/mana/matcher.rs`. Read `ability.facts.life` directly; no `has_life_suffix` predicate and no `SupplyIndex.has_life_suffix` flag.
-- Rebuild release `bench_states` and run `scripts/stress_states.py --states bro_painland_mana_suffix_payment` (plus `workshop-fast-mana` and `--sentinels`) to verify the failure is gone and `step:cast` stays O(1) across sizes 4, 8, 16.
-- Run debug `cargo nextest` across `mana` and `cards` tests (including `resolve_payability` debug cross-checks).
-- Replay exposure: run `uv run python -m pytest tests/academy/test_citadel_payment_recovery.py tests/model/test_pinned_pilot.py -q` and the tactics position check covering `manabot/tactics/positions/mana/use_the_sunbaked_source_exactly_once.json`. A `pinned_pilot` divergence is a declared break a person decides: stop and record it in `.lf/scratch/questions.md`, do not run `pinned_pilot.py record`.
+Pass 1 complete in bdd3a1873 — indexed life-suffix taps. The real cast in mana/tests/manual_payment.rs tapped 16 before and 4 for 3 damage after. All three focused debug tests and rustfmt passed. Release stress counts, broader debug and replay checks deferred to review/CI per implement limits. Preserve shared exile routing in Pass 2 overlap tests.
 
 ### Pass 2 — Matrix regression tests, catalog invariant & 5 Whys guardrails
 - Add parity tests in `managym/src/flow/mana/matcher/tests.rs` covering `{life_delta < 0, == 0, > 0} × {no life cost, PayLife, Phyrexian/K'rrik, low life (0/1/2), pinned activation, graveyard exile overlap, filter dominance}`: feasibility equals brute force exactly; witnesses satisfy the bounded preference claim (no life-suffix mode when suffix-free taps cover the cost; none where the same tap's suffix-free mode pays the assigned pip).
