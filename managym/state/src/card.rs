@@ -1837,9 +1837,20 @@ pub enum ValueChoiceKind {
     AnchorWord(Vec<String>),
     /// CR 205.2a: choose any card type.
     CardType,
+    /// An explicit list of creature types in printed order (CR 205.3m).
+    CreatureTypes(Vec<&'static str>),
 }
 
 impl ValueChoiceKind {
+    pub fn creature_types(&self) -> &[&'static str] {
+        match self {
+            Self::CreatureType => crate::subtype::creature_type_names(),
+            Self::LorwynCreatureType => &crate::subtype::LORWYN_CREATURE_TYPES,
+            Self::CreatureTypes(names) => names,
+            _ => &[],
+        }
+    }
+
     pub fn card_types(&self) -> &'static [CardType] {
         match self {
             Self::CardType => &CardType::CHOOSABLE,

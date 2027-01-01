@@ -19,6 +19,7 @@ use crate::{
     known_decklist::SamplingExhausted,
     state::{
         game_object::{ObjectId, PlayerId},
+        permanent::ValueChoice,
         zone::ZoneType,
     },
 };
@@ -191,7 +192,7 @@ impl Game {
             } else {
                 mix_seed(seed, attempt)
             };
-            self.determinize_zones(perspective, commitments, sample_seed);
+            self.determinize_zones(perspective, commitments, sample_seed)?;
             self.rebind_announced_library_tops();
             let mut rng = ChaCha8Rng::seed_from_u64(mix_seed(sample_seed, 241));
             if self.rebind_commitments(commitments, &mut rng) {
@@ -211,12 +212,41 @@ impl Game {
         perspective: PlayerId,
         commitments: &HiddenCommitments,
         seed: u64,
-    ) {
+    ) -> Result<(), SamplingExhausted> {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
         let opponent = PlayerId((perspective.0 + 1) % 2);
         assert!(self.may_sample(perspective));
         self.sample_hidden_zones(opponent, commitments, &mut rng);
         self.sample_hidden_zones(perspective, commitments, &mut rng);
+        self.resample_hidden_secret_choices(perspective, seed)
+    }
+
+    pub(crate) fn resample_hidden_secret_choices(
+        &mut self,
+        perspective: PlayerId,
+        seed: u64,
+    ) -> Result<(), SamplingExhausted> {
+        let mut rng = None;
+        for i in 0..self.state.knowledge.secret_choices.len() {
+            let choice = &self.state.knowledge.secret_choices[i];
+            if self.view_for_seat(perspective).shares(choice.chooser) {
+                continue;
+            }
+            // Authoring restricts secrets to stable creature-type domains.
+            let names = choice.kind.creature_types();
+            let name = match names {
+                [] => return Err(SamplingExhausted),
+                [only] => *only,
+                _ => {
+                    let rng =
+                        rng.get_or_insert_with(|| ChaCha8Rng::seed_from_u64(mix_seed(seed, 242)));
+                    names[rng.gen_range(0..names.len())]
+                }
+            };
+            self.state.secret_choices_mut()[i].value =
+                ValueChoice::CreatureType(name.into()).into();
+        }
+        Ok(())
     }
 
     /// Sample one owner's hand, library and face-down slots for this viewer.

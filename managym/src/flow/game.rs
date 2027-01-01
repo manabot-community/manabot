@@ -2890,6 +2890,9 @@ impl TrackedState {
                 self.record_pack_pick(object);
             }
         }
+        if from_zone == Some(ZoneType::Battlefield) {
+            self.take_secret_choice(object);
+        }
         if from_zone == Some(ZoneType::Library) {
             self.forget_library_appearance(self.state.objects[object.slot()].owner, object);
         }

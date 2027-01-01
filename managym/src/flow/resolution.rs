@@ -7608,6 +7608,7 @@ impl Game {
                 Some(decision)
             }
             Effect::ChooseValue {
+                secret,
                 kind,
                 random,
                 effects,
@@ -7617,8 +7618,9 @@ impl Game {
                     kind: kind.clone(),
                 }
                 .decision(self, frame.actor);
+                let secret_kind = secret.then(|| Box::new(kind.clone()));
                 if !random {
-                    frame.choose_value_scope(effects.clone());
+                    frame.choose_value_scope(effects.clone(), secret_kind);
                     return Some(Ok(decision));
                 }
                 // Sample the entire vocabulary, independent of prompt pagination.
@@ -7639,7 +7641,7 @@ impl Game {
                     ),
                     _ => self.entry_value(frame.actor, kind, row).ok()?,
                 };
-                frame.choose_value_scope(effects.clone());
+                frame.choose_value_scope(effects.clone(), secret_kind);
                 frame.scope_mut().chosen_value = Some(Box::new(value));
                 None
             }
@@ -8093,8 +8095,19 @@ impl Game {
                     let value = Arc::new(value.clone());
                     for object in self.select(on, frame) {
                         if let Ok(permanent) = self.lookup_current_permanent(object) {
+                            let secret = frame.scope().secret_kind.as_deref();
+                            if let Some(kind) = secret {
+                                self.state.set_secret_choice(super::SecretChoice {
+                                    object,
+                                    chooser: frame.actor,
+                                    kind: kind.clone(),
+                                    value: value.clone(),
+                                });
+                            } else {
+                                self.state.take_secret_choice(object);
+                            }
                             self.state.edit_permanent(permanent, |permanent| {
-                                permanent.chosen = Some(value.clone());
+                                permanent.chosen = secret.is_none().then(|| value.clone());
                             });
                         }
                     }

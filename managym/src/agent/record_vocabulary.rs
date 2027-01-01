@@ -469,6 +469,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Color,
         CreatureType,
         LorwynCreatureType,
+        CreatureTypes(vec!["Human", "Merfolk", "Goblin"]),
         CardName {
             filter: NameFilter::Nonland
         },
@@ -860,6 +861,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Unattach(predicate()),
         DiscardAtRandom,
         DiscardHand,
+        RevealChosen,
         Blight(1),
         Reveal(predicate()),
         DiscardMatching(predicate()),
@@ -925,6 +927,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Choose(Box::new(ObjectClause::creature_you_control())),
         DiscardAtRandom,
         DiscardHand,
+        RevealChosen,
         Blight(1),
         BlightX {
             max: Box::new(EffectValue::Fixed(1)),

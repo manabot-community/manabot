@@ -1,5 +1,80 @@
 [
   {
+    "key": "mkm.a_killer_among_us",
+    "scryfall_id": "2c1392c5-91a5-4e6e-803d-ed032e4d594b",
+    "name": "A Killer Among Us",
+    "mana_cost": "{4}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Simultaneously",
+              "effects": [
+                {"effect": "CreateToken", "token": "token.human", "count": 1},
+                {"effect": "CreateToken", "token": "token.merfolk_1_1_u", "count": 1},
+                {"effect": "CreateToken", "token": "token.goblin_1_1_r", "count": 1}
+              ]
+            },
+            {
+              "effect": "ChooseValue",
+              "secret": true,
+              "kind": {"CreatureTypes": ["Human", "Merfolk", "Goblin"]},
+              "effects": [{"effect": "RememberChoice", "on": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}, "RevealChosen"],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "token": true,
+                "attacking": true,
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "TargetMatches",
+                  "predicate": {"source_relation": "ChosenSubtype"}
+                },
+                "then": [
+                  {
+                    "effect": "PutCounters",
+                    "on": "Target",
+                    "kind": "plus_one_plus_one",
+                    "amount": 3
+                  },
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Target",
+                    "modification": {"AddKeywords": ["deathtouch"]},
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this enchantment enters, create a 1/1 white Human creature token, a 1/1 blue Merfolk creature token, and a 1/1 red Goblin creature token. Then secretly choose Human, Merfolk, or Goblin.\nSacrifice this enchantment, Reveal the creature type you chose: If target attacking creature token is the chosen type, put three +1/+1 counters on it and it gains deathtouch until end of turn."
+  },
+  {
     "key": "mkm.absolving_lammasu",
     "scryfall_id": "bd6e71a1-713e-4eca-bd65-9f0638c16794",
     "name": "Absolving Lammasu",
