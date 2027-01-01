@@ -3566,6 +3566,69 @@ Card definitions, canonical state and `PlayerControlView` omit
 `extra_turn_after` when false. Continuation kind 13 encodes combat as 1
 and turn as 2, adding 4 for a pending extra turn.
 
+### Additional steps and upkeep-only phases
+
+When [Obeka, Splitter of Seconds](../managym/cards/data/otj.json) deals 2
+combat damage to a player, two upkeep-only beginning phases follow the end of
+combat before postcombat main (CR 500.10). Each runs only its upkeep step—no
+untap or draw step—so "at the beginning of your upkeep" triggers fire twice,
+then the turn resumes whatever phase normally followed combat
+(`POSTCOMBAT_MAIN_STEP`, or an owed additional main phase).
+
+Both same-phase additional steps (CR 500.9) and after-phase upkeep-only
+beginning phases (CR 500.10) use `Effect::AdditionalStep`:
+
+```jsonc
+// Paradox Haze (CR 500.9): repeat upkeep within the current beginning phase.
+// count defaults to 1 and after_phase defaults to false (both omitted).
+{"effect": "AdditionalStep", "step": "Upkeep"}
+
+// Obeka, Splitter of Seconds (CR 500.10): upkeep-only beginning phases after this phase.
+{"effect": "AdditionalStep", "step": "Upkeep", "count": "TriggeringAmount", "after_phase": true}
+```
+
+- **Counts and validation.** `count` evaluates through `EffectValue` and clamps
+  values at or below zero to a no-op. Consecutive upkeep-only entries coalesce
+  with saturating addition, keeping storage and hashing O(1) regardless of damage
+  dealt. `{"effect": "AdditionalStep", "step": "End", "after_phase": true}` is
+  rejected by catalog validation.
+- **Shared LIFO phase schedule (CR 500.8 + CR 500.10).** Additional combat
+  phases and upkeep-only beginning phases share one last-in, first-out stack on
+  the turn state. If Obeka deals 2 combat damage and
+  [Great Train Heist](../managym/cards/data/otj.json)'s extra-combat mode
+  resolves during end of combat, that additional combat runs first and Obeka's
+  two upkeep-only phases run after it; creating the additional combat before
+  Obeka deals damage runs the two upkeep-only phases first, then the additional
+  combat. Any CR 500.9 same-phase repeat added inside an upkeep-only phase runs
+  before the next queued phase is popped.
+- **Phase identity and turn progress.** During a post-combat upkeep-only phase,
+  current-phase rules treat the turn as a beginning phase (no sorcery timing),
+  while turn-progress queries (`before_attackers_declared`,
+  `before_combat_damage_step`) reflect that combat has already occurred. Ending
+  the turn (`EndTheTurn` or cleanup) clears all remaining scheduled combats and
+  upkeep-only phases, so an `after_phase: true` effect during the ending phase
+  adds nothing.
+- **First-upkeep checks.** Every upkeep-only phase treats `FirstOfTurn::Upkeep`
+  as false, so [Paradox Haze](../managym/cards/data/tsp.json) does not
+  re-trigger during Obeka's post-combat upkeeps after the turn's regular upkeep.
+  (If a turn's regular upkeep were skipped and Paradox Haze were attached, the
+  first upkeep-only phase would still read as not-first; no catalog card skips
+  an upkeep.)
+- **Observations, policy input and digests.** On the active player,
+  `Player.additional_upkeep_steps` and `ScheduleView.additional_upkeep_steps`
+  report the combined count of same-phase and queued upkeep-only steps with no
+  new Observation or Experience schema fields (`ScheduleView` reports combats
+  and the upkeep count separately rather than their interleave order). In
+  `PolicyInput`, the active player emits same-phase `AdditionalUpkeepSteps`
+  first, then walks the shared phase stack in play order (newest first),
+  emitting run-length `AdditionalCombat` and `AdditionalUpkeepSteps` facts so
+  policies see exact LIFO order with no new columns or vocabulary terms.
+  `step_after_passes` reports `BEGINNING_UPKEEP` at `COMBAT_END` when an
+  upkeep-only phase is queued and `POSTCOMBAT_MAIN_STEP` (or the next queued
+  phase, never `BEGINNING_DRAW`) from the last upkeep-only phase. Games with no
+  queued upkeep-only phases keep byte-identical `state_digest` values.
+
+[Obeka, Splitter of Seconds](../managym/cards/data/otj.json) · [Paradox Haze](../managym/cards/data/tsp.json) · [Y'shtola Rhul](../managym/cards/data/fin.json) · [Great Train Heist](../managym/cards/data/otj.json)
 
 ### The Ring tempts you
 
@@ -6144,10 +6207,12 @@ permanent's effective abilities.
 (`monarch` flag; zero new columns in either `card_frames` layout), Ring
 temptations (`ring_temptations` count when non-zero; zero new columns in either
 `card_frames` layout),
-previous-turn ownership, extra turns, additional combats and additional end
-steps. Scheduled
-turns and combats appear in play order per player, with consecutive identical
-entries counted together. Permanents carry transform count, first-strike
+previous-turn ownership, extra turns, additional combats, additional upkeep
+steps and additional end steps. Scheduled
+turns appear in play order per player; on the active player, same-phase
+additional upkeep steps appear before the shared combat and upkeep-only
+beginning-phase schedule in play order, with consecutive identical entries
+counted together. Permanents carry transform count, first-strike
 participation, loyalty activation, granted firebending, unblockability,
 phased-out status, designations (`harnessed`, `suspected`, `prepared`,
 `monstrous`, `ring_bearer`, `left_door_unlocked`, `right_door_unlocked`), Class
