@@ -6945,6 +6945,12 @@ pub enum Effect {
     ShuffleIntoLibrary {
         player: PlayerSelector,
         what: ObjectSelector,
+        /// "Shuffle them into their owners' libraries": each owner of a
+        /// selected object shuffles, in APNAP order, and nobody does when
+        /// nothing is selected (CR 701.24c, 101.4).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        into_owners_libraries: bool,
     },
     /// "Remove [count] counters from [from]", or with `optional` "up to
     /// [count]". `count` is read once as the instruction begins. With

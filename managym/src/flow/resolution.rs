@@ -6643,7 +6643,11 @@ impl Game {
                 ));
                 None
             }
-            Effect::ShuffleIntoLibrary { player, what } => {
+            Effect::ShuffleIntoLibrary {
+                player,
+                what,
+                into_owners_libraries,
+            } => {
                 let players: Vec<PlayerId> = self.selected_players(player, frame).collect();
                 if players.is_empty() {
                     return None;
@@ -6666,6 +6670,18 @@ impl Game {
                     objects.extend(self.select(what, frame));
                 }
                 frame.actor = controller;
+                let players = if *into_owners_libraries {
+                    let active = self.active_player();
+                    let mut owners: Vec<PlayerId> = objects
+                        .iter()
+                        .filter_map(|&object| self.object_owner(object))
+                        .collect();
+                    owners.sort_by_key(|&owner| owner != active);
+                    owners.dedup();
+                    owners
+                } else {
+                    players
+                };
                 let events = objects.into_iter().map(|object| {
                     self.zone_move_proposal(object, ZoneType::Library, ZoneEntry::default())
                 });

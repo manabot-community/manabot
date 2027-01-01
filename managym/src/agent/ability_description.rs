@@ -2477,6 +2477,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::ManaValueEqualsChosenNumber => {
                     "with mana value equal to the chosen number"
                 }
+                SourceRelation::PowerEqualsToughness => "with power equal to its toughness",
                 SourceRelation::PowerEqualsChosenNumber => "with power equal to the chosen number",
                 SourceRelation::ToughnessEqualsChosenNumber => {
                     "with toughness equal to the chosen number"
@@ -5620,8 +5621,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         EnterRoom { dungeon, room: 0 } => format!("Enter {} ({})", dungeon.name(), default_content_pack().dungeon_room(*dungeon, 0).map_or("a room", |room| room.name)),
         EnterRoom { dungeon, room } => format!("Enter {}", default_content_pack().dungeon_room(*dungeon, *room).map_or("a room", |room| room.name)),
         Fight { first, second } => format!("{} fights {}", selector_description(triggering, first), selector_description(triggering, second)),
-        ShuffleIntoLibrary { player: PlayerSelector::You, what } => format!("Shuffle {} into your library", selector_description(triggering, what)),
-        ShuffleIntoLibrary { player, what } => format!(
+        ShuffleIntoLibrary { what, into_owners_libraries: true, .. } => format!("Shuffle {} into their owners' libraries", selector_description(triggering, what)),
+        ShuffleIntoLibrary { player: PlayerSelector::You, what, .. } => format!("Shuffle {} into your library", selector_description(triggering, what)),
+        ShuffleIntoLibrary { player, what, .. } => format!(
             "{} shuffles {} into their library",
             player_description(triggering, player),
             selector_description(triggering, what)

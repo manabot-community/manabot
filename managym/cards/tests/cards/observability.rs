@@ -1697,6 +1697,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::ShuffleIntoLibrary {
             player: PlayerSelector::TargetClause(0),
             what: ObjectSelector::ClauseTarget(1),
+            into_owners_libraries: false,
         },
         Effect::ShuffleGraveyardIntoLibrary,
         Effect::OwnerPutsIntoLibrary {

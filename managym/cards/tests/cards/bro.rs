@@ -3176,6 +3176,83 @@ mod noncreature_permanents_2 {
     use super::{cast, pt};
 
     #[test]
+    fn symmetry_matrix_offers_a_draw_only_for_your_creatures_with_power_equal_to_toughness() {
+        use crate::support::inspect::library_card;
+        use managym::agent::action::ActionSpaceKind;
+
+        let mut s = five_color_setup(&[
+            "Symmetry Matrix",
+            "Gray Ogre",
+            "Craw Wurm",
+        ]);
+        s.force_permanent_on_battlefield(0, "Symmetry Matrix");
+        let enter = |s: &mut crate::support::game::Scenario, name: &str| {
+            let card = library_card(s, 0, name);
+            s.game_mut().move_object(card, ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            !s.game().state.pending_triggers.is_empty() || !s.game().state.stack_objects.is_empty()
+        };
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "3");
+        assert!(enter(&mut s, "Gray Ogre"), "a 2/2 has power equal to toughness");
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::PayOrNot,
+            "Symmetry Matrix offers its payment".into(),
+        );
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            pay_rest(&mut s);
+        }
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+
+        assert!(!enter(&mut s, "Craw Wurm"), "a 6/4 does not match");
+    }
+
+    #[test]
+    fn teferi_ultimate_returns_one_permanent_then_shuffles_the_nonland_rest_into_libraries() {
+        use managym::agent::action::ActionSpaceKind;
+
+        let mut s = five_color_setup(&[
+            "Teferi, Temporal Pilgrim",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Forest",
+        ]);
+        let teferi = crate::support::game::planeswalker_with_loyalty(
+            &mut s,
+            "Teferi, Temporal Pilgrim",
+            12,
+        );
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Craw Wurm");
+        s.force_permanent_on_battlefield(1, "Forest");
+        let hand = s.zone_size(1, ZoneType::Hand);
+        let library = s.zone_size(1, ZoneType::Library);
+        activate(&mut s, teferi, 2);
+        for _ in 0..40 {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Player(super::PlayerId(1))));
+                }
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break;
+                }
+                ActionSpaceKind::Priority => s.pass_priority(),
+                _ => s.step_action(0),
+            }
+        }
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand + 1);
+        assert_eq!(s.zone_size(1, ZoneType::Library), library + 1);
+        assert_eq!(s.battlefield_permanents_named(1, "Forest").len(), 1);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+    }
+
+    #[test]
     fn veterans_powerblade_equips_a_soldier_for_w_and_others_for_two() {
         let mut s = five_color_setup(&["Veteran's Powerblade", "Glory Seeker", "Gray Ogre"]);
         let blade = s.force_permanent_on_battlefield(0, "Veteran's Powerblade");

@@ -2172,6 +2172,36 @@
     "text_box": "Flash\nWhen this artifact enters, target creature you control gets +2/+2 until end of turn.\n{4}, {T}, Sacrifice this artifact: Draw a card."
   },
   {
+    "key": "bro.symmetry_matrix",
+    "scryfall_id": "786bce65-1c04-45fc-b81b-e7590afbd117",
+    "name": "Symmetry Matrix",
+    "mana_cost": "{4}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"source_relation": "PowerEqualsToughness", "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{1}"},
+              "if_paid": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature you control with power equal to its toughness enters, you may pay {1}. If you do, draw a card."
+  },
+  {
     "key": "bro.take_flight",
     "scryfall_id": "46a2108e-e45e-4b21-a03b-5f644b6043be",
     "name": "Take Flight",
@@ -2209,6 +2239,78 @@
       }
     ],
     "text_box": "Enchant creature\nEnchanted creature gets +1/+0 and has flying and \"Whenever this creature attacks, draw a card.\""
+  },
+  {
+    "key": "bro.teferi_temporal_pilgrim",
+    "scryfall_id": "23a4f1ec-eadf-4f1e-8821-f22293ad2580",
+    "name": "Teferi, Temporal Pilgrim",
+    "mana_cost": "{3}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Teferi"],
+    "loyalty": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "You"},
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "loyalty", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 0}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.spirit_2_2_u_vigilance_draw", "count": 1}
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -12}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+            "effects": [
+              {
+                "effect": "ForPlayer",
+                "player": "Target",
+                "effects": [
+                  {
+                    "effect": "Move",
+                    "what": {
+                      "select": "Chosen",
+                      "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                    },
+                    "to": "Hand"
+                  },
+                  {
+                    "effect": "ShuffleIntoLibrary",
+                    "player": "You",
+                    "what": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "none_of": [{"card_type": "Land"}]
+                      }
+                    },
+                    "into_owners_libraries": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you draw a card, put a loyalty counter on Teferi.\n0: Draw a card.\n−2: Create a 2/2 blue Spirit creature token with vigilance and \"Whenever you draw a card, put a +1/+1 counter on this token.\"\n−12: Target opponent chooses a permanent they control and returns it to its owner's hand. Then they shuffle each nonland permanent they control into its owner's library."
   },
   {
     "key": "bro.the_mightstone_and_weakstone",
