@@ -3780,7 +3780,8 @@ impl Observation {
                 .map(|id| smallvec![PublicId(id as u32)])
                 .unwrap_or_default(),
             Action::PlayLand { object, .. } | Action::CastSpell { object, .. }
-                if let Some(PlayRoute::Static { source, .. }) = route =>
+                if let Some(PlayRoute::Static { source, .. }) = route
+                    && game.state.live(source).is_some() =>
             {
                 smallvec![game.state[object].id, game.state[source].id]
             }
