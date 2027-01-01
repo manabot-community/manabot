@@ -77,8 +77,26 @@ MODULE_NORMS: tuple[MetricPanel, ...] = tuple(
 )
 
 ML: tuple[MetricPanel, ...] = (
-    Series(title="Learning rate", keys=("learning_rate",)),
-    Series(title="Policy damping", keys=("tau",)),
+    # Etude's live experiment card picks the first Series panel with data as its
+    # headline chart, so lead with progress probes and losses rather than flat
+    # schedule hyperparameters like learning_rate or tau.
+    *(
+        Series(
+            title=title,
+            keys=tuple(
+                f"progress_probe/{cohort}/{opponent}/{statistic}"
+                for cohort in (*COHORTS, "all")
+            ),
+        )
+        for opponent, name in (
+            ("heuristic", "heuristic"),
+            ("stage_start", "stage start"),
+        )
+        for statistic, title in (
+            ("score", f"Probe score against {name}"),
+            ("se", f"Probe standard error against {name}"),
+        )
+    ),
     # Expected to stay at zero; a nonzero value is a numerical incident.
     Counters(
         title="Numerical stability",
@@ -163,24 +181,9 @@ ML: tuple[MetricPanel, ...] = (
         )
         for metric in ("value_loss", "policy_loss", "entropy", "collection_kl")
     ),
-    # Absent unless `RunSettings.progress_probe_every` is set.
-    *(
-        Series(
-            title=title,
-            keys=tuple(
-                f"progress_probe/{cohort}/{opponent}/{statistic}"
-                for cohort in (*COHORTS, "all")
-            ),
-        )
-        for opponent, name in (
-            ("stage_start", "stage start"),
-            ("heuristic", "heuristic"),
-        )
-        for statistic, title in (
-            ("score", f"Probe score against {name}"),
-            ("se", f"Probe standard error against {name}"),
-        )
-    ),
+    # Schedule hyperparameters stay logged without hijacking the card headline chart.
+    Series(title="Learning rate", keys=("learning_rate",)),
+    Series(title="Policy damping", keys=("tau",)),
     *MODULE_NORMS,
 )
 

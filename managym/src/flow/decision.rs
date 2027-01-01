@@ -91,6 +91,8 @@ pub struct ManaUpfrontActivation {
     pub(crate) graveyard_exile: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) collect_evidence: Option<u16>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) forage: bool,
     /// Objects chosen for costs, owed until completion.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub(crate) chosen: PaymentReceipt,
@@ -120,14 +122,26 @@ impl ManaUpfrontActivation {
             exile: raw.mana_exile().cloned().map(Box::new),
             graveyard_exile: raw.mana_graveyard_exile().unwrap_or(0),
             collect_evidence: raw.mana_collect_evidence(),
+            forage: raw.has_forage_cost(),
             chosen: PaymentReceipt::default(),
             output: output.clone(),
             suffix: suffix.to_vec(),
         }
     }
 
-    pub(crate) fn evidence_cards(&self) -> impl Iterator<Item = ObjectId> + '_ {
-        self.chosen.contributed(How::Exiled, Toward::GraveyardExile)
+    pub(super) fn chooses_graveyard(&self) -> bool {
+        self.forage || self.collect_evidence.is_some()
+    }
+
+    /// Only one graveyard cost can be paid inline. Chosen permanent exiles
+    /// are recorded separately under Toward::Printed.
+    pub(crate) fn graveyard_cards(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        let toward = if self.forage {
+            Toward::Forage
+        } else {
+            Toward::GraveyardExile
+        };
+        self.chosen.contributed(How::Exiled, toward)
     }
 
     pub(super) fn departure_how(&self) -> How {
@@ -2079,18 +2093,27 @@ fn order_next(cards: &mut [ObjectId], next: &mut usize, object: ObjectId) -> boo
 }
 
 impl Decision {
-    pub(crate) fn mana_evidence_threshold(&self) -> Option<u16> {
+    fn funded_activation(&self) -> Option<&ManaUpfrontActivation> {
         match self {
             Self::ManaUpfront {
                 activation,
                 tap_remaining: 0,
                 departure_remaining: 0,
                 ..
-            } if !activation.needs_x() && activation.mana_cost.mana_value == 0 => {
-                activation.collect_evidence
-            }
+            } if !activation.needs_x() && activation.mana_cost.mana_value == 0 => Some(activation),
             _ => None,
         }
+    }
+
+    pub(crate) fn mana_evidence_threshold(&self) -> Option<u16> {
+        self.funded_activation()?.collect_evidence
+    }
+
+    pub(crate) fn mana_forage_exiled(&self) -> Option<u8> {
+        let activation = self.funded_activation()?;
+        activation
+            .forage
+            .then(|| activation.graveyard_cards().count() as u8)
     }
 
     pub(super) fn select_one(
@@ -4275,6 +4298,11 @@ impl Game {
                         ActionSpaceKind::LookAndSelect,
                         self.mana_chosen_cost_actions(*player, None),
                     )
+                } else if let Some(exiled) = suspended.decision.mana_forage_exiled() {
+                    (
+                        ActionSpaceKind::LookAndSelect,
+                        self.mana_forage_actions(*player, exiled, None),
+                    )
                 } else if suspended.decision.mana_evidence_threshold().is_some() {
                     (
                         ActionSpaceKind::LookAndSelect,
@@ -5129,6 +5157,20 @@ impl Game {
                     return Err(AgentError("invalid mana evidence payment".into()));
                 }
                 return self.apply_mana_evidence(action);
+            }
+            (decision @ Decision::ManaUpfront { player, .. }, action)
+                if let Some(exiled) = decision.mana_forage_exiled() =>
+            {
+                return match action {
+                    Action::SelectCard { object, .. }
+                        if self
+                            .mana_forage_actions(*player, exiled, Some(*object))
+                            .contains(action) =>
+                    {
+                        self.apply_mana_forage(*object)
+                    }
+                    _ => Err(AgentError("invalid mana forage payment".into())),
+                };
             }
             (
                 Decision::ManaUpfront {

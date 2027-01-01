@@ -926,6 +926,14 @@ impl Game {
                         format!("{verb} {name}{suffix}")
                     }
                 };
+                let forage = || if self.state.permanent_of(*object_id).is_some() {
+                    leaving("Sacrifice", " (forage)")
+                } else {
+                    format!("Exile {name} (forage)")
+                };
+                if self.state.suspended_decision.as_ref().and_then(|s| s.decision.mana_forage_exiled()).is_some() {
+                    return Some(forage());
+                }
                 let paying = self.paying().and_then(|(payer, payment, component)| match component {
                     CostComponent::ExileFromHand { .. } | CostComponent::Exile { .. } | CostComponent::ExileTotalManaValue { .. } => {
                         Some(format!("Exile {name} to pay"))
@@ -968,13 +976,7 @@ impl Game {
                     | CostComponent::ExileFromGraveyardCardTypes { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
-                    CostComponent::Forage { .. } => {
-                        Some(if self.state.permanent_of(*object_id).is_some() {
-                            leaving("Sacrifice", " (forage)")
-                        } else {
-                            format!("Exile {name} (forage)")
-                        })
-                    }
+                    CostComponent::Forage { .. } => Some(forage()),
                     CostComponent::Mana { .. }
                         if self.payment_help(payer, payment).delve.is_some() && self.state.suspended_decision.is_none() =>
                     {
