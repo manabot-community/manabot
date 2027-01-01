@@ -1,0 +1,19 @@
+at: 531d64d81b1f00dc28f3158c9f18f793bc720b68
+first:
+  - path: experiments/reports/standard_warm_start.md
+    why: Outcome, baseline audit, decisions awaiting approval
+  - path: experiments/standard_warm_start.py
+    why: Experiment recipe, arms, audit command
+  - path: manabot/recipes/standard_corpus.py
+    why: Corpus admission and holdout split
+  - path: manabot/training/state/policy_sources.py
+    why: Warm-start weights-only rebind
+  - path: manabot/backends/torch/learner.py
+    why: Opt-in AdamW
+  - path: tests/
+    why: Proofs for leakage, warm start, schedule
+hide:
+  - path: experiments/data.manifest.json
+    why: Data manifest bookkeeping
+  - path: experiments/ledger.tsv
+    why: Ledger row
