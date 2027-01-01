@@ -3928,7 +3928,77 @@ mod compositions {
         assert!(s.choose_target(Target::Permanent(offered[0])));
         settle_all(&mut s);
         assert_eq!(permanent_count(&s, 0, "Hill Giant"), 1);
-        assert_eq!(permanent_count(&s, 0, "Gray Ogre"), 3, "Clone became an Ogre");
+        assert_eq!(
+            permanent_count(&s, 0, "Gray Ogre"),
+            3,
+            "Clone became an Ogre"
+        );
+    }
+
+    /// The opponent sees the revealed Clone choice but not the card left on top of
+    /// the library, and a fork that makes the copy choice matches the original
+    /// without disturbing it.
+    #[test]
+    fn over_the_top_copy_choice_keeps_the_library_hidden_and_forks_match() {
+        use crate::support::play::fork_choosing;
+        use managym::agent::observation::Observation;
+        let mut s = five_color_setup(&[
+            "Over the Top",
+            "Clone",
+            "Hill Giant",
+            "Gray Ogre",
+            "Goblin Firebomb",
+        ]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::game::pin_library_top(
+            &mut s,
+            0,
+            &["Clone", "Hill Giant", "Goblin Firebomb"],
+        );
+        s.set_player_mana_pool(0, "5RR");
+        cast(&mut s, "Over the Top");
+        for _ in 0..8 {
+            if matches!(
+                s.action_space().actions.first(),
+                Some(Action::ChooseTarget { .. })
+            ) {
+                break;
+            }
+            s.pass_priority();
+        }
+        let choice = |a: &Action| matches!(a, Action::ChooseTarget { .. });
+        assert!(
+            s.action_space().actions.iter().any(choice),
+            "a copy choice is offered"
+        );
+        let view = Observation::for_player(s.game(), PlayerId(1)).to_json();
+        let before = view.matches("Goblin Firebomb").count();
+        let mut fork = fork_choosing(&s, choice);
+        settle_all(&mut fork);
+        assert_eq!(
+            permanent_count(&fork, 0, "Gray Ogre"),
+            3,
+            "fork's Clone became an Ogre"
+        );
+        assert!(
+            s.action_space().actions.iter().any(choice),
+            "the original is untouched"
+        );
+        assert_eq!(
+            Observation::for_player(s.game(), PlayerId(1))
+                .to_json()
+                .matches("Goblin Firebomb")
+                .count(),
+            before
+        );
+        let mut again = fork_choosing(&s, choice);
+        settle_all(&mut again);
+        assert_eq!(permanent_count(&again, 0, "Gray Ogre"), 3);
+        assert_eq!(
+            fork.zone_size(0, ZoneType::Library),
+            again.zone_size(0, ZoneType::Library)
+        );
     }
 
     /// CR 303.4g: an Aura put onto the battlefield with nothing legal to enchant
@@ -3943,9 +4013,10 @@ mod compositions {
         cast(&mut s, "Over the Top");
         settle_all(&mut s);
         assert_eq!(permanent_count(&s, 0, "Hill Giant"), 1);
-        let unattached = s.game().state.permanents.iter().flatten().any(|p| {
-            s.game().state[p.object].name == "Animate Dead" && p.attached_to.is_none()
-        });
+        let unattached =
+            s.game().state.permanents.iter().flatten().any(|p| {
+                s.game().state[p.object].name == "Animate Dead" && p.attached_to.is_none()
+            });
         assert!(!unattached, "no unattached Aura on the battlefield");
         assert_eq!(permanent_count(&s, 0, "Animate Dead"), 0);
     }
