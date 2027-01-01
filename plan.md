@@ -11,8 +11,8 @@ Engine support implements CR 500.10 cleanly inside `managym`'s turn/phase state 
 
 **Headless acceptance demo** (after native build under the required lock):
 ```bash
-RUSTC_WRAPPER=sccache /usr/bin/lockf -k /tmp/manabot-native-build.lock /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 \
-  cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards -- --test-threads 2 obeka
+RUSTC_WRAPPER=sccache /usr/bin/lockf -k /tmp/manabot-local-native.lock /usr/bin/lockf -k -t 120 /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=2 \
+  cargo test --manifest-path managym/Cargo.toml -p managym-cards --test n_r -- --test-threads 2 obeka
 ```
 And end-to-end set/API/census verification:
 ```bash
@@ -50,8 +50,7 @@ All commands exit 0 with `otj` at 275/275 (100%), all 5 Obeka Oracle rulings `te
 
 **Canonical rules & state source of truth:**
 - Card AST: `Effect::AdditionalStep { step, count, after_phase }` in `managym/state/src/ability.rs`.
-  - `direct_reads()` MUST return `ContextMask::value(count)` so `TriggeringAmount` is captured onto stack triggers.
-  - `find_value()` MUST visit `count`.
+  - `find_value()` visits `count`. The existing `context_reads()` calls it to capture `TriggeringAmount` without any `direct_reads()` override.
 - Card catalog: `otj.obeka_splitter_of_seconds` in `managym/cards/data/otj.json` (sorted between `otj.oasis_gardener` and `otj.oko_the_ringleader`), with `DealsCombatDamage { subject: This, to: AnyPlayer, per: Object }` triggering `AdditionalStep { step: Upkeep, count: TriggeringAmount, after_phase: true }`.
 - Turn state machine: `managym/src/flow/turn.rs` (`TurnState`, `AdditionalPhase`, `next_step_position`, `advance_step_position`, `start_cleanup`, `before_combat_damage_step`, `first_of_turn`, `schedule_with_actions`) and `managym/src/flow/tick.rs` (`step_after_passes`, `advance_to_next_step`, `on_step_start`), `managym/src/flow/play.rs` (`before_attackers_declared`), `managym/src/flow/resolution.rs`, `managym/src/flow/game.rs`.
 
@@ -91,8 +90,8 @@ All commands exit 0 with `otj` at 275/275 (100%), all 5 Obeka Oracle rulings `te
 ## Boundaries & security
 
 - **Scale / O(1) memory bound**: `AdditionalPhase::UpkeepOnly` coalesces consecutive upkeep phases with `saturating_add`, so even extreme combat damage (e.g., 10^6) uses O(1) memory and O(1) hash/projection time instead of allocating millions of phase entries.
-- **TurnState size & bench budgets**: Replacing `additional_combats: EcoVec<AdditionalCombat>` with `additional_phases: EcoVec<AdditionalPhase>` adds 0 bytes inline for the vector; `upkeep_only_after: Option<PhaseKind>` fits in 1 byte (check `size_of::<TurnState>()` and bench/stress tests remain within budget).
-- **Host & build safety**: Serialize all Cargo/Maturin commands on this MacBook via `RUSTC_WRAPPER=sccache /usr/bin/lockf -k /tmp/manabot-native-build.lock /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2`, run tests with `--test-threads 2` and bounded timeouts, use `uv run` for all Python commands, and use the local Scryfall snapshot `/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz` (no artificial load or stress burners).
+- **TurnState size & bench budgets**: Replacing `additional_combats: EcoVec<AdditionalCombat>` with `additional_phases: EcoVec<AdditionalPhase>` adds 0 bytes inline for the vector; `upkeep_only_after: Option<PhaseKind>` uses a repr(i32) phase and passed the existing GameState, TrackedState and Game compile-time size gates.
+- **Host & build safety**: Serialize all Cargo/Maturin commands on this MacBook via `RUSTC_WRAPPER=sccache /usr/bin/lockf -k /tmp/manabot-local-native.lock /usr/bin/lockf -k -t 120 /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=2`, run tests with `--test-threads 2` and bounded timeouts, use `uv run` for all Python commands, and use the local Scryfall snapshot `/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz` (no artificial load or stress burners).
 - **Security review**: Not needed — no auth, secrets, outbound data, or untrusted external inputs are introduced.
 
 ---
@@ -107,22 +106,7 @@ All commands exit 0 with `otj` at 275/275 (100%), all 5 Obeka Oracle rulings `te
 
 ## Passes
 
-### Pass 1 — Core turn/phase engine, AST, and observability parity (riskiest slice first)
-Proves the unified `AdditionalPhase` LIFO state machine, `Effect::AdditionalStep` extension, hash/digest backward compatibility, and `PolicyInput`/`Observation`/`ScheduleView` parity before admitting the card.
-- Update `Effect::AdditionalStep` in `managym/state/src/ability.rs` (`count`, `after_phase`, `direct_reads`, `find_value`), `managym/src/flow/resolution.rs`, `managym/src/flow/game.rs`, `managym/src/agent/ability_description.rs`, `managym/cards/tests/cards/definitions.rs`.
-- Refactor `TurnState` in `managym/src/flow/turn.rs` (`AdditionalPhase`, `upkeep_only_after`, `phase_in_sequence`, `next_step_position`, `advance_step_position`, `start_cleanup`, `before_combat_damage_step`, `schedule_with_actions`), `managym/src/flow/tick.rs` (`step_after_passes`, `advance_to_next_step`, `on_step_start`), `managym/src/flow/play.rs` (`before_attackers_declared`), `managym/src/state/hash.rs`, `managym/src/flow/interchangeable.rs`, `managym/src/agent/observation.rs`, `managym/src/decision_view.rs`, `managym/src/policy_input/runtime_facts.rs`.
-- Update existing internal callers/tests of `turn.additional_combats` and add unit tests in `managym/src/flow/turn.rs`, `managym/src/policy_input/tests.rs`, and `managym/cards/tests/cards/observability.rs` covering:
-  - Normal combat -> N upkeep-only beginning phases (no untap/draw) -> postcombat main;
-  - LIFO interleaving with additional combat in both orders (Obeka then combat; combat then Obeka);
-  - Interaction with `followed_by_main` (Waves of Aggression) and `after_main` (Full Throttle);
-  - `EndTheTurn` / `start_cleanup` clearing pending upkeep phases;
-  - `FirstOfTurn::Upkeep` is `false` in every upkeep-only phase; a CR 500.9 `additional_upkeep_steps` repeat inside one runs before the next phase is popped;
-  - An `UpkeepOnly` entry on top at the end of `Draw`, `Main` and `PostcombatMain` detours and returns to that phase's ordinary exit (one unit test each);
-  - `{ step: End, after_phase: true }` is rejected by the catalog definition check in `managym/cards/tests/cards/definitions.rs` (no card needs an end-step-only ending phase; resolution must not quietly treat it as CR 500.9);
-  - `before_attackers_declared` / `before_combat_damage_step` returning `false` during post-combat upkeeps;
-  - `step_after_passes` with skipped upkeep;
-  - Exact `state_digest` stability when no upkeep phases are queued + distinct hashes and `PolicyInput` for opposite LIFO orderings.
-- Verify: `cargo test -p managym --lib` and `cargo test -p managym-cards --test cards -- observability` (under both locks + `sccache`; `managym/AGENTS.md` names `/tmp/manabot-native-build.lock`, the Task brief `/tmp/manabot-local-native.lock`, so hold both, always in that order).
+Pass 1 completed in `8aaec23b8` — counted AdditionalStep, shared phase schedule, skip previews, hash and viewer projections. All 23 focused tests and changed-file rustfmt passed. Next use `-p managym-cards --test n_r -- obeka` with local-native outermost (see implementation findings).
 
 ### Pass 2 — Admit `otj.obeka_splitter_of_seconds`, rulings, CR/Judge Q&A, and card tests
 - Add `otj.obeka_splitter_of_seconds` to `managym/cards/data/otj.json` and format via `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`.
@@ -138,7 +122,7 @@ Proves the unified `AdditionalPhase` LIFO state machine, `Effect::AdditionalStep
 
 ### Pass 3 — Extension rebuild, printings/fixtures refresh, and full verification gates
 - Sync Python env (`uv sync` if needed) and rebuild native extension:
-  `RUSTC_WRAPPER=sccache /usr/bin/lockf -k /tmp/manabot-native-build.lock /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 uv run python scripts/build_managym_extension.py`
+  `RUSTC_WRAPPER=sccache /usr/bin/lockf -k /tmp/manabot-local-native.lock /usr/bin/lockf -k -t 120 /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=2 uv run python scripts/build_managym_extension.py`
 - Refresh printings and card fixture offline using the local snapshot:
   - `uv run python scripts/cards/refresh_printings.py "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
   - `uv run python scripts/refresh_card_fixture.py --bulk "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
@@ -156,7 +140,7 @@ Proves the unified `AdditionalPhase` LIFO state machine, `Effect::AdditionalStep
 
 ## Review targets
 
-Concept review of the plan (no code yet). The next review marks each met or unmet.
+The next review marks each met or unmet.
 
 1. Leaving an upkeep-only phase has no continuation branch of its own: `turn.rs` decides "what follows this combat" in one place, reached from `EndOfCombat` and from the last upkeep-only phase alike. Evidence: both Ruling #5 orders and the Waves of Aggression case pass with no `Combat`/`extra_main_resume` handling inside the `Upkeep` arm.
 2. `TurnState` gains exactly two fields for this work: `additional_phases` (replacing `additional_combats`) and `upkeep_only_after`. No stored resume position, no `regular_upkeep_skipped`.
@@ -182,3 +166,9 @@ For `ship-review`; none blocks this Task.
 
 - `docs/engine.md` (`### Additional steps and upkeep-only phases` and `### Runtime facts, history gating and coverage`)
 - `managym/README.md` (`### Additional upkeep steps after combat`)
+
+## Implementation findings
+
+- The prebuild failed with "no test target named cards". Cargo shards card tests. Use `-p managym-cards --test n_r -- obeka`, `--test catalog` for definitions, and `--test observability` for the viewer. Engine tests are in `-p managym-engine --lib`.
+- `ContextMask::value` does not exist. `Effect::context_reads` includes all values found by `find_value` and reserves `direct_reads` for reads beyond those values.
+- Holding the native-build lock first deadlocked with a sibling checkout. Hold local-native first and use a bounded wait on the inner native-build lock. Both locks are still required for this Task.
