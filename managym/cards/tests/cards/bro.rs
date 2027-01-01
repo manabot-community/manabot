@@ -3817,4 +3817,20 @@ mod bro_spells {
             assert_eq!((life, milled, hand, graveyard, exile), (-3, 6, 3, 4, 0));
         }
     }
+
+    #[test]
+    fn hostile_negotiations_shows_the_opponent_only_the_turned_up_pile() {
+        use managym::agent::observation::{CardData, Observation};
+        let mut s = five_color_setup(&["Hostile Negotiations"]);
+        auto(&mut s);
+        cast(&mut s, "Hostile Negotiations");
+        crate::support::play::resolve_top(&mut s);
+        choose_mode(&mut s, 0);
+        let in_exile =
+            |cards: &[CardData]| cards.iter().filter(|c| c.zone == ZoneType::Exile).count();
+        let theirs = Observation::for_player(s.game(), PlayerId(1));
+        let mine = Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(in_exile(&theirs.opponent_cards), 3);
+        assert_eq!(in_exile(&mine.agent_cards), 6);
+    }
 }
