@@ -9,12 +9,17 @@ import pytest
 import torch
 
 from manabot.backends.torch.circular_mdlm_deck_builder import (
+    CardRulesEncoder,
     CircularMdlmConfig,
     CircularMdlmDeckBuilder,
     LatentDeckPlanModule,
+    WubrgCardBatch,
+    circular_mdlm_distillation_loss,
+    pack_deck_specs,
     rollout_candidate_builds,
     rollout_circular_mdlm_builds,
 )
+from manabot.policy.config import PolicyConfig
 from manabot.training.deck_build_env import (
     BASIC_SET,
     DeckSpec,
@@ -24,6 +29,7 @@ from manabot.training.deck_build_env import (
     mode_diversity_metrics,
     nonbasic_jaccard_distance,
     pool_to_counts,
+    rank_pool_two_color_cores,
     sample_two_color_core_deck,
 )
 from manabot.training.sealed_pools import (
@@ -180,33 +186,30 @@ def test_stage23_prior_keeps_original_loss_and_rng() -> None:
     }
 
 
-def test_responsibility_balance_reaches_prior_parameters_independently_of_nll() -> None:
-    torch.manual_seed(21)
-    cfg = CircularMdlmConfig(width=32, prior_balance_weight=0.5)
+def test_responsibility_balance_pulls_back_each_underflowed_mode() -> None:
+    cfg = CircularMdlmConfig(width=32, latent_dim=1, prior_balance_weight=0.5)
     plan = LatentDeckPlanModule(cfg, card_input_dim=32)
-    logits, mu, lv = plan.encode_prior(
-        torch.randn(4, 8, 32),
-        torch.ones(4, 8, dtype=torch.bool),
-        torch.ones(4, 8, dtype=torch.long),
-    )
-    q = torch.zeros(4, cfg.latent_dim)
-    # The marginal of pi is uniform and independent of the parameter head.
-    # Disable NLL and repulsion to isolate the gradient through responsibilities.
+    q = torch.zeros(2, 1)
+    means = torch.tensor([0.0, 16.0, -20.0, 24.0], requires_grad=True)
+    assert (-0.5 * means.square()).softmax(0).tolist() == [1, 0, 0, 0]
+    mu = means[None, :, None].expand(2, -1, -1)
+    # Disable the likelihood so the balance term alone must reach each mean.
     _, penalty, _, stats = plan.compute_cvae_losses(
         q,
         q,
         q,
-        torch.zeros_like(logits),
+        torch.zeros(2, 4),
         mu,
-        lv,
-        torch.ones(4),
+        torch.zeros_like(mu),
+        torch.ones(2),
         free_bits=0.25,
         prior_nll_weight=0.0,
     )
     assert penalty.item() == pytest.approx(0.5 * stats["distill/z_balance"])
     penalty.backward()
-    grad = plan.prior_params_head[-1].weight.grad
-    assert grad is not None and torch.isfinite(grad).all() and grad.norm() > 0
+    # For identical targets and unit variances the dead-mode derivative is
+    # weight * (mu - target) / K, even when exp(log responsibility) is zero.
+    torch.testing.assert_close(means.grad, 0.5 * means.detach() / 4)
 
 
 @pytest.mark.parametrize(
@@ -280,5 +283,91 @@ def test_flat_prior_can_hide_collapsed_target_assignments() -> None:
         free_bits=0.25,
     )
     assert stats["distill/z_mode_marginal_entropy"] == pytest.approx(log(4))
+    assert stats["distill/z_balance"] == pytest.approx(0.0, abs=1e-6)
     assert stats["distill/z_mode_min_dist"] == 1.0
     assert [stats[f"distill/z_mode_usage_{i}"] for i in range(4)] == [0, 1, 0, 0]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("seed", [99, 100])
+def test_sealed_latent_modes_separate_disjoint_core_targets(seed: int) -> None:
+    torch.set_num_threads(2)
+    torch.manual_seed(seed)
+    rng = np.random.default_rng(seed)
+    pairs = []
+    for pool in deal_sealed_pools("SPM", seed=99, count=6):
+        info = PoolBuildInfo.from_pool(pool)
+        cores = rank_pool_two_color_cores(info)
+        other = next(
+            i
+            for i, (colors, _) in enumerate(cores)
+            if set(colors).isdisjoint(cores[0][0])
+        )
+        for rank in (0, other):
+            spec = sample_two_color_core_deck(
+                info, rng, core_rank=rank, allow_splash=False
+            )
+            pairs.append((info, spec))
+
+    cfg = CircularMdlmConfig(
+        width=64,
+        heads=4,
+        set_depth=2,
+        syntax_dim=32,
+        plan_mode="circular_latent_z",
+        mdlm_steps=4,
+        prior_balance_weight=0.5,
+        prior_repulsion_weight=0.5,
+        prior_repulsion_margin=1.0,
+    )
+    encoder = CardRulesEncoder(
+        PolicyConfig(width=32, heads=4, depth=1, program_depth=1),
+        syntax_dim=cfg.syntax_dim,
+    )
+    packed = pack_deck_specs(pairs)
+    cards = WubrgCardBatch.prepare(
+        packed.unique_def_ids, encoder.catalog, encoder.device
+    ).batch
+    # Freeze the program encoder and train the syntax branch on real catalog tokens.
+    with torch.no_grad():
+        base = encoder.encode_base_batch(cards)
+    model = CircularMdlmDeckBuilder(cfg, card_input_dim=encoder.width)
+    plan = model.latent_plan
+    assert plan is not None
+    params = [*model.parameters(), *encoder.token_branch.parameters()]
+    opt = torch.optim.AdamW(params, lr=3e-4)
+    for step in range(160):
+        opt.zero_grad(set_to_none=True)
+        vecs = torch.cat((base, encoder.token_branch(cards)), dim=-1)
+        cycle = 1 + step // 4
+        loss, stats = circular_mdlm_distillation_loss(
+            model,
+            vecs,
+            pairs,
+            rng=rng,
+            prefixes_per_deck=1,
+            kl_beta_override=cfg.latent_kl_beta * min(1.0, cycle / 20),
+        )
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(params, 1.0)
+        opt.step()
+
+    assert stats["distill/z_same_pool_median_dist"] > cfg.prior_repulsion_margin
+    with torch.no_grad():
+        vecs = torch.cat((base, encoder.token_branch(cards)), dim=-1)
+        nb = vecs[packed.cand_unique_idx]
+        valid = torch.from_numpy(packed.nb_valid)
+        caps = torch.from_numpy(packed.pool_caps)
+        q, _ = plan.encode_posterior(
+            vecs[:5].expand(len(pairs), 5, -1),
+            torch.from_numpy(packed.basic_counts),
+            nb,
+            valid,
+            torch.from_numpy(packed.in_deck_nb),
+            caps,
+        )
+        ids = plan.mode_assignments(q, *plan.encode_prior(nb, valid, caps))
+        counts = ids.bincount(minlength=cfg.prior_modes)
+        separated = (ids[::2] != ids[1::2]).float().mean()
+    assert counts.min() >= 0.10 * len(pairs), counts
+    assert separated >= 0.60

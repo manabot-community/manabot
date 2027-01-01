@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
+from itertools import combinations
 import json
 from math import log, pi, sqrt
 from pathlib import Path
@@ -1343,17 +1344,16 @@ class LatentDeckPlanModule(nn.Module):
         ).argmax(dim=-1)
 
     def _prior_regularization(
-        self, pi_prob: Tensor, resp: Tensor, mu_p: Tensor, assignments: Tensor
+        self, pi_prob: Tensor, log_joint: Tensor, mu_p: Tensor, assignments: Tensor
     ) -> tuple[Tensor, dict[str, float]]:
         # Balance across targets, leaving the greedy choice on each pool free to peak.
         marginal = pi_prob.mean(dim=0)
-        load = resp.mean(dim=0)
         entropy = -(marginal * marginal.clamp_min(1e-30).log()).sum()
-        balance = (
-            2 * log(self.prior_modes)
-            - entropy
-            + (load * load.clamp_min(1e-30).log()).sum()
-        )
+        # KL(mean pi || U) + KL(U || mean resp). The log K terms cancel.
+        # Stay in log space so even modes with zero FP32 probability get a gradient.
+        log_resp = F.log_softmax(log_joint, dim=-1)
+        log_load = torch.logsumexp(log_resp, dim=0) - log(log_resp.shape[0])
+        balance = -entropy - log_load.mean()
         # K is small. Avoid cdist (unsupported backward on some MPS versions).
         i, j = torch.triu_indices(
             self.prior_modes, self.prior_modes, offset=1, device=mu_p.device
@@ -1411,7 +1411,6 @@ class LatentDeckPlanModule(nn.Module):
             )
 
             prior_loss = prior_nll_weight * prior_nll
-            resp = F.softmax(log_joint, dim=-1)
             mode_stats: dict[str, float] = {}
             if self.prior_modes > 1 and (
                 self.config.prior_balance_weight or self.config.prior_repulsion_weight
@@ -1421,12 +1420,12 @@ class LatentDeckPlanModule(nn.Module):
                         mu_q, mix_logits, mu_p, logvar_p
                     )
                 penalty, mode_stats = self._prior_regularization(
-                    pi_prob, resp, mu_p, assignments
+                    pi_prob, log_joint, mu_p, assignments
                 )
                 prior_loss = prior_loss + penalty
 
             # KL moves only q. Load balance above also needs gradients into p.
-            resp = resp.detach()
+            resp = F.softmax(log_joint.detach(), dim=-1)
             mu_pd = mu_p.detach()
             lv_pd = logvar_p.detach()
             var_q = torch.exp(logvar_q)[:, None, :]
@@ -2616,6 +2615,24 @@ def circular_mdlm_distillation_loss(
         z_cond = torch.where(use_prior[:, None], z_prior_best.detach(), z_post)
         mu_q_target = mu_q.detach()
         stats.update(z_stats)
+        if cfg.prior_repulsion_weight:
+            # Compare the margin to distinct builds of the same pool, in RMS
+            # latent units. A replayed copy of a target adds no new pair.
+            targets: dict[str, dict[DeckSpec, int]] = {}
+            for i, (info, spec) in enumerate(pairs):
+                targets.setdefault(info.pool_id, {})[spec] = i
+            edges = [
+                edge
+                for pool in targets.values()
+                for edge in combinations(pool.values(), 2)
+            ]
+            if edges:
+                left, right = np.asarray(edges).T
+                means = to_numpy(mu_q_target)
+                distances = np.linalg.norm(means[left] - means[right], axis=1) / sqrt(
+                    cfg.latent_dim
+                )
+                stats["distill/z_same_pool_median_dist"] = float(np.median(distances))
         stats["distill/z_recon"] = float(z_recon.detach().item())
         stats["distill/plan_loss"] = float(plan_loss.detach().item())
         stats["distill/plan_acc"] = z_stats["distill/z_active_dims"] / max(

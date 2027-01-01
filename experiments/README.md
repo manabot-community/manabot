@@ -470,8 +470,9 @@ H2H + mode diversity and `z_deck` linear-probe `R²` + `etude smoke --step
 report`) without network access and prints a JSON summary with `"ok": true`.
 `mps-sanity` runs a short `$0` local MPS gate verifying finite losses,
 `stop@40 = 100%`, and non-collapse on `sealed-circular-latent-z-multimode`
-(`z_mode_marginal_entropy > 1.0` of `ln 4 = 1.386`, with every prior mode
-holding `>= 10%` of max-responsibility distilled targets).
+using posterior-mean assignments. Each prior mode must receive at least 10%
+of distilled targets. Among pools with two distinct targets, at least 60%
+must assign them to different modes. Entropy is diagnostic only.
 
 Quote and launch the 6-run ladder (`3` arms × `2` seeds `96001, 96002`,
 `4.0h` active time, `$2.50`/run, hard `$15.00` cap, `10 GiB VRAM / 12 GiB RAM /
