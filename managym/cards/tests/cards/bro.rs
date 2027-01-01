@@ -3417,6 +3417,23 @@ mod noncreature_permanents_2 {
     }
 
     #[test]
+    fn thran_power_suit_counts_an_attached_aura() {
+        let mut s = five_color_setup(&["Thran Power Suit", "Take Flight", "Gray Ogre"]);
+        let suit = s.force_permanent_on_battlefield(0, "Thran Power Suit");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let base = pt(&s, ogre);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, suit, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, ogre), (base.0 + 1, base.1 + 1));
+        enchant_with(&mut s, "Take Flight", "3U", ogre);
+        // Suit and Aura: +2/+2 from the suit, +1/+0 from Take Flight.
+        assert_eq!(pt(&s, ogre), (base.0 + 3, base.1 + 2));
+    }
+
+    #[test]
     fn take_flight_grants_flying_and_an_attack_draw() {
         let mut s = five_color_setup(&["Take Flight", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
