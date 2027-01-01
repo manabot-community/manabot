@@ -3385,16 +3385,22 @@ mod creatures_part_1 {
         let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
         clear_summoning_sickness(&mut s, animist);
         clear_summoning_sickness(&mut s, ring);
-        s.advance_to_active_step(1, StepKind::Upkeep);
+        // Animate the opponent's Sol Ring during the attacker's own turn, so
+        // the animation is still in effect when blockers are declared.
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        s.pass_priority(); // the opponent receives priority in the attacker's turn
         s.set_player_mana_pool(1, "2G");
         s.game_mut().scenario_refresh_priority().unwrap();
-        // Animate the opponent's Sol Ring on their own turn.
         activate(&mut s, animist, 0);
         settle_targeting(&mut s, Target::Permanent(ring));
         assert!(s.game().characteristics(ring).types.is_creature());
         let blocks = blocks_against(&mut s, sprite);
         assert!(
-            blocks.iter().all(|(b, a)| *b != ring || a.is_empty()),
+            s.game().characteristics(ring).types.is_creature(),
+            "the ring is still a creature at blockers"
+        );
+        assert!(
+            blocks.iter().any(|(b, a)| *b == ring && a.is_empty()),
             "an artifact creature cannot block the Sprite: {blocks:?}"
         );
     }
@@ -3847,17 +3853,15 @@ mod creatures_part_2 {
         settle(&mut s);
         assert_eq!(s.life(1), 17);
         assert!(tapped(&s, stalwart) && tapped(&s, ogre));
-    }
 
-    #[test]
-    fn summoning_sick_citanul_stalwart_cannot_pay() {
+        // The other half: a summoning-sick Stalwart cannot pay, whatever its partner.
         let mut s = five_color_unfunded_setup(&["Citanul Stalwart", "Gray Ogre", "Lightning Bolt"]);
         s.force_permanent_on_battlefield(0, "Citanul Stalwart");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         clear_summoning_sickness(&mut s, ogre);
         let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(!can_cast(&s, bolt));
+        assert!(!can_cast(&s, bolt), "summoning-sick Stalwart cannot pay");
     }
 
     #[test]
@@ -4685,7 +4689,7 @@ mod creatures_part_3 {
     /// CR 118.9: "without paying its mana cost" bars alternative costs.
     #[test]
     fn arcane_proxy_copy_cannot_use_an_alternative_cost() {
-        let (mut s, _) = proxy_copy_window("Snuff Out", &[(1, "Gray Ogre")]);
+        let (mut s, _) = proxy_copy_window("Snuff Out", &[(0, "Swamp"), (1, "Gray Ogre")]);
         let ogre = s.battlefield_permanents_named(1, "Gray Ogre")[0];
         let life = s.life(0);
         let seen = proxy_cast_copy_preferring(&mut s, "", Some(Target::Permanent(ogre)));
@@ -4734,6 +4738,8 @@ mod creatures_part_3 {
     #[test]
     fn arcane_proxy_copy_of_an_x_spell_has_x_zero() {
         let (mut s, _) = proxy_copy_window("Goblin Negotiation", &[(1, "Gray Ogre")]);
+        // Fund an X>0 cast so it would be affordable if X were announced.
+        s.set_player_mana_pool(0, "5RR");
         let seen = proxy_cast_copy(&mut s);
         assert!(
             !seen.iter().any(|l| l.starts_with("X =")),
