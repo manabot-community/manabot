@@ -3652,7 +3652,7 @@ mod the_temporal_anchor {
     fn opt_scry(to_bottom: bool) -> (Scenario, managym::state::game_object::ObjectId) {
         let mut s = five_color_setup(&["The Temporal Anchor", "Opt", "Island"]);
         s.force_permanent_on_battlefield(0, "The Temporal Anchor");
-        let scried = pin_top(&mut s, &["Island", "Island"])[0];
+        let scried = pin_top(&mut s, &["Island", "Island", "Island"])[0];
         s.set_player_mana_pool(0, "U");
         cast(&mut s, "Opt");
         pass_until(&mut s, ActionSpaceKind::Scry);
@@ -3734,6 +3734,70 @@ mod visions_of_phyrexia {
         assert!(!can_play_land(&s, exiled), "not during upkeep");
         s.advance_to_active_step(0, StepKind::Main);
         assert!(can_play_land(&s, exiled));
+    }
+
+    /// Ruling 2022-10-14: an exiled instant is still castable in the end step
+    /// after the Powerstone trigger resolved ("having your cake and compleating it too").
+    #[test]
+    fn an_exiled_instant_is_castable_in_the_end_step_after_the_powerstone() {
+        let mut s = five_color_setup(&["Visions of Phyrexia", "Opt"]);
+        s.force_permanent_on_battlefield(0, "Visions of Phyrexia");
+        let top = pin_top(&mut s, &["Opt"])[0];
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        let top = now(&s, top);
+        let before = s.battlefield_permanents_named(0, "Powerstone Token").len();
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Powerstone Token").len(),
+            before + 1
+        );
+        s.set_player_mana_pool(0, "U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+        assert!(crate::support::inspect::can_cast(&s, top));
+    }
+
+    /// Ruling 2022-10-14: a card played from exile for any reason, even one
+    /// other than the card Visions exiled, stops the Powerstone.
+    #[test]
+    fn playing_any_other_card_from_exile_suppresses_the_powerstone() {
+        use crate::support::{
+            game::clear_summoning_sickness,
+            play::{attack_with, pass_until},
+        };
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&["Visions of Phyrexia", "Laelia, the Blade Reforged", "Island"]);
+        s.force_permanent_on_battlefield(0, "Visions of Phyrexia");
+        let laelia = s.force_permanent_on_battlefield(0, "Laelia, the Blade Reforged");
+        clear_summoning_sickness(&mut s, laelia);
+        let tops = pin_top(&mut s, &["Island", "Island", "Island"]);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        let visions_card = now(&s, tops[0]);
+        let laelia_card = now(&s, tops[2]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, laelia);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, laelia_card), Some(ZoneType::Exile));
+        let laelia_card = now(&s, laelia_card);
+        s.advance_to_step(StepKind::PostcombatMain);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == laelia_card),
+        );
+        assert_eq!(zone_of(&s, visions_card), Some(ZoneType::Exile));
+        let before = s.battlefield_permanents_named(0, "Powerstone Token").len();
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Powerstone Token").len(),
+            before
+        );
     }
 
     #[test]
