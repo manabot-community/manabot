@@ -6,12 +6,11 @@ following the kata/loopflow deployment pattern:
 - **fantasia-website** — the manabot.gg site (`website/`), a FastHTML app serving the blog.
   Serves `manabot.gg` (canonical); `etudefantasia.com`,
   `etudefantasia.gg`, and all `www.` variants 301 onto it.
-- **academy-play** — hosted online play at `play.manabot.gg`:
-  the Academy experience server (`managym/academy/server.py` + `managym` + `manabot` CPU runtime)
-  serving the built Svelte SPA in `ACADEMY_MODE=hosted` (`deploy/play/`). Players get random
-  40-card Limited decks from our held-out 17Lands trophy pool against our default hosted bot.
-  Single machine (`--ha=false`), `shared-cpu-2x` / `2gb` RAM, sharing one cached policy evaluator
-  across concurrent games.
+- **academy-play** — hosted Academy at [play.manabot.gg](https://play.manabot.gg).
+  Play a 40-card Limited deck from one of 14 sets, import a deck by URL or
+  pasted list, or choose a 60-card preset. After a game, inspect both
+  decklists, review decisions with the neural policy, or select
+  **Play on from here** to try another line.
 
 ```bash
 deploy/academy-fly.sh deploy                                # manabot.gg site
@@ -24,6 +23,47 @@ The Fly app belongs to the `personal` organization. `fantasia-website`
 serves the project site (`manabot.gg`) and keeps its existing Fly app
 identifier; legacy website hosts redirect to `manabot.gg` with status 301,
 preserving encoded paths and query strings. The Doppler project is `manabot`.
+
+## Hosted Academy
+
+[`deploy/play/fly.toml`](play/fly.toml) keeps one `shared-cpu-2x` Machine with
+4 GB RAM running in `sjc`. The deploy script passes `--ha=false` so WebSocket
+and HTTP requests reach the same in-memory games. Concurrent games share a
+cached CPU policy evaluator.
+
+The 3 GB Fly volume `academy_data` mounts at `/data` and survives deploys.
+It holds SQLite game traces in `/data/traces/play.sqlite`, Scryfall card art
+in `/data/card-art`, and cached hosted policies and deck pools in `/data/cache`.
+
+The [play Dockerfile](play/Dockerfile) builds the Svelte SPA separately.
+In `ACADEMY_MODE=hosted`, `managym/academy/site.py` reads
+`ACADEMY_FRONTEND_DIR=/app/frontend` to serve that layer. UI edits rebuild
+the SPA and Python edits repack the affected wheel. Both reuse the cached
+Rust build on a warm builder.
+
+### Publish or update the 17Lands pools
+
+[`publish_hosted_pools.py`](../scripts/release/publish_hosted_pools.py) reads
+the 14 frozen corpora listed in `HOSTED_SETS` by digest from
+`~/.cache/manabot/sha256` (or `$MANABOT_CACHE_DIR/sha256`). It keeps playable
+held-out Premier Draft trophy pools and their human decklists. TLA is the
+default set.
+
+From the repository root, preview the deck counts and upload sizes. Once all
+14 sets appear, run the second command with the AWS CLI installed to publish.
+
+```bash
+uv run --no-sync python scripts/release/publish_hosted_pools.py --dry-run
+doppler run --project manabot --config prd -- \
+  uv run --no-sync python scripts/release/publish_hosted_pools.py
+```
+
+The publisher uploads one compact JSON file per set to the `manabot-policies`
+R2 bucket, then updates [policies.manabot.gg/index.json](https://policies.manabot.gg/index.json).
+The running server caches the pool list in memory. Allow 60 seconds for the
+index cache to expire, then restart or redeploy Academy between games.
+Run `ACADEMY_FLY_APP=academy-play deploy/academy-fly.sh logs` and confirm
+that the `Hosted deck pools loaded` message reports 14 pools.
 
 ## DNS and certificates
 
@@ -51,9 +91,8 @@ S3 receipts and wandb history retain their existing names.
 
 ## Cost
 
-The app rides shared-cpu machines with `auto_stop_machines` — idle cost
-is minimal. Keep total spend inside the studio's existing $100/month
-automation budget (see kata/deploy/COSTS.md).
+Both apps keep one Machine running. Keep total spend, including the Academy
+volume, within the studio's $100/month automation budget (see kata/deploy/COSTS.md).
 
 ## Domain cutover
 
