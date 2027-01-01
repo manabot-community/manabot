@@ -763,9 +763,6 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
             f"may activate its printed loyalty abilities {effect.amount} more "
             f"{'time' if effect.amount == 1 else 'times'} each turn"
         ),
-        "LoyaltyActivationsPerTurn": (
-            f"may activate loyalty abilities up to {effect.amount} times each turn"
-        ),
         "SetLoyalty": f"has starting loyalty {effect.amount}",
         "ExtraBoastActivation": "may activate each boast ability one more time during their turn",
         "SeesOpponentsHands": "sees their opponents' hands",

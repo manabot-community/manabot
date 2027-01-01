@@ -3456,7 +3456,11 @@ mod noncreature_permanents_2 {
         enter_and_settle(&mut s, "Hill Giant");
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "mana value 4 misses");
         enter_and_settle(&mut s, "Gray Ogre");
-        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "the limit is unspent");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + 1,
+            "the limit is unspent"
+        );
     }
 
     #[test]
