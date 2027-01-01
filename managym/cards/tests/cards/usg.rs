@@ -1522,6 +1522,39 @@ fn corrupt_gains_life_equal_to_the_damage_dealt() {
     assert!(s.game().state.permanents[ogre].is_none());
 }
 
+/// CR 120.3 / 608.2h: prevented damage is not dealt, so Corrupt gains only the
+/// damage that got through (3 Swamps, 1 prevented -> 2).
+#[test]
+fn corrupt_gains_only_the_unprevented_damage() {
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+    };
+    let mut s = five_color_setup(&["Corrupt", "Swamp", "Bandage"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Swamp");
+    }
+    crate::support::play::cast(&mut s, "Bandage");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    for _ in 0..10 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    crate::support::play::cast(&mut s, "Corrupt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    for _ in 0..10 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    s.assert_life(1, 18);
+    s.assert_life(0, 22);
+}
+
 #[test]
 fn corrupt_to_a_player_drains_the_swamp_count() {
     use managym::state::{
