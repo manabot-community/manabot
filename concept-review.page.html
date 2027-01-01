@@ -1,0 +1,63 @@
+<h1>Concept review: life-suffix mana taps in the payment index (#1361)</h1>
+<p><strong>Area:</strong> <code>managym/src/flow/mana</code> — how the engine decides a cost is payable and which lands <code>ManaPayment::Auto</code> taps. <strong>Setup served:</strong> one Auto-paying seat with a board of painlands or Talismans, on training, search and Academy. This is a plan review; no code exists on the branch yet.</p>
+<p><strong>Verdict:</strong> the plan's core concept is right and stays. Four things changed in <code>.lf/scratch/plan.md</code>: two nouns deleted, one optimization moved behind a measurement, and the preference claim cut down to what the algorithm delivers.</p>
+
+<h2>Domain vs code concepts</h2>
+<table>
+<tr><th>Domain concept</th><th>Code today</th><th>Match?</th></tr>
+<tr><td>A painland's colored tap is an ordinary one-mana tap with a life side effect (CR 605, 119.4)</td><td><code>fixed_fee_tap</code> rejects any ability with <code>facts.life</code> or <code>life_delta != 0</code>, so the index never sees it and marks the whole class <code>incomplete</code></td><td><strong>Mismatch — the root cause.</strong> Every feasibility check and Auto witness on these boards goes to DFS.</td></tr>
+<tr><td>Whether that side effect matters depends on the cost being paid (only when the cost itself spends life)</td><td>No such distinction; the supply side alone decides</td><td><strong>Mismatch.</strong> The plan's <code>Demand.uses_life</code> puts the question where it belongs.</td></tr>
+<tr><td>A tap priced in a side resource</td><td><code>TapSupply.graveyard: Units</code> for graveyard-exile taps</td><td>Match. The plan's <code>life_suffix: Units</code> is the same shape for life. Kept.</td></tr>
+<tr><td>Which sources Auto prefers</td><td><code>autotapper.rs</code> owns this for <em>fixed</em> sources only; activated taps take the first witness found</td><td><strong>Gap.</strong> Nobody owns preference for activated taps. The plan makes <code>SupplyIndex::plan</code> the owner; the autotapper module doc should say so.</td></tr>
+<tr><td>"This suffix only writes life"</td><td><code>facts.life && !facts.unverified_suffix</code>, set once in <code>Game::payment_sources</code></td><td>Match. The plan added a second spelling (<code>has_life_suffix</code>) to suit test fixtures. Removed.</td></tr>
+</table>
+
+<h2>Biggest mismatch and recommendation</h2>
+<p>The index refuses a tap the rules treat as ordinary. The gate sits here:</p>
+<lf-file path="managym/src/flow/mana/matcher.rs" lines="241-259"></lf-file>
+<lf-component name="before-after">
+<div slot="before">
+<p><strong>Today.</strong> One bucket of free units per tap class. A life suffix disqualifies the ability, the class is <code>incomplete</code>, and <code>plan()</code> returns nothing. DFS then tries each land's <code>{C}</code> first; the plan reports 24,191 calls at 16 painlands and a witness that taps all 16 for a four-mana spell.</p>
+</div>
+<div slot="after">
+<p><strong>Planned.</strong> <code>TapSupply { free, life_suffix, graveyard, … }</code>. When the demand spends no life, <code>life_suffix</code> units pay pips like free ones, so three painland classes answer in constant size. <code>plan()</code> matches suffix-free units first and augments with life-suffix units only for what is left. When the demand does spend life, those classes stay <code>incomplete</code> and exact search decides.</p>
+</div>
+</lf-component>
+<p>Recommendation: build it as planned, minus the two nouns below.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="Delete SupplyIndex.has_life_suffix" recommendation="Fix here">
+<p><em>This work. Applied to the plan.</em> The flag only guarded Pass 2 of <code>plan()</code>, which runs after Pass 1 has already failed and then scans a handful of classes. Feasibility reads <code>life_suffix</code> through <code>TapSupply::pays</code>. Without the flag, <code>without_tap</code> has nothing new to keep in sync.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="Delete the has_life_suffix(ability) predicate" recommendation="Fix here">
+<p><em>This work. Applied to the plan.</em> <code>facts.life || life_delta != 0</code> existed because synthetic test activations set <code>life_delta</code> without the fact. That bends production code around fixtures and gives one concept two spellings. Read <code>facts.life</code>; make the test builder set it; assert <code>life_delta == 0 || facts.life</code> in debug.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="The damage-minimal claim is stronger than two-pass Dinic" recommendation="Fix here">
+<p><em>This work. Applied to the plan.</em> Pass 2 augments along hop-shortest paths, not cost-shortest ones. A path can add two life edges where a longer one adds one. The plan promised "zero avoidable painland taps" and brute-force tests of it, which would either fail on a contrived board or quietly not cover it. The outcome now states what holds: one tap per unpaid pip, no life-suffix mode when suffix-free taps cover the cost, none where the same tap's suffix-free mode pays its pip. Global minimum is deferred (0/1-cost augmentation in <code>Flow</code>); no known real board hits the gap.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="Widening is_bare_tap() is unmeasured scope" recommendation="Fix here">
+<p><em>This work, reordered. Applied to the plan.</em> With the index answering the failing state in zero search calls, that state cannot show what the DFS change buys, and bundling it into Pass 1 muddies which change fixed the nightly. It is now Pass 3: measure 16 painlands under a life-spending cost; widen only if that exceeds the ceiling.</p>
+<lf-file path="managym/src/flow/mana.rs" lines="1172-1182"></lf-file>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="The player-visible half needs its test first" recommendation="Fix here">
+<p><em>This work. Applied to the plan.</em> "Auto taps 16 lands for Siege Rhino" is a behavior bug, not only a budget overrun, and I did not reproduce it in this review. The real-card test (4 taps, 3 damage) moves to the start of Pass 1 and must fail on the unmodified solver.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="Auto choosing different lands changes recorded outcomes" recommendation="Fix here">
+<p><em>This work; may need a person.</em> Fewer painland taps means different life totals after an Auto cast. Pass 1 now runs the pinned pilot, the Citadel recovery test, and the Sunbaked tactics position. A pinned-pilot divergence is a declared break and is not to be re-recorded without a person. Not run yet.</p>
+</lf-component>
+
+<h2>Notes (not fixes)</h2>
+<ul>
+<li><em>Separate outcome.</em> Costs that spend life on painland boards still fall to exact search. Indexing them needs an ordered life budget that one flow node cannot express.</li>
+<li><em>Speculative.</em> <code>graveyard</code> and <code>life_suffix</code> could become one priced-units type. Wait for a third priced resource.</li>
+<li><em>Separate outcome, already planned.</em> Running <code>stress_states.py</code> on new bench states in PR CI.</li>
+</ul>
+
+<h2>Open questions</h2>
+<p>None that block. Nothing here is irreversible: no wire, observation, or public API change. Assumptions are in <code>.lf/scratch/questions.md</code>.</p>
