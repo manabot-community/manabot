@@ -45,8 +45,8 @@ fn elvish_spirit_guide_cannot_exile_itself_to_pay_for_its_own_cast() {
         let mut s = five_color_unfunded_setup(&["Elvish Spirit Guide"]);
         s.game_mut().mana_payment[0] = mode;
         let guide = move_to_hand(&mut s, "Elvish Spirit Guide");
-        assert!(!castable_with_pool(&mut s, guide, "2"));
-        assert!(castable_with_pool(&mut s, guide, "2G"));
+        assert!(!castable_with_pool(&mut s, "2", guide));
+        assert!(castable_with_pool(&mut s, "2G", guide));
     }
 }
 
