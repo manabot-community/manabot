@@ -2572,30 +2572,20 @@ Two Cryptexes can fund a two-mana spell with graveyard mana values `[3, 2, 1]`.
 If you pick the 2 first, the game saves the 3 for the second activation.
 With `[2, 2, 2]`, each activation needs two cards, so only one can be paid.
 
-Thornvault Forager's `{T}, Forage: Add two mana in any combination of colors`
-resolves off the stack during priority or payment without opening an opponent
-response window. Activating it prompts for either an eligible Food
-(`Sacrifice <Name> (forage)`) or a card from your graveyard
-(`Exile <Name> (forage)`). Sacrificing a Food finishes foraging immediately;
-picking a graveyard card commits to exiling three cards one at a time, then
-exiles all three together, emits `Foraged`, and opens the two-color choice
-(all 15 combinations at priority, or only combinations that can finish the
-enclosing cost during payment).
+Thornvault Forager can tap for `{G}` or tap and forage for two mana in any
+combination of colors. Choose `Sacrifice <Name> (forage)` to spend a Food,
+or `Exile <Name> (forage)` to start choosing three graveyard cards. The first
+exile pick commits you to that payment. All three cards leave together.
 
-- With `mana_payment="manual"`, you choose Food versus graveyard cards and
-  then pick the two-color combination.
-- With `mana_payment="auto"`, automatic payment can activate `{T}, Forage` to
-  fund a spell when needed, leaves the Food-or-graveyard picks to you
-  (folding forced singletons when `skip_trivial` is on), and picks the needed
-  two-color combination automatically. At priority, both the forage picks and
-  the color combination stay with you.
+- At priority you choose from all 15 color pairs, including two of one color.
+- During manual payment you see only picks and color pairs that let you
+  finish paying the spell or ability.
+- During automatic payment the engine can activate the Forager and choose
+  the colors. You still choose what to forage with, subject to `skip_trivial`.
 
-With two cards in your graveyard, a nontoken Food, and two Thornvault
-Foragers, sacrificing the Food to forage puts it into the graveyard as the
-third card so the second Forager can exile three cards. Under delve or collect
-evidence, offers hide any graveyard pick that would leave the remaining cost
-unpayable; if a Food is also a mana source (or Ygra makes Thornvault Forager
-a Food), the solver accounts for tapping it before sacrificing it.
+With two Foragers, a nontoken Food, and two cards in your graveyard,
+sacrifice the Food to the first Forager. It becomes the third card the
+second Forager can exile. A Food token cannot supply that third card.
 
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat

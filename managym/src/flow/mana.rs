@@ -18,7 +18,7 @@ mod problem;
 mod profile;
 use super::ability_coverage::{AbilityKind, CoverageKey};
 use super::history_reads::HistoryMask;
-use super::payment::{forage_food_cost, SacrificeCandidate, FORAGE_CARDS};
+use super::payment::{SacrificeCandidate, FORAGE_CARDS};
 use crate::cards::content_pack::{default_content_pack, spell_face};
 use crate::compiler::{FactMask, StateReads};
 use crate::fast_hash::{FastHashMap, FastHashSet, FastHasher};
@@ -4494,7 +4494,9 @@ impl Game {
         let model = PaymentModel::current(self, player, None);
         let can_forage = LazyCell::new(|| {
             let reserved = self.reserved_graveyard_exiles();
-            self.forage_food_candidates(player).next().is_some()
+            self.forage_food_candidates(player, Asker::Rules)
+                .next()
+                .is_some()
                 || self
                     .graveyard_objects(player)
                     .filter(|id| !reserved.contains(id))
@@ -4981,12 +4983,12 @@ impl Game {
         let limits = LazyCell::new(|| self.activation_limits(player));
         let board = self.layer_board();
         let foods = LazyCell::new(|| {
-            let mut any = false;
-            let rules = self.forage_food_candidates(player).any(|food| {
-                any = true;
+            let mut candidates = self.forage_food_candidates(player, Asker::Rules).peekable();
+            let available = candidates.peek().is_some();
+            let supplies_rules = candidates.any(|food| {
                 self.supplies_payment_rules(self.live_permanent(food).object, board.view(food))
             });
-            (any, rules)
+            (available, supplies_rules)
         });
         let delayed = !self.state.delayed_triggers.is_empty();
         let may_trigger = delayed
@@ -5237,8 +5239,10 @@ impl Game {
                         && source.counter_count(kind) == i32::from(amount))
                     .then_some(How::Sacrificed)
                 });
+                let forage = ability.has_forage_cost();
                 // A departing permanent takes the rules it supplies.
-                let mut rule_source = self.supplies_payment_rules(source.object, raw)
+                let rule_source = self.supplies_payment_rules(source.object, raw)
+                    || forage && foods.1
                     || chosen.as_ref().is_some_and(|chosen| {
                         matches!(chosen.how, How::Sacrificed | How::Exiled)
                             && chosen.candidates.iter().any(|&candidate| {
@@ -5251,9 +5255,6 @@ impl Game {
                             })
                     });
                 let collect_evidence = ability.mana_collect_evidence();
-                let forage = ability.mana_forage();
-                let sacrifices_food = forage && foods.0;
-                rule_source |= forage && foods.1;
                 if collect_evidence.is_some() || forage {
                     reads = None;
                 }
@@ -5290,7 +5291,7 @@ impl Game {
                                 self.life_payment_colors_on(&board, player),
                             )
                             || !is_payment_inert_mana_suffix(suffix) && counter_tap.is_none(),
-                        sacrifices: sacrifices_food
+                        sacrifices: forage && foods.0
                             || source_departure.is_some()
                             || suffix_departure
                             || ability.sacrifice().is_some()
@@ -7711,33 +7712,22 @@ impl Game {
         (needed - cards).saturating_sub(self.graveyard_arrivals(player, payment).len())
     }
 
-    fn forage_food_candidates(&self, player: PlayerId) -> impl Iterator<Item = PermanentId> + '_ {
-        static FOOD: std::sync::LazyLock<SacrificeCost> =
-            std::sync::LazyLock::new(forage_food_cost);
-        self.component_candidates(
-            player,
-            How::Sacrificed,
-            &FOOD,
-            Toward::Forage,
-            Asker::Rules,
-            None,
-        )
-    }
-
     fn unspent_forage_foods(
         &self,
         player: PlayerId,
         payment: &Payment,
     ) -> [Option<PermanentId>; 2] {
-        let mut foods = self.forage_food_candidates(player).filter(|&food| {
-            self.permanent_object(food).is_some_and(|object| {
-                !payment
-                    .receipt
-                    .paid_as(How::Sacrificed)
-                    .chain(payment.receipt.paid_as(How::Returned))
-                    .any(|spent| spent == object)
-            })
-        });
+        let mut foods = self
+            .forage_food_candidates(player, Asker::Rules)
+            .filter(|&food| {
+                self.permanent_object(food).is_some_and(|object| {
+                    !payment
+                        .receipt
+                        .paid_as(How::Sacrificed)
+                        .chain(payment.receipt.paid_as(How::Returned))
+                        .any(|spent| spent == object)
+                })
+            });
         [foods.next(), foods.next()]
     }
 
@@ -8763,8 +8753,7 @@ impl Game {
             || activation.sacrifice.is_some()
             || activation.exile.is_some()
             || activation.graveyard_exile != 0
-            || activation.collect_evidence.is_some()
-            || activation.forage
+            || activation.chooses_graveyard()
             || !activation.suffix.is_empty()
             || self.life_to_mana_permission(player).is_some()
         {
@@ -9040,8 +9029,7 @@ impl Game {
         if activation.needs_x()
             || tap_remaining > 0
             || departure_remaining > 0
-            || suspended.decision.mana_evidence_threshold().is_some()
-            || suspended.decision.mana_forage_exiled().is_some()
+            || activation.mana_cost.mana_value == 0 && activation.chooses_graveyard()
         {
             return Ok(());
         }
@@ -9115,7 +9103,7 @@ impl Game {
                 tap_remaining: 0,
                 departure_remaining: 0,
                 ..
-            }) if activation.mana_cost.mana_value == 0 && activation.collect_evidence.is_none() && !activation.forage
+            }) if activation.mana_cost.mana_value == 0 && !activation.chooses_graveyard()
         ) {
             let caller = self.state.suspended_decision_mut().take().unwrap();
             let announced = matches!(&caller.decision, Decision::ManaUpfront {activation,..} if activation.announced_x.is_some());
@@ -9175,7 +9163,7 @@ impl Game {
     // A fee-funding sacrifice may itself supply a graveyard card (CR 601.2g-h).
     fn finish_mana_fee(&mut self, mut caller: SuspendedResolution) -> Result<(), AgentError> {
         if let Decision::ManaUpfront { activation, .. } = &mut caller.decision {
-            if activation.collect_evidence.is_some() || activation.forage {
+            if activation.chooses_graveyard() {
                 activation.mana_cost = ManaCost::default();
                 *self.state.suspended_decision_mut() = Some(caller);
                 return Ok(());
@@ -9190,7 +9178,8 @@ impl Game {
         &self,
         player: PlayerId,
         reservations: &[SourceReservation],
-    ) -> Vec<PermanentId> {
+        selected: Option<ObjectId>,
+    ) -> impl Iterator<Item = (ObjectId, Option<usize>)> + '_ {
         let mut held = SmallVec::<[PermanentId; 4]>::new();
         let mut hold = |r: SourceReservation| {
             if r.holds_in_place() {
@@ -9213,9 +9202,19 @@ impl Game {
                 }
             }
         }
-        self.forage_food_candidates(player)
+        let foods: Vec<_> = self
+            .forage_food_candidates(player, Asker::Rules)
             .filter(|id| !held.contains(id))
-            .collect()
+            .filter(|&id| selected.is_none_or(|pick| pick == self.live_permanent(id).object))
+            .collect();
+        // Search probes one representative. The menu reuses its result for every copy.
+        let reps = self.interchangeable_permanent_reps(foods.iter().copied().map(Some));
+        foods.into_iter().enumerate().map(move |(i, food)| {
+            (
+                self.live_permanent(food).object,
+                reps.as_ref().and_then(|r| r[i]),
+            )
+        })
     }
 
     fn available_forage_cards(
@@ -9228,11 +9227,7 @@ impl Game {
         if let Some(suspended) = &self.state.suspended_decision {
             for decision in suspended.decisions() {
                 if let Decision::ManaUpfront { activation, .. } = decision {
-                    chosen.extend(
-                        activation
-                            .forage_exiles()
-                            .chain(activation.evidence_cards()),
-                    );
+                    chosen.extend(activation.graveyard_cards());
                 }
             }
         }
@@ -9247,7 +9242,7 @@ impl Game {
         &self,
         player: PlayerId,
         exiled: u8,
-        selected: Option<&Action>,
+        selected: Option<ObjectId>,
     ) -> Vec<Action> {
         let model = PaymentModel::current(self, player, None);
         let Some(payment) = model.coupled.as_ref() else {
@@ -9259,23 +9254,14 @@ impl Game {
         let payable = |id| problem.step_is_legal(PaymentCandidate::ForageObject(id));
         let mut actions = Vec::new();
         if exiled == 0 {
-            let foods = self.available_forage_foods(player, &payment.reservations);
-            let reps = selected
-                .is_none()
-                .then(|| self.interchangeable_permanent_reps(foods.iter().copied().map(Some)))
-                .flatten();
             let mut legal = Vec::new();
-            for (i, &food) in foods.iter().enumerate() {
-                let object = self.live_permanent(food).object;
-                let action = Action::SelectCard { player, object };
-                let allowed = selected.is_none_or(|pick| *pick == action)
-                    && reps
-                        .as_ref()
-                        .and_then(|r| r[i])
-                        .map_or_else(|| payable(object), |j| legal[j]);
+            for (object, rep) in
+                self.available_forage_foods(player, &payment.reservations, selected)
+            {
+                let allowed = rep.map_or_else(|| payable(object), |j| legal[j]);
                 legal.push(allowed);
                 if allowed {
-                    actions.push(action);
+                    actions.push(Action::SelectCard { player, object });
                 }
             }
         }
@@ -9283,8 +9269,7 @@ impl Game {
         let by_value = payment.evidence_by_value(self);
         let mut classes = FastHashMap::default();
         for object in cards {
-            let action = Action::SelectCard { player, object };
-            if selected.is_some_and(|pick| *pick != action) {
+            if selected.is_some_and(|pick| pick != object) {
                 continue;
             }
             let allowed = if by_value {
@@ -9295,7 +9280,7 @@ impl Game {
                 payable(object)
             };
             if allowed {
-                actions.push(action);
+                actions.push(Action::SelectCard { player, object });
             }
         }
         actions
@@ -9316,7 +9301,7 @@ impl Game {
             if food { How::Sacrificed } else { How::Exiled },
             Toward::Forage,
         );
-        if !food && activation.forage_exiles().count() < usize::from(FORAGE_CARDS) {
+        if !food && activation.graveyard_cards().count() < usize::from(FORAGE_CARDS) {
             return Ok(());
         }
         let caller = slot
@@ -9326,7 +9311,7 @@ impl Game {
     }
 
     pub(crate) fn mana_evidence_value(&self, activation: &ManaUpfrontActivation) -> u16 {
-        activation.evidence_cards().fold(0u16, |sum, id| {
+        activation.graveyard_cards().fold(0u16, |sum, id| {
             sum.saturating_add(self.object_mana_value(id).into())
         })
     }
@@ -9337,7 +9322,7 @@ impl Game {
         activation: &'a ManaUpfrontActivation,
     ) -> impl Iterator<Item = ObjectId> + 'a {
         self.graveyard_objects(player)
-            .filter(move |id| !activation.evidence_cards().any(|chosen| chosen == *id))
+            .filter(move |id| !activation.graveyard_cards().any(|chosen| chosen == *id))
     }
 
     // Count-based exiles still use the ordinary card selection frame. When
@@ -9483,13 +9468,13 @@ impl Game {
             );
         }
         if activation.forage {
-            for card in activation.forage_exiles() {
+            for card in activation.graveyard_cards() {
                 events.push(self.graveyard_exile_proposal(card)?);
             }
             self.emit_foraged(player, &activation.chosen);
         }
         if activation.collect_evidence.is_some() {
-            self.commit_evidence(player, &[activation.evidence_cards().collect()])?;
+            self.commit_evidence(player, &[activation.graveyard_cards().collect()])?;
         }
         // CR 605.3b: the mana ability is activated once its costs are paid.
         if let Some(object) = self.permanent_object(permanent) {

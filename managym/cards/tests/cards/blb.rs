@@ -105,9 +105,7 @@ fn foraged_by(s: &Scenario, player: usize) -> usize {
         .state
         .events
         .iter()
-        .filter(|event| {
-            matches!(event, managym::flow::event::GameEvent::Foraged { player: p } if p.0 == player)
-        })
+        .filter(|event| matches!(event, GameEvent::Foraged { player: p } if p.0 == player))
         .count()
 }
 
@@ -133,7 +131,7 @@ mod thornvault_forager {
             .game_mut()
             .create_token("token.food", PlayerId(0))
             .unwrap();
-        s.game().state.permanents[token].as_ref().unwrap().object
+        s.game().permanent_object(token).unwrap()
     }
 
     #[test]
@@ -160,9 +158,19 @@ mod thornvault_forager {
         let cards =
             ["Island", "Forest", "Mountain"].map(|name| plant_in_graveyard(&mut s, 0, name));
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert_eq!(s.action_space().actions.iter().filter(|a| matches!(
-            a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == source
-        )).count(), 1);
+        let forage = Action::ActivateAbility {
+            player: PlayerId(0),
+            permanent: source,
+            ability_index: 0,
+        };
+        assert_eq!(
+            s.action_space()
+                .actions
+                .iter()
+                .filter(|a| **a == forage)
+                .count(),
+            1
+        );
         activate(&mut s, source, 0);
         let choices = offered_cards(&s);
         assert!(choices.contains(&token) && cards.iter().all(|id| choices.contains(id)));
@@ -212,7 +220,12 @@ mod thornvault_forager {
                 } else {
                     &cards[..]
                 };
-                for &id in picks {
+                for (i, &id) in picks.iter().enumerate() {
+                    assert_eq!(offered_cards(&fork).contains(&token), i == 0);
+                    assert!(!tapped(&fork, source));
+                    assert!(cards
+                        .iter()
+                        .all(|&card| zone_of(&fork, card) == Some(ZoneType::Graveyard)));
                     assert_eq!(fork.action_space().player, Some(PlayerId(0)));
                     assert_eq!(fork.game().state.stack_objects.len(), 1);
                     assert_eq!(foraged_by(&fork, 0), 0);
@@ -230,16 +243,12 @@ mod thornvault_forager {
                         .is_empty(),
                     sacrifice
                 );
-                for id in cards {
-                    assert_eq!(
-                        zone_of(&fork, id),
-                        Some(if sacrifice {
-                            ZoneType::Graveyard
-                        } else {
-                            ZoneType::Exile
-                        })
-                    );
-                }
+                let zone = if sacrifice {
+                    ZoneType::Graveyard
+                } else {
+                    ZoneType::Exile
+                };
+                assert!(cards.iter().all(|&card| zone_of(&fork, card) == Some(zone)));
                 assert_eq!(fork.game().state.stack_objects.len(), 2);
                 fork.pass_priority();
                 assert!(can_cast(&fork, response));
@@ -263,8 +272,7 @@ mod thornvault_forager {
                 plant_in_graveyard(&mut s, 0, name);
             }
             let spell = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-            // The fixed green tap can fund {1} alongside Cryptex, but neither can
-            // pay the remaining {1} without the Forager's second mana.
+            // Exiling all three cards for mana would strand the last pip.
             assert!(!castable(&mut s, spell), "{other}");
             let token = food(&mut s);
             cast_card(&mut s, spell);
@@ -291,7 +299,7 @@ mod thornvault_forager {
         food(&mut token_only);
         assert!(!castable(&mut token_only, giant));
         let ginger = s.force_permanent_on_battlefield(0, "Gingerbrute");
-        let ginger = s.game().state.permanents[ginger].as_ref().unwrap().object;
+        let ginger = s.game().permanent_object(ginger).unwrap();
         cast_card(&mut s, giant);
         activate(&mut s, first, 0);
         select_card(&mut s, ginger);
@@ -299,6 +307,7 @@ mod thornvault_forager {
         settle(&mut s);
         assert_eq!(zone_of(&s, giant), Some(ZoneType::Battlefield));
         assert_eq!(foraged_by(&s, 0), 2);
+        assert_eq!(zone_of(&s, ginger), Some(ZoneType::Exile));
     }
 
     #[test]
@@ -315,7 +324,7 @@ mod thornvault_forager {
             let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
             clear_summoning_sickness(&mut s, elves);
             let victim = if sacrifice_self { source } else { elves };
-            let object = s.game().state.permanents[victim].as_ref().unwrap().object;
+            let object = s.game().permanent_object(victim).unwrap();
             let spell = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
             cast_card(&mut s, spell);
             tap_for_mana(&mut s, elves);
@@ -361,7 +370,11 @@ mod thornvault_forager {
             after.sort();
             assert_eq!(before, after);
             assert_eq!(
-                fork.game().state.fixture_hand(0).get(&definition).copied(),
+                Observation::for_player(fork.game(), PlayerId(1))
+                    .opponent
+                    .known_hand
+                    .get(&definition.0)
+                    .copied(),
                 find.then_some(1)
             );
             assert_eq!(

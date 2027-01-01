@@ -3113,19 +3113,27 @@ impl ActivatedAbilityDefinition {
             Program::Effects(effects) => effects.split_first()?,
             _ => return None,
         };
-        if self.zone != ActivationZone::Battlefield
-            || !is_mana_output(output)
-            || self.waterbend
+        if self.zone != ActivationZone::Battlefield || !is_mana_output(output) {
+            return None;
+        }
+        // Inline payment supports one kind of chosen permanent cost.
+        let tap = self.tap_cost();
+        let sacrifice = self.sacrifice();
+        let exile = self.mana_exile();
+        let forage = self.has_forage_cost();
+        let choices = [tap.is_some(), sacrifice.is_some(), exile.is_some(), forage]
+            .into_iter()
+            .filter(|&present| present)
+            .count();
+        if self.waterbend
             || self.loyalty_cost().is_some()
-            || self.tap_cost().is_some()
-                && (self.sacrifice().is_some() || self.mana_exile().is_some())
-            || self.sacrifice().is_some() && self.mana_exile().is_some()
+            || choices > 1
+            || forage && self.sole_graveyard_cost().is_none()
             || self.has_collect_evidence_cost() && self.mana_collect_evidence().is_none()
             || self.has_graveyard_exile_cost() && self.mana_graveyard_exile().is_none()
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
             || self.discards_single_card()
-            || self.has_forage_cost() && !self.mana_forage()
             || self.has_grantor_cost()
             || self.tap_power().is_some()
             || self.stations()
@@ -3135,9 +3143,9 @@ impl ActivatedAbilityDefinition {
         let finite = self.source_departure().is_some()
             || self.taps_source()
             || self.is_use_limited()
-            || self.tap_cost().is_some_and(|cost| cost.count > 0)
-            || self.sacrifice().is_some_and(|cost| cost.count > 0)
-            || self.mana_exile().is_some()
+            || tap.is_some_and(|cost| cost.count > 0)
+            || sacrifice.is_some_and(|cost| cost.count > 0)
+            || exile.is_some()
             || self.remove_counters().is_some_and(|(_, count)| count > 0)
                 && self.add_counters().is_none();
         (finite && suffix.iter().all(is_mana_suffix_effect)).then_some((output, suffix))
@@ -3179,14 +3187,6 @@ impl ActivatedAbilityDefinition {
 
     pub fn has_forage_cost(&self) -> bool {
         self.costs.contains(&PaymentCost::Forage)
-    }
-
-    /// CR 701.61a. A single forage can branch between Food and graveyard cards.
-    pub fn mana_forage(&self) -> bool {
-        matches!(self.sole_graveyard_cost(), Some(PaymentCost::Forage))
-            && self.tap_cost().is_none()
-            && self.sacrifice().is_none()
-            && self.mana_exile().is_none()
     }
 
     fn sole_graveyard_cost(&self) -> Option<&PaymentCost> {

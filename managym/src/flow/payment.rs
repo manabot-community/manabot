@@ -11,7 +11,7 @@ use smallvec::SmallVec;
 use std::{
     borrow::{Borrow, Cow},
     collections::BTreeMap,
-    sync::Arc,
+    sync::{Arc, LazyLock},
 };
 
 use crate::{
@@ -1985,6 +1985,21 @@ impl Game {
             .collect()
     }
 
+    pub(super) fn forage_food_candidates<'a>(
+        &'a self,
+        player: PlayerId,
+        asker: Asker<'a>,
+    ) -> impl Iterator<Item = PermanentId> + 'a {
+        self.component_candidates(
+            player,
+            How::Sacrificed,
+            &FORAGE_FOOD,
+            Toward::Forage,
+            asker,
+            None,
+        )
+    }
+
     fn forage_foods<'a>(
         &'a self,
         player: PlayerId,
@@ -1993,18 +2008,10 @@ impl Game {
         receipt: &PaymentReceipt,
         owed: &[CostComponent],
     ) -> impl Iterator<Item = ObjectId> + 'a {
-        static FOOD: std::sync::LazyLock<SacrificeCost> =
-            std::sync::LazyLock::new(forage_food_cost);
         let claimed = self.claimed_departures(source, receipt, owed);
-        self.cost_candidates(
-            player,
-            How::Sacrificed,
-            &FOOD.predicate,
-            Asker::Frame(frame),
-        )
-        .filter(move |id| !claimed.contains(id))
-        .filter(|&id| self.can_pay_toward(id, Toward::Forage))
-        .filter_map(|id| self.permanent_object(id))
+        self.forage_food_candidates(player, Asker::Frame(frame))
+            .filter(move |id| !claimed.contains(id))
+            .filter_map(|id| self.permanent_object(id))
     }
 
     pub(crate) fn cost_objects(
@@ -3306,7 +3313,7 @@ impl Game {
                     player,
                     payment,
                     How::Sacrificed,
-                    &forage_food_cost(),
+                    &FORAGE_FOOD,
                     Toward::Forage,
                     None,
                 )
@@ -6284,15 +6291,13 @@ fn reserved_exiles(receipt: &PaymentReceipt) -> impl Iterator<Item = ObjectId> +
         )
 }
 
-pub(super) fn forage_food_cost() -> SacrificeCost {
-    SacrificeCost {
-        count: 1,
-        predicate: CardPredicate::subtype("Food"),
-        another: false,
-        attached_to_source: false,
-        distinct_names: false,
-    }
-}
+pub(super) static FORAGE_FOOD: LazyLock<SacrificeCost> = LazyLock::new(|| SacrificeCost {
+    count: 1,
+    predicate: CardPredicate::subtype("Food"),
+    another: false,
+    attached_to_source: false,
+    distinct_names: false,
+});
 
 /// Station and `another` tap costs tap a permanent other than their source.
 fn excluded_tap_source<A>(

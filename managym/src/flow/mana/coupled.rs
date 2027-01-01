@@ -618,8 +618,7 @@ impl<'a> CoupledPayment<'a> {
         else {
             return false;
         };
-        if activation.collect_evidence.is_some()
-            || activation.forage
+        if activation.chooses_graveyard()
             || activation.tap_source
             || activation.life.amount != 0
             || !activation.suffix.is_empty()
@@ -1615,7 +1614,7 @@ impl CoupledSearch<'_, '_> {
             .flat_map(|cost| cost.candidates.iter().copied())
             .collect();
         if model.scan.is_some_and(|scan| scan.activation_facts.forage) {
-            cost_consumed.extend(game.forage_food_candidates(player));
+            cost_consumed.extend(game.forage_food_candidates(player, Asker::Rules));
         }
         // A sacrifice can supply cards for evidence or forage even when
         // none of its mana can pay the outer cost.
@@ -2221,21 +2220,22 @@ impl CoupledSearch<'_, '_> {
             return None;
         }
         let player = self.payment.player;
-        if exiled == 0 {
-            let foods = game.available_forage_foods(player, &self.payment.reservations);
-            let reps = game.interchangeable_permanent_reps(foods.iter().copied().map(Some));
-            for (i, food) in foods.into_iter().enumerate() {
-                if reps.as_ref().is_some_and(|r| r[i].is_some()) {
-                    continue;
-                }
-                let object = game.live_permanent(food).object;
-                if let Some(path) = self.after(
+        let choose = |search: &mut Self, object| {
+            search
+                .after(
                     fork_for_payment(game),
                     obligations,
                     PaymentCandidate::ForageObject(object),
-                ) {
-                    return Some(prepend(PaymentStep::Choose(object), path));
-                }
+                )
+                .map(|path| prepend(PaymentStep::Choose(object), path))
+        };
+        if exiled == 0 {
+            let foods = game.available_forage_foods(player, &self.payment.reservations, None);
+            if let Some(path) = foods
+                .filter(|(_, rep)| rep.is_none())
+                .find_map(|(object, _)| choose(self, object))
+            {
+                return Some(path);
             }
         }
         let mut cards = game.available_forage_cards(player, exiled, &self.reserved_graveyard);
@@ -2254,14 +2254,7 @@ impl CoupledSearch<'_, '_> {
                 cards.truncate(1);
             }
         }
-        cards.into_iter().find_map(|object| {
-            self.after(
-                fork_for_payment(game),
-                obligations,
-                PaymentCandidate::ForageObject(object),
-            )
-            .map(|path| prepend(PaymentStep::Choose(object), path))
-        })
+        cards.into_iter().find_map(|object| choose(self, object))
     }
 
     fn collect_evidence(

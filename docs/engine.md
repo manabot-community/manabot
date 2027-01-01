@@ -4593,36 +4593,22 @@ for examples in both payment modes.
 
 ### Forage mana abilities
 
-[Thornvault Forager](../managym/cards/data/blb.json) pairs `"Forage"` with
-`{T}` in `costs` and a two-color `AddManaCombination` output (`{T}, Forage:
-Add two mana in any combination of colors`). Inline mana abilities accept one
-unmixed `Forage` cost; multiple `Forage` costs, `Forage` mixed with another
-graveyard cost (`CollectEvidence`, `ExileFromGraveyard`, `Craft`), or `Forage`
-paired with chosen tap or departure costs stay off `mana_parts()`.
+[Thornvault Forager](../managym/cards/data/blb.json) pairs `{T}` and
+`"Forage"` with `AddManaCombination`. `mana_parts()` accepts one forage cost
+with no other graveyard cost or chosen tap, sacrifice, or exile.
 
-`Decision::ManaUpfront` offers forage after X, tap and departure choices, and
-any mana fee. A permanent sacrificed to fund that fee can supply a graveyard
-card for forage (CR 601.2g–h). Before any graveyard card is chosen,
-`SelectCard` offers each eligible Food you control (`Sacrifice <Name> (forage)`)
-and—when at least three unreserved graveyard cards remain—each eligible card
-in your graveyard (`Exile <Name> (forage)`). Picking a Food sacrifices it and
-finishes the upfront cost immediately. Picking a graveyard card commits to
-exiling three cards: each pick reserves a card on the activation receipt
-(`Toward::Forage`), and the third pick exiles all three together in one batch.
-Either branch emits `Foraged` (CR 701.61a), commits the activation's tap and
-departure costs, and opens `Decision::ManaChoice` off the stack; triggers wait
-for the next priority window (CR 605.1a, 605.3b, 603.3). Food candidates allow
-sacrificing the source itself (for example, when Ygra, Eater of All makes
-Thornvault Forager a Food) while excluding permanents held by an outer cost.
+Like [collect evidence](#collect-evidence-mana-abilities), forage runs in
+`Decision::ManaUpfront` after any mana fee. The first `SelectCard` either
+sacrifices a Food or commits the payer to exiling three graveyard cards.
+Each graveyard pick reserves a card on the receipt under `Toward::Forage`.
+The third pick exiles all three together. Either payment emits `Foraged`
+before the mana choice (CR 701.61a, 605.3b).
 
-`CoupledSearch` checks that each Food or graveyard pick leaves a way to pay
-every remaining cost, including delve, collect evidence, Food-creature mana
-or rule sources, and another forage activation (such as sacrificing a nontoken
-Food to supply the third graveyard card). It collapses interchangeable Foods
-through `interchangeable_permanent_reps` and groups interchangeable graveyard
-cards by mana value when collect evidence is present. See
-[Manual mana sources](../managym/README.md#manual-mana-sources) for examples
-in both payment modes.
+`CoupledSearch` reserves permanents owed to outer costs. A Forager that
+Ygra makes a Food can tap and sacrifice itself in the same activation.
+Search tries one representative per interchangeable Food and keeps
+graveyard cards of different mana values distinct when evidence competes
+for them. See [Manual mana sources](../managym/README.md#manual-mana-sources).
 
 ### Phyrexian mana and life-for-mana substitution
 

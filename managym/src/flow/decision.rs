@@ -122,19 +122,26 @@ impl ManaUpfrontActivation {
             exile: raw.mana_exile().cloned().map(Box::new),
             graveyard_exile: raw.mana_graveyard_exile().unwrap_or(0),
             collect_evidence: raw.mana_collect_evidence(),
-            forage: raw.mana_forage(),
+            forage: raw.has_forage_cost(),
             chosen: PaymentReceipt::default(),
             output: output.clone(),
             suffix: suffix.to_vec(),
         }
     }
 
-    pub(crate) fn evidence_cards(&self) -> impl Iterator<Item = ObjectId> + '_ {
-        self.chosen.contributed(How::Exiled, Toward::GraveyardExile)
+    pub(super) fn chooses_graveyard(&self) -> bool {
+        self.forage || self.collect_evidence.is_some()
     }
 
-    pub(crate) fn forage_exiles(&self) -> impl Iterator<Item = ObjectId> + '_ {
-        self.chosen.contributed(How::Exiled, Toward::Forage)
+    /// Only one graveyard cost can be paid inline. Chosen permanent exiles
+    /// are recorded separately under Toward::Printed.
+    pub(crate) fn graveyard_cards(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        let toward = if self.forage {
+            Toward::Forage
+        } else {
+            Toward::GraveyardExile
+        };
+        self.chosen.contributed(How::Exiled, toward)
     }
 
     pub(super) fn departure_how(&self) -> How {
@@ -2106,7 +2113,7 @@ impl Decision {
         let activation = self.funded_activation()?;
         activation
             .forage
-            .then(|| activation.forage_exiles().count() as u8)
+            .then(|| activation.graveyard_cards().count() as u8)
     }
 
     pub(super) fn select_one(
@@ -5154,15 +5161,16 @@ impl Game {
             (decision @ Decision::ManaUpfront { player, .. }, action)
                 if let Some(exiled) = decision.mana_forage_exiled() =>
             {
-                if let Action::SelectCard { object, .. } = action {
-                    if self
-                        .mana_forage_actions(*player, exiled, Some(action))
-                        .contains(action)
+                return match action {
+                    Action::SelectCard { object, .. }
+                        if self
+                            .mana_forage_actions(*player, exiled, Some(*object))
+                            .contains(action) =>
                     {
-                        return self.apply_mana_forage(*object);
+                        self.apply_mana_forage(*object)
                     }
-                }
-                return Err(AgentError("invalid mana forage payment".into()));
+                    _ => Err(AgentError("invalid mana forage payment".into())),
+                };
             }
             (
                 Decision::ManaUpfront {

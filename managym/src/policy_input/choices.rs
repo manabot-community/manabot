@@ -1105,10 +1105,7 @@ impl<'game> Projection<'game> {
             activation.announced_x.map_or(0, i32::from),
         );
         self.cost_objects(node, &activation.chosen)?;
-        for object in activation
-            .evidence_cards()
-            .chain(activation.forage_exiles())
-        {
+        for object in activation.graveyard_cards() {
             self.object_edge(node, object, answer(AnswerLabel::Selected));
         }
         for object in activation.sacrificed() {
