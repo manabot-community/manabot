@@ -2595,7 +2595,11 @@ mod beachhead_1 {
             assert_eq!(revealed(&s), reveal, "reveal: {reveal}");
             // The opponent's own view learns the revealed card, and only then.
             let seen = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
-            assert_eq!(!seen.opponent.known_hand.is_empty(), reveal, "reveal: {reveal}");
+            assert_eq!(
+                !seen.opponent.known_hand.is_empty(),
+                reveal,
+                "reveal: {reveal}"
+            );
         }
     }
 
@@ -2697,7 +2701,11 @@ mod one_with_the_multiverse {
             .filter(|l| l.contains("without paying its mana cost"))
             .collect();
         let distinct: std::collections::HashSet<_> = free.iter().collect();
-        assert_eq!(free.len(), distinct.len(), "copies are indistinguishable: {free:?}");
+        assert_eq!(
+            free.len(),
+            distinct.len(),
+            "copies are indistinguishable: {free:?}"
+        );
         assert!(free.iter().all(|l| l.contains("object ")), "{free:?}");
         for id in &ids[..2] {
             assert!(castable(&mut s, *id));
@@ -3032,7 +3040,8 @@ mod rulings_1 {
     #[test]
     fn one_with_the_multiverse_free_cast_bars_alternative_costs() {
         use crate::support::play::{resolve_top, spend_colorless};
-        let mut s = five_color_unfunded_setup(&["One with the Multiverse", "Snuff Out", "Gray Ogre"]);
+        let mut s =
+            five_color_unfunded_setup(&["One with the Multiverse", "Snuff Out", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "One with the Multiverse");
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         let snuff = move_to_hand(&mut s, "Snuff Out");
