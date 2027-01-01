@@ -212,21 +212,17 @@
 
   let stopsPending = $state<number | null>(null);
   let autoTap = $state(loadAutoTap());
-  let fullControl = $state<FullControlMode>('off');
-  let walkPace = $state<WalkPace>(loadWalkPace());
+  let untilPayment = $state(false);
+  const fullControl = $derived<FullControlMode>(gameStore.stops.auto_pass ? 'off' : untilPayment ? 'once' : 'hold');
+  let preferredPace = $state<WalkPace>(loadWalkPace());
+  const walkPace = $derived(fullControl === 'off' ? preferredPace : 'study');
 
   function setWalkPace(pace: WalkPace): void {
-    walkPace = pace;
+    preferredPace = pace;
     saveWalkPace(pace);
   }
 
   function toggleAutoTap(): void {
-    if (fullControl !== 'off') {
-      fullControl = 'off';
-      autoTap = true;
-      saveAutoTap(true);
-      return;
-    }
     autoTap = !autoTap;
     saveAutoTap(autoTap);
   }
@@ -407,12 +403,14 @@
     syncStopsToServer();
   }
 
-  function handleAutoPassChange(value: boolean): void {
-    gameStore.setAutoPass(value);
+  function setFullControl(mode: FullControlMode): void {
+    untilPayment = mode === 'once';
+    gameStore.setAutoPass(mode === 'off', !untilPayment);
     syncStopsToServer();
   }
 
   function handleResetStops(): void {
+    untilPayment = false;
     gameStore.resetStops();
     syncStopsToServer();
   }
@@ -625,13 +623,22 @@
   </div>
 {/snippet}
 
+{#snippet fullControlSwitch()}
+  <label class="setting flex items-center justify-between gap-3">
+    <span>Full control<small class="block text-ink-2">Pause at every priority choice, use Study and tap manually.</small></span>
+    <input type="checkbox" role="switch" data-testid="full-control-toggle" checked={fullControl !== 'off'}
+      onchange={event => setFullControl(event.currentTarget.checked ? 'hold' : 'off')} />
+  </label>
+{/snippet}
+
 {#snippet playSettings()}
+  <fieldset disabled={!inputReady}>{@render fullControlSwitch()}</fieldset>
   <div class="pace-setting" role="group" aria-label="Move pace" data-testid="menu-walk-pace">
     <span class="type-caption text-ink-2">Move pace</span>
     <div class="pace-options">
       {#each WALK_PACES as pace}
         <button type="button" class="btn btn-sm" class:btn-primary={walkPace === pace.id} class:btn-secondary={walkPace !== pace.id}
-          aria-pressed={walkPace === pace.id} onclick={() => setWalkPace(pace.id)}>{pace.label}</button>
+          disabled={fullControl !== 'off'} aria-pressed={walkPace === pace.id} onclick={() => setWalkPace(pace.id)}>{pace.label}</button>
       {/each}
     </div>
   </div>
@@ -640,7 +647,7 @@
   <fieldset disabled={!inputReady}>
     <legend class="sr-only">Stop controls</legend>
     <StopsPanel stops={gameStore.stops} onToggleStop={handleToggleStop} onStopOnStackChange={handleStopOnStackChange}
-      onAutoPassChange={handleAutoPassChange} onReset={handleResetStops} />
+      onReset={handleResetStops} />
   </fieldset>
 {/snippet}
 
@@ -749,7 +756,7 @@
       {autoTap}
       {fullControl}
       ontoggleautotap={toggleAutoTap}
-      onfullcontrol={mode => { fullControl = mode; }}
+      onfullcontrol={inputReady ? setFullControl : undefined}
       onautotap={handleAutoTap}
       {walkPace}
       onwalkpace={setWalkPace}
@@ -793,8 +800,9 @@
           <details>
             <summary class="type-caption cursor-pointer text-ink-2">Priority stops</summary>
             <div class="mt-2">
+              {@render fullControlSwitch()}
               <StopsPanel stops={gameStore.stops} onToggleStop={handleToggleStop} onStopOnStackChange={handleStopOnStackChange}
-                onAutoPassChange={handleAutoPassChange} onReset={handleResetStops} />
+                onReset={handleResetStops} />
             </div>
           </details>
           <ArtCredits />

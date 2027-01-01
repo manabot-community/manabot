@@ -8,7 +8,6 @@
     element?: HTMLDetailsElement | null;
     onToggleStop?: (side: StopSide, step: string) => void;
     onStopOnStackChange?: (value: boolean) => void;
-    onAutoPassChange?: (value: boolean) => void;
     onReset?: () => void;
   }
 
@@ -18,7 +17,6 @@
     element = $bindable(null),
     onToggleStop = undefined,
     onStopOnStackChange = undefined,
-    onAutoPassChange = undefined,
     onReset = undefined,
   }: Props = $props();
 
@@ -36,16 +34,6 @@
 
   <div class="space-y-3 pt-3">
     <p class="type-caption text-ink-2">Checked steps hold priority when you have a non-mana play. Declare attackers and Declare blockers stops hold only during active combat (while creatures are attacking). Unchecked steps pass automatically unless a stack response requires a stop. Changes may advance play immediately. Target, payment, attack and block choices still appear.</p>
-    <label class="flex items-center gap-2 text-ink-2">
-      <input
-        type="checkbox"
-        data-testid="auto-pass-toggle"
-        checked={stops.auto_pass}
-        onchange={(event) => onAutoPassChange?.(event.currentTarget.checked)}
-      />
-      Auto-pass outside stops
-    </label>
-
     <div class={stops.auto_pass ? '' : 'pointer-events-none opacity-50'}>
       <div class="grid grid-cols-[minmax(0,1fr)_5rem_6rem] items-center gap-y-1">
         <span></span>
@@ -80,7 +68,7 @@
       </label>
     </div>
 
-    <p class="type-caption text-ink-2">Pass Turn (F6) yields through checked stops and stack responses until the turn ends or a non-priority choice needs you. With Auto-pass outside stops off (Full control), every priority choice pauses.</p>
+    <p class="type-caption text-ink-2">Pass Turn (F6) yields through checked stops and stack responses until the turn ends or a non-priority choice needs you. With Full control on, every priority choice pauses.</p>
     <button
       class="type-label inline-block py-1 text-ink-2 underline underline-offset-2 hover:text-ink"
       data-testid="stops-reset"

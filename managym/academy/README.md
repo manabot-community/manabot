@@ -230,8 +230,8 @@ choosing.
 
 Academy uses native trivial-decision skipping, like every game runner: the
 engine resolves sole legal actions for either seat, so no forced prompt reaches
-a person or a policy. Turn off **Auto-pass outside stops** to enter **Full
-control** and surface every priority window that offers a real choice
+a person or a policy. Turn on **Full control** to use **Study** pace, pause
+**Auto-tap** and surface every priority window that offers a real choice
 (including empty combat and mana-only floats). Priority stop/F6 automation retains its
 Commands and is marked **auto** in the history; traces from before native
 skipping keep their recorded forced **Auto** steps. Training defaults,

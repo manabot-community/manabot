@@ -1599,8 +1599,8 @@
           { key: 'Tab', does: 'Next region: fields, hand, stack, choices, history' },
           { key: '← →', does: 'Step history when no control has focus; move within a region' },
           { key: 'Shift Enter', does: 'Pass turn: pass every priority window until it ends (also F6)' },
-          { key: 'Ctrl', does: 'Pause Auto-tap for the next payment (Full Control)' },
-          { key: 'Shift Ctrl', does: 'Hold Full Control across turns' },
+          { key: 'Ctrl', does: 'Full control through the next payment' },
+          { key: 'Shift Ctrl', does: 'Hold Full control across turns' },
         ]),
     { key: 'Esc', does: recording ? 'Close a menu or preview' : 'Cancel a drag; close a menu or preview; return to now' },
     ...(live || groupPreview !== undefined ? [{ key: 'Drag', does: 'Play a hand card, choose a target, assign a blocker, or box-select attackers', plain: true }] : []),
@@ -1812,8 +1812,10 @@
         aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" bind:this={keysButton} onclick={() => (keysOpen = !keysOpen)}><kbd>?</kbd></button>
       <!-- The bar says what is on; the controls are in Settings. A setting off its default is a chip here, and pressing it turns it back. -->
       {#if !recording && ontoggleautotap && (fullControl !== 'off' || !autoTap)}
-        <button type="button" class="chip type-caption" data-testid="chip-auto-tap" title={fullControl === 'hold' ? 'Full Control (hold) · Shift+Ctrl or click to resume Auto-tap' : fullControl === 'once' ? 'Full Control (next payment) · Ctrl or click to resume Auto-tap' : 'Auto-tap is off · click to turn it on'}
-          onclick={ontoggleautotap}>{fullControl === 'hold' ? 'Full control · hold' : fullControl === 'once' ? 'Full control' : 'Manual tap'}<span class="x" aria-hidden="true">×</span></button>
+        <button type="button" class="chip type-caption" data-testid="chip-auto-tap"
+          disabled={fullControl !== 'off' && !onfullcontrol}
+          title={fullControl === 'off' ? 'Turn Auto-tap on' : 'Leave Full control and restore your settings'}
+          onclick={() => fullControl === 'off' ? ontoggleautotap?.() : onfullcontrol?.('off')}>{fullControl === 'hold' ? 'Full control' : fullControl === 'once' ? 'Full control · once' : 'Manual tap'}<span class="x" aria-hidden="true">×</span></button>
       {/if}
       {#each chips as chip (chip.key)}
         <button type="button" class="chip type-caption" data-testid={`chip-${chip.key}`} title="Click to turn off" onclick={chip.clear}>{chip.label}<span class="x" aria-hidden="true">×</span></button>
@@ -1829,8 +1831,8 @@
             <section class="group" aria-label="Play">
               <p class="type-label text-ink-3">Play</p>
               {#if !recording && ontoggleautotap}
-                <label class="setting"><span>Auto-tap<small>{fullControl === 'hold' ? 'Full control is held · Shift+Ctrl resumes' : fullControl === 'once' ? 'Full control for the next payment · Ctrl resumes' : 'Ctrl pauses once · Shift+Ctrl holds full control'}</small></span>
-                  <input type="checkbox" role="switch" data-testid="auto-tap-toggle" data-full-control={fullControl} checked={fullControl === 'off' && autoTap} onchange={ontoggleautotap} /></label>
+                <label class="setting"><span>Auto-tap<small>{fullControl === 'once' ? 'Full control through the next payment' : 'Ctrl for full control through one payment · Shift+Ctrl to hold'}</small></span>
+                  <input type="checkbox" role="switch" data-testid="auto-tap-toggle" disabled={fullControl !== 'off'} checked={fullControl === 'off' && autoTap} onchange={ontoggleautotap} /></label>
               {/if}
               {#if menu?.play}{@render menu.play()}{/if}
             </section>
@@ -2362,7 +2364,7 @@
             <span class="walk-pace" role="group" aria-label="Move pace" data-testid="walk-pace">
               {#each WALK_PACES as pace}
                 <button type="button" class="pace-btn" class:on={walkPace === pace.id} aria-pressed={walkPace === pace.id}
-                  data-pace={pace.id} onclick={() => onwalkpace?.(pace.id)}>{pace.label}</button>
+                  disabled={fullControl !== 'off'} data-pace={pace.id} onclick={() => onwalkpace?.(pace.id)}>{pace.label}</button>
               {/each}
             </span>
           {/if}

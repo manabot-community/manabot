@@ -1343,8 +1343,8 @@ can trigger an ability. Usable also offers an activation that pays life,
 sacrifices a permanent or has another effect. **All** offers every legal
 mana activation at priority. With **Manual** payment you can select these abilities and choose a land’s output while paying. A deliberate float at priority also lets you choose its output. The setting follows you when you use **Swap play/draw** for the next game; swapping sides mid-game keeps each seat's native mana settings as started while browser **Auto-tap** stays with you.
 Your priority stops still determine which windows pause for a decision: with
-**Auto-pass outside stops** on, priority pauses only when you also have a
-non-mana play; turn it off for **Full control** to pause solely to float mana.
+**Full control** off, priority pauses only when you also have a
+non-mana play. Turn it on to pause solely to float mana.
 
 **When there is no plan to draw.** The primary button then shows only the
 cost, and a line under it says why when the game does:
@@ -1473,9 +1473,8 @@ attacks, or when you have no legal non-mana play, combat runs straight through
 and each automated pass is marked **auto** in the history.
 
 To hold up a response at another step — such as the opponent's upkeep — press
-the upper stop in the **Upkeep** cell of the step bar, or open **Menu**, keep
-**Auto-pass outside stops** checked, and check **Upkeep** under **Opponent
-turn**; the two are the same setting. Press an active stop such as **Attackers**
+the upper stop in the **Upkeep** cell of the step bar, or open **Settings → Stops** with
+**Full control** off and check **Upkeep** under **Opponent turn**. Press an active stop such as **Attackers**
 or **Blockers** on the step bar to change it to **Once** or **Off**.
 
 Each stop on the step bar has three states, and a press moves to the next:
@@ -1495,7 +1494,7 @@ game and its record do not change.
 **Your turn** and **Opponent turn** say whose turn contains the window. The
 available steps are upkeep, draw, first main, beginning of combat, declare
 attackers, declare blockers, combat damage, second main and end step. With
-**Auto-pass outside stops** on, a priority window pauses only when you have at
+**Full control** off, a priority window pauses only when you have at
 least one legal play other than passing priority and activating mana abilities
 (untapped lands or mana-producing abilities alone never hold priority, even with
 **Mana floats** enabled), and either the stack is nonempty (with stack stops on)
@@ -1509,7 +1508,7 @@ set a stop on **Beginning of combat** or turn on **Full control**.
 
 | Setting | Default and effect |
 |---|---|
-| **Auto-pass outside stops** | On. Automatically passes priority outside active stops, and whenever your only legal actions are passing and mana abilities. Turn it off for **Full control** (the Menu badge reads **full control** and the step bar reads **Full control: every priority choice pauses**): every priority window with more than one legal action pauses, including empty-combat windows (**Beginning of combat**, **Declare attackers** and **End of combat**) and mana floats. |
+| **Full control** | Off. Turn it on to pause at every priority window with a real choice, including empty combat and mana floats. It sets the move pace to **Study** and pauses **Auto-tap**. Turning it off restores your pace, Auto-tap preference and priority stops. Press **Ctrl** for Full control through the next payment or **Shift+Ctrl** to hold it across turns. |
 | **Your turn** | Stops in **First main**, **Declare attackers** (while attacking), **Declare blockers** (while attacking) and **Second main**. |
 | **Opponent turn** | Stops in **Declare attackers** (while attacking), **Declare blockers** (while attacking) and **End step**. |
 | **Stop when the stack offers a response choice** | On. Pauses whenever the stack is nonempty and you have a non-mana play, even at an unchecked step. |
@@ -1523,8 +1522,7 @@ game's server settings.
 
 When **Pass Turn (F6)** is available, activating it yields through priority
 windows, including checked stops and stack responses, until the turn ends or
-a non-priority decision needs you. In **Full control** (with **Auto-pass
-outside stops** off), priority windows continue to appear. Automatic passes are
+a non-priority decision needs you. In **Full control**, priority windows continue to appear. Automatic passes are
 marked **auto** in the history and recording. The move pace does not change
 these settings.
 
@@ -1683,7 +1681,7 @@ Resting on the caption also pauses it.
 
 The wider ticks under the caption mark longer beats. Click one to hold the
 board there, or choose **Replay turn** to see the turn's beats again. Change
-the pace here or in **Game → Move pace**. **Study** gives each beat 75% more
+the pace here or in **Settings → Move pace**. **Study** gives each beat 75% more
 time. With **Off** or reduced motion, the board stays at now and you can
 still step through the turn by hand.
 
@@ -2602,9 +2600,8 @@ browser. The invariants that follow:
   like every game runner: a sole legal action, for
   either seat, never reaches a person or policy.
 - **Automation stays identifiable.** Priority-stop and F6 automation retain
-  their Commands and appear as **Auto** in live and replay logs. Turning off
-  **Auto-pass outside stops** in the Stops panel enters **Full control** and
-  surfaces every priority window with a real choice. Traces from before native
+  their Commands and appear as **Auto** in live and replay logs. Turning on
+  **Full control** surfaces every priority window with a real choice. Traces from before native
   skipping keep their recorded forced Auto steps.
 - **Replay and fork identity.** Live Play, Watch and Replay use one decision
   renderer. **Play on from here** forks a saved played game by replaying its

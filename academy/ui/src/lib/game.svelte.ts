@@ -419,8 +419,8 @@ export class GameStore {
     this.updateStops({ ...this.stops, stop_on_stack: value });
   }
 
-  setAutoPass(value: boolean): void {
-    this.updateStops({ ...this.stops, auto_pass: value });
+  setAutoPass(value: boolean, persist: boolean): void {
+    this.updateStops({ ...this.stops, auto_pass: value }, persist);
   }
 
   resetStops(): void {

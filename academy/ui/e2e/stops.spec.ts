@@ -56,7 +56,7 @@ async function openStopsPanel(page: Page): Promise<void> {
   if ((await panel.getAttribute('open')) === null) {
     await panel.locator('summary').first().click();
   }
-  await expect(page.getByTestId('auto-pass-toggle').first()).toBeVisible();
+  await expect(page.getByTestId('full-control-toggle')).toBeVisible();
 }
 
 async function updateSeq(page: Page): Promise<number> {
@@ -108,6 +108,44 @@ async function playUntilComparisonTurn(page: Page): Promise<number> {
   throw new Error(`game did not reach turn ${COMPARISON_TURN} within ${MAX_ACTIONS} actions`);
 }
 
+test('Full control links priority, Study and manual payment without overwriting preferences', async ({ page }) => {
+  await page.goto(SETUP);
+  await expect(page.getByTestId('connection-badge')).toHaveText('connected', { timeout: 15_000 });
+  await page.getByTestId('opponent-select').selectOption('random');
+  await page.getByRole('button', { name: 'Start game' }).first().click();
+  await expect(page.getByTestId('game')).toBeVisible({ timeout: 15_000 });
+  await openMenu(page);
+
+  const pace = page.getByTestId('menu-walk-pace');
+  const tap = page.getByTestId('auto-tap-toggle');
+  const full = page.getByTestId('full-control-toggle');
+  await expect(tap).toBeChecked();
+  await expect(pace.getByText('Brisk')).toHaveAttribute('aria-pressed', 'true');
+  await setCheckbox(page, 'full-control-toggle', true);
+  await expect(page.getByTestId('stop-bar')).toContainText('every priority choice pauses');
+  await expect(tap).not.toBeChecked();
+  await expect(tap).toBeDisabled();
+  await expect(pace.getByText('Study')).toHaveAttribute('aria-pressed', 'true');
+  await expect(pace.getByText('Off')).toBeDisabled();
+
+  await setCheckbox(page, 'full-control-toggle', false);
+  await expect(tap).toBeChecked();
+  await expect(pace.getByText('Brisk')).toHaveAttribute('aria-pressed', 'true');
+  await tap.click();
+  await pace.getByText('Off').click();
+  await page.keyboard.press('Control');
+  await expect(full).toBeChecked();
+  await expect(full).toBeEnabled();
+  await expect(page.getByTestId('chip-auto-tap')).toContainText('once');
+  await page.keyboard.press('Shift+Control');
+  await expect(page.getByTestId('chip-auto-tap')).not.toContainText('once');
+  await expect(full).toBeEnabled();
+  await page.getByTestId('chip-auto-tap').click();
+  await expect(full).not.toBeChecked();
+  await expect(pace.getByText('Off')).toHaveAttribute('aria-pressed', 'true');
+  await expect(tap).not.toBeChecked();
+});
+
 test('stops cut inputs to the same turn boundary, log keeps narrating', async ({ page }) => {
   await page.goto(SETUP);
   await expect(page.getByTestId('connection-badge')).toHaveText('connected', {
@@ -120,9 +158,11 @@ test('stops cut inputs to the same turn boundary, log keeps narrating', async ({
   await selectDeck(page, 'hero', 'interactive');
   await selectDeck(page, 'villain', 'interactive');
 
+  // Measure decision count independently of the time spent reading each beat.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   // ---- Run 1: no-stops baseline (Full control: auto-pass off). ----
   await openStopsPanel(page);
-  await setCheckbox(page, 'auto-pass-toggle', false);
+  await setCheckbox(page, 'full-control-toggle', true);
   await expect(page.getByTestId('stops-panel').locator('summary')).toContainText('full control');
 
   await page.getByRole('button', { name: 'Start game' }).first().click();
@@ -132,7 +172,7 @@ test('stops cut inputs to the same turn boundary, log keeps narrating', async ({
 
   // ---- Run 2: same seed, stops on main phases only. ----
   await openStopsPanel(page);
-  await setCheckbox(page, 'auto-pass-toggle', true);
+  await setCheckbox(page, 'full-control-toggle', false);
   await setCheckbox(page, 'stop-my-main1', true);
   await setCheckbox(page, 'stop-my-main2', true);
   await setCheckbox(page, 'stop-opponent-end_step', false);
