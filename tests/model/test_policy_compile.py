@@ -18,7 +18,12 @@ from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.compile_cache import cache_key
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import Inference, Policy, _program_shapes_spec
+from manabot.backends.torch.policy import (
+    Inference,
+    Policy,
+    _program_shapes_spec,
+    attend_packed,
+)
 from manabot.policy.config import Backbone
 from manabot.policy.input import InputBatch, JaggedPrograms
 from manabot.policy.prepare import Prepared
@@ -41,6 +46,21 @@ def _cpu_packed_attention(q, k, v, offsets, _max_length):
         .squeeze(0)
         .transpose(0, 1)
     )
+
+
+def test_frozen_cpu_attention_keeps_ragged_sequences_separate() -> None:
+    lengths = (5, 2, 7)
+    offsets = torch.tensor([0, 5, 7, 14])
+    generator = torch.Generator().manual_seed(609)
+    projections = [torch.randn(14, 2, 8, generator=generator) for _ in range(3)]
+    expected = _cpu_packed_attention(*projections, offsets, max(lengths))
+    with (
+        torch.inference_mode(),
+        patch("manabot.backends.torch.policy.attend_jagged") as nested,
+    ):
+        actual = attend_packed(*projections, offsets, max(lengths), lengths)
+        nested.assert_not_called()
+    torch.testing.assert_close(actual, expected)
 
 
 def test_policy_collection_stays_eager_on_cpu(

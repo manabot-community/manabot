@@ -10,7 +10,7 @@ from collections.abc import Iterable, Sequence
 import concurrent.futures
 from contextlib import ExitStack, suppress
 from copy import deepcopy
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import datetime, timedelta, timezone
 from functools import cache
 import hashlib
@@ -1345,7 +1345,13 @@ class GameSession:
             raise ValueError("game_stopped: That game stopped and cannot be resumed.")
         source = retained.trace
         tracks = source.get("presentation_tracks")
-        config = GameConfig(**source["config"])
+        stored_config = source["config"]
+        if stored_config.keys() - {item.name for item in fields(GameConfig)}:
+            raise ValueError(
+                "game_config_unsupported: This saved game uses settings this server "
+                "doesn't support. Start a new game."
+            )
+        config = GameConfig(**stored_config)
         if config.watch_players is not None or config.seed is None or tracks is None:
             raise ValueError("game_stopped: That game has no record to resume.")
         seat_swaps = list(source.get("seat_swaps") or ())

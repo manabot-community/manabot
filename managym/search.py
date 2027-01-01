@@ -768,6 +768,22 @@ def sample_search_target(target: FloatArray, *, seed: int) -> int:
     return int(supported[at])
 
 
+def _rollout_batches(
+    worlds: Sequence[PhysicalSearchWorld], actions: Sequence[int], limit: int | None
+) -> Iterator[tuple[Sequence[PhysicalSearchWorld], slice]]:
+    """Partition the world/action product without changing its row order."""
+    if limit is None:
+        yield worlds, slice(0, len(actions))
+        return
+    worlds_per_batch = max(1, limit // len(actions))
+    for world_start in range(0, len(worlds), worlds_per_batch):
+        for action_start in range(0, len(actions), limit):
+            yield (
+                worlds[world_start : world_start + worlds_per_batch],
+                slice(action_start, min(action_start + limit, len(actions))),
+            )
+
+
 def search_decision_stages(
     runner: PolicyRunner,
     env: managym.Env,
@@ -779,6 +795,7 @@ def search_decision_stages(
     threads: int = 8,
 ) -> Iterator[SearchDecision]:
     """Yield completed stages sharing one sample prefix and a decision deadline."""
+    started = time.perf_counter()
     yield from _search_decision_stages(
         runner,
         env,
@@ -787,7 +804,8 @@ def search_decision_stages(
         seed=seed,
         probe_worlds=probe_worlds,
         threads=threads,
-        started=time.perf_counter(),
+        started=started,
+        deadline=started + spec.decision_seconds,
         neural=None,
     )
 
@@ -802,7 +820,9 @@ def _search_decision_stages(
     probe_worlds: int,
     threads: int,
     started: float,
+    deadline: float,
     neural: BotDecision | None,
+    max_branches: int | None = None,
 ) -> Iterator[SearchDecision]:
     """Hosted Play supplies the already sampled root and its original clock."""
     unavailable = search_unavailable(runner)
@@ -817,7 +837,6 @@ def _search_decision_stages(
         raise SearchError(
             "mirror_invalid_view", "Search requires the chooser's current view."
         )
-    deadline = started + spec.decision_seconds
 
     def check() -> None:
         if time.perf_counter() >= deadline:
@@ -895,28 +914,30 @@ def _search_decision_stages(
         worlds = list(islice(samples, total - completed))
         values = np.full_like(base, np.nan)
         if worlds:
-            root = Root.from_physical_worlds(viewer, worlds, actions)
-            (result,) = rollout_values(
-                [root],
-                evaluate,
-                layout,
-                depth=spec.depth,
-                threads=threads,
-                check=check,
-            )
-            for row, world in enumerate(worlds):
-                sums += result.values[row]
-                for col, action in enumerate(actions):
-                    evidence.append(
-                        {
-                            "world_seed": world.seed,
-                            "rollout_seed": root.rollout_seeds[row][col],
-                            "action": action,
-                            "commands": int(result.commands[row, col]),
-                            "value": float(result.values[row, col]),
-                            "terminal": bool(result.terminal[row, col]),
-                        }
-                    )
+            for batch, action_slice in _rollout_batches(worlds, actions, max_branches):
+                batch_actions = actions[action_slice]
+                root = Root.from_physical_worlds(viewer, batch, batch_actions)
+                (result,) = rollout_values(
+                    [root],
+                    evaluate,
+                    layout,
+                    depth=spec.depth,
+                    threads=threads,
+                    check=check,
+                )
+                for row, world in enumerate(batch):
+                    sums[action_slice] += result.values[row]
+                    for col, action in enumerate(batch_actions):
+                        evidence.append(
+                            {
+                                "world_seed": world.seed,
+                                "rollout_seed": root.rollout_seeds[row][col],
+                                "action": action,
+                                "commands": int(result.commands[row, col]),
+                                "value": float(result.values[row, col]),
+                                "terminal": bool(result.terminal[row, col]),
+                            }
+                        )
             values[actions] = sums / total
             try:
                 target = regularized_update(

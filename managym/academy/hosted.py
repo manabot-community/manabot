@@ -13,13 +13,11 @@ from managym.search import SearchConfig, SearchError, _search_decision_stages
 HostedMode = Literal["neural", "neural_search"]
 HOSTED_SEARCH = SearchConfig(worlds=4, depth=1, decision_seconds=2)
 
-# Never queue expired decisions behind a synchronous forward. The Fly guest
-# shares one evaluator and has room for two overlapping games' search buffers.
-_CONCURRENCY = 2
-_WORKERS = ThreadPoolExecutor(
-    max_workers=_CONCURRENCY, thread_name_prefix="hosted-play"
-)
-_SLOTS = BoundedSemaphore(_CONCURRENCY)
+# Run one hosted Play job at a time, including native rollout preparation.
+# A late forward keeps its slot until it returns, so timeouts cannot pile up work.
+_WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="hosted-play")
+_SLOT = BoundedSemaphore(1)
+_ROLLOUT_BATCH_SIZE = 4
 
 
 class HostedOpponent:
@@ -33,15 +31,18 @@ class HostedOpponent:
         self.calls = 0
         self.last_decision: BotDecision | None = None
         self.fallback: Literal["neural", "pass_or_first"] | None = None
-        self._pending: Future[BotDecision] | None = None
+        self._pending: Future[BotDecision | None] | None = None
         self._observations: list[managym.Observation] = []
 
     def observe(self, obs: managym.Observation) -> None:
         # Keep the session's observe/choose/close order without holding up
         # authority commits while a late forward drains.
-        self._observations.append(obs)
-        if self._pending is None or self._pending.done():
-            self._flush()
+        if self._pending is not None and not self._pending.done():
+            self._observations.append(obs)
+            return
+        self._pending = None
+        self._flush()
+        self.runner.observe(obs)
 
     def _flush(self) -> None:
         observations, self._observations = self._observations, []
@@ -55,10 +56,11 @@ class HostedOpponent:
             finally:
                 self.runner.close()
 
-        if self._pending is None:
+        pending, self._pending = self._pending, None
+        if pending is None:
             finish(None)
         else:
-            self._pending.add_done_callback(finish)
+            pending.add_done_callback(finish)
 
     def __call__(self, env: managym.Env, obs: managym.Observation) -> int:
         started = perf_counter()
@@ -70,11 +72,10 @@ class HostedOpponent:
         if job is not None:
             done, _ = wait([job], timeout=max(0, deadline - perf_counter()))
             if done:
-                try:
-                    self.last_decision = job.result()
-                except SearchError as exc:
-                    if exc.reason != "mirror_deadline_exceeded":
-                        raise
+                self._pending = None
+                self.last_decision = job.result()
+            else:
+                job.cancel()
         if self.last_decision is None:
             if root.done():
                 self.last_decision = root.result()
@@ -92,23 +93,24 @@ class HostedOpponent:
         started: float,
         deadline: float,
         root: Future[BotDecision],
-    ) -> Future[BotDecision] | None:
+    ) -> Future[BotDecision | None] | None:
         if self._pending is not None:
             _, busy = wait([self._pending], timeout=max(0, deadline - perf_counter()))
             if busy:
                 return None
-        if not _SLOTS.acquire(timeout=max(0, deadline - perf_counter())):
+            self._pending = None
+        if not _SLOT.acquire(timeout=max(0, deadline - perf_counter())):
             return None
         try:
             self._flush()
             seed = (self.seed * 1_000_003 + self.calls + 1) % 2**63
-            self._pending = _WORKERS.submit(
-                self._propose, env.clone_env(), obs, seed, started, root
+            self._pending = _WORKER.submit(
+                self._propose, env.clone_env(), obs, seed, started, deadline, root
             )
         except BaseException:
-            _SLOTS.release()
+            _SLOT.release()
             raise
-        self._pending.add_done_callback(lambda _: _SLOTS.release())
+        self._pending.add_done_callback(lambda _: _SLOT.release())
         return self._pending
 
     def _propose(
@@ -117,26 +119,35 @@ class HostedOpponent:
         obs: managym.Observation,
         seed: int,
         started: float,
+        deadline: float,
         root: Future[BotDecision],
-    ) -> BotDecision:
-        if perf_counter() >= started + HOSTED_SEARCH.decision_seconds:
-            raise SearchError("mirror_deadline_exceeded", "No time left for Neural.")
-        neural = self.runner._propose(env, obs, search=None)
-        if perf_counter() >= started + HOSTED_SEARCH.decision_seconds:
-            raise SearchError("mirror_deadline_exceeded", "Neural exceeded the clock.")
-        if self.search is None:
-            return neural
-        root.set_result(neural)
-        return next(
-            _search_decision_stages(
-                self.runner,
-                env,
-                obs,
-                self.search,
-                seed=seed,
-                probe_worlds=4,
-                threads=2,
-                started=started,
-                neural=neural,
+    ) -> BotDecision | None:
+        if perf_counter() >= deadline:
+            return None
+        try:
+            neural = self.runner._propose(env, obs, search=None)
+            if perf_counter() >= deadline:
+                return None
+            if self.search is None:
+                return neural
+            root.set_result(neural)
+            return next(
+                _search_decision_stages(
+                    self.runner,
+                    env,
+                    obs,
+                    self.search,
+                    seed=seed,
+                    probe_worlds=4,
+                    threads=2,
+                    started=started,
+                    deadline=min(deadline, started + self.search.decision_seconds),
+                    neural=neural,
+                    max_branches=_ROLLOUT_BATCH_SIZE,
+                )
             )
-        )
+        except SearchError as exc:
+            if exc.reason != "mirror_deadline_exceeded":
+                raise
+            # Expected expiry must leave no traceback holding the rollout.
+            return None

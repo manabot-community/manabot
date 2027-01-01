@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from contextlib import closing
 from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
+import sqlite3
 
 from fastapi.testclient import TestClient
 import pytest
@@ -567,6 +569,32 @@ def test_hosted_opponent_rejects_unknown_modes(hosted_env, bad) -> None:
         assert not server.LIVE_GAMES
 
 
+def test_hosted_resume_refuses_unknown_saved_config(hosted_env, tmp_path: Path) -> None:
+    client, _ = hosted_env
+    with client.websocket_connect("/ws/play") as ws:
+        game_id = _start(ws)["game"]
+    server.evict_game(game_id, "test_eviction")
+    stored = "SELECT status, revision, trace_json FROM attempts WHERE id=?"
+    with closing(sqlite3.connect(tmp_path / "play.sqlite", autocommit=True)) as db:
+        db.execute(
+            "UPDATE attempts SET trace_json=json_set(trace_json, "
+            "'$.config.future_setting', true) WHERE id=?",
+            (game_id,),
+        )
+        before = db.execute(stored, (game_id,)).fetchone()
+
+        with client.websocket_connect("/ws/play") as ws:
+            ws.send_json({"type": "resume", "game": game_id})
+            reply = settled_message(ws)
+            assert reply["type"] == "error"
+            assert reply["message"].startswith("game_config_unsupported: ")
+            assert "Start a new game." in reply["message"]
+            assert game_id not in server.LIVE_GAMES
+            assert _start(ws)["type"] == "observation"
+
+        assert db.execute(stored, (game_id,)).fetchone() == before
+
+
 def test_hosted_search_records_preset_and_rematch_overrides(hosted_env) -> None:
     from tests.academy.test_played_analysis import RecommendedFactory
 
@@ -592,8 +620,9 @@ def test_hosted_search_records_preset_and_rematch_overrides(hosted_env) -> None:
         assert (spec["worlds"], spec["depth"], spec["decision_seconds"]) == (4, 1, 2)
         first = trace["events"][0]["bot_decision"]
         assert first["mirror"]["worlds"] == 4
+        assert first["mirror"]["rollouts"] == 8
         assert first["mirror"]["prior"] == pytest.approx([1 / 3, 2 / 3])
-        assert factory.sessions[0].batch_sizes[0] == 8
+        assert factory.sessions[0].batch_sizes[:2] == [4, 4]
         index = client.get(f"/api/traces/{reply['game']}/recording").json()
         assert index["decklists"] == "open"
         assert index["hosted_mode"] == "neural_search"
@@ -653,6 +682,9 @@ def test_hosted_deadline_keeps_only_completed_work(
             reply = _start(ws, hosted_mode="neural_search", human_seat=1)
             assert reply["type"] == "observation", reply
             assert not reply["mirror_retry"]
+            opponent = server.LIVE_GAMES[reply["game"]].game.villain_policy
+            pending = opponent._pending
+            assert pending is not None and not pending.done()
             trace = trace_store.load_trace(reply["game"])
             counts = {"neural": 0, "pass_or_first": 0}
             counts[expected] = 1
@@ -747,3 +779,53 @@ def test_hosted_sealed_deal_and_admission(
         assert msg["opponent"]["sha256"] == registry.descriptor("manabot").id
         assert msg["setup"]["decklists"] == "open"
         assert msg["setup"]["villain_deck_pool"] == "pool:held-out"
+
+        # A timed-out worker must finish without storing an exception traceback
+        # containing the cloned game and its rollout buffers on the Future.
+        assert pending.result(timeout=5) is None
+
+
+def test_hosted_timeout_holds_the_only_inference_slot(hosted_env, monkeypatch) -> None:
+    from dataclasses import replace
+    from threading import Event
+
+    from managym.academy import hosted
+    from tests.academy.test_played_analysis import ReadingSession, RecommendedFactory
+
+    client, _ = hosted_env
+    factory = RecommendedFactory()
+    set_policy_registry(
+        build_policy_registry(policies={"reader": factory}, discover=False)
+    )
+    monkeypatch.setattr(
+        hosted, "HOSTED_SEARCH", replace(hosted.HOSTED_SEARCH, decision_seconds=0.5)
+    )
+    release = Event()
+    entrants = []
+    original = ReadingSession.choose
+
+    def stalled(session, view):
+        entrants.append(session)
+        assert release.wait(5), "the live decision waited for overdue work"
+        return original(session, view)
+
+    monkeypatch.setattr(ReadingSession, "choose", stalled)
+    with (
+        client.websocket_connect("/ws/play") as first,
+        client.websocket_connect("/ws/play") as second,
+    ):
+        try:
+            reply = _start(first, human_seat=1)
+            opponent = server.LIVE_GAMES[reply["game"]].game.villain_policy
+            pending = opponent._pending
+            assert pending is not None and not pending.done()
+            reply = _start(second, human_seat=1)
+            assert reply["type"] == "observation", reply
+            assert trace_store.load_trace(reply["game"])["hosted_fallbacks"] == {
+                "pass_or_first": 1,
+                "neural": 0,
+            }
+            assert len(entrants) == 1 and entrants[0] is factory.sessions[0]
+        finally:
+            release.set()
+        assert pending.result(timeout=5) is None

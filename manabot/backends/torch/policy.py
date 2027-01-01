@@ -262,22 +262,49 @@ def multiplicity_keys(
     return q, k, F.pad(v, (0, extra + 1))
 
 
+def _attend_sequence(q: Tensor, k: Tensor, v: Tensor) -> Tensor:
+    # Use a four-dimensional view so CPU SDPA can select its fused kernel.
+    return (
+        F.scaled_dot_product_attention(
+            *(part.transpose(0, 1).unsqueeze(0) for part in (q, k, v))
+        )
+        .squeeze(0)
+        .transpose(0, 1)
+    )
+
+
+def _uses_host_lengths(device: str) -> bool:
+    return device == "mps" or (
+        device == "cpu"
+        and not torch.compiler.is_compiling()
+        and torch.is_inference_mode_enabled()
+    )
+
+
 def attend_packed(
     q: Tensor,
     k: Tensor,
     v: Tensor,
     offsets: Tensor,
     max_length: int,
-    mps_lengths: tuple[int, ...],
+    host_lengths: tuple[int, ...],
 ) -> Tensor:
     """Attend within each sequence in packed [tokens, heads, head width] coordinates."""
     if offsets.shape[0] == 2:
-        return (
-            F.scaled_dot_product_attention(
-                *(part.transpose(0, 1).unsqueeze(0) for part in (q, k, v))
-            )
-            .squeeze(0)
-            .transpose(0, 1)
+        return _attend_sequence(q, k, v)
+    if q.device.type == "cpu" and host_lengths:
+        # CPU jagged SDPA copies the packed batch to strided nested tensors
+        # and materializes attention weights for every sequence at once.
+        return torch.cat(
+            [
+                _attend_sequence(*parts)
+                for parts in zip(
+                    q.split(host_lengths),
+                    k.split(host_lengths),
+                    v.split(host_lengths),
+                    strict=True,
+                )
+            ]
         )
     if q.device.type == "mps":
         # Jagged SDPA is unavailable on MPS.
@@ -287,9 +314,9 @@ def attend_packed(
                     a.transpose(0, 1), b.transpose(0, 1), c.transpose(0, 1)
                 ).transpose(0, 1)
                 for a, b, c in zip(
-                    q.split(mps_lengths),
-                    k.split(mps_lengths),
-                    v.split(mps_lengths),
+                    q.split(host_lengths),
+                    k.split(host_lengths),
+                    v.split(host_lengths),
                     strict=True,
                 )
             ]
@@ -375,13 +402,13 @@ class ProgramBlock(GraphAttention):
         tokens: Tensor,
         offsets: Tensor,
         max_length: int,
-        mps_lengths: tuple[int, ...],
+        host_lengths: tuple[int, ...],
         cos: Tensor,
         sin: Tensor,
     ) -> Tensor:
         q, k, v = self.project_qkv(tokens)
         q, k = apply_rope(q, k, cos, sin)
-        attention = attend_packed(q, k, v, offsets, max_length, mps_lengths)
+        attention = attend_packed(q, k, v, offsets, max_length, host_lengths)
         tokens = tokens + self.output(attention.reshape_as(tokens))
         return tokens + self.mlp(self.mlp_norm(tokens))
 
@@ -408,13 +435,13 @@ class BoardBlock(GraphAttention):
         edges: Edges,
         offsets: Tensor,
         max_nodes: int,
-        mps_lengths: tuple[int, ...],
+        host_lengths: tuple[int, ...],
         log_count: Tensor,
     ) -> Tensor:
         q, k, v = self.project_qkv(nodes)
         head_width = v.shape[-1]
         q, k, v = multiplicity_keys(q, k, v, log_count)
-        attention = attend_packed(q, k, v, offsets, max_nodes, mps_lengths)
+        attention = attend_packed(q, k, v, offsets, max_nodes, host_lengths)
         nodes = nodes + self.output(attention[..., :head_width].reshape_as(nodes))
         state = self.message_norm(nodes)
         message = F.gelu(
@@ -517,7 +544,7 @@ class BoardEncoder(nn.Module):
                 schedule.offsets,
                 schedule.positions,
                 max(schedule.lengths),
-                schedule.lengths if table.words.device.type == "mps" else (),
+                schedule.lengths if _uses_host_lengths(table.words.device.type) else (),
             )
         numbers = table.numbers.to(self.number.weight.dtype)
         tokens = self.words(table.words) + self.number(numbers.unsqueeze(-1))
@@ -535,7 +562,7 @@ class BoardEncoder(nn.Module):
         offsets: Tensor,
         positions: Tensor,
         max_length: int,
-        mps_lengths: tuple[int, ...] = (),
+        host_lengths: tuple[int, ...] = (),
     ) -> Tensor:
         """Contextualize long programs from tensors and one host length (compilable)."""
         assert self.program_norm is not None
@@ -545,7 +572,7 @@ class BoardEncoder(nn.Module):
         angles = positions[:, None].float() * self.rope_frequencies
         cos, sin = angles.cos()[:, None, :], angles.sin()[:, None, :]
         for layer in self.transformer:
-            hidden = layer(hidden, offsets, max_length, mps_lengths, cos, sin)
+            hidden = layer(hidden, offsets, max_length, host_lengths, cos, sin)
         hidden = self.program_norm(hidden).to(tokens.dtype)
         return tokens.index_copy(0, gather, hidden)
 
@@ -664,10 +691,12 @@ class BoardEncoder(nn.Module):
             message_weights(source, target, offered, counts),
         )
         log_count = counts.log()
-        mps_lengths = graph.node_lengths if nodes.device.type == "mps" else ()
+        host_lengths = (
+            graph.node_lengths if _uses_host_lengths(nodes.device.type) else ()
+        )
         for block in self.blocks:
             nodes = block(
-                nodes, edges, graph.node_offsets, max_nodes, mps_lengths, log_count
+                nodes, edges, graph.node_offsets, max_nodes, host_lengths, log_count
             )
         return EncodedBoard(self.norm(nodes), bindings)
 
