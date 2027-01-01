@@ -496,7 +496,13 @@ just played selected and no confirmation dialog; the game you left stays
 unfinished in **History** with a **Resume** link. Until it is resumed, `/`
 opens setup rather than that game.
 
-To use your own decks, open setup, expand **Import decklist files**
+In hosted play, choose **Import deck** and select a 60-card preset or paste
+your own list. You can edit the cards and check the mana curve before you
+play. A 60-card list defaults to a mirror match. To play against another
+list, choose **Import opponent deck…** under **Manabot's deck**, pick a
+preset or paste a list, then select **Start game**.
+
+In local setup, expand **Import decklist files**
 and check **Use imported decks for the next game**. Upload a UTF-8 `.txt` or
 `.dek` file for both **Your deck** and **Opponent deck**, or paste each list
 into its source box. Write one `count card name` per line, with optional

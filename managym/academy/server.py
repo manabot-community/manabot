@@ -135,6 +135,7 @@ from .deck_pools import (
     resolve_deck_pool,
     set_deck_pools,
 )
+from .deck_presets import DECK_PRESETS, DeckPreset
 from .deck_sources import (
     import_deck_from_url,
     inspect_decklist_source,
@@ -3816,6 +3817,11 @@ async def get_opponents() -> dict[str, Any]:
             "watch_players": [],
         }
     return catalog
+
+
+@app.get("/api/deck-presets")
+def get_deck_presets() -> dict[str, tuple[DeckPreset, ...]]:
+    return {"presets": DECK_PRESETS}
 
 
 @app.get("/api/deck-pools")

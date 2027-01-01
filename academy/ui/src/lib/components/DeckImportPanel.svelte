@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { DeckFilePayload } from '$lib/game.svelte';
   import { saveKeptDeck, type KeptDeck } from '$lib/kept-decks';
 
@@ -30,6 +30,13 @@
     notes: string[];
   }
 
+  interface DeckPreset {
+    id: string;
+    name: string;
+    description: string;
+    source: string;
+  }
+
   interface Props {
     label: string;
     initial?: DeckFilePayload | null;
@@ -49,6 +56,7 @@
   let deckName = $state(startDeck?.name ?? '');
   let filename = $state(startDeck?.filename ?? 'deck.txt');
   let rawSource = $state(startDeck?.source ?? '');
+  let presets = $state<DeckPreset[]>([]);
 
   let inspecting = $state(false);
   let inspection = $state<DeckInspection | null>(null);
@@ -57,6 +65,29 @@
 
   let inspectSeq = 0;
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+
+  onMount(() => {
+    void fetch('/api/deck-presets')
+      .then(async response => {
+        if (response.ok) presets = (await response.json()).presets;
+      })
+      .catch(() => { /* Paste, file and URL imports work without presets. */ });
+    if (startDeck) inspectSource(startDeck.source);
+    return () => {
+      clearTimeout(debounceTimer);
+      inspectSeq++;
+    };
+  });
+
+  function loadPreset(preset: DeckPreset): void {
+    urlInput = '';
+    urlNotice = null;
+    urlError = null;
+    deckName = preset.name;
+    filename = `${preset.id}.txt`;
+    rawSource = preset.source;
+    inspectSource(rawSource);
+  }
 
   const curveMax = $derived(
     Math.max(1, ...(inspection?.mana_curve.map(bucket => bucket.count) ?? [1])),
@@ -75,17 +106,22 @@
     }
   }
 
-  async function runInspect(sourceText: string): Promise<void> {
+  function inspectSource(sourceText: string, delay = 0): void {
+    clearTimeout(debounceTimer);
     const seq = ++inspectSeq;
     savedMessage = null;
-    if (!sourceText.trim()) {
-      inspecting = false;
-      inspectError = null;
-      emitInspection(null);
-      return;
-    }
-    inspecting = true;
     inspectError = null;
+    emitInspection(null);
+    inspecting = Boolean(sourceText.trim());
+    if (!inspecting) return;
+    if (delay) {
+      debounceTimer = setTimeout(() => void runInspect(sourceText, seq), delay);
+    } else {
+      void runInspect(sourceText, seq);
+    }
+  }
+
+  async function runInspect(sourceText: string, seq: number): Promise<void> {
     try {
       const response = await fetch('/api/decklists/inspect', {
         method: 'POST',
@@ -107,20 +143,10 @@
     } catch (error) {
       if (seq === inspectSeq) {
         inspectError = error instanceof Error ? error.message : 'Could not inspect decklist.';
-        emitInspection(null);
       }
     } finally {
       if (seq === inspectSeq) inspecting = false;
     }
-  }
-
-  function scheduleInspect(sourceText: string): void {
-    clearTimeout(debounceTimer);
-    if (!sourceText.trim()) {
-      void runInspect('');
-      return;
-    }
-    debounceTimer = setTimeout(() => void runInspect(sourceText), 240);
   }
 
   async function fetchUrl(): Promise<void> {
@@ -145,6 +171,10 @@
         return;
       }
       if (data.status === 'ok') {
+        clearTimeout(debounceTimer);
+        inspectSeq++;
+        inspecting = false;
+        inspectError = null;
         rawSource = data.source ?? '';
         deckName = data.name ?? '';
         filename = `${data.provider ?? 'deck'}.txt`;
@@ -175,7 +205,7 @@
       }
       urlNotice = null;
       urlError = null;
-      await runInspect(rawSource);
+      inspectSource(rawSource);
     } catch {
       inspectError = 'Could not read this file as UTF-8 text.';
     }
@@ -197,7 +227,7 @@
       return !bad.has(candidate);
     });
     rawSource = kept.join('\n').trim() + '\n';
-    void runInspect(rawSource);
+    inspectSource(rawSource);
   }
 
   function saveDeck(): void {
@@ -212,7 +242,8 @@
     savedMessage = `Saved “${resolvedName}” to My decks.`;
   }
 
-  function onNameInput(): void {
+  function onNameInput(name: string): void {
+    deckName = name;
     if (inspection?.admitted) emitInspection(inspection);
   }
 </script>
@@ -242,6 +273,22 @@
     {/if}
   </div>
 
+  {#if presets.length}
+    <div role="group" aria-label={`${label} presets`} class="type-label flex flex-wrap items-center gap-2 text-ink-2">
+      <span>Or start from a 60-card preset:</span>
+      {#each presets as preset (preset.id)}
+        <button
+          type="button"
+          class="btn-sm cursor-pointer rounded-sm border border-line bg-panel hover:border-action hover:text-ink aria-current:border-action aria-current:text-ink disabled:opacity-50"
+          aria-current={rawSource === preset.source}
+          title={preset.description}
+          disabled={disabled || fetchingUrl}
+          onclick={() => loadPreset(preset)}
+        >{preset.name}</button>
+      {/each}
+    </div>
+  {/if}
+
   <div class="grid gap-5 md:grid-cols-[1.15fr_1fr] md:items-start">
     <div class="space-y-1.5">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
@@ -257,9 +304,9 @@
           aria-label={`${label} name`}
           class="w-full max-w-xs rounded border border-line bg-field px-2.5 py-1 text-sm text-ink"
           placeholder="Deck name (optional)"
-          bind:value={deckName}
+          value={deckName}
           {disabled}
-          oninput={onNameInput}
+          oninput={event => onNameInput(event.currentTarget.value)}
         />
       </div>
       <textarea
@@ -269,7 +316,7 @@
         placeholder={"4 Opt (DOM) 60\n4 Lightning Bolt\n20 Island\n12 Mountain\n\nSideboard\n2 Negate"}
         bind:value={rawSource}
         {disabled}
-        oninput={() => scheduleInspect(rawSource)}
+        oninput={event => inspectSource(event.currentTarget.value, 240)}
       ></textarea>
     </div>
 
@@ -359,7 +406,7 @@
         </div>
       {:else}
         <p class="type-caption text-ink-3">
-          Paste a decklist or fetch a link on the left to see its mana curve, grouped card list, and Managym coverage before starting.
+          {presets.length ? 'Choose a preset, paste a list or fetch a link' : 'Paste a list or fetch a link'} to see the mana curve, grouped cards and Managym coverage.
         </p>
       {/if}
     </div>

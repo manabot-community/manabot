@@ -217,9 +217,13 @@ function lintFile(path: string): Finding[] {
 }
 
 describe('the design lint', () => {
-  it('finds no literal outside DESIGN.md in app.css or the board', () => {
+  it('finds no literal outside DESIGN.md in app.css, the board or the deck import panel', () => {
     const board = join(ui, 'src', 'lib', 'board');
-    const files = [join(ui, 'src', 'app.css'), ...readdirSync(board).filter(name => name.endsWith('.svelte')).map(name => join(board, name))];
+    const files = [
+      join(ui, 'src', 'app.css'),
+      join(ui, 'src', 'lib', 'components', 'DeckImportPanel.svelte'),
+      ...readdirSync(board).filter(name => name.endsWith('.svelte')).map(name => join(board, name)),
+    ];
     const findings = files.flatMap(lintFile).map(f => `${f.file}:${f.line} ${f.declaration} (${f.why})`);
     expect(findings).toEqual([]);
   });
