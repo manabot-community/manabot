@@ -75,7 +75,7 @@
         }
       }
     ],
-    "text_box": "This land enters tapped unless you control a legendary green creature.\n{T}: Add {G}.\n{2}{G}{G}, {T}: Create a 2/2 green Bear creature token, then mill three cards. Activate only as a sorcery.\nMeld with Titania, Voice of Gaea."
+    "text_box": "This land enters tapped unless you control a legendary green creature.\n{T}: Add {G}.\n{2}{G}{G}, {T}: Create a 2/2 green Bear creature token, then mill three cards. Activate only as a sorcery."
   },
   {
     "key": "bro.arms_race",

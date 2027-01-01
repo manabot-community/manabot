@@ -21,7 +21,7 @@
       }
     ],
     "mana_abilities": [{"mana": "{C}"}],
-    "text_box": "{T}: Add {C}.\n{T}: Add {R} or {W}. Battlefield Forge deals 1 damage to you."
+    "text_box": "{T}: Add {C}.\n{T}: Add {R} or {W}. This land deals 1 damage to you."
   },
   {
     "key": "apc.fire_ice",
@@ -158,7 +158,7 @@
       }
     ],
     "mana_abilities": [{"mana": "{C}"}],
-    "text_box": "{T}: Add {C}.\n{T}: Add {B} or {G}. Llanowar Wastes deals 1 damage to you."
+    "text_box": "{T}: Add {C}.\n{T}: Add {B} or {G}. This land deals 1 damage to you."
   },
   {
     "key": "apc.mystic_snake",

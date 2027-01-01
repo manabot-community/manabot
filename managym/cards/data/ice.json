@@ -46,7 +46,7 @@
       }
     ],
     "mana_abilities": [{"mana": "{C}"}],
-    "text_box": "{T}: Add {C}.\n{T}: Add {G} or {W}. Brushland deals 1 damage to you."
+    "text_box": "{T}: Add {C}.\n{T}: Add {G} or {W}. This land deals 1 damage to you."
   },
   {
     "key": "ice.demonic_consultation",
