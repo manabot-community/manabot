@@ -109,6 +109,54 @@ async function openSampleReview(page: Page) {
   return sheet;
 }
 
+test('review floats below 1120px without resizing the board or transport', async ({ page }) => {
+  await page.setViewportSize({ width: 1120, height: 768 });
+  const sheet = await openSampleReview(page);
+  const sidebar = page.getByTestId('reference-sidebar');
+  const board = page.getByTestId('game-board');
+  const transport = page.getByTestId('replay-transport');
+  const toggle = page.getByTestId('toggle-review-sheet');
+  await expect(sidebar).toHaveCSS('width', '272px');
+  expect(await board.boundingBox()).toMatchObject({ x: 272, width: 598 });
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeVisible();
+
+  await page.setViewportSize({ width: 1119, height: 768 });
+  await expect(sidebar).toHaveCSS('position', 'absolute');
+  expect(await sidebar.boundingBox()).toEqual({ x: 0, y: 40, width: 320, height: 728 });
+  const layout = () => Promise.all([board.boundingBox(), transport.boundingBox()]);
+  const open = await layout();
+  for (const box of open) expect(box).toMatchObject({ x: 0, width: 869 });
+
+  const hide = sheet.getByRole('button', { name: 'Hide', exact: true });
+  await hide.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(toggle).toBeFocused();
+  expect(await layout()).toEqual(open);
+
+  await toggle.click();
+  await page.getByTestId('keys-hint').click();
+  await expect(page.getByTestId('keys-sheet')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('keys-sheet')).toBeHidden();
+  await hide.click();
+  await expect(sheet).toBeHidden();
+  await expect(toggle).toBeFocused();
+});
+
+test('the review slide-over stays above the game result', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const sheet = await openSampleReview(page);
+  await page.keyboard.press('End');
+  const result = page.getByTestId('result-card');
+  await expect(result).toBeVisible();
+  const box = (await result.boundingBox())!;
+  const overlap = { x: box.x + 10, y: box.y + box.height / 2 };
+  const sheetOnTop = await sheet.evaluate((element, { x, y }) =>
+    element.contains(document.elementFromPoint(x, y)), overlap);
+  expect(sheetOnTop).toBe(true);
+});
+
 test('a shared review reopens the selected decision and plays on from there', async ({ page }) => {
   const sheet = await openSampleReview(page);
   const playOn = page.getByTestId('play-on');

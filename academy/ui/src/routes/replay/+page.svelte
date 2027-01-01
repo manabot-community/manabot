@@ -48,6 +48,7 @@
   let replayMode = $state<ReplayMode>('step');
   let stripOpen = $state(page.url.searchParams.get('strip') === '1');
   let reviewSheetOpen = $state(page.url.searchParams.has('review'));
+  let reviewToggle = $state<HTMLButtonElement>();
   let loaded = '';
   let lastHistoryKey = '';
   /** Sub-step cursor (event seq) inside a recorded `consequences` transition's kept `boards`. */
@@ -799,6 +800,11 @@
     seek(plan.index);
   }
 
+  function closeReviewSheet(): void {
+    reviewSheetOpen = false;
+    reviewToggle?.focus();
+  }
+
   function onKeydown(event: KeyboardEvent): void {
     if (line && !event.metaKey && !event.ctrlKey && !event.altKey) {
       const last = line.line.steps.length - 1;
@@ -1058,6 +1064,7 @@
       type="button"
       class="btn btn-secondary btn-sm"
       data-testid="toggle-review-sheet"
+      bind:this={reviewToggle}
       aria-pressed={reviewSheetOpen}
       onclick={() => (reviewSheetOpen = !reviewSheetOpen)}
     >{reviewSheetOpen ? 'Hide review' : 'Review sheet'}</button>
@@ -1180,7 +1187,7 @@
     onseeline={canSeeLine ? () => void seeLine('review-see-line') : undefined}
     {lineBusy}
     onanalyse={analyseWith ? () => void analyse(analyseWith) : undefined}
-    onclose={() => (reviewSheetOpen = false)}
+    onclose={closeReviewSheet}
     {shareUrl}
     playAgainHref="/"
   />
@@ -1251,7 +1258,9 @@
     result={ending ? result : undefined}
     menu={{ game: gameSettings }}
     {bar}
-    sidebar={canShowReviewSheet && reviewSheetOpen ? reviewSidebar : undefined}
+    sidebar={canShowReviewSheet && reviewSheetOpen
+      ? { content: reviewSidebar, onclose: line ? undefined : closeReviewSheet }
+      : undefined}
     brandHref={hosted ? '/' : '/games'}
     showHistoryLink={!hosted}
     historyHref={hosted ? '/' : (page.url.searchParams.get('from')?.startsWith('/games?') ? page.url.searchParams.get('from')! : '/games')}
