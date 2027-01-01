@@ -22,3 +22,6 @@
 
 6. **For a person at the `0.5.0` cut: remove the `LIFE_LOSS_REPLACEMENTS` gate?**
    - Keeping it (choice 2) means trigger counts for `LosesLife` cards on two simultaneous hits differ between routed and unrouted boards. Removing it is one line plus `scripts/pinned_pilot.py record` and `scripts/engine_budget.py record`.
+
+7. Real Angel's Grace dropped its source object at resolution. Retain the exact object in player floor records, focus the affected player for continuous floor offers, and project end-of-turn floors back to their original definition and timestamp in the v61 hash. Test the projection against the identical record without source_object.
+8. The first optimized debug prebuild exceeded the timed command limit. Use CARGO_PROFILE_TEST_OPT_LEVEL=0 CARGO_PROFILE_TEST_DEBUG=0 on mini-heart for focused tests, prebuild with --no-run, then time-bound execution. The global Cargo config enables sccache.

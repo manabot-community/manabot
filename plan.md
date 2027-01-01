@@ -4,7 +4,7 @@
 
 Damage dealt to a player routes its resulting life loss (CR 120.3a, 120.4c) through `ProposedEvent::LifeChange` whenever any life-loss replacement (`ReplacementEffect::ModifyLifeLoss`) or damage-life floor (`Modification::DamageLifeFloor`) is present on the battlefield, in the command zone (CR 114.4), or as a continuous effect — deleting `Game::damage_life_loss` and inline `DamageLifeFloor` clamping in `Game::commit_damage`. Affected players now choose CR 616.1 order across non-commutative `ModifyLifeLoss` modifiers and `DamageLifeFloor` (e.g., Angel's Grace + Bloodletter of Aclazotz), identical modifiers fold without spurious prompts (CR 614.5), and boards with neither mechanic stay on the zero-allocation single-event fast path with unchanged `0.4.x` replay digests.
 
-**Precondition (LCI 5 / PR #1355):** `ReplacementEffect::ModifyLifeLoss` and `Game::damage_life_loss` live in Task `46d26e` (PR #1355, currently `OPEN` with auto-merge watching `Rust Tests`). Before Pass 1 edits, check `gh pr view 1355 --json state`: once merged, run `lf sync main` (if still open and stacking is needed, `lf sync 46d26e`; never `git merge` a Task branch). Reproduce the three gaps against the synced base before modifying code.
+PR #1355 merged as a879ca896 and is included in the synced base.
 
 **Headless acceptance demo:**
 ```bash
@@ -55,7 +55,7 @@ Demonstrates end-to-end: (1) at 3 life with Angel's Grace and Bloodletter of Acl
 - **Absent / error states:**
   - `self.life_total_cant_change(player)` or `Keyword::Infect` (CR 119.7, 119.8, 120.3b): no `LifeChange` proposed, no replacements offered, damage still dealt and tracked.
   - `life < 1`: `DamageLifeFloor` does not apply; `ModifyLifeLoss` still applies.
-  - Continuous `DamageLifeFloor` / `ModifyLifeLoss` with `source_object: None`: ignored by `record.source_object?` consistently with `add_player_protection` and `replacements_with_players`; all spell/ability resolutions populate `source_object = frame.source_ref()`.
+  - Continuous `DamageLifeFloor` / `ModifyLifeLoss` with `source_object: None`: ignored by `record.source_object?` consistently with `add_player_protection` and `replacements_with_players`; `record_continuous` retains the player floor source explicitly.
   - `EventBinding::Damage`: already filters `batch.events.iter().zip(results)` by `ProposedEvent::Damage`, so appended `LifeChange` nodes do not alter `excess_damage`, `damaged`, or `damaged_players`.
 
 ## Boundaries & security
@@ -88,21 +88,7 @@ Demonstrates end-to-end: (1) at 3 life with Angel's Grace and Bloodletter of Acl
 
 ## Passes
 
-### Pass 1: Sync onto LCI 5, unify damage life loss through `ProposedEvent::LifeChange`, and prove CR 616.1 + CR 114.4 end-to-end
-- **Sync & repro:** Verify PR #1355 (`46d26e`) status; sync via `lf sync main` (or `lf sync 46d26e` if still open). Confirm `Game::damage_life_loss` is present and fails on (a) Angel's Grace + Bloodletter CR 616.1 order, (b) non-commutative `ModifyLifeLoss` on damage, and (c) command-zone/continuous `ModifyLifeLoss` without battlefield printed replacements.
-- **Implement core unification:**
-  - `managym/src/flow/statics/board_features.rs`: add `BoardFeatures::LIFE_LOSS_REPLACEMENTS` (`BoardFeature::COUNT + 4` + compile-time assert), wire into `replacement_features` and `include_modification`, add `Game::may_have_life_loss_replacements()`.
-  - `managym/src/flow/proposed_event.rs`:
-    - Replace `lifelink: Option<ObjectId>` on `ProposedEvent::LifeChange` with `cause: LifeChangeCause`; serialize `from_damage: true` only for `Damage`.
-    - Add `CandidateEffect::DamageLifeFloor` (serde `"ReplacementEffect::DamageLifeFloor"`, description `"Reduce life total to 1 instead"`, `apply_replacement` sets `*delta = 1 - life`).
-    - Add `DuplicateFoldKey::DamageLifeFloor` and allow `CandidateEffect::DamageLifeFloor` in `fold_duplicate_candidates` for `LifeChange`.
-    - Extend `collect_replacements` for `LifeChange` (`delta < 0 && !life_total_cant_change`): collect `ModifyLifeLoss` via `replacements_with_players` (handling battlefield, CR 114.4 command-zone, and continuous `Modification::Replacement` with `ActiveIf` unwrapping) and collect `CandidateEffect::DamageLifeFloor` (when `cause == Damage && life >= 1 && life + delta < 1`) from `LayerBoard.player_modifications` and `player_effects`.
-    - Skip `commit_damage`'s private life step from `advance_event_batch` / `commit_proposed_event` based on whether `batch.events` contains a `LifeChange { cause: Damage, player, .. }`.
-  - `managym/src/flow/damage.rs`: delete `Game::damage_life_loss` and inline `DamageLifeFloor` clamp in `commit_damage`; emit aggregated per-player damage `LifeChange { cause: Damage, .. }` before lifelink gains in `damage_consequences` when `may_have_life_loss_replacements()` is true.
-  - `managym/src/flow/mana/profile.rs`, `managym/src/policy_input/replacements.rs`, `managym/src/agent/record_vocabulary.rs`, and remaining `LifeChange` pattern/constructor sites.
-- **Directed unit + rules tests:** Add `cr_616_damage_life_loss_*` tests in `managym/tests/rules/cr_614_replacement.rs` (and `proposed_event.rs` unit tests) covering Angel's Grace + Bloodletter (at 3 life, 5 life, 1 life, -1 life, non-damage `LoseLife`, two Angel's Graces, two Bloodletters + Angel's Grace, two 2/2 simultaneous attackers), non-commutative `ModifyLifeLoss` (`×2` vs `+1`) on damage, CR 114.4 command-zone emblem `ModifyLifeLoss`, battlefield static `PlayerHas(DamageLifeFloor)` (command-zone only if the layer board already collects command-zone `PlayerHas`; add no collection for it), a Bloodletter on its controller's opponent's turn with two simultaneous attackers (bit set, nothing applies: same life total as the fast path and exactly one `LifeChanged`), and continuous `Modification::Replacement(ModifyLifeLoss)` (with and without `ActiveIf`).
-- **Locked bounded check:**
-  - Pre-build and run `rules_tests` (`cr_614_replacement`), `managym-engine` lib tests (`proposed_event`, `damage`, `board_features`, `record_vocabulary`), and `managym-cards` (`tsp`, `lci`) under `/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 perl -e 'alarm 290; exec @ARGV' -- ...`.
+### Pass 1 complete — 0b37c95d0 unified damage life loss, proved all four regressions and real card orderings. The assumption that Angel’s Grace already kept source_object failed in the real Bolt test. effects.rs now retains it and state/hash.rs preserves the v61 end-of-turn projection. Pass 2 should exercise that identity on cold replay.
 
 ### Pass 2: Cross-card interactions, PolicyInput (`card_frames` both), hidden-info, forks, and replay verification
 - **Cross-card tests** (in `managym/cards/tests/cards/lci.rs` and `managym/tests/rules/cr_614_replacement.rs`):
