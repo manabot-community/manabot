@@ -4,25 +4,30 @@
 use super::{
     combat::{self, Change},
     knowledge::{profile, Activation, Boost, Damage, Effects, Polarity, Profile, Removal, Sweep},
-    mana::Mana,
+    mana::{self, Mana, Price},
     value, Board,
 };
 use crate::{
     agent::{
         action::ActionType as Action,
-        observation::{CharacteristicsData, PermanentData, StackObjectData, StackObjectKindData},
+        observation::{
+            CharacteristicsData, PermanentData, PlayerData, StackObjectData, StackObjectKindData,
+        },
     },
     decision_view::DecisionProgram,
     flow::turn::StepKind,
     state::{
         ability::{
-            Actor, BoundController, EffectValue, ObjectSelector, StackAbilityKind, TargetSpec,
+            Actor, BoundController, Condition, EffectValue, HistoryTurn, ObjectProperty,
+            ObjectSelector, PlayerSelector, StackAbilityKind, TargetSpec, TurnCount,
         },
-        card::{CardType, Keyword, LoyaltyCost},
+        card::{ActivatedAbilityDefinition, CardType, Keyword, LoyaltyCost, StaticAbility},
+        cost_modification::{CostChange, CostModification, CostSubject, CostTarget, ManaAmount},
         game_object::PlayerId,
         mana::ManaCost,
         payment::Toward,
-        predicate::CardPredicate,
+        permanent::{CounterKind, ValueChoice},
+        predicate::{CardPredicate, SourceRelation},
         zone::ZoneType,
     },
 };
@@ -90,6 +95,243 @@ fn boost_value(boost: Boost) -> f32 {
                     )
                 })
                 .count() as f32
+}
+
+fn counters(p: &PermanentData, kind: CounterKind) -> i32 {
+    if kind == CounterKind::PlusOnePlusOne {
+        p.plus1_counters
+    } else {
+        p.counters.get(kind.name()).copied().unwrap_or_default()
+    }
+}
+
+fn modifier_condition(
+    condition: &Condition,
+    player: &PlayerData,
+    active_player: i32,
+) -> Option<bool> {
+    let test = |condition| modifier_condition(condition, player, active_player);
+    match condition {
+        Condition::YourTurn => Some(player.id == active_player),
+        Condition::HasEnduringStory => Some(player.enduring_story),
+        Condition::Not(inner) => test(inner).map(std::ops::Not::not),
+        Condition::AnyOf(items) => disjunction(items.iter().map(test)),
+        Condition::AllOf(items) => items
+            .iter()
+            .fold(Some(true), |result, item| conjunction([result, test(item)])),
+        Condition::Compare { left, op, right } => match (&**left, &**right) {
+            (
+                EffectValue::TurnHistory {
+                    who: PlayerSelector::You,
+                    count: TurnCount::EquipActivations,
+                    turn: HistoryTurn::ThisTurn,
+                    ..
+                },
+                EffectValue::Fixed(n),
+            ) => Some(op.test(i32::from(player.turn_history.equip_abilities_activated), *n)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn target_units(test: &CostTarget, grantor: &PermanentData, target: &PermanentData) -> i32 {
+    match test {
+        CostTarget::This => i32::from(target.id == grantor.id),
+        CostTarget::Matching {
+            predicate,
+            whose,
+            per,
+        } if whose.matches(
+            PlayerId(grantor.controller_id as usize),
+            PlayerId(target.controller_id as usize),
+            || Some(PlayerId(target.owner_id as usize)),
+        ) && known_match(target, predicate) == Some(true) =>
+        {
+            match per {
+                None => 1,
+                Some(ObjectProperty::Counters(kind)) => counters(target, *kind),
+                Some(ObjectProperty::Colors) => {
+                    known_colors(target).map_or(0, |bits| bits.count_ones() as i32)
+                }
+                _ => 0,
+            }
+        }
+        _ => 0,
+    }
+}
+
+fn modifies_activation(
+    modifier: &CostModification,
+    grantor: &PermanentData,
+    source: &PermanentData,
+    ability: &ActivatedAbilityDefinition,
+    payer: i32,
+) -> bool {
+    if modifier.target.is_some() && !ability.equip
+        || !modifier.who.includes(
+            PlayerId(grantor.controller_id as usize),
+            PlayerId(payer as usize),
+        )
+        || modifier
+            .activation_zone
+            .is_some_and(|z| z != ZoneType::Battlefield)
+    {
+        return false;
+    }
+    match &modifier.subject {
+        CostSubject::Activated {
+            source: rule,
+            ability: kind,
+            other,
+            non_mana,
+            ..
+        } => {
+            let applies = if rule.source_relation() == Some(SourceRelation::ChosenName) {
+                let name = source.name.as_ref().unwrap_or(&source.characteristics.name);
+                matches!(&grantor.chosen, Some(ValueChoice::CardName(chosen)) if chosen == name)
+            } else {
+                known_match(source, rule)
+                    .unwrap_or(matches!(modifier.change, CostChange::Increase(_)))
+            };
+            applies
+                && kind.is_none_or(|kind| ability.is_kind(kind))
+                && (!other || grantor.id != source.id)
+                && (!non_mana || !ability.is_mana_ability())
+        }
+        CostSubject::ThisActivated { ability: kind } => {
+            grantor.id == source.id && kind.is_none_or(|kind| ability.is_kind(kind))
+        }
+        _ => false,
+    }
+}
+
+/// An offer proves some target is payable. Only a target-dependent price
+/// requires a second mana check for each candidate.
+struct ActivationPrice<'a> {
+    base: ManaCost,
+    discounts: smallvec::SmallVec<[(&'a PermanentData, &'static CostTarget, u8); 2]>,
+}
+
+impl<'a> ActivationPrice<'a> {
+    fn new(
+        board: &Board<'a>,
+        source: Option<&'a PermanentData>,
+        a: &'static ActivatedAbilityDefinition,
+    ) -> Self {
+        let mut price = Self {
+            base: a.mana_cost.clone(),
+            discounts: smallvec::SmallVec::new(),
+        };
+        let Some(source) = source else { return price };
+        if !a.equip && !a.cost_modifications.iter().any(|m| m.target.is_some()) {
+            return price;
+        }
+        let mut increases = ManaCost::default();
+        let mut reductions = smallvec::SmallVec::<[(u8, u8); 2]>::new();
+        let battlefield = board
+            .agent_permanents
+            .iter()
+            .chain(board.opponent_permanents)
+            .filter(|p| !p.phased_out)
+            .filter_map(|p| {
+                let prof = mana::printed(p)?;
+                prof.has_activation_cost_mod.then_some((p, prof))
+            })
+            .flat_map(|(p, prof)| {
+                prof.printed.statics.iter().filter_map(move |ability| {
+                    let StaticAbility::CostModification(m) = ability else {
+                        return None;
+                    };
+                    modifies_activation(m, p, source, a, board.agent.id).then_some((p, m.as_ref()))
+                })
+            });
+        let own = a.cost_modifications.iter().map(|m| (source, m));
+        for (grantor, modifier) in own.chain(battlefield) {
+            let player = if board.own(grantor) {
+                board.agent
+            } else {
+                board.opponent
+            };
+            if let Some(condition) = &modifier.condition {
+                if !modifier_condition(condition, player, board.turn.active_player_id)
+                    .unwrap_or(matches!(modifier.change, CostChange::Increase(_)))
+                {
+                    continue;
+                }
+            }
+            if let Some(test) = &modifier.target {
+                // Unknown reductions cannot make a target affordable.
+                let amount = match &modifier.change {
+                    CostChange::Reduce {
+                        amount: ManaAmount::Generic(EffectValue::Fixed(n)),
+                        minimum_mana: 0,
+                    } => *n as u8,
+                    _ => 0,
+                };
+                price.discounts.push((grantor, test, amount));
+                continue;
+            }
+            match &modifier.change {
+                CostChange::Alternative(cost)
+                    if a.equip && !a.waterbend && cost.mana_value == 0 && cost.x == 0 =>
+                {
+                    price.base = cost.clone()
+                }
+                CostChange::Increase(amount) => {
+                    let cost = match amount {
+                        ManaAmount::Mana(cost) => cost.clone(),
+                        ManaAmount::Generic(EffectValue::Fixed(n)) => {
+                            ManaCost::default().with_generic(*n as u8)
+                        }
+                        _ => ManaCost::default().with_generic(u8::MAX),
+                    };
+                    increases = increases.plus(&cost);
+                }
+                CostChange::Reduce {
+                    amount,
+                    minimum_mana,
+                } => {
+                    let n = match amount {
+                        ManaAmount::Generic(EffectValue::Fixed(n)) => *n as u8,
+                        ManaAmount::Mana(cost) => cost.generic(),
+                        _ => continue,
+                    };
+                    reductions.push((*minimum_mana, n));
+                }
+                _ => {}
+            }
+        }
+        // CR 601.2f. Apply increases, then floored reductions before unrestricted ones.
+        if increases.mana_value > 0 {
+            price.base = price.base.plus(&increases);
+        }
+        reductions.sort_by_key(|(floor, _)| std::cmp::Reverse(*floor));
+        for (floor, n) in reductions {
+            price.base = price
+                .base
+                .reduced_generic(n.min(price.base.mana_value.saturating_sub(floor)));
+        }
+        price
+    }
+
+    fn discount(&self, target: &PermanentData, mana: &Mana) -> Option<u8> {
+        if self.discounts.is_empty() {
+            return Some(0);
+        }
+        let amount = self.discounts.iter().fold(0u8, |sum, (grantor, test, n)| {
+            let units = target_units(test, grantor, target).clamp(0, 255) as u8;
+            sum.saturating_add(n.saturating_mul(units))
+        });
+        let cost = self.base.reduced_generic(amount);
+        mana.fits(Price::printed(&cost), Price::default())
+            .then_some(self.base.mana_value - cost.mana_value)
+    }
+}
+
+fn known_colors(p: &PermanentData) -> Option<u8> {
+    (p.colors.is_some() || !p.face_down && profile(p.registry_key, 0).is_some())
+        .then(|| combat::permanent_colors(p))
 }
 
 pub(super) struct EffectContext<'a, 'b> {
@@ -296,19 +538,31 @@ impl EffectContext<'_, '_> {
     }
 
     pub(super) fn impact(&self, effects: &Effects) -> f32 {
+        self.impact_with(effects, &|_, _| Some(0.0))
+    }
+
+    fn impact_with(
+        &self,
+        effects: &Effects,
+        adjust: &impl Fn(&Effects, &PermanentData) -> Option<f32>,
+    ) -> f32 {
         let selections = effects
             .modes
             .iter()
-            .map(|mode| self.impact(mode))
+            .map(|mode| self.impact_with(mode, adjust))
             .fold(0.0, f32::max);
         selections
             + effects
                 .parts()
-                .map(|part| self.impact_part(part))
+                .map(|part| self.impact_part(part, adjust))
                 .sum::<f32>()
     }
 
-    fn impact_part(&self, effects: &Effects) -> f32 {
+    fn impact_part(
+        &self,
+        effects: &Effects,
+        adjust: &impl Fn(&Effects, &PermanentData) -> Option<f32>,
+    ) -> f32 {
         let board = self.board;
         let face = self.face_damage(effects);
         let setup = if effects.fetch && !self.source.is_some_and(|p| p.card_types.is_land) {
@@ -426,12 +680,14 @@ impl EffectContext<'_, '_> {
                             || (!p.keywords.has(Keyword::Hexproof)
                                 && p.ward_life < board.agent.life))
                 })
-                .map(|p| {
-                    if beneficial {
+                .filter_map(|p| {
+                    let adjustment = adjust(effects, p)?;
+                    let gain = if beneficial {
                         self.benefit(effects, p)
                     } else {
                         self.harm(effects, p)
-                    }
+                    };
+                    Some(gain + adjustment)
                 })
                 .fold(f32::NEG_INFINITY, f32::max);
             let graveyard = if spec.accepts_zone(ZoneType::Graveyard) {
@@ -510,7 +766,7 @@ impl EffectContext<'_, '_> {
             .sum()
     }
 
-    pub(super) fn activation(&self, activation: &Activation) -> f32 {
+    pub(super) fn activation(&self, activation: &Activation, mana: &Mana) -> f32 {
         let a = activation.printed;
         let effects = &activation.effects;
         let board = self.board;
@@ -528,7 +784,28 @@ impl EffectContext<'_, '_> {
             }
             return response;
         }
-        let mut impact = self.impact(effects);
+        let draw_sink = self.source.is_some_and(|p| {
+            p.is_token
+                && p.card_types.is_artifact
+                && a.sacrifices_source()
+                && effects.parts().any(|e| e.cards > 0.0)
+                && !effects.parts().any(|e| e.fetch)
+        });
+        let rate = if draw_sink { 0.07 } else { 0.17 };
+        let price = ActivationPrice::new(board, self.source, a);
+        let mut impact = self.impact_with(effects, &|part, p| {
+            if p.phased_out
+                || self.source.is_some_and(|source| {
+                    part.attach && (source.id == p.id || source.attached_to == Some(p.id))
+                        || !combat::can_target_with_ability(p, source)
+                })
+            {
+                return None;
+            }
+            price
+                .discount(p, mana)
+                .map(|discount| rate * f32::from(discount))
+        });
         if effects.parts().any(|e| e.fetch)
             && self.source.is_some_and(|p| p.card_types.is_land)
             && matches!(board.turn.step, StepKind::Main | StepKind::End)
@@ -573,13 +850,6 @@ impl EffectContext<'_, '_> {
         if a.tap_power().is_some() || a.stations() {
             return 0.0;
         }
-        let draw_sink = self.source.is_some_and(|p| {
-            p.is_token
-                && p.card_types.is_artifact
-                && a.sacrifices_source()
-                && effects.parts().any(|e| e.cards > 0.0)
-                && !effects.parts().any(|e| e.fetch)
-        });
         if let Some(p) = self.source {
             if a.source_leaves() {
                 impact -= if p.card_types.is_land {
@@ -639,7 +909,7 @@ impl EffectContext<'_, '_> {
             // Keep mana for visible spells and take the sink at their end step.
             impact *= 0.35;
         }
-        impact - if draw_sink { 0.07 } else { 0.17 } * f32::from(a.mana_cost.mana_value)
+        impact - rate * f32::from(price.base.mana_value)
     }
 
     fn harm(&self, effects: &Effects, p: &PermanentData) -> f32 {
@@ -950,6 +1220,9 @@ impl EffectContext<'_, '_> {
             && (permanent.is_some() || object.is_some() || player.is_some());
         if let Some(p) = permanent {
             let own = board.own(p);
+            if effects.attach && self.source.is_some_and(|s| s.attached_to == Some(p.id)) {
+                return f32::NEG_INFINITY;
+            }
             if own
                 && polarity == Polarity::Harmful
                 && matches!(effects.removal, Some(Removal::Airbend))
@@ -1115,12 +1388,16 @@ fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData, agent: i32)
         targets,
         None,
     )
-    .any(|rule| observed_predicate(rule, &spell.characteristics, None, mana_value))
+    .any(|rule| observed_predicate(rule, &spell.characteristics, None, mana_value).unwrap_or(true))
 }
 
 /// Only read restrictions represented by the visible effective
 /// characteristics. The offers remain authoritative when a choice opens.
 pub(super) fn predicate(p: &PermanentData, rule: &CardPredicate) -> bool {
+    known_match(p, rule).unwrap_or(true)
+}
+
+fn known_match(p: &PermanentData, rule: &CardPredicate) -> Option<bool> {
     observed_predicate(rule, &p.characteristics, Some(p), Some(p.mana_value()))
 }
 
@@ -1129,11 +1406,10 @@ fn observed_predicate(
     characteristics: &CharacteristicsData,
     permanent: Option<&PermanentData>,
     mana_value: Option<u8>,
-) -> bool {
+) -> Option<bool> {
     predicate_truth(rule, &|rule| {
         observed_predicate_atoms(rule, characteristics, permanent, mana_value)
     })
-    .unwrap_or(true)
 }
 
 fn observed_predicate_atoms(
@@ -1147,12 +1423,39 @@ fn observed_predicate_atoms(
     let f = rule.fast();
     let mut result = types_match(c, rule, creature);
     let mut check = |test| result = conjunction([result, test]);
-    if f.subtype.is_some()
-        || !rule.subtypes_any().is_empty()
-        || f.colors != 0
-        || f.with_counter.is_some()
-    {
-        check(None);
+    let subtype = |kind: crate::state::symbol::SubtypeId| {
+        permanent.and_then(|p| {
+            if p.face_down && p.creature_types.is_none() && p.temp_subtypes.is_empty() {
+                return None;
+            }
+            if combat::has_subtype(p, kind.as_str()) {
+                Some(true)
+            } else if kind.is_creature_type() && p.creature_types.is_some()
+                || !p.face_down && profile(p.registry_key, 0).is_some()
+            {
+                Some(false)
+            } else {
+                None
+            }
+        })
+    };
+    if let Some(kind) = f.subtype {
+        check(subtype(kind));
+    }
+    if !rule.subtypes_any().is_empty() {
+        check(disjunction(
+            rule.subtypes_any().iter().copied().map(subtype),
+        ));
+    }
+    if f.colors != 0 {
+        check(
+            permanent
+                .and_then(known_colors)
+                .map(|bits| bits & f.colors != 0),
+        );
+    }
+    if let Some(kind) = f.with_counter {
+        check(permanent.map(|p| counters(p, kind) > 0));
     }
     if f.named.is_some() {
         check(permanent.map(|p| rule.accepts_name(p.characteristics.name.as_str())));
@@ -1300,7 +1603,10 @@ mod predicate_tests {
     fn heuristic_face_down_predicate_requires_a_face_down_permanent() {
         let rule = CardPredicate::default().with(|fields| fields.face_down = true);
         let mut p = PermanentData::default();
-        assert!(!observed_predicate(&rule, &p.characteristics, None, None));
+        assert_eq!(
+            observed_predicate(&rule, &p.characteristics, None, None),
+            Some(false)
+        );
         assert!(!predicate(&p, &rule));
         p.face_down = true;
         assert!(predicate(&p, &rule));

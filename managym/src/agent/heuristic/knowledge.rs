@@ -677,6 +677,7 @@ pub(super) struct Activation {
 pub(super) struct Profile {
     pub(super) printed: &'static PrintedCharacteristics,
     pub(super) color_bits: u8,
+    pub(super) has_activation_cost_mod: bool,
     pub(super) spell: Effects,
     pub(super) kicked: Option<Effects>,
     pub(super) mana_colors: u8,
@@ -696,6 +697,7 @@ impl Profile {
         let mut profile = Self {
             printed: p,
             color_bits: p.color_bits(),
+            has_activation_cost_mod: false,
             mana_colors: p
                 .mana_abilities
                 .iter()
@@ -775,6 +777,13 @@ impl Profile {
         let aura = p.subtypes.iter().any(|subtype| subtype == "Aura");
         let mut attached_removal = None;
         for ability in &p.statics {
+            if let StaticAbility::CostModification(modifier) = ability {
+                use crate::state::cost_modification::CostSubject;
+                profile.has_activation_cost_mod |= matches!(
+                    modifier.subject,
+                    CostSubject::Activated { .. } | CostSubject::ThisActivated { .. }
+                );
+            }
             let StaticAbility::Continuous(effect) = ability else {
                 if let StaticAbility::Restriction(rule) = ability {
                     if rule.scope == StaticScope::Attached {
