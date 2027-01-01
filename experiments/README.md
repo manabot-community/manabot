@@ -449,15 +449,20 @@ explains teacher settings, label metrics, and clocks.
 9-set Limited champion (`big_scene_9set_jace_r2/jace-geometric-fast@40902`
 `u2500-ema`, `W384L12_P6`) onto 60-card Standard tournament decks
 ([Standard constructed corpus](../docs/deck-building.md#standard-constructed-corpus)).
-Fetch the corpus, check the Etude declaration, run the one-update CPU smoke, and
-run the local `$0` MLX safety audit before renting GPUs:
+Fetch the corpora and cache the pinned parent once. Etude verifies all inputs
+before the smoke config takes effect, even when the CPU run skips loading the
+weights. Run the checks and the $0 MLX safety audit before renting GPUs.
 
 ```sh
-doppler run -p manabot -c prd -- uv run --extra artifacts \
-    python -m manabot.data fetch experiments/data/standard/corpus-v1/corpus.json
+doppler run -p manabot -c prd -- uv run --no-sync python -m manabot.data fetch \
+    experiments/data/standard/corpus-v1/corpus.json \
+    experiments/data/mtg409/pools-v2/corpus.json \
+    experiments/data/{mtg540,fin,vow,dft}/pools-v1/corpus.json
+doppler run -p loopflow -c prd -- uv run --no-sync python -c \
+    'from experiments.standard_warm_start import cached_parent; cached_parent()'
 uv run --no-sync etude check experiments/standard_warm_start.py
-uv run --no-sync etude smoke experiments/standard_warm_start.py
-MANABOT_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=cpu uv run --no-sync etude smoke experiments/standard_warm_start.py
+ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
     uv run --no-sync python -m experiments.standard_warm_start audit \
     --deals 32 --out .runs/standard_warm_start
 ```
@@ -477,20 +482,21 @@ training  6 runs, up to 30 machine-hours, $14.70
   `cold-standard` (random init on the same 100% Standard roster). All three use
   `W384L12_P6`, `DecisionSettings(max_actions=64, action_overflow="first-legal")`,
   `batch_closure="exact-quota"`, `checkpoint_weights="ema"`,
-  `checkpoint_learner=False`, and a fresh AdamW optimizer with a fresh WSD
-  warmup/plateau LR schedule (`peak_lr=1e-4`, `final_lr=1e-5`, 25-update
-  warmup). Warm arms hold the parent's mature `tau` (`0.0067`, `tau_power=0.0`);
+  `checkpoint_learner=False`, and a fresh AdamW optimizer (0.01 decoupled
+  weight decay) with a fresh WSD warmup/plateau LR schedule (`peak_lr=1e-4`,
+  `final_lr=1e-5`, 25-update warmup). Warm arms hold the parent's mature
+  `tau` (`0.0067`, `tau_power=0.0`).
   `cold-standard` keeps the fresh `tau` schedule (`tau_scale=0.1`,
   `tau_power=0.3`).
 - **Local `$0` safety audit and zero-shot baseline:** `audit` runs
   `managym.admit_decklists` on all 88 maindecks and sideboards and plays
-  `>= 64` neural `geo-fast-u2500` MLX games across all 23 admitted archetypes
-  under `action_overflow="error"` vs `max_actions=512`, recording per-archetype
-  overflow rates and verifying zero `NameScope` / runtime-token errors under
-  `--out`. The `$0` zero-shot `geo-fast-u2500` vs `native-v4` baseline across
-  the three Standard splits is declared directly in `eval_jobs(state)` and runs
-  with `etude eval` (and `etude smoke` sets `use_pretrained=False` so offline
-  smoke requires no R2 credentials):
+  64 neural `geo-fast-u2500` MLX self-play games across all 23 admitted
+  archetypes at 32 deals. A strict 512-action replay counts every offer
+  beyond the 64-action limit. The policy sees its first 64 actions when an
+  overflow occurs. Token errors stop the audit. See `admission.json` and
+  `audit.json` under `--out` for admissions, replay counts and overflow rates.
+  To play the zero-shot parent against `native-v4` on all three Standard splits,
+  run `etude eval` after checking available memory.
 
 ```sh
 ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
@@ -502,13 +508,16 @@ ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
   process, `>= 16 GiB` free host RAM).
 - **Evaluation panels and comparison clock:** Each arm is scored at the largest
   `u50` checkpoint all six runs reached (primary, matched learner decisions) and
-  at its own `4.0h` endpoint (secondary) across four 64-deal closed-deck panels:
+  at its own `4.0h` endpoint (secondary) on 64 closed-deck deals per panel, each
+  crossed over both decks and seats. The panels cover
   in-meta Standard (`train` clusters), held-out unseen archetypes (`Dimir
   Aggro`, `Orzhov Amalia`, `UW Control`, `>= 36` swaps from `train`), held-out
   late-event Standard (`>= 5` swaps from `train`), and Limited retention (`TLA`,
-  `FDN`, `DFT`; `MSH` excluded), against `geo-fast-u2500`, `native-v4`, and
-  arm-vs-arm endpoint head-to-heads. Standard seatings carry `arch:<slug>` and
-  `macro:<bucket>` tags; conclusions are read at macro-bucket resolution
+  `FDN`, `DFT`; `MSH` excluded), against `geo-fast-u2500` and `native-v4`.
+  In-meta endpoint head-to-heads pair arms within each seed. Standard seatings
+  carry `arch:<slug>` and `macro:<bucket>` tags for both decks. The `plays`
+  table labels each participant by the deck it piloted. Read results at
+  macro-bucket resolution
   (`aggro`, `midrange_combo`, `control`) while per-archetype rows are
   descriptive.
 - **Quoting, launching, and reporting:** Each training job requests
