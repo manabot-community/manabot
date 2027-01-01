@@ -2853,8 +2853,7 @@ fn howlsquad_heavy_forced_attack_expires_after_that_combat() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(AdditionalCombat {
+        .push_additional_combat(AdditionalCombat {
             attackers: None,
             followed_by_main: false,
             after_main: false,
@@ -7728,7 +7727,7 @@ fn full_throttle_counts_the_resolving_phase_and_the_turn_owner() {
     let ogre = put_onto_battlefield(&mut s, 0, OGRE);
     s.advance_to_step(StepKind::Upkeep);
     resolve_effects(&mut s, 0, effects.clone());
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
     assert_eq!(s.game().state.delayed_triggers.len(), 1);
 
     s.advance_to_active_step(1, StepKind::Main);

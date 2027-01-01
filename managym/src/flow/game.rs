@@ -2548,12 +2548,27 @@ impl TrackedState {
 
     pub(crate) fn push_additional_combat(&mut self, combat: crate::flow::turn::AdditionalCombat) {
         self.note_turn_or_stack_write();
-        self.state.turn.additional_combats.push(combat);
+        self.state.turn.push_additional_combat(combat);
     }
 
-    pub(crate) fn add_additional_step(&mut self, step: crate::state::ability::AdditionalStep) {
+    pub(crate) fn add_additional_steps(
+        &mut self,
+        step: crate::state::ability::AdditionalStep,
+        count: u32,
+        after_phase: bool,
+    ) {
+        if count == 0 {
+            return;
+        }
         self.note_turn_or_stack_write();
-        *self.state.turn.additional_steps_mut(step) += 1;
+        if after_phase {
+            if step == crate::state::ability::AdditionalStep::Upkeep {
+                self.state.turn.push_additional_upkeep_phases(count);
+            }
+        } else {
+            let pending = self.state.turn.additional_steps_mut(step);
+            *pending = pending.saturating_add(count);
+        }
     }
 
     pub(super) fn end_cleanup_control_interval(&mut self) {

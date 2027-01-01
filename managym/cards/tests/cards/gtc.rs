@@ -296,8 +296,7 @@ fn aurelia_first_declaration_tracks_each_appearance() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(AdditionalCombat {
+        .push_additional_combat(AdditionalCombat {
             attackers: None,
             followed_by_main: false,
             after_main: false,
@@ -346,8 +345,7 @@ fn aurelia_that_entered_attacking_still_gets_a_first_declaration() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(AdditionalCombat {
+        .push_additional_combat(AdditionalCombat {
             attackers: None,
             followed_by_main: false,
             after_main: false,

@@ -18244,7 +18244,7 @@ fn bumi_unleashed_adds_a_land_creature_only_combat_phase() {
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, bumi);
     s.advance_until(
-        |sc| !sc.game().state.turn.additional_combats.is_empty(),
+        |sc| !sc.game().state.turn.additional_combats().next().is_none(),
         "Bumi's combat damage trigger resolves".into(),
     );
     settle(&mut s);
@@ -20752,8 +20752,7 @@ fn secret_of_bloodbending_control_does_not_extend_into_an_extra_combat() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(managym::flow::turn::AdditionalCombat {
+        .push_additional_combat(managym::flow::turn::AdditionalCombat {
             attackers: None,
             followed_by_main: false,
             after_main: false,

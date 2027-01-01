@@ -230,8 +230,24 @@ impl Game {
             return StepKind::CombatDamage;
         }
         let mut position = turn.next_step_position();
-        while let Some(step) = self.skipped_step(position) {
-            position = super::turn::position_after(position.0, step);
+        if (!turn.additional_phases.is_empty()
+            || turn.upkeep_only_after.is_some()
+            || turn.extra_main_resume.is_some())
+            && self.skipped_step(position).is_some()
+        {
+            // A skipped phase can consume a scheduled phase or resume a main.
+            let mut preview = turn.clone();
+            preview.advance_step();
+            while let Some(step) = self.skipped_step((preview.current_phase, preview.current_step))
+            {
+                preview.current_step = step;
+                preview.advance_step();
+            }
+            position = (preview.current_phase, preview.current_step);
+        } else {
+            while let Some(step) = self.skipped_step(position) {
+                position = super::turn::position_after(position.0, step);
+            }
         }
         match PHASE_STEPS[position.0][position.1] {
             StepKind::CombatDamage if self.first_strikers().next().is_some() => {

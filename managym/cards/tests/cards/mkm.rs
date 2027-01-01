@@ -8137,7 +8137,7 @@ mod karlov_creatures_combat_suspect_clues {
         );
         s.declare_block();
         settle(&mut s);
-        assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+        assert_eq!(s.game().state.turn.additional_combats().count(), 1);
         assert!(!permanent(&s, anzrag).tapped);
     }
 }

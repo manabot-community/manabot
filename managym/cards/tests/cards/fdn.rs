@@ -1510,8 +1510,7 @@ fn linden_and_chart_read_the_completed_attack_declaration() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(managym::flow::turn::AdditionalCombat {
+        .push_additional_combat(managym::flow::turn::AdditionalCombat {
             attackers: None,
             followed_by_main: false,
             after_main: false,
@@ -2278,8 +2277,7 @@ fn power_batch_once_each_turn_checks_each_attacker_before_spending_the_grant() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(AdditionalCombat {
+        .push_additional_combat(AdditionalCombat {
             attackers: None,
             followed_by_main: false,
             after_main: false,

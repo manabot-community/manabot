@@ -2281,12 +2281,12 @@ impl Observation {
                 })
                 .collect(),
             additional_combats: if game.active_player() == player {
-                game.state.turn.additional_combats.len() as u32
+                game.state.turn.additional_combats().count() as u32
             } else {
                 0
             },
             additional_upkeep_steps: if game.active_player() == player {
-                game.state.turn.additional_upkeep_steps
+                game.state.turn.total_additional_upkeep_steps()
             } else {
                 0
             },

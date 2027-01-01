@@ -399,7 +399,7 @@ fn savage_beating_declining_entwine_chooses_one_bullet() {
     settle(&mut s);
     assert!(keywords(&s, ogre).has(Keyword::DoubleStrike));
     assert!(permanent(&s, ogre).tapped, "no untap");
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
 }
 
 #[test]
@@ -422,7 +422,7 @@ fn savage_beating_entwined_chooses_both_modes() {
     });
     assert!(keywords(&s, ogre).has(Keyword::DoubleStrike));
     assert!(!permanent(&s, ogre).tapped, "untapped");
-    let combats = &s.game().state.turn.additional_combats;
+    let combats = s.game().state.turn.additional_combats().collect::<Vec<_>>();
     assert_eq!(combats.len(), 1);
     assert!(!combats[0].follows_main());
 }
@@ -508,7 +508,7 @@ fn savage_beating_copy_retains_entwined_modes() {
     assert_ne!(copy.object, original);
     assert_eq!(copy.bound.chosen_modes().as_slice(), [0, 1]);
     settle(&mut s);
-    assert_eq!(s.game().state.turn.additional_combats.len(), 2);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 2);
 }
 
 /// Skullclamp: equipping a 1-toughness creature gives +1/-1, so it dies to

@@ -475,15 +475,35 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
     combat
         .state
         .turn
-        .additional_combats
-        .push(managym::flow::turn::AdditionalCombat {
+        .push_additional_combat(managym::flow::turn::AdditionalCombat {
             attackers: None,
             followed_by_main: false,
             after_main: false,
         });
     assert_ne!(combat.state.deterministic_hash(), hash);
-    combat.state.turn.additional_combats.make_mut()[0].attackers =
-        Some(managym::state::predicate::CardPredicate::creature());
+    let legacy = serde_json::to_value(&combat.state.turn).unwrap();
+    assert_eq!(legacy["additional_combats"], serde_json::json!([{}]));
+    assert!(legacy.get("upkeep_only_after").is_none());
+    assert!(legacy.get("additional_phases").is_none());
+    let mut upkeeps_first = combat.clone();
+    upkeeps_first.state.turn.push_additional_upkeep_phases(2);
+    let mut combat_first = upkeeps_first.clone();
+    combat_first
+        .state
+        .turn
+        .additional_phases
+        .make_mut()
+        .reverse();
+    assert_ne!(
+        upkeeps_first.state.deterministic_hash(),
+        combat_first.state.deterministic_hash()
+    );
+    let [managym::flow::turn::AdditionalPhase::Combat(pending)] =
+        combat.state.turn.additional_phases.make_mut()
+    else {
+        panic!("expected a scheduled combat");
+    };
+    pending.attackers = Some(managym::state::predicate::CardPredicate::creature());
     let restricted = combat.state.deterministic_hash();
     combat.state.turn.combat_attackers = Some(Box::new(
         managym::state::predicate::CardPredicate::creature(),

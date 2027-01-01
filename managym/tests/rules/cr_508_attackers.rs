@@ -186,8 +186,7 @@ fn cr_508_8_phased_out_attacker_counts_only_in_its_combat() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(AdditionalCombat {
+        .push_additional_combat(AdditionalCombat {
             attackers: None,
             followed_by_main: false,
             after_main: false,

@@ -11,7 +11,7 @@ use crate::{
         cast_permission::PlayRoute,
         history_reads::{HistoryMask, PlayerHistoryFact},
         statics::Characteristics,
-        turn::{Bending, TurnState},
+        turn::{AdditionalPhase, Bending, TurnState},
     },
     state::{
         ability::{
@@ -273,23 +273,37 @@ pub(super) fn player_programs(
         .filter(|extra| extra.player == seat);
     scheduled_programs(
         programs,
-        TextTerm::ExtraTurn,
-        extra_turns.map(|extra| (!extra.during.is_empty()).then_some(&extra.during)),
+        extra_turns.map(|extra| {
+            (
+                TextTerm::ExtraTurn,
+                1,
+                (!extra.during.is_empty()).then_some(&extra.during),
+            )
+        }),
     )?;
     if seat == game.active_player() {
-        scheduled_programs(
-            programs,
-            TextTerm::AdditionalCombat,
-            turn.additional_combats.iter().rev().map(|combat| {
-                (combat.attackers.is_some() || combat.follows_main()).then_some(combat)
-            }),
-        )?;
         if turn.additional_upkeep_steps > 0 {
             programs.push(fact(
                 TextTerm::AdditionalUpkeepSteps,
                 number(turn.additional_upkeep_steps as i32),
             ));
         }
+        scheduled_programs(
+            programs,
+            turn.additional_phases
+                .iter()
+                .rev()
+                .map(|phase| match phase {
+                    AdditionalPhase::Combat(combat) => (
+                        TextTerm::AdditionalCombat,
+                        1,
+                        (combat.attackers.is_some() || combat.follows_main()).then_some(combat),
+                    ),
+                    AdditionalPhase::UpkeepOnly { upkeep_only } => {
+                        (TextTerm::AdditionalUpkeepSteps, *upkeep_only, None)
+                    }
+                }),
+        )?;
         if turn.additional_end_steps > 0 {
             programs.push(fact(
                 TextTerm::AdditionalEndSteps,
@@ -302,25 +316,24 @@ pub(super) fn player_programs(
 
 fn scheduled_programs<T: serde::Serialize>(
     programs: &mut Vec<Program>,
-    term: TextTerm,
-    schedule: impl Iterator<Item = Option<T>>,
+    schedule: impl Iterator<Item = (TextTerm, u32, Option<T>)>,
 ) -> Result<(), PolicyInputError> {
-    let mut groups: Vec<(Program, i32)> = Vec::new();
-    for scheduled in schedule {
+    let mut groups: Vec<(TextTerm, Program, u32)> = Vec::new();
+    for (term, n, scheduled) in schedule {
         let text = scheduled
             .map(|tail| program(&tail))
             .transpose()?
             .unwrap_or_default();
-        if let Some((previous, count)) = groups.last_mut() {
-            if *previous == text {
-                *count += 1;
+        if let Some((previous_term, previous, count)) = groups.last_mut() {
+            if *previous_term == term && *previous == text {
+                *count = count.saturating_add(n);
                 continue;
             }
         }
-        groups.push((text, 1));
+        groups.push((term, text, n));
     }
-    for (text, count) in groups {
-        let mut entry = fact(term, number(count));
+    for (term, text, count) in groups {
+        let mut entry = fact(term, number(count.min(i32::MAX as u32) as i32));
         entry.extend(text);
         programs.push(entry);
     }
