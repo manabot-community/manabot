@@ -84,9 +84,9 @@ impl<'a> PaymentModel<'a> {
     ) -> Self {
         let scan = game.shared_payment_sources(player);
         let mut model = Self::from_scan(game, player, scan);
-        // A funded graveyard bill still competes with evidence mana abilities.
+        // A funded graveyard bill still competes with evidence and forage.
         let graveyard = graveyard.filter(|cost| {
-            scan.activation_facts.collect_evidence || !game.graveyard_holds(player, cost)
+            scan.activation_facts.chooses_graveyard() || !game.graveyard_holds(player, cost)
         });
         let profile = game.with_layer_board(|board| board.arithmetic);
         // Reservations and closure use the same retained caller chain.
@@ -385,7 +385,7 @@ impl<'a> PaymentProblem<'a> {
         }
         // At priority a fee-free activation doesn't need to fund a caller.
         if self.obligations.is_empty()
-            && ability.collect_evidence.is_none()
+            && !ability.facts.chooses_graveyard()
             && ability.cost.mana_value == 0
             && ability
                 .chosen

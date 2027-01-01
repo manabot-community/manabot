@@ -4591,6 +4591,25 @@ by mana value when interchangeable and checks individual cards when rules
 or predicates distinguish them. See [Manual mana sources](../managym/README.md#manual-mana-sources)
 for examples in both payment modes.
 
+### Forage mana abilities
+
+[Thornvault Forager](../managym/cards/data/blb.json) pairs `{T}` and
+`"Forage"` with `AddManaCombination`. `mana_parts()` accepts one forage cost
+with no other graveyard cost or chosen tap, sacrifice, or exile.
+
+Like [collect evidence](#collect-evidence-mana-abilities), forage runs in
+`Decision::ManaUpfront` after any mana fee. The first `SelectCard` either
+sacrifices a Food or commits the payer to exiling three graveyard cards.
+Each graveyard pick reserves a card on the receipt under `Toward::Forage`.
+The third pick exiles all three together. Either payment emits `Foraged`
+before the mana choice (CR 701.61a, 605.3b).
+
+`CoupledSearch` reserves permanents owed to outer costs. A Forager that
+Ygra makes a Food can tap and sacrifice itself in the same activation.
+Search tries one representative per interchangeable Food and keeps
+graveyard cards of different mana values distinct when evidence competes
+for them. See [Manual mana sources](../managym/README.md#manual-mana-sources).
+
 ### Phyrexian mana and life-for-mana substitution
 
 `ManaCost` strings accept monocolored Phyrexian mana symbols (`{W/P}`, `{U/P}`,
@@ -6770,10 +6789,11 @@ bounded by reachable mana and any enclosing payment obligations. Picking `X`
 prices `{X}` onto the activation before its upfront payment and departure costs
 commit. See [Wizard's Rockets in manual and automatic payment](../managym/README.md#manual-mana-sources).
 
-For [collect-evidence mana abilities](#collect-evidence-mana-abilities),
-both `card_frames` layouts link chosen cards as `Selected` and use
-`CostComponent::CollectEvidence` for progress and offers. Only the payer
-sees pending progress and choices.
+For [collect-evidence](#collect-evidence-mana-abilities) and
+[forage mana abilities](#forage-mana-abilities), both `card_frames` layouts
+link chosen graveyard cards as `Selected` and use
+`CostComponent::CollectEvidence` or `CostComponent::Forage` for progress and
+offers. Only the payer sees pending progress and choices.
 
 When a source asks which mana to add, it holds the question. Each offer
 carries the mana it will add with its spending restrictions or riders.
