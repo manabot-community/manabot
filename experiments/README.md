@@ -461,7 +461,7 @@ MPS sanity gate before launching GPU jobs:
 ```sh
 uv run etude check experiments/stage2_4_sealed.py
 uv run python -m experiments.stage2_4_sealed smoke
-uv run python -m experiments.stage2_4_sealed mps-sanity
+doppler run -p loopflow -c prd -- uv run python -m experiments.stage2_4_sealed mps-sanity
 ```
 
 `smoke` exercises all three arms end to end on CPU (ExIt + JEPA + `K=4`
@@ -472,9 +472,11 @@ report`) without network access and prints a JSON summary with `"ok": true`.
 `stop@40 = 100%`, and non-collapse on `sealed-circular-latent-z-multimode`
 using posterior-mean assignments. Each prior mode must receive at least 10%
 of distilled targets. Among pools with two distinct targets, at least 60%
-must assign them to different modes. Entropy is diagnostic only.
+must assign them to different modes. The MPS check uses two disjoint
+two-color cores on each of six fixed SPM pools, with a frozen geo-fast
+program encoder. Entropy is diagnostic only.
 
-Quote and launch the 6-run ladder (`3` arms × `2` seeds `96001, 96002`,
+Set the cap and quote the 6-run ladder (`3` arms × `2` seeds `96001, 96002`,
 `4.0h` active time, `$2.50`/run, hard `$15.00` cap, `10 GiB VRAM / 12 GiB RAM /
 4 vCPUs`, packing 2-wide on `vast-4090-s2` or 1-wide on `colab-t4-s1`):
 
@@ -482,6 +484,7 @@ Quote and launch the 6-run ladder (`3` arms × `2` seeds `96001, 96002`,
 doppler run -p manabot -c prd -- uv run etude limit set stage2_4_sealed --max-usd 15
 doppler run -p manabot -c prd -- uv run etude launch \
   experiments/stage2_4_sealed.py --rent vast-4090-s2 --quote
+# Remove --quote only for an approved launch.
 ```
 
 Build the deterministic 84-card Sealed Stage C v1 search oracle cache once and
@@ -490,17 +493,13 @@ score finished checkpoints locally at `$0` on M4 Max MLX (`bf16`,
 `tla-pure-rl-s91002`, 4 crossed play/draw legs per pool):
 
 ```sh
-# Fetch finished checkpoints from hosted R2 (loopflow/prd for direct R2 reads)
-doppler run -p loopflow -c prd -- uv run etude fetch \
-  --experiment stage2_4_sealed --source r2://manabot/jobs --out .runs/stage2_4_sealed
-
-# Build cached Stage C v1 oracle decks (32 pools/set on TLA, FDN, DFT)
-ETUDE_EVAL_WORKERS=1 uv run python -m experiments.stage2_4_sealed oracle-build \
+# Build the Stage C cache with the frozen geo-fast pilot
+doppler run -p loopflow -c prd -- uv run python -m experiments.stage2_4_sealed oracle-build \
   --sets TLA,FDN,DFT --pools 32 --out .runs/stage2_4_sealed_oracle
 
 # Score greedy, best-of-4 (V_deck), and oracle-of-4 vs oracle + all-pairs H2H
-ETUDE_EVAL_WORKERS=1 uv run python -m experiments.stage2_4_sealed eval-sealed \
-  --runs-root .runs/stage2_4_sealed \
+doppler run -p loopflow -c prd -- uv run python -m experiments.stage2_4_sealed eval-sealed \
+  --runs-root r2://manabot/jobs \
   --oracle-dir .runs/stage2_4_sealed_oracle \
   --out .runs/stage2_4_sealed_eval \
   --sets TLA,FDN,DFT --pools 32
@@ -510,12 +509,20 @@ ETUDE_EVAL_WORKERS=1 uv run python -m experiments.stage2_4_sealed eval-sealed \
   (`>= 1/8` host RAM free and zero concurrent local MLX/MPS training or eval
   processes; pass `--allow-busy` only after manual verification) and pin
   `ETUDE_EVAL_WORKERS=1`. Pass `--geo-fast` / `--tla-pure-rl` to use local
-  referee checkpoint files instead of fetching from R2.
+  referee checkpoint files instead of fetching from R2. Allow 12 GiB for
+  the job in addition to the host reserve.
+- `--runs-root` accepts an Etude runs directory or an R2 source. Scoring reads
+  the latest trained builder per arm and seed and verifies the checkpoint
+  digests. `oracle-build` resumes at the next pool. Keep the same pool count,
+  precision and scoring source, or choose a fresh output directory. Local
+  Etude greedy curves read the default cache in `.runs/stage2_4_sealed_oracle`.
 - Every arm is scored on the same 4 candidate builds per pool (`K=4` prior
   modes for `latent-z`; 1 greedy + 3 draws at `temp=0.85` for `profile` and
   `no-plan`) to report `greedy` (candidate 0), `best-of-4 (V_deck)` (zero-game
-  critic pick), and `oracle-of-4` (best by local played games), isolating
-  representation, candidate diversity, and `V_deck` ranking error.
+  critic pick), and `oracle-of-4` (best against Stage C on separate deals).
+  Read `summary.json` for paired intervals by seed, referee and set. The
+  primary pooled result excludes extended sets. Smaller panels and
+  checkpoints before four active hours are marked preliminary.
 - See the [study report](reports/stage2_4_sealed.md) for the pre-launch
   design, confounds, and revisit triggers.
 

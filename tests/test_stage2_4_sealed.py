@@ -2,24 +2,25 @@
 
 from collections import Counter
 from collections.abc import Sequence
+from decimal import Decimal
 from math import log, pi
 from pathlib import Path
 from unittest.mock import Mock
 
+from etude.eval.result import Result
+from etude.jobs import Checkpoints, TrainingRunSummary
 import numpy as np
 import pytest
 import torch
 
+from experiments import stage2_4_sealed as study
 from manabot.backends.torch.circular_mdlm_deck_builder import (
     CandidateBuilds,
     CardRulesEncoder,
     CircularMdlmConfig,
     CircularMdlmDeckBuilder,
     LatentDeckPlanModule,
-    WubrgCardBatch,
-    circular_mdlm_distillation_loss,
     load_circular_builder,
-    pack_deck_specs,
     rollout_candidate_builds,
     rollout_circular_mdlm_builds,
     save_circular_builder,
@@ -34,7 +35,6 @@ from manabot.training.deck_build_env import (
     mode_diversity_metrics,
     nonbasic_jaccard_distance,
     pool_to_counts,
-    rank_pool_two_color_cores,
     sample_two_color_core_deck,
 )
 from manabot.training.loops import circular_deckbuilder_loop as loop
@@ -334,21 +334,7 @@ def test_sealed_latent_modes_separate_disjoint_core_targets(seed: int) -> None:
     torch.set_num_threads(2)
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
-    pairs = []
-    for pool in deal_sealed_pools("SPM", seed=99, count=6):
-        info = PoolBuildInfo.from_pool(pool)
-        cores = rank_pool_two_color_cores(info)
-        other = next(
-            i
-            for i, (colors, _) in enumerate(cores)
-            if set(colors).isdisjoint(cores[0][0])
-        )
-        for rank in (0, other):
-            spec = sample_two_color_core_deck(
-                info, rng, core_rank=rank, allow_splash=False
-            )
-            pairs.append((info, spec))
-
+    pairs = study.paired_targets(rng)
     cfg = CircularMdlmConfig(
         width=64,
         heads=4,
@@ -364,53 +350,10 @@ def test_sealed_latent_modes_separate_disjoint_core_targets(seed: int) -> None:
         PolicyConfig(width=32, heads=4, depth=1, program_depth=1),
         syntax_dim=cfg.syntax_dim,
     )
-    packed = pack_deck_specs(pairs)
-    cards = WubrgCardBatch.prepare(
-        packed.unique_def_ids, encoder.catalog, encoder.device
-    ).batch
-    # Freeze the program encoder and train the syntax branch on real catalog tokens.
-    with torch.no_grad():
-        base = encoder.encode_base_batch(cards)
     model = CircularMdlmDeckBuilder(cfg, card_input_dim=encoder.width)
-    plan = model.latent_plan
-    assert plan is not None
-    params = [*model.parameters(), *encoder.token_branch.parameters()]
-    opt = torch.optim.AdamW(params, lr=3e-4)
-    for step in range(160):
-        opt.zero_grad(set_to_none=True)
-        vecs = torch.cat((base, encoder.token_branch(cards)), dim=-1)
-        cycle = 1 + step // 4
-        loss, stats = circular_mdlm_distillation_loss(
-            model,
-            vecs,
-            pairs,
-            rng=rng,
-            prefixes_per_deck=1,
-            kl_beta_override=cfg.latent_kl_beta * min(1.0, cycle / 20),
-        )
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(params, 1.0)
-        opt.step()
-
+    stats = study.fit_sanity(model, encoder, pairs, rng, steps=160)
     assert stats["distill/z_same_pool_median_dist"] > cfg.prior_repulsion_margin
-    with torch.no_grad():
-        vecs = torch.cat((base, encoder.token_branch(cards)), dim=-1)
-        nb = vecs[packed.cand_unique_idx]
-        valid = torch.from_numpy(packed.nb_valid)
-        caps = torch.from_numpy(packed.pool_caps)
-        q, _ = plan.encode_posterior(
-            vecs[:5].expand(len(pairs), 5, -1),
-            torch.from_numpy(packed.basic_counts),
-            nb,
-            valid,
-            torch.from_numpy(packed.in_deck_nb),
-            caps,
-        )
-        ids = plan.mode_assignments(q, *plan.encode_prior(nb, valid, caps))
-        counts = ids.bincount(minlength=cfg.prior_modes)
-        separated = (ids[::2] != ids[1::2]).float().mean()
-    assert counts.min() >= 0.10 * len(pairs), counts
-    assert separated >= 0.60
+    assert study._gate(stats), stats
 
 
 def test_runnerup_skips_similar_builds_and_uses_its_own_margin() -> None:
@@ -546,3 +489,314 @@ def test_sealed_sprint_matches_games_and_replays_targets(
     )
     assert resumed["distill/z_kl_beta"] == config.builder.latent_kl_beta
     assert resumed["coordinates/games"] == 108
+
+
+def test_sealed_jobs_are_zero_human_and_fit_both_cuda_generations(monkeypatch) -> None:
+    monkeypatch.delenv("MANABOT_SEALED_SMOKE", raising=False)
+    jobs = study.training_jobs()
+    assert len(jobs) == 3
+    assert sum(job.max_usd * len(job.seeds) for job in jobs) == Decimal("15.00")
+    assert study.report().baseline == study.PROFILE
+    for job in jobs:
+        assert job.seeds == (96001, 96002)
+        assert job.max_hours == 6.0
+        assert job.resources == study.Resources(vram_gb=10, ram_gb=12, vcpus=4)
+        assert [item.sha256 for item in job.inputs] == [study.draft.GEO_FAST_SHA256]
+        cfg = job.config.to_sprint_config()
+        assert cfg.zero_human and not cfg.bc_steps and cfg.jepa_active
+        assert cfg.exploratory_core_ranks == 6 and cfg.distill_distinct_runnerup
+        assert cfg.gen0_prior_modes == (job.name == study.LATENT)
+        assert cfg.active_seconds == 14400
+        assert (cfg.distill_batch_size, cfg.v_deck_batch_size, cfg.jepa_batch_size) == (
+            12,
+            32,
+            64,
+        )
+        if cfg.gen0_prior_modes:
+            assert cfg.kl_warmup_cycles == 20
+            assert (
+                cfg.builder.prior_balance_weight
+                == cfg.builder.prior_repulsion_weight
+                == 0.5
+            )
+            assert cfg.builder.prior_repulsion_margin == 1.0
+            assert cfg.builder.latent_dim == 16
+        assert cfg.resolved_precision == "bf16"
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+        monkeypatch.setattr(torch.cuda, "get_device_capability", lambda: (7, 5))
+        assert loop._resolve_amp_dtype(cfg.device, True) == torch.float16
+        monkeypatch.setattr(torch.cuda, "get_device_capability", lambda: (8, 9))
+        assert loop._resolve_amp_dtype(cfg.device, True) == torch.bfloat16
+
+
+def test_etude_schedules_two_crossed_deals_per_pool_for_each_trained_endpoint() -> None:
+    runs = []
+    for arm in study.ARMS:
+        for seed in study.SEEDS:
+            checkpoints = Checkpoints(
+                study.CheckpointRecord(
+                    role="builder",
+                    ordinal=step + 1,
+                    artifact=study.draft.GEO_FAST_U2500.artifact,
+                    at={"updates": step, "training_seconds": step * 100},
+                )
+                for step in (0, 1, 2)
+            )
+            runs.append(
+                TrainingRunSummary(
+                    name=f"{arm}@{seed}",
+                    experiment=study.NAME,
+                    job=arm,
+                    launch=arm,
+                    seed=seed,
+                    line=arm,
+                    state="finished",
+                    checkpoints=checkpoints,
+                )
+            )
+    jobs = study.eval_jobs(
+        study.ExperimentState(experiment=study.NAME, runs=tuple(runs))
+    )
+    assert len(jobs) == 6
+    for job in jobs:
+        assert job.workers == 1 and job.max_usd is None and not job.inputs
+        assert job.plain().require_hours() >= 2
+        assert job.tournament.name.endswith("-u2")
+        deals = [seat.config for seat in job.tournament.seatings]
+        assert Counter((d.population, d.pool, d.repeat) for d in deals) == Counter(
+            (pop, i, r) for pop in EVAL_SETS for i in range(32) for r in (0, 1)
+        )
+
+
+def test_crossed_leg_order_and_incomplete_results(monkeypatch) -> None:
+    player = study.CheckpointPlayer(
+        name=study.GEO, checkpoint=study.draft.GEO_FAST_U2500
+    )
+    info = study._infos("FDN", 1)[0]
+    deck = deck_spec_to_deck(info, study._rank_zero(info, 0))
+    rows = [
+        {"seat": 0, "game": 3, "valid": True, "score": 0.0},
+        {"seat": 1, "game": 0, "valid": True, "score": 0.0},
+        {"seat": 0, "game": 0, "valid": True, "score": 1.0},
+    ]
+
+    def play(matches, emit, spec_for, **kwargs):
+        (m,) = matches
+        assert spec_for(m).leg_indices == (0, 3)
+        emit(m, Result(tables={"plays": rows}))
+
+    monkeypatch.setattr(study, "play_deals", play)
+    referee = study._referee(player, "cpu", "float32")
+    assert referee([(deck, deck, 42)]).tolist() == [[1.0, 0.0]]
+    rows[0]["valid"] = False
+    with pytest.raises(ValueError, match="incomplete crossed"):
+        referee([(deck, deck, 42)])
+
+
+def test_oracle_resumes_per_pool_and_refuses_stale_deals(tmp_path: Path) -> None:
+    kwargs = dict(pilot_sha="pilot", device="cpu", precision="float32")
+    infos = study._infos("TLA", 2)
+
+    def play(requests):
+        return np.ones((len(requests), 2))
+
+    def interrupt(requests):
+        if (tmp_path / "TLA.json").exists():
+            raise RuntimeError("interrupted")
+        return play(requests)
+
+    with pytest.raises(RuntimeError, match="interrupted"):
+        study._oracle(tmp_path, "TLA", infos, play=interrupt, **kwargs)
+    with pytest.raises(ValueError, match="incomplete"):
+        study._oracle(tmp_path, "TLA", infos, **kwargs)
+    filled = study._oracle(tmp_path, "TLA", infos, play=play, **kwargs)
+    assert len(filled.decks) == 2
+    assert filled.games > 2 * 168
+    assert study._oracle(tmp_path, "TLA", infos, **kwargs) == filled
+    with pytest.raises(ValueError, match="identity mismatch"):
+        study._oracle(tmp_path, "TLA", infos[::-1], **kwargs)
+
+
+def test_three_readouts_reuse_candidates_and_hold_out_scoring_games() -> None:
+    info = study._infos("DFT", 1)[0]
+    rng = np.random.default_rng(42)
+    specs = tuple(
+        sample_two_color_core_deck(info, rng, core_rank=i, allow_splash=False)
+        for i in range(5)
+    )
+    decks = [deck_spec_to_deck(info, s).main for s in specs]
+    slates = {
+        arm: [
+            study.Slate(
+                CandidateBuilds(specs[:4], (2, 1, 0, 3) if arm == study.LATENT else ()),
+                (0.0, 1.0, 0.0, 0.0),
+                {},
+            )
+        ]
+        for arm in study.ARMS
+    }
+
+    # Candidate 2 wins selection, loses scoring. Candidate 1 is the critic pick.
+    def play(games):
+        rates = []
+        for a, b, seed in games:
+            index = decks.index(a.main)
+            if seed in (1000000, 1000001):
+                assert b.main == decks[4]
+                rates.append(float(index == 2))
+            else:
+                assert seed in (2000000, 2000001)
+                rates.append([0.5, 1.0, 0.0, 0.0, 0.5][index])
+        return np.repeat(np.array(rates)[:, None], 2, axis=1)
+
+    rows, diagnostics, games = study._play_panel(play, [info], [specs[4]], slates)
+    # Deduplicate the same three matchups across arms and their H2Hs.
+    assert games == 4 * (4 + 1 + 3 + 3)
+    for arm in study.ARMS:
+        assert diagnostics[arm][0]["picks"] == {
+            "greedy": 0,
+            "best-of-4": 1,
+            "oracle-of-4": 2,
+        }
+        assert rows[f"greedy/{arm}/vs-stage-c"] == [0.5]
+        assert rows[f"best-of-4/{arm}/vs-stage-c"] == [1.0]
+        assert rows[f"oracle-of-4/{arm}/vs-stage-c"] == [0.0]
+        assert rows[f"delta/{arm}/oracle-of-4-minus-best-of-4"] == [-1.0]
+    assert diagnostics[study.LATENT][0]["mode_ids"] == (2, 1, 0, 3)
+    for name in study.READOUTS:
+        assert (
+            len([k for k in rows if k.startswith(name + "/") and "vs-sealed-" in k])
+            == 3
+        )
+    assert study._intervals(rows)["stage_c"] == "search baseline"
+
+
+def test_sanity_gate_rejects_collapsed_and_unseparated_modes() -> None:
+    stats = {f"distill/z_mode_usage_{k}": 0.25 for k in range(4)}
+    stats.update(
+        {"distill/z_same_pool_pairs": 6, "distill/z_same_pool_separation": 0.60}
+    )
+    assert study._gate(stats)
+    assert not study._gate({**stats, "distill/z_mode_usage_1": 0.09})
+    assert not study._gate({**stats, "distill/z_same_pool_separation": 0.59})
+
+
+def test_held_out_probe_scores_color_curve_creature_and_land_coordinates() -> None:
+    from manabot.training.deck_build_env import linear_probe_latent_z
+
+    profiles = np.random.default_rng(96001).normal(size=(96, 14))
+    result = linear_probe_latent_z(profiles, profiles)
+    for key in ("colors", "curve", "creatures", "lands"):
+        assert result[f"z_probe/r2_{key}"] > 0.99
+
+
+def test_primary_summary_pairs_96_pools_per_seed_without_mixing_referees_or_extended_sets(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    endpoints = {
+        (arm, seed): study.CheckpointRecord(
+            ordinal=1,
+            role="builder",
+            at={"updates": 1, "training_seconds": 14400},
+            artifact=study.draft.GEO_FAST_U2500.artifact.model_copy(
+                update={"uri": arm}
+            ),
+        )
+        for arm in study.ARMS
+        for seed in study.SEEDS
+    }
+    monkeypatch.setattr(study, "_endpoints", lambda state: endpoints)
+    monkeypatch.setattr(study, "_verified", lambda artifact, directory: artifact.uri)
+    monkeypatch.setattr(
+        study,
+        "load_circular_builder",
+        lambda arm, device: (arm, None, {"rung": study.ARMS[arm]}),
+    )
+
+    def cache(directory, pop, infos, **kwargs):
+        return study.OracleCache(
+            identity=pop,
+            decks=tuple(study._rank_zero(info, i) for i, info in enumerate(infos)),
+            games=0,
+            seconds=0,
+        )
+
+    monkeypatch.setattr(study, "_oracle", cache)
+    decoded = []
+
+    def decode(arm, encoder, infos, seed):
+        decoded.append((arm, infos[0].pool_id, seed))
+        return [
+            study.Slate(
+                CandidateBuilds((study._rank_zero(info, i),) * 4),
+                (0.0,) * 4,
+                {"unique_deck_ratio": 0.25},
+            )
+            for i, info in enumerate(infos)
+        ]
+
+    monkeypatch.setattr(study, "_decode", decode)
+    monkeypatch.setattr(
+        study,
+        "evaluate_latent_z_diagnostics",
+        lambda arm, enc, pairs, batch_size: {"n": len(pairs)},
+    )
+    monkeypatch.setattr(
+        study,
+        "_referee",
+        lambda player, device, precision: (
+            lambda games: np.full((len(games), 2), float(player.name == study.GEO))
+        ),
+    )
+    referees = {
+        name: study.CheckpointPlayer(name=name, checkpoint=ref)
+        for name, ref in (
+            (study.GEO, study.draft.GEO_FAST_U2500),
+            (study.TLA, study.draft.TLA_PURE_RL_S91002),
+        )
+    }
+    summary = study._evaluate(
+        source=tmp_path,
+        oracle_dir=tmp_path,
+        out=tmp_path,
+        sets=EXTENDED_EVAL_SETS,
+        count=32,
+        referees=referees,
+        device="cpu",
+        precision="float32",
+    )
+    assert not summary["preliminary"]
+    assert len(decoded) == len(set(decoded)) == 2 * 3 * 5
+    for seed in study.SEEDS:
+        result = summary["seeds"][str(seed)]
+        assert result["builders"][study.LATENT]["probe"]["n"] == 96
+        for name, tables in result["scores"].items():
+            assert tables["pooled"]["pools"] == 96
+            for pop in EXTENDED_EVAL_SETS:
+                assert tables[pop]["pools"] == 32
+            bounds = tables["pooled"]["intervals"][f"greedy/{study.LATENT}/vs-stage-c"]
+            assert bounds["lower"] == bounds["upper"] == float(name == study.GEO)
+            assert (
+                tables["pooled"]["intervals"][
+                    f"delta/{study.LATENT}/oracle-of-4-minus-greedy"
+                ]["mean"]
+                == 0
+            )
+
+
+def test_host_reserve_is_mandatory_even_with_busy_override(monkeypatch) -> None:
+    memory = Mock(total=128 * 2**30, available=27 * 2**30)
+    monkeypatch.setattr(study.draft.psutil, "virtual_memory", lambda: memory)
+    monkeypatch.setenv("ETUDE_EVAL_WORKERS", "8")
+    with pytest.raises(RuntimeError, match="RAM safety"):
+        study.check_mlx_host_safety(allow_busy=True)
+    assert study.os.environ["ETUDE_EVAL_WORKERS"] == "1"
+    memory.available = 28 * 2**30
+    process = Mock(
+        pid=999999, info={"name": "Python", "cmdline": ["python", "-m", "mlx_eval"]}
+    )
+    monkeypatch.setattr(study.draft.psutil, "process_iter", lambda attrs: [process])
+    with pytest.raises(RuntimeError, match="PID 999999"):
+        study.check_mlx_host_safety()
+    study.check_mlx_host_safety(allow_busy=True)
