@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import type { Observation, PresentationEvent } from '$lib/types';
 import {
-  PACE_MS,
+  beatTags,
+  loadWalkPace,
+  walkDelay,
   computeStopDeltas,
   cursorView,
-  hasWalkableTurn,
+  liveWalkStops,
   scrubberStops,
   sharedLaterCount,
   unreadWalkStops,
@@ -116,8 +118,13 @@ describe('walk stops over kept boards', () => {
       // Ability resolved and drew share board 47..48, so they form one stop.
       { seq: 47, moveStart: false, caption: "Tiger-Seal's trigger resolved · Heuristic drew a card" },
     ]);
-    expect(unreadWalkStops(stops, 40).map(s => s.seq)).toEqual([41, 44, 45, 46, 47]);
-    expect(unreadWalkStops(stops, 48)).toEqual([]);
+    const beats = liveWalkStops(turns, boards, events, PLAYERS);
+    expect(beats.map(b => [b.seq, b.briskMs])).toEqual([[41, 1100], [45, 1600], [47, 800]]);
+    expect(beats[1].seqs).toEqual([44, 45]);
+    expect(beats[1].caption).toContain('Earth Kingdom Jailer died');
+    expect(beats[2].caption).toBe('Heuristic drew a card');
+    expect(unreadWalkStops(beats, 41).map(s => s.seq)).toEqual([45, 47]);
+    expect(unreadWalkStops(beats, 48)).toEqual([]);
 
     // Scrubber click / hold selects `scope: 'stop'`, preserving both lines, seqs, and full caption of the multi-line stop.
     const heldStop = cursorView(turns, stops, { seq: 47, scope: 'stop' });
@@ -132,7 +139,7 @@ describe('walk stops over kept boards', () => {
     expect(singleLine.caption).toBe("Tiger-Seal's trigger resolved");
   });
 
-  it('walks the person\'s own moves just like the opponent\'s, while skipping a bare draw step alone', () => {
+  it('keeps your spell, its consequences and the next draw step in History only', () => {
     const events: PresentationEvent[] = [
       ev(1, { kind: 'turn_started', player: 0, turn_number: 1 }),
       ev(2, { kind: 'cast', object: { entity: 10, incarnation: 1 }, controller: 0, stack: 10 }, {
@@ -169,13 +176,68 @@ describe('walk stops over kept boards', () => {
       { first: 6, last: 6, projection: obs('died') },
     ];
     const turns = buildHistory(events, () => EMPTY, PLAYERS);
-    const stops = walkStops(turns, boards);
-    // Your own spell walks cast -> damage -> death.
-    expect(unreadWalkStops(stops, 1).map(s => s.seq)).toEqual([2, 5, 6, 8]);
-    // A bare draw step alone after everything else was already shown does not walk.
-    expect(unreadWalkStops(stops, 6)).toEqual([]);
-    expect(hasWalkableTurn(stops)).toBe(true);
-    expect(PACE_MS).toEqual({ study: 1400, quick: 700, off: null });
+    expect(walkStops(turns, boards).map(s => s.seq)).toEqual([2, 5, 6, 8]);
+    expect(liveWalkStops(turns, boards, events, PLAYERS)).toEqual([]);
+  });
+
+  it('skips your own attack trigger but keeps triggers caused by an opponent', () => {
+    const source = { entity: 1, incarnation: 1 };
+    const events = [
+      ev(1, { kind: 'turn_started', player: 0, turn_number: 1 }),
+      ev(2, { kind: 'attack_group', attackers: [source], defender: { kind: 'player', id: 1 } }, { caused_by: 'attack' }),
+      ev(3, { kind: 'triggered', source, controller: 0, stack: 2 }, { caused_by: 'attack' }),
+      ev(4, { kind: 'ability_resolved', source, stack: 2 }),
+      ev(5, { kind: 'triggered', source, controller: 0, stack: 3 }),
+      ev(6, { kind: 'ability_resolved', source, stack: 3 }),
+    ];
+    const beats = liveWalkStops(buildHistory(events, () => EMPTY, PLAYERS), [], events, PLAYERS);
+    expect(beats.map(b => b.seq)).toEqual([6]);
+  });
+
+  it('takes 3.6 seconds to reach blocks on Brisk, including the counter but no draw or announcement', () => {
+    const object = (entity: number) => ({ entity, incarnation: 1 });
+    const events = [
+      ev(1, { kind: 'turn_started', player: 1, turn_number: 10 }),
+      ev(2, { kind: 'drew', player: 1 }, { rule: 'draw_step' }),
+      ev(3, { kind: 'land_played', player: 1, object: object(10) }),
+      ev(4, { kind: 'cast', controller: 1, object: object(11), stack: 11 }, { labels: { objects: { '11:1': 'Suki' } } }),
+      ev(5, { kind: 'resolved', stack: 11 }),
+      ev(6, { kind: 'triggered', source: object(12), controller: 1, stack: 13 }, { cause: 5 }),
+      ev(7, { kind: 'ability_resolved', source: object(12), stack: 13 }),
+      ev(8, { kind: 'counters', object: object(12), counter: 'plus_one_plus_one', count: 1, total: 3 }, { cause: 7 }),
+      ev(9, { kind: 'attack_group', attackers: [12, 14, 15, 16].map(object), defender: { kind: 'player', id: 0 } }),
+      ev(10, { kind: 'blocked', attacker: object(12), blockers: [object(19)] }, { caused_by: 'block' }),
+    ];
+    const boards = [{ first: 7, last: 8, projection: obs('counter') }];
+    const beats = liveWalkStops(buildHistory(events, () => EMPTY, PLAYERS), boards, events, PLAYERS);
+    expect(beats.map(b => [b.seq, b.briskMs])).toEqual([[3, 500], [5, 1100], [7, 800], [9, 1200]]);
+    expect(beats[2].caption).toMatch(/^\+1\/\+1 counter/);
+    expect(beats[3].caption).toBe('Heuristic attacked with 4 creatures');
+    expect(loadWalkPace()).toBe('brisk');
+    expect(beats.map(b => walkDelay(b.briskMs, 'study'))).toEqual([875, 1925, 1400, 2100]);
+    expect(walkDelay(500, 'off')).toBe(0);
+    expect(unreadWalkStops(beats, 4).map(b => b.seq)).toEqual([7, 9]);
+    const board = (...ids: number[]) => ({ opponent: { battlefield: ids.map(id => ({ id, name: 'Suki' })) },
+      agent: { player_index: 0 } }) as unknown as Observation;
+    expect([...beatTags(beats[1], board(20, 21), board(20)).cards]).toEqual([[21, 'Cast']]);
+    expect(beatTags(beats[2], board(), null).cards.get(12)).toBe('+1/+1');
+  });
+
+  it('counts exchanges once, keeps combat deaths in the beat and caps large combats', () => {
+    const obj = (entity: number) => ({ kind: 'object' as const, id: { entity, incarnation: 1 } });
+    const events = [
+      ev(1, { kind: 'damage', source: obj(1), target: obj(2), amount: 2 }),
+      ev(2, { kind: 'damage', source: obj(2), target: obj(1), amount: 3 }),
+      ev(3, { kind: 'damage', source: obj(3), target: obj(4), amount: 2 }),
+      ev(4, { kind: 'damage', source: obj(5), target: { kind: 'player', id: 0 }, amount: 2 }),
+      ev(5, { kind: 'died', objects: [obj(1).id, obj(4).id] }, { cause: 2, rule: 'lethal_damage' }),
+      ...[6, 7, 8, 9, 10].map(id => ev(id, { kind: 'damage', source: obj(id), target: { kind: 'player', id: 0 }, amount: 3 })),
+    ];
+    const boards = [{ first: 1, last: 4, projection: obs('damage') }, { first: 6, last: 10, projection: obs('lethal') }];
+    const beats = liveWalkStops(buildHistory(events, () => EMPTY, PLAYERS), boards, events, PLAYERS);
+    expect(beats.map(b => [b.seq, b.briskMs])).toEqual([[5, 2200], [6, 2600]]);
+    expect(beats[0].caption).toMatch(/^You took 2 damage · .* died/);
+    expect(beats[1].caption).toBe('You took 15 damage');
   });
 
   it('selects the cursor turn or the latest turn with a move for the scrubber', () => {
@@ -196,12 +258,12 @@ describe('walk stops over kept boards', () => {
       }),
     ];
     const turns = buildHistory(events, () => EMPTY, PLAYERS);
-    const stops = walkStops(turns, []);
+    const stops = liveWalkStops(turns, [], events, PLAYERS);
     // At now (cursor null), scrubber shows Turn 2 (latest turn with a non-draw-step move).
     expect(scrubberStops(stops, null)).toMatchObject({ turn: 2 });
     expect(scrubberStops(stops, null).stops.map(s => s.seq)).toEqual([4]);
-    // Looking back at Turn 1 shows Turn 1's stops.
-    expect(scrubberStops(stops, 2)).toMatchObject({ turn: 1 });
+    expect(scrubberStops(stops, 1)).toEqual({ turn: 1, stops: [] });
+    expect(cursorView(turns, stops, { seq: 2, scope: 'line' }).caption).toBe('You played Island');
     expect(sharedLaterCount(turns, 2, 6)).toBe(2);
   });
 

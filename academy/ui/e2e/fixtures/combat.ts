@@ -183,6 +183,7 @@ interface CombatScenario {
   moreTigers?: number;
   refuseGroupOnce?: DecisionGroupRefusal;
   finishWork?: Promise<void>;
+  afterAttack?: (update: FrameUpdate) => void;
 }
 
 /**
@@ -192,7 +193,7 @@ interface CombatScenario {
  */
 export async function startCombat(
   page: Page,
-  { moreTigers = 0, refuseGroupOnce, finishWork }: CombatScenario = {},
+  { moreTigers = 0, refuseGroupOnce, finishWork, afterAttack }: CombatScenario = {},
 ): Promise<CombatAuthority> {
   const authority: CombatAuthority = { commands: [], groupCommands: [], previews: [] };
   let current = frameAt('otter', moreTigers);
@@ -276,6 +277,7 @@ export async function startCombat(
         await (finishWork ?? Promise.resolve());
         current = next;
         const update = acceptedUpdate(command, next, blocked ? combatEvents(12) : []);
+        if (stage === 'block') afterAttack?.(update);
         const work = (state: 'running' | 'complete') => ({
           operation_id: `advance-${revision}`, sequence: revision, kind: 'advance', started_at: 0, state,
           scope: 'match', setup_id: null, loading_seat: null, match_id: next.match_id, revision: next.revision, chooser: null,

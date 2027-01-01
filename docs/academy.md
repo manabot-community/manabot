@@ -1667,27 +1667,25 @@ always respond directly. Reconnecting or reloading returns the cursor
 to now and shows the actual pending decision; turns already told are not
 walked again.
 
-**Every move lands on the table.** After any move—yours or the opponent's—the
-board starts at the first unread board stop and walks forward one kept board at
-a time: first Lightning Strike on the stack targeting Earth Kingdom Jailer, then
-Jailer on the battlefield with 3 damage, then Jailer gone with a dashed slot
-reading **lethal damage** where it died, then a death trigger on the stack.
-Passes are never a stop, bare turn-start draw steps alone do not walk, and lines
-that happened at once share one stop. When a combat involves three or more
-creatures, the combat damage stop also opens a compact breakdown table
-(Attacker, Blocked by, Dealt, Took, Result) whose rows raise their combatants on
-hover and pause the walk while you read it; smaller combats keep the single-line
-caption. Under the board, in a steady-height bar that never shifts the board or
-your hand once a move has occurred, sits one caption telling that stop's line or
-lines with any rule, a pace control (**1.4s** Study default, **Quick** 0.7 s, or
-**Off**, also in **Game → Move pace**), **Replay turn** to replay from that
-turn's first stop, and a scrubber with a tick for each stop of the turn (heavier
-at the first stop of each move). Click a tick to put the cursor on that stop and
-hold; rest the pointer on the caption or combat table to hold the walk while you
-read it. The rail highlights the matching history line throughout. With **Off**
-or reduced motion the board stays on now and nothing walks automatically, while
-the scrubber, captions, **Replay turn** and the combat table all still work by
-hand.
+**Following recent moves.** Your own moves go straight into History. While
+the board shows the opponent's moves, the next choices wait. Press Space
+to skip to now without acting. The caption under the board tells each beat
+once. A ring and a short tag mark the card that acted or changed. Draw steps
+and trigger announcements take no extra time. Select their lines in History
+to see those boards.
+
+**Brisk** is the default. A land takes 0.5 s, a spell 1.1 s, a trigger 0.8 s
+and an attack 1.2 s. Larger fights hold longer, up to 2.6 s. Damage and the
+deaths it causes share a beat. A blocked attack or a fight with at least
+three creatures also shows a breakdown of who dealt damage, took it and died.
+Rest the pointer on a row to highlight those creatures and pause the walk.
+Resting on the caption also pauses it.
+
+The wider ticks under the caption mark longer beats. Click one to hold the
+board there, or choose **Replay turn** to see the turn's beats again. Change
+the pace here or in **Game → Move pace**. **Study** gives each beat 75% more
+time. With **Off** or reduced motion, the board stays at now and you can
+still step through the turn by hand.
 
 **Motion** is the drawn difference between one board stop and the next,
 180 ms at most, and never holds a choice:
@@ -2769,7 +2767,8 @@ as a spent browser-only "once" stop) into turns, lines with depth, and board
 stops (seq order, indented under a cause that is the nearest line above, an
 immediate resolution folded into its cast with the cast board when
 consequences follow and the resolved board otherwise, runs of passes folded,
-and one walk stop per kept board). One cursor (`selection: { seq: number;
+and one stop per kept board in Replay). In Play, `board/beats.ts` selects
+and times the live beats from these same lines. One cursor (`selection: { seq: number;
 scope: 'stop' | 'line' } | null` plus timer state `walking: boolean`) selects
 what the board draws in both live play and Review sub-step inspection: in live
 play `null` is now, walks and scrubber ticks select `scope: 'stop'` (keeping

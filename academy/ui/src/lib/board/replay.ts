@@ -501,8 +501,6 @@ export function transitionWalkStops(
     caption: first.caption,
     subjects: [...first.subjects],
     yoursOnly: first.yoursOnly,
-    drawStepOnly: first.drawStepOnly,
-    boardKey: `${boards[0].first}:${boards[0].last}`,
   };
   for (let i = 1; i < stops.length; i += 1) {
     const next = stops[i];
@@ -512,7 +510,6 @@ export function transitionWalkStops(
     if (next.caption) merged.caption = merged.caption ? `${merged.caption} · ${next.caption}` : next.caption;
     for (const subject of next.subjects) if (!merged.subjects.includes(subject)) merged.subjects.push(subject);
     merged.yoursOnly = merged.yoursOnly && next.yoursOnly;
-    merged.drawStepOnly = merged.drawStepOnly && next.drawStepOnly;
   }
   return [merged];
 }

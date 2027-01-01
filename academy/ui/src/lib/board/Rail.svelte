@@ -82,8 +82,7 @@
     groupKind?: DecisionGroupKind | null;
     /** The board is auto-walking past beats; hold back upcoming legal choices until it catches up. */
     catchingUp?: boolean;
-    /** Current walk beat caption shown in the dock while catching up. */
-    walkCaption?: string;
+    castSpells?: ReadonlySet<number>;
     /** Current beat position (e.g. `2 of 4`) while catching up. */
     walkProgress?: string | null;
     /** Jump straight to the live board and reveal the current decision. */
@@ -94,7 +93,7 @@
     view, stack: stackGiven, frame, live, line, hint, primaryText, status, whose, thinking, opponentChoosing, workStarted, interrupted, canPassTurn, history, opponentName,
     stackSources, drop, onact, onpassturn, onstack, oninspect, onpointoffer, paymentNote, notices, over = false,
     evidence = null, moveMarks = new Map(), shownMoves = new Set(), onjump, recording = false, currentMove = null, onselectline, cursorLineIds, cursorSourceSeq = null, draft, staged = false, groupKind = null,
-    catchingUp = false, walkCaption = '', walkProgress = null, onnow,
+    catchingUp = false, castSpells, walkProgress = null, onnow,
   }: Props = $props();
 
   const stack = $derived(stackGiven ?? view.stack);
@@ -341,11 +340,12 @@
         <ol bind:this={stackList}>
           {#each stack as item, index (item.entry.id)}
             {@const referenced = targetStackIds.has(item.entry.id)}
+            {@const cast = item.entry.kind === 'spell' && castSpells?.has(item.card?.id ?? item.entry.object_id ?? item.entry.id)}
             {@const hitPlayers = item.entry.combat_damage_to_players?.map(seat => mine(seat) ? 'you' : opponentName).join(' and ')}
             {@const damageHistory = hitPlayers ? `Source dealt combat damage to ${hitPlayers} this turn` : ''}
             {@const provenance = stackProvenance(item.entry, item.sneakDefender, item.giftRecipient)}
             <li>
-              <button type="button" class="stack-entry" class:legal={live && item.offers.length > 0} class:top={index === 0}
+              <button type="button" class="stack-entry" class:marked={cast} class:legal={live && item.offers.length > 0} class:top={index === 0}
                 data-testid="stack-entry" data-stack-entry={item.entry.id} data-connect-source={stackSources?.has(item.entry.id) || undefined} data-drop={drop === item.entry.id || undefined}
                 data-stack-card={item.card?.id ?? (item.announcing ? item.entry.source_permanent : item.entry.id)}
                 data-announcing={item.announcing}
@@ -360,6 +360,7 @@
                 <span class="entry-text">
                   <span class="entry-title">
                     <span class="truncate entry-name" title={stackName(item)}><ManaText text={stackName(item)} size={13} /></span>
+                    {#if cast}<span class="beat-tag type-label">Cast</span>{/if}
                     {#if referenced}<span class="tag type-caption">#{item.entry.id}</span>{/if}
                     {#each provenance as tag (tag)}<span class="tag type-caption" data-testid="stack-provenance">{tag}</span>{/each}
                   </span>
@@ -403,7 +404,6 @@
         {/if}
       </div>
       {#if !over && catchingUp}
-        <p class="type-prompt text-ink" data-testid="catching-up">{walkCaption || 'Catching up to the current board.'}</p>
         {#if onnow}
           <div class="action-row">
             <button type="button" class="btn btn-secondary skip-now" data-testid="walk-skip" onclick={onnow}>
@@ -620,6 +620,8 @@
     width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; padding: 3px 6px; border-radius: var(--radius-sm);
     border: 1px dashed var(--planned); background: var(--bg-field); font-size: 14px; line-height: 20px; color: var(--text);
   }
+  .stack-entry.marked { box-shadow: 0 0 0 2px var(--accent); }
+  .beat-tag { padding: 0 4px; background: var(--accent); color: var(--on-accent); border-radius: var(--radius-sm); }
   .stack-entry.top { border-color: var(--planned); }
   /* Being cast or activated: on the stack by the rules, its costs still being chosen. */
   .stack-entry[data-announcing] { border-style: dashed; border-color: var(--planned); }

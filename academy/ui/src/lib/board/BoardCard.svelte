@@ -72,6 +72,7 @@
     touched?: boolean;
     /** The active stop or history line is about this card. */
     beat?: boolean;
+    tag?: string;
     /** Damage it was dealt since your last move, shown as it lands. */
     dealt?: number;
     /** Damage, counter or P/T changes at the active cursor stop ("−3", "+1/+1 · 2", "+1/+0"). */
@@ -108,7 +109,7 @@
 
   let {
     connectSource = false, connectTarget = false, drop = false, id, name, width, shape = 'portrait', bar = 'foot', permanent = null, card = null, offered = null, offers = [], live = false, asked = false,
-    toward = null, blocks = null, side = 'you', touched = false, beat = false, dealt = 0, stopDeltas = [], planned = null, paid = null, enchanting = null,
+    toward = null, blocks = null, side = 'you', touched = false, beat = false, tag, dealt = 0, stopDeltas = [], planned = null, paid = null, enchanting = null,
     count = null, piled = false, slice = null, dim = null, targeted = false, draft = null, note = null, travel = true, onactivate, onpreview,
   }: Props = $props();
 
@@ -234,6 +235,7 @@
     class:attacking={permanent?.attacking}
     class:touched
     class:beat
+    class:marked={tag !== undefined}
     class:planned={planned !== null}
     class:sliced={slice !== null}
     class:paid={paid !== null}
@@ -321,12 +323,15 @@
       {:else if stopDeltas.length}
         <span class="stop-deltas" aria-hidden="true">
           {#each stopDeltas as delta (`${delta.kind}:${delta.text}`)}
-            <span class={`stop-delta ${delta.kind}`} data-testid="stop-delta" data-delta-kind={delta.kind}>{delta.text}</span>
+            {#if !tag || (delta.text !== tag && !delta.text.startsWith(`${tag} · `))}
+              <span class={`stop-delta ${delta.kind}`} data-testid="stop-delta" data-delta-kind={delta.kind}>{delta.text}</span>
+            {/if}
           {/each}
         </span>
       {/if}
     </span>
   </button>
+  {#if tag}<span class="beat-tag type-label" data-testid="beat-tag" aria-hidden="true">{tag}</span>{/if}
 </div>
 
 <style>
@@ -437,6 +442,11 @@
   }
   .policy[data-chosen='true'] { color: var(--bg-surface); background: var(--text); border-color: var(--text); }
   .tcard.beat { box-shadow: 0 0 0 3px var(--text), var(--lift-selected); transition: box-shadow 160ms ease-out; }
+  .tcard.marked { box-shadow: 0 0 0 3px var(--accent), var(--lift-selected); }
+  .beat-tag {
+    position: absolute; top: -18px; left: -2px; padding: 1px 6px; pointer-events: none;
+    border-radius: var(--radius-sm); background: var(--accent); color: var(--on-accent); white-space: nowrap;
+  }
   /* Drafted into an attack or block: a dashed ink ring, distinct from a declared attacker. */
   .tcard.drafted { outline: 2px dashed var(--accent); outline-offset: 2px; }
   .tcard.armed { outline-style: dashed; outline-offset: 2px; }

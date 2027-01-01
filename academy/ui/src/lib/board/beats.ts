@@ -1,14 +1,6 @@
-/**
- * Moves on the table, one kept board stop at a time.
- *
- * The walk is the history's one cursor advancing on a timer (`PACE_MS`) across
- * unread board stops: lines that happened at once in the rules (sharing one
- * kept `StepBoard`) form one stop, passes are never a stop, and the caption
- * reads the stop's sentence(s) from `tell` (carried on `HistoryLine.sentence`).
- * Clicking a scrubber tick or selecting a history line moves that same cursor
- * and holds; reduced motion never auto-walks, while the scrubber, captions and
- * "Replay turn" still work by hand.
- */
+/** Play and Replay share one history cursor. Only live play condenses the
+ * intervening moves into timed beats. Every line stays selectable by hand. */
+import { objectLabelKey } from '$lib/presentation';
 import type { Observation, PresentationEvent } from '$lib/types';
 import { findBoard, type StepBoard } from './boards';
 import {
@@ -19,7 +11,7 @@ import {
   type HistoryTurn,
 } from './history';
 import { playerIndex } from './recent';
-import { tellCounter, tellPtDelta } from './tell';
+import { tellCounter, tellPtDelta, type TellPlayers } from './tell';
 
 export interface CursorView {
   stop: WalkStop | null;
@@ -141,7 +133,7 @@ export function computeStopDeltas(
 }
 
 export interface WalkStop {
-  /** Representative cursor seq for this stop (its first line's `boardSeq`). */
+  /** Cursor on the board that shows the outcome of this stop. */
   seq: number;
   /** All event seqs folded into lines of this stop. */
   seqs: number[];
@@ -157,106 +149,182 @@ export interface WalkStop {
   subjects: number[];
   /** True when this stop belongs solely to the person's own move or draw step. */
   yoursOnly: boolean;
-  /** True when every line in this stop is only a turn-based draw step. */
-  drawStepOnly: boolean;
-  /** Kept board range key (`first:last`) when kept without fallback; null otherwise. */
-  boardKey: string | null;
 }
 
-/**
- * Group selectable history lines into board stops: consecutive lines in the
- * same turn that share one exact kept `StepBoard` merge into a single stop.
- */
-export function walkStops(
-  turns: readonly HistoryTurn[],
-  boards: readonly StepBoard[],
-): WalkStop[] {
-  const flat = flattenHistory(turns);
-  const stops: WalkStop[] = [];
-  for (const item of flat) {
-    const { line, turn, ownerSide, parent, cursor } = item;
-    const hit = findBoard(boards, cursor);
-    const boardKey = hit && !hit.fallback ? `${hit.first}:${hit.last}` : null;
-    const isDrawStep = line.rule === 'draw_step';
-    const yoursOnly = line.actor === 'you' || parent?.actor === 'you' || (ownerSide === 'you' && isDrawStep);
-    const prev = stops.at(-1);
-    if (prev && boardKey !== null && prev.boardKey === boardKey && prev.turn === turn) {
-      for (const s of line.seqs) {
-        if (!prev.seqs.includes(s)) prev.seqs.push(s);
-      }
-      if (!prev.lineIds.includes(line.id)) prev.lineIds.push(line.id);
-      if (line.isMove) prev.moveStart = true;
-      // Each line is its own fact: two creatures dealing the same damage read twice.
-      // Only a consequence its own parent's sentence already states is left out.
-      const statedByParent = parent !== null && prev.lineIds.includes(parent.id) && parent.sentence.includes(line.sentence);
-      if (line.sentence && !statedByParent) {
-        prev.caption = prev.caption ? `${prev.caption} · ${line.sentence}` : line.sentence;
-      }
-      for (const subject of line.subjects) {
-        if (!prev.subjects.includes(subject)) prev.subjects.push(subject);
-      }
-      prev.yoursOnly = prev.yoursOnly && yoursOnly;
-      prev.drawStepOnly = prev.drawStepOnly && isDrawStep;
-      continue;
+/** Lines sharing the same exact kept board happen at once. A fallback
+ * projection can stand for several distinct steps, so keep those separate. */
+function groupLines<T extends FlatHistoryLine>(lines: T[], boards: readonly StepBoard[]): T[][] {
+  const groups: T[][] = [];
+  let previous: StepBoard | null = null;
+  for (const item of lines) {
+    const board = findBoard(boards, item.cursor);
+    const group = groups.at(-1);
+    if (group && board && !board.fallback && board === previous && group[0].turn === item.turn) {
+      group.push(item);
+    } else {
+      groups.push([item]);
     }
-    stops.push({
-      seq: cursor,
-      seqs: [...line.seqs],
-      lineIds: [line.id],
-      turn,
-      moveStart: line.isMove,
-      caption: line.sentence,
-      subjects: [...new Set(line.subjects)],
-      yoursOnly,
-      drawStepOnly: isDrawStep,
-      boardKey,
-    });
+    previous = board;
   }
-  return stops;
+  return groups;
 }
 
-/** Whether the track has at least one non-draw-step stop worth scrubbing or replaying. */
-export function hasWalkableTurn(stops: readonly WalkStop[]): boolean {
-  return stops.some(stop => !stop.drawStepOnly);
+function boardStop(group: FlatHistoryLine[]): WalkStop {
+  const ids = new Set(group.map(({ line }) => line.id));
+  return {
+    seq: group[0].cursor,
+    seqs: [...new Set(group.flatMap(({ line }) => line.seqs))],
+    lineIds: [...ids],
+    turn: group[0].turn,
+    moveStart: group.some(({ line }) => line.isMove),
+    caption: group.filter(({ line, parent }) =>
+      line.sentence && !(parent && ids.has(parent.id) && parent.sentence.includes(line.sentence)),
+    ).map(({ line }) => line.sentence).join(' · '),
+    subjects: [...new Set(group.flatMap(({ line }) => line.subjects))],
+    yoursOnly: group.every(({ line, parent, ownerSide }) =>
+      line.actor === 'you' || parent?.actor === 'you' || (ownerSide === 'you' && line.rule === 'draw_step')),
+  };
 }
 
-/**
- * Unread stops after `shownSeq` to walk automatically (both the person's own
- * moves and the opponent's moves, in order). A bare turn-start draw step with
- * no other moves or consequences does not trigger an automatic walk.
- */
-export function unreadWalkStops(stops: readonly WalkStop[], shownSeq: number): WalkStop[] {
-  const unseen = stops.filter(stop => stop.seqs.some(s => s > shownSeq));
-  if (unseen.every(stop => stop.drawStepOnly)) return [];
-  return unseen;
+/** Recorded playback keeps both seats and every intermediate board. */
+export function walkStops(turns: readonly HistoryTurn[], boards: readonly StepBoard[]): WalkStop[] {
+  return groupLines(flattenHistory(turns), boards).map(boardStop);
 }
 
-/**
- * The turn's stops shown on the bottom scrubber: the cursor's own turn while
- * looking back, else the latest turn with a non-draw-step move or consequence.
- */
-export function scrubberStops(
-  stops: readonly WalkStop[],
-  cursor: number | null,
-): { turn: number | null; stops: WalkStop[] } {
-  let targetTurn: number | null = null;
-  if (cursor !== null) {
-    const active = stops.find(stop => stopHasSeq(stop, cursor));
-    targetTurn = active?.turn ?? null;
-  }
-  if (targetTurn === null) {
-    for (let i = stops.length - 1; i >= 0; i -= 1) {
-      if (!stops[i].drawStepOnly) {
-        targetTurn = stops[i].turn;
+export interface LiveBeat extends WalkStop {
+  briskMs: number;
+  /** Primary events, excluding absorbed passes, targets and resolutions. */
+  events: PresentationEvent[];
+}
+
+/** Combatants exchanging damage count once even when both hit back. */
+function beatDuration(events: PresentationEvent[]): number {
+  let ms = 0;
+  const exchanges = new Set<string>();
+  for (const event of events) {
+    const k = event.kind;
+    switch (k.kind) {
+      case 'land_played': ms = Math.max(ms, 500); break;
+      case 'cast': case 'activated': ms = Math.max(ms, 1100); break;
+      case 'attack_group': case 'blocked': ms = Math.max(ms, 1200); break;
+      case 'died': case 'destroyed': case 'lost': ms = Math.max(ms, 1600); break;
+      case 'damage': {
+        if (k.source?.kind === 'object' && event.cause === undefined && event.sound !== 'damage.fire') {
+          const id = k.source.id.entity;
+          const other = k.target.kind === 'object' ? k.target.id.entity : id;
+          exchanges.add(`${Math.min(id, other)}:${Math.max(id, other)}`);
+          ms = Math.max(ms, Math.min(2600, 1000 + 400 * exchanges.size));
+        } else ms = Math.max(ms, 1000);
         break;
       }
+      default: ms = Math.max(ms, 800);
     }
   }
-  if (targetTurn === null) return { turn: null, stops: [] };
-  return {
-    turn: targetTurn,
-    stops: stops.filter(stop => stop.turn === targetTurn),
-  };
+  return ms;
+}
+
+interface LiveLine extends FlatHistoryLine {
+  event: PresentationEvent;
+}
+
+/** Keep mass combat readable at a glance. The rail still names every hit. */
+function beatCaption(group: LiveLine[], players: TellPlayers, full: string): string {
+  const first = group[0].event.kind;
+  if (first.kind === 'attack_group' && first.attackers.length > 1 && first.defender.kind === 'player') {
+    const side = first.defender.id === players.youSeat ? players.opponent : players.you;
+    return `${side} attacked with ${first.attackers.length} creatures`;
+  }
+  if (group.length === 1) return full;
+  const deaths: string[] = [];
+  const hits = new Map<number, number>();
+  for (const { event, line } of group) {
+    const k = event.kind;
+    if (k.kind === 'died') deaths.push(line.sentence);
+    if (k.kind === 'damage' && k.target.kind === 'player') {
+      hits.set(k.target.id, (hits.get(k.target.id) ?? 0) + k.amount);
+    }
+  }
+  if (deaths.length || hits.size > 0 && group.every(({ event }) => event.kind.kind === 'damage')) {
+    const damage = [...hits].map(([target, total]) =>
+      `${target === players.youSeat ? players.you : players.opponent} took ${total} damage`);
+    return [...damage, ...deaths].join(' · ');
+  }
+  if (first.kind === 'ability_resolved') return group.slice(1).map(({ line }) => line.sentence).join(' · ');
+  return full;
+}
+
+/** Leave personal commands and bookkeeping in History. Filter before grouping
+ * so a shared board cannot replay a move alongside its reply. */
+export function liveWalkStops(
+  turns: readonly HistoryTurn[],
+  boards: readonly StepBoard[],
+  events: readonly PresentationEvent[],
+  players: TellPlayers,
+): LiveBeat[] {
+  const bySeq = new Map(events.map(event => [event.seq, event]));
+  const own = new Set<number>();
+  const ownCommands = new Set<string>();
+  const lines: LiveLine[] = [];
+  for (const item of flattenHistory(turns)) {
+    const { line, parent } = item;
+    const event = line.seq === null ? undefined : bySeq.get(line.seq);
+    if (!event) continue;
+    // An attack trigger can be a root event of the same command. Keep
+    // triggers caused by the opponent (including triggers on your cards).
+    const ownMove = line.isMove && (line.side === 'you'
+      || (event.kind.kind === 'attack_group' && item.ownerSide === 'you'));
+    if (ownMove && event.caused_by) ownCommands.add(event.caused_by);
+    const followsOwnMove = parent?.seq != null && own.has(parent.seq);
+    const ownEffect = event.kind.kind === 'triggered'
+      ? line.side === 'you' && (followsOwnMove || (event.caused_by !== null && ownCommands.has(event.caused_by)))
+      : followsOwnMove || (line.sourceSeq !== null && own.has(line.sourceSeq));
+    if (ownMove || ownEffect) {
+      own.add(event.seq);
+      continue;
+    }
+    if (line.rule === 'draw_step' || event.kind.kind === 'triggered') continue;
+
+    // When the only child is an announcement, show the permanent that
+    // entered, just as for a spell that resolved without any children.
+    const resolved = event.kind.kind === 'cast' && line.children.every(child =>
+      child.seq !== null && bySeq.get(child.seq)?.kind.kind === 'triggered')
+      ? line.seqs.find(seq => bySeq.get(seq)?.kind.kind === 'resolved') : undefined;
+    lines.push({ ...item, event, cursor: resolved ?? item.cursor });
+  }
+
+  const groups = groupLines(lines, boards);
+  const beats: LiveBeat[] = [];
+  for (let i = 0; i < groups.length; i++) {
+    const group = groups[i];
+    let cursor = group[0].cursor;
+    // Keep the damage deltas and the death slots on the post-death board.
+    if (group.some(({ event }) => event.kind.kind === 'damage')) {
+      while (i + 1 < groups.length) {
+        const next = groups[i + 1];
+        if (next[0].turn !== group[0].turn || !next.every(({ event }) => event.kind.kind === 'died')) break;
+        cursor = next[0].cursor;
+        group.push(...next);
+        i++;
+      }
+    }
+    const stop = boardStop(group);
+    const facts = group.map(item => item.event);
+    beats.push({
+      ...stop, seq: cursor, events: facts, briskMs: beatDuration(facts),
+      caption: beatCaption(group, players, stop.caption),
+    });
+  }
+  return beats;
+}
+
+/** An already presented cast can acquire a folded resolution on a later frame. */
+export function unreadWalkStops(stops: readonly LiveBeat[], shownSeq: number): LiveBeat[] {
+  return stops.filter(stop => stop.events.some(event => event.seq > shownSeq));
+}
+
+export function scrubberStops(stops: readonly LiveBeat[], cursorTurn: number | null) {
+  const turn = cursorTurn ?? stops.at(-1)?.turn ?? null;
+  return { turn, stops: stops.filter(stop => stop.turn === turn) };
 }
 
 /**
@@ -279,26 +347,77 @@ export function sharedLaterCount(
 
 // ———————————————————————————————————————— Pace
 
-export type WalkPace = 'study' | 'quick' | 'off';
+export const WALK_PACES = [
+  { id: 'study', label: 'Study' },
+  { id: 'brisk', label: 'Brisk' },
+  { id: 'off', label: 'Off' },
+] as const;
+export type WalkPace = typeof WALK_PACES[number]['id'];
 
-export const PACE_MS: Record<WalkPace, number | null> = {
-  study: 1400,
-  quick: 700,
-  off: null,
-};
+export function walkDelay(briskMs: number, pace: WalkPace): number {
+  return pace === 'off' ? 0 : pace === 'study' ? briskMs * 1.75 : briskMs;
+}
 
 const PACE_STORAGE_KEY = 'academy.table.pace';
 
 export function loadWalkPace(): WalkPace {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(PACE_STORAGE_KEY) : null;
-    if (raw === 'study' || raw === 'quick' || raw === 'off') return raw;
-  } catch { /* Default to Study pace when storage is unavailable. */ }
-  return 'study';
+    if (raw === 'study' || raw === 'brisk' || raw === 'off') return raw;
+  } catch { /* Default to Brisk when storage is unavailable. */ }
+  return 'brisk';
 }
 
 export function saveWalkPace(pace: WalkPace): void {
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(PACE_STORAGE_KEY, pace);
   } catch { /* Preference persistence is best-effort. */ }
+}
+
+/** Tag only the acting or changed card. Other subjects (such as targets) keep
+ * their normal history emphasis. A spell becomes a new entity on entry. */
+export function beatTags(beat: LiveBeat | undefined, board: Observation, prior: Observation | null) {
+  const cards = new Map<number, string>();
+  const spells = new Set<number>();
+  const sources: number[] = [];
+  for (const event of beat?.events ?? []) {
+    const k = event.kind;
+    switch (k.kind) {
+      case 'land_played': cards.set(k.object.entity, 'Played'); break;
+      case 'cast': {
+        spells.add(k.object.entity);
+        const side = k.controller === board.agent.player_index ? 'agent' : 'opponent';
+        const key = objectLabelKey(k.object);
+        const definition = event.labels?.object_keys?.[key];
+        const name = event.labels?.objects?.[key];
+        const existing = new Set(prior?.[side].battlefield.map(p => p.id));
+        const entered = board[side].battlefield.filter(p =>
+          p.id === k.object.entity || (prior && !existing.has(p.id)
+            && (definition ? p.definition_key === definition : name && p.name === name)));
+        if (entered.length === 1) cards.set(entered[0].id, 'Cast');
+        break;
+      }
+      case 'activated': cards.set(k.source.entity, 'Activated'); break;
+      case 'ability_resolved':
+        sources.push(k.source.entity);
+        break;
+      case 'counters': {
+        const counter = tellCounter(k.counter);
+        cards.set(k.object.entity, counter.includes(' ') ? 'Counter' : counter);
+        break;
+      }
+      case 'pt_changed': for (const o of k.objects) cards.set(o.entity, tellPtDelta(k.power, k.toughness)); break;
+      case 'token_created': for (const o of k.objects) cards.set(o.entity, 'Created'); break;
+      case 'attack_group': for (const o of k.attackers) cards.set(o.entity, 'Attacks'); break;
+      case 'blocked': for (const o of k.blockers) cards.set(o.entity, 'Blocks'); break;
+      case 'damage':
+        if (k.source?.kind === 'object') cards.set(k.source.id.entity, 'Hit');
+        break;
+      case 'died': for (const o of k.objects) cards.set(o.entity, 'Died'); break;
+      case 'destroyed': for (const o of k.objects) cards.set(o.entity, 'Destroyed'); break;
+    }
+  }
+  // A counter, pump or token identifies the affected object more precisely.
+  if (!cards.size) for (const id of sources) cards.set(id, 'Resolved');
+  return { cards, spells };
 }

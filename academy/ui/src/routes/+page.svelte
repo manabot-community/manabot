@@ -35,7 +35,7 @@
   import { fightFacts, gameResult } from '$lib/board/result';
   import { numbersLine, type GameNumbers } from '$lib/numbers';
   import { loadAutoTap, saveAutoTap, type FullControlMode } from '$lib/board/auto-tap';
-  import { loadWalkPace, saveWalkPace, type WalkPace } from '$lib/board/beats';
+  import { WALK_PACES, loadWalkPace, saveWalkPace, type WalkPace } from '$lib/board/beats';
   import { trackMarks } from '$lib/board/history';
   import { analysedEvidence, withLiveAnalysisPoints } from '$lib/board/replay';
   import { nextHeldOnce, onceHeldAt, stopStepOf, type OncePlace } from '$lib/board/phases';
@@ -629,9 +629,10 @@
   <div class="pace-setting" role="group" aria-label="Move pace" data-testid="menu-walk-pace">
     <span class="type-caption text-ink-2">Move pace</span>
     <div class="pace-options">
-      <button type="button" class="btn btn-sm" class:btn-primary={walkPace === 'study'} class:btn-secondary={walkPace !== 'study'} aria-pressed={walkPace === 'study'} onclick={() => setWalkPace('study')}>Study (1.4 s)</button>
-      <button type="button" class="btn btn-sm" class:btn-primary={walkPace === 'quick'} class:btn-secondary={walkPace !== 'quick'} aria-pressed={walkPace === 'quick'} onclick={() => setWalkPace('quick')}>Quick (0.7 s)</button>
-      <button type="button" class="btn btn-sm" class:btn-primary={walkPace === 'off'} class:btn-secondary={walkPace !== 'off'} aria-pressed={walkPace === 'off'} onclick={() => setWalkPace('off')}>Off</button>
+      {#each WALK_PACES as pace}
+        <button type="button" class="btn btn-sm" class:btn-primary={walkPace === pace.id} class:btn-secondary={walkPace !== pace.id}
+          aria-pressed={walkPace === pace.id} onclick={() => setWalkPace(pace.id)}>{pace.label}</button>
+      {/each}
     </div>
   </div>
   <!-- The stop bar under the board sets each step's stop; this holds what it has no cell for: automation on or off, the stack stop and the reset. -->

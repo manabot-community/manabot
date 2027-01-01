@@ -24,6 +24,7 @@
     touched: Set<number>;
     /** Objects the active stop or history line is about. */
     beat?: Set<number>;
+    tags?: ReadonlyMap<number, string>;
     /** Damage dealt to each permanent since your last move. */
     damage: Map<number, number>;
     /** Damage, counter or P/T deltas at the active cursor stop. */
@@ -50,7 +51,7 @@
     onpreview: (item: PermanentItem | null, element: HTMLElement | null) => void;
   }
 
-  let { sources, connectTargets, drop, piles, label, limits, live, asked, touched, beat = new Set(), damage, stopDeltas, planned, unpiled, toward, align = 'start', names, acting = false, targeted = new Set(), draft = null, deaths = [], onactivate, onpreview }: Props = $props();
+  let { sources, connectTargets, drop, piles, label, limits, live, asked, touched, beat = new Set(), tags, damage, stopDeltas, planned, unpiled, toward, align = 'start', names, acting = false, targeted = new Set(), draft = null, deaths = [], onactivate, onpreview }: Props = $props();
 
   const shown = $derived(unpiled === null ? piles : unpilePlanned(piles, unpiled));
 
@@ -102,7 +103,7 @@
         {#each members as item, index (item.permanent.id)}
           <!-- A leaning attacker paints over its neighbours and the seam. -->
           <div class="member" style:left={`${index * fit.fan}px`} style:top={item.permanent.tapped ? `${Math.round((cardHeight - fit.card) / 2)}px` : '0px'}
-            style:z-index={item.permanent.attacking ? members.length + 20 : members.length - index}>
+            style:z-index={item.permanent.attacking || tags?.has(item.permanent.id) ? members.length + 20 : members.length - index}>
             <BoardCard
               name={item.permanent.name ?? 'Unknown permanent'}
               width={fit.card}
@@ -116,6 +117,7 @@
               asked={asked.has(item.permanent.id)}
               touched={touched.has(item.permanent.id)}
               beat={beat.has(item.permanent.id)}
+              tag={tags?.get(item.permanent.id)}
               dealt={damage.get(item.permanent.id) ?? 0}
               stopDeltas={stopDeltas?.get(item.permanent.id) ?? []}
               planned={planned?.get(item.permanent.id) ?? null}
@@ -146,6 +148,7 @@
         style:height={`${Math.max(44, Math.min(112, cardHeight, Math.max(44, height - 4)))}px`}
         aria-label={mark.rule === 'destroyed' ? `${mark.name} was destroyed` : `${mark.name} died${mark.rule ? `: ${mark.rule}` : ''}`}
       >
+        {#if tags?.has(mark.entity)}<span class="type-label death-tag">{tags.get(mark.entity)}</span>{/if}
         <span class="death-ghost-name">{mark.name}</span>
         <span class="death-ghost-rule">{mark.rule ?? 'died'}</span>
       </div>
@@ -170,6 +173,7 @@
     background: color-mix(in srgb, var(--bg-surface) 82%, transparent);
     color: var(--text-secondary); pointer-events: none; overflow: hidden;
   }
+  .death-tag { color: var(--damage); }
   .death-ghost.delayed { animation: ghost-in var(--motion-move) ease-out; }
   @keyframes ghost-in { from { opacity: 0; } to { opacity: 1; } }
   .death-ghost-name {

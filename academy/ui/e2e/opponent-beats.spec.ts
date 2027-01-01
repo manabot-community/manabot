@@ -10,7 +10,8 @@
  * still allowing manual stepping.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { showEachCreaturesChoice } from './fixtures/combat';
+import type { PresentationEvent } from '../src/lib/types';
+import { showEachCreaturesChoice, startCombat } from './fixtures/combat';
 
 /** Setup with the matchup named, so first-visit defaults do not choose one. */
 const SETUP = '/?hero=ur_lessons&villain=gw_allies';
@@ -140,7 +141,8 @@ test('the board walks the opponent turn with a steady-height caption and scrubbe
   // A past board has no live card offers outlined, and window totals/result card wait.
   if (seen!.onStep) expect(seen!.outlined).toBe(0);
   expect(seen!.windowMarks).toBe(0);
-  // The top bar names the cursor and Esc for now.
+  // Only the bar under the table narrates the action.
+  expect(seen!.topBar).not.toContain(seen!.caption);
   expect(seen!.topBar).toContain('Esc for now');
 
   // Space returned to now without submitting any Command and revealed the legal choices.
@@ -190,11 +192,11 @@ test('the board walks the opponent turn with a steady-height caption and scrubbe
   await expect(board).toHaveAttribute('data-board', 'frame');
   await expect(page.getByTestId('game-log')).toBeVisible();
 
-  // Pace control defaults to Study (1.4s), switches to Quick (0.7s) and Off.
+  // Pace defaults to Brisk.
   const pace = page.getByTestId('walk-pace');
+  await expect(pace.locator('[data-pace=brisk]')).toHaveAttribute('aria-pressed', 'true');
+  await pace.locator('[data-pace=study]').click();
   await expect(pace.locator('[data-pace=study]')).toHaveAttribute('aria-pressed', 'true');
-  await pace.locator('[data-pace=quick]').click();
-  await expect(pace.locator('[data-pace=quick]')).toHaveAttribute('aria-pressed', 'true');
   await pace.locator('[data-pace=off]').click();
   await expect(pace.locator('[data-pace=off]')).toHaveAttribute('aria-pressed', 'true');
 });
@@ -290,4 +292,74 @@ test('a reload never walks turns already shown, and the next opponent turn still
     return walked;
   }, 120);
   expect(walked).toBe(true);
+});
+
+test('your attack goes straight to their land, then a longer multi-attacker beat before blocks', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  await startCombat(page, {
+    afterAttack(update) {
+      const { frame, base_revision } = update;
+      const opponent = frame.projection.opponent;
+      const [cub] = opponent.battlefield;
+      const id = (entity: number) => ({ entity, incarnation: 0 });
+      const event = (seq: number, kind: PresentationEvent['kind']): PresentationEvent => ({
+        seq, kind, from_revision: base_revision, to_revision: frame.revision, caused_by: null,
+        group: seq, importance: 'normal', suggested_ms: 0, sound: null,
+      });
+      opponent.battlefield.push({ ...cub, id: 86, name: 'Ally' },
+        { ...cub, id: 87, name: 'Forest', power: null, toughness: null, attacking: false });
+      frame.projection.turn.turn_number = 5;
+      const beforeAttack = structuredClone(frame.projection);
+      for (const permanent of beforeAttack.opponent.battlefield) permanent.attacking = false;
+      const afterLand = structuredClone(beforeAttack);
+      afterLand.opponent.battlefield = afterLand.opponent.battlefield.filter(p => p.id !== 86);
+      update.presentation = [
+        { ...event(0, { kind: 'attack_group', attackers: [id(85)], defender: { kind: 'player', id: 1 } }),
+          caused_by: update.receipt!.command_id },
+        event(1, { kind: 'turn_started', player: 1, turn_number: 5 }),
+        { ...event(2, { kind: 'drew', player: 1 }), rule: 'draw_step' },
+        event(3, { kind: 'land_played', player: 1, object: id(87) }),
+        { ...event(4, { kind: 'cast', object: id(88), controller: 1, stack: 88 }),
+          labels: { objects: { '88:0': 'Ally' } } },
+        event(5, { kind: 'resolved', stack: 88 }),
+        { ...event(6, { kind: 'triggered', source: id(84), controller: 1, stack: 89 }), cause: 5 },
+        event(7, { kind: 'ability_resolved', source: id(84), stack: 89 }),
+        event(8, { kind: 'attack_group', attackers: [id(84), id(86)], defender: { kind: 'player', id: 0 } }),
+      ];
+      update.boards = [
+        { first: 0, last: 3, patch: { '=': afterLand } },
+        { first: 4, last: 6, patch: { '=': beforeAttack } },
+        { first: 7, last: 7, patch: { '=': beforeAttack } },
+      ];
+    },
+  });
+
+  await page.locator('.board [data-object-id="85"]').first().click();
+  await expect(page.getByTestId('primary-action')).toHaveAttribute('data-draft-ready', 'true');
+  await page.clock.pauseAt(start + 60_000);
+  await page.keyboard.press('Space');
+  const caption = page.getByTestId('walk-caption');
+  const blocks = page.getByTestId('combat-draft');
+  await expect(caption).toContainText('played Forest');
+  await expect(page.getByTestId('beat-tag')).toHaveText('Played');
+  await expect(page.getByTestId('walk-tick')).toHaveCount(4);
+  await page.clock.fastForward(500);
+  await expect(caption).toContainText('cast Ally');
+  await expect(page.getByTestId('beat-tag')).toHaveText('Cast');
+  await page.clock.fastForward(1100);
+  await expect(caption).toContainText('trigger resolved');
+  await page.clock.fastForward(800);
+  await expect(caption).toContainText('attacked with 2 creatures');
+  await page.clock.fastForward(1199);
+  await expect(caption).toContainText('attacked with 2 creatures');
+  await expect(page.getByTestId('action-option')).toHaveCount(0);
+  await expect(blocks).toBeHidden();
+  await page.clock.fastForward(1);
+  await expect(blocks).toHaveAttribute('data-kind', 'blockers');
+  await expect(page.getByTestId('beat-tag')).toHaveCount(0);
+  await page.clock.resume();
+  await showEachCreaturesChoice(page);
+  await expect(page.getByTestId('action-option')).toHaveCount(2);
 });

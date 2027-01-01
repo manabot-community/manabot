@@ -47,7 +47,7 @@ function makeProjection(agentBattlefield: PermanentState[], opponentBattlefield:
 }
 
 describe('buildCombatTable', () => {
-  it('returns null when fewer than three creatures are in the fight', () => {
+  it('shows even one blocker fighting one attacker', () => {
     const events: PresentationEvent[] = [
       ev(1, { kind: 'turn_started', player: 1, turn_number: 6 }),
       ev(2, { kind: 'attack_group', attackers: [{ entity: 10, incarnation: 1 }], defender: { kind: 'player', id: 0 } }, {
@@ -60,7 +60,7 @@ describe('buildCombatTable', () => {
       ev(5, { kind: 'damage', source: { kind: 'object', id: { entity: 20, incarnation: 1 } }, target: { kind: 'object', id: { entity: 10, incarnation: 1 } }, amount: 5 }),
     ];
     const proj = makeProjection([perm(20, 'Beetle-Headed Merchants', 5, 4)], [perm(10, 'Earth Kingdom Jailer', 3, 3)]);
-    expect(buildCombatTable(events, new Set([4, 5]), () => EMPTY, PLAYERS, proj)).toBeNull();
+    expect(buildCombatTable(events, new Set([4, 5]), () => EMPTY, PLAYERS, proj)?.rows).toHaveLength(1);
   });
 
   it('builds one row per attacker when three or more creatures participate in combat', () => {

@@ -1,15 +1,10 @@
-/**
- * Structured combat breakdown table for large combats (three or more creatures
- * in the fight: attackers + blockers). Small combats keep the single-line walk
- * caption; big combats compose one row per attacker showing who blocked it,
- * what it dealt and took, and what died.
- */
+/** One row per attacker in blocked or large combats. */
 import type { Observation, PermanentState, PresentationEvent, PresentationLabels } from '$lib/types';
 import { eventObjectName, playerSide, tellRule, type TellPlayers } from './tell';
 import { turnAt } from './history';
 import { possessive } from './view';
 
-/** Minimum number of participating creatures (attackers + blockers) required to show the table. */
+/** Minimum size of an unblocked attack to show the table. */
 export const COMBAT_TABLE_MIN_CREATURES = 3;
 
 const NON_COMBAT_BREAK_KINDS = new Set([
@@ -60,8 +55,7 @@ function permanentPt(
 
 /**
  * Build a combat table when `activeSeqs` rests on a combat damage or combat
- * death stop involving at least `COMBAT_TABLE_MIN_CREATURES` creatures.
- * Returns null for non-combat stops or small combats (< 3 creatures).
+ * death stop in a blocked combat or large attack.
  */
 export function buildCombatTable(
   events: readonly PresentationEvent[],
@@ -142,7 +136,7 @@ export function buildCombatTable(
   }
 
   const combatants = new Set<number>([...attackerSet, ...blockerSet]);
-  if (combatants.size < COMBAT_TABLE_MIN_CREATURES) return null;
+  if (!blockerSet.size && combatants.size < COMBAT_TABLE_MIN_CREATURES) return null;
 
   // Identify authoritative combat damage events (root-caused, non-burn damage from a
   // combatant) and combat SBA deaths caused by them. Allow uncaused legacy/non-damage

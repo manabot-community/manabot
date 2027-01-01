@@ -72,7 +72,7 @@
   import { animateDeathTravel, collectDeathMarks, prefersReducedMotion, settle, Travel, type DeathMark } from './motion';
   import { carriedAt, cancel as cancelGesture, dropLabel, IDLE, marqueeBounds, move as moveGesture, overlap, playable, press, promote, release, type ConnectDrag, type Gesture, type OfferTarget } from './drag';
   import { region } from './region';
-  import { computeStopDeltas, cursorView, hasWalkableTurn, PACE_MS, scrubberStops, sharedLaterCount, stopHasSeq, unreadWalkStops, walkStops, type WalkPace, type WalkStop } from './beats';
+  import { beatTags, computeStopDeltas, cursorView, liveWalkStops, WALK_PACES, walkDelay, scrubberStops, sharedLaterCount, stopHasSeq, unreadWalkStops, type WalkPace, type WalkStop } from './beats';
   import { buildCombatTable } from './combat-table';
   import { findBoard, type StepBoard } from './boards';
   import { buildHistory, cursorReading, hasTrackHistory, stepCursor, turnAt, type CursorScope, type CursorSelection, type HistoryLine, type HistoryNote, type HistoryTurn } from './history';
@@ -218,7 +218,7 @@
     ontoggleautotap?: () => void;
     onfullcontrol?: (mode: FullControlMode) => void;
     onautotap?: (offer: InteractionOffer, note: string) => void;
-    /** Walk pace: Study (1.4 s, default), Quick (0.7 s), or Off. */
+    /** Walk pace: Study, Brisk (default), or Off. */
     walkPace?: WalkPace;
     onwalkpace?: (pace: WalkPace) => void;
     /** Destination for the top-left brand link (defaults to `/games` locally, `/` in hosted mode). */
@@ -237,7 +237,7 @@
     brandHref = '/games', showHistoryLink = true, sidebar,
     group = null, groupPreview, ongroupact, groupRejection = null, ondismissgrouprejection, stepBoards = [],
     autoTap = false, fullControl = 'off', ontoggleautotap, onfullcontrol, onautotap,
-    walkPace = 'study', onwalkpace,
+    walkPace = 'brisk', onwalkpace,
   }: Props = $props();
 
   const live = $derived(onact !== undefined);
@@ -736,8 +736,6 @@
   let combatTableHovered = $state(false);
   let combatRowSubjects = $state<number[]>([]);
 
-  const activePaceMs = $derived(PACE_MS[walkPace]);
-
   const activeCursor = $derived<CursorSelection | null>(
     connection !== null ? selection : cursorSeq !== null ? { seq: cursorSeq, scope: cursorScope } : null,
   );
@@ -751,14 +749,15 @@
     groupShown && exactPreview !== null && exactPreview.complete && activeRefusal === null,
   );
 
-  const stopsAll = $derived(walkStops(history, stepBoards));
-  const scrubber = $derived(scrubberStops(stopsAll, cursor));
-  const walkStopsShown = $derived(replayWalk ? replayWalk.stops : scrubber.stops);
-  const hasWalkable = $derived(hasWalkableTurn(stopsAll));
-  const isWalking = $derived(connection !== null ? walking : Boolean(replayWalk?.walking));
-  const showWalkBar = $derived(connection !== null ? (hasWalkable || selection !== null) : replayWalk !== null);
+  const stopsAll = $derived(connection === null ? [] : liveWalkStops(history, stepBoards, presentation.events, tellPlayers));
   const active = $derived(cursorView(history, replayWalk ? replayWalk.stops : stopsAll, activeCursor));
+  const scrubber = $derived(scrubberStops(stopsAll, active.line?.turn ?? active.stop?.turn ?? null));
+  const walkStopsShown = $derived(replayWalk ? replayWalk.stops : scrubber.stops);
   const activeStopIndex = $derived(cursor === null ? -1 : walkStopsShown.findIndex(stop => stopHasSeq(stop, cursor)));
+  const activeBeat = $derived(selection?.scope === 'stop' ? scrubber.stops[activeStopIndex] : undefined);
+  const turnMs = $derived(scrubber.stops.reduce((sum, beat) => sum + walkDelay(beat.briskMs, walkPace), 0));
+  const isWalking = $derived(connection !== null ? walking : Boolean(replayWalk?.walking));
+  const showWalkBar = $derived(connection !== null ? (stopsAll.length > 0 || selection !== null) : replayWalk !== null);
 
   function blurHistoryControl(): void {
     const focused = typeof document !== 'undefined' ? document.activeElement : null;
@@ -799,7 +798,7 @@
     if (!scrubber.stops.length) return;
     startWalk(
       scrubber.stops.map(stop => stop.seq),
-      !prefersReducedMotion() && activePaceMs !== null,
+      !prefersReducedMotion() && walkPace !== 'off',
     );
   }
 
@@ -813,10 +812,13 @@
     const { match_id, revision } = frame;
     const seat = frame.projection.agent.player_index;
     const connected = connection === 'connected';
-    const ms = activePaceMs;
+    const off = walkPace === 'off';
     if (connection === null) return;
     untrack(() => {
       if (!connected || !wasConnected || match_id !== shownMatch || seat !== shownSeat || revision < shownRevision) {
+        returnToNow();
+        shownSeq = lastSeq;
+      } else if (off && walking) {
         returnToNow();
         shownSeq = lastSeq;
       } else if (revision === shownRevision) {
@@ -824,7 +826,7 @@
         // reload: those facts are read, never walked again.
         shownSeq = Math.max(shownSeq, lastSeq);
       } else {
-        const fresh = prefersReducedMotion() || ms === null ? [] : unreadWalkStops(currentStops, shownSeq);
+        const fresh = prefersReducedMotion() || off ? [] : unreadWalkStops(currentStops, shownSeq);
         if (walking && selection !== null) {
           if (fresh.length > 0) {
             const existing = new Set(walkQueue);
@@ -843,14 +845,15 @@
     });
   });
 
-  // Walk timer: advances one kept board stop per pace tick; pauses while the
+  const beatMs = $derived(walkDelay(activeBeat?.briskMs ?? 0, walkPace));
+  // The duration stays stable as more beats arrive. Pause while the
   // pointer rests on the caption or combat table. Reads `walkQueue` untracked
   // inside the timeout so appending newly arrived stops never restarts the
   // current stop's beat.
-  $effect(() => {
+  $effect.pre(() => {
     const seq = selection?.seq ?? null;
-    const ms = activePaceMs;
-    if (!walking || seq === null || captionHovered || combatTableHovered || ms === null) return;
+    const ms = beatMs;
+    if (!walking || seq === null || captionHovered || combatTableHovered) return;
     const timer = setTimeout(() => {
       untrack(() => {
         if (!walking || selection?.seq !== seq) return;
@@ -908,6 +911,7 @@
     }
     return null;
   });
+  const tags = $derived(beatTags(activeBeat, boardProjection, priorBoardProjection));
   const stopDeltas = $derived(computeStopDeltas(presentation.events, active.seqs, boardProjection));
   const combatTable = $derived(
     activeCursor !== null
@@ -922,7 +926,7 @@
       : null,
   );
   const activeSubjects = $derived(
-    combatRowSubjects.length ? new Set([...active.subjects, ...combatRowSubjects]) : active.subjects,
+    activeBeat ? new Set(combatRowSubjects) : new Set([...active.subjects, ...combatRowSubjects]),
   );
   const owners = $derived(turnOwners(frame, presentation.events));
   const turnNumber = $derived(activeCursor !== null ? turnAt(presentation.events, activeCursor.seq) ?? boardProjection.turn.turn_number : boardProjection.turn.turn_number);
@@ -965,6 +969,7 @@
   });
   const activeCursorReading = $derived.by<string | null>(() => {
     if (activeCursor === null || replayWalk?.walking) return null;
+    if (activeBeat) return `Turn ${turnNumber} · ${yourTurn ? 'yours' : possessive(said) + ' turn'}`;
     const reading = cursorReading(history, presentation.events, activeCursor, players, active.stop);
     return boardNotice && (stepBoardsError || !showWalkBar) ? `${reading} · ${boardNotice.text}` : reading;
   });
@@ -1871,8 +1876,8 @@
         companion={board.opponent.companion} oncompanion={element => onCompanion(board.opponent, element)} oncompanionpreview={element => previewCompanion(board.opponent, element)} onzone={(zone, element) => openZone(boardProjection.opponent.player_index, zone, element)}
         ondeck={() => { oppDeckOpen = !oppDeckOpen; }} deckOpen={oppDeckOpen} />
       <div class="rows" class:selectable={canMarquee} bind:clientWidth={theirRows.width} bind:clientHeight={theirRows.height} style:grid-template-rows={rowsStyle(theirSplit, theirRows, false)}>
-        <div class="row support"><Field piles={board.opponent.support} label={`${possessive(said)} lands and other permanents`} limits={SUPPORT} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} toward="down" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
-        <div class="row creatures"><Field piles={board.opponent.creatures} label={`${possessive(said)} creatures`} limits={CREATURES} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} deaths={opponentDeaths} toward="down" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
+        <div class="row support"><Field piles={board.opponent.support} label={`${possessive(said)} lands and other permanents`} limits={SUPPORT} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} tags={tags.cards} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} toward="down" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
+        <div class="row creatures"><Field piles={board.opponent.creatures} label={`${possessive(said)} creatures`} limits={CREATURES} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} tags={tags.cards} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} deaths={opponentDeaths} toward="down" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
       </div>
     </section>
     <section use:region={{ across: connection !== null }} class="half you" aria-label="Your battlefield">
@@ -1884,8 +1889,8 @@
         side="you" onactivate={element => activate(you.name, board.you.offers, element)} onzone={(zone, element) => openZone(boardProjection.agent.player_index, zone, element)}
         ondeck={selfTracker ? () => { myDeckOpen = !myDeckOpen; } : undefined} deckOpen={myDeckOpen} />
       <div class="rows" class:selectable={canMarquee} bind:clientWidth={yourRows.width} bind:clientHeight={yourRows.height} style:grid-template-rows={rowsStyle(yourSplit, yourRows, true)}>
-        <div class="row creatures"><Field piles={board.you.creatures} label="Your creatures" limits={CREATURES} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} deaths={yourDeaths} {acting} toward="up" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
-        <div class="row support"><Field piles={board.you.support} label="Your lands and other permanents" limits={SUPPORT} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} {acting} toward="up" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
+        <div class="row creatures"><Field piles={board.you.creatures} label="Your creatures" limits={CREATURES} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} tags={tags.cards} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} deaths={yourDeaths} {acting} toward="up" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
+        <div class="row support"><Field piles={board.you.support} label="Your lands and other permanents" limits={SUPPORT} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} tags={tags.cards} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} {acting} toward="up" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
       </div>
     </section>
     <!-- After the halves, so a ribbon is drawn over the rows it covers when it is out. -->
@@ -2178,7 +2183,7 @@
       {evidence} {moveMarks} {shownMoves} {onjump} {recording} {currentMove}
       onselectline={connection !== null ? selectHistoryLine : undefined}
       cursorLineIds={active.lineIds} cursorSourceSeq={active.sourceSeq}
-      {catchingUp} walkCaption={active.caption}
+      {catchingUp} castSpells={tags.spells}
       walkProgress={activeStopIndex >= 0 ? `${activeStopIndex + 1} of ${walkStopsShown.length}` : null}
       onnow={returnToNow}
       draft={combatGroup ? combatControls : arrangeGroup || bottomGroup ? arrangeControls : partitionGroup ? partitionControls : undefined}
@@ -2317,7 +2322,7 @@
     </button>
   {/snippet}
   {#snippet walkBar(inline: boolean)}
-    <div class="walk-bar" class:inline data-testid="walk-bar" data-walking={isWalking} data-cursor={cursor ?? undefined}>
+    <div class="walk-bar" class:inline class:cadence={!replayWalk} data-testid="walk-bar" data-walking={isWalking} data-cursor={cursor ?? undefined}>
       <div class="walk-row">
         <!-- svelte-ignore a11y_no_static_element_interactions (resting the pointer on the caption holds the walk) -->
         <div class="walk-caption" data-testid="walk-caption" data-walking={isWalking} data-holding={isWalking && captionHovered}
@@ -2332,7 +2337,7 @@
           {:else if replayWalk}
             <span class="walk-idle">{replayWalk.idleText ?? `Turn ${turnNumber}`}</span>
           {:else}
-            <span class="walk-idle">Turn {scrubber.turn ?? turnNumber} · {scrubber.stops.length} {scrubber.stops.length === 1 ? 'stop' : 'stops'}</span>
+            <span class="walk-idle">Turn {scrubber.turn ?? turnNumber} · {scrubber.stops.length} {scrubber.stops.length === 1 ? 'beat' : 'beats'}{#if turnMs}{` · ${(turnMs / 1000).toFixed(1)} s`}{/if}</span>
           {/if}
         </div>
         <div class="walk-actions type-caption">
@@ -2340,7 +2345,9 @@
             {#if activeStopIndex >= 0}
               <span class="walk-count" data-testid="walk-count">{activeStopIndex + 1} of {walkStopsShown.length}{#if isWalking && (captionHovered || combatTableHovered)}{' · holding'}{/if}</span>
             {/if}
-            {#if !replayWalk?.walking}
+            {#if catchingUp}
+              <button type="button" class="walk-btn" data-testid="walk-now" onclick={returnToNow}>Skip <kbd>Space</kbd></button>
+            {:else if !replayWalk?.walking}
               <button type="button" class="walk-btn" data-testid="walk-now" onclick={clearActiveCursor}>Now <kbd>Esc</kbd></button>
             {/if}
           {/if}
@@ -2348,14 +2355,15 @@
             {#if replayWalk.onreplay && walkStopsShown.length > 0}
               <button type="button" class="walk-btn" data-testid="walk-replay" onclick={replayWalk.onreplay}>Replay move</button>
             {/if}
-          {:else if scrubber.stops.length > 0}
+          {:else if !walking && scrubber.stops.length > 0}
             <button type="button" class="walk-btn" data-testid="walk-replay" onclick={replayTurn}>Replay turn</button>
           {/if}
           {#if onwalkpace}
             <span class="walk-pace" role="group" aria-label="Move pace" data-testid="walk-pace">
-              <button type="button" class="pace-btn" class:on={walkPace === 'study'} aria-pressed={walkPace === 'study'} data-pace="study" title="1.4 seconds per stop" onclick={() => onwalkpace('study')}>1.4s</button>
-              <button type="button" class="pace-btn" class:on={walkPace === 'quick'} aria-pressed={walkPace === 'quick'} data-pace="quick" title="0.7 seconds per stop" onclick={() => onwalkpace('quick')}>Quick</button>
-              <button type="button" class="pace-btn" class:on={walkPace === 'off'} aria-pressed={walkPace === 'off'} data-pace="off" title="Do not auto-walk stops" onclick={() => onwalkpace('off')}>Off</button>
+              {#each WALK_PACES as pace}
+                <button type="button" class="pace-btn" class:on={walkPace === pace.id} aria-pressed={walkPace === pace.id}
+                  data-pace={pace.id} onclick={() => onwalkpace?.(pace.id)}>{pace.label}</button>
+              {/each}
             </span>
           {/if}
         </div>
@@ -2365,6 +2373,7 @@
           {@const isActive = idx === activeStopIndex}
           <button type="button" class="walk-tick" class:move={stop.moveStart} class:yours={stop.yoursOnly} class:active={isActive}
             class:passed={activeStopIndex >= 0 && idx < activeStopIndex}
+            style:--weight={replayWalk ? 1 : scrubber.stops[idx].briskMs / 1000}
             data-testid="walk-tick" data-stop-seq={stop.seq} data-move-start={stop.moveStart ? 'true' : undefined}
             aria-pressed={isActive}
             aria-label={`Stop ${idx + 1} of ${walkStopsShown.length}: ${stop.caption}`}
@@ -2645,7 +2654,7 @@
     position: absolute; left: 50%; bottom: calc(var(--hand-well) + 10px); transform: translateX(-50%); z-index: var(--layer-panel);
     width: min(640px, calc(100% - 28px)); max-height: 46%; display: flex; flex-direction: column;
     border: 1px solid var(--border-strong); border-radius: var(--radius-md);
-    background: color-mix(in srgb, var(--bg-surface) 96%, transparent); box-shadow: var(--shadow-raised);
+    background: var(--bg-surface); box-shadow: var(--shadow-raised);
     overflow: hidden;
   }
   .combat-table-head {
@@ -2670,6 +2679,10 @@
     height: 54px; display: grid; grid-template-rows: 22px 22px; align-content: center; gap: 2px;
     padding: 4px 14px;
   }
+  .walk-bar.cadence { height: 64px; grid-template-rows: 30px 22px; }
+  .cadence .walk-caption { font: 600 20px/28px var(--font-serif); }
+  .cadence .walk-idle { font: 400 14px/20px var(--font-sans); }
+  .cadence .walk-tick { flex-grow: var(--weight); max-width: calc(var(--weight) * 60px); }
   .walk-bar.inline {
     height: 28px; width: 100%; min-width: 0; display: flex; align-items: center; gap: 8px;
     padding: 0 6px;

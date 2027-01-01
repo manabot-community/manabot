@@ -350,12 +350,13 @@ suspended on a choice before any visible consequence, and intervening-"if"
 triggers that fail on resolution (CR 603.4) emit no `"trigger resolved"` line.
 Select a line, or step with ← and →, to see the board as it
 was after it; Esc or Space returns to now without acting while the rail's
-pending choice stays live. After a move (yours or the opponent's) the board walks its unread board stops
-one kept board at a time (lines noted inside one whole-state boundary,
-including simultaneous rules events or effects of one resolution, share a stop)
-with a caption, pace control and scrubber under the board (plus a breakdown
-table for combats with three or more creatures); clicking a tick or resting on
-the caption holds, and **Replay turn** replays the turn. Reloaded active games keep the lines with their card names intact
+pending choice stays live. During automatic playback the next choices wait
+until the board catches up or you press Space. Your own moves, draw steps
+and trigger announcements take no extra time. A single caption under the
+board follows each beat. **Brisk** gives combat more time than a land drop,
+**Study** holds each beat longer and **Off** skips automatic playback.
+Hover the caption or combat table to pause, click a tick to hold a beat,
+or choose **Replay turn** to see the beats again. Reloaded active games keep the lines with their card names intact
 and say **Board not kept for this step** for earlier ones; Play and Watch recordings retain
 per-line `boards` patches for Review and Replay's **Animate** mode (rebasing hands when **Show both hands** is on), and recordings made before moves were
 recorded as events read as a flat list. See
