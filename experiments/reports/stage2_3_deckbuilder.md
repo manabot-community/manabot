@@ -152,7 +152,7 @@ Scored on the identical 96 held-out pools (`32 TLA`, `32 FDN`, `32 strictly unse
 
 - **Committed revision run:** `079d4dc96a1c` (`jack-heart/08aae1-stage-2-3`, base `36c4289392`).
 - **Phase A (`$0`, M4 Max):**
-  - Offline verification: `tests/test_stage2_3_deckbuilder.py` + `tests/test_package_boundaries.py` (`63 passed`), `etude check experiments/stage2_3_deckbuilder.py` (`ok`), `python -m experiments.stage2_3_deckbuilder smoke` (`passed in 3m47s`).
+  - Offline verification: `tests/training/test_stage2_3_deckbuilder.py` + `tests/test_package_boundaries.py` (`63 passed`), `etude check experiments/stage2_3_deckbuilder.py` (`ok`), `python -m experiments.stage2_3_deckbuilder smoke` (`passed in 3m47s`).
   - `ladder-gate` (`600` MPS steps, `batch_size=32`, `35,784` train decks, seed `95001`): `10m28s`, all 4 rungs passed (`0` gate violations).
   - `ladder-eval` (`96` held-out pools, MLX `bf16`, `ETUDE_EVAL_WORKERS=1`, dual referees + all-pairs greedy/remask H2H + remask-vs-greedy): `1h20m31s`, `0` errors.
   - `rep-check` (`100` unseen `DFT` E0 pools + `199` unseen role cards): `24m09s`, `0` errors.
@@ -164,7 +164,7 @@ Scored on the identical 96 held-out pools (`32 TLA`, `32 FDN`, `32 strictly unse
 
 ```sh
 # Offline tests & Etude check
-uv run --no-sync python -m pytest tests/test_stage2_3_deckbuilder.py tests/test_package_boundaries.py tests/eval/test_experiment_files.py -q
+uv run --no-sync python -m pytest tests/training/test_stage2_3_deckbuilder.py tests/test_package_boundaries.py tests/eval/test_experiment_files.py -q
 uv run --no-sync etude check experiments/stage2_3_deckbuilder.py
 uv run --no-sync python -m experiments.stage2_3_deckbuilder smoke
 
