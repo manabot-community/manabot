@@ -3045,4 +3045,14 @@ mod mom_permanents {
         assert_eq!(observed(&s, ogre).power, 3);
         assert_eq!(observed(&s, ogre).toughness, 2);
     }
+    /// Aetherwing's power equals the number of artifacts its controller controls.
+    #[test]
+    fn aetherwing_power_counts_artifacts_you_control() {
+        let mut s = five_color_setup(&["Aetherwing, Golden-Scale Flagship", "Sol Ring"]);
+        let wing = s.force_permanent_on_battlefield(0, "Aetherwing, Golden-Scale Flagship");
+        let base = observed(&s, wing).power;
+        assert_eq!(base, 1);
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+        assert_eq!(observed(&s, wing).power, 2);
+    }
 }
