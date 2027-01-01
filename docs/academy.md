@@ -2544,10 +2544,12 @@ uv run --extra dev pytest tests/academy/test_server.py -q
 ```
 
 In a checkout the trained-bot features above are on, because manabot is
-installed in the development environment. `uv run --no-project managym academy` there reports
-`site.missing` unless `ACADEMY_FRONTEND_BUILD` names a static build of
-`academy/ui` (`ACADEMY_STATIC_BUILD=1 npm --prefix academy/ui run build`); the
-released wheel is the one place that build is packaged.
+installed in the development environment. For a static checkout build, run
+`ACADEMY_STATIC_BUILD=1 npm --prefix academy/ui run build`. Academy looks in
+`academy/ui/build` when the wheel has no packaged site. Set
+`ACADEMY_FRONTEND_BUILD` to choose a different build and serve directory.
+`ACADEMY_FRONTEND_DIR` overrides only the served directory. Fly uses it to
+serve the SPA from `/app/frontend` independently of the engine wheel.
 
 A checkout shows [card art](#card-art) the same way an installed package
 does, from the same cache directory. Tests and CI run with

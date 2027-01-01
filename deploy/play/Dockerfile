@@ -1,4 +1,4 @@
-# Hosted play uses the same packaged Academy server and SPA as local installs.
+# Build the hosted SPA independently of the Academy server wheel.
 # Build context: repository root; flyctl deploy . --config deploy/play/fly.toml --ha=false
 FROM node:22-slim AS web
 WORKDIR /build/academy/ui
@@ -16,8 +16,7 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/
 WORKDIR /build
 COPY managym/ managym/
 COPY content/ content/
-COPY --from=web /build/academy/ui/build/ managym/academy/site/
-# Match the release staging project root so explicit site includes are honored.
+# Match the release staging project root for the wheel's data files.
 RUN cp managym/pyproject.toml pyproject.toml
 RUN sed -i 's|manifest-path = "Cargo.toml"|manifest-path = "managym/Cargo.toml"|; s|python-source = ".."|python-source = "."|' pyproject.toml
 RUN rm managym/pyproject.toml
@@ -39,6 +38,8 @@ COPY --from=engine /wheels /wheels
 RUN uv sync --locked --no-default-groups --group play-runtime --no-install-workspace \
     && uv pip install --no-deps /wheels/*.whl
 COPY deploy/play/asgi.py ./
+COPY --from=web /build/academy/ui/build/ /app/frontend/
+ENV ACADEMY_FRONTEND_DIR=/app/frontend
 ENV ACADEMY_MODE=hosted
 ENV ACADEMY_TRACES_DIR=/data/traces
 ENV ACADEMY_CARD_ART_DIR=/data/card-art
@@ -47,6 +48,6 @@ ENV MANABOT_EVAL_DEVICE=cpu
 ENV OMP_NUM_THREADS=2
 RUN mkdir -p /data/traces /data/card-art /data/cache \
     && ACADEMY_WARMUP=0 ACADEMY_HOSTED_POLICIES=0 ACADEMY_HOSTED_POOLS=0 \
-       uv run --no-sync python -c "import asgi; from managym.academy.extensions import bot_extension; assert bot_extension() is not None"
+       uv run --no-sync python -c "import asgi; from managym.academy.extensions import bot_extension; assert bot_extension() is not None; assert (asgi.BUILD_DIR / 'index.html').is_file()"
 EXPOSE 8000
 CMD [".venv/bin/uvicorn", "asgi:app", "--host", "0.0.0.0", "--port", "8000"]

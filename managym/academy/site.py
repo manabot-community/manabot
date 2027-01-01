@@ -39,7 +39,9 @@ class SpaStaticFiles(StaticFiles):
 
 
 def frontend_directory() -> Path:
-    override = os.environ.get("ACADEMY_FRONTEND_BUILD")
+    override = os.environ.get("ACADEMY_FRONTEND_DIR") or os.environ.get(
+        "ACADEMY_FRONTEND_BUILD"
+    )
     if override:
         return Path(override).expanduser().resolve()
     packaged = Path(__file__).parent / "site"

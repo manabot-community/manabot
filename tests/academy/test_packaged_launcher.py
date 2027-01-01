@@ -50,6 +50,16 @@ def test_missing_site_names_checkout_launcher(
     assert "ACADEMY_FRONTEND_BUILD" in record["message"]
 
 
+def test_frontend_directory_serves_runtime_override(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from managym.academy.site import frontend_directory
+
+    monkeypatch.setenv("ACADEMY_FRONTEND_BUILD", str(tmp_path / "build"))
+    monkeypatch.setenv("ACADEMY_FRONTEND_DIR", str(tmp_path / "frontend"))
+    assert frontend_directory() == tmp_path / "frontend"
+
+
 def test_frontend_directory_falls_back_to_checkout_build(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -62,6 +72,7 @@ def test_frontend_directory_falls_back_to_checkout_build(
     checkout_build.mkdir(parents=True)
     (checkout_build / "index.html").write_text("Academy")
 
+    monkeypatch.delenv("ACADEMY_FRONTEND_DIR", raising=False)
     monkeypatch.delenv("ACADEMY_FRONTEND_BUILD", raising=False)
     monkeypatch.setattr(site, "__file__", str(fake_site_py))
     assert site.frontend_directory() == checkout_build
