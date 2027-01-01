@@ -1,0 +1,8 @@
+    Blocking waiting for file lock on package cache
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/11ac9c-mtgo-pioneer-2/managym/src)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/11ac9c-mtgo-pioneer-2/managym/tests/support)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/11ac9c-mtgo-pioneer-2/managym)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/11ac9c-mtgo-pioneer-2/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 37m 42s
+  Executable tests/catalog.rs (managym/target/debug/deps/catalog-7020653a470780b5)
+  Executable tests/d_g.rs (managym/target/debug/deps/d_g-8826e578b337c1f6)

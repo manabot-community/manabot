@@ -1,0 +1,51 @@
+{
+ "5b81a589-44bf-4441-9079-1ae66d067519": {
+  "name": "Fiery Impulse",
+  "mana_cost": "{R}",
+  "type_line": "Instant",
+  "oracle_text": "Fiery Impulse deals 2 damage to target creature.\nSpell mastery \u2014 If there are two or more instant and/or sorcery cards in your graveyard, Fiery Impulse deals 3 damage instead.",
+  "card_faces": null
+ },
+ "070d7766-a662-443c-93c5-811dbdac2480": {
+  "name": "Fry",
+  "mana_cost": "{1}{R}",
+  "type_line": "Instant",
+  "oracle_text": "This spell can't be countered.\nFry deals 5 damage to target creature or planeswalker that's white or blue.",
+  "card_faces": null
+ },
+ "90795891-5e67-47c0-8d52-a5e5c5a9ef81": {
+  "name": "Anger of the Gods",
+  "mana_cost": "{1}{R}{R}",
+  "type_line": "Sorcery",
+  "oracle_text": "Anger of the Gods deals 3 damage to each creature. If a creature dealt damage this way would die this turn, exile it instead.",
+  "card_faces": null
+ },
+ "c45a5f4a-2174-4885-aa5a-c4c24cc732f0": {
+  "name": "Lithomantic Barrage",
+  "mana_cost": "{R}",
+  "type_line": "Sorcery",
+  "oracle_text": "This spell can't be countered.\nLithomantic Barrage deals 1 damage to target creature or planeswalker. It deals 5 damage instead if that target is white and/or blue.",
+  "card_faces": null
+ },
+ "846e8657-7435-44c6-a997-b8b156d0cd2c": {
+  "name": "Go Blank",
+  "mana_cost": "{2}{B}",
+  "type_line": "Sorcery",
+  "oracle_text": "Target player discards two cards. Then exile that player's graveyard.",
+  "card_faces": null
+ },
+ "ff5d948b-fd89-4b90-9b63-ad7da13b5f0e": {
+  "name": "Ray of Enfeeblement",
+  "mana_cost": "{B}",
+  "type_line": "Instant",
+  "oracle_text": "Target creature gets -4/-1 until end of turn. If that creature is white, it gets -4/-4 until end of turn instead.",
+  "card_faces": null
+ },
+ "f38c6613-b1f7-4b38-b956-7860d041e593": {
+  "name": "Chandra's Defeat",
+  "mana_cost": "{R}",
+  "type_line": "Instant",
+  "oracle_text": "Chandra's Defeat deals 5 damage to target red creature or red planeswalker. If that permanent is a Chandra planeswalker, you may discard a card. If you do, draw a card.",
+  "card_faces": null
+ }
+}
