@@ -3411,6 +3411,17 @@ mod noncreature_permanents_2 {
     }
 
     #[test]
+    fn tocasias_welcome_ignores_a_creature_with_mana_value_four() {
+        let mut s = five_color_setup(&["Tocasia's Welcome", "Hill Giant", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Tocasia's Welcome");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_and_settle(&mut s, "Hill Giant");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "mana value 4 misses");
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "the limit is unspent");
+    }
+
+    #[test]
     fn supply_drop_pumps_on_entry_and_sacrifices_to_draw() {
         let mut s = five_color_setup(&["Supply Drop", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -3461,6 +3472,20 @@ mod noncreature_permanents_2 {
         let stones = s.battlefield_permanents_named(0, "Powerstone Token");
         assert_eq!(stones.len(), 1);
         assert!(tapped(&s, stones[0]));
+    }
+
+    #[test]
+    fn slagstone_refinery_ignores_a_token_artifact_leaving() {
+        let mut s = five_color_setup(&["Slagstone Refinery", "Sol Ring"]);
+        enter_and_settle(&mut s, "Slagstone Refinery");
+        let ring = enter_and_settle(&mut s, "Sol Ring");
+        move_and_settle(&mut s, ring, ZoneType::Graveyard);
+        let stone = s.battlefield_permanents_named(0, "Powerstone Token")[0];
+        let object = s.game().state.permanents[stone].as_ref().unwrap().object;
+        move_and_settle(&mut s, object, ZoneType::Graveyard);
+        assert!(s
+            .battlefield_permanents_named(0, "Powerstone Token")
+            .is_empty());
     }
 
     #[test]
