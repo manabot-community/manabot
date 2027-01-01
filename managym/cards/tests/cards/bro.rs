@@ -3964,6 +3964,55 @@ mod the_temporal_anchor {
         let (s, _) = opt_scry(false);
         assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
     }
+
+    /// Only the Anchor's controller scrying triggers it (CR 701.22a: "you scry").
+    #[test]
+    fn an_opponents_scry_does_not_exile_cards() {
+        let mut s = five_color_setup(&["The Temporal Anchor", "Opt", "Island"]);
+        s.force_permanent_on_battlefield(0, "The Temporal Anchor");
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        s.set_player_mana_pool(1, "U");
+        let opt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Opt");
+        crate::support::play::cast_card(&mut s, opt);
+        pass_until(&mut s, ActionSpaceKind::Scry);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::ScryCard {
+                    to_bottom: true,
+                    ..
+                }
+            )
+        });
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    }
+
+    /// Gaining control of the Anchor hands its exiled cards to the new
+    /// controller on their turn; nothing restricts the cards to their owner.
+    #[test]
+    fn a_new_controller_plays_the_cards_the_anchor_exiled() {
+        use managym::state::{
+            effect::{EffectDuration, Modification},
+            game_object::PlayerId,
+        };
+        let (mut s, scried) = opt_scry(true);
+        let scried = now(&s, scried);
+        let anchor = crate::support::inspect::permanent_named(&s, "The Temporal Anchor");
+        let affected = s.game().affected_permanent(anchor).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(1),
+            [affected],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        assert!(can_play_land(&s, scried), "new controller may play it");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        assert!(!can_play_land(&s, scried), "old controller lost the grant");
+    }
 }
 
 mod visions_of_phyrexia {
@@ -4020,7 +4069,7 @@ mod visions_of_phyrexia {
         settle(&mut s);
         let top = now(&s, top);
         let before = s.battlefield_permanents_named(0, "Powerstone Token").len();
-        s.advance_to_step(StepKind::End);
+        s.advance_to_step(managym::flow::turn::StepKind::End);
         settle(&mut s);
         assert_eq!(
             s.battlefield_permanents_named(0, "Powerstone Token").len(),
@@ -5779,6 +5828,21 @@ mod creatures_part_3 {
         assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
         assert!(s.game().state.stack_objects.is_empty());
         assert!(!can_cast(&s, card));
+    }
+
+    /// CR 707.12: a copy of an exiled card, cast from exile, is a spell but
+    /// not a card, so it is not "playing a card from exile".
+    #[test]
+    fn arcane_proxy_copy_cast_from_exile_does_not_suppress_the_powerstone() {
+        let (mut s, _) = proxy_copy_window("Lightning Bolt", &[(0, "Visions of Phyrexia")]);
+        proxy_cast_copy(&mut s, "", Some(Target::Player(PlayerId(1))));
+        let before = s.battlefield_permanents_named(0, "Powerstone Token").len();
+        s.advance_to_step(managym::flow::turn::StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Powerstone Token").len(),
+            before + 1
+        );
     }
 
     #[test]
