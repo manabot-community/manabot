@@ -850,3 +850,28 @@ fn doom_blade_destroys_only_a_nonblack_creature() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
 }
+
+/// Drowned Catacomb enters tapped unless its controller controls an Island or
+/// a Swamp, basic or not.
+#[test]
+fn drowned_catacomb_enters_tapped_unless_an_island_or_swamp() {
+    use crate::support::{
+        game::force_lands,
+        inspect::tapped,
+        play::play_land,
+    };
+    for (land, expect_tapped) in [
+        (None, true),
+        (Some("Island"), false),
+        (Some("Swamp"), false),
+        (Some("Forest"), true),
+    ] {
+        let mut s = five_color_setup(&["Drowned Catacomb"]);
+        if let Some(land) = land {
+            force_lands(&mut s, 0, land, 1);
+        }
+        let catacomb = play_land(&mut s, "Drowned Catacomb");
+        assert_eq!(tapped(&s, catacomb), expect_tapped, "{land:?}");
+    }
+    crate::support::play::tapped_dual_land_pays_either_color("Drowned Catacomb", "UB", |_, _| {});
+}

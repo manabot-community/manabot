@@ -262,5 +262,78 @@
     "subtypes": ["Bear"],
     "power": 2,
     "toughness": 2
+  },
+  {
+    "key": "m10.drowned_catacomb",
+    "scryfall_id": "bdc6e950-38dd-46da-a1c3-58dc7495a9f9",
+    "name": "Drowned Catacomb",
+    "types": [
+      "Land"
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{U}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{B}"
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "You"
+                  },
+                  "any_of": [
+                    {
+                      "subtype": "Island"
+                    },
+                    {
+                      "subtype": "Swamp"
+                    }
+                  ]
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "text_box": "Drowned Catacomb enters tapped unless you control an Island or a Swamp.\n{T}: Add {U} or {B}."
   }
 ]

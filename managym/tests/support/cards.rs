@@ -2252,3 +2252,52 @@ pub fn declare_ogres(defender: &str, targets: &[OgreTarget]) -> (Scenario, Vec<P
     }
     (s, attacks.into_iter().map(|(ogre, _)| ogre).collect())
 }
+
+/// CR 712.12: a modal pathway offers both land faces from hand, and each face
+/// enters as its own land tapping for its own color.
+pub fn pathway_offers_both_faces(front: &str, back: &str, front_mana: &str, back_mana: &str) {
+    use crate::{
+        game::{five_color_setup, move_to_hand},
+        inspect::permanent_of,
+        play::choose,
+    };
+    use managym::{agent::action::Action, state::card::SpellProfile};
+
+    for (profile, name, mana) in [
+        (SpellProfile::Front, front, front_mana),
+        (SpellProfile::BackFace, back, back_mana),
+    ] {
+        let mut s = five_color_setup(&[front]);
+        let card = move_to_hand(&mut s, front);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let faces: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::PlayLand {
+                    object, profile, ..
+                } if *object == card => Some(*profile),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(faces, vec![SpellProfile::Front, SpellProfile::BackFace]);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, profile: p, .. } if *object == card && *p == profile),
+        );
+        let land = permanent_of(&s, card).unwrap();
+        assert_eq!(s.game().characteristics(land).name, name);
+        s.game_mut().state.permanents[land].as_mut().unwrap().tapped = false;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == land),
+        );
+        assert_eq!(
+            s.game().state.players[0].mana_pool,
+            managym::state::mana::Mana::parse(mana),
+            "{name}"
+        );
+    }
+}

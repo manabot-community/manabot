@@ -1650,3 +1650,13 @@ fn shatterskull_the_hammer_pass_enters_untapped_only_for_three_life() {
         );
     }
 }
+
+#[test]
+fn clearwater_pathway_offers_both_faces_and_tap_for_their_own_color() {
+    crate::support::cards::pathway_offers_both_faces(
+        "Clearwater Pathway",
+        "Murkwater Pathway",
+        "U",
+        "B",
+    );
+}

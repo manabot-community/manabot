@@ -623,3 +623,25 @@ fn earthshaker_khenra_target_still_cannot_block_after_it_grows() {
     });
     assert!(!can_block);
 }
+
+/// Ramunap Ruins: {T}, pay 1 life for {R}, and {2}{R}{R}, {T}, sacrifice a
+/// Desert for 2 damage to each opponent (it may sacrifice itself).
+#[test]
+fn ramunap_ruins_taps_for_red_at_a_life_and_burns_by_sacrificing_a_desert() {
+    use crate::support::play::activate;
+    use managym::state::mana::Mana;
+    let mut s = five_color_setup(&["Ramunap Ruins"]);
+    s.allow_priority_floats();
+    let ruins = s.force_permanent_on_battlefield(0, "Ramunap Ruins");
+    activate(&mut s, ruins, 0);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("R"));
+    s.assert_life(0, 19);
+
+    let mut s = five_color_setup(&["Ramunap Ruins"]);
+    let ruins = s.force_permanent_on_battlefield(0, "Ramunap Ruins");
+    s.set_player_mana_pool(0, "2RR");
+    activate(&mut s, ruins, 1);
+    settle(&mut s);
+    s.assert_life(1, 18);
+    assert!(s.battlefield_permanents_named(0, "Ramunap Ruins").is_empty());
+}

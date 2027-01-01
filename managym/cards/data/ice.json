@@ -461,5 +461,109 @@
       }
     ],
     "text_box": "Sacrifice a land: You gain 2 life."
+  },
+  {
+    "key": "ice.sulfurous_springs",
+    "scryfall_id": "2fdeab50-b45f-412b-85a3-c6cf009ce567",
+    "name": "Sulfurous Springs",
+    "types": [
+      "Land"
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{B}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{R}"
+                }
+              ]
+            ]
+          },
+          {
+            "effect": "DealDamage",
+            "amount": 1,
+            "what": {
+              "Players": "You"
+            }
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [
+      {
+        "mana": "{C}"
+      }
+    ],
+    "text_box": "{T}: Add {C}.\n{T}: Add {B} or {R}. Sulfurous Springs deals 1 damage to you."
+  },
+  {
+    "key": "ice.underground_river",
+    "scryfall_id": "92369d7e-5e5a-46f9-bb31-c57d62410283",
+    "name": "Underground River",
+    "types": [
+      "Land"
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{U}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{B}"
+                }
+              ]
+            ]
+          },
+          {
+            "effect": "DealDamage",
+            "amount": 1,
+            "what": {
+              "Players": "You"
+            }
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [
+      {
+        "mana": "{C}"
+      }
+    ],
+    "text_box": "{T}: Add {C}.\n{T}: Add {U} or {B}. Underground River deals 1 damage to you."
   }
 ]

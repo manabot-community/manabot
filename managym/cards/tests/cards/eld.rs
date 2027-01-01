@@ -4949,3 +4949,39 @@ fn charmed_sleep_taps_its_creature_and_keeps_it_tapped_through_untap() {
     s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
     assert!(tapped(&s, giant));
 }
+
+/// Castle Locthwain enters tapped unless its controller controls a Swamp.
+#[test]
+fn castle_locthwain_enters_tapped_unless_a_swamp() {
+    use crate::support::{game::force_lands, inspect::tapped, play::play_land};
+    for (land, expect_tapped) in [(None, true), (Some("Swamp"), false), (Some("Island"), true)] {
+        let mut s = five_color_setup(&["Castle Locthwain"]);
+        if let Some(land) = land {
+            force_lands(&mut s, 0, land, 1);
+        }
+        let castle = play_land(&mut s, "Castle Locthwain");
+        assert_eq!(tapped(&s, castle), expect_tapped, "{land:?}");
+    }
+}
+
+/// Ruling 2019-10-04: draw first, then lose life equal to the resulting hand
+/// size, with no priority between; an empty hand draws one and loses one.
+#[test]
+fn castle_locthwain_loses_life_equal_to_the_hand_after_drawing() {
+    use crate::support::{
+        game::clear_hand,
+        play::{activate, settle},
+    };
+    for extra in [0, 2] {
+        let mut s = five_color_setup(&["Castle Locthwain"]);
+        let castle = s.force_permanent_on_battlefield(0, "Castle Locthwain");
+        clear_hand(&mut s, 0);
+        for _ in 0..extra {
+            s.force_card_in_hand(0, "Island");
+        }
+        s.set_player_mana_pool(0, "1BB");
+        activate(&mut s, castle, 0);
+        settle(&mut s);
+        s.assert_life(0, 20 - (extra + 1));
+    }
+}

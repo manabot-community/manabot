@@ -384,3 +384,13 @@ fn battlefield_forge_damage_comes_from_a_colorless_source() {
     )));
     assert!(s.game().state[object].colors().is_empty());
 }
+
+#[test]
+fn caves_of_koilos_pings_only_for_colored_mana() {
+    crate::support::cards::talisman_pings_only_for_colored_mana("Caves of Koilos", ["W", "B"]);
+}
+
+#[test]
+fn shivan_reef_pings_only_for_colored_mana() {
+    crate::support::cards::talisman_pings_only_for_colored_mana("Shivan Reef", ["U", "R"]);
+}

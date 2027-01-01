@@ -338,5 +338,68 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{2}, {T}, Sacrifice a Desert: Exile all graveyards."
+  },
+  {
+    "key": "hou.ramunap_ruins",
+    "scryfall_id": "af11d41a-0d29-45e9-9d27-a41282b9e292",
+    "name": "Ramunap Ruins",
+    "types": [
+      "Land"
+    ],
+    "subtypes": [
+      "Desert"
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          },
+          {
+            "Life": 1
+          }
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": "{R}"
+          }
+        ]
+      },
+      {
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          },
+          {
+            "cost": "Sacrifice",
+            "predicate": {
+              "subtype": "Desert"
+            }
+          }
+        ],
+        "mana_cost": "{2}{R}{R}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {
+              "Players": "EachOpponent"
+            }
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [
+      {
+        "mana": "{C}"
+      }
+    ],
+    "text_box": "{T}: Add {C}.\n{T}, Pay 1 life: Add {R}.\n{2}{R}{R}, {T}, Sacrifice a Desert: Ramunap Ruins deals 2 damage to each opponent."
   }
 ]

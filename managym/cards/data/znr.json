@@ -956,5 +956,32 @@
       }
     ],
     "text_box": "Kicker {X}. X can't be 0. (You may pay an additional {X} as you cast this spell.)\nFlying\nWhen this creature enters, if it was kicked, gain control of target artifact with mana value X or less. If that artifact is an Equipment, attach it to this creature."
+  },
+  {
+    "key": "znr.clearwater_pathway",
+    "scryfall_id": "b4b99ebb-0d54-4fe5-a495-979aaa564aa8",
+    "name": "Clearwater Pathway",
+    "types": [
+      "Land"
+    ],
+    "mana_abilities": [
+      {
+        "mana": "{"
+      }
+    ],
+    "text_box": "{T}: Add {.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Murkwater Pathway",
+      "types": [
+        "Land"
+      ],
+      "mana_abilities": [
+        {
+          "mana": "{B}"
+        }
+      ],
+      "text_box": "{T}: Add {B}."
+    }
   }
 ]

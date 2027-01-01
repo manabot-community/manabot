@@ -1766,3 +1766,50 @@ fn hall_of_storm_giants_animated_twice_triggers_ward_twice() {
         );
     }
 }
+
+/// Hive of the Eye Tyrant enters tapped only with two or more other lands.
+#[test]
+fn hive_of_the_eye_tyrant_enters_tapped_with_two_other_lands() {
+    use crate::support::{game::force_lands, inspect::tapped, play::play_land};
+    for (others, expect_tapped) in [(0, false), (1, false), (2, true)] {
+        let mut s = five_color_setup(&["Hive of the Eye Tyrant"]);
+        if others > 0 {
+            force_lands(&mut s, 0, "Forest", others);
+        }
+        let hive = play_land(&mut s, "Hive of the Eye Tyrant");
+        assert_eq!(tapped(&s, hive), expect_tapped, "{others} other lands");
+    }
+}
+
+#[test]
+fn hive_of_the_eye_tyrant_becomes_a_menacing_beholder() {
+    use crate::support::play::animate_land;
+    let mut s = five_color_setup(&["Hive of the Eye Tyrant"]);
+    let hive = s.force_permanent_on_battlefield(0, "Hive of the Eye Tyrant");
+    animate_land(&mut s, hive, 0, "3B");
+    let view = s.game().characteristics(hive);
+    assert!(view.is_land() && view.is_creature());
+    assert_eq!(view.pt(), (3, 3));
+    assert!(view.has_subtype("Beholder"));
+    assert!(view.keywords.has(managym::state::card::Keyword::Menace));
+}
+
+/// Hive's granted attack trigger exiles a card from the defender's graveyard.
+#[test]
+fn hive_of_the_eye_tyrant_attack_exiles_from_the_defenders_graveyard() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::zone_of,
+        play::animate_land,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Hive of the Eye Tyrant", "Gray Ogre"]);
+    let hive = s.force_permanent_on_battlefield(0, "Hive of the Eye Tyrant");
+    clear_summoning_sickness(&mut s, hive);
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    animate_land(&mut s, hive, 0, "3B");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, hive);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+}

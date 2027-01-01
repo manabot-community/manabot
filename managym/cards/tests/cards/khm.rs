@@ -2383,3 +2383,11 @@ fn showdown_instant_permission_ends_after_your_next_end_step() {
         assert_eq!(can_cast(&s, bolt), allowed);
     }
 }
+
+#[test]
+fn pathways_offer_both_faces_and_tap_for_their_own_color() {
+    use crate::support::cards::pathway_offers_both_faces;
+    pathway_offers_both_faces("Blightstep Pathway", "Searstep Pathway", "B", "R");
+    pathway_offers_both_faces("Darkbore Pathway", "Slitherbore Pathway", "B", "G");
+    pathway_offers_both_faces("Hengegate Pathway", "Mistgate Pathway", "W", "U");
+}

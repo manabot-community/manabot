@@ -2375,5 +2375,72 @@
       }
     ],
     "text_box": "{T}, Sacrifice a creature: Create a Food token. If the sacrificed creature's toughness was 4 or greater, create two Food tokens instead. (They're artifacts with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
+  },
+  {
+    "key": "eld.castle_locthwain",
+    "scryfall_id": "195383c1-4723-40b0-ba53-298dfd8e30d0",
+    "name": "Castle Locthwain",
+    "types": [
+      "Land"
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
+        "mana_cost": "{1}{B}{B}",
+        "effects": [
+          {
+            "effect": "DrawCards",
+            "count": 1
+          },
+          {
+            "effect": "LoseLife",
+            "player": "You",
+            "amount": {
+              "value": "Player",
+              "who": "You",
+              "quantity": "CardsInHand"
+            }
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [
+      {
+        "mana": "{B}"
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "You"
+                  },
+                  "subtype": "Swamp"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control a Swamp.\n{T}: Add {B}.\n{1}{B}{B}, {T}: Draw a card, then you lose life equal to the number of cards in your hand."
   }
 ]

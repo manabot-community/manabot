@@ -998,5 +998,86 @@
       }
     ],
     "text_box": "Flying\nWhenever another Angel you control enters, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "khm.blightstep_pathway",
+    "scryfall_id": "0ce39a19-f51d-4a35-ae80-5b82eb15fcff",
+    "name": "Blightstep Pathway",
+    "types": [
+      "Land"
+    ],
+    "mana_abilities": [
+      {
+        "mana": "{"
+      }
+    ],
+    "text_box": "{T}: Add {.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Searstep Pathway",
+      "types": [
+        "Land"
+      ],
+      "mana_abilities": [
+        {
+          "mana": "{R}"
+        }
+      ],
+      "text_box": "{T}: Add {R}."
+    }
+  },
+  {
+    "key": "khm.darkbore_pathway",
+    "scryfall_id": "87a4e5fe-161f-42da-9ca2-67c8e8970e94",
+    "name": "Darkbore Pathway",
+    "types": [
+      "Land"
+    ],
+    "mana_abilities": [
+      {
+        "mana": "{"
+      }
+    ],
+    "text_box": "{T}: Add {.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Slitherbore Pathway",
+      "types": [
+        "Land"
+      ],
+      "mana_abilities": [
+        {
+          "mana": "{G}"
+        }
+      ],
+      "text_box": "{T}: Add {G}."
+    }
+  },
+  {
+    "key": "khm.hengegate_pathway",
+    "scryfall_id": "7ef37cb3-d803-47d7-8a01-9c803aa2eadc",
+    "name": "Hengegate Pathway",
+    "types": [
+      "Land"
+    ],
+    "mana_abilities": [
+      {
+        "mana": "{"
+      }
+    ],
+    "text_box": "{T}: Add {.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Mistgate Pathway",
+      "types": [
+        "Land"
+      ],
+      "mana_abilities": [
+        {
+          "mana": "{U}"
+        }
+      ],
+      "text_box": "{T}: Add {U}."
+    }
   }
 ]

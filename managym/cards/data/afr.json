@@ -698,5 +698,131 @@
       }
     ],
     "text_box": "When this creature enters, each opponent loses 2 life and you gain 2 life."
+  },
+  {
+    "key": "afr.hive_of_the_eye_tyrant",
+    "scryfall_id": "9eb391dc-0378-4793-a5de-899b09792a4b",
+    "name": "Hive of the Eye Tyrant",
+    "types": [
+      "Land"
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {
+              "AddSubtypes": [
+                "Beholder"
+              ]
+            },
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {
+              "SetColors": [
+                "Black"
+              ]
+            },
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {
+              "SetBasePt": {
+                "power": 3,
+                "toughness": 3
+              }
+            },
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {
+              "AddKeywords": [
+                "menace"
+              ]
+            },
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {
+              "GrantTriggered": {
+                "Triggered": {
+                  "condition": {
+                    "when": "Attacks",
+                    "subject": "This",
+                    "per": "Object",
+                    "attackers": "Any"
+                  },
+                  "program": [
+                    {
+                      "effect": "Move",
+                      "what": {
+                        "select": "Target",
+                        "zones": [
+                          "Graveyard"
+                        ],
+                        "whose": {
+                          "owned_by": "Opponent"
+                        }
+                      },
+                      "to": "Exile"
+                    }
+                  ]
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [
+      {
+        "mana": "{B}"
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "You"
+                  },
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "text_box": "If you control two or more other lands, this land enters tapped.\n{T}: Add {B}.\n{3}{B}: Until end of turn, this land becomes a 3/3 black Beholder creature with menace and \"Whenever this creature attacks, exile target card from defending player's graveyard.\" It's still a land."
   }
 ]
