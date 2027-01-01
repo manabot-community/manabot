@@ -3353,6 +3353,102 @@ mod bro_spells {
         assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
     }
     #[test]
+    fn ashnods_intervention_returns_a_dying_creature_to_hand() {
+        let mut s = five_color_setup(&["Ashnod's Intervention", "Disfigure", "Gray Ogre"]);
+        auto(&mut s);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Ashnod's Intervention");
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        cast(&mut s, "Disfigure");
+        let hand = hand_size(&s);
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        drain(&mut s);
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(hand_size(&s), hand + 1);
+    }
+
+    #[test]
+    fn calamitys_wake_exiles_graveyards_and_exiles_itself() {
+        let mut s = five_color_setup(&["Calamity's Wake", "Gray Ogre"]);
+        auto(&mut s);
+        plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        cast(&mut s, "Calamity's Wake");
+        drain(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    }
+
+    #[test]
+    fn desynchronize_lets_the_owner_bury_a_nonland_permanent_and_scries() {
+        let mut s = five_color_setup(&["Desynchronize", "Gray Ogre"]);
+        auto(&mut s);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let lib = s.zone_size(1, ZoneType::Library);
+        cast(&mut s, "Desynchronize");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.pass_priority();
+        s.pass_priority();
+        choose_mode(&mut s, 0);
+        drain(&mut s);
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(s.zone_size(1, ZoneType::Library), lib + 1);
+    }
+
+    #[test]
+    fn fateful_handoff_draws_for_the_mana_value_and_gives_the_permanent_away() {
+        let mut s = five_color_setup(&["Fateful Handoff", "Gray Ogre"]);
+        auto(&mut s);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Fateful Handoff");
+        let hand = hand_size(&s);
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert_eq!(hand_size(&s), hand + 3);
+        assert_eq!(crate::support::inspect::permanent(&s, ogre).controller.0, 1);
+    }
+
+    #[test]
+    fn hurkyls_final_meditation_bounces_nonlands_and_ends_the_turn() {
+        let mut s = five_color_setup(&["Hurkyl's Final Meditation", "Gray Ogre"]);
+        auto(&mut s);
+        s.set_player_mana_pool(0, "4UUU");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Hurkyl's Final Meditation");
+        drain(&mut s);
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    }
+
+    #[test]
+    fn kaylas_command_gains_life_and_makes_a_construct() {
+        let mut s = five_color_setup(&["Kayla's Command"]);
+        auto(&mut s);
+        cast(&mut s, "Kayla's Command");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 3);
+        drain(&mut s);
+        s.assert_life(0, 22);
+        assert_eq!(s.battlefield_permanents_named(0, "Construct Token").len(), 1);
+    }
+
+    #[test]
+    fn defabricate_counters_an_artifact_spell_and_exiles_it() {
+        use crate::support::{inspect::stack_spell_card, play::cast_card};
+        let mut s = five_color_setup(&["Defabricate", "Dredging Claw"]);
+        auto(&mut s);
+        let claw = crate::support::game::force_new_card_in_hand(&mut s, 0, "Dredging Claw");
+        cast_card(&mut s, claw);
+        let spell = stack_spell_card(&s, "Dredging Claw");
+        cast(&mut s, "Defabricate");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        drain(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    }
+
+    #[test]
     fn involuntary_cooldown_taps_and_stuns_up_to_two_targets_twice_each() {
         use crate::support::inspect::counters_of;
         use managym::state::permanent::CounterKind;

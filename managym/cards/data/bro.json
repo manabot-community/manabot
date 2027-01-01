@@ -116,6 +116,58 @@
     "text_box": "{3}{R}: You may put an artifact card from your hand onto the battlefield. That artifact gains haste. Sacrifice it at the beginning of the next end step."
   },
   {
+    "key": "bro.ashnods_intervention",
+    "scryfall_id": "bcf491db-d12b-4c58-9c05-085cac34a73e",
+    "name": "Ashnod's Intervention",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {
+              "GrantTriggered": {
+                "Triggered": {
+                  "condition": {"when": "Dies", "subject": "This"},
+                  "program": [{"effect": "Move", "what": "This", "to": "Hand"}]
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {
+              "GrantTriggered": {
+                "Triggered": {
+                  "condition": {"when": "LeavesTheBattlefield", "subject": "This", "to": "Exile"},
+                  "program": [{"effect": "Move", "what": "This", "to": "Hand"}]
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Until end of turn, target creature gets +2/+0 and gains \"When this creature dies or is put into exile from the battlefield, return it to its owner's hand.\""
+  },
+  {
     "key": "bro.audacity",
     "scryfall_id": "40b0813a-38cf-4a07-81d6-91d24af8b549",
     "name": "Audacity",
@@ -288,6 +340,28 @@
     "text_box": "Choose one —\n• Search your library for a basic land card, reveal it, put it into your hand, then shuffle.\n• Target creature you control fights target creature you don't control. (Each deals damage equal to its power to the other.)"
   },
   {
+    "key": "bro.calamitys_wake",
+    "scryfall_id": "013bed2b-25db-4dfc-9283-e80c9ac6c841",
+    "name": "Calamity's Wake",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+        "to": "Exile"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "EachPlayer"},
+        "modification": {"CantCast": {"none_of": [{"card_type": "Creature"}]}},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "Exile all graveyards. Players can't cast noncreature spells this turn. Exile Calamity's Wake."
+  },
+  {
     "key": "bro.cityscape_leveler",
     "scryfall_id": "67a87278-4c82-4056-8354-253d86b0ef3d",
     "notes": [
@@ -416,6 +490,38 @@
     "text_box": "Deadly Riposte deals 3 damage to target tapped creature and you gain 2 life."
   },
   {
+    "key": "bro.defabricate",
+    "scryfall_id": "7dd32168-0b9c-4633-adec-d41cf125cc35",
+    "name": "Defabricate",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Stack"], "card_types_any": ["Artifact", "Enchantment"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Counter", "what": "Target", "exile_if": {}}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"abilities": {}}, "min": 1, "max": 1},
+              "effects": [{"effect": "Counter", "what": "Target"}]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Counter target artifact or enchantment spell. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.\n• Counter target activated or triggered ability."
+  },
+  {
     "key": "bro.demolition_field",
     "scryfall_id": "d9c88546-13c9-4d7e-a618-cb2ccd1dbc0f",
     "name": "Demolition Field",
@@ -481,6 +587,22 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{2}, {T}, Sacrifice this land: Destroy target nonbasic land an opponent controls. That land's controller may search their library for a basic land card, put it onto the battlefield, then shuffle. You may search your library for a basic land card, put it onto the battlefield, then shuffle."
+  },
+  {
+    "key": "bro.desynchronize",
+    "scryfall_id": "46e101e5-2b20-48dd-aac4-15a3c32a7441",
+    "name": "Desynchronize",
+    "mana_cost": "{4}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "OwnerPutsIntoLibrary",
+        "target": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+        "top": true
+      },
+      {"effect": "Scry", "count": 2}
+    ],
+    "text_box": "Target nonland permanent's owner puts it on their choice of the top or bottom of their library. Scry 2."
   },
   {
     "key": "bro.draconic_destiny",
@@ -748,6 +870,40 @@
       {"effect": "GainLife", "amount": 3}
     ],
     "text_box": "Create three tapped Powerstone tokens. You gain 3 life. (The tokens are artifacts with \"{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.\")"
+  },
+  {
+    "key": "bro.fateful_handoff",
+    "scryfall_id": "0bbed8f9-3615-428b-8d0d-18291c5a99be",
+    "name": "Fateful Handoff",
+    "mana_cost": "{3}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_types_any": ["Artifact", "Creature"]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "DrawCards",
+            "count": {"value": "Property", "of": "Target", "property": "ManaValue"}
+          },
+          {
+            "effect": "GainControl",
+            "player": "EachOpponent",
+            "what": "Target",
+            "duration": "Indefinite"
+          }
+        ]
+      }
+    ],
+    "text_box": "Draw cards equal to the mana value of target artifact or creature you control. An opponent gains control of that permanent."
   },
   {
     "key": "bro.flow_of_knowledge",
@@ -1225,6 +1381,33 @@
     "text_box": "When this creature dies, you gain 2 life.\n{G}, Sacrifice this creature: Exile target noncreature artifact or noncreature enchantment."
   },
   {
+    "key": "bro.hurkyls_final_meditation",
+    "scryfall_id": "5577f345-9577-42f8-b244-089b9a7c2e56",
+    "name": "Hurkyl's Final Meditation",
+    "mana_cost": "{4}{U}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
+        },
+        "to": "Hand"
+      },
+      "EndTheTurn"
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {"Not": "YourTurn"},
+        "change": {"Increase": {"Mana": "{3}"}}
+      }
+    ],
+    "text_box": "During turns other than yours, this spell costs {3} more to cast.\nReturn all nonland permanents to their owners' hands. End the turn. (Exile all spells and abilities from the stack, including this card. The player whose turn it is discards down to their maximum hand size. Damage wears off, and \"this turn\" and \"until end of turn\" effects end.)"
+  },
+  {
     "key": "bro.in_the_trenches",
     "scryfall_id": "71ff86e9-1ce6-43cc-8135-f2adb1b6c5a7",
     "name": "In the Trenches",
@@ -1284,6 +1467,67 @@
       }
     ],
     "text_box": "Tap up to two target artifacts and/or creatures. Put two stun counters on each of them. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
+  },
+  {
+    "key": "bro.kaylas_command",
+    "scryfall_id": "0737dbec-1646-41a0-adbf-706c9bd4fc7a",
+    "name": "Kayla's Command",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [{"effect": "CreateToken", "token": "token.construct_2_2_c", "count": 1}],
+          [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Selected",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Selected",
+                  "modification": {"AddKeywords": ["double_strike"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"supertype": "basic", "subtype": "Plains"},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ],
+          [{"effect": "GainLife", "amount": 2}, {"effect": "Scry", "count": 2}]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Create a 2/2 colorless Construct artifact creature token.\n• Put a +1/+1 counter on a creature you control. It gains double strike until end of turn.\n• Search your library for a basic Plains card, reveal it, put it into your hand, then shuffle.\n• You gain 2 life and scry 2."
   },
   {
     "key": "bro.kaylas_reconstruction",
