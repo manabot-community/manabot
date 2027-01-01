@@ -3566,6 +3566,36 @@ Card definitions, canonical state and `PlayerControlView` omit
 `extra_turn_after` when false. Continuation kind 13 encodes combat as 1
 and turn as 2, adding 4 for a pending extra turn.
 
+### Additional steps and upkeep-only phases
+
+Use `AdditionalStep` to repeat an upkeep or end step within its phase
+(CR 500.9). The count defaults to one. [Obeka, Splitter of Seconds](../managym/cards/data/otj.json)
+uses `UpkeepAfterPhase` to add a beginning phase for each point of combat
+damage dealt to a player (CR 500.10). Each phase contains only an upkeep.
+
+```jsonc
+// Paradox Haze
+{"effect": "AdditionalStep", "step": "Upkeep"}
+
+// Obeka, Splitter of Seconds
+{"effect": "AdditionalStep", "step": "UpkeepAfterPhase", "count": "TriggeringAmount"}
+```
+
+The current phase finishes first, including any repeated steps. Additional
+phases at the same point run newest first (CR 500.8). If Great Train Heist
+adds a combat after Obeka's trigger resolves, that combat comes before
+the upkeeps. Reverse the resolution order and the upkeeps come first.
+
+During each upkeep, the current phase is Beginning and combat has already
+ended. The turn resumes where combat would have left it, including any
+owed main phase. Paradox Haze only triggers on the turn's first upkeep.
+The engine assumes the regular upkeep occurred, as no catalog card skips it.
+
+`Observation` and `ScheduleView` report the total pending upkeep count on
+the active player. `PolicyInput` also preserves the order of additional
+combats and upkeep-only phases. Consecutive upkeeps share a count, so
+storage stays constant as damage grows. With two upkeeps and no other
+effects, `step_after_passes` predicts upkeep, upkeep, then postcombat main.
 
 ### The Ring tempts you
 
@@ -6163,10 +6193,10 @@ permanent's effective abilities.
 (`monarch` flag; zero new columns in either `card_frames` layout), Ring
 temptations (`ring_temptations` count when non-zero; zero new columns in either
 `card_frames` layout),
-previous-turn ownership, extra turns, additional combats and additional end
-steps. Scheduled
-turns and combats appear in play order per player, with consecutive identical
-entries counted together. Permanents carry transform count, first-strike
+previous-turn ownership, extra turns, additional combats, additional upkeep
+steps and additional end steps. Scheduled turns and
+[additional phases](#additional-steps-and-upkeep-only-phases) appear in
+play order per player, with consecutive identical entries counted together. Permanents carry transform count, first-strike
 participation, loyalty activation, granted firebending, unblockability,
 phased-out status, designations (`harnessed`, `suspected`, `prepared`,
 `monstrous`, `ring_bearer`, `left_door_unlocked`, `right_door_unlocked`), Class

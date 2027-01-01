@@ -3192,6 +3192,14 @@ resolved trigger gives them an extra turn afterward, even if another effect
 takes over their decisions. See [Player control](../docs/engine.md#player-control)
 for turn order and visibility.
 
+### Additional upkeep steps after combat
+
+When Obeka, Splitter of Seconds deals 2 combat damage to a player, you get
+two upkeeps after combat. You skip untap and draw in both. Phyrexian Arena
+triggers twice, while Mishra's Bauble and Paradox Haze do not repeat.
+See [Additional steps and upkeep-only phases](../docs/engine.md#additional-steps-and-upkeep-only-phases)
+for how extra combats affect the order.
+
 ## Licence
 
 `managym` is licensed under the [MIT licence](../LICENSE) for project-authored

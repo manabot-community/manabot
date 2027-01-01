@@ -236,7 +236,7 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     }
     if r.state.starts_with("otj-heist") {
         assert_eq!(
-            e.fixture_game_mut().state.turn.additional_combats.len(),
+            e.fixture_game_mut().state.turn.additional_combats().count(),
             r.size
         );
     }

@@ -734,7 +734,8 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         beginning: _,
         skipped_turn_actions: _,
         resume_with: _,
-        additional_combats: _,
+        additional_phases: _,
+        upkeep_only_after: _,
         combat_followed_by_main: _,
         extra_main_resume: _,
         additional_upkeep_steps: _,
@@ -899,8 +900,12 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
             Seen::Via("the scheduled-turn continuation program until the turn starts, then its records and delayed triggers"),
         ),
         (
-            "additional_combats",
-            Seen::Via("PlayerData.additional_combats"),
+            "additional_phases",
+            Seen::Via("PlayerData.additional_combats and additional_upkeep_steps, in order in PolicyInput"),
+        ),
+        (
+            "upkeep_only_after",
+            Seen::Via("PolicyInput.step_after_passes"),
         ),
         (
             "additional_end_steps",
@@ -1834,6 +1839,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::AdditionalStep {
             step: AdditionalStep::Upkeep,
+            count: EffectValue::Fixed(1),
         },
         Effect::Paradigm,
         Effect::PayLifeBid {
@@ -3713,6 +3719,32 @@ fn spell(effects: Vec<Effect>) -> ObjectDefinition {
 // (a) Guards name a real place for every variant and field.
 
 #[test]
+fn additional_step_omits_defaults_and_captures_the_triggers_amount() {
+    let repeat = Effect::AdditionalStep {
+        step: AdditionalStep::Upkeep,
+        count: EffectValue::Fixed(1),
+    };
+    assert_eq!(
+        serde_json::to_string(&repeat).unwrap(),
+        r#"{"AdditionalStep":{"step":"Upkeep"}}"#
+    );
+    let phases = Effect::AdditionalStep {
+        step: AdditionalStep::UpkeepAfterPhase,
+        count: EffectValue::TriggeringAmount,
+    };
+    assert!(phases
+        .context_reads()
+        .reads(managym::state::ability::ContextMask::TRIGGERING_EVENT_VALUE));
+    let pack = default_content_pack();
+    let tokens = rules_tokens_unchecked(&phases, pack).unwrap();
+    assert!(tokens.contains(&(
+        TokenKind::Variant as u16,
+        name_value("AdditionalStep::UpkeepAfterPhase")
+    )));
+    assert!(missing_program_tokens(&tokens).is_empty());
+}
+
+#[test]
 fn every_effect_variant_reaches_the_learning_tokens() {
     // `MayCast` has one witness for each place its window finds cards.
     let witnesses = effect_witnesses();
@@ -4535,12 +4567,9 @@ fn life_mana_turn_schedule_and_history_stay_with_their_player() {
     history.land_entered = true;
     turn.extra_turns
         .push(managym::flow::turn::ExtraTurn::plain(PlayerId(0)));
-    turn.additional_combats
-        .push(managym::flow::turn::AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+    turn.push_additional_combat(managym::flow::turn::AdditionalCombat::default());
+    turn.additional_upkeep_steps = 1;
+    turn.add_steps(AdditionalStep::UpkeepAfterPhase, 2);
     turn.additional_end_steps = 1;
     for viewer in [0, 1] {
         let view = Observation::for_player(&game, PlayerId(viewer));
@@ -4551,6 +4580,8 @@ fn life_mana_turn_schedule_and_history_stay_with_their_player() {
         } else {
             [&view.opponent, &view.agent]
         };
+        assert_eq!(player.additional_upkeep_steps, 3);
+        assert_eq!(other.additional_upkeep_steps, 0);
         assert_eq!(player.life, 7);
         assert_eq!(player.mana, [0, 0, 0, 1, 0, 0]);
         assert!(player.enduring_story);
@@ -7159,8 +7190,7 @@ fn transforms_and_scheduled_combat_restrictions_reach_the_viewer() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(managym::flow::turn::AdditionalCombat {
+        .push_additional_combat(managym::flow::turn::AdditionalCombat {
             attackers: Some(CardPredicate::creature()),
             followed_by_main: false,
             after_main: false,

@@ -6904,7 +6904,7 @@ fn desert_were_worm_triggers_on_first_12_power_attack_only() {
     assert_eq!(history(&s).max_attack_batch_power, 5);
     settle(&mut s);
     assert_eq!(
-        s.game().state.turn.additional_combats.len(),
+        s.game().state.turn.additional_combats().count(),
         1,
         "Aurelia's combat only"
     );
@@ -6915,7 +6915,7 @@ fn desert_were_worm_triggers_on_first_12_power_attack_only() {
     assert_eq!(history(&s).max_attack_batch_power, 13);
     settle(&mut s);
     assert_eq!(
-        s.game().state.turn.additional_combats.len(),
+        s.game().state.turn.additional_combats().count(),
         1,
         "the Were-Worm's combat"
     );
@@ -6935,7 +6935,7 @@ fn desert_were_worm_triggers_on_first_12_power_attack_only() {
     attack_with_group(&mut s, &[aurelia, ogre, worm]);
     settle(&mut s);
     assert!(
-        s.game().state.turn.additional_combats.is_empty(),
+        s.game().state.turn.additional_combats().next().is_none(),
         "no third trigger"
     );
     assert!(tapped(&s, ogre), "nothing untapped the attackers");
@@ -6982,7 +6982,7 @@ fn desert_were_worm_counts_power_before_attack_triggers_resolve() {
             s.game().characteristics(worm).pt().0 + s.game().characteristics(wargling).pt().0;
         assert_eq!(total_power, starting_power + 1);
         assert_eq!(
-            s.game().state.turn.additional_combats.len(),
+            s.game().state.turn.additional_combats().count(),
             usize::from(qualifies)
         );
         assert_eq!(tapped(&s, wargling), !qualifies);

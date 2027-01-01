@@ -5705,8 +5705,9 @@ impl Game {
                     });
                 None
             }
-            Effect::AdditionalStep { step } => {
-                self.state.add_additional_step(*step);
+            Effect::AdditionalStep { step, count } => {
+                let count = self.effect_value(count, frame).max(0) as u32;
+                self.state.add_steps(*step, count);
                 None
             }
             Effect::TakeExtraTurn { who, during } => {

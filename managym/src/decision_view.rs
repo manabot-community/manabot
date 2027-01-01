@@ -589,9 +589,7 @@ impl Game {
                 attackers: turn.combat_attackers.as_deref().cloned(),
             });
         let queued = turn
-            .additional_combats
-            .iter()
-            .rev()
+            .additional_combats()
             .enumerate()
             .map(|(index, combat)| ScheduledCombat {
                 ordinal: index + 1,

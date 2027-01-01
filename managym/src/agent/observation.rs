@@ -231,7 +231,7 @@ pub struct PlayerData {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,
     /// Additional upkeep steps still to come this turn, on the active player's
-    /// row (CR 500.9).
+    /// row (CR 500.9–10).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_upkeep_steps: u32,
     /// Additional end steps still to come this turn, on the active player's
@@ -2281,12 +2281,12 @@ impl Observation {
                 })
                 .collect(),
             additional_combats: if game.active_player() == player {
-                game.state.turn.additional_combats.len() as u32
+                game.state.turn.additional_combats().count() as u32
             } else {
                 0
             },
             additional_upkeep_steps: if game.active_player() == player {
-                game.state.turn.additional_upkeep_steps
+                game.state.turn.total_additional_upkeep_steps()
             } else {
                 0
             },
