@@ -929,13 +929,14 @@ the Moon, and a permanent enchanted by Imprisoned in the Moon supplies colorless
   while a better creature is unaffordable). Removal can clear a blocker before
   attackers are declared. Counters and protective tricks respond to threats on
   the stack.
-- Each selector counts its own non-pass priority plays within the current
-  `(turn, step)` and passes priority once that count exceeds its per-step play
-  budget, so repeatable activations cannot stall a step in native `"heuristic"`
-  seats, `managym.Heuristic.select_action`, or `HeuristicPlayer`. Non-priority
-  prompts (targets, payments and combat declarations) do not count. Changing
-  turn or step or calling `reset()` clears the count, and `Env.fork()` and
-  `Env.snapshot()` copy it.
+- After 64 non-pass priority plays in one `(turn, step)`, the selector passes
+  whenever it gets priority again in that step. This bounds repeatable
+  activations even when they resolve back to the same position. Each seat
+  counts its own plays. Targets, payments and combat declarations do not
+  count. Changing turn or step or calling `reset()` clears the count.
+  `Env.fork()` and `Env.snapshot()` copy it. If `max_actions` excludes the
+  required pass, the built-in seat reports an `AgentError` and the Python
+  selector raises `ValueError`.
 - Attack and block plans compare bounded sets of assignments, including
   planeswalker attacks and multi-blocks. Each lane gets a legal defense when
   one is available before the search tries upgrades. Combat evaluation accounts

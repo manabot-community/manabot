@@ -984,6 +984,128 @@ fn equip_position(name: &str, mana: i32) -> Observation {
 }
 
 #[test]
+fn heuristic_bounds_repeated_priority_plays_per_step() {
+    // Simulate a missed no-op: the same worthwhile move keeps coming back.
+    let mut obs = equip_position("Lavaspur Boots", 1);
+    // Keep the move equally valuable before and after combat.
+    obs.agent_permanents[2].tapped = false;
+    obs.action_space.actions.swap(0, 1);
+    let play = view(&obs);
+    let pass = view(&equip_position("Lavaspur Boots", 0));
+    let mut target = obs.clone();
+    target.action_space.action_space_type = Space::ChooseTarget;
+    announce(&mut target, defined("Lavaspur Boots"));
+    program(&mut target).ability = Some(0);
+    target.action_space.actions = vec![offer(Action::ChooseTarget, &[3], None)];
+    let target = view(&target);
+
+    let mut selector = Heuristic::default();
+    for _ in 0..STEP_PLAY_BUDGET {
+        assert_eq!(selector.select_action(&pass, None).unwrap(), 0);
+        assert_eq!(selector.select_action(&play, None).unwrap(), 0);
+        assert_eq!(selector.select_action(&target, None).unwrap(), 0);
+    }
+    assert_eq!(selector.select_action(&play, None).unwrap(), 1);
+    assert_eq!(selector.select_action(&play, None).unwrap(), 1);
+    let mut fork = selector.clone();
+    selector.reset();
+    assert_eq!(selector.select_action(&play, None).unwrap(), 0);
+    assert_eq!(fork.select_action(&play, None).unwrap(), 1);
+    assert!(fork
+        .select_action(&play, Some(1))
+        .unwrap_err()
+        .0
+        .contains("max_actions"));
+
+    let mut next_turn = fork.clone();
+    obs.turn.step = StepKind::Main;
+    assert_eq!(fork.select_action(&view(&obs), None).unwrap(), 0);
+    obs.turn.step = StepKind::PostcombatMain;
+    obs.turn.turn_number += 1;
+    assert_eq!(next_turn.select_action(&view(&obs), None).unwrap(), 0);
+}
+
+#[test]
+fn heuristic_discounted_equips_finish_the_step() {
+    use crate::{
+        agent::player_policy::PlayerPolicy,
+        state::{mana::Mana, permanent::CounterKind},
+    };
+    let kili = "Kíli the Resourceful";
+    // The optional count is the number of equips already used with an enduring story.
+    for (name, target, mana, story, moves) in [
+        ("Lavaspur Boots", kili, "", None, false),
+        ("Lavaspur Boots", kili, "1", None, true),
+        ("Basilisk Collar", kili, "1", None, false),
+        ("Basilisk Collar", kili, "2", None, true),
+        ("Skateboard", kili, "", None, false),
+        ("Skateboard", kili, "1", None, true),
+        ("Lavaspur Boots", kili, "", Some(0), true),
+        ("Lavaspur Boots", kili, "", Some(1), false),
+        ("Warrior's Blades", kili, "1", None, true),
+        ("Dragonfire Blade", "Niv-Mizzet Reborn", "1", None, true),
+        ("Wizard's Staff", kili, "1", None, false),
+        ("Lavaspur Boots", "Progenitus", "1", None, false),
+    ] {
+        let holder = if name == "Wizard's Staff" {
+            "Snapcaster Mage"
+        } else {
+            "Dwarven Mauler"
+        };
+        let (mut env, player) = mana_fixture(&[name, holder, target]);
+        let game = env.fixture_game_mut();
+        let [gear, current, other] = [name, holder, target]
+            .map(|card| game.scenario_force_battlefield(player, card, true).unwrap());
+        assert!(game.attach_permanent_to(gear, current));
+        // Make the tapped creature worth moving to whenever the equip can reach it.
+        let better = game.state.permanents[other].as_mut().unwrap();
+        better.tapped = true;
+        better.counters.change(CounterKind::PlusOnePlusOne, 16);
+        game.state.players[player.0].mana_pool = Mana::parse(mana).into();
+        game.state.players[player.0].enduring_story = story.is_some();
+        game.state.turn.history[player.0].equip_abilities_activated = story.unwrap_or(0);
+        game.refresh_priority_actions(player);
+
+        let mut obs = env.decision_observation().unwrap();
+        let start = (obs.turn.turn_number, obs.turn.step);
+        let case = format!("{name} to {target}, mana {mana:?}, story {story:?}");
+        assert!(
+            obs.action_space
+                .actions
+                .iter()
+                .any(|a| a.action_type == Action::PriorityActivateAbility),
+            "{case}"
+        );
+        let policy = PlayerPolicy::Heuristic { max_actions: None };
+        let mut plays = 0;
+        for _ in 0..12 {
+            let seat = obs.agent.player_index as usize;
+            let index = policy.select_for_step(&mut env, seat).unwrap();
+            let action = obs.action_space.actions[index as usize].action_type;
+            if obs.action_space.action_space_type == Space::Priority
+                && action != Action::PriorityPassPriority
+            {
+                assert_eq!(action, Action::PriorityActivateAbility, "{case}");
+                plays += 1;
+            }
+            obs = env.step(index).unwrap().0;
+            if (obs.turn.turn_number, obs.turn.step) != start {
+                break;
+            }
+        }
+        assert_ne!((obs.turn.turn_number, obs.turn.step), start, "{case}");
+        assert_eq!(plays, usize::from(moves), "{case}");
+        let board = &env.fixture_game_mut().state.permanents;
+        let expected = if moves { other } else { current };
+        assert_eq!(
+            board[gear].as_ref().unwrap().attached_object(),
+            Some(board[expected].as_ref().unwrap().object),
+            "{case}"
+        );
+    }
+}
+
+#[test]
 fn heuristic_equips_only_when_it_can_reach_a_better_holder() {
     for (name, cost) in [
         ("Lavaspur Boots", 1),
@@ -1000,15 +1122,6 @@ fn heuristic_equips_only_when_it_can_reach_a_better_holder() {
         obs.agent_permanents[0].attached_to = Some(3);
         assert_eq!(choose(&obs), 0, "{name} should stay on Kíli");
     }
-}
-
-#[test]
-fn heuristic_uses_the_free_equip_only_while_available() {
-    let mut obs = equip_position("Lavaspur Boots", 0);
-    obs.agent.enduring_story = true;
-    assert_eq!(choose(&obs), 1);
-    obs.agent.turn_history.equip_abilities_activated = 1;
-    assert_eq!(choose(&obs), 0);
 }
 
 #[test]
