@@ -1,0 +1,114 @@
+<h1>Concept review: Oracle-text vs AST phrasing lints</h1>
+
+<p><strong>Area:</strong> the card catalog's CI checks that a card's printed text and its authored program agree, as run by one contributor adding cards locally and by CI on every card-data change. This is a plan review: no code exists yet on this branch. The plan is updated in place; nothing here blocks the next <code>implement</code> pass.</p>
+
+<h2>Domain vs code concepts</h2>
+
+<table>
+  <thead><tr><th>Domain concept</th><th>Where it lives</th><th>Plan, before this review</th><th>Verdict</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>A face's Oracle text</td>
+      <td><code>PrintedCharacteristics::text_box</code>, pinned to Scryfall by <code>conformance_tests.rs</code></td>
+      <td>Re-read from <code>scryfall_cards/*.jsonl</code> through a second loader</td>
+      <td><strong>Mismatch, fixed in the plan.</strong> See below.</td>
+    </tr>
+    <tr>
+      <td>Which Scryfall face belongs to which authored face</td>
+      <td><code>every_registered_printed_face_matches_scryfall_text_and_keywords</code> (tokens, renames, split halves, insets, prototype)</td>
+      <td>Re-derived as <code>OracleFace</code></td>
+      <td><strong>Mismatch, fixed.</strong> One owner already exists.</td>
+    </tr>
+    <tr>
+      <td>A lint over one authored face</td>
+      <td><code>fn(&amp;PrintedCharacteristics) -&gt; Vec&lt;String&gt;</code> in <code>definitions.rs</code> (<code>silent_fields</code>, <code>misplaced_value_reads</code>)</td>
+      <td><code>fn(&amp;PrintedCharacteristics, &amp;str)</code></td>
+      <td>Now matches the existing shape.</td>
+    </tr>
+    <tr>
+      <td>"One or more … triggers only once each turn"</td>
+      <td>18 cards: <code>OnceEachTurn</code> + <code>Per::Batch</code>. 4 <code>vow</code> cards: <code>OnceEachTurn</code> + <code>Per::Object</code></td>
+      <td>Called the 4 "real catalog bugs"</td>
+      <td><strong>Mislabel, fixed.</strong> Same play, two spellings. Closing the split is right; calling it a bug is not.</td>
+    </tr>
+    <tr>
+      <td>CR 615.12 prevention vs replacement</td>
+      <td><code>DamageTransform::applies_when_unpreventable()</code></td>
+      <td>Rule 1 reads it</td>
+      <td>Aligned.</td>
+    </tr>
+    <tr>
+      <td>Targeting (CR 115)</td>
+      <td><code>TargetSpec</code>, <code>BoundController::TargetPlayer</code></td>
+      <td>Rule 3 reads both</td>
+      <td>Aligned; face-level presence is coarse (deferred note).</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Biggest mismatch: the plan built a second Oracle-text source</h2>
+
+<p>The conformance test already fails CI when a face's <code>text_box</code> differs from Scryfall's <code>oracle_text</code>. So the text the lints need is already a field on the value they walk. The plan instead proposed loading the fixture again inside <code>managym-cards</code> tests and re-pairing faces.</p>
+
+<lf-component name="before-after">
+  <slot name="before">
+    <p><em>Proposed in the plan (not code):</em></p>
+    <ul>
+      <li><code>ScryfallPrinting</code> / <code>ScryfallFace</code>: a second serde projection of the fixture, loaded through <code>LazyLock</code> from <code>../tests/fixtures/scryfall_cards/*.jsonl</code>.</li>
+      <li><code>OracleFace&lt;'a&gt;</code>: <code>(label, &amp;PrintedCharacteristics, &amp;str)</code>, re-deriving token name matching, <code>scryfall_exceptions.json</code> renames, split halves and inset faces.</li>
+      <li>Panics for missing Scryfall IDs and an empty fixture directory.</li>
+      <li>Lints shaped <code>fn(&amp;PrintedCharacteristics, &amp;str)</code>.</li>
+    </ul>
+    <p>A fixture-only change would not run these lints: <code>scripts/verify_plan.py</code> routes that directory to <code>conformance_tests</code> only.</p>
+    <lf-file path="scripts/verify_plan.py" lines="596-598"></lf-file>
+  </slot>
+  <slot name="after">
+    <p><em>Existing code the lints stand on:</em></p>
+    <lf-file path="managym/tests/conformance_tests.rs" lines="320-329"></lf-file>
+    <lf-file path="managym/cards/tests/cards/definitions.rs" lines="674-686"></lf-file>
+    <p><em>Proposed:</em> lints are <code>fn(&amp;PrintedCharacteristics) -&gt; Vec&lt;String&gt;</code> reading <code>text_box</code>. The one new piece is <code>printed_faces()</code>, which expands <code>authored_definitions()</code> so each text box appears once: split halves instead of the joined card, Adventure/Omen/Prepare insets as their own faces.</p>
+  </slot>
+</lf-component>
+
+<p><strong>What this removes:</strong> two types, the fixture path coupling, the ID-lookup error states, and the CI selection gap. <strong>What it adds:</strong> emblems and tokens without a Scryfall printing are now linted too. The 7,968-face probe did not cover them, so the first run may surface more than the six known findings.</p>
+
+<p><strong>One rule the implementer must hold:</strong> a text box is compared with exactly the AST it describes. The host face's walk must not count nodes under its <code>inset</code> or <code>back_face</code>, or an Adventure's <code>TargetSpec</code> will excuse (or convict) the creature half. The plan now asks for a synthetic negative test on this.</p>
+
+<h2>The four <code>vow</code> cards are a respelling</h2>
+
+<p>The card's own note says the current spelling is deliberate and plays correctly:</p>
+
+<pre>vow.crawling_infestation notes:
+  A batch of creature cards is one event per card; triggering once each
+  turn makes "one or more" a single token.</pre>
+
+<p>None of the four read the triggering object, so <code>OnceEachTurn</code> + <code>Per::Object</code> and <code>OnceEachTurn</code> + <code>Per::Batch</code> play the same. The repository rule is one spelling per concept, and 18 cards already use <code>Batch</code>, so the plan still moves the four. It now says "expect no behavior change; <code>vow</code> tests pass unmodified", with the recorded fallback (exempt <code>OnceEachTurn</code> in Rule 4) if they do not. <code>fra.master_of_barbs</code> and <code>tmt.paramecia_coloniex</code> remain real rules bugs.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Read text_box instead of a second Scryfall loader" recommendation="Fix here">
+  <p><em>This work.</em> Applied to <code>plan.md</code>: <code>ScryfallPrinting</code>, <code>ScryfallFace</code> and <code>OracleFace</code> are gone from the noun inventory. Reversible; recorded as assumption 4 in <code>questions.md</code>. The Task text says "cross-check Scryfall <code>oracle_text</code>"; fixture == <code>text_box</code> (conformance) plus <code>text_box</code> vs AST (these lints) delivers that in two owned steps.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Relabel the vow edits as a spelling unification" recommendation="Fix here">
+  <p><em>This work.</em> Applied to <code>plan.md</code>. No cost; it changes what a failing <code>vow</code> test would mean (stop and take the fallback, do not edit the test).</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Drop Rule 2's 'no stand-in trigger' half" recommendation="Fix here">
+  <p><em>This work.</em> Applied to <code>plan.md</code>. That half carried an unfinished keyword list ("riot? no, riot is replacement") and checked a different thing: triggers on faces with no trigger words. A face with a non-prevention "instead" clause and no replacement construct already fails the first half.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Idiom and keyword tables are hand-grown" recommendation="Drop">
+  <p><em>Note, deferred.</em> Rule 3's non-targeting idioms and targeting keywords, and Rule 4's batchable events, are string tables in a test. Fine while the test is the only reader. If the engine ever needs "this keyword targets" as a rules fact, derive the table from that type. Separate outcome, small.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Face-level presence is coarse" recommendation="Drop">
+  <p><em>Note, deferred.</em> Rules 3 and 4 ask "at least one on this face", so two "target" sentences with one <code>TargetSpec</code> pass. Per-ability matching is more behavior, not review.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. Emblem and unprinted-token text is unverified" recommendation="File Task">
+  <p><em>Separate outcome, small.</em> These faces are now linted on authored text that nothing cross-checks against an outside source. Closing that belongs to the conformance test.</p>
+</lf-component>
+
+<h2>Open questions</h2>
+<p>None that cannot be undone. No production AST, wire, replay or public API type changes under either version of the plan.</p>
