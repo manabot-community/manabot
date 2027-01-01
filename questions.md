@@ -15,3 +15,5 @@
 4. **Lints read `PrintedCharacteristics::text_box`, not the Scryfall fixture (concept review).**
    - Assumption: `conformance_tests.rs` already pins `text_box` to Scryfall `oracle_text` for every printed face, so a second fixture loader and face pairing in `definitions.rs` would duplicate an owned concept and miss CI selection on fixture-only changes. The Task text says "cross-check Scryfall `oracle_text`"; the two-step chain (fixture == `text_box`, `text_box` vs AST) delivers that.
    - Reversible: if a lint ever needs text that `text_box` drops, read the fixture then.
+
+5. **Catalog sync.** Both sides append independent tests to `definitions.rs`. Keep the existing Oracle test paths and give their fixture fields parent-module visibility so the synthetic test can construct `Facts`.
