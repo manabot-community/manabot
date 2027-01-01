@@ -8003,7 +8003,8 @@ impl Game {
             };
             (owes_no_sources
                 && !ability.announces_x()
-                && !ability.waterbend && !ability.tap_creatures_for_mana
+                && !ability.waterbend
+                && !ability.tap_creatures_for_mana
                 && x == 0
                 && !self.activation_priced_by_targets(player, &ability)
                 && ability
@@ -8070,7 +8071,8 @@ impl Game {
         if let Operation::Activation { ability, .. } = operation {
             let ability = ability.borrow();
             if ability.costs.is_empty()
-                && !ability.waterbend && !ability.tap_creatures_for_mana
+                && !ability.waterbend
+                && !ability.tap_creatures_for_mana
                 && self.current_hand_mana(player).is_none()
             {
                 if let Some(answer) = PaymentProblem::fixed_mana_payable(self, player, pool, cost) {

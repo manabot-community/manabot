@@ -7,8 +7,8 @@ use crate::support::{
     },
     inspect::{counters, library, permanent_named, zone_of},
     play::{
-        activate, cast, cast_card, cast_owned, choose, choose_mode, command, pay_or_decline, resolve_top,
-        select_card, selection_command, settle, spend_colorless,
+        activate, cast, cast_card, cast_owned, choose, choose_mode, command, pay_or_decline,
+        resolve_top, select_card, selection_command, settle, spend_colorless,
     },
 };
 use managym::state::stack_object::AdditionalCostKind;
@@ -17949,9 +17949,12 @@ fn heirloom_epic_mixes_floating_mana_with_creature_taps_without_reusing_a_creatu
     let hand_before = crate::support::inspect::hand(&s, 0).len();
     activate(&mut s, epic, 0);
     let mut tapped = Vec::new();
-    while s.action_space().actions.iter().any(|a| {
-        matches!(a, Action::WaterbendTap { permanent, .. } if !tapped.contains(permanent))
-    }) {
+    while s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::WaterbendTap { permanent, .. } if !tapped.contains(permanent)))
+    {
         for a in &s.action_space().actions {
             if let Action::WaterbendTap { permanent, .. } = a {
                 assert!(!tapped.contains(permanent), "{permanent:?} offered twice");
@@ -17977,7 +17980,9 @@ fn heirloom_epic_mixes_floating_mana_with_creature_taps_without_reusing_a_creatu
     }
     settle(&mut s);
     assert_eq!(tapped.len(), 2);
-    assert!(ogres.iter().all(|o| crate::support::inspect::tapped(&s, *o)));
+    assert!(ogres
+        .iter()
+        .all(|o| crate::support::inspect::tapped(&s, *o)));
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before + 1);
 }
 
