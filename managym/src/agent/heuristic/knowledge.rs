@@ -919,6 +919,7 @@ pub(super) fn profile(key: i32, spell_profile: u8) -> Option<&'static Profile> {
     match spell_profile {
         0 => Some(&row.front),
         3 => profile(row.back?, 0),
+        9 if row.front.printed.has_fuse() => Some(&row.front),
         code => row
             .insets
             .iter()
