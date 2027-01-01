@@ -16,6 +16,8 @@
    * this page only binds them to the board.
    */
   import { recordedDeckLabel } from '$lib/decks';
+  import { friendlyDeckName } from '$lib/hosted-games';
+  import { modeStore } from '$lib/mode.svelte';
   import { goto, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { tick, untrack, type Snippet } from 'svelte';
@@ -38,6 +40,7 @@
 
   const replayStore = createReplayStore();
   const presentation = createPresentationPlayer();
+  const hosted = $derived(modeStore.mode === 'hosted');
   let perspective = $state<Perspective>(0);
   let replayMode = $state<ReplayMode>('step');
   let stripOpen = $state(page.url.searchParams.get('strip') === '1');
@@ -97,7 +100,9 @@
   const saidAt = (seat: 0 | 1, hero: 0 | 1 = currentHero): string => saidOf(pilotAt(seat, hero));
   const deckOf = (seat: number): string | null => {
     const player = index?.players.find(candidate => candidate.seat === seat);
-    return player?.deck ? recordedDeckLabel(player.deck, player.deck_name) : null;
+    if (!player?.deck) return null;
+    const raw = recordedDeckLabel(player.deck, player.deck_name);
+    return hosted ? friendlyDeckName(raw) : raw;
   };
 
   // ———————————————— What the board draws
@@ -416,7 +421,7 @@
 
   $effect(() => {
     const id = page.url.searchParams.get('trace');
-    if (!id) { untrack(() => { void goto('/games', { replaceState: true }); }); return; }
+    if (!id) { untrack(() => { void goto(hosted ? '/' : '/games', { replaceState: true }); }); return; }
     if (id === loaded) return;
     loaded = id;
     untrack(() => { void open(id); });
@@ -1123,11 +1128,13 @@
     result={ending ? result : undefined}
     menu={{ game: gameSettings }}
     {bar}
-    historyHref={page.url.searchParams.get('from')?.startsWith('/games?') ? page.url.searchParams.get('from')! : '/games'}
+    brandHref={hosted ? '/' : '/games'}
+    showHistoryLink={!hosted}
+    historyHref={hosted ? '/' : (page.url.searchParams.get('from')?.startsWith('/games?') ? page.url.searchParams.get('from')! : '/games')}
   />
 {:else}
   <main class="mx-auto w-full max-w-[900px] px-4 py-6">
-    {#if replayStore.error}<p role="alert">{replayStore.error} <a class="underline" href="/games">History</a></p>
+    {#if replayStore.error}<p role="alert">{replayStore.error} <a class="underline" href={hosted ? '/' : '/games'}>{hosted ? 'Back to Play' : 'History'}</a></p>
     {:else}<p role="status">Reading saved recording…</p>{/if}
   </main>
 {/if}

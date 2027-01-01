@@ -48,7 +48,7 @@
   <!-- One bar on every page: paper, with the color pie as a thin W-U-B-R-G rule beneath it. -->
   <header class="chrome-bar">
     <div class="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-2 px-3 py-2 sm:px-4">
-      <div data-testid="brand-name" class="type-brand shrink-0 text-display">Manabot Academy</div>
+      <a href="/" data-testid="brand-name" class="type-brand shrink-0 text-display">{mode === 'hosted' ? 'Manabot' : 'Manabot Academy'}</a>
       <nav class="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
         {#each NAV as item (item.href)}
           <a
@@ -69,6 +69,12 @@
             class="rounded border border-transparent px-2 py-1 text-sm text-ink-2 transition hover:bg-field hover:text-ink sm:px-3 sm:text-base"
           >
             manabot.gg
+          </a>
+          <a
+            href="https://lab.manabot.gg/"
+            class="rounded border border-transparent px-2 py-1 text-sm text-ink-2 transition hover:bg-field hover:text-ink sm:px-3 sm:text-base"
+          >
+            Lab
           </a>
         {/if}
         <span class="text-ink-2 hover:text-ink"><ThemeSwitch /></span>

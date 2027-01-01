@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { policyChoice, type GameStore, type PlayerChoice } from '$lib/game.svelte';
-  import { DECK_CHOICES, ELEMENTAL_DECK_CHOICES, isPoolDeckChoice, type DeckChoice, type DeckPoolSummary } from '$lib/decks';
-  import { isKeptDeckChoice, keptDeckChoice, loadKeptDecks, type KeptDeck } from '$lib/kept-decks';
+  import { policyChoice, type DeckFilePayload, type GameStore, type PlayerChoice } from '$lib/game.svelte';
+  import { DECK_CHOICES, ELEMENTAL_DECK_CHOICES, isPoolDeckChoice, poolKeyWithColors, type DeckChoice, type DeckPoolSummary, type PoolDeckChoice } from '$lib/decks';
+  import { isKeptDeckChoice, keptDeckChoice, loadKeptDecks, removeKeptDeck, type KeptDeck } from '$lib/kept-decks';
+  import { friendlyBotHighlight, friendlyColorCode, type HostedGameEntry } from '$lib/hosted-games';
   import type { OpponentCatalog, TrainedOpponent } from '$lib/types';
   import PlayerPicker from './PlayerPicker.svelte';
   import DeckSelector from './DeckSelector.svelte';
   import DeckImport from './DeckImport.svelte';
+  import DeckImportPanel, { type DeckInspection } from './DeckImportPanel.svelte';
   import DecklistsSelector from './DecklistsSelector.svelte';
   import PitfightSetup from './PitfightSetup.svelte';
 
@@ -16,6 +18,8 @@
     disabled?: boolean;
     applySmartDefaults?: boolean;
     hosted?: boolean;
+    recentGames?: HostedGameEntry[];
+    onResume?: (id: string) => void;
   }
   let {
     setup,
@@ -23,6 +27,8 @@
     disabled = false,
     applySmartDefaults = false,
     hosted = false,
+    recentGames = [],
+    onResume,
   }: Props = $props();
 
   let trained = $state<TrainedOpponent[]>([]);
@@ -35,6 +41,7 @@
   let watchSeat1Edited = false;
   let deckEdited = false;
   let decklistsEdited = false;
+  let turnOrderEdited = false;
   // What Start sends as `deck_import`, so the policy check admits kept decks too.
   const resolvedImport = $derived(setup.resolveDeckImport());
   const pickerSetup = (humanSeat: 0 | 1): Record<string, unknown> => ({
@@ -98,17 +105,15 @@
         }
       }
       if (hosted) {
-        setup.watchMode = false;
-        setup.pitfight = null;
-        setup.deckImport = null;
-        setup.dealMode = 'fresh';
-        setup.openHands = false;
-        setup.setDecklists('closed');
-        if (pools.some(pool => pool.key === 'pool:held-out')) {
-          setup.setHeroDeck('pool:held-out');
-          setup.setVillainDeck('pool:held-out');
+        if (!turnOrderEdited) setup.turnOrder = 'random';
+        const defaultPool = pools.find(pool => pool.key === 'pool:held-out') ?? pools[0] ?? null;
+        if (defaultPool) {
+          selectedPoolKey = defaultPool.key;
+          opponentPoolKey = defaultPool.key;
         }
+        if (keptDecks[0] && !selectedSavedHeroId) selectedSavedHeroId = keptDecks[0].id;
         if (preferred) setup.setOpponentChoice(preferred);
+        syncHostedSetup();
       }
     });
 
@@ -169,8 +174,160 @@
     return DECK_CHOICES.find(deck => deck.key === choice)?.label ?? null;
   }
 
+  type HostedTab = 'limited' | 'import' | 'saved';
+  type HostedOpponentMode = 'same_pool' | 'mirror' | 'other_pool' | 'saved' | 'import';
+
+  let hostedTab = $state<HostedTab>('limited');
+  let selectedPoolKey = $state<PoolDeckChoice>('pool:held-out');
+  let selectedColor = $state<string>('any');
+  let opponentMode = $state<HostedOpponentMode>('same_pool');
+  let opponentModeEdited = false;
+  let opponentPoolKey = $state<PoolDeckChoice>('pool:held-out');
+  let selectedSavedHeroId = $state<string>('');
+  let selectedSavedVillainId = $state<string>('');
+  let importedHero = $state<DeckFilePayload | null>(null);
+  let importedHeroInspection = $state<DeckInspection | null>(null);
+  let importedVillain = $state<DeckFilePayload | null>(null);
+
+  interface CoverageSummary {
+    total_cards: number;
+    sets: { code: string; name: string; cards: number }[];
+  }
+  let coverage = $state<CoverageSummary | null>(null);
+  let coverageLoading = $state(false);
+
+  async function ensureCoverageLoaded(): Promise<void> {
+    if (coverage || coverageLoading) return;
+    coverageLoading = true;
+    try {
+      const res = await fetch('/api/coverage');
+      if (res.ok) coverage = await res.json();
+    } catch {
+      /* Coverage summary is informational only. */
+    } finally {
+      coverageLoading = false;
+    }
+  }
+
+  function syncHostedSetup(): void {
+    if (!hosted) return;
+    setup.watchMode = false;
+    setup.pitfight = null;
+    setup.dealMode = 'fresh';
+    setup.openHands = false;
+    setup.setDecklists('closed');
+
+    const heroPoolWithColor = poolKeyWithColors(selectedPoolKey, selectedColor);
+    const nextImport: { hero?: DeckFilePayload; villain?: DeckFilePayload } = {};
+
+    if (hostedTab === 'limited') {
+      setup.setHeroDeck(heroPoolWithColor);
+    } else if (hostedTab === 'import') {
+      if (importedHero) nextImport.hero = importedHero;
+      setup.setHeroDeck(selectedPoolKey);
+    } else {
+      const savedHero = keptDecks.find(d => d.id === selectedSavedHeroId) ?? keptDecks[0] ?? null;
+      if (savedHero) {
+        selectedSavedHeroId = savedHero.id;
+        setup.setHeroDeck(keptDeckChoice(savedHero.id));
+      } else {
+        setup.setHeroDeck(selectedPoolKey);
+      }
+    }
+
+    if (opponentMode === 'mirror') {
+      setup.setVillainDeck('mirror');
+    } else if (opponentMode === 'other_pool') {
+      setup.setVillainDeck(opponentPoolKey);
+    } else if (opponentMode === 'saved') {
+      const savedVillain = keptDecks.find(d => d.id === selectedSavedVillainId) ?? keptDecks[0] ?? null;
+      if (savedVillain) {
+        selectedSavedVillainId = savedVillain.id;
+        setup.setVillainDeck(keptDeckChoice(savedVillain.id));
+      } else {
+        setup.setVillainDeck(selectedPoolKey);
+      }
+    } else if (opponentMode === 'import') {
+      if (importedVillain) nextImport.villain = importedVillain;
+      setup.setVillainDeck(selectedPoolKey);
+    } else {
+      // same_pool: match the selected Limited format (unfiltered so you face a real variety of trophies).
+      setup.setVillainDeck(selectedPoolKey);
+    }
+
+    setup.deckImport = Object.keys(nextImport).length > 0 ? nextImport : null;
+  }
+
+  function selectHostedTab(next: HostedTab): void {
+    hostedTab = next;
+    if (next === 'limited' && !opponentModeEdited) {
+      opponentMode = 'same_pool';
+    } else if (next === 'saved' && !selectedSavedHeroId && keptDecks[0]) {
+      selectedSavedHeroId = keptDecks[0].id;
+    }
+    syncHostedSetup();
+  }
+
+  function handleHeroImportReady(deck: DeckFilePayload | null, inspection: DeckInspection | null): void {
+    importedHero = deck;
+    importedHeroInspection = inspection;
+    if (inspection?.admitted && !opponentModeEdited) {
+      opponentMode = inspection.main_count >= 50 ? 'mirror' : 'same_pool';
+    }
+    syncHostedSetup();
+  }
+
+  function handleVillainImportReady(deck: DeckFilePayload | null): void {
+    importedVillain = deck;
+    syncHostedSetup();
+  }
+
+  function handleDeleteSaved(id: string): void {
+    keptDecks = removeKeptDeck(id);
+    if (selectedSavedHeroId === id) selectedSavedHeroId = keptDecks[0]?.id ?? '';
+    if (selectedSavedVillainId === id) selectedSavedVillainId = keptDecks[0]?.id ?? '';
+    syncHostedSetup();
+  }
+
+  function poolOptionLabel(pool: DeckPoolSummary): string {
+    const base = pool.set_name && pool.set_code ? `${pool.set_name} (${pool.set_code})` : pool.label;
+    const fit = pool.policy_fit === 'trained' ? ' · Trained' : '';
+    return `${base} · ${pool.count} trophies${fit}`;
+  }
   const hostedBot = $derived(trained[0] ?? null);
-  const hostedPool = $derived(deckPools.find(pool => pool.key === 'pool:held-out') ?? deckPools[0] ?? null);
+  const selectedPool = $derived(deckPools.find(pool => pool.key === selectedPoolKey) ?? deckPools[0] ?? null);
+  const availableColors = $derived(Object.entries(selectedPool?.colors ?? {}));
+  const hostedHeroReady = $derived(
+    hostedTab === 'limited'
+      ? deckPools.length > 0
+      : hostedTab === 'import'
+        ? importedHero !== null
+        : keptDecks.some(d => d.id === selectedSavedHeroId),
+  );
+  const hostedVillainReady = $derived(
+    opponentMode === 'import'
+      ? importedVillain !== null
+      : opponentMode === 'saved'
+        ? keptDecks.some(d => d.id === selectedSavedVillainId)
+        : true,
+  );
+  const hostedCanStart = $derived(!disabled && hostedHeroReady && hostedVillainReady);
+  const resumableGame = $derived(recentGames.find(game => game.status === 'active') ?? null);
+  function formatResult(game: HostedGameEntry): string {
+    if (game.status === 'active') return 'In progress';
+    if (game.result === 'won') return 'Victory';
+    if (game.result === 'lost') return 'Defeat';
+    return 'Completed';
+  }
+  function formatWhen(iso: string): string {
+    const ms = Date.now() - Date.parse(iso);
+    if (!Number.isFinite(ms) || ms < 60_000) return 'Just now';
+    const mins = Math.round(ms / 60_000);
+    if (mins < 60) return `${mins}m ago`;
+    const hours = Math.round(mins / 60);
+    if (hours < 24) return `${hours}h ago`;
+    return `${Math.round(hours / 24)}d ago`;
+  }
   const hasTrophyPool = $derived(deckPools.some(pool => pool.key === 'pool:held-out'));
   const isPoolSelected = $derived(isPoolDeckChoice(setup.decks.hero) || isPoolDeckChoice(setup.decks.villain));
   const startLabel = $derived(
@@ -178,7 +335,7 @@
       ? 'Preparing game…'
       : setup.watchMode
         ? (isPoolSelected ? 'Deal & Watch' : 'Start watching')
-        : (hosted || isPoolSelected ? 'Deal & Play' : 'Start game'),
+        : (hosted ? (hostedTab === 'limited' ? 'Deal & Play' : 'Start game') : isPoolSelected ? 'Deal & Play' : 'Start game'),
   );
 </script>
 
@@ -215,51 +372,312 @@
 
 <section aria-label="Game setup" class="my-1 min-w-0 space-y-2.5">
   {#if hosted}
-    <div class="space-y-3 rounded border border-line bg-field p-4" data-testid="hosted-setup">
-      <div class="space-y-1">
-        <p class="type-label text-ink-3">Play against Manabot</p>
-        <h2 class="type-title text-2xl text-display">Random Limited Match</h2>
-        <p class="text-sm text-ink-2">
-          Both players receive a random 40-card Limited deck from our held-out 17Lands trophy pool{hostedPool ? ` (${hostedPool.count} decks)` : ''}, with closed decklists.
-        </p>
-      </div>
-
-      {#if hostedBot}
-        <div class="rounded border border-line bg-panel px-3 py-2 text-sm" data-testid="hosted-opponent">
-          <p class="font-medium text-ink">{hostedBot.name}</p>
-          {#if hostedBot.summary}
-            <p class="type-caption mt-0.5 text-ink-2">{hostedBot.summary}</p>
-          {/if}
+    <div class="space-y-6" data-testid="hosted-setup">
+      {#if resumableGame && onResume}
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4" data-testid="hosted-resume-card">
+          <div class="min-w-0">
+            <p class="type-label text-ink-3">Continue where you left off</p>
+            <p class="type-title text-ink">
+              {resumableGame.heroDeck}
+              <span class="type-body text-ink-2">{' · '}{resumableGame.turnOrder === 'draw' ? 'on the draw' : 'on the play'}{' · '}{formatWhen(resumableGame.startedAt)}</span>
+            </p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" {disabled} onclick={() => onResume(resumableGame.id)}>Resume game</button>
         </div>
-      {:else if catalogError}
-        <p role="alert" class="type-caption text-ink-2">{catalogError}</p>
       {/if}
 
-      <div class="flex flex-wrap items-end gap-3 pt-1">
-        <div class="flex flex-col gap-1">
-          <span class="type-label text-ink-2">Your turn order</span>
-          <div class="inline-flex overflow-hidden rounded border border-line bg-panel" role="group" aria-label="Your turn order">
-            {#each [['play', 'Play first'], ['random', 'Random'], ['draw', 'Draw']] as [value, text]}
-              <button type="button"
-                class={`px-2.5 py-1 text-sm ${setup.turnOrder === value ? 'bg-action text-on-action font-medium' : 'text-ink-2 hover:text-ink'} ${value !== 'play' ? 'border-l border-line' : ''}`}
-                aria-pressed={setup.turnOrder === value} {disabled}
-                onclick={() => {
-                  setup.turnOrder = value as 'play' | 'random' | 'draw';
-                  if (value === 'play') setup.humanSeat = 0;
-                  if (value === 'draw') setup.humanSeat = 1;
-                }}>{text}</button>
-            {/each}
-          </div>
+      <div class="space-y-5">
+        <header class="space-y-1.5">
+          <h2 class="type-display text-display text-ink">Play Magic against Manabot</h2>
+          <p class="text-sm text-ink-2">
+            Deal a 7-win 17Lands Limited trophy deck from any supported set, or bring your own list from MTGGoldfish, Moxfield, Archidekt, or 17Lands. Review your decisions with Manabot after the game.
+          </p>
+        </header>
+
+        <div class="flex flex-wrap gap-5 border-b border-line" role="tablist" aria-label="Deck source">
+          {#each [
+            ['limited', '17Lands Limited'],
+            ['import', 'Import deck'],
+            ['saved', keptDecks.length ? `My decks (${keptDecks.length})` : 'My decks'],
+          ] as [tabKey, tabLabel]}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={hostedTab === tabKey}
+              data-testid={`hosted-tab-${tabKey}`}
+              class={`-mb-px border-b-2 pb-2 text-sm transition-colors ${hostedTab === tabKey ? 'border-action font-medium text-ink' : 'border-transparent text-ink-2 hover:text-ink'}`}
+              {disabled}
+              onclick={() => selectHostedTab(tabKey as HostedTab)}
+            >{tabLabel}</button>
+          {/each}
         </div>
-        <label class="flex flex-col gap-1">
-          <span class="type-label text-ink-2">Mana payment</span>
-          <select bind:value={setup.manaPayment} {disabled} class="rounded border border-line bg-panel px-2.5 py-1.5 text-sm">
-            <option value="manual">Manual</option>
-            <option value="auto">Automatic</option>
-          </select>
-        </label>
-        <button class="btn btn-primary ml-auto" data-testid="hosted-start" {disabled} onclick={onStart}>{startLabel}</button>
+
+        {#if hostedTab === 'limited'}
+          <div class="space-y-4" data-testid="hosted-limited-panel">
+            <div class="grid gap-4 sm:grid-cols-2">
+              <label class="flex flex-col gap-1">
+                <span class="type-label text-ink-2">17Lands format</span>
+                <select
+                  aria-label="17Lands format"
+                  data-testid="hosted-format-select"
+                  class="rounded border border-line bg-field px-2.5 py-1.5 text-sm text-ink"
+                  value={selectedPoolKey}
+                  {disabled}
+                  onchange={e => {
+                    selectedPoolKey = e.currentTarget.value as PoolDeckChoice;
+                    selectedColor = 'any';
+                    syncHostedSetup();
+                  }}
+                >
+                  {#each deckPools as pool (pool.key)}
+                    <option value={pool.key}>{poolOptionLabel(pool)}</option>
+                  {/each}
+                </select>
+              </label>
+
+              <label class="flex flex-col gap-1">
+                <span class="type-label text-ink-2">Your deck colors</span>
+                <select
+                  aria-label="Your deck colors"
+                  data-testid="hosted-color-select"
+                  class="rounded border border-line bg-field px-2.5 py-1.5 text-sm text-ink"
+                  value={selectedColor}
+                  disabled={disabled || availableColors.length === 0}
+                  onchange={e => {
+                    selectedColor = e.currentTarget.value;
+                    syncHostedSetup();
+                  }}
+                >
+                  <option value="any">Any colors ({selectedPool?.count ?? 0} trophies)</option>
+                  {#each availableColors as [code, count] (code)}
+                    <option value={code}>{friendlyColorCode(code)} · {count}</option>
+                  {/each}
+                </select>
+              </label>
+            </div>
+
+            {#if selectedPool}
+              <p class="type-caption text-ink-2" data-testid="hosted-policy-fit">
+                {#if selectedPool.policy_fit === 'trained'}
+                  Trained on {selectedPool.set_name ?? selectedPool.label} · {friendlyBotHighlight(hostedBot?.summary)}.
+                {:else}
+                  Zero-shot on {selectedPool.set_name ?? selectedPool.label} · Manabot reads printed card rules directly ({friendlyBotHighlight(hostedBot?.summary)}).
+                {/if}
+              </p>
+            {/if}
+          </div>
+        {:else if hostedTab === 'import'}
+          <div class="space-y-3" data-testid="hosted-import-panel">
+            <DeckImportPanel
+              label="Your deck"
+              initial={importedHero}
+              {disabled}
+              onReady={handleHeroImportReady}
+              onSaved={next => { keptDecks = next; }}
+            />
+          </div>
+        {:else}
+          <div class="space-y-3" data-testid="hosted-saved-panel">
+            {#if keptDecks.length === 0}
+              <p class="text-sm text-ink-2">
+                No saved decks in this browser yet.
+                <button type="button" class="underline text-ink" onclick={() => selectHostedTab('import')}>Import a decklist</button>
+                from MTGGoldfish, Moxfield, Archidekt, or 17Lands and save it here.
+              </p>
+            {:else}
+              <ul class="divide-y divide-line border-y border-line">
+                {#each keptDecks as deck (deck.id)}
+                  <li class="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                    <label class="flex min-w-0 cursor-pointer items-center gap-2.5">
+                      <input
+                        type="radio"
+                        name="hosted-saved-hero"
+                        checked={selectedSavedHeroId === deck.id}
+                        onchange={() => {
+                          selectedSavedHeroId = deck.id;
+                          syncHostedSetup();
+                        }}
+                      />
+                      <span class="font-medium text-ink">{deck.name}</span>
+                    </label>
+                    <button type="button" class="btn btn-ghost btn-sm" {disabled} onclick={() => handleDeleteSaved(deck.id)}>Remove</button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        {/if}
+
+        <div class="space-y-3 border-t border-line pt-4">
+          <div class="flex flex-wrap items-end gap-4">
+            <label class="flex min-w-52 flex-col gap-1">
+              <span class="type-label text-ink-2">Manabot's deck</span>
+              <select
+                aria-label="Manabot's deck"
+                data-testid="hosted-opponent-deck"
+                class="rounded border border-line bg-field px-2.5 py-1.5 text-sm text-ink"
+                value={opponentMode}
+                {disabled}
+                onchange={e => {
+                  opponentModeEdited = true;
+                  opponentMode = e.currentTarget.value as HostedOpponentMode;
+                  if (opponentMode === 'saved' && !selectedSavedVillainId && keptDecks[0]) {
+                    selectedSavedVillainId = keptDecks[0].id;
+                  }
+                  syncHostedSetup();
+                }}
+              >
+                <option value="same_pool">
+                  {selectedPool?.set_code ? `Random ${selectedPool.set_code} trophy` : 'Random 17Lands trophy'}
+                </option>
+                <option value="mirror">Mirror match (same list as yours)</option>
+                {#if deckPools.length > 1}
+                  <option value="other_pool">Different 17Lands format…</option>
+                {/if}
+                {#if keptDecks.length > 0}
+                  <option value="saved">One of my saved decks…</option>
+                {/if}
+                <option value="import">Import opponent deck…</option>
+              </select>
+            </label>
+
+            {#if opponentMode === 'other_pool'}
+              <label class="flex min-w-52 flex-col gap-1">
+                <span class="type-label text-ink-2">Opponent format</span>
+                <select
+                  aria-label="Opponent format"
+                  class="rounded border border-line bg-field px-2.5 py-1.5 text-sm text-ink"
+                  value={opponentPoolKey}
+                  {disabled}
+                  onchange={e => {
+                    opponentPoolKey = e.currentTarget.value as PoolDeckChoice;
+                    syncHostedSetup();
+                  }}
+                >
+                  {#each deckPools as pool (pool.key)}
+                    <option value={pool.key}>{poolOptionLabel(pool)}</option>
+                  {/each}
+                </select>
+              </label>
+            {:else if opponentMode === 'saved' && keptDecks.length > 0}
+              <label class="flex min-w-52 flex-col gap-1">
+                <span class="type-label text-ink-2">Saved opponent list</span>
+                <select
+                  aria-label="Saved opponent list"
+                  class="rounded border border-line bg-field px-2.5 py-1.5 text-sm text-ink"
+                  value={selectedSavedVillainId}
+                  {disabled}
+                  onchange={e => {
+                    selectedSavedVillainId = e.currentTarget.value;
+                    syncHostedSetup();
+                  }}
+                >
+                  {#each keptDecks as deck (deck.id)}
+                    <option value={deck.id}>{deck.name}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
+
+            <div class="flex flex-col gap-1">
+              <span class="type-label text-ink-2">Turn order</span>
+              <div class="inline-flex overflow-hidden rounded border border-line bg-field" role="group" aria-label="Your turn order">
+                {#each [['play', 'Play first'], ['random', 'Random'], ['draw', 'Draw']] as [value, text]}
+                  <button type="button"
+                    class={`px-3 py-1.5 text-sm ${setup.turnOrder === value ? 'bg-action text-on-action font-medium' : 'text-ink-2 hover:text-ink'} ${value !== 'play' ? 'border-l border-line' : ''}`}
+                    aria-pressed={setup.turnOrder === value} {disabled}
+                    onclick={() => {
+                      turnOrderEdited = true;
+                      setup.turnOrder = value as 'play' | 'random' | 'draw';
+                      if (value === 'play') setup.humanSeat = 0;
+                      if (value === 'draw') setup.humanSeat = 1;
+                    }}>{text}</button>
+                {/each}
+              </div>
+            </div>
+
+            <button
+              class="btn btn-primary ml-auto"
+              data-testid="hosted-start"
+              disabled={!hostedCanStart}
+              onclick={() => { syncHostedSetup(); onStart(); }}
+            >{startLabel}</button>
+          </div>
+
+          {#if opponentMode === 'import'}
+            <div class="border-t border-line pt-3">
+              <DeckImportPanel
+                label="Opponent deck"
+                initial={importedVillain}
+                {disabled}
+                onReady={deck => handleVillainImportReady(deck)}
+                onSaved={next => { keptDecks = next; }}
+              />
+            </div>
+          {/if}
+
+          {#if !hostedHeroReady && hostedTab === 'import'}
+            <p class="type-caption text-ink-3">
+              {importedHeroInspection ? 'Fix or remove unsupported cards above to start.' : 'Fetch a link or paste a decklist above to start.'}
+            </p>
+          {:else if !hostedVillainReady && opponentMode === 'import'}
+            <p class="type-caption text-ink-3">Load a valid opponent deck above to start.</p>
+          {/if}
+        </div>
+
+        {#if catalogError}
+          <p role="alert" class="type-caption text-error-text">{catalogError}</p>
+        {/if}
+
+        <div class="flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-3">
+          <details ontoggle={e => { if ((e.currentTarget as HTMLDetailsElement).open) void ensureCoverageLoaded(); }}>
+            <summary class="type-caption cursor-pointer text-ink-3">Supported sets &amp; cards</summary>
+            <div class="mt-2 max-w-2xl space-y-1.5">
+              {#if coverageLoading}
+                <p class="type-caption text-ink-3">Loading supported sets…</p>
+              {:else if coverage}
+                <p class="type-caption text-ink-2">
+                  Managym currently supports <span class="font-medium text-ink">{coverage.total_cards.toLocaleString()}</span> cards, including full Limited pools for:
+                </p>
+                <p class="type-caption text-ink-2">
+                  {coverage.sets.map(s => `${s.name} (${s.code}, ${s.cards})`).join(' · ')}
+                </p>
+              {/if}
+            </div>
+          </details>
+
+          {#if hostedBot}
+            <details>
+              <summary class="type-caption cursor-pointer text-ink-3" data-testid="hosted-opponent">Opponent · Manabot ({hostedBot.name})</summary>
+              {#if hostedBot.summary}
+                <p class="type-caption mt-1 max-w-2xl text-ink-2">{hostedBot.summary}</p>
+              {/if}
+            </details>
+          {/if}
+        </div>
       </div>
+
+      {#if recentGames.length > 0}
+        <section class="border-t border-line pt-4" aria-label="Your recent games" data-testid="hosted-recent-games">
+          <p class="type-label text-ink-3">Your recent games (this browser)</p>
+          <ul class="mt-2 divide-y divide-line">
+            {#each recentGames.slice(0, 6) as item (item.id)}
+              <li class="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <div class="min-w-0">
+                  <span class="font-medium text-ink">{item.heroDeck}</span>
+                  <span class="text-ink-3">{' · vs Manabot · '}{formatResult(item)}{' · '}{formatWhen(item.startedAt)}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  {#if item.status === 'active' && onResume}
+                    <button type="button" class="btn btn-secondary btn-sm" {disabled} onclick={() => onResume(item.id)}>Resume</button>
+                  {/if}
+                  <a class="btn btn-ghost btn-sm" href={`/replay?trace=${encodeURIComponent(item.id)}&review=1&strip=1`}>Review</a>
+                </div>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
     </div>
   {:else}
   <div class="flex flex-wrap items-center justify-between gap-2">

@@ -126,7 +126,8 @@ def test_hosted_mode_gates_local_and_global_endpoints(hosted_env) -> None:
     assert (
         client.post("/api/watch/import/arena-log", json={"log": ""}).status_code == 403
     )
-    assert client.post("/api/decklists/validate", json={}).status_code == 403
+    assert client.post("/api/decklists/inspect", json={"source": "20 Mountain\n4 Lightning Bolt\n"}).status_code == 200
+    assert client.get("/api/coverage").status_code == 200
     assert (
         client.post("/api/ask/17lands", json={"url": "https://17lands.com"}).status_code
         == 403
@@ -143,9 +144,10 @@ def test_hosted_mode_gates_local_and_global_endpoints(hosted_env) -> None:
         ).status_code
         == 403
     )
+    # Unknown or unfinished games cannot be analysed in hosted mode.
     assert (
         client.post("/api/traces/fake/analyses", json={"policy": "manabot"}).status_code
-        == 403
+        == 404
     )
 
     opponents = client.get("/api/opponents").json()
@@ -187,6 +189,39 @@ def test_hosted_play_enforces_random_limited_decks_and_default_bot(hosted_env) -
         assert msg["setup"]["hero_deck_pool"] == "pool:held-out"
         assert msg["setup"]["villain_deck_pool"] == "pool:held-out"
 
+        # Custom deck import + mirror match works in hosted mode too.
+        ws.send_json(
+            {
+                "type": "new_game",
+                "config": {
+                    "deck_import": {
+                        "hero": {
+                            "source": "20 Mountain\n20 Raging Goblin\n",
+                            "filename": "burn.txt",
+                            "name": "Red Mirror",
+                        }
+                    },
+                    "villain_deck": "mirror",
+                    "human_seat": 0,
+                },
+            }
+        )
+        mirror_msg = ws.receive_json()
+        while mirror_msg.get("type") == "work_status":
+            mirror_msg = ws.receive_json()
+        assert mirror_msg["type"] in ("observation", "game_over")
+        assert mirror_msg["opponent"]["sha256"] == best_id
+
+        # Train pools are rejected in hosted mode.
+        ws.send_json(
+            {
+                "type": "new_game",
+                "config": {"hero_deck": "pool:train", "villain_deck": "pool:held-out"},
+            }
+        )
+        train_err = ws.receive_json()
+        assert train_err["type"] == "error"
+
         # Disallowed hosted options are rejected cleanly.
         ws.send_json(
             {
@@ -223,13 +258,37 @@ def test_hosted_play_enforces_random_limited_decks_and_default_bot(hosted_env) -
         assert rematch["game"] != game_id
         assert rematch["opponent"]["sha256"] == best_id
 
-    # The player who knows their own game UUID can still open its Replay recording,
-    # while analysis policies report unavailable without running admission.
+    # The player who knows their own game UUID can still open its Replay recording.
+    # Unfinished games withhold analysis in hosted mode until completed.
     rec = client.get(f"/api/traces/{game_id}/recording")
     assert rec.status_code == 200
     pol = client.get(f"/api/traces/{game_id}/analyses/policies")
     assert pol.status_code == 200
     assert pol.json()["policies"] == []
+    unfinished_analysis = client.post(
+        f"/api/traces/{game_id}/analyses", json={"policy": best_id}
+    )
+    assert unfinished_analysis.status_code == 403
+
+    # Once completed, hosted mode unlocks post-game review for the default bot only.
+    import sqlite3
+
+    with sqlite3.connect(trace_store.TRACES_DIR / "play.sqlite") as conn:
+        conn.execute(
+            "UPDATE attempts SET status = 'completed', ending_reason = 'game_over' WHERE id = ?",
+            (game_id,),
+        )
+    pol_done = client.get(f"/api/traces/{game_id}/analyses/policies")
+    assert pol_done.status_code == 200
+    assert [p["sha256"] for p in pol_done.json()["policies"]] == [best_id]
+    assert pol_done.json()["default"] == best_id
+    other_id = registry.descriptor("other").id
+    assert (
+        client.post(
+            f"/api/traces/{game_id}/analyses", json={"policy": other_id}
+        ).status_code
+        == 403
+    )
 
 
 def test_hosted_play_enforces_active_game_cap(

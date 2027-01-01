@@ -220,6 +220,10 @@
     /** Walk pace: Study (1.4 s, default), Quick (0.7 s), or Off. */
     walkPace?: WalkPace;
     onwalkpace?: (pace: WalkPace) => void;
+    /** Destination for the top-left brand link (defaults to `/games` locally, `/` in hosted mode). */
+    brandHref?: string;
+    /** Show the History link in the top bar (hidden when global history is disabled). */
+    showHistoryLink?: boolean;
   }
 
   let {
@@ -227,6 +231,7 @@
     presentation, thinking, choosingSeat, ribbonSeat = null, openHand = null, openHands = false, workStarted, interrupted, branch = '', payment = null, onpreview = () => {}, onact, pending = false, onpassturn = () => {},
     since: sinceGiven, history: historyGiven, onjump, currentMove = null, cursorSeq = null, cursorScope = 'line', replayWalk = null, stepBoardsError = null, onclearcursor,
     evidence = null, moveMarks, shownMoves, heading = null, bottom, strip, notices, result, menu, bar, chips = [], historyHref = '/games',
+    brandHref = '/games', showHistoryLink = true,
     group = null, groupPreview, ongroupact, groupRejection = null, ondismissgrouprejection, stepBoards = [],
     autoTap = false, fullControl = 'off', ontoggleautotap, onfullcontrol, onautotap,
     walkPace = 'study', onwalkpace,
@@ -234,6 +239,13 @@
 
   const live = $derived(onact !== undefined);
   const recording = $derived(connection === null);
+  /** Surface the exact authority mulligan offers right above your hand where your eyes are. */
+  const mulliganOffers = $derived.by(() => {
+    if (!live || pending || frame.action_space !== 'MODAL' || frame.offers.length !== 2) return null;
+    const keep = frame.offers.find(offer => offer.label === 'Keep hand');
+    const mull = frame.offers.find(offer => offer.label === 'Mulligan');
+    return keep && mull ? { keep, mull } : null;
+  });
 
   // Cards read the recorded policy for their own offers.
   setContext(EVIDENCE, () => evidence);
@@ -1722,7 +1734,7 @@
 <div class="game" class:dragging class:with-sidebar={sidebarOpen} data-testid="game" data-action-space={frame.action_space} data-live={live} data-thinking={thinking !== null}
   data-turn={turnNumber} data-step={turnStep} data-turn-owner={yourTurn ? 'you' : 'opponent'} style:--plate={`${PLATE_WIDTH}px`} bind:this={root}>
   <header class="topbar chrome-bar">
-    <a href="/games" class="brand" aria-label="Manabot Academy · Games">Manabot Academy</a>
+    <a href={brandHref} class="brand" aria-label={brandHref === '/' ? 'Manabot · Play' : 'Manabot Academy · Games'}>{brandHref === '/' ? 'Manabot' : 'Manabot Academy'}</a>
     <p class="matchup type-caption" data-testid="deck-names">
       <span class="text-ink">{you.name}</span>{#if you.deck}<span class="text-ink-3">{' · '}{you.deck}</span>{/if}
       <span class="text-ink-3">{' vs '}</span>
@@ -1754,7 +1766,7 @@
       {#if anyTrackerOpen}<button type="button" class="chip type-caption" data-testid="chip-decks" title="Click to hide the deck lists" onclick={toggleBothTrackers}>Decks<span class="x" aria-hidden="true">×</span></button>{/if}
       {#if inspectMode === 'dock'}<button type="button" class="chip type-caption" data-testid="chip-preview" title="Click to show card previews beside the card again" onclick={toggleInspect}>Preview pinned<span class="x" aria-hidden="true">×</span></button>{/if}
       {#if bar}{@render bar()}{/if}
-      <a class="bar-link type-caption" href={historyHref}>History</a>
+      {#if showHistoryLink}<a class="bar-link type-caption" href={historyHref}>History</a>{/if}
       <details class="game-menu" bind:this={sheet}>
         <summary class="btn btn-ghost btn-sm" data-testid="game-menu">Settings</summary>
         <div class="menu-panel" role="region" aria-label="Settings">
@@ -1923,6 +1935,14 @@
         onconfirm={confirmGroup}
         onpreviewcard={previewDecisionCard}
       />
+    {/if}
+
+    {#if mulliganOffers}
+      <div class="mulligan-bar" style:bottom={`${handWell + 16}px`} role="group" aria-label="Opening hand decision" data-testid="mulligan-bar">
+        <span class="mulligan-prompt type-caption text-ink-2">Opening hand</span>
+        <button type="button" class="btn btn-primary btn-sm" onclick={() => onact?.(mulliganOffers.keep)}>Keep hand</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={() => onact?.(mulliganOffers.mull)}>Mulligan</button>
+      </div>
     {/if}
 
     {#if finished}
@@ -2621,6 +2641,14 @@
   .setting, .group :global(.setting) { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; line-height: 20px; cursor: pointer; }
   .setting small, .group :global(.setting small) { display: block; font-size: 12px; line-height: 16px; color: var(--text-tertiary); }
   .setting input, .group :global(.setting input) { flex: none; accent-color: var(--accent); }
+
+  .mulligan-bar {
+    position: absolute; left: calc(var(--plate) + (100% - var(--plate)) / 2); transform: translateX(-50%);
+    z-index: var(--layer-panel); display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+    background: var(--bg-surface); box-shadow: var(--shadow-raised);
+  }
+  .mulligan-prompt { white-space: nowrap; }
 
   .death-layer { position: absolute; inset: 0; pointer-events: none; z-index: var(--layer-panel); overflow: hidden; }
   .death-travel {

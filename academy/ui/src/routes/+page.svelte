@@ -23,6 +23,7 @@
   import WorkStatus from '$lib/components/WorkStatus.svelte';
   import StopsPanel from '$lib/components/StopsPanel.svelte';
   import { policyChoice, gameStore, type PlayerChoice } from '$lib/game.svelte';
+  import { friendlyDeckName, loadHostedGames, recordHostedGame, type HostedGameEntry } from '$lib/hosted-games';
   import { modeStore } from '$lib/mode.svelte';
   import { presentationPlayer } from '$lib/presentation.svelte';
   import { sanitizeDeckSelection, deckChoiceLabel, matchupDeckLabel } from '$lib/decks';
@@ -289,7 +290,32 @@
   // ———————————————— Setup: play the last matchup again
 
   let lastMatchup = $state<LastMatchup | null>(null);
-  onMount(() => { lastMatchup = loadLastMatchup(); });
+  let recentHostedGames = $state<HostedGameEntry[]>([]);
+  onMount(() => {
+    lastMatchup = loadLastMatchup();
+    recentHostedGames = loadHostedGames();
+  });
+  // Track this browser's own hosted games in localStorage for one-click Resume and Review.
+  $effect(() => {
+    if (!hosted || !gameStore.gameId || !gameStore.observation || demoName) return;
+    const id = gameStore.gameId;
+    const heroDeck = friendlyDeckName(gameStore.deckNames?.hero);
+    const turnOrder: 'play' | 'draw' = gameStore.setup?.human_seat === 1 ? 'draw' : 'play';
+    const finished = gameStore.gameOver;
+    const heroIndex = gameStore.observation.agent.player_index;
+    const outcome = finished
+      ? (gameStore.winner === null ? 'draw' : gameStore.winner === heroIndex ? 'won' : 'lost')
+      : undefined;
+    untrack(() => {
+      recentHostedGames = recordHostedGame({
+        id,
+        heroDeck,
+        turnOrder,
+        status: finished ? 'completed' : 'active',
+        result: outcome,
+      });
+    });
+  });
   // Each game this tab plays becomes the next "Play again", from the setup the server started it with.
   $effect(() => {
     const config = gameStore.setup;
@@ -580,12 +606,15 @@
         {#if heroPool || villainPool}
           <button data-testid="game-result-deal-new" class="btn btn-primary" disabled={!canContinue} onclick={() => sendRematch('rematch', { hero_deck: heroPool ?? gameStore.setup?.hero_deck, villain_deck: villainPool ?? gameStore.setup?.villain_deck, seed: null })}>Deal new decks</button>
         {/if}
+        {#if hosted && gameStore.gameId}
+          <a data-testid="game-result-review-btn" class="btn btn-secondary" href={`/replay?trace=${encodeURIComponent(gameStore.gameId)}&review=1&strip=1`}>Review with Manabot</a>
+        {/if}
         <button data-testid="game-result-action" class={(heroPool || villainPool) ? 'btn btn-secondary' : 'btn btn-primary'} disabled={!canContinue} onclick={() => sendRematch('rematch')}>Rematch</button>
         <button data-testid="game-result-swap" class="btn btn-secondary" disabled={!canContinue} onclick={() => sendRematch('swap_sides')}>Swap play/draw</button>
       {/if}
     </div>
     <p class="type-caption result-links">
-      {#if gameStore.gameId}<a class="underline" data-testid="game-result-recording" href={`/replay?trace=${encodeURIComponent(gameStore.gameId)}&review=1`}>{isPitfight ? 'Review this battle' : 'Review this game'}</a> · {/if}
+      {#if gameStore.gameId && !hosted}<a class="underline" data-testid="game-result-recording" href={`/replay?trace=${encodeURIComponent(gameStore.gameId)}&review=1`}>{isPitfight ? 'Review this battle' : 'Review this game'}</a> · {/if}
       <button class="underline" data-testid="game-result-new" onclick={openSetup}>{isPitfight ? 'Edit setup' : 'New game'}</button>
     </p>
     {#if gameStore.newGamePending}<p role="status" class="type-caption text-ink-2">Preparing the next game…</p>{/if}
@@ -651,6 +680,10 @@
   <button class="btn btn-secondary btn-sm" data-testid="new-game" onclick={openSetup}>New game</button>
 {/snippet}
 
+{#snippet hostedBar()}
+  <button type="button" class="bar-link type-caption" data-testid="hosted-new-game" onclick={openSetup}>New game</button>
+{/snippet}
+
 <main
   class="play-page mx-auto w-full max-w-[1600px] px-4 py-2"
   data-update-seq={gameStore.updateSeq}
@@ -664,8 +697,15 @@
       frame={decisionFrame}
       yourHand="out"
       status={gameStore.decisionStatus}
-      you={{ name: 'You', deck: gameStore.deckNames?.hero ?? null }}
-      opponent={{ name: opponentName, deck: gameStore.deckNames?.villain ?? null, description: opponentIdentity.description }}
+      you={{ name: 'You', deck: hosted ? friendlyDeckName(gameStore.deckNames?.hero) : (gameStore.deckNames?.hero ?? null) }}
+      opponent={{
+        name: hosted ? shortName(opponentName) : opponentName,
+        deck: hosted ? friendlyDeckName(gameStore.deckNames?.villain) : (gameStore.deckNames?.villain ?? null),
+        description: opponentIdentity.description,
+      }}
+      brandHref={hosted ? '/' : '/games'}
+      showHistoryLink={!hosted}
+      bar={hosted ? hostedBar : undefined}
       stops={gameStore.stops}
       onceStops={gameStore.onceStops}
       oncyclestop={handleCycleStop}
@@ -734,7 +774,15 @@
               onclick={playAgain}>{gameStore.newGamePending ? 'Preparing the game…' : 'Play again'}</button>
           </div>
         {/if}
-        <GameSetup setup={gameStore} onStart={startGame} disabled={gameStore.newGamePending} applySmartDefaults={!lastMatchup && !addressed} {hosted} />
+        <GameSetup
+          setup={gameStore}
+          onStart={startGame}
+          disabled={gameStore.newGamePending}
+          applySmartDefaults={!lastMatchup && !addressed}
+          {hosted}
+          recentGames={recentHostedGames}
+          onResume={id => resumeGame(id)}
+        />
         <div class="setup-extras">
           <details>
             <summary class="type-caption cursor-pointer text-ink-2">Priority stops</summary>
