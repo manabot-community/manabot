@@ -3249,6 +3249,44 @@ mod noncreature_permanents_2 {
     }
 
     #[test]
+    fn teferi_zero_draws_a_card_and_the_draw_adds_loyalty() {
+        let mut s = five_color_setup(&["Teferi, Temporal Pilgrim", "Gray Ogre"]);
+        let teferi =
+            crate::support::game::planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 4);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        activate(&mut s, teferi, 0);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(counters_of(&s, teferi, CounterKind::Loyalty), 5);
+    }
+
+    #[test]
+    fn teferi_minus_two_makes_a_two_two_spirit() {
+        let mut s = five_color_setup(&["Teferi, Temporal Pilgrim", "Gray Ogre"]);
+        let teferi =
+            crate::support::game::planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 4);
+        activate(&mut s, teferi, 1);
+        settle(&mut s);
+        let spirit = permanent_named(&s, "Spirit Token");
+        assert_eq!(pt(&s, spirit), (2, 2));
+        assert_eq!(counters_of(&s, teferi, CounterKind::Loyalty), 2);
+    }
+
+    #[test]
+    fn thran_vigil_ignores_a_land_card_leaving_your_graveyard() {
+        let mut s = five_color_setup(&["Thran Vigil", "Gray Ogre", "Forest"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_and_settle(&mut s, "Thran Vigil");
+        let card = crate::support::game::plant_in_graveyard(&mut s, 0, "Forest");
+        let object = crate::support::inspect::now(&s, card);
+        move_and_settle(&mut s, object, ZoneType::Hand);
+        for _ in 0..4 {
+            settle(&mut s);
+        }
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    #[test]
     fn veterans_powerblade_equips_a_soldier_for_w_and_others_for_two() {
         let mut s = five_color_setup(&["Veteran's Powerblade", "Glory Seeker", "Gray Ogre"]);
         let blade = s.force_permanent_on_battlefield(0, "Veteran's Powerblade");
