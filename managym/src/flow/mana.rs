@@ -5049,10 +5049,23 @@ impl Game {
         };
         let mut only_time_taps = !may_trigger && !restricted && multipliers.is_none();
         let mut sources = Vec::with_capacity(self.state.zones.battlefield_objects(player).len());
-        for permanent in self.iter_battlefield_permanents(player) {
-            let Some(raw) = board.get(permanent) else {
-                continue;
-            };
+        let permanents = || {
+            self.iter_battlefield_permanents(player)
+                .filter_map(|id| board.get(id).map(|raw| (id, raw)))
+        };
+        // The census compares layered abilities and rules references. Its slots
+        // follow the scan, including permanents retained only for other costs.
+        let damage_reps = LazyCell::new(|| {
+            if may_trigger
+                || self.possible_trigger_kinds() != super::triggers::EventMask::NONE
+                || self.state.effects.has_replacement()
+                || board.replacement_sources.iter().any(|ids| !ids.is_empty())
+            {
+                return None;
+            }
+            self.interchangeable_permanent_reps(permanents().map(|(id, _)| Some(id)))
+        });
+        for (permanent, raw) in permanents() {
             let source = self.state.permanents[permanent].as_ref().unwrap();
             let mut mana_source = ManaSource {
                 permanent,
@@ -5215,7 +5228,33 @@ impl Game {
                     && mana_source.fixed.is_none()
                     && mana_source.abilities.is_empty();
                 let life_cost = ability.life_cost();
-                let life_delta = self.mana_suffix_life_delta(player, source.object, suffix);
+                // Share only the prediction. Each actual activation still deals
+                // its own damage with its own source (CR 605.3b).
+                let predict = || self.mana_suffix_life_delta(player, source.object, suffix);
+                let shared = match suffix {
+                    [Effect::DealDamage {
+                        what: ObjectSelector::Players(PlayerSelector::You),
+                        amount: EffectValue::Fixed(_),
+                        by: None,
+                        ..
+                    }] if !sources.is_empty()
+                        && !characteristics.keywords.has(Keyword::Lifelink) =>
+                    {
+                        damage_reps.as_ref().and_then(|reps| {
+                            sources[reps[sources.len()]?].abilities.iter().find(|a| {
+                                a.kind == ManaActivationKind::Activated(index)
+                                    && !a.facts.unverified_suffix
+                            })
+                        })
+                    }
+                    _ => None,
+                };
+                let life_delta = if let Some(activation) = shared {
+                    debug_assert_eq!(predict(), Some(activation.life_delta));
+                    Some(activation.life_delta)
+                } else {
+                    predict()
+                };
                 let suffix_departure = suffix_sacrifices_source(suffix);
                 // Keep the counter cost for reservations. Once tapped, this
                 // source has no further mana use, even if it survives.

@@ -2833,6 +2833,48 @@ fn improvise_and_delve_keep_the_artifact_type_in_either_order() {
 }
 
 #[test]
+fn painland_predictions_keep_each_colored_activation_at_low_life() {
+    let mut game = payment_game(
+        357,
+        [("Forest", 36), ("Battlefield Forge", 3), ("Gray Ogre", 1)],
+    );
+    game.keep_opening_hands();
+    game.scenario_set_life(PAYER, 1);
+    let lands = [(); 3].map(|_| put(&mut game, "Battlefield Forge"));
+    let check = |game: &Game, expected: [i32; 3]| {
+        let scan = game.payment_sources(PAYER);
+        for (land, delta) in lands.into_iter().zip(expected) {
+            let source = scan.sources.iter().find(|s| s.permanent == land).unwrap();
+            let view = game.characteristics(land);
+            let (_, suffix) = view.activated_abilities[0].mana_parts().unwrap();
+            assert_eq!(
+                game.mana_suffix_life_delta(PAYER, source.object, suffix),
+                Some(delta)
+            );
+            assert_eq!(source.abilities[0].life_delta, delta);
+            assert!(!source.abilities[0].facts.unverified_suffix);
+        }
+        assert_eq!(
+            game.mana_ability_actions(PAYER, true),
+            lands.map(|id| activate(id, 0))
+        );
+    };
+    check(&game, [-1; 3]);
+    let second = game.permanent_object(lands[1]).unwrap();
+    game.state[second].keywords.insert(Keyword::Lifelink);
+    check(&game, [-1, 0, -1]);
+    let shield = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(shield).unwrap();
+    game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
+        source: DamageSource::any(),
+        recipient: DamageRecipient::player_or_their_permanents(Actor::You),
+        kind: DamageKind::Noncombat,
+        transform: DamageTransform::PreventAll,
+    }];
+    check(&game, [0; 3]);
+}
+
+#[test]
 fn coupled_damage_prevention_is_needed_before_sacrifice() {
     let mut game = payment_game(
         357,
