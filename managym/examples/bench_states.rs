@@ -18,7 +18,7 @@ use managym::{
     },
     allocator, benchmark_layers, benchmark_payments,
     cards::content_pack::default_content_pack,
-    flow::{event::GameEvent, turn::StepKind},
+    flow::{event::GameEvent, proposed_event::TOKEN_CREATION_LIMIT, turn::StepKind},
     state::{
         game_object::{AttachmentTarget, PlayerId, Target},
         permanent::CounterKind,
@@ -3388,6 +3388,7 @@ fn run(
                 && !matches!(
                     checkpoint,
                     "resolution"
+                        | "before-untap"
                         | "before-expiry"
                         | "later-gain"
                         | "horror-resolution"
@@ -3411,6 +3412,12 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("token-swarm", "decline-attack", "step:attack") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::DeclareAttacker { attack: None, .. })),
+            ("token-swarm", "decline-block", "step:block") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::DeclareBlocker { attacker: None, .. })),
             ("camellia-forage-foods", "third-food", "step:choice") => {
                 Some(blb_creatures::food(&mut probe))
             }
@@ -3913,15 +3920,12 @@ fn main() {
                 i += 1;
                 let value = args.get(i).expect("option requires comma-separated values");
                 if option == "--sizes" {
-                    let given: Vec<usize> = value
-                        .split(',')
-                        .map(|s| s.parse().expect("positive size"))
-                        .collect();
-                    assert!(
-                        given.iter().all(|&s| s > 0 && s <= 64),
-                        "sizes must be 1..64"
+                    sizes = Some(
+                        value
+                            .split(',')
+                            .map(|s| s.parse().expect("positive size"))
+                            .collect(),
                     );
-                    sizes = Some(given);
                 } else {
                     layers = value.split(',').map(str::to_string).collect();
                     assert!(
@@ -3948,7 +3952,13 @@ fn main() {
         if !names.is_empty() && !names.iter().any(|n| n == name) {
             continue;
         }
+        let max = if name == "token-swarm" {
+            TOKEN_CREATION_LIMIT
+        } else {
+            64
+        };
         for &size in sizes.as_deref().unwrap_or_else(|| default_sizes(name)) {
+            assert!((1..=max).contains(&size), "{name} sizes must be 1..{max}");
             let recipe = recipe(name, size);
             let root = build(&recipe);
             for (checkpoint, mut env) in checkpoints(&root, &recipe) {

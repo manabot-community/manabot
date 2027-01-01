@@ -8,10 +8,9 @@ use super::{
 };
 use crate::{
     agent::observation::PermanentData,
-    cards::content_pack::default_content_pack,
     flow::{resolution::matches_source_quality, turn::StepKind},
     state::{
-        card::{CardDefId, CardType, Keyword, Restriction, SourceQuality},
+        card::{CardType, Keyword, Restriction, SourceQuality},
         mana::Color,
         subtype::is_creature_type,
     },
@@ -34,29 +33,12 @@ struct Fighter<'a> {
 
 impl<'a> Fighter<'a> {
     fn new(body: &'a PermanentData) -> Self {
-        let colors = body.colors.as_ref().map_or_else(
-            || {
-                profile(body.registry_key, 0)
-                    .map_or_else(|| body.mana_cost.color_bits(), |p| p.color_bits)
-            },
-            |colors| {
-                Color::COLORS.iter().fold(0, |bits, &color| {
-                    if colors.iter().any(|name| {
-                        name.eq_ignore_ascii_case(SourceQuality::Color(color).wire_name())
-                    }) {
-                        bits | color.bit()
-                    } else {
-                        bits
-                    }
-                })
-            },
-        );
         Self {
             body,
             power: body.power.max(0),
             toughness: body.toughness,
             damage: body.damage,
-            colors,
+            colors: permanent_colors(body),
             value: value::permanent(body),
             boost: Boost::default(),
         }
@@ -82,34 +64,10 @@ impl<'a> Fighter<'a> {
     }
 
     fn protected_from(self, source: Self) -> bool {
-        let body = source.body;
-        let has_type = |kind| match kind {
-            CardType::Creature => value::is_creature(body),
-            CardType::Artifact => body.card_types.is_artifact,
-            CardType::Land => body.card_types.is_land,
-            CardType::Enchantment => body.card_types.is_enchantment,
-            CardType::Planeswalker => body.card_types.is_planeswalker,
-            CardType::Battle => body.card_types.is_battle,
-            CardType::Conspiracy => body.card_types.is_conspiracy,
-            CardType::Kindred => body.card_types.is_kindred,
-            CardType::Instant | CardType::Sorcery => false,
-        };
         self.body
             .protection_from
             .iter()
-            .filter_map(|name| SourceQuality::from_wire_name(name))
-            .any(|quality| {
-                // Every fight weighed here is between opposing creatures.
-                quality == SourceQuality::Opponents
-                    || match quality {
-                        SourceQuality::Player(seat) => body.controller_id == seat.0 as i32,
-                        SourceQuality::OpponentsOf(seat) => body.controller_id != seat.0 as i32,
-                        _ => false,
-                    }
-                    || matches_source_quality(quality, source.colors, false, has_type, |name| {
-                        has_subtype(body, name)
-                    })
-            })
+            .any(|label| matches_quality(self.body, source.body, source.colors, label))
     }
 
     fn can_block(self, attacker: Self) -> bool {
@@ -139,29 +97,83 @@ impl<'a> Fighter<'a> {
     }
 }
 
+pub(super) fn known_colors(body: &PermanentData) -> Option<u8> {
+    if let Some(colors) = &body.colors {
+        let mut bits = 0;
+        for color in Color::COLORS {
+            let label = SourceQuality::Color(color).wire_name();
+            if colors.iter().any(|name| name.eq_ignore_ascii_case(label)) {
+                bits |= color.bit();
+            }
+        }
+        return Some(bits);
+    }
+    if body.face_down {
+        return None;
+    }
+    Some(profile(body.registry_key, 0)?.color_bits)
+}
+
+fn permanent_colors(body: &PermanentData) -> u8 {
+    known_colors(body).unwrap_or_else(|| body.mana_cost.color_bits())
+}
+
+fn matches_quality(target: &PermanentData, body: &PermanentData, colors: u8, label: &str) -> bool {
+    let Some(quality) = SourceQuality::from_wire_name(label) else {
+        return false;
+    };
+    let has_type = |kind| match kind {
+        CardType::Creature => value::is_creature(body),
+        CardType::Artifact => body.card_types.is_artifact,
+        CardType::Land => body.card_types.is_land,
+        CardType::Enchantment => body.card_types.is_enchantment,
+        CardType::Planeswalker => body.card_types.is_planeswalker,
+        CardType::Battle => body.card_types.is_battle,
+        CardType::Conspiracy => body.card_types.is_conspiracy,
+        CardType::Kindred => body.card_types.is_kindred,
+        CardType::Instant | CardType::Sorcery => false,
+    };
+    match quality {
+        SourceQuality::Opponents => target.controller_id != body.controller_id,
+        SourceQuality::Player(seat) => body.controller_id == seat.0 as i32,
+        SourceQuality::OpponentsOf(seat) => body.controller_id != seat.0 as i32,
+        _ => matches_source_quality(quality, colors, false, has_type, |name| {
+            has_subtype(body, name).unwrap_or(false)
+        }),
+    }
+}
+
+pub(super) fn can_target_with_ability(target: &PermanentData, source: &PermanentData) -> bool {
+    let hostile = target.controller_id != source.controller_id;
+    let matches = |label: &str| matches_quality(target, source, permanent_colors(source), label);
+    !target.protection_from.iter().any(|label| matches(label))
+        && (!hostile || !target.hexproof_from.iter().any(|label| matches(label)))
+        && !target.cant_be_targeted_by.iter().any(|label| {
+            match label.strip_suffix(", opponents only") {
+                Some(quality) => hostile && matches(quality),
+                None => !label.ends_with(", spells only") && matches(label),
+            }
+        })
+}
+
 /// Set creature types replace both printed creature types and changeling.
-fn has_subtype(body: &PermanentData, subtype: &str) -> bool {
+pub(super) fn has_subtype(body: &PermanentData, subtype: &str) -> Option<bool> {
     if body.temp_subtypes.iter().any(|name| name == subtype) {
-        return true;
+        return Some(true);
     }
     if is_creature_type(subtype) {
         if let Some(types) = &body.creature_types {
-            return types.iter().any(|name| name == subtype);
+            return Some(types.iter().any(|name| name == subtype));
         }
         if body.keywords.has(Keyword::Changeling) {
-            return true;
+            return Some(true);
         }
     }
-    u32::try_from(body.registry_key)
-        .ok()
-        .and_then(|key| default_content_pack().definition(CardDefId(key)))
-        .is_some_and(|definition| {
-            definition
-                .printed
-                .subtypes
-                .iter()
-                .any(|name| name == subtype)
-        })
+    if body.face_down {
+        return None;
+    }
+    let printed = profile(body.registry_key, 0)?.printed;
+    Some(printed.subtypes.iter().any(|name| name == subtype))
 }
 
 #[derive(Clone, Copy, Default)]
@@ -803,7 +815,10 @@ fn declared_attack(p: Fighter<'_>) -> Attack<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{super::tests::creature, *};
+    use super::{
+        super::tests::{creature, definition},
+        *,
+    };
 
     #[test]
     fn heuristic_wide_combat_tests_the_last_lane_with_no_upgrade_budget() {
@@ -916,10 +931,7 @@ mod tests {
         assert!(Fighter::new(&plain).can_block(katilda));
 
         let mut printed = plain.clone();
-        printed.registry_key = default_content_pack()
-            .definition_id("Olivia Voldaren")
-            .unwrap()
-            .0 as i32;
+        printed.registry_key = definition("Olivia Voldaren");
         assert!(!Fighter::new(&printed).can_block(katilda));
         printed.creature_types = Some(vec!["Human".into()]);
         assert!(Fighter::new(&printed).can_block(katilda));

@@ -117,7 +117,7 @@ fn offer(kind: Action, focus: &[i32], declared: Option<bool>) -> ActionOption {
         play_route: None,
     }
 }
-fn definition(name: &str) -> i32 {
+pub(super) fn definition(name: &str) -> i32 {
     default_content_pack().definition_id(name).unwrap().0 as i32
 }
 fn card(id: i32, name: &str, mv: u8) -> CardData {
@@ -852,6 +852,335 @@ fn heuristic_priority_uses_a_trick_when_it_changes_combat() {
     assert_eq!(choose(&obs), 0);
     obs.opponent_permanents[0].toughness = 4;
     obs.opponent_permanents[0].power = 4;
+    assert_eq!(choose(&obs), 1);
+}
+
+#[test]
+fn heuristic_finishes_discounted_equip_game() {
+    use crate::{
+        agent::player_policy::PlayerPolicy::{Agent, Heuristic as Native},
+        state::player::{DecklistMode, GameSetup},
+    };
+    // Issue #1344. On turn ten only the Mauler already wearing the Boots can afford them.
+    let a = PlayerConfig::new(
+        "a",
+        BTreeMap::from([
+            ("Sunspine Lynx".into(), 4),
+            ("Shock".into(), 2),
+            ("Captain James T. Kirk".into(), 4),
+            ("Mountain".into(), 15),
+            ("Burnout Bashtronaut".into(), 4),
+            ("Burst Lightning".into(), 4),
+            ("Quark's Bar".into(), 4),
+            ("Soulstone Sanctuary".into(), 2),
+            ("The Naked Time".into(), 4),
+            ("Tersa Lightshatter".into(), 2),
+            ("Hired Claw".into(), 4),
+            ("Master of Barbs".into(), 4),
+            ("Stadium Headliner".into(), 4),
+            ("Rockface Village".into(), 3),
+        ]),
+    )
+    .with_sideboard(BTreeMap::from([
+        ("Hexing Squelcher".into(), 4),
+        ("Essence Burn".into(), 4),
+        ("Cut Propulsion".into(), 1),
+        ("Ghost Vacuum".into(), 2),
+        ("Vengeful Tracker".into(), 4),
+    ]));
+    let b = PlayerConfig::new(
+        "b",
+        BTreeMap::from([
+            ("Mountain".into(), 1),
+            ("Dáin's Company".into(), 4),
+            ("Dwarven Mauler".into(), 4),
+            ("Leyline Axe".into(), 4),
+            ("Kíli the Resourceful".into(), 4),
+            ("Lavaspur Boots".into(), 4),
+            ("Inspiring Vantage".into(), 4),
+            ("Dwalin, Weaponmaster".into(), 3),
+            ("Thorin, Mountain-king".into(), 4),
+            ("The Lonely Mountain".into(), 4),
+            ("Basilisk Collar".into(), 2),
+            ("Dragonfire Blade".into(), 4),
+            ("Sunbillow Verge".into(), 4),
+            ("Chainsaw".into(), 2),
+            ("Skateboard".into(), 2),
+            ("Sacred Foundry".into(), 4),
+            ("Cavern of Souls".into(), 4),
+            ("Plains".into(), 2),
+        ]),
+    )
+    .with_sideboard(BTreeMap::from([
+        ("Rest in Peace".into(), 2),
+        ("Seam Rip".into(), 4),
+        ("Shattered Acolyte".into(), 1),
+        ("Enter the Avatar State".into(), 3),
+        ("Sheltered by Ghosts".into(), 2),
+        ("Chainsaw".into(), 2),
+        ("Dawn's Truce".into(), 1),
+    ]));
+
+    let mut setup = GameSetup::from(vec![a, b]);
+    setup.decklists = DecklistMode::Closed;
+    let native = Native { max_actions: None };
+    let mut terminal = None;
+    for policies in [[Agent, Agent], [native, native], [Agent, native]] {
+        let mut env = Env::new(12_250_693, true, false).with_player_policies(policies);
+        let (mut obs, _) = env.reset(setup.clone()).unwrap();
+        let mut selectors = [Heuristic::default(), Heuristic::default()];
+        for _ in 0..256 {
+            let chooser = obs.agent.player_index as usize;
+            let action = if policies[chooser] == Agent {
+                selectors[chooser].select_action(&view(&obs), None).unwrap() as i64
+            } else {
+                -1
+            };
+            let (next, _, done, _, _) = env.step(action).unwrap();
+            obs = next;
+            if done {
+                break;
+            }
+        }
+        assert!(
+            env.is_game_over(),
+            "{policies:?} stalled on turn {}",
+            obs.turn.turn_number
+        );
+        let digest = env.state_digest().unwrap();
+        assert_eq!(
+            terminal.get_or_insert_with(|| digest.clone()),
+            &digest,
+            "{policies:?}"
+        );
+    }
+}
+
+fn equip_position(name: &str, mana: i32) -> Observation {
+    let mut obs = board(Space::Priority);
+    obs.turn.step = StepKind::PostcombatMain;
+    obs.agent.mana[0] = mana;
+    let mut equipment = PermanentData {
+        id: 1,
+        controller_id: 10,
+        registry_key: definition(name),
+        attached_to: Some(2),
+        ..Default::default()
+    };
+    equipment.characteristics.name = name.into();
+    equipment.characteristics.card_types.is_artifact = true;
+    let mut mauler = creature(2, 10, 3, 1);
+    mauler.registry_key = definition("Dwarven Mauler");
+    let mut kili = creature(3, 10, 8, 5);
+    kili.registry_key = definition("Kíli the Resourceful");
+    kili.tapped = true;
+    kili.keywords.0.insert(Keyword::DoubleStrike);
+    kili.keywords.0.insert(Keyword::Trample);
+    obs.agent_permanents = vec![equipment, mauler, kili];
+    let mut equip = offer(Action::PriorityActivateAbility, &[1], None);
+    equip.ability_index = Some(0);
+    obs.action_space.actions = vec![offer(Action::PriorityPassPriority, &[], None), equip];
+    obs
+}
+
+#[test]
+fn heuristic_bounds_repeated_priority_plays_per_step() {
+    // Simulate a missed no-op: the same worthwhile move keeps coming back.
+    let mut obs = equip_position("Lavaspur Boots", 1);
+    // Keep the move equally valuable before and after combat.
+    obs.agent_permanents[2].tapped = false;
+    obs.action_space.actions.swap(0, 1);
+    let play = view(&obs);
+    let pass = view(&equip_position("Lavaspur Boots", 0));
+    let mut target = obs.clone();
+    target.action_space.action_space_type = Space::ChooseTarget;
+    target.action_space.actions = vec![offer(Action::ChooseTarget, &[3], None)];
+    let target = view(&target);
+
+    let mut selector = Heuristic::default();
+    for _ in 0..STEP_PLAY_BUDGET {
+        assert_eq!(selector.select_action(&pass, None).unwrap(), 0);
+        assert_eq!(selector.select_action(&play, None).unwrap(), 0);
+        assert_eq!(selector.select_action(&target, None).unwrap(), 0);
+    }
+    assert_eq!(selector.select_action(&play, None).unwrap(), 1);
+    assert_eq!(selector.select_action(&play, None).unwrap(), 1);
+    let mut fork = selector.clone();
+    selector.reset();
+    assert_eq!(selector.select_action(&play, None).unwrap(), 0);
+    assert_eq!(fork.select_action(&play, None).unwrap(), 1);
+    assert!(fork
+        .select_action(&play, Some(1))
+        .unwrap_err()
+        .0
+        .contains("max_actions"));
+
+    let mut next_turn = fork.clone();
+    obs.turn.step = StepKind::Main;
+    assert_eq!(fork.select_action(&view(&obs), None).unwrap(), 0);
+    obs.turn.step = StepKind::PostcombatMain;
+    obs.turn.turn_number += 1;
+    assert_eq!(next_turn.select_action(&view(&obs), None).unwrap(), 0);
+}
+
+#[test]
+fn heuristic_discounted_equips_finish_the_step() {
+    use crate::{
+        agent::player_policy::PlayerPolicy,
+        state::{mana::Mana, permanent::CounterKind},
+    };
+    let kili = "Kíli the Resourceful";
+    // The optional count is the number of equips already used with an enduring story.
+    for (name, target, mana, story, moves) in [
+        ("Lavaspur Boots", kili, "", None, false),
+        ("Lavaspur Boots", kili, "1", None, true),
+        ("Basilisk Collar", kili, "1", None, false),
+        ("Basilisk Collar", kili, "2", None, true),
+        ("Skateboard", kili, "", None, false),
+        ("Skateboard", kili, "1", None, true),
+        ("Lavaspur Boots", kili, "", Some(0), true),
+        ("Lavaspur Boots", kili, "", Some(1), false),
+        ("Warrior's Blades", kili, "1", None, true),
+        ("Dragonfire Blade", "Niv-Mizzet Reborn", "1", None, true),
+        ("Wizard's Staff", kili, "1", None, false),
+        ("Lavaspur Boots", "Progenitus", "1", None, false),
+    ] {
+        let holder = if name == "Wizard's Staff" {
+            "Snapcaster Mage"
+        } else {
+            "Dwarven Mauler"
+        };
+        let (mut env, player) = mana_fixture(&[name, holder, target]);
+        let game = env.fixture_game_mut();
+        let [gear, current, other] = [name, holder, target]
+            .map(|card| game.scenario_force_battlefield(player, card, true).unwrap());
+        assert!(game.attach_permanent_to(gear, current));
+        // Make the tapped creature worth moving to whenever the equip can reach it.
+        let better = game.state.permanents[other].as_mut().unwrap();
+        better.tapped = true;
+        better.counters.change(CounterKind::PlusOnePlusOne, 16);
+        game.state.players[player.0].mana_pool = Mana::parse(mana).into();
+        game.state.players[player.0].enduring_story = story.is_some();
+        game.state.turn.history[player.0].equip_abilities_activated = story.unwrap_or(0);
+        game.refresh_priority_actions(player);
+
+        let mut obs = env.decision_observation().unwrap();
+        let start = (obs.turn.turn_number, obs.turn.step);
+        let case = format!("{name} to {target}, mana {mana:?}, story {story:?}");
+        assert!(
+            obs.action_space
+                .actions
+                .iter()
+                .any(|a| a.action_type == Action::PriorityActivateAbility),
+            "{case}"
+        );
+        let policy = PlayerPolicy::Heuristic { max_actions: None };
+        let mut plays = 0;
+        for _ in 0..12 {
+            let seat = obs.agent.player_index as usize;
+            let index = policy.select_for_step(&mut env, seat).unwrap();
+            let action = obs.action_space.actions[index as usize].action_type;
+            if obs.action_space.action_space_type == Space::Priority
+                && action != Action::PriorityPassPriority
+            {
+                assert_eq!(action, Action::PriorityActivateAbility, "{case}");
+                plays += 1;
+            }
+            obs = env.step(index).unwrap().0;
+            if (obs.turn.turn_number, obs.turn.step) != start {
+                break;
+            }
+        }
+        assert_ne!((obs.turn.turn_number, obs.turn.step), start, "{case}");
+        assert_eq!(plays, usize::from(moves), "{case}");
+        let board = &env.fixture_game_mut().state.permanents;
+        let expected = if moves { other } else { current };
+        assert_eq!(
+            board[gear].as_ref().unwrap().attached_object(),
+            Some(board[expected].as_ref().unwrap().object),
+            "{case}"
+        );
+    }
+}
+
+#[test]
+fn heuristic_equips_mauler_for_free_but_keeps_equipment_on_a_better_holder() {
+    for name in ["Lavaspur Boots", "Basilisk Collar", "Skateboard"] {
+        let mut obs = equip_position(name, 0);
+        assert_eq!(choose(&obs), 0, "{name} only reaches its holder");
+        obs.agent_permanents[0].attached_to = None;
+        assert_eq!(choose(&obs), 1, "{name} can equip Mauler for free");
+        obs.agent_permanents[0].attached_to = Some(3);
+        assert_eq!(choose(&obs), 0, "{name} should stay on Kíli");
+    }
+}
+
+#[test]
+fn heuristic_applies_equip_taxes_before_floored_and_target_discounts() {
+    use crate::state::permanent::ValueChoice;
+    let mut obs = equip_position("Basilisk Collar", 0);
+    let mut zirda = creature(4, 10, 3, 3);
+    zirda.registry_key = definition("Zirda, the Dawnwaker");
+    obs.agent_permanents.push(zirda);
+    // Zirda stops at one mana. Only Mauler gets the final reduction.
+    assert_eq!(choose(&obs), 0);
+    obs.agent.mana[0] = 1;
+    assert_eq!(choose(&obs), 1);
+    let mut peacekeeper = creature(5, 20, 3, 3);
+    peacekeeper.registry_key = definition("Anointed Peacekeeper");
+    peacekeeper.chosen = Some(ValueChoice::CardName("Basilisk Collar".into()));
+    obs.opponent_permanents.push(peacekeeper);
+    // Two plus two, less two from Zirda. Mauler still costs zero.
+    assert_eq!(choose(&obs), 0);
+    obs.agent.mana[0] = 2;
+    assert_eq!(choose(&obs), 1);
+}
+
+#[test]
+fn heuristic_prices_equip_per_counter_and_color() {
+    let mut obs = equip_position("Warrior's Blades", 1);
+    obs.agent_permanents[2].plus1_counters = 1;
+    assert_eq!(choose(&obs), 0);
+    obs.agent_permanents[2].plus1_counters = 2;
+    assert_eq!(choose(&obs), 1);
+    let mut obs = equip_position("Dragonfire Blade", 2);
+    assert_eq!(choose(&obs), 0);
+    obs.agent_permanents[2].colors = Some(vec!["white".into(), "blue".into()]);
+    assert_eq!(choose(&obs), 1);
+}
+
+#[test]
+fn heuristic_checks_equip_subtypes_and_protection() {
+    let mut obs = equip_position("Wizard's Staff", 1);
+    obs.agent_permanents[1].temp_subtypes.push("Wizard".into());
+    assert_eq!(choose(&obs), 0);
+    let target = &mut obs.agent_permanents[2];
+    target.creature_types = Some(vec!["Wizard".into()]);
+    target.protection_from.push("artifact".into());
+    assert_eq!(choose(&obs), 0);
+    obs.agent_permanents[2].protection_from = vec!["your opponents".into()];
+    obs.agent_permanents[2].cant_be_targeted_by = vec!["artifact".into()];
+    assert_eq!(choose(&obs), 0);
+    obs.agent_permanents[2].cant_be_targeted_by = vec!["artifact, spells only".into()];
+    assert_eq!(choose(&obs), 1);
+}
+
+#[test]
+fn heuristic_equip_target_prefers_a_move_over_the_current_holder() {
+    let mut obs = equip_position("Lavaspur Boots", 1);
+    obs.agent_permanents[0].attached_to = Some(3);
+    obs.action_space.action_space_type = Space::ChooseTarget;
+    announce(
+        &mut obs,
+        VisibleReference {
+            object: Some(1),
+            ..defined("Lavaspur Boots")
+        },
+    );
+    program(&mut obs).ability = Some(0);
+    obs.action_space.actions = [3, 2]
+        .map(|id| offer(Action::ChooseTarget, &[id], None))
+        .to_vec();
     assert_eq!(choose(&obs), 1);
 }
 
