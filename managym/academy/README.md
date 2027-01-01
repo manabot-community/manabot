@@ -589,6 +589,12 @@ game unfinished); engine divergence refuses with
 sharing and **Play on from here** only for completed games. Keep unfinished
 game addresses private because the id also allows resuming play.
 
+`GET /api/traces/{id}/decklists` requires a stored `completed` game in both
+hosted and full mode. Review requests it when **Decklists** opens. Each
+entry in `seats` follows native seat order and includes the deck name,
+sorted main and sideboard counts, and Arena text rebuilt from those counts.
+Original import files and metadata stay private.
+
 `GET /api/sample-review` returns `{"trace_id": "<id>"}` or `{"trace_id": null}`.
 Hosted and full mode cache a dedicated TLA game on first request. A native
 heuristic plays GW Allies against a seeded random UR Lessons opponent.

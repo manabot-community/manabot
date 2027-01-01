@@ -4246,6 +4246,39 @@ def get_recording_index(
     }
 
 
+@app.get("/api/traces/{trace_id}/decklists")
+def get_recording_decklists(trace_id: str) -> dict[str, Any]:
+    """The original deal in native seat order, without private import metadata."""
+    recording, metadata = _recording_read(trace_id)
+    if metadata.get("status") != "completed":
+        raise HTTPException(403, "decklists_require_completed_game")
+    config = recording.payload["config"]
+    if config.get("pitfight") or not all(
+        config.get(f"{role}_deck") for role in ("hero", "villain")
+    ):
+        raise HTTPException(404, "decklists_unavailable")
+
+    def cards(counts: dict[str, int]) -> list[dict[str, Any]]:
+        return [
+            {"count": count, "name": name} for name, count in sorted(counts.items())
+        ]
+
+    seats = []
+    for seat in (0, 1):
+        role = "hero" if seat == recording.starting_human_seat else "villain"
+        name = config.get(f"{role}_deck_name", "custom")
+        deck = managym.Deck(config[f"{role}_deck"], config.get(f"{role}_sideboard", {}))
+        seats.append(
+            {
+                "name": DECK_DISPLAY_NAMES.get(name, name),
+                "main": cards(deck.main),
+                "sideboard": cards(deck.sideboard),
+                "source": deck_to_source(deck),
+            }
+        )
+    return {"seats": seats}
+
+
 @app.get("/api/traces/{trace_id}/positions/{key}")
 def get_recording_position(
     trace_id: str,

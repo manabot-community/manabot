@@ -1785,6 +1785,12 @@ recorded game file** in **History** to open a `.json`, `.jsonl`, `.log`, or
 result card opens it from the first position. Bare `/replay` redirects to
 `/games`.
 
+After a game ends, open **Review sheet** and expand **Decklists** below
+**This game**. Switch between **Yours** and **Manabot’s** to see the original
+main decks and sideboards. **Copy list** copies the selected list as Arena
+text. **Save to My decks** keeps it in this browser so you can play with the
+same cards again, even for a deck dealt from a pool.
+
 Every game you start is recorded as you play. **History** (`/games`) lists
 every game in `traces_dir`, newest first, with search, **Open a recorded game
 file**, and filters for pairing (**Human vs Bot**, **Bot vs Bot**), status

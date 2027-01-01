@@ -47,13 +47,26 @@ export function loadKeptDecks(): KeptDeck[] {
   }
 }
 
-export function saveKeptDeck(input: { name: string; filename: string; source: string }): KeptDeck[] {
-  const cleanedName = input.name.trim() || input.filename.replace(/\.(txt|dek)$/i, '').trim() || 'Kept deck';
-  const id = cleanedName
+function deckSlug(name: string): string {
+  return name.trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
-    .slice(0, 40) || `deck-${Date.now()}`;
+    .slice(0, 40);
+}
+
+/** A recording supplies its own name. Keep a different list already saved under it. */
+export function reviewedDeckName({ name, source }: Pick<KeptDeck, 'name' | 'source'>): string {
+  const taken = new Set(loadKeptDecks().filter(deck => deck.source !== source).map(deck => deck.id));
+  let candidate = name;
+  // Prefix the number so it survives even a title that fills the entire slug.
+  for (let n = 2; taken.has(deckSlug(candidate)); n++) candidate = `${n} · ${name}`;
+  return candidate;
+}
+
+export function saveKeptDeck(input: { name: string; filename: string; source: string }): KeptDeck[] {
+  const cleanedName = input.name.trim() || input.filename.replace(/\.(txt|dek)$/i, '').trim() || 'Kept deck';
+  const id = deckSlug(cleanedName) || `deck-${Date.now()}`;
   const entry: KeptDeck = {
     id,
     name: cleanedName.slice(0, 120),

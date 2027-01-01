@@ -18,7 +18,7 @@ from managym.policy import (
     PolicySession,
     PolicyView,
 )
-from tests.academy.socket_messages import settled_message
+from tests.academy.socket_messages import play_frame, send_offer, settled_message
 
 
 class _StubRecommendedPolicy:
@@ -289,6 +289,54 @@ def test_hosted_play_enforces_random_limited_decks_and_default_bot(hosted_env) -
 def _start(ws, **config):
     ws.send_json({"type": "new_game", "config": config})
     return settled_message(ws)
+
+
+def test_hosted_decklists_unlock_only_after_game_over(hosted_env) -> None:
+    client, _ = hosted_env
+    with client.websocket_connect("/ws/play") as ws:
+        # A short library ends the game naturally with the person on the draw.
+        message = _start(
+            ws,
+            human_seat=1,
+            villain_deck="pool:held-out?colors=U",
+            deck_import={
+                "hero": {
+                    "name": "Lands",
+                    "filename": "private.txt",
+                    "source": "5 Plains\n4 Forest\nSideboard\n2 Mountain\n",
+                }
+            },
+        )
+        assert message["setup"]["decklists"] == "closed"
+        url = f"/api/traces/{message['game']}/decklists"
+        active = client.get(url)
+        assert active.status_code == 403
+        assert active.json() == {"detail": "decklists_require_completed_game"}
+
+        for _ in range(30):
+            frame = play_frame(message)
+            if frame["status"] == "game_over":
+                break
+            send_offer(ws, message, frame["offers"][0]["id"])
+            message = settled_message(ws)
+        assert play_frame(message)["status"] == "game_over"
+
+    completed = client.get(url)
+    assert completed.status_code == 200
+    assert completed.json()["seats"] == [
+        {
+            "name": "TLA Trophy · U · bbb",
+            "main": [{"count": 20, "name": "Island"}, {"count": 20, "name": "Wind Drake"}],
+            "sideboard": [],
+            "source": "20 Island\n20 Wind Drake\n",
+        },
+        {
+            "name": "Lands",
+            "main": [{"count": 4, "name": "Forest"}, {"count": 5, "name": "Plains"}],
+            "sideboard": [{"count": 2, "name": "Mountain"}],
+            "source": "4 Forest\n5 Plains\nSideboard\n2 Mountain\n",
+        },
+    ]
 
 
 def test_hosted_play_on_requires_a_completed_game(hosted_env) -> None:

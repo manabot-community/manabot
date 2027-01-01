@@ -36,6 +36,7 @@
   import { analysisStatus, byEvent, firstChoice, keyMoments, scoreName, type AgentLine, type Analysis, type AnalysisChoices } from '$lib/analysis';
   import { agreement, duration, estimateArc, numberRows, playOrDraw, seatColumnLabel, type GameNumbers } from '$lib/numbers';
   import { createReplayStore } from '$lib/replay.svelte';
+  import type { RecordedDecks } from '$lib/recording';
   import { createPresentationPlayer } from '$lib/presentation.svelte';
   import type { PlayerIdentity } from '$lib/player-identity';
   import type { ExperienceFrame } from '$lib/types';
@@ -251,6 +252,14 @@
   const numbersFirstSeat = $derived<0 | 1>(seatSwaps.length ? 0 : heroSeat);
   const numbersRows = $derived(numbers ? numberRows(numbers, numbersFirstSeat) : []);
   const arc = $derived(analysis ? estimateArc(analysis, seatSwaps) : null);
+
+  async function loadDecklists(): Promise<RecordedDecks> {
+    const seat = startingHeroSeat;
+    const { seats } = await replayStore.api<{ seats: RecordedDecks }>(
+      `/api/traces/${encodeURIComponent(loaded)}/decklists`,
+    );
+    return [seats[seat], seats[otherSeat(seat)]];
+  }
 
   async function loadNumbers(id: string): Promise<void> {
     numbers = null;
@@ -1163,6 +1172,7 @@
     moments={reviewMoments}
     selectedPosition={replayStore.selected}
     {numbersRows}
+    loadDecklists={index?.status === 'completed' ? loadDecklists : undefined}
     youColumnLabel={seatColumnLabel(numbersFirstSeat, saidOf(numbersFirstSeat), deckOf(numbersFirstSeat), seatSwaps.length > 0)}
     opponentColumnLabel={seatColumnLabel(otherSeat(numbersFirstSeat), saidOf(otherSeat(numbersFirstSeat)), deckOf(otherSeat(numbersFirstSeat)), seatSwaps.length > 0)}
     disabled={locked || replayStore.busy}
@@ -1254,23 +1264,22 @@
 {/if}
 
 <style>
-  .notice { padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-field); font-size: 13px; }
+  .notice { padding: 6px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-field); font-size: 14px; }
   .notice.error { border-color: color-mix(in srgb, var(--error) 50%, transparent); background: var(--error-wash); color: var(--error-text); }
-  .perspective select { border: 1px solid var(--border); border-radius: 4px; background: var(--bg-field); padding: 2px 4px; color: var(--text); max-width: 220px; }
+  .perspective select { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-field); padding: 2px 4px; color: var(--text); max-width: 220px; }
   .reveal { display: inline-flex; gap: 4px; align-items: center; color: var(--text-secondary); white-space: nowrap; }
   .result { display: grid; gap: 6px; justify-items: start; }
-  .result h2 { line-height: 1.1; }
   .analysis-menu { display: grid; gap: 4px; }
-  .analysis-menu select { border: 1px solid var(--border); border-radius: 4px; background: var(--bg-field); padding: 2px 4px; color: var(--text); max-width: 220px; }
+  .analysis-menu select { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-field); padding: 2px 4px; color: var(--text); max-width: 220px; }
   .analyse-with { display: flex; gap: 6px; align-items: center; }
   .numbers { display: grid; gap: 4px; }
   .analysis-actions, .line-controls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .line { display: grid; gap: 6px; }
   .line-moves { display: grid; gap: 1px; max-height: 180px; overflow-y: auto; }
-  .line-moves button { text-align: left; padding: 1px 6px; border-radius: 4px; width: 100%; }
+  .line-moves button { text-align: left; padding: 1px 6px; border-radius: var(--radius-sm); width: 100%; }
   .line-moves button.current { background: var(--bg-field); color: var(--text); }
   .numbers table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  .numbers th, .numbers td { padding: 1px 8px 1px 0; text-align: right; font-weight: normal; }
+  .numbers th, .numbers td { padding: 1px 8px 1px 0; text-align: right; font-weight: 400; }
   .numbers th[scope='row'] { text-align: left; color: var(--text-secondary); }
   .player-status summary { cursor: pointer; }
   .identity { padding: 4px 0 0 12px; overflow-wrap: anywhere; color: var(--text-secondary); }
@@ -1278,7 +1287,7 @@
     display: grid;
     gap: 8px;
     padding: 10px 12px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     border: 1px solid var(--border-strong);
     background: var(--bg-surface);
   }
@@ -1294,7 +1303,7 @@
     font-size: 12px;
     font-weight: 600;
     padding: 2px 8px;
-    border-radius: 999px;
+    border-radius: var(--radius-full);
     background: var(--accent-soft);
     color: var(--text);
   }
@@ -1309,7 +1318,7 @@
     display: grid;
     gap: 3px;
     padding: 4px 6px;
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     background: var(--bg-field);
     border: 1px solid var(--border);
   }
@@ -1321,10 +1330,10 @@
     justify-content: space-between;
     align-items: baseline;
     gap: 8px;
-    font-size: 13px;
+    font-size: 14px;
   }
   .ask-option-label {
-    font-family: 'Spectral', serif;
+    font-family: var(--font-serif);
     font-weight: 600;
     color: var(--text);
   }
@@ -1341,14 +1350,14 @@
   }
   .ask-bar-track {
     height: 3px;
-    border-radius: 2px;
+    border-radius: var(--radius-full);
     background: var(--bg-muted);
     overflow: hidden;
   }
   .ask-bar-fill {
     height: 100%;
     background: var(--accent);
-    border-radius: 2px;
+    border-radius: var(--radius-full);
   }
   .ask-controls {
     display: flex;
@@ -1358,7 +1367,7 @@
   }
   .ask-policy-select {
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--bg-field);
     padding: 2px 6px;
     color: var(--text);
@@ -1418,8 +1427,8 @@
   .compare-label {
     font-family: var(--font-serif);
     font-weight: 600;
-    font-size: 13px;
-    line-height: 18px;
+    font-size: 14px;
+    line-height: 20px;
     color: var(--text);
   }
   .compare-nums {

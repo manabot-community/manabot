@@ -1,14 +1,9 @@
 <script lang="ts">
-  /**
-   * Always-on-board collapsible Review Sheet (Option B) in Sepia Etude:
-   * - Outcome & agreement header
-   * - Interactive win-estimate curve (click turning points to scrub board)
-   * - Scannable Key Moments list (game order or largest difference)
-   * - This game in numbers (promoted out of Settings)
-   */
   import { analysisStatus, type Analysis, type AnalysisChoices } from '$lib/analysis';
   import type { NumbersRow } from '$lib/numbers';
+  import type { RecordedDecks } from '$lib/recording';
   import type { ReviewCurveData, ReviewMomentItem } from '$lib/review-sheet';
+  import ReviewDeck from './ReviewDeck.svelte';
 
   interface Props {
     headline: string;
@@ -23,6 +18,7 @@
     moments: readonly ReviewMomentItem[];
     selectedPosition: number;
     numbersRows: readonly NumbersRow[];
+    loadDecklists?: () => Promise<RecordedDecks>;
     youColumnLabel: string;
     opponentColumnLabel: string;
     disabled?: boolean;
@@ -48,6 +44,7 @@
     moments,
     selectedPosition,
     numbersRows,
+    loadDecklists,
     youColumnLabel,
     opponentColumnLabel,
     disabled = false,
@@ -61,6 +58,22 @@
   }: Props = $props();
 
   let sortBy = $state<'turn' | 'diff'>('turn');
+  let decklists = $state.raw<Promise<RecordedDecks> | null>(null);
+  let deckTab = $state(0);
+  const deckLabels = ['Yours', 'Manabot’s'];
+
+  function fetchDecklists() {
+    if (loadDecklists) decklists = loadDecklists();
+  }
+
+  function onDeckKey(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    deckTab = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - deckTab;
+    event.currentTarget.parentElement?.querySelectorAll('button')[deckTab].focus();
+  }
+
   let copyResult = $state<{ url: string; copied: boolean } | null>(null);
 
   async function copyLink(): Promise<void> {
@@ -262,6 +275,44 @@
     </div>
   {/if}
 
+  {#if loadDecklists}
+    <details class="sheet-block" ontoggle={event => {
+      if (event.currentTarget.open && !decklists) fetchDecklists();
+    }}>
+      <summary class="type-label text-ink-2 cursor-pointer">Decklists</summary>
+      {#if decklists}
+        {#await decklists}
+          <p class="type-caption text-ink-3" role="status">Loading decklists…</p>
+        {:then decks}
+          <div class="sort-toggle" role="tablist" aria-label="Decklists">
+            {#each deckLabels as label, tab}
+              <button
+                type="button"
+                role="tab"
+                id={`deck-tab-${tab}`}
+                class:active={deckTab === tab}
+                aria-selected={deckTab === tab}
+                aria-controls="review-deck"
+                tabindex={deckTab === tab ? 0 : -1}
+                onclick={() => deckTab = tab}
+                onkeydown={onDeckKey}
+              >{label}</button>
+            {/each}
+          </div>
+          <div id="review-deck" role="tabpanel" aria-labelledby={`deck-tab-${deckTab}`}>
+            {#key decks[deckTab]}
+              <ReviewDeck deck={decks[deckTab]} />
+            {/key}
+          </div>
+        {:catch}
+          <p class="type-caption text-ink-2" role="status">Couldn’t load decklists.
+            <button type="button" class="underline cursor-pointer" onclick={fetchDecklists}>Try again</button>
+          </p>
+        {/await}
+      {/if}
+    </details>
+  {/if}
+
   <div class="sheet-block foot">
     <a class="btn btn-secondary btn-sm" href={playAgainHref}>New game</a>
   </div>
@@ -387,7 +438,7 @@
     font-family: var(--font-serif);
     font-weight: 600;
     font-size: 14px;
-    line-height: 18px;
+    line-height: 20px;
     color: var(--text);
   }
   .moment-note {

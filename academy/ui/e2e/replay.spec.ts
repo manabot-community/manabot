@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 // The replay route once had a frozen-DOM bug (a legacy component reading a
 // runes store): the recording list, board and position counter never updated
@@ -90,10 +90,13 @@ test('replay animate mode walks move beats with the table walk bar and returns c
   expect(pageErrors, `page errors: ${pageErrors.join('\n')}`).toEqual([]);
 });
 
-test('a shared review reopens the selected decision and plays on from there', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+async function openSampleReview(page: Page) {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   // Exercise hosted setup against the regular Play test server without loading a model.
   await page.route('**/api/mode', route => route.fulfill({ json: { mode: 'hosted' } }));
+  await page.route('**/api/opponents', route => route.fulfill({
+    json: { opponents: [], default_opponent: 'random' },
+  }));
   await page.route('**/analyses/policies', route => route.fulfill({
     json: { policies: [], default: null, unavailable: null, events: [] },
   }));
@@ -103,6 +106,11 @@ test('a shared review reopens the selected decision and plays on from there', as
   await sample.click();
   const sheet = page.getByTestId('review-sheet');
   await expect(sheet).toBeVisible({ timeout: 15_000 });
+  return sheet;
+}
+
+test('a shared review reopens the selected decision and plays on from there', async ({ page }) => {
+  const sheet = await openSampleReview(page);
   const playOn = page.getByTestId('play-on');
   const first = await playOn.getAttribute('href');
   await page.getByRole('button', { name: 'Next decision' }).click();
@@ -129,10 +137,46 @@ test('a shared review reopens the selected decision and plays on from there', as
   await expect(page.getByTestId('action-option').first()).toBeEnabled({ timeout: 15_000 });
   await expect(page.getByTestId('turn-number')).toHaveText(turn!);
 
-  // A live game id grants resume access, so its review offers neither action.
+  // A live game id grants resume access, and closed lists stay private.
   const active = new URL(page.url()).searchParams.get('game');
   await page.goto(`/replay?trace=${active}&review=1`);
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole('button', { name: 'Copy link' })).toHaveCount(0);
+  await expect(sheet.getByText('Decklists', { exact: true })).toHaveCount(0);
   await expect(playOn).toHaveCount(0);
+});
+
+test('post-game decklists copy and save the selected main deck and sideboard', async ({ page }) => {
+  const sheet = await openSampleReview(page);
+  const panel = sheet.getByRole('tabpanel');
+  await expect(panel).toHaveCount(0);
+  await sheet.getByText('Decklists', { exact: true }).click();
+  await expect(panel.getByRole('heading')).toHaveText('GW Allies');
+  await sheet.getByRole('tab', { name: 'Yours' }).press('ArrowRight');
+  await expect(sheet.getByRole('tab', { name: 'Manabot’s' })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.getByRole('heading')).toHaveText('UR Lessons');
+  await expect(panel.getByRole('table', { name: 'Main deck · 41' })).toContainText('Tiger-Seal');
+  await expect(panel.getByRole('table', { name: 'Sideboard · 3' })).toContainText('Firebending Lesson');
+  await panel.getByRole('button', { name: 'Copy list' }).click();
+  await expect(panel.getByRole('button', { name: 'Copied' })).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain('9 Island\n');
+  expect(copied).toContain('Sideboard\n1 Accumulate Wisdom\n1 Firebending Lesson\n');
+  // A shared game can use the same name as a different list in this browser.
+  await page.evaluate(() => localStorage.setItem('academy.imported-decks', JSON.stringify([
+    { id: 'ur-lessons', name: 'UR Lessons', filename: 'mine.txt', source: '40 Island\n' },
+  ])));
+  await panel.getByRole('button', { name: 'Save to My decks' }).click();
+  await expect(panel.getByRole('button', { name: 'Saved to My decks' })).toBeVisible();
+  await sheet.getByRole('tab', { name: 'Yours' }).click();
+  await expect(panel.getByRole('button', { name: 'Save to My decks' })).toBeVisible();
+  await sheet.getByRole('link', { name: 'New game' }).click();
+  await page.getByRole('tab', { name: 'My decks (2)' }).click();
+  await expect(page.getByRole('radio', { name: '2 · UR Lessons' })).toBeChecked();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('academy.imported-decks')!));
+  expect(saved[0].source).toBe(copied);
+  expect(saved[1].source).toBe('40 Island\n');
+  await page.getByTestId('hosted-opponent-deck').selectOption('mirror');
+  await page.getByTestId('hosted-start').click();
+  await expect(page.getByTestId('action-option').first()).toBeEnabled({ timeout: 15_000 });
 });
