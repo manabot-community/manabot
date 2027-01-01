@@ -1,6 +1,6 @@
 //! Deterministic opponent shared by scalar and batch play. The selector reads
 //! only live viewer observations and typed profiles of public card definitions.
-//! Its memory stays inside the current combat decision.
+//! Each seat remembers its combat plans and priority plays for the current step.
 
 mod choices;
 mod combat;
@@ -171,10 +171,20 @@ impl<'a> Board<'a> {
     }
 }
 
+// A free activation can resolve back to the same priority decision indefinitely.
+const STEP_PLAY_BUDGET: u32 = 64;
+
+#[derive(Clone, Debug, Default)]
+struct StepPlays {
+    step: Option<(u32, StepKind)>,
+    count: u32,
+}
+
 /// Keep one selector per chooser. Env clones it when it forks and clears it
 /// on reset. A declaration can span several visible decisions.
 #[derive(Clone, Debug, Default)]
 pub struct Heuristic {
+    plays: StepPlays,
     declaration: Option<combat::Plan>,
     damage_assignment: Option<combat::DamageAssignment>,
 }
@@ -234,6 +244,17 @@ impl Heuristic {
         if !matches!(prompt, Prompt::AssignCombatDamage) {
             self.damage_assignment = None;
         }
+        let step = Some((board.turn.turn_number, board.turn.step));
+        if self.plays.step != step {
+            self.plays = StepPlays { step, count: 0 };
+        }
+        if board.space == Space::Priority && self.plays.count >= STEP_PLAY_BUDGET {
+            return board.first(Action::PriorityPassPriority).ok_or_else(|| {
+                AgentError(
+                    "heuristic play budget exhausted and max_actions excludes pass priority".into(),
+                )
+            });
+        }
         let choice = match prompt {
             Prompt::OpeningKeep { mulligans } => choices::opening_keep(&board, mulligans),
             Prompt::OpeningBottom { remaining } => choices::opening_bottom(&board, remaining),
@@ -266,12 +287,18 @@ impl Heuristic {
             Prompt::OrderTriggers => priority::trigger_order(&board),
             Prompt::GameOver => None,
         };
-        Ok(choice.unwrap_or_else(|| {
+        let index = choice.unwrap_or_else(|| {
             actions
                 .iter()
                 .position(|a| a.action_type != Action::DeclineChoice)
                 .unwrap_or(actions.len() - 1)
-        }))
+        });
+        if board.space == Space::Priority
+            && actions[index].action_type != Action::PriorityPassPriority
+        {
+            self.plays.count += 1;
+        }
+        Ok(index)
     }
 }
 
