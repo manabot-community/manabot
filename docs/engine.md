@@ -841,25 +841,23 @@ The supplied lists are small development decks. Each reset returns an
 zero indices with choices from your learner.
 
 With one external seat, reset and positional step advance built-ins until the
-external chooser or a terminal state, raising `AgentError` if a single call
-exceeds 10,000 built-in decisions without returning to the external seat. Both
-scalar and native vector terminals stay parked until explicitly reset or
-reloaded. Terminal rewards belong to the external seat, including when a
-built-in finishes the game. Reset never silently starts a second game if a
-built-in wins before an external choice.
+external chooser or a terminal state. Each call has a limit of 10,000 built-in
+decisions. Hitting the limit raises `AgentError`. Scalar and native vector
+terminals stay parked until explicitly reset or reloaded. Terminal rewards
+belong to the external seat, including when a built-in finishes the game.
+Reset never starts a second game if a built-in wins before an external choice.
 
 With two built-in seats, reset only constructs a game. Call scalar `step()`
 (with no action) or vector `step([-1, ...])` to execute exactly one published
-built-in decision per game; terminal rewards belong to that decision's chooser.
-This makes autonomous games bounded and inspectable.
+built-in decision per game. Terminal rewards belong to that decision's chooser.
 
 Command and structured submission methods commit exactly their requested
 external action, preserving atomic receipts and stale rejection. If the
 resulting chooser is a built-in, call scalar `step()` to continue native play.
 Supplying an external index for a built-in chooser raises an error. Native
-trivial skipping still applies. Each seat owns independent heuristic memory
-(combat plans and per-step priority play count); reset clears both, even with
-the same seed, and forks and in-memory snapshots copy both. Scalar
+trivial skipping still applies. Each heuristic seat tracks its own combat plans
+and priority play count. Forks and in-memory snapshots copy this state.
+Reset clears it even with the same seed. Scalar
 `Env.reset`, `Env.step` and `Env.state_digest` release the Python GIL so
 independent games and record replays run concurrently across worker threads.
 
@@ -921,22 +919,17 @@ the Moon, and a permanent enchanted by Imprisoned in the Moon supplies colorless
 - At priority, the selector estimates whether visible mana can pay for up to two
   casts, counting each flexible source once. It develops a board early, delays
   plays that can wait until after combat, and spends spare mana on abilities
-  such as cracking a Clue. Activated abilities with targets (including Equip)
-  score only targets that are legal and affordable under visible cost modifiers,
-  discounts and targeting restrictions; an Equipment passes rather than
-  re-attaching onto its current holder when no net-positive move is reachable
-  (for example, when Dwarven Mauler discounts Equip to `{0}` only on itself
-  while a better creature is unaffordable). Removal can clear a blocker before
-  attackers are declared. Counters and protective tricks respond to threats on
-  the stack.
+  such as cracking a Clue. Removal can clear a blocker before attackers are
+  declared. Counters and protective tricks respond to threats on the stack.
+- The selector checks visible targeting restrictions and mana discounts when
+  scoring activations. It moves Equipment only for a net gain. For example,
+  with no mana available, it skips a free Equip that would leave Lavaspur
+  Boots on Dwarven Mauler.
 - After 64 non-pass priority plays in one `(turn, step)`, the selector passes
-  whenever it gets priority again in that step. This bounds repeatable
-  activations even when they resolve back to the same position. Each seat
-  counts its own plays. Targets, payments and combat declarations do not
-  count. Changing turn or step or calling `reset()` clears the count.
-  `Env.fork()` and `Env.snapshot()` copy it. If `max_actions` excludes the
-  required pass, the built-in seat reports an `AgentError` and the Python
-  selector raises `ValueError`.
+  for the rest of that step, even if a free activation keeps becoming available.
+  Targets, payments and combat declarations do not count. If `max_actions`
+  excludes the required pass, the native seat reports `AgentError` and the
+  Python selector raises `ValueError`.
 - Attack and block plans compare bounded sets of assignments, including
   planeswalker attacks and multi-blocks. Each lane gets a legal defense when
   one is available before the search tries upgrades. Combat evaluation accounts
@@ -950,10 +943,9 @@ the Moon, and a permanent enchanted by Imprisoned in the Moon supplies colorless
   trample damage to the defender.
 - Target and mode choices use each clause's target types and effects. Modes
   combine their clause scores. Mixed or unknown effects favor opposing
-  permanents within the legal target pool, and attach targeting penalizes an
-  Equipment's current holder when another legal friendly target is offered.
-  Scry, Surveil and library ordering value the next draw and upcoming land
-  drops. Fixed-source mana payments share
+  permanents within the legal target pool. Equip prefers a new holder over
+  the current one. Scry, Surveil and library ordering value the next draw
+  and upcoming land drops. Fixed-source mana payments share
   the engine's pure-arithmetic autotapper chooser, preserving follow-up costs
   and applying [source reluctance](../managym/README.md#automatic-source-preference).
   With equal follow-up scores, the heuristic taps an Imprisoned in the Moon

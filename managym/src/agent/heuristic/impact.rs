@@ -21,7 +21,7 @@ use crate::{
             Actor, BoundController, Condition, EffectValue, HistoryTurn, ObjectProperty,
             ObjectSelector, PlayerSelector, StackAbilityKind, TargetSpec, TurnCount,
         },
-        card::{ActivatedAbilityDefinition, CardType, Keyword, LoyaltyCost, StaticAbility},
+        card::{ActivatedAbilityDefinition, CardType, Keyword, LoyaltyCost},
         cost_modification::{CostChange, CostModification, CostSubject, CostTarget, ManaAmount},
         game_object::PlayerId,
         mana::ManaCost,
@@ -116,9 +116,7 @@ fn modifier_condition(
         Condition::HasEnduringStory => Some(player.enduring_story),
         Condition::Not(inner) => test(inner).map(std::ops::Not::not),
         Condition::AnyOf(items) => disjunction(items.iter().map(test)),
-        Condition::AllOf(items) => items
-            .iter()
-            .fold(Some(true), |result, item| conjunction([result, test(item)])),
+        Condition::AllOf(items) => conjunction(items.iter().map(test)),
         Condition::Compare { left, op, right } => match (&**left, &**right) {
             (
                 EffectValue::TurnHistory {
@@ -136,26 +134,28 @@ fn modifier_condition(
 }
 
 fn target_units(test: &CostTarget, grantor: &PermanentData, target: &PermanentData) -> i32 {
-    match test {
-        CostTarget::This => i32::from(target.id == grantor.id),
+    let (predicate, whose, per) = match test {
+        CostTarget::This => return i32::from(target.id == grantor.id),
+        CostTarget::BeyondFirst => return 0,
         CostTarget::Matching {
             predicate,
             whose,
             per,
-        } if whose.matches(
-            PlayerId(grantor.controller_id as usize),
-            PlayerId(target.controller_id as usize),
-            || Some(PlayerId(target.owner_id as usize)),
-        ) && known_match(target, predicate) == Some(true) =>
-        {
-            match per {
-                None => 1,
-                Some(ObjectProperty::Counters(kind)) => counters(target, *kind),
-                Some(ObjectProperty::Colors) => {
-                    known_colors(target).map_or(0, |bits| bits.count_ones() as i32)
-                }
-                _ => 0,
-            }
+        } => (predicate, whose, per),
+    };
+    if !whose.matches(
+        PlayerId(grantor.controller_id as usize),
+        PlayerId(target.controller_id as usize),
+        || Some(PlayerId(target.owner_id as usize)),
+    ) || known_match(target, predicate) != Some(true)
+    {
+        return 0;
+    }
+    match per {
+        None => 1,
+        Some(ObjectProperty::Counters(kind)) => counters(target, *kind),
+        Some(ObjectProperty::Colors) => {
+            combat::known_colors(target).map_or(0, |bits| bits.count_ones() as i32)
         }
         _ => 0,
     }
@@ -234,29 +234,19 @@ impl<'a> ActivationPrice<'a> {
             .iter()
             .chain(board.opponent_permanents)
             .filter(|p| !p.phased_out)
-            .filter_map(|p| {
-                let prof = mana::printed(p)?;
-                prof.has_activation_cost_mod.then_some((p, prof))
-            })
-            .flat_map(|(p, prof)| {
-                prof.printed.statics.iter().filter_map(move |ability| {
-                    let StaticAbility::CostModification(m) = ability else {
-                        return None;
-                    };
-                    modifies_activation(m, p, source, a, board.agent.id).then_some((p, m.as_ref()))
-                })
-            });
+            .filter_map(|p| Some((p, mana::printed(p)?)))
+            .flat_map(|(p, profile)| profile.activation_modifiers.iter().map(move |&m| (p, m)))
+            .filter(|(p, m)| modifies_activation(m, p, source, a, board.agent.id));
         let own = a.cost_modifications.iter().map(|m| (source, m));
         for (grantor, modifier) in own.chain(battlefield) {
-            let player = if board.own(grantor) {
-                board.agent
-            } else {
-                board.opponent
-            };
             if let Some(condition) = &modifier.condition {
-                if !modifier_condition(condition, player, board.turn.active_player_id)
-                    .unwrap_or(matches!(modifier.change, CostChange::Increase(_)))
-                {
+                let player = if board.own(grantor) {
+                    board.agent
+                } else {
+                    board.opponent
+                };
+                let active = modifier_condition(condition, player, board.turn.active_player_id);
+                if !active.unwrap_or(matches!(modifier.change, CostChange::Increase(_))) {
                     continue;
                 }
             }
@@ -327,11 +317,6 @@ impl<'a> ActivationPrice<'a> {
         mana.fits(Price::printed(&cost), Price::default())
             .then_some(self.base.mana_value - cost.mana_value)
     }
-}
-
-fn known_colors(p: &PermanentData) -> Option<u8> {
-    (p.colors.is_some() || !p.face_down && profile(p.registry_key, 0).is_some())
-        .then(|| combat::permanent_colors(p))
 }
 
 pub(super) struct EffectContext<'a, 'b> {
@@ -784,41 +769,12 @@ impl EffectContext<'_, '_> {
             }
             return response;
         }
-        let draw_sink = self.source.is_some_and(|p| {
-            p.is_token
-                && p.card_types.is_artifact
-                && a.sacrifices_source()
-                && effects.parts().any(|e| e.cards > 0.0)
-                && !effects.parts().any(|e| e.fetch)
-        });
-        let rate = if draw_sink { 0.07 } else { 0.17 };
-        let price = ActivationPrice::new(board, self.source, a);
-        let mut impact = self.impact_with(effects, &|part, p| {
-            if p.phased_out
-                || self.source.is_some_and(|source| {
-                    part.attach && (source.id == p.id || source.attached_to == Some(p.id))
-                        || !combat::can_target_with_ability(p, source)
-                })
-            {
-                return None;
-            }
-            price
-                .discount(p, mana)
-                .map(|discount| rate * f32::from(discount))
-        });
-        if effects.parts().any(|e| e.fetch)
+        let fetch = effects.parts().any(|e| e.fetch);
+        if fetch
             && self.source.is_some_and(|p| p.card_types.is_land)
             && matches!(board.turn.step, StepKind::Main | StepKind::End)
         {
             return 6.0;
-        }
-        if let Some(attach) = effects.parts().find(|e| e.attach) {
-            // Moving a perfectly good Equipment back and forth is not a sink.
-            let current = self
-                .source
-                .and_then(|s| s.attached_to)
-                .and_then(|id| board.permanent(id));
-            impact -= current.map_or(0.0, |p| self.benefit(attach, p) + 1.0);
         }
         if let Some((crew, Toward::Crew)) = a.tap_power() {
             let Some(vehicle) = self.source.filter(|p| !value::is_creature(p) && !p.tapped) else {
@@ -849,6 +805,36 @@ impl EffectContext<'_, '_> {
         }
         if a.tap_power().is_some() || a.stations() {
             return 0.0;
+        }
+        let draw_sink = self.source.is_some_and(|p| {
+            p.is_token
+                && p.card_types.is_artifact
+                && a.sacrifices_source()
+                && effects.parts().any(|e| e.cards > 0.0)
+                && !fetch
+        });
+        let rate = if draw_sink { 0.07 } else { 0.17 };
+        let price = ActivationPrice::new(board, self.source, a);
+        let mut impact = self.impact_with(effects, &|part, p| {
+            if p.phased_out
+                || self.source.is_some_and(|source| {
+                    part.attach && (source.id == p.id || source.attached_to == Some(p.id))
+                        || !combat::can_target_with_ability(p, source)
+                })
+            {
+                return None;
+            }
+            price
+                .discount(p, mana)
+                .map(|discount| rate * f32::from(discount))
+        });
+        if let Some(attach) = effects.parts().find(|e| e.attach) {
+            // Moving a perfectly good Equipment back and forth is not a sink.
+            let current = self
+                .source
+                .and_then(|s| s.attached_to)
+                .and_then(|id| board.permanent(id));
+            impact -= current.map_or(0.0, |p| self.benefit(attach, p) + 1.0);
         }
         if let Some(p) = self.source {
             if a.source_leaves() {
@@ -1423,22 +1409,8 @@ fn observed_predicate_atoms(
     let f = rule.fast();
     let mut result = types_match(c, rule, creature);
     let mut check = |test| result = conjunction([result, test]);
-    let subtype = |kind: crate::state::symbol::SubtypeId| {
-        permanent.and_then(|p| {
-            if p.face_down && p.creature_types.is_none() && p.temp_subtypes.is_empty() {
-                return None;
-            }
-            if combat::has_subtype(p, kind.as_str()) {
-                Some(true)
-            } else if kind.is_creature_type() && p.creature_types.is_some()
-                || !p.face_down && profile(p.registry_key, 0).is_some()
-            {
-                Some(false)
-            } else {
-                None
-            }
-        })
-    };
+    let subtype =
+        |kind: crate::state::symbol::SubtypeId| combat::has_subtype(permanent?, kind.as_str());
     if let Some(kind) = f.subtype {
         check(subtype(kind));
     }
@@ -1450,7 +1422,7 @@ fn observed_predicate_atoms(
     if f.colors != 0 {
         check(
             permanent
-                .and_then(known_colors)
+                .and_then(combat::known_colors)
                 .map(|bits| bits & f.colors != 0),
         );
     }
@@ -1544,14 +1516,16 @@ fn predicate_truth(
     conjunction([positive, alternative, excluded.map(std::ops::Not::not)])
 }
 
-fn conjunction<const N: usize>(terms: [Option<bool>; N]) -> Option<bool> {
-    if terms.contains(&Some(false)) {
-        Some(false)
-    } else if terms.contains(&None) {
-        None
-    } else {
-        Some(true)
+fn conjunction(terms: impl IntoIterator<Item = Option<bool>>) -> Option<bool> {
+    let mut result = Some(true);
+    for term in terms {
+        match term {
+            Some(false) => return Some(false),
+            None => result = None,
+            Some(true) => {}
+        }
     }
+    result
 }
 
 fn disjunction(terms: impl IntoIterator<Item = Option<bool>>) -> Option<bool> {

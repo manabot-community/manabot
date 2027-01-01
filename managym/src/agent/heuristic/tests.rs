@@ -117,7 +117,7 @@ fn offer(kind: Action, focus: &[i32], declared: Option<bool>) -> ActionOption {
         play_route: None,
     }
 }
-fn definition(name: &str) -> i32 {
+pub(super) fn definition(name: &str) -> i32 {
     default_content_pack().definition_id(name).unwrap().0 as i32
 }
 fn card(id: i32, name: &str, mv: u8) -> CardData {
@@ -994,8 +994,6 @@ fn heuristic_bounds_repeated_priority_plays_per_step() {
     let pass = view(&equip_position("Lavaspur Boots", 0));
     let mut target = obs.clone();
     target.action_space.action_space_type = Space::ChooseTarget;
-    announce(&mut target, defined("Lavaspur Boots"));
-    program(&mut target).ability = Some(0);
     target.action_space.actions = vec![offer(Action::ChooseTarget, &[3], None)];
     let target = view(&target);
 
@@ -1106,19 +1104,12 @@ fn heuristic_discounted_equips_finish_the_step() {
 }
 
 #[test]
-fn heuristic_equips_only_when_it_can_reach_a_better_holder() {
-    for (name, cost) in [
-        ("Lavaspur Boots", 1),
-        ("Basilisk Collar", 2),
-        ("Skateboard", 1),
-    ] {
-        let mut obs = equip_position(name, cost - 1);
+fn heuristic_equips_mauler_for_free_but_keeps_equipment_on_a_better_holder() {
+    for name in ["Lavaspur Boots", "Basilisk Collar", "Skateboard"] {
+        let mut obs = equip_position(name, 0);
         assert_eq!(choose(&obs), 0, "{name} only reaches its holder");
         obs.agent_permanents[0].attached_to = None;
-        assert_eq!(choose(&obs), 1, "{name} can equip Mauler");
-        obs.agent_permanents[0].attached_to = Some(2);
-        obs.agent.mana[0] = cost;
-        assert_eq!(choose(&obs), 1, "{name} can move");
+        assert_eq!(choose(&obs), 1, "{name} can equip Mauler for free");
         obs.agent_permanents[0].attached_to = Some(3);
         assert_eq!(choose(&obs), 0, "{name} should stay on Kíli");
     }

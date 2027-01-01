@@ -18,6 +18,7 @@ use crate::{
             ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keyword, Keywords,
             PrintedCharacteristics, Restriction, SpellProfile, StaticAbility, StaticScope,
         },
+        cost_modification::{CostModification, CostSubject},
         effect::{EffectDuration, Modification},
         mana::{Color, Mana},
         permanent::CounterKind,
@@ -677,7 +678,7 @@ pub(super) struct Activation {
 pub(super) struct Profile {
     pub(super) printed: &'static PrintedCharacteristics,
     pub(super) color_bits: u8,
-    pub(super) has_activation_cost_mod: bool,
+    pub(super) activation_modifiers: Vec<&'static CostModification>,
     pub(super) spell: Effects,
     pub(super) kicked: Option<Effects>,
     pub(super) mana_colors: u8,
@@ -697,7 +698,7 @@ impl Profile {
         let mut profile = Self {
             printed: p,
             color_bits: p.color_bits(),
-            has_activation_cost_mod: false,
+            activation_modifiers: Vec::new(),
             mana_colors: p
                 .mana_abilities
                 .iter()
@@ -778,11 +779,13 @@ impl Profile {
         let mut attached_removal = None;
         for ability in &p.statics {
             if let StaticAbility::CostModification(modifier) = ability {
-                use crate::state::cost_modification::CostSubject;
-                profile.has_activation_cost_mod |= matches!(
+                if matches!(
                     modifier.subject,
                     CostSubject::Activated { .. } | CostSubject::ThisActivated { .. }
-                );
+                ) {
+                    profile.activation_modifiers.push(modifier);
+                }
+                continue;
             }
             let StaticAbility::Continuous(effect) = ability else {
                 if let StaticAbility::Restriction(rule) = ability {
