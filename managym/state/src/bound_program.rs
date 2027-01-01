@@ -182,16 +182,10 @@ impl BoundSegment {
     pub fn displayed(&self, spliced: bool) -> Cow<'_, [Effect]> {
         let effects = self.effects();
         if spliced && self.facts.clauses == 1 {
-            if let [clause] = effect_target_clauses(effects).as_slice() {
-                if clause.explicit().is_none() {
-                    return Cow::Owned(vec![Effect::TargetClause {
-                        requirement: Box::new(clause.to_requirement()),
-                        effects: effects.to_vec(),
-                    }]);
-                }
-            }
+            crate::ability::scoped_effects(effects)
+        } else {
+            Cow::Borrowed(effects)
         }
-        Cow::Borrowed(effects)
     }
 }
 

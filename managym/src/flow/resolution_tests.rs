@@ -11562,6 +11562,36 @@ fn effect_value_respects_resolution_and_static_bindings() {
 }
 
 #[test]
+fn could_produce_counts_and_describes_only_battlefield_sources() {
+    use crate::{
+        agent::ability_description::describe_value,
+        state::{ability::EachSelector, mana::Color},
+    };
+
+    let player = PlayerId(0);
+    let (mut game, _, _) = fixture(player);
+    let land = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let lands = CardPredicate::card_type(CardType::Land);
+    let mut each = EachSelector::new(ObjectClause::any_of(vec![
+        ObjectClause::permanent(lands.clone()),
+        ObjectClause::graveyard_card_you_own(lands),
+    ]));
+    each.could_produce = Some(Color::Red);
+    let count = ObjectSelector::Each(Box::new(each)).count();
+    let frame = super::Frame::new(player, vec![]);
+    let text = describe_value(&count);
+    assert!(
+        text.ends_with("that could produce {R}") && !text.contains("graveyard"),
+        "{text}"
+    );
+    assert_eq!(game.effect_value(&count, &frame), 1);
+    game.move_object(game.permanent_object(land).unwrap(), ZoneType::Graveyard);
+    assert_eq!(game.effect_value(&count, &frame), 0);
+}
+
+#[test]
 fn effect_value_counts_sacrificed_tokens_with_their_departure_characteristics() {
     let controller = PlayerId(0);
     let (mut game, _, _) = fixture(controller);

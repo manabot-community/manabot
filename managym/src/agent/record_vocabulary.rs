@@ -568,7 +568,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, CastAlternative; PayCountersManaValue(counter), Discard, Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
     register_rules::<CastAlternative>(out, &CastAlternative::TextSwap(TextSwap::Overload));
     witnesses!(out, CastChoiceStep; Alternative(0), Additional(0), Casualty(0), Conspire(0));
-    witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, FaceDown, SplitLeft, SplitRight, Prototype, Swapped(TextSwap::Cleave));
+    witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, FaceDown, SplitLeft, SplitRight, Prototype, Swapped(TextSwap::Cleave), SplitFused);
     register_rules::<SpellProfile>(out, &SpellProfile::Swapped(TextSwap::Overload));
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
     witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted, Chosen, LibraryBottom, CounterRemoved(counter), Unattached, Revealed);
@@ -1393,7 +1393,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
 
     // The cards crate covers Effect with its exhaustive observability witnesses.
-    for field in ["card_types", "definition", "index", "iterating", "name"] {
+    for field in [
+        "card_types",
+        "definition",
+        "index",
+        "iterating",
+        "name",
+        "split_fused",
+    ] {
         out.push(runtime_token(TokenKind::Field, field));
     }
     for variant in [

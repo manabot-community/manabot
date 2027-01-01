@@ -621,6 +621,7 @@ impl<'a> GameValueEnv<'a> {
                     max_toughness,
                     min_power,
                     same_name_as_target,
+                    could_produce,
                 } = &**each;
                 debug_assert!(clause.only_batch_zones());
                 let controller = self.controller;
@@ -743,10 +744,18 @@ impl<'a> GameValueEnv<'a> {
                         }) && toughness.is_none_or(|limit| view.toughness <= limit)
                             && power.is_none_or(|limit| view.power >= limit)
                             && target_name.is_none_or(|name| view.name == name)
+                            && could_produce.is_none_or(|color| {
+                                game.permanent_producible_mana_types_on(board, [id])
+                                    .contains(color as usize)
+                            })
                         {
                             visit(object, Some((id, view)));
                         }
                     }
+                }
+
+                if could_produce.is_some() {
+                    return Some(());
                 }
 
                 for object in game.matching_spells(

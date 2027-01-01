@@ -158,5 +158,51 @@
       }
     ],
     "text_box": "Whenever an opponent casts a spell during your turn and when this creature dies, create a green and white Elemental creature token with \"This token's power and toughness are each equal to the number of creatures you control.\""
+  },
+  {
+    "key": "dgm.wear_tear",
+    "scryfall_id": "d169a3b2-18ae-4414-98ef-d879676fdcc0",
+    "name": "Wear // Tear",
+    "types": ["Instant"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Wear",
+          "mana_cost": "{1}{R}",
+          "types": ["Instant"],
+          "keywords": ["fuse"],
+          "spell_effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          "text_box": "Destroy target artifact.\nFuse (You may cast one or both halves of this card from your hand.)"
+        },
+        "right": {
+          "name": "Tear",
+          "mana_cost": "{W}",
+          "types": ["Instant"],
+          "keywords": ["fuse"],
+          "spell_effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Enchantment"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          "text_box": "Destroy target enchantment.\nFuse (You may cast one or both halves of this card from your hand.)"
+        }
+      }
+    }
   }
 ]
