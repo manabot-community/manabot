@@ -3,6 +3,7 @@
 from collections import Counter
 from hashlib import sha256
 import json
+from math import lcm
 from pathlib import Path
 
 import numpy as np
@@ -130,10 +131,66 @@ def test_frozen_metagame_admission_and_split_distances() -> None:
     pure, schedule = build_standard_training_roster(main)
     assert schedule is None
     assert pure.decklists == "closed"
-    assert pure.entry_ids and len(pure.decks) == len(set(pure.entry_ids)) == 113
-    assert Counter(d.identity for d in pure.decks) == Counter(
-        managym.Deck(d.main).identity for d in train for _ in range(d.weight)
+    archetype_counts = Counter(d.archetype for d in train)
+    per_archetype = lcm(*archetype_counts.values())
+    assert len(archetype_counts) == 15
+    assert per_archetype == 770
+    assert (
+        pure.entry_ids
+        and len(pure.decks) == len(set(pure.entry_ids)) == 15 * per_archetype
     )
+    assert Counter(d.identity for d in pure.decks) == Counter(
+        managym.Deck(d.main).identity
+        for d in train
+        for _ in range(per_archetype // archetype_counts[d.archetype])
+    )
+    deck_archetype = {d.deck_id: d.archetype for d in train}
+    roster_archetypes = Counter(
+        deck_archetype[entry_id.split(":")[1]] for entry_id in pure.entry_ids
+    )
+    assert set(roster_archetypes.values()) == {per_archetype}
+
+
+def test_training_roster_balances_archetypes_regardless_of_event_weight() -> None:
+    entries = [
+        TournamentList(
+            deck_id="1",
+            event_id="93781",
+            event_label="Worlds",
+            weight=1,
+            source_label="Dimir Control",
+            main={"Island": 30, "Swamp": 30},
+            sideboard={},
+        ),
+        TournamentList(
+            deck_id="2",
+            event_id="93781",
+            event_label="Worlds",
+            weight=4,
+            source_label="Selesnya Aggro",
+            main={"Forest": 60},
+            sideboard={},
+        ),
+        TournamentList(
+            deck_id="3",
+            event_id="93781",
+            event_label="Worlds",
+            weight=2,
+            source_label="Selesnya Aggro",
+            main={"Forest": 50, "Plains": 10},
+            sideboard={},
+        ),
+    ]
+    corpus = StandardCorpus.from_lists(entries, "0" * 64)
+    roster, schedule = build_standard_training_roster(admit_standard_corpus(corpus))
+    assert schedule is None
+    assert roster.entry_ids == (
+        "standard:1:0",
+        "standard:1:1",
+        "standard:2:0",
+        "standard:3:0",
+    )
+    assert roster.group_sizes == (4,)
 
 
 def test_native_mixed_draws_keep_both_seats_in_one_group(
@@ -164,7 +221,7 @@ def test_native_mixed_draws_keep_both_seats_in_one_group(
     assert schedule.stages[0].weights == (0.8, 0.05, 0.05, 0.05, 0.05)
     assert schedule.same_group_prob == 1.0
     assert source.decklists == "closed" and source.sampling == "uniform-independent-v1"
-    assert source.group_sizes == (4, 1, 1, 1, 1)
+    assert source.group_sizes == (1, 1, 1, 1, 1)
     slots = 32
     env = managym.VectorEnv(slots, seed=42)
     env.set_step_outcomes(

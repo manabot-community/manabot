@@ -447,9 +447,9 @@ explains teacher settings, label metrics, and clocks.
 
 [Standard transfer](standard_warm_start.py) compares the 9-set Limited u2500 EMA
 on pure Standard and an [80/20 Standard and Limited mix](../docs/deck-building.md#standard-constructed-corpus)
-against a cold Standard start. Each arm runs two seeds with fresh AdamW and
+against a cold Standard start. Each arm runs two seeds with fresh plain Adam and
 a 25-update warmup. The [study report](reports/standard_warm_start.md#how-to-read-the-training-comparison)
-explains the damping choice, evaluation panels and matched checkpoints.
+explains the damping choice, archetype-balanced roster, evaluation panels and matched checkpoints.
 
 Fetch the corpora and cache the parent once. Etude verifies all inputs even
 when CPU smoke skips loading the weights. Run MLX checks sequentially on a
@@ -492,15 +492,17 @@ deck each participant piloted.
 ```
 
 Quote each arm separately to keep the two seeds together and avoid renting
-a machine for the local baseline. Check all three quotes including startup
-against $2.50 per run ($15 total). See the [launch decision](reports/standard_warm_start.md#launch-decision)
-before submitting. Read the training report from the template's delivery storage.
+a machine for the local baseline. Target `rp-l40s-d100` (100 GB disk L40S;
+avoid `rp-l40s-p2` whose default 20 GB disk hits `ENOSPC`) and check all three
+quotes including startup against $3.00 per run ($18 total). See the
+[launch decision](reports/standard_warm_start.md#launch-decision) before
+submitting. Read the training report from the template's delivery storage.
 
 ```sh
 for arm in warm-standard-pure warm-standard-mix cold-standard; do
     doppler run -p manabot -c prd -- uv run --no-sync etude launch \
         experiments/standard_warm_start.py --revision "$(git rev-parse HEAD)" \
-        --rent rp-l40s-p2 --job "$arm" --quote
+        --rent rp-l40s-d100 --job "$arm" --quote
 done
 doppler run -p loopflow -c prd -- uv run --no-sync etude report \
     experiments/standard_warm_start.py --source r2://manabot/jobs --open

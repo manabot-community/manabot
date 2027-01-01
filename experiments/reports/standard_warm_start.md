@@ -56,11 +56,11 @@ Each cell counts games the parent played with that archetype. A dash means the p
 
 ## How to read the training comparison
 
-Can a Limited policy beat a model trained from scratch on Standard after the same number of learner decisions? I expect the warm start to help most on familiar combat decisions and the 20% Limited mix to preserve more Limited strength at a cost on Standard. The warm runs retain the parent's lower policy damping, so the comparison measures the whole transfer recipe. The six training runs have a combined cap of $15.00. Local evaluation costs $0 in rentals.
+Can a Limited policy beat a model trained from scratch on Standard after the same number of learner decisions? I expect the warm start to help most on familiar combat decisions and the 20% Limited mix to preserve more Limited strength at a cost on Standard. The warm runs retain the parent's lower policy damping, so the comparison measures the whole transfer recipe. The six training runs have a combined cap of $18.00 ($3.00 per run). Local evaluation costs $0 in rentals.
 
 Start with the three in-meta head-to-head curves at the largest multiple of 50 updates saved by all six runs. Each pair plays the same 64 deals within each seed. Each update covers 16,384 learner decisions. Compare the two seeds separately before interpreting averages. Repeat those comparisons at the four-hour endpoints to see how placement and game length affect the result. A pair that finishes on the common update counts toward both readings once. A run that exhausts its budget early cannot stand in for a full endpoint.
 
-Both warm arms import only the u2500 EMA of the nine-set Limited champion. All arms start with empty AdamW moments, 0.01 decoupled weight decay and a fresh 25-update linear ramp to 0.0001. The rate stays there. The parent used plain Adam, so all three arms depart from its recipe. AdamW can shrink Limited-only word rows even when Standard games never touch them. This can affect measured forgetting.
+Both warm arms import only the u2500 EMA of the nine-set Limited champion. All arms use standing plain Adam (matching the parent, no decoupled weight decay) with empty optimizer moments and a fresh 25-update linear ramp to 0.0001. The rate stays there.
 
 Warm arms hold tau at **0.00726433** (rounded). The parent's saved `_training/config.json` and final `attempts/2478.json` specify a 4,000-update iteration schedule with 10,000 reference steps. At commit `ab5398067400`, the first and last iterations span 3,999 intervals. The next step after u2500 therefore uses `0.1 / (1 + 2500 / 3999 × 9999)^0.3`. The cold control starts at 0.1 with a power of 0.3.
 
@@ -76,7 +76,7 @@ The engine admits **87 of 88** MTGTop8 entries, covering **174 of 176** event-we
 | Unseen archetypes | 14 | 7 | 28 | 36 swaps |
 | Late events | 28 | 22 | 33 | 5 swaps |
 
-A cluster connects maindecks within four card swaps, including chains of close finishes. The lowest admitted deck ID represents the cluster in evaluation. Training draws from all 45 lists in proportion to event weight, so the baseline describes a more evenly sampled field than training. The two seats draw independently and can mirror each other. The mixed arm spends 5% of games each on FDN, TLA, FIN and VOW, keeping both seats in the same format and set.
+A cluster connects maindecks within four card swaps, including chains of close finishes. The lowest admitted deck ID represents the cluster in evaluation. Training balances all 15 admitted training archetypes equally by LCM list replication (770 slots per archetype, 11,550 Standard entries total, split uniformly across each archetype's admitted training lists in deterministic deck-ID order) so Control and Midrange/Combo get equal training reps alongside Aggro rather than being drowned out by Selesnya/Boros Aggro event volume. The two seats draw independently and can mirror each other. The mixed arm spends 5% of games each on FDN, TLA, FIN and VOW, keeping both seats in the same format and set.
 
 ## Where the 64-action limit binds
 
@@ -119,20 +119,20 @@ The audit deliberately oversampled five control and synergy decks. The baseline 
 
 ## Launch decision
 
-**Hold launch.** On 2026-12-31 Etude rejected all three paired `rp-l40s-p2` quotes (`warm-standard-pure`, `warm-standard-mix`, `cold-standard`) at $1.09 per machine-hour. No GPU was rented.
+**Ready to launch on `rp-l40s-d100` (100 GB disk L40S) at $3.00 per run ($18.00 total, under the $25 ceiling).** No GPU has been rented yet.
 
-The rejection returned the hourly rate only. Etude's scheduler prices **5.25 hours** for a new rental, combining the five-hour job timeout with the template's 900-second startup reserve. With two equal seeds, that implies **$2.86125 per run**, above the $2.50 cap. The earlier $2.4525 estimate assumed 4.5 hours. Keep the four-hour active target and $15.00 total cap. At this timeout a fresh paired rental fits at $0.95 per machine-hour or less.
+On 2026-12-31, Etude initially rejected all three paired `rp-l40s-p2` quotes (`warm-standard-pure`, `warm-standard-mix`, `cold-standard`) at $1.09 per machine-hour because the scheduler prices **5.25 hours** for a new rental (five-hour job timeout plus the template's 900-second startup reserve), or **$2.86125 per run**, above the initial $2.50 cap. Pre-launch review raised the per-run cap to **$3.00 ($18.00 total)**, kept plain Adam and `PARENT_TAU = 0.00726433` on warm arms, switched training to archetype-balanced sampling, and switched the L40S launch target from `rp-l40s-p2` (whose default 20 GB RunPod disk hit `ENOSPC`) to **`rp-l40s-d100`** (100 GB disk).
 
 Use the [local evaluation and quote commands](../README.md#standard-constructed-warm-start-experiment).
-The L40S fits both seeds, a 4090 fits one run and a PRO 6000 fits four.
+The L40S (`rp-l40s-d100`) fits both seeds, a 4090 fits one run and a PRO 6000 fits four.
 An unfiltered launch can also queue paid evaluation. Keep `--job` and remove
-`--quote` only after approval and a fitting quote for all six runs.
+`--quote` only when launching the queued training arms.
 
 ## Reproduction notes
 
 The comparison was specified in `52a657ce26`. The frozen checkpoint is `big_scene_9set_jace_r2/jace-geometric-fast@40902/out/policies/00002500-ema.safetensors` (SHA-256 `d108602d94f5f6b9b2a5a1763571e0a9b9e3a51d80c555762d178e8cdcfda9ca`). The engine card digest starts with `ede25189fd78` and the Standard corpus digest with `6ab4464e6450`.
 
-On 2026-12-31, CPU smoke training saved one update per arm without loading parent weights. Etude reopened the three checkpoints, completed all three smoke matches with zero failures in 25.6 seconds and rendered the report in 0.3 seconds. A separate test loaded the actual parent into the policy and EMA and checked the empty AdamW state. The M4 Max MLX bfloat16 audit took 52.0 seconds for play and replay, with 1.14 GiB peak process RSS.
+On 2026-12-31, CPU smoke training saved one update per arm without loading parent weights. Etude reopened the three checkpoints, completed all three smoke matches with zero failures in 25.6 seconds and rendered the report in 0.3 seconds. A separate test loaded the actual parent into the policy and EMA and checked the empty Adam state. The M4 Max MLX bfloat16 audit took 52.0 seconds for play and replay, with 1.14 GiB peak process RSS.
 
 The single-worker MLX bfloat16 baseline took 140.1 seconds including startup. Etude recorded `standard-train-1dc8410d7b47`, `standard-held_out_archetype-e728f487b0a8` and `standard-held_out_late-a378e49fffba`. Each stored tournament contributed 64 completed matches with four valid legs. We joined the parent’s `plays` rows (seat 0) to deliveries by run and match and verified scores, seats and cutoff counts against all 768 game records.
 

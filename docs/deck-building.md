@@ -613,8 +613,10 @@ roster, schedule = build_standard_training_roster(admission)
 
 At the [recorded baseline](../experiments/reports/standard_warm_start.md#which-decks-count),
 45 training lists, 14 unseen lists and 28 late lists passed both checks.
-Training repeats each list by event weight for 113 entries. Independent draws
-allow mirrors. Evaluation uses the lowest admitted deck ID in each cluster.
+Training balances all 15 admitted training archetypes equally via LCM list
+replication (770 slots per archetype, 11,550 Standard entries total) in
+deterministic deck-ID order. Independent draws allow mirrors. Evaluation uses
+the lowest admitted deck ID in each cluster.
 
 Pass `roster` and `schedule` to `tla_trophy.settings` as `deck_source` and
 `deck_schedule`. Pure Standard has no schedule. Use `mixed=True` for 80% Standard

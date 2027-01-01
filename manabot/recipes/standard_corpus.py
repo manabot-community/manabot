@@ -1,16 +1,19 @@
 """Frozen MTGTop8 appearances, split by maindeck similarity before admission.
 
 A component stays together even if the current engine rejects a bridge list.
-Training samples appearances by event weight. Evaluation can group the same
-records by cluster_id without counting repeated finishes as independent decks.
+Training balances admitted archetypes by LCM replication across each
+archetype's admitted training lists. Evaluation can group the same records by
+cluster_id without counting repeated finishes as independent decks.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
 from hashlib import sha256
+from math import lcm
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -223,18 +226,25 @@ def admit_standard_corpus(
 def build_standard_training_roster(
     admission: StandardAdmission, *, mixed: bool = False
 ) -> tuple[UniformDecks, DeckSchedule | None]:
-    """Build the closed deck source and its aligned self-play schedule."""
+    """Build the closed deck source and its aligned self-play schedule.
+
+    Every admitted training archetype receives equal selection weight, split
+    uniformly across its admitted training lists via LCM integer replication in
+    deterministic deck-ID order.
+    """
     from manabot.training.deck_schedule import DeckSchedule, DeckStage
     from manabot.training.decks import UniformDecks
 
+    train = [entry for entry in admission.admitted if entry.split == "train"]
+    archetype_counts = Counter(entry.archetype for entry in train)
+    per_archetype = lcm(*archetype_counts.values()) if archetype_counts else 0
     decks = []
     ids = []
-    for entry in admission.admitted:
-        if entry.split != "train":
-            continue
+    for entry in train:
+        copies = per_archetype // archetype_counts[entry.archetype]
         deck = managym.Deck(entry.main)
-        decks.extend([deck] * entry.weight)
-        ids.extend(f"standard:{entry.deck_id}:{i}" for i in range(entry.weight))
+        decks.extend([deck] * copies)
+        ids.extend(f"standard:{entry.deck_id}:{i}" for i in range(copies))
     sizes = [len(decks)]
     schedule = None
     if mixed:

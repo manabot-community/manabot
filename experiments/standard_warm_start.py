@@ -133,7 +133,6 @@ def build_settings(config: Config, *, pretrained: Path | None = None) -> SelfPla
     warm = config.arm != "cold-standard"
     learning = base.learning.model_copy(
         update={
-            "adamw_weight_decay": 0.01,
             "warmup_transitions": 25 * DECISIONS_PER_UPDATE,
             "wsd_schedule": WsdSchedule(peak_lr=1e-4, final_lr=1e-5),
             "tau_scale": PARENT_TAU if warm else 0.1,
@@ -204,7 +203,7 @@ def training_jobs(revision: str | None = None) -> list[TrainingJob[Config]]:
                 ),
                 resources=Resources(vram_gb=20, ram_gb=16, vcpus=4),
                 max_hours=5.0,
-                max_usd=Decimal("2.50"),
+                max_usd=Decimal("3.00"),
                 max_attempts=6,
             )
         )
@@ -440,6 +439,8 @@ def _seatings(
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
+    from experiments.standard_warm_start import play_batch as canonical_play_batch
+
     comparisons = list(_comparisons(state))
     smoke = comparisons[0].tags == ("smoke",)
     files = source_bundle_sha256(
@@ -466,7 +467,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         name = f"standard-{panel}"
         jobs.append(
             EvalJob(
-                play_batch=play_batch,
+                play_batch=canonical_play_batch,
                 workers=1,
                 inputs=(source,),
                 tournament=Benchmark(

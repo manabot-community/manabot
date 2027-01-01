@@ -2,6 +2,7 @@
 
 from collections import Counter
 from dataclasses import replace
+from decimal import Decimal
 from itertools import combinations, product
 from pathlib import Path
 from random import Random
@@ -50,7 +51,7 @@ def test_parent_ema_rebinds_without_resuming_learner(tmp_path: Path) -> None:
             counts.learner_transitions,
             counts.ema_updates(),
         ) == (0, 0, 0, 0)
-        assert isinstance(learner.optimizer, torch.optim.AdamW)
+        assert type(learner.optimizer) is torch.optim.Adam
         assert not learner.optimizer.state
         assert ema is not None
         parent = read_policy_checkpoint(path)
@@ -78,7 +79,10 @@ def test_fresh_warmup_preserves_parent_damping_and_isolates_formats(
     # Frozen IterationSchedule.at(2501), the next step after the u2500 EMA.
     position = 1 + (2501 - 1) / (4000 - 1) * 9999
     assert study.PARENT_TAU == pytest.approx(0.1 / position**0.3)
-    for job in study.training_jobs():
+    jobs = study.training_jobs()
+    assert sum(job.max_usd * len(job.seeds) for job in jobs) == Decimal("18.00")
+    for job in jobs:
+        assert job.max_usd == Decimal("3.00")
         config = job.config
         inputs = {entry.name: entry for entry in job.inputs}
         assert "msh_pools.json" not in inputs
@@ -90,7 +94,7 @@ def test_fresh_warmup_preserves_parent_damping_and_isolates_formats(
             config, pretrained=Path("parent") if warm else None
         )
         rule = settings.learning
-        assert rule.adamw_weight_decay == 0.01
+        assert rule.adamw_weight_decay is None
         assert rule.rates(1, learner_transitions=0) == (
             0,
             study.PARENT_TAU if warm else 0.1,
