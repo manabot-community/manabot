@@ -1,0 +1,15 @@
+at: a68c1673353870b710df8089f55b327c139e27bf
+first:
+  - path: docs/engine.md
+    why: CR 500.10 design and rules
+  - path: managym/state/src/ability.rs
+    why: AdditionalStep effect shape
+  - path: managym/src/flow/turn.rs
+    why: upkeep-only phase scheduling
+  - path: managym/src/policy_input/runtime_facts.rs
+    why: policy facts for extra upkeeps
+  - path: managym/cards/tests/cards/otj.rs
+    why: Obeka card tests
+hide:
+  - path: managym/tests/fixtures/
+    why: regenerated fixtures
