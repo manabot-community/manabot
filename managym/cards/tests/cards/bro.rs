@@ -3638,6 +3638,24 @@ mod noncreature_permanents_2 {
     }
 
     #[test]
+    fn teferi_spirit_grows_when_you_draw_a_card() {
+        let mut s = five_color_setup(&["Teferi, Temporal Pilgrim", "Gray Ogre"]);
+        let teferi =
+            crate::support::game::planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 4);
+        activate(&mut s, teferi, 1);
+        settle(&mut s);
+        let spirit = permanent_named(&s, "Spirit Token");
+        assert_eq!(counters_of(&s, spirit, CounterKind::PlusOnePlusOne), 0);
+        s.game_mut().draw_cards(super::PlayerId(0), 1);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !s.game().state.pending_triggers.is_empty() {
+            s.pass_priority();
+        }
+        settle(&mut s);
+        assert_eq!(counters_of(&s, spirit, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
     fn teferi_spirit_token_has_vigilance() {
         let mut s = five_color_setup(&["Teferi, Temporal Pilgrim", "Gray Ogre"]);
         let teferi =
