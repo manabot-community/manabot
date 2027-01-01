@@ -895,6 +895,11 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ; omit ExileFromHand, TapPays, RemoveSourceCounters, Loyalty,
             Grantor, LifeForMana,
     );
+    witnesses!(out, EntryUnless;
+        Condition(Condition::YourTurn),
+        Pay(PaymentCost::Life(1)),
+        PayOrCondition { cost: PaymentCost::Reveal(creature()), condition: Condition::YourTurn },
+    );
     witnesses!(out, PaymentCost;
         Mana(ManaCost::parse("{1}{B/P}")),
         Waterbend { generic: 1, x: 1 },

@@ -2593,6 +2593,9 @@ mod beachhead_1 {
             }
             assert_eq!(tapped(&s, land(&s)), !reveal, "reveal: {reveal}");
             assert_eq!(revealed(&s), reveal, "reveal: {reveal}");
+            // The opponent's own view learns the revealed card, and only then.
+            let seen = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
+            assert_eq!(!seen.opponent.known_hand.is_empty(), reveal, "reveal: {reveal}");
         }
     }
 
