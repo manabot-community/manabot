@@ -3833,4 +3833,24 @@ mod bro_spells {
         assert_eq!(in_exile(&theirs.opponent_cards), 3);
         assert_eq!(in_exile(&mine.agent_cards), 6);
     }
+
+    #[test]
+    fn hostile_negotiations_teaches_the_opponent_only_the_turned_up_pile() {
+        let mut s = five_color_setup(&["Hostile Negotiations"]);
+        auto(&mut s);
+        cast(&mut s, "Hostile Negotiations");
+        crate::support::play::resolve_top(&mut s);
+        let known = |s: &crate::support::game::Scenario| -> usize {
+            s.game()
+                .known_decklist(PlayerId(1))
+                .unwrap()
+                .known_main
+                .values()
+                .map(|n| *n as usize)
+                .sum()
+        };
+        let before = known(&s);
+        choose_mode(&mut s, 0);
+        assert_eq!(known(&s) - before, 3, "only the turned-up pile is learned");
+    }
 }
