@@ -54,7 +54,10 @@ fn alternate_truth(env: &Env, known: &KnownDecklist) -> Env {
     let game = alternate.game.as_mut().unwrap();
     let content = default_content_pack();
     let definitions = ["Swamp", "Mountain"].map(|name| content.definition_id(name).unwrap());
-    let mut hidden = game.unseen_objects(known.opponent, known.viewer);
+    let mut hidden = game
+        .view(known.viewer)
+        .unwrap()
+        .unseen_objects(known.opponent);
     hidden.extend(
         game.state.players[known.opponent.0]
             .sideboard
@@ -318,9 +321,9 @@ fn hypothesize_decklist_rejects_a_deck_without_a_printing_for_foretell() {
     let feasible = Deck::new(deck, BTreeMap::new());
     let branch = source.hypothesize_decklist(&known, &feasible, 5).unwrap();
     let game = branch.game.as_ref().unwrap();
+    let view = game.view(PlayerId(0)).unwrap();
     assert_eq!(
-        game.hidden_commitments(PlayerId(0))
-            .hidden_slots(game, opponent)
+        view.hidden_slots(opponent, &view.hidden_commitments())
             .exile_counts(),
         (1, 0)
     );
@@ -370,7 +373,7 @@ fn hypothesize_decklist_and_determinize_refuse_an_opponent_mid_cast() {
 #[test]
 fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() {
     use crate::{
-        flow::decision::EffectFrame,
+        flow::decision::Frame,
         state::{ability::Effect, binding::ZoneSelection, predicate::CardPredicate},
     };
     let owner = PlayerId(1);
@@ -405,14 +408,14 @@ fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() 
     }
     // The real hidden deal is a witness. A redraw needs all seven creatures
     // in the seven hand slots to resume this already-completed selection.
-    let mut frame = EffectFrame::new(
+    let mut frame = Frame::new(
         viewer,
         vec![Effect::ChooseOne {
             options: vec![vec![], vec![Effect::gain_life(2)]],
         }],
     );
-    frame.selected = giants;
-    frame.selected_from = Some(
+    frame.scope_mut().selected = giants;
+    frame.scope_mut().selected_from = Some(
         ZoneSelection {
             owner,
             zone: ZoneType::Hand,
@@ -420,7 +423,7 @@ fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() 
         }
         .into(),
     );
-    source.run_frame(frame);
+    source.run_execution(frame).unwrap();
     source.publish_action_space(source.suspended_decision_action_space().unwrap());
     assert_eq!(source.action_space().unwrap().player, Some(viewer));
     let known = source.known_decklist(viewer).unwrap();

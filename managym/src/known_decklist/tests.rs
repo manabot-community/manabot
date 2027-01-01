@@ -12,11 +12,11 @@ use crate::{
     flow::{
         cast_permission::FaceDownViewer,
         decision::{
-            CastOffer, Decision, EffectFrame, Leftover, OfferedCards, SelectionDomain,
-            SelectionOrigin,
+            CastOffer, Decision, Frame, Leftover, OfferedCards, SelectionDomain, SelectionOrigin,
         },
         event::GameEvent,
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
+        scenario::exile_card,
         turn::{PhaseKind, PlayerControl},
     },
     state::{
@@ -50,6 +50,23 @@ fn game(main: &[(&str, usize)], sideboard: &[(&str, usize)]) -> Game {
     let mut game = Game::new(setup, 7, false);
     game.keep_opening_hands();
     game
+}
+
+#[test]
+fn invalid_viewer_cannot_project_a_board_or_read_knowledge() {
+    let game = game(&[("Island", 30)], &[]);
+    for viewer in [PlayerId(2), PlayerId(usize::MAX)] {
+        assert!(game.view(viewer).is_err());
+        assert!(game.try_decision_view(viewer).is_err());
+        assert!(game.try_decision_context(viewer).is_err());
+        assert!(
+            matches!(game.capture_decision(viewer, 0), Err(crate::decision::SemanticError::ViewerOutOfBounds(index)) if index == viewer.0)
+        );
+        for frames in [false, true] {
+            assert!(crate::policy_input::project_for_player(&game, viewer, 1, frames).is_err());
+        }
+        assert!(crate::agent::observation::Observation::try_for_player(&game, viewer).is_err());
+    }
 }
 
 fn choose(game: &mut Game, matches: impl Fn(&Action) -> bool) {
@@ -90,10 +107,10 @@ fn face_down_departure_to_hand_uses_the_owner_and_leaves_only_a_minimum() {
          GameEvent::CardMoved { controller: VIEWER, object_id, .. }]
         if *revealed == definition && *object_id == arrival
     ));
-    assert_eq!(game.state.players[OWNER.0].known_hand[&definition], 1);
-    assert!(game.state.players[VIEWER.0].known_hand.is_empty());
+    assert_eq!(game.view(VIEWER).unwrap().known_hand(OWNER)[&definition], 1);
+    assert!(game.view(VIEWER).unwrap().known_hand(VIEWER).is_empty());
     assert_eq!(main(&game), counts(&[("Gray Ogre", 1)]));
-    assert!(game.visible_objects(VIEWER).opponent_hand().is_empty());
+    assert!(game.view_for_seat(VIEWER).opponent_hand().is_empty());
 
     game.state.disclosure = DecklistDisclosure::Open;
     game.scenario_refresh_priority().unwrap();
@@ -103,6 +120,40 @@ fn face_down_departure_to_hand_uses_the_owner_and_leaves_only_a_minimum() {
         game.state.zones.zone_of(game.state.object_of(card)),
         Some(ZoneType::Library)
     );
+}
+
+#[test]
+fn pile_choices_expose_the_whole_prefix_only_to_permitted_viewers() {
+    for public in [false, true] {
+        let mut game = game(&[("Island", 30)], &[]);
+        let looked: Vec<_> = game.library_from_top(OWNER).take(3).collect();
+        let face_up = vec![looked[0]];
+        game.suspend_rule_decision(Decision::ChoosePile {
+            player: VIEWER,
+            owner: OWNER,
+            looked: looked.clone(),
+            face_up: face_up.clone(),
+            public,
+            outcome: Default::default(),
+        });
+        let mut prefix = looked;
+        prefix.sort_unstable();
+        assert_eq!(game.view_for_seat(OWNER).library(OWNER), prefix);
+        let expected = if public { prefix } else { face_up };
+        assert_eq!(game.view_for_seat(VIEWER).library(OWNER), expected);
+    }
+}
+
+#[test]
+fn known_decklist_keeps_reveal_distinct_from_another_copy_at_a_known_rank() {
+    let mut game = game(&[("Island", 30)], &[]);
+    let top = game.reveal_library_top(OWNER).unwrap();
+    game.remember_decklist(OWNER, &[top]);
+    assert_eq!(main(&game), counts(&[("Island", 1)]));
+
+    let second = game.library_from_top(OWNER).nth(1).unwrap();
+    game.remember_decklist(OWNER, &[second]);
+    assert_eq!(main(&game), counts(&[("Island", 2)]));
 }
 
 #[test]
@@ -127,10 +178,10 @@ fn face_down_departure_to_library_keeps_the_placed_rank() {
                 ..Default::default()
             },
         );
-        assert!(game.apply_immediate_event(proposal));
+        assert!(game.apply_immediate_event(proposal).unwrap());
         for viewer in [OWNER, VIEWER] {
             assert_eq!(
-                game.library_facts(OWNER, viewer),
+                game.view_for_seat(viewer).library_facts(OWNER),
                 BTreeMap::from([(rank, definition)])
             );
         }
@@ -169,6 +220,7 @@ fn face_down_departure_to_graveyard_uses_the_replaced_destination() {
                 what: GraveyardMover::all_cards(CardPredicate::creature()),
                 to,
                 counter: None,
+                linked: false,
             }];
         }
         let card = game.library_from_top(OWNER).next().unwrap();
@@ -214,9 +266,9 @@ fn face_down_departure_to_graveyard_uses_the_replaced_destination() {
         } else {
             BTreeMap::new()
         };
-        assert_eq!(game.library_facts(OWNER, VIEWER), facts);
-        assert_eq!(game.library_facts(OWNER, OWNER), facts);
-        assert!(game.state.players[OWNER.0].known_hand.is_empty());
+        assert_eq!(game.view_for_seat(VIEWER).library_facts(OWNER), facts);
+        assert_eq!(game.view_for_seat(OWNER).library_facts(OWNER), facts);
+        assert!(game.view(VIEWER).unwrap().known_hand(OWNER).is_empty());
         assert_eq!(main(&game), counts(&[("Island", 1)]));
     }
 }
@@ -250,14 +302,14 @@ fn simultaneous_face_down_departures_keep_copy_counts_after_order_or_visibility_
             )
         });
         let batch = game.event_batch(EventBinding::None, proposals);
-        game.complete_immediate_batch(batch);
+        game.complete_immediate_batch(batch).unwrap();
         assert_eq!(main(&game), counts(&[("Island", count)]));
-        assert!(game.library_facts(OWNER, VIEWER).is_empty());
-        assert!(game.library_facts(OWNER, OWNER).is_empty());
+        assert!(game.view_for_seat(VIEWER).library_facts(OWNER).is_empty());
+        assert!(game.view_for_seat(OWNER).library_facts(OWNER).is_empty());
         let events = game.take_observation_events();
         let moves: Vec<_> = events
             .iter()
-            .flat_map(|event| Observation::event_data(&game, event, VIEWER))
+            .flat_map(|event| Observation::event_data(&game.view(VIEWER).unwrap(), event))
             .filter(|row| {
                 [EventType::CardMoved as i32, EventType::CardRevealed as i32]
                     .contains(&row.event_type)
@@ -314,7 +366,7 @@ fn known_decklist_keeps_a_land_played_then_shuffled() {
     let object = game.state.object_of(land);
     game.move_object(object, ZoneType::Library);
     game.shuffle_library(OWNER);
-    assert!(game.library_facts(OWNER, VIEWER).is_empty());
+    assert!(game.view_for_seat(VIEWER).library_facts(OWNER).is_empty());
     assert_eq!(main(&game), counts(&[("Island", 1)]));
 
     // Seeing that same card again proves no second copy.
@@ -337,12 +389,10 @@ fn known_decklist_deduplicates_a_revealed_hand_departure() {
         game.move_object(object, ZoneType::Graveyard);
         assert_eq!(main(&game), counts(&[("Island", hand.len())]));
     }
-    game.run_frame(EffectFrame::new(
-        OWNER,
-        vec![Effect::ShuffleGraveyardIntoLibrary],
-    ));
-    assert!(game.state.players[OWNER.0].known_hand.is_empty());
-    assert!(game.library_facts(OWNER, VIEWER).is_empty());
+    game.run_execution(Frame::new(OWNER, vec![Effect::ShuffleGraveyardIntoLibrary]))
+        .unwrap();
+    assert!(game.view(VIEWER).unwrap().known_hand(OWNER).is_empty());
+    assert!(game.view_for_seat(VIEWER).library_facts(OWNER).is_empty());
     assert_eq!(main(&game), counts(&[("Island", hand.len())]));
 }
 
@@ -357,15 +407,15 @@ fn telepathy_keeps_deck_evidence_after_the_hand_closes() {
     setup.decklists = DecklistDisclosure::Closed.into();
     let mut game = Game::new(setup, 7, false);
     game.keep_opening_hands();
-    assert!(game.visible_objects(VIEWER).opponent_hand().is_empty());
+    assert!(game.view_for_seat(VIEWER).opponent_hand().is_empty());
     assert!(main(&game).is_empty());
     let telepathy = game
         .scenario_force_battlefield(VIEWER, "Telepathy", true)
         .unwrap();
     game.scenario_refresh_priority().unwrap();
-    let seven = game.visible_objects(VIEWER).opponent_hand().to_vec();
+    let seven = game.view_for_seat(VIEWER).opponent_hand().to_vec();
     assert_eq!(seven.len(), 7);
-    assert!(game.visible_objects(OWNER).opponent_hand().is_empty());
+    assert!(game.view_for_seat(OWNER).opponent_hand().is_empty());
     assert_eq!(
         Observation::for_player(&game, VIEWER)
             .opponent_cards
@@ -377,25 +427,25 @@ fn telepathy_keeps_deck_evidence_after_the_hand_closes() {
     assert_eq!(main(&game), counts(&[("Island", 7)]));
 
     game.draw_cards(OWNER, 1);
-    let eight = game.visible_objects(VIEWER).opponent_hand().to_vec();
+    let eight = game.view_for_seat(VIEWER).opponent_hand().to_vec();
     assert_eq!(eight.len(), 8);
     assert!(seven.iter().all(|object| eight.contains(object)));
     let known = game.known_decklist(VIEWER).unwrap();
     let hypothesis = Deck::new(counts(&[("Island", 8), ("Forest", 22)]), counts(&[]));
     let sampled = game.hypothesize_decklist(&known, &hypothesis, 19).unwrap();
-    assert_eq!(sampled.visible_objects(VIEWER).opponent_hand(), eight);
+    assert_eq!(sampled.view_for_seat(VIEWER).opponent_hand(), eight);
     let constraints = crate::possible_worlds::HiddenHandConstraints::for_viewer(&sampled, VIEWER);
     assert_eq!(constraints.known_hand.get("Island"), Some(&8));
     let world = constraints
         .materialize_hand(&sampled, &constraints.known_hand, 20)
         .unwrap();
-    assert_eq!(world.visible_objects(VIEWER).opponent_hand(), eight);
+    assert_eq!(world.view_for_seat(VIEWER).opponent_hand(), eight);
 
     game.move_object(
         game.permanent_object(telepathy).unwrap(),
         ZoneType::Graveyard,
     );
-    assert!(game.visible_objects(VIEWER).opponent_hand().is_empty());
+    assert!(game.view_for_seat(VIEWER).opponent_hand().is_empty());
     let known = game.known_decklist(VIEWER).unwrap();
     assert_eq!(known.known_main, counts(&[("Island", 8)]));
     let forest_only = Deck::new(counts(&[("Forest", 30)]), counts(&[]));
@@ -413,11 +463,12 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
     let old = game.known_decklist(VIEWER).unwrap();
     let deck = Deck::new(counts(&[("Island", 30)]), counts(&[]));
 
-    game.run_frame(EffectFrame::new(
+    game.run_execution(Frame::new(
         OWNER,
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             from: ObjectSelector::LibraryTop(Box::new(2.into())),
             predicate: Box::new(CardPredicate::default()),
@@ -436,11 +487,12 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
             if_declined: Vec::new(),
             slot_per_color: false,
         }],
-    ));
+    ))
+    .unwrap();
     game.tick().unwrap();
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
-    assert!(game.library_facts(OWNER, VIEWER).is_empty());
+    assert!(game.view_for_seat(VIEWER).library_facts(OWNER).is_empty());
     // Shuffling ends the revealed appearance (CR 701.20d); the card stays.
     let card = game.state.object_of(game.state.card_id(top).unwrap());
     assert_ne!(card, top);
@@ -462,17 +514,15 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
 fn known_decklist_keeps_reveal_until_cards_put_back_in_random_order() {
     let mut game = game(&[("Island", 30)], &[]);
     let library_size = game.library_from_top(OWNER).count();
-    game.run_frame(EffectFrame::new(
+    game.run_execution(Frame::new(
         OWNER,
         vec![Effect::reveal_until_to(
-            CardPredicate {
-                named: Some("Forest".into()),
-                ..Default::default()
-            },
+            CardPredicate::default().with(|fields| fields.named = Some("Forest".into())),
             ZoneType::Hand,
         )],
-    ));
-    assert!(game.library_facts(OWNER, VIEWER).is_empty());
+    ))
+    .unwrap();
+    assert!(game.view_for_seat(VIEWER).library_facts(OWNER).is_empty());
     assert_eq!(main(&game), counts(&[("Island", library_size)]));
 }
 
@@ -486,6 +536,7 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
         origin: SelectionOrigin::Library,
         may: false,
         distinct_names: false,
+        distinct_powers: false,
         player: VIEWER,
         from: Some(SelectionDomain::Zone(std::sync::Arc::new(ZoneSelection {
             owner: OWNER,
@@ -505,24 +556,24 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
     });
     game.tick().unwrap();
     assert_eq!(main(&game), counts(&[("Island", library.len())]));
-    let visible = game.visible_objects(VIEWER);
+    let visible = game.view_for_seat(VIEWER);
     assert!(visible.library(VIEWER).is_empty());
     assert_eq!(visible.library(OWNER).len(), library.len());
     assert!(library
         .iter()
         .all(|&card| visible.reference(card).object.is_some()));
-    assert!(game.visible_objects(OWNER).library(OWNER).is_empty());
+    assert!(game.view_for_seat(OWNER).library(OWNER).is_empty());
     choose(&mut game, |act| matches!(act, Action::Decline { .. }));
     assert!(game.state.suspended_decision.is_none());
-    assert!(game.visible_objects(VIEWER).library(OWNER).is_empty());
-    assert!(game.library_facts(OWNER, VIEWER).is_empty());
+    assert!(game.view_for_seat(VIEWER).library(OWNER).is_empty());
+    assert!(game.view_for_seat(VIEWER).library_facts(OWNER).is_empty());
     assert_eq!(main(&game), counts(&[("Island", library.len())]));
 }
 
 #[test]
 fn hypothesize_decklist_keeps_revealed_distinct_search_results_in_the_library() {
     let mut game = game(&[("Island", 15), ("Mountain", 15)], &[]);
-    game.run_frame(EffectFrame::new(
+    game.run_execution(Frame::new(
         OWNER,
         vec![Effect::search_distinct_names(
             CardPredicate::card_type(CardType::Land),
@@ -536,7 +587,8 @@ fn hypothesize_decklist_keeps_revealed_distinct_search_results_in_the_library() 
                 ],
             }],
         )],
-    ));
+    ))
+    .unwrap();
     game.tick().unwrap();
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
 
@@ -550,20 +602,22 @@ fn hypothesize_decklist_keeps_revealed_distinct_search_results_in_the_library() 
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
     let known = game.known_decklist(VIEWER).unwrap();
     assert_eq!(known.known_main, counts(&[("Island", 1), ("Mountain", 1)]));
-    let visible = game.visible_objects(VIEWER);
+    let visible = game.view_for_seat(VIEWER);
     let exact = visible.library(OWNER);
     assert_eq!(exact.len(), 2);
     let frame = game.semantic_decision_frame().unwrap();
     for seed in 0..8 {
         let mut branch = game.hypothesize_decklist(&known, &deck, seed).unwrap();
-        assert_eq!(branch.visible_objects(VIEWER).library(OWNER), exact);
+        assert_eq!(branch.view_for_seat(VIEWER).library(OWNER), exact);
         assert_eq!(
             branch.semantic_decision_frame().unwrap().fingerprint,
             frame.fingerprint
         );
-        assert!(exact
-            .iter()
-            .all(|&object| branch.visible_reference(object, VIEWER).object.is_some()));
+        assert!(exact.iter().all(|&object| branch
+            .view_for_seat(VIEWER)
+            .reference(object)
+            .object
+            .is_some()));
         assert!(branch
             .state
             .zones
@@ -584,12 +638,22 @@ fn hypothesize_decklist_keeps_the_visible_top_of_a_controlled_players_library() 
         controller: VIEWER,
         duration: PlayerControlDuration::NextTurn,
         active: true,
+        extra_turn_after: false,
     });
     game.refresh_priority_actions(VIEWER);
     assert!(game.state.suspended_decision.is_none());
     let top = game.library_from_top(OWNER).next().unwrap();
     assert_eq!(game.state[top].name, "Island");
-    assert!(game.visible_reference(top, VIEWER).object.is_some());
+    let view = game.view(VIEWER).unwrap();
+    assert!(view.shares(OWNER));
+    assert!(view.sees_entire_hand(OWNER));
+    assert_eq!(
+        view.reference(top),
+        game.view(OWNER).unwrap().reference(top)
+    );
+    assert!(view.reference(top).object.is_some());
+    assert!(!view.decklist_known(OWNER));
+    assert!(!game.view(OWNER).unwrap().shares(VIEWER));
     let known = game.known_decklist(VIEWER).unwrap();
     let islands = game.state.zones.size(ZoneType::Hand, OWNER) + 1;
     assert_eq!(
@@ -623,6 +687,7 @@ fn known_decklist_keeps_control_evidence_after_early_cleanup() {
         controller: VIEWER,
         duration: PlayerControlDuration::NextCombat,
         active: true,
+        extra_turn_after: false,
     });
     game.refresh_priority_actions(OWNER);
     let hand_size = game.state.zones.size(ZoneType::Hand, OWNER);
@@ -633,7 +698,7 @@ fn known_decklist_keeps_control_evidence_after_early_cleanup() {
     game.manifest(top, OWNER);
     game.end_step_for_cleanup();
     assert_eq!(game.decision_controller(OWNER), OWNER);
-    assert!(!game.sees_printing(manifest, VIEWER));
+    assert!(!game.view_for_seat(VIEWER).sees_printing(manifest));
     assert_eq!(main(&game), counts(&[("Island", hand_size + 2)]));
 }
 
@@ -648,8 +713,9 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
         controller: VIEWER,
         duration: PlayerControlDuration::NextTurn,
         active: true,
+        extra_turn_after: false,
     });
-    let mut frame = EffectFrame::new(
+    let mut frame = Frame::new(
         OWNER,
         vec![Effect::CreateDelayedTrigger {
             intervening_if: None,
@@ -665,19 +731,330 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
         }],
     );
     frame.bind_source(Some(source), Some(source));
-    frame.moved.push(manifest);
-    game.run_frame(frame);
+    frame.results_mut().moved.push(manifest);
+    game.run_execution(frame).unwrap();
     game.state.turn.player_controls.clear();
-    assert!(!game.sees_printing(manifest, VIEWER));
-    assert_eq!(game.known_captures(VIEWER).collect::<Vec<_>>(), [manifest]);
+    assert!(!game.view_for_seat(VIEWER).sees_printing(manifest));
+    assert_eq!(
+        game.view_for_seat(VIEWER)
+            .known_captures()
+            .collect::<Vec<_>>(),
+        [manifest]
+    );
     game.refresh_priority_actions(VIEWER);
     assert!(game.state.suspended_decision.is_none());
     assert_eq!(main(&game), counts(&[("Island", 1)]));
 
     game.end_turn_modifiers();
     game.refresh_priority_actions(VIEWER);
-    assert!(game.known_captures(VIEWER).next().is_none());
+    assert!(game.view_for_seat(VIEWER).known_captures().next().is_none());
     assert_eq!(main(&game), counts(&[("Island", 1)]));
+}
+
+#[test]
+fn simultaneous_cloaks_keep_evidence_learned_between_arrivals() {
+    for (holder, permanent, visible) in [
+        (OWNER, None, false),
+        (VIEWER, None, true),
+        (OWNER, Some("Found Footage"), true),
+        (OWNER, Some("Authority of the Consuls"), false),
+    ] {
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new(
+                "viewer",
+                counts(&[
+                    ("Forest", 28),
+                    ("Found Footage", 1),
+                    ("Authority of the Consuls", 1),
+                ]),
+            ),
+            PlayerConfig::new("owner", counts(&[("Island", 30)])),
+        ]);
+        setup.decklists = DecklistDisclosure::Closed.into();
+        let mut game = Game::new(setup, 7, false);
+        game.keep_opening_hands();
+        if let Some(name) = permanent {
+            game.scenario_force_battlefield(VIEWER, name, true).unwrap();
+            game.scenario_refresh_priority().unwrap();
+        }
+        let cards = [(); 2].map(|_| {
+            let top = game.library_from_top(OWNER).next().unwrap();
+            exile_card(&mut game, top, true)
+        });
+        assert!(main(&game).is_empty());
+        let mut single = game.clone();
+        for card in cards {
+            single.cloak(card, holder);
+        }
+        let moves = cards.map(|card| {
+            game.zone_move_proposal(
+                card,
+                ZoneType::Battlefield,
+                ZoneEntry {
+                    controller: Some(holder),
+                    face: EntryFace::Cloaked,
+                    ..Default::default()
+                },
+            )
+        });
+        let batch = game.event_batch(EventBinding::None, moves);
+        game.complete_immediate_batch(batch).unwrap();
+
+        // Before refresh only the second departure can have recorded the first
+        // cloak. A live view alone would conceal a missing ledger update.
+        for seat in [OWNER, VIEWER] {
+            let seen = |g: &Game| {
+                g.seen
+                    .as_ref()
+                    .map(|ledger| ledger[seat.0].main.clone())
+                    .unwrap_or_default()
+            };
+            assert_eq!(seen(&game), seen(&single), "{holder:?} {permanent:?}");
+        }
+        assert_eq!(
+            main(&game),
+            if visible {
+                counts(&[("Island", 2)])
+            } else {
+                counts(&[])
+            }
+        );
+        if permanent == Some("Authority of the Consuls") {
+            assert_eq!(
+                game.state
+                    .permanents
+                    .iter()
+                    .flatten()
+                    .filter(|p| p.controller == OWNER && p.tapped)
+                    .count(),
+                2
+            );
+        }
+    }
+}
+
+#[test]
+fn exile_returns_preserve_seen_copies_across_public_moves_and_shuffles() {
+    for telepathy in [false, true] {
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new("viewer", counts(&[("Forest", 29), ("Telepathy", 1)])),
+            PlayerConfig::new("owner", counts(&[("Island", 30)])),
+        ]);
+        setup.decklists = DecklistDisclosure::Closed.into();
+        let mut game = Game::new(setup, 7, false);
+        game.keep_opening_hands();
+        if telepathy {
+            game.scenario_force_battlefield(VIEWER, "Telepathy", true)
+                .unwrap();
+            game.scenario_refresh_priority().unwrap();
+        }
+        let mut moves = Vec::new();
+        for i in 0..20 {
+            let top = game.library_from_top(OWNER).next().unwrap();
+            let exiled = exile_card(&mut game, top, true);
+            if i == 0 {
+                game.let_look_at_face_down(
+                    exiled,
+                    FaceDownViewer::Player(VIEWER),
+                    None,
+                    Default::default(),
+                );
+            }
+            moves.push((exiled, ZoneType::Hand));
+        }
+        // A newly public copy must count together with the inspectable
+        // copy before it disappears into the hidden hand.
+        moves.swap(0, 12);
+        let top = game.library_from_top(OWNER).next().unwrap();
+        moves.insert(10, (top, ZoneType::Graveyard));
+        let mut single = game.clone();
+        for &(object, to) in &moves {
+            let _ = single
+                .move_object_with_entry(
+                    single.latest_appearance(object).unwrap(),
+                    to,
+                    ZoneEntry::default(),
+                )
+                .unwrap();
+        }
+        let proposals = moves
+            .into_iter()
+            .map(|(object, to)| game.zone_move_proposal(object, to, ZoneEntry::default()));
+        let batch = game.event_batch(EventBinding::None, proposals);
+        game.complete_immediate_batch(batch).unwrap();
+        // Match the pre-publication ledger. Telepathy sees the last
+        // arrival at refresh, after the final departure scan.
+        let seen = |g: &Game| g.seen.as_ref().unwrap()[VIEWER.0].main.clone();
+        assert_eq!(seen(&game), seen(&single));
+        for branch in [&mut game, &mut single] {
+            branch.refresh_visible_cards();
+            branch.shuffle_library(OWNER);
+        }
+        assert_eq!(seen(&game), seen(&single));
+        assert_eq!(main(&game), main(&single));
+        assert_eq!(
+            main(&game),
+            counts(&[("Island", if telepathy { 28 } else { 2 })])
+        );
+    }
+}
+
+#[test]
+fn random_bottom_remembers_new_evidence_between_exile_returns() {
+    let mut game = game(&[("Island", 30)], &[]);
+    let mut moves = Vec::new();
+    for _ in 0..4 {
+        let top = game.library_from_top(OWNER).next().unwrap();
+        moves.push((exile_card(&mut game, top, false), ZoneType::Library));
+    }
+    let public = game.reveal_library_top(OWNER).unwrap();
+    // Until the final random ordering the first return is still public.
+    // Two new graveyard copies raise the minimum from five to seven.
+    let hand = game.state.zones.zone_objects(ZoneType::Hand, OWNER);
+    for &card in hand.iter().take(2) {
+        moves.insert(1, (card, ZoneType::Graveyard));
+    }
+    let proposal = |g: &Game, object, to, end| {
+        g.zone_move_proposal(
+            object,
+            to,
+            ZoneEntry {
+                library_end: (to == ZoneType::Library).then_some(end),
+                ..Default::default()
+            },
+        )
+    };
+    // Capture each departure separately, keeping positions until the whole
+    // group has arrived, just as the batch does before randomizing.
+    let mut single = game.clone();
+    for &(object, to) in &moves {
+        let event = proposal(&single, object, to, LibraryEnd::Bottom);
+        let batch = single.event_batch(EventBinding::None, [event]);
+        single.complete_immediate_batch(batch).unwrap();
+    }
+    single.forget_library_order(OWNER);
+    let proposals = moves
+        .into_iter()
+        .map(|(object, to)| proposal(&game, object, to, LibraryEnd::BottomRandom));
+    let batch = game.event_batch(EventBinding::None, proposals);
+    game.complete_immediate_batch(batch).unwrap();
+    let deck = Deck::new(counts(&[("Island", 7), ("Forest", 23)]), counts(&[]));
+    for branch in [&mut game, &mut single] {
+        branch.refresh_visible_cards();
+        assert_eq!(branch.library_from_top(OWNER).next(), Some(public));
+        let known = branch.known_decklist(VIEWER).unwrap();
+        assert_eq!(known.known_main, counts(&[("Island", 7)]));
+        let sampled = branch.hypothesize_decklist(&known, &deck, 19).unwrap();
+        assert_eq!(sampled.known_decklist(VIEWER).unwrap(), known);
+    }
+}
+
+#[test]
+fn large_exile_capture_preserves_order_and_separates_memory_from_look_permission() {
+    let mut game = game(&[("Island", 30)], &[]);
+    let mut frame = Frame::new(OWNER, vec![]);
+    for _ in 0..20 {
+        let top = game.library_from_top(OWNER).next().unwrap();
+        let object = exile_card(&mut game, top, true);
+        frame.results_mut().moved.push(object);
+    }
+    frame.scope_mut().remembered = game.capture_bindings(&ObjectSelector::Moved, &frame).into();
+    assert!(frame
+        .scope()
+        .remembered
+        .iter()
+        .all(|binding| binding.known_to == [false; 2]));
+    frame.scope_mut().remembered.edit()[0].known_to[OWNER.0] = true;
+    let remembered = frame.results().moved[0];
+    let exposed = frame.results().moved[17];
+    game.let_look_at_face_down(
+        exposed,
+        FaceDownViewer::Player(VIEWER),
+        None,
+        Default::default(),
+    );
+    frame.results_mut().moved.reverse();
+    let bindings = game.capture_bindings(&ObjectSelector::Moved, &frame);
+    assert_eq!(bindings.len(), frame.results().moved.len());
+    for (binding, &object) in bindings.iter().zip(&frame.results().moved) {
+        assert_eq!(binding.object, object);
+        assert_eq!(binding.known_to, [object == exposed, object == remembered]);
+    }
+    for viewer in [VIEWER, OWNER] {
+        let visible = game.view_for_seat(viewer);
+        let mut board = Vec::new();
+        visible.visit_visible_cards(|object, zone| {
+            if zone == ZoneType::Exile {
+                board.push(object);
+            }
+        });
+        assert_eq!(
+            board,
+            if viewer == VIEWER {
+                vec![exposed]
+            } else {
+                vec![]
+            }
+        );
+        let references = visible.remembered_references(&bindings);
+        assert_eq!(references.len(), bindings.len());
+        for (reference, &object) in references.iter().zip(&frame.results().moved) {
+            assert_eq!(*reference, visible.reference(object));
+            assert_eq!(reference.definition.is_some(), board.contains(&object));
+        }
+    }
+}
+
+#[test]
+fn exile_evidence_tracks_only_inspectable_copies_for_each_viewer() {
+    let mut game = game(&[("Island", 30)], &[]);
+    for owner in [OWNER, VIEWER] {
+        let viewer = PlayerId(1 - owner.0);
+        let mut visible = BTreeSet::new();
+        for i in 0..20 {
+            let top = game.library_from_top(owner).next().unwrap();
+            let object = exile_card(&mut game, top, i != 0);
+            if i == 18 {
+                let indexed = game.view_for_seat(viewer);
+                assert!(indexed.hides_exiled_card(object));
+                assert!(!indexed.hides_exiled_card(top));
+            }
+            match i {
+                0 => {}
+                1 | 19 => game.let_look_at_face_down(
+                    object,
+                    FaceDownViewer::Player(viewer),
+                    None,
+                    Default::default(),
+                ),
+                _ => continue,
+            }
+            visible.insert(object);
+        }
+        assert_eq!(
+            DeckEvidence::read(&game.view(viewer).unwrap(), &[]).exact_objects,
+            visible
+        );
+        assert_eq!(
+            game.known_decklist(viewer)
+                .unwrap()
+                .known_main
+                .values()
+                .sum::<usize>(),
+            3
+        );
+    }
+    game.state.disclosure = DecklistDisclosure::Open;
+    game.scenario_refresh_priority().unwrap();
+    for viewer in [VIEWER, OWNER] {
+        let before = DeckEvidence::read(&game.view(viewer).unwrap(), &[]).exact_objects;
+        let mut branch = game.clone();
+        branch.determinize(viewer, 31).unwrap();
+        assert_eq!(
+            DeckEvidence::read(&branch.view(viewer).unwrap(), &[]).exact_objects,
+            before
+        );
+    }
 }
 
 #[test]
@@ -686,18 +1063,7 @@ fn known_decklist_keeps_a_printing_after_a_conditioned_look_stops_showing_it() {
 
     let mut game = game(&[("Island", 30)], &[]);
     let top = game.library_from_top(OWNER).next().unwrap();
-    let exiled = game
-        .move_object_with_entry(
-            game.latest_appearance(top).unwrap(),
-            ZoneType::Exile,
-            ZoneEntry {
-                face_down: true,
-                ..Default::default()
-            },
-        )
-        .unwrap()
-        .arrival
-        .into_id();
+    let exiled = exile_card(&mut game, top, true);
     game.let_look_at_face_down(
         exiled,
         FaceDownViewer::Player(VIEWER),
@@ -705,15 +1071,16 @@ fn known_decklist_keeps_a_printing_after_a_conditioned_look_stops_showing_it() {
             EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
             20,
         )),
+        Default::default(),
     );
     game.refresh_priority_actions(VIEWER);
     assert!(game.state.suspended_decision.is_none());
-    assert!(game.sees_printing(exiled, VIEWER));
+    assert!(game.view_for_seat(VIEWER).sees_printing(exiled));
     assert_eq!(main(&game), counts(&[("Island", 1)]));
 
-    game.change_life(VIEWER, -1);
+    game.change_life(VIEWER, -1).unwrap();
     game.refresh_priority_actions(VIEWER);
-    assert!(game.hides_face_down_exile(exiled, VIEWER));
+    assert!(game.view_for_seat(VIEWER).hides_exiled_card(exiled));
     assert_eq!(main(&game), counts(&[("Island", 1)]));
 }
 
@@ -730,7 +1097,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
     game.move_object(ogres[1], ZoneType::Graveyard);
     let capture = |game: &mut Game| {
         let source = game.library_from_top(VIEWER).next().unwrap();
-        let mut frame = EffectFrame::new(
+        let mut frame = Frame::new(
             OWNER,
             vec![Effect::CreateDelayedTrigger {
                 intervening_if: None,
@@ -746,11 +1113,15 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
             }],
         );
         frame.bind_source(Some(source), Some(source));
-        frame.moved.push(manifest);
-        game.run_frame(frame);
+        frame.results_mut().moved.push(manifest);
+        game.run_execution(frame).unwrap();
     };
     capture(&mut game);
-    assert!(game.visible_reference(manifest, VIEWER).object.is_some());
+    assert!(game
+        .view_for_seat(VIEWER)
+        .reference(manifest)
+        .object
+        .is_some());
     assert_eq!(main(&game), counts(&[("Gray Ogre", 1)]));
     let deck = Deck::new(counts(&[("Gray Ogre", 1), ("Swamp", 29)]), counts(&[]));
     let known = game.known_decklist(VIEWER).unwrap();
@@ -766,11 +1137,12 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
         controller: VIEWER,
         duration: PlayerControlDuration::NextTurn,
         active: true,
+        extra_turn_after: false,
     });
     capture(&mut game);
     // Isolate retained capture evidence from the control interval's ledger.
     game.state.turn.player_controls.clear();
-    assert!(!game.sees_printing(manifest, VIEWER));
+    assert!(!game.view_for_seat(VIEWER).sees_printing(manifest));
     let known = game.known_decklist(VIEWER).unwrap();
     assert_eq!(known.known_main, counts(&[("Gray Ogre", 2)]));
     assert!(matches!(
@@ -780,11 +1152,12 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
 
     // A pending private selection exercises the feasibility matcher, where
     // the captured manifest must be excluded from both pool and fill slots.
-    game.run_frame(EffectFrame::new(
+    game.run_execution(Frame::new(
         OWNER,
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: Box::new(CardPredicate::default()),
@@ -798,7 +1171,8 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
             if_declined: Vec::new(),
             slot_per_color: false,
         }],
-    ));
+    ))
+    .unwrap();
     game.tick().unwrap();
     let known = game.known_decklist(VIEWER).unwrap();
     let deck = Deck::new(counts(&[("Gray Ogre", 2), ("Swamp", 28)]), counts(&[]));
@@ -820,12 +1194,13 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
 fn hypothesize_decklist_rebinds_an_opponents_private_library_top_cast() {
     let mut game = game(&[("Gray Ogre", 30)], &[]);
     let old_top = game.library_from_top(OWNER).next().unwrap();
-    game.run_frame(EffectFrame::new(
+    game.run_execution(Frame::new(
         OWNER,
         vec![Effect::MayCast(Box::new(
             CastWindow::new(CastFrom::LibraryTop).free(),
         ))],
-    ));
+    ))
+    .unwrap();
     game.tick().unwrap();
     let known = game.known_decklist(VIEWER).unwrap();
     assert!(known.known_main.is_empty());
@@ -859,12 +1234,13 @@ fn hypothesize_decklist_rebinds_an_opponents_private_library_top_cast() {
 #[test]
 fn hypothesize_decklist_rebinds_the_bottom_leftover_of_a_looked_library_cast() {
     let mut game = game(&[("Gray Ogre", 30)], &[]);
-    game.run_frame(EffectFrame::new(
+    game.run_execution(Frame::new(
         OWNER,
         vec![Effect::MayCast(Box::new(
             CastWindow::new(CastFrom::LookLibraryTop(Box::new(3.into()))).free(),
         ))],
-    ));
+    ))
+    .unwrap();
     game.tick().unwrap();
     let known = game.known_decklist(VIEWER).unwrap();
     let deck = Deck::new(counts(&[("Hill Giant", 30)]), counts(&[]));
@@ -913,6 +1289,7 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
                 origin: SelectionOrigin::Hand,
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 player: VIEWER,
                 from: Some(SelectionDomain::Zone(std::sync::Arc::new(ZoneSelection {
                     owner: OWNER,
@@ -936,15 +1313,19 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
 
         let mut expected = BTreeMap::new();
         for &object in &hand {
-            *expected.entry(game.state[object].name.clone()).or_default() += 1;
+            *expected
+                .entry(game.state[object].name.to_string())
+                .or_default() += 1;
         }
         let known = game.known_decklist(VIEWER).unwrap();
         assert_eq!(known.known_main, expected);
-        let exposed = game.visible_objects(VIEWER).opponent_hand().to_vec();
+        let exposed = game.view_for_seat(VIEWER).opponent_hand().to_vec();
         assert!(!exposed.is_empty());
-        assert!(exposed
-            .iter()
-            .all(|&object| game.visible_reference(object, VIEWER).object.is_some()));
+        assert!(exposed.iter().all(|&object| game
+            .view_for_seat(VIEWER)
+            .reference(object)
+            .object
+            .is_some()));
 
         let branch = game.hypothesize_decklist(&known, &deck, 3).unwrap();
         assert_eq!(branch.known_decklist(VIEWER).unwrap(), known);
@@ -952,7 +1333,7 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
             branch.semantic_decision_frame().unwrap().fingerprint,
             game.semantic_decision_frame().unwrap().fingerprint,
         );
-        assert_eq!(branch.visible_objects(VIEWER).opponent_hand(), exposed);
+        assert_eq!(branch.view_for_seat(VIEWER).opponent_hand(), exposed);
     }
 }
 
@@ -972,7 +1353,8 @@ fn known_decklist_separates_learned_copies_from_the_same_name_in_main() {
         game.move_object(object, ZoneType::Library);
     }
     assert!(main(&game).is_empty());
-    game.run_frame(EffectFrame::new(OWNER, vec![Effect::Learn]));
+    game.run_execution(Frame::new(OWNER, vec![Effect::Learn]))
+        .unwrap();
     game.tick().unwrap();
     choose(&mut game, |act| {
         matches!(act, Action::LearnTakeLesson { .. })
@@ -996,7 +1378,9 @@ fn known_decklist_preserves_rosters_when_manifest_backings_cross_them() {
     const LESSON: &str = "Firebending Lesson";
     let mut source = game(&[("Island", 15)], &[(LESSON, 1)]);
     source.state.disclosure = DecklistDisclosure::Open;
-    source.run_frame(EffectFrame::new(OWNER, vec![Effect::Learn]));
+    source
+        .run_execution(Frame::new(OWNER, vec![Effect::Learn]))
+        .unwrap();
     source.tick().unwrap();
     choose(&mut source, |act| {
         matches!(act, Action::LearnTakeLesson { .. })
@@ -1071,7 +1455,7 @@ fn known_decklist_counts_the_printing_of_a_copy_of_a_nameless_permanent() {
         .copied()
         .find(|&card| game.state[game.state.object_of(card)].name == "Clone")
         .unwrap();
-    let mut frame = EffectFrame::new(OWNER, Vec::new());
+    let mut frame = Frame::new(OWNER, Vec::new());
     frame.batch = Some(game.event_batch(
         EventBinding::None,
         [game.zone_move_proposal(
@@ -1080,7 +1464,7 @@ fn known_decklist_counts_the_printing_of_a_copy_of_a_nameless_permanent() {
             ZoneEntry::default(),
         )],
     ));
-    game.run_frame(frame);
+    game.run_execution(frame).unwrap();
     game.tick().unwrap();
     choose(&mut game, |act| matches!(act, Action::ChooseTarget { .. }));
     let object = game.state.object_of(card);
@@ -1090,7 +1474,7 @@ fn known_decklist_counts_the_printing_of_a_copy_of_a_nameless_permanent() {
 
     game.take_observation_events();
     game.move_object(object, ZoneType::Hand);
-    assert!(game.state.players[OWNER.0].known_hand.is_empty());
+    assert!(game.view(VIEWER).unwrap().known_hand(OWNER).is_empty());
     assert_eq!(main(&game), counts(&[("Clone", 1)]));
     assert!(!game
         .take_observation_events()
@@ -1134,12 +1518,12 @@ fn known_decklist_counts_both_physical_cards_in_a_meld() {
         .into_id();
     assert_eq!(game.state.object_of(partner), melded);
     assert_eq!(main(&game), counts(&[(FIRST, 1), (SECOND, 1)]));
-    let mut frame = EffectFrame::new(OWNER, Vec::new());
+    let mut frame = Frame::new(OWNER, Vec::new());
     frame.batch = Some(game.event_batch(
         EventBinding::None,
         [game.zone_move_proposal(melded, ZoneType::Library, ZoneEntry::default())],
     ));
-    game.run_frame(frame);
+    game.run_execution(frame).unwrap();
     game.tick().unwrap();
     choose(&mut game, |act| {
         matches!(act, Action::ChooseMode { mode: 0, .. })
@@ -1149,31 +1533,73 @@ fn known_decklist_counts_both_physical_cards_in_a_meld() {
 }
 
 #[test]
+fn closed_decklist_sampling_depends_only_on_the_view_and_foretold_slot() {
+    use crate::policy_input::tests::assert_same_view;
+
+    let [islands, plains] = ["Island", "Plains"].map(|land| {
+        let mut game = game(&[("Sozin's Comet", 1), (land, 29)], &[]);
+        game.scenario_clear_hand(OWNER);
+        game.scenario_force_card_in_hand(OWNER, "Sozin's Comet")
+            .unwrap();
+        let comet = game.state.zones.zone_objects(ZoneType::Hand, OWNER)[0];
+        game.complete_foretell(OWNER, game.state.card_id(comet).unwrap());
+        game.scenario_force_card_in_hand(OWNER, land).unwrap();
+        game.refresh_priority_actions(VIEWER);
+        game
+    });
+    assert_same_view(&islands, &plains, VIEWER);
+    let known = islands.known_decklist(VIEWER).unwrap();
+    assert_eq!(plains.known_decklist(VIEWER).unwrap(), known);
+    assert!(known.known_main.is_empty());
+    let classes = islands.hidden_slot_classes(VIEWER).unwrap();
+    assert_eq!(plains.hidden_slot_classes(VIEWER).unwrap(), classes);
+    assert_eq!(classes.len(), 1);
+    assert_eq!(classes[0].kind, "foretold");
+    assert_eq!(classes[0].count, 1);
+
+    let proposed = Deck::new(
+        counts(&[("Sozin's Comet", 1), ("Swamp", 29)]),
+        BTreeMap::new(),
+    );
+    let no_foretell = Deck::new(counts(&[("Swamp", 30)]), BTreeMap::new());
+    let [first, second] = [&islands, &plains].map(|source| {
+        assert!(matches!(
+            source.hypothesize_decklist(&known, &no_foretell, 17),
+            Err(HypothesisError::InfeasibleHypothesis)
+        ));
+        let branch = source.hypothesize_decklist(&known, &proposed, 17).unwrap();
+        assert_same_view(source, &branch, VIEWER);
+        let exiled = branch.state.zones.zone_objects(ZoneType::Exile, OWNER)[0];
+        assert_eq!(branch.state[exiled].name, "Sozin's Comet");
+        let hand = branch.state.zones.zone_objects(ZoneType::Hand, OWNER)[0];
+        assert_eq!(branch.state[hand].name, "Swamp");
+        branch
+    });
+    for viewer in [VIEWER, OWNER] {
+        assert_same_view(&first, &second, viewer);
+    }
+}
+
+#[test]
 fn hidden_slot_classes_reports_foretold_and_ignores_other_face_down_exile() {
     use crate::flow::cast_permission::PlayGrant;
 
     let mut game = game(&[("Sozin's Comet", 15), ("Island", 15)], &[]);
     let top = game.library_from_top(OWNER).next().unwrap();
-    let exiled = game
-        .move_object_with_entry(
-            game.latest_appearance(top).unwrap(),
-            ZoneType::Exile,
-            ZoneEntry {
-                face_down: true,
-                ..Default::default()
-            },
-        )
-        .unwrap()
-        .arrival
-        .into_id();
-    game.let_look_at_face_down(exiled, FaceDownViewer::Player(OWNER), None);
+    let exiled = exile_card(&mut game, top, true);
+    game.let_look_at_face_down(
+        exiled,
+        FaceDownViewer::Player(OWNER),
+        None,
+        Default::default(),
+    );
     game.state.cast_permissions.grants.push(PlayGrant::new(
         exiled,
         OWNER,
         PlayDuration::WhileInZone,
         PlayTerms::default(),
     ));
-    assert!(game.hides_face_down_exile(exiled, VIEWER));
+    assert!(game.view_for_seat(VIEWER).hides_exiled_card(exiled));
     assert!(!game.is_foretold(exiled));
     assert!(game.hidden_slot_classes(VIEWER).unwrap().is_empty());
 
@@ -1283,4 +1709,250 @@ fn companion_admission_uses_the_declaration_after_hidden_resampling() {
         matches!(known.admit(&game, &deck), Err(HypothesisError::InvalidDeck(reason))
         if reason.contains("companion"))
     );
+}
+
+/// Judge Q&A 3870#q2: a Limited game's forty-card minimum makes sixty main-deck
+/// cards enough for Yorion, so a possible world is checked against the game's
+/// own floor rather than the Constructed one.
+#[test]
+fn companion_admission_uses_the_games_minimum_deck_size() {
+    let name = "Yorion, Sky Nomad";
+    let mut game = game(&[("Forest", 60)], &[(name, 1)]);
+    let definition = default_content_pack().definition_id(name).unwrap();
+    let card = game.state.players[OWNER.0].sideboard[0];
+    game.state.players[OWNER.0].companion =
+        Some(crate::state::player::Companion { card, definition });
+    game.move_object(game.state.object_of(card), ZoneType::Hand);
+    game.remember_sideboard_card(OWNER, definition);
+    let known = game.known_decklist(VIEWER).unwrap();
+    let deck = Deck::new(counts(&[("Forest", 60)]), counts(&[(name, 1)]));
+
+    game.state.minimum_deck_size = 40;
+    known.admit(&game, &deck).unwrap();
+    game.state.minimum_deck_size = 60;
+    assert!(
+        matches!(known.admit(&game, &deck), Err(HypothesisError::InvalidDeck(reason))
+        if reason.contains("companion"))
+    );
+}
+
+/// CR 113.6b + CR 205.1b: a sampled printing assigned to a library slot shows
+/// Grist's off-battlefield face (a 1/1 Insect creature), not its battlefield one.
+#[test]
+fn sampled_grist_in_library_shows_its_off_battlefield_face() {
+    let mut game = game(&[("Forest", 30)], &[]);
+    let content = default_content_pack();
+    let id = content.definition_id("Grist, the Hunger Tide").unwrap();
+    let slot = game.state.zones.zone_objects(ZoneType::Library, OWNER)[0];
+    game.assign_sampled_printing(slot, id, content.definition(id).unwrap().printed.clone());
+    let card = &game.state[slot];
+    assert!(card.types.types.contains(&CardType::Creature));
+    assert_eq!((card.power, card.toughness), (Some(1), Some(1)));
+    assert!(card.subtypes.iter().any(|t| t == "Insect"));
+}
+
+#[test]
+fn shuffled_booster_pick_survives_sampling_without_changing_companion_eligibility() {
+    use crate::possible_worlds::{MaterializeMode, PossibleWorldSpace};
+    use crate::state::player::SealedPacks;
+
+    let companion = "Kaheera, the Orphanguard";
+    let sideboard = counts(&[(companion, 1)]);
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("viewer", counts(&[("Forest", 30)])),
+        PlayerConfig::new("owner", counts(&[("Forest", 30)])).with_sideboard(sideboard.clone()),
+    ])
+    .with_sealed_packs(SealedPacks::Cube {
+        pool: vec!["Gray Ogre".into(), "Opt".into()],
+    });
+    setup.decklists = DecklistDisclosure::Closed.into();
+    let mut game = Game::new(setup, 7, false);
+    choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
+    game.keep_opening_hands();
+    assert!(game.state.players[OWNER.0].companion.is_some());
+    game.run_execution(Frame::new(OWNER, vec![Effect::OpenSealedPack]))
+        .unwrap();
+    game.tick().unwrap();
+    let pick = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find_map(|action| match action {
+            Action::SelectCard { object, .. } if game.state[*object].name == "Gray Ogre" => {
+                Some(*object)
+            }
+            _ => None,
+        })
+        .unwrap();
+    let card = game.state.card_id(pick).unwrap();
+    choose(
+        &mut game,
+        |act| matches!(act, Action::SelectCard { object, .. } if *object == pick),
+    );
+    game.move_object(game.state.object_of(card), ZoneType::Library);
+    game.shuffle_library(OWNER);
+
+    let known = game.known_decklist(VIEWER).unwrap();
+    assert_eq!(known.known_main, counts(&[("Gray Ogre", 1)]));
+    let deck = Deck::new(
+        counts(&[("Forest", 30), ("Gray Ogre", 1)]),
+        sideboard.clone(),
+    );
+    let invalid = Deck::new(counts(&[("Forest", 29), ("Gray Ogre", 2)]), sideboard);
+    assert!(
+        matches!(known.admit(&game, &invalid), Err(HypothesisError::InvalidDeck(reason)) if reason.contains("companion"))
+    );
+    let closed = game.hypothesize_decklist(&known, &deck, 19).unwrap();
+    game.state.disclosure = DecklistDisclosure::Open;
+    for mut branch in [closed, game] {
+        branch.determinize(VIEWER, 17).unwrap();
+        let space = PossibleWorldSpace::for_viewer(&branch, VIEWER);
+        let exact = space
+            .materialize_index(&branch, 0, 7, MaterializeMode::RefreshOpponentCommitment)
+            .unwrap();
+        for sample in [&branch, &exact] {
+            assert_eq!(sample.roster_deck(OWNER), deck);
+            sample
+                .known_decklist(VIEWER)
+                .unwrap()
+                .admit(sample, &deck)
+                .unwrap();
+            let hidden = [ZoneType::Hand, ZoneType::Library]
+                .into_iter()
+                .flat_map(|zone| sample.state.zones.zone_objects(zone, OWNER).iter());
+            assert_eq!(
+                hidden
+                    .filter(|&&id| sample.state[id].name == "Gray Ogre")
+                    .count(),
+                1
+            );
+        }
+    }
+}
+
+/// CR 108.2: conjuring is public, so the opponent learns every conjured card
+/// exists. Admission subtracts them from the candidate deck without applying
+/// the four-copy limit or the companion condition to them.
+#[test]
+fn conjured_cards_are_known_to_the_opponent_and_exempt_from_deckbuilding_limits() {
+    let name = "Kaheera, the Orphanguard";
+    let mut game = game(&[("Forest", 30)], &[(name, 1)]);
+    let definition = default_content_pack().definition_id(name).unwrap();
+    let card = game.state.players[OWNER.0].sideboard[0];
+    game.state.players[OWNER.0].companion =
+        Some(crate::state::player::Companion { card, definition });
+    game.move_object(game.state.object_of(card), ZoneType::Hand);
+    game.remember_sideboard_card(OWNER, definition);
+
+    let mut cards: Vec<String> = [
+        "Black Lotus",
+        "Ancestral Recall",
+        "Time Walk",
+        "Timetwister",
+        "Mox Pearl",
+        "Mox Sapphire",
+        "Mox Jet",
+        "Mox Ruby",
+        "Mox Emerald",
+    ]
+    .map(String::from)
+    .into();
+    cards.extend(std::iter::repeat_n("Black Lotus".to_string(), 4));
+    game.run_execution(Frame::new(
+        OWNER,
+        vec![Effect::Conjure {
+            cards: cards.clone(),
+            zone: crate::state::zone::ZoneType::Library,
+        }],
+    ))
+    .unwrap();
+    game.tick().unwrap();
+
+    let known = game.known_decklist(VIEWER).unwrap();
+    let conjured = |name: &str| cards.iter().filter(|c| *c == name).count();
+    assert_eq!(
+        known.known_main.get("Black Lotus"),
+        Some(&conjured("Black Lotus"))
+    );
+    for power in ["Ancestral Recall", "Time Walk", "Mox Jet"] {
+        assert_eq!(known.known_main.get(power), Some(&1), "{power}");
+    }
+
+    let mut main = counts(&[("Forest", 30)]);
+    for card in &cards {
+        *main.entry(card.clone()).or_default() += 1;
+    }
+    let deck = Deck::new(main, counts(&[(name, 1)]));
+    known.admit(&game, &deck).unwrap();
+}
+
+fn conjure_power_nine(game: &mut Game, extra: &[&str]) -> Vec<String> {
+    let mut cards: Vec<String> = ["Black Lotus", "Ancestral Recall", "Time Walk"]
+        .into_iter()
+        .chain(extra.iter().copied())
+        .map(String::from)
+        .collect();
+    cards.extend(std::iter::repeat_n("Black Lotus".to_string(), 4));
+    game.run_execution(Frame::new(
+        OWNER,
+        vec![Effect::Conjure {
+            cards: cards.clone(),
+            zone: crate::state::zone::ZoneType::Library,
+        }],
+    ))
+    .unwrap();
+    game.tick().unwrap();
+    cards
+}
+
+/// Sampling a closed world after conjuring keeps every conjured copy (even
+/// beyond four) and the viewer's re-admission succeeds.
+#[test]
+fn conjured_cards_survive_sampling_with_more_than_four_copies() {
+    use crate::possible_worlds::{MaterializeMode, PossibleWorldSpace};
+
+    let mut game = game(&[("Forest", 30)], &[]);
+    let cards = conjure_power_nine(&mut game, &[]);
+    let known = game.known_decklist(VIEWER).unwrap();
+    let mut main = counts(&[("Forest", 30)]);
+    for card in &cards {
+        *main.entry(card.clone()).or_default() += 1;
+    }
+    let deck = Deck::new(main, counts(&[]));
+    known.admit(&game, &deck).unwrap();
+    let mut branch = game.hypothesize_decklist(&known, &deck, 19).unwrap();
+    branch.determinize(VIEWER, 17).unwrap();
+    let space = PossibleWorldSpace::for_viewer(&branch, VIEWER);
+    let exact = space
+        .materialize_index(&branch, 0, 7, MaterializeMode::RefreshOpponentCommitment)
+        .unwrap();
+    for sample in [&branch, &exact] {
+        assert_eq!(sample.roster_deck(OWNER), deck);
+        sample
+            .known_decklist(VIEWER)
+            .unwrap()
+            .admit(sample, &deck)
+            .unwrap();
+    }
+}
+
+/// Each conjure adds to what the viewer knows; a second conjure of the same
+/// card raises the known count.
+#[test]
+fn conjuring_again_raises_the_known_count() {
+    let mut game = game(&[("Forest", 30)], &[]);
+    for expected in [1, 2] {
+        game.run_execution(Frame::new(
+            OWNER,
+            vec![Effect::Conjure {
+                cards: vec!["Time Walk".into()],
+                zone: crate::state::zone::ZoneType::Library,
+            }],
+        ))
+        .unwrap();
+        game.tick().unwrap();
+        let known = game.known_decklist(VIEWER).unwrap();
+        assert_eq!(known.known_main.get("Time Walk"), Some(&expected));
+    }
 }

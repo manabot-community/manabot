@@ -392,6 +392,35 @@ fn mother_of_runes_protection_drops_an_aura_of_that_color() {
     assert_eq!(zone_of(&s, now(&s, rancor)), Some(ZoneType::Hand));
 }
 
+#[test]
+fn goblin_welder_triggers_both_sacrifice_and_death() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{card_of, counters_of},
+    };
+    use managym::state::permanent::CounterKind;
+    let king = "Korvold, Fae-Cursed King";
+    let mut s = five_color_setup(&["Goblin Welder", "Wurmcoil Engine", king, "Sol Ring"]);
+    let welder = s.force_permanent_on_battlefield(0, "Goblin Welder");
+    clear_summoning_sickness(&mut s, welder);
+    let korvold = s.force_permanent_on_battlefield(0, king);
+    let wurm = s.force_permanent_on_battlefield(0, "Wurmcoil Engine");
+    let card = card_of(&s, wurm);
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    activate(&mut s, welder, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    assert!(s.choose_target(Target::GraveyardCard(ring)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Battlefield));
+    assert_eq!(counters_of(&s, korvold, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Phyrexian Wurm Token")
+            .len(),
+        2
+    );
+}
+
 /// Goblin Welder: the artifact card is read from the sacrificed artifact's
 /// controller's graveyard, and both leave and enter in one batch (2008-08-01).
 #[test]
@@ -536,4 +565,218 @@ fn goblin_welder_reads_the_graveyard_of_a_stolen_artifacts_controller() {
         Some(ZoneType::Battlefield)
     );
     assert_eq!(zone_of(&s, owners_monolith), Some(ZoneType::Graveyard));
+}
+
+/// Miscalculation counters a spell unless its controller pays {2} (CR 118.12a):
+/// declining counters it; paying lets it resolve; one short leaves only declining.
+#[test]
+fn miscalculation_counters_unless_two_is_paid() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, Scenario},
+        inspect::{stack_spell_card, zone_of},
+        play::{cast, settle, spend_colorless, target_opponent},
+    };
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let against = |spare: usize| -> (Scenario, managym::state::game_object::ObjectId) {
+        let mut s = five_color_unfunded_setup(&["Miscalculation", "Lightning Bolt"]);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let bolt = stack_spell_card(&s, "Lightning Bolt");
+        s.set_player_mana_pool(0, "1U");
+        cast(&mut s, "Miscalculation");
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        s.set_player_mana_pool(0, &spare.to_string());
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        (s, bolt)
+    };
+    let (mut s, bolt) = against(2);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+
+    let (mut s, bolt) = against(2);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 17);
+
+    let (s, _) = against(1);
+    assert_eq!(s.action_space().actions.len(), 1);
+    assert_eq!(
+        s.action_space().actions[0].action_type(),
+        ActionType::DeclineChoice
+    );
+}
+
+/// Unearth returns only a creature card with mana value 3 or less from its
+/// controller's graveyard (a card in the graveyard has X = 0).
+#[test]
+fn unearth_returns_a_cheap_creature_card_from_your_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{offered_targets, permanent_of},
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Unearth", "Gray Ogre", "Serra Angel"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+    let foe = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Unearth");
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::GraveyardCard(ogre)));
+    assert!(!offered.contains(&Target::GraveyardCard(angel)));
+    assert!(!offered.contains(&Target::GraveyardCard(foe)));
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    assert!(permanent_of(&s, ogre).is_some());
+}
+
+/// Memory Jar exiles each player's hand face down, draws both players seven,
+/// and at the next end step each discards their new hand and gets back
+/// exactly the cards they exiled.
+#[test]
+fn memory_jar_swaps_hands_for_seven_cards_until_the_end_step() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::inspect::hand;
+    use crate::support::play::resolve_everything;
+
+    let mut s = five_color_setup(&["Memory Jar", "Gray Ogre", "Hill Giant", "Forest"]);
+    let jar = s.force_permanent_on_battlefield(0, "Memory Jar");
+    let mine = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let theirs = [
+        force_new_card_in_hand(&mut s, 1, "Hill Giant"),
+        force_new_card_in_hand(&mut s, 1, "Forest"),
+    ];
+    activate(&mut s, jar, 0);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Exile));
+    assert!(theirs
+        .iter()
+        .all(|card| zone_of(&s, *card) == Some(ZoneType::Exile)));
+    assert_eq!(hand(&s, 0).len(), 7);
+    assert_eq!(hand(&s, 1).len(), 7);
+    assert!(s.battlefield_permanents_named(0, "Memory Jar").is_empty());
+    let _ = jar;
+
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Hand));
+    assert_eq!(hand(&s, 1).len(), 2);
+    assert!(theirs
+        .iter()
+        .all(|card| zone_of(&s, *card) == Some(ZoneType::Hand)));
+}
+
+/// Ruling 2004-10-04: nobody, owner included, sees Memory Jar's exiled cards
+/// until they return to hand.
+#[test]
+fn memory_jar_exiled_cards_are_hidden_from_both_players_until_returned() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::resolve_everything;
+    use managym::agent::observation::Observation;
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Memory Jar", "Gray Ogre", "Hill Giant"]);
+    let jar = s.force_permanent_on_battlefield(0, "Memory Jar");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    activate(&mut s, jar, 0);
+    resolve_everything(&mut s);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let seen = Observation::for_player(s.game(), viewer);
+        assert!(
+            !seen
+                .agent_cards
+                .iter()
+                .chain(&seen.opponent_cards)
+                .any(|c| c.zone == ZoneType::Exile),
+            "exiled cards are not visible to {viewer:?}"
+        );
+    }
+}
+
+#[test]
+fn frantic_search_draws_two_discards_two_and_untaps_three_lands() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast_owned, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Frantic Search"]);
+    s.set_player_mana_pool(0, "2U");
+    cast_owned(&mut s, "Frantic Search");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::select_cost_cards(&mut s);
+    settle(&mut s);
+    // +2 draw, -2 discard.
+    s.assert_zone_size(0, ZoneType::Hand, hand);
+}
+
+#[test]
+fn tinker_sacrifices_an_artifact_to_put_an_artifact_from_the_library_onto_the_battlefield() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Tinker", "Mana Vault", "Sol Ring"]);
+    let mox = s.force_permanent_on_battlefield(0, "Mana Vault");
+    let mox = card_of(&s, mox);
+    let ring = crate::support::inspect::library_card(&s, 0, "Sol Ring");
+    cast(&mut s, "Tinker");
+    select_card(&mut s, mox);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mox), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+}
+
+/// Frantic Search's lands are chosen at resolution without targeting and may
+/// be the opponent's (CR 608.2d).
+#[test]
+fn frantic_search_untaps_opponents_lands_without_targeting() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, resolve_top, select_cost_cards, settle},
+    };
+
+    let mut s = five_color_setup(&["Frantic Search", "Island"]);
+    let land = s.force_permanent_on_battlefield(1, "Island");
+    s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
+    s.set_player_mana_pool(0, "2U");
+    cast_owned(&mut s, "Frantic Search");
+    resolve_top(&mut s);
+    select_cost_cards(&mut s);
+    settle(&mut s);
+    assert!(!s.game().state.permanents[land].as_ref().unwrap().tapped);
+}
+
+/// CR 608.2c: the draw and the discard happen during resolution; the only
+/// decision after the draw is the discard itself, never priority.
+#[test]
+fn frantic_search_draws_and_discards_before_priority_or_triggers() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Frantic Search"]);
+    s.set_player_mana_pool(0, "2U");
+    cast_owned(&mut s, "Frantic Search");
+    resolve_top(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
 }

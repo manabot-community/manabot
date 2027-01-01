@@ -634,7 +634,7 @@ fn garruks_horde_casts_a_creature_for_its_full_kicked_cost() {
 fn sundial_can_respond_to_upkeep_and_skips_end_step_until_next_turn() {
     use crate::support::inspect::{card_of, counters_of};
     use managym::state::{
-        ability::{Ability, Actor, Effect, TriggerCondition, TurnStep},
+        ability::{Actor, Effect, TriggerCondition, TriggeredAbility, TurnStep},
         permanent::CounterKind,
     };
 
@@ -643,12 +643,12 @@ fn sundial_can_respond_to_upkeep_and_skips_end_step_until_next_turn() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let object = card_of(&s, ogre);
     s.game_mut().state[object].abilities = vec![
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
             program: vec![Effect::gain_life(1)].into(),
         },
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
             intervening_if: None,
             program: vec![Effect::put_counters(
@@ -1075,4 +1075,310 @@ fn phantasmal_image_as_steel_hellkite_uses_its_own_combat_damage_to_destroy_at_z
     settle(&mut s);
     assert!(s.game().state.permanents[hellkite].is_some());
     assert_eq!(zone_of(&s, walker), Some(ZoneType::Graveyard));
+}
+
+mod image {
+    use super::*;
+    use crate::support::{
+        game::{clear_summoning_sickness, Scenario},
+        inspect::card_of,
+        play::{attack_with, pass_until, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PermanentId, Target},
+            player::ManaPayment,
+        },
+    };
+
+    const IMAGE: &str = "Phantasmal Image";
+
+    fn copy(s: &mut Scenario, original: PermanentId) -> PermanentId {
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let card = cast(s, IMAGE);
+        resolve_top(s);
+        assert!(s.choose_target(Target::Permanent(original)));
+        settle(s);
+        permanent_of(s, card).unwrap()
+    }
+
+    #[test]
+    fn copied_flying_restricts_blockers() {
+        let mut s = five_color_setup(&[IMAGE, "Wind Drake", "Gray Ogre"]);
+        let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let image = copy(&mut s, drake);
+        assert_eq!(s.battlefield_permanents_named(0, "Wind Drake"), [image]);
+        let blocks = crate::support::cards::blocks_against(&mut s, image);
+        assert!(blocks.contains(&(drake, vec![image])));
+        assert!(blocks.contains(&(ogre, vec![])));
+    }
+
+    #[test]
+    fn wurmcoil_copies_trade_in_combat_and_both_trigger() {
+        let mut s = five_color_setup(&[IMAGE, "Wurmcoil Engine"]);
+        let engine = s.force_permanent_on_battlefield(1, "Wurmcoil Engine");
+        let image = copy(&mut s, engine);
+        let cards = [card_of(&s, image), card_of(&s, engine)];
+        clear_summoning_sickness(&mut s, image);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, image);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        s.advance_to_step(StepKind::EndOfCombat);
+        for (player, card) in cards.into_iter().enumerate() {
+            s.assert_life(player, 26);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+            assert_eq!(
+                s.battlefield_permanents_named(player, "Phyrexian Wurm Token")
+                    .len(),
+                2
+            );
+        }
+    }
+
+    #[test]
+    fn targeted_image_dies_as_wurmcoil_or_returns_through_persist() {
+        for name in ["Wurmcoil Engine", "Kitchen Finks"] {
+            let mut s = five_color_setup(&[IMAGE, name, "Unsummon"]);
+            let original = s.force_permanent_on_battlefield(1, name);
+            let image = copy(&mut s, original);
+            let card = card_of(&s, image);
+            cast(&mut s, "Unsummon");
+            assert!(s.choose_target(Target::Permanent(image)));
+            if name == "Kitchen Finks" {
+                pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+                assert!(s.choose_target(Target::Permanent(original)));
+                settle(&mut s);
+                let returned = permanent_of(&s, card).unwrap();
+                assert_ne!(image, returned);
+                assert_eq!(s.game().characteristics(returned).pt(), (2, 1));
+                s.assert_life(0, 24);
+            } else {
+                settle(&mut s);
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+                assert_eq!(
+                    s.battlefield_permanents_named(0, "Phyrexian Wurm Token")
+                        .len(),
+                    2
+                );
+            }
+            assert_eq!(s.battlefield_permanents_named(1, name), [original]);
+        }
+    }
+
+    #[test]
+    fn image_copies_the_transformed_face_and_keeps_its_sacrifice_trigger() {
+        let mut s = five_color_setup(&[IMAGE, "Huntmaster of the Fells", "Unsummon"]);
+        let huntmaster = s.force_permanent_on_battlefield(1, "Huntmaster of the Fells");
+        s.game_mut().transform_permanent(
+            huntmaster,
+            managym::flow::zones::TransformCause::Instruction,
+        );
+        stack_departures(&mut s);
+        settle(&mut s);
+        s.assert_life(0, 18);
+        let image = copy(&mut s, huntmaster);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Ravager of the Fells"),
+            [image]
+        );
+        let card = card_of(&s, image);
+        cast(&mut s, "Unsummon");
+        assert!(s.choose_target(Target::Permanent(image)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn only_kindred_keeps_illusion_when_animation_is_not_copied() {
+        for name in ["Chimeric Staff", "Cloak and Dagger"] {
+            let mut s = five_color_setup(&[IMAGE, name, "Ensoul Artifact", "Disenchant"]);
+            s.game_mut().mana_payment[0] = ManaPayment::Auto;
+            let artifact = s.force_permanent_on_battlefield(0, name);
+            cast(&mut s, "Ensoul Artifact");
+            assert!(s.choose_target(Target::Permanent(artifact)));
+            settle(&mut s);
+            let image = copy(&mut s, artifact);
+            assert!(s.game().characteristics(artifact).types.is_creature());
+            let view = s.game().characteristics(image);
+            assert!(view.types.is_artifact() && !view.types.is_creature());
+            assert_eq!(
+                view.subtypes.iter().any(|t| t == "Illusion"),
+                name == "Cloak and Dagger"
+            );
+            if name == "Cloak and Dagger" {
+                for subtype in ["Rogue", "Equipment"] {
+                    assert!(view.subtypes.iter().any(|t| t == subtype));
+                }
+            }
+            cast(&mut s, "Disenchant");
+            assert!(s.choose_target(Target::Permanent(image)));
+            resolve_top(&mut s);
+            assert!(s.game().state.permanents[image].is_none());
+            assert_eq!(
+                s.game().state.stack_objects.len(),
+                1,
+                "Disenchant still pending"
+            );
+            settle(&mut s);
+        }
+    }
+}
+
+/// CR 702.103d. The Horde checks the announced spell's types.
+#[test]
+fn garruks_horde_allows_only_the_creature_profile_of_bestow() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_top},
+        play::cast_profiles,
+    };
+    use managym::state::card::{SpellProfile, TextSwap};
+
+    let name = "Springheart Nantuko";
+    let mut s = five_color_setup(&["Garruk's Horde", name]);
+    s.force_permanent_on_battlefield(0, "Garruk's Horde");
+    let hand = force_new_card_in_hand(&mut s, 0, name);
+    let top = pin_top(&mut s, &[name])[0];
+    assert!(cast_profiles(&mut s, hand).contains(&SpellProfile::Swapped(TextSwap::Bestow)));
+    assert_eq!(cast_profiles(&mut s, top), [SpellProfile::Front]);
+}
+
+/// Grand Abolisher: during its controller's turn the opponent can't cast
+/// spells or activate abilities of battlefield artifacts, creatures or
+/// enchantments, mana abilities included (CR 602.5, 605.3a); abilities of
+/// cards in other zones and every ability on the opponent's own turn stay open.
+mod grand_abolisher {
+    use crate::support::{
+        game::{five_color_unfunded_setup, Scenario},
+        inspect::{can_activate, can_activate_card, find_owned_card, has_action},
+    };
+    use managym::{agent::action::ActionType, flow::turn::StepKind, state::game_object::PlayerId};
+
+    /// The opponent holds Fuel the Flames (cycling {2}) and a Clue, with
+    /// either a Sol Ring or two Forests as their only mana, an empty pool.
+    fn setup(mana: &[&str]) -> Scenario {
+        let mut s = five_color_unfunded_setup(&["Grand Abolisher", "Sol Ring", "Fuel the Flames"]);
+        s.force_permanent_on_battlefield(0, "Grand Abolisher");
+        for name in mana {
+            s.force_permanent_on_battlefield(1, name);
+        }
+        s.force_card_in_hand(1, "Fuel the Flames");
+        s.game_mut()
+            .create_token("token.clue", PlayerId(1))
+            .unwrap();
+        s
+    }
+
+    fn opponent_has_priority(s: &mut Scenario) {
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    }
+
+    fn cycler(s: &Scenario) -> managym::state::game_object::ObjectId {
+        find_owned_card(s, 1, "Fuel the Flames")
+    }
+
+    #[test]
+    fn opponent_cannot_cast_spells_or_activate_permanents_of_those_types() {
+        let mut s = setup(&["Sol Ring"]);
+        s.set_player_mana_pool(1, "5");
+        opponent_has_priority(&mut s);
+        let clue = s.battlefield_permanents_named(1, "Clue Token")[0];
+        assert!(!can_activate(&s, clue));
+        assert!(!has_action(&s, |a| a.action_type() == ActionType::PriorityCastSpell));
+    }
+
+    #[test]
+    fn mana_abilities_of_artifacts_are_barred_but_cards_in_hand_still_cycle_with_lands() {
+        // Ruling: cycling is an ability of a card in hand, not of a permanent.
+        let mut s = setup(&["Forest", "Forest"]);
+        opponent_has_priority(&mut s);
+        assert!(can_activate_card(&s, cycler(&s)));
+
+        // Sol Ring's mana ability can't pay for it (CR 605.3a).
+        let mut s = setup(&["Sol Ring"]);
+        opponent_has_priority(&mut s);
+        assert!(!can_activate_card(&s, cycler(&s)));
+    }
+
+    /// CR 113.6: a static ability of a permanent works only on the
+    /// battlefield, so Grand Abolisher in hand or library bars nothing.
+    #[test]
+    fn grand_abolisher_in_hand_or_library_bars_nothing() {
+        for in_hand in [false, true] {
+            let mut s =
+                five_color_unfunded_setup(&["Grand Abolisher", "Sol Ring", "Fuel the Flames"]);
+            if in_hand {
+                s.force_card_in_hand(0, "Grand Abolisher");
+            }
+            s.force_permanent_on_battlefield(1, "Sol Ring");
+            s.force_card_in_hand(1, "Fuel the Flames");
+            opponent_has_priority(&mut s);
+            assert!(can_activate_card(&s, cycler(&s)), "in_hand={in_hand}");
+        }
+    }
+
+    #[test]
+    fn the_restriction_ends_on_the_opponents_own_turn() {
+        let mut s = setup(&["Sol Ring"]);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_activate_card(&s, cycler(&s)));
+        let clue = s.battlefield_permanents_named(1, "Clue Token")[0];
+        assert!(can_activate(&s, clue));
+    }
+
+    /// Ruling 2011-09-22: only activated abilities and spells are barred;
+    /// the opponent's triggered abilities still fire on the Abolisher's turn.
+    #[test]
+    fn opponent_triggered_abilities_still_fire_on_the_abolishers_turn() {
+        use crate::support::{inspect::library_card, play::move_and_settle};
+        use managym::state::zone::ZoneType;
+        let mut s =
+            five_color_unfunded_setup(&["Grand Abolisher", "Weftstalker Ardent", "Fireshrieker"]);
+        s.force_permanent_on_battlefield(0, "Grand Abolisher");
+        s.force_permanent_on_battlefield(1, "Weftstalker Ardent");
+        let artifact = library_card(&s, 1, "Fireshrieker");
+        move_and_settle(&mut s, artifact, ZoneType::Battlefield);
+        s.assert_life(0, 19);
+    }
+
+    /// Ruling 2011-09-22: static abilities are unaffected too. The
+    /// opponent's Torpor Orb still stops the Abolisher player's own
+    /// Chupacabra trigger on that player's turn.
+    #[test]
+    fn opponent_static_abilities_still_apply_on_the_abolishers_turn() {
+        use crate::support::play::enter_and_settle;
+        let mut s = five_color_unfunded_setup(&[
+            "Grand Abolisher",
+            "Torpor Orb",
+            "Ravenous Chupacabra",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Grand Abolisher");
+        s.force_permanent_on_battlefield(1, "Torpor Orb");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_and_settle(&mut s, "Ravenous Chupacabra");
+        assert!(s.game().state.permanents[ogre].is_some());
+    }
+}
+
+#[test]
+fn titanic_growth_gives_plus_four_plus_four_until_end_of_turn() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::pt_modifications,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Titanic Growth", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Titanic Growth");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, ogre), (4, 4));
 }

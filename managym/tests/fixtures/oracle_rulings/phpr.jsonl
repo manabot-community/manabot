@@ -1,0 +1,1 @@
+{"card":"phpr.mana_crypt","published_at":"2020-08-07","ruling_hash":"f250de18bb57","status":"tested","summary":"No priority passes between a lost flip and the damage.","test":"cards::phpr::mana_crypt_deals_three_damage_only_on_a_lost_flip_and_replays_deterministically"}

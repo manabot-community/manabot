@@ -78,6 +78,27 @@
     "text_box": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Swamp or Mountain card, put it onto the battlefield, then shuffle."
   },
   {
+    "key": "ons.chain_of_smog",
+    "scryfall_id": "6bfe64f9-8b03-41f6-a47b-fade397ad9d1",
+    "name": "Chain of Smog",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ForPlayer",
+        "player": {"Target": {"players": "AnyPlayer"}},
+        "effects": [
+          {"effect": "Discard", "count": 2},
+          {
+            "effect": "May",
+            "effects": [{"effect": "CopySpell", "what": "This", "targets": "MayChooseNew"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target player discards two cards. That player may copy this spell and may choose a new target for that copy."
+  },
+  {
     "key": "ons.daunting_defender",
     "scryfall_id": "38737f38-26bd-417c-b6b4-53f26e4e8044",
     "name": "Daunting Defender",

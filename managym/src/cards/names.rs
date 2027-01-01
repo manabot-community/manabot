@@ -242,7 +242,7 @@ impl NameVocabulary {
         &self.artifacts
     }
 
-    fn catalog_row(&self, scope: NameScope, row: usize) -> usize {
+    pub(crate) fn catalog_row(&self, scope: NameScope, row: usize) -> usize {
         match scope.filter {
             NameFilter::Any => row,
             NameFilter::ArtifactOnly => self.artifacts[row],

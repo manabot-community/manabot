@@ -1,8 +1,8 @@
 //! Exact, viewer-scoped facts about library positions, counted from the top.
 //!
 //! A private permutation or an unspecified departure forgets positions. It
-//! never replaces them with claims about a set of possible places. Hand
-//! minima remain on Player; both kinds of fact name definitions, not objects.
+//! never replaces them with claims about a set of possible places. Like hand
+//! minima, these facts name definitions, not objects.
 
 use std::collections::{BTreeMap, BTreeSet};
 

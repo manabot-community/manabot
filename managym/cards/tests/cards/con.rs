@@ -214,7 +214,7 @@ fn path_to_exile_fizzles_against_a_target_that_became_illegal() {
 fn crucible_rotting_rats_unearths_with_haste_and_exiles_at_end_step() {
     use crate::support::game::{five_color_setup, plant_in_graveyard};
     use crate::support::inspect::{keywords, permanent_of, zone_of};
-    use crate::support::play::{activate_card, pay_rest, settle};
+    use crate::support::play::{activate_card, attack_with, pay_rest, settle};
     use managym::flow::turn::StepKind;
     use managym::state::card::Keyword;
     use managym::state::zone::ZoneType;
@@ -226,7 +226,11 @@ fn crucible_rotting_rats_unearths_with_haste_and_exiles_at_end_step() {
     settle(&mut s);
     let rat = permanent_of(&s, card).unwrap();
     assert!(keywords(&s, rat).has(Keyword::Haste));
+    let life = s.life(1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, rat);
     s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.life(1), life - 1);
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }
@@ -287,4 +291,119 @@ fn crucible_rotting_rats_unearth_replaces_bounce_but_allows_an_exile_and_return(
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
     assert_eq!(permanent_of(&s, rat), Some(returned));
+}
+
+/// Noble Hierarch (CR 702.83a): exalted gives a lone attacker +1/+1 for each instance
+/// and taps for any of GWU, and no other color.
+mod noble_hierarch {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_to_hand},
+        play::{attack_with, attack_with_group, castable, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    #[test]
+    fn a_lone_attacker_gets_plus_one_plus_one_per_instance() {
+        for (attackers, hierarchs, expected) in [(1, 1, (3, 3)), (2, 1, (2, 2)), (1, 2, (4, 4))] {
+            let mut s = five_color_setup(&["Noble Hierarch", "Gray Ogre", "Hill Giant"]);
+            for _ in 0..hierarchs {
+                s.force_permanent_on_battlefield(0, "Noble Hierarch");
+            }
+            let ogres =
+                ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(0, name));
+            for ogre in ogres {
+                clear_summoning_sickness(&mut s, ogre);
+            }
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+            if attackers == 1 {
+                attack_with(&mut s, ogres[0]);
+            } else {
+                attack_with_group(&mut s, &ogres);
+            }
+            settle(&mut s);
+            assert_eq!(s.game().characteristics(ogres[0]).pt(), expected);
+        }
+    }
+
+    #[test]
+    fn counts_declared_attackers_only() {
+        crate::support::cards::exalted_counts_declared_attackers("Noble Hierarch");
+    }
+
+    #[test]
+    fn taps_for_exactly_its_three_colors() {
+        for (color, spell) in [
+            ('W', "Healer's Hawk"),
+            ('U', "Wind Drake"),
+            ('B', "Typhoid Rats"),
+            ('R', "Raging Goblin"),
+            ('G', "Llanowar Elves"),
+        ] {
+            let mut s = five_color_setup(&["Noble Hierarch", spell]);
+            let hierarch = s.force_permanent_on_battlefield(0, "Noble Hierarch");
+            clear_summoning_sickness(&mut s, hierarch);
+            // Wind Drake is {2}{U}: the pool pays its generic part.
+            s.set_player_mana_pool(0, if color == 'U' { "2" } else { "0" });
+            let id = move_to_hand(&mut s, spell);
+            assert_eq!(castable(&mut s, id), "GWU".contains(color), "{color}");
+        }
+    }
+}
+
+/// Knight of the Reliquary counts land cards in its owner's graveyard, and
+/// sacrifices only a Forest or Plains to fetch any land untapped.
+#[test]
+fn knight_of_the_reliquary_grows_and_sacrifices_only_forest_or_plains() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{library_card, offered_cards, tapped},
+        play::{activate, resolve_everything, select_card},
+    };
+
+    let mut s = five_color_setup(&["Knight of the Reliquary"]);
+    let knight = s.force_permanent_on_battlefield(0, "Knight of the Reliquary");
+    clear_summoning_sickness(&mut s, knight);
+    assert_eq!(s.game().characteristics(knight).pt(), (2, 2));
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    plant_in_graveyard(&mut s, 0, "Forest");
+    plant_in_graveyard(&mut s, 0, "Mountain");
+    plant_in_graveyard(&mut s, 1, "Island");
+    assert_eq!(s.game().characteristics(knight).pt(), (4, 4));
+
+    let forest_object = s.game().permanent_object(forest).unwrap();
+    let mountain_object = s.game().permanent_object(mountain).unwrap();
+    let swamp = library_card(&s, 0, "Swamp");
+    activate(&mut s, knight, 0);
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&forest_object));
+    assert!(!offered.contains(&mountain_object));
+    select_card(&mut s, forest_object);
+    s.advance_until(
+        |s| offered_cards(s).contains(&swamp),
+        "land search".to_string(),
+    );
+    select_card(&mut s, swamp);
+    resolve_everything(&mut s);
+    let fetched = s.battlefield_permanents_named(0, "Swamp");
+    assert_eq!(fetched.len(), 1);
+    assert!(!tapped(&s, fetched[0]));
+    assert_eq!(s.game().characteristics(knight).pt(), (5, 5));
+}
+
+/// Knight of the Reliquary's +1/+1 per graveyard land applies only on the
+/// battlefield; in hand or the graveyard it stays its printed 2/2.
+#[test]
+fn knight_of_the_reliquary_is_two_by_two_off_the_battlefield_until_lands_are_in_the_graveyard() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+
+    let mut s = five_color_setup(&["Knight of the Reliquary"]);
+    let in_hand = force_new_card_in_hand(&mut s, 0, "Knight of the Reliquary");
+    let in_graveyard = plant_in_graveyard(&mut s, 0, "Knight of the Reliquary");
+    plant_in_graveyard(&mut s, 0, "Forest");
+    plant_in_graveyard(&mut s, 0, "Mountain");
+    assert_eq!(s.game().object_pt(in_hand), (2, 2));
+    assert_eq!(s.game().object_pt(in_graveyard), (2, 2));
+    let on_board = s.force_permanent_on_battlefield(0, "Knight of the Reliquary");
+    assert_eq!(s.game().characteristics(on_board).pt(), (4, 4));
 }

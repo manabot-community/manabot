@@ -102,10 +102,25 @@ def test_biogenic_upgrade_keeps_unequal_shares_by_slot_when_copy_retargets() -> 
         policy = Policy(32, 4, depth=1).eval()
         enable_messages(policy)
     prepared = policy.prepare(first)
-    logits, value = policy(prepared)
+    offers = prepared.offer_edges
+    assert not torch.equal(
+        prepared.edge_literal[offers[0]], prepared.edge_literal[offers[1]]
+    )
+    with torch.enable_grad():
+        logits, value = policy(prepared)
+        (score_grad,) = torch.autograd.grad(
+            logits[0] - logits[1], policy.score[-1].weight
+        )
     assert prepared.actions == tuple(amounts.values())
     assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
-    assert not torch.isclose(logits[0], logits[1])
+    # Read the 32-dim penultimate score difference via d(logits[0] - logits[1])/dW
+    # so catalog vocab growth cannot cancel the signal in one 1D random projection.
+    assert score_grad.norm() > 1e-3
+    blank_offers = replace(
+        prepared, edge_literal=torch.zeros_like(prepared.edge_literal)
+    )
+    blank_logits, _ = policy(blank_offers)
+    torch.testing.assert_close(blank_logits[0], blank_logits[1])
     originals = []
     for share in (1, 2):
         branch = env.clone_env()
@@ -170,7 +185,9 @@ def test_biogenic_upgrade_keeps_unequal_shares_by_slot_when_copy_retargets() -> 
         replace(p, edge_literal=torch.zeros_like(p.edge_literal)) for p in (left, right)
     ]
     programs = policy.encode_programs(left.programs)
-    a, b, a_blank, b_blank = board_nodes(policy, [left, right, *amounts_blank], programs)
+    a, b, a_blank, b_blank = board_nodes(
+        policy, [left, right, *amounts_blank], programs
+    )
     assert not torch.allclose(a, b)
     torch.testing.assert_close(a_blank, b_blank)
 

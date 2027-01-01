@@ -8,3 +8,4 @@ ons.flooded_strand
 ons.polluted_delta
 ons.windswept_heath
 ons.wooded_foothills
+ons.chain_of_smog

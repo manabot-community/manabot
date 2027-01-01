@@ -226,3 +226,95 @@ fn ashcoat_offers_no_mill_from_a_short_library() {
         assert!(!hand(&s, 0).is_empty());
     }
 }
+
+mod primeval_herald {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{library_card, offered_cards, permanent_of, tapped, zone_of},
+        play::{choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    /// Entering offers basic lands only and puts the chosen one onto the
+    /// battlefield tapped.
+    #[test]
+    fn enters_fetching_a_basic_land_tapped() {
+        let mut s = five_color_setup(&["Primeval Herald", "Forest", "Gray Ogre"]);
+        enter_battlefield(&mut s, "Primeval Herald");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        let forest = library_card(&s, 0, "Forest");
+        let ogre = library_card(&s, 0, "Gray Ogre");
+        assert!(offered_cards(&s).contains(&forest));
+        assert!(!offered_cards(&s).contains(&ogre));
+        select_card(&mut s, forest);
+        settle(&mut s);
+        let land = permanent_of(&s, crate::support::inspect::now(&s, forest)).expect("fetched");
+        assert!(tapped(&s, land));
+    }
+
+    /// Declining the "may" leaves the library alone.
+    #[test]
+    fn may_decline_fetches_nothing() {
+        let mut s = five_color_setup(&["Primeval Herald", "Forest"]);
+        enter_battlefield(&mut s, "Primeval Herald");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        let forest = library_card(&s, 0, "Forest");
+        assert_eq!(zone_of(&s, forest), Some(ZoneType::Library));
+    }
+}
+
+/// Cranial Insertion 4318#q18 (CR 113.7a).
+#[test]
+fn mild_mannered_librarian_still_draws_when_destroyed_in_response() {
+    use crate::support::{inspect::zone_of, play::cast};
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Mild-Mannered Librarian", "Murder"]);
+    let librarian = s.force_permanent_on_battlefield(0, "Mild-Mannered Librarian");
+    let card = card_of(&s, librarian);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "3G");
+    activate(&mut s, librarian, 0);
+    s.set_player_mana_pool(0, "1BB");
+    cast(&mut s, "Murder");
+    assert!(s.choose_target(Target::Permanent(librarian)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Cranial Insertion 3912#q1: Kogla's ability needs a Human, so it only saves
+/// the Librarian when the Librarian's becomes-a-Werewolf ability resolves after it.
+#[test]
+fn kogla_returns_the_librarian_only_while_it_is_still_a_human() {
+    use managym::state::game_object::Target;
+    for kogla_first in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Mild-Mannered Librarian", "Kogla, the Titan Ape"]);
+        let librarian = s.force_permanent_on_battlefield(0, "Mild-Mannered Librarian");
+        let kogla = s.force_permanent_on_battlefield(0, "Kogla, the Titan Ape");
+        s.set_player_mana_pool(0, if kogla_first { "1G" } else { "3G" });
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let kogla_ability = |s: &mut crate::support::game::Scenario| {
+            activate(s, kogla, 0);
+            assert!(s.choose_target(Target::Permanent(librarian)));
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        };
+        if kogla_first {
+            kogla_ability(&mut s);
+            s.set_player_mana_pool(0, "3G");
+            activate(&mut s, librarian, 0);
+        } else {
+            activate(&mut s, librarian, 0);
+            s.set_player_mana_pool(0, "1G");
+            kogla_ability(&mut s);
+        }
+        settle(&mut s);
+        let back = s
+            .battlefield_permanents_named(0, "Mild-Mannered Librarian")
+            .is_empty();
+        assert_eq!(back, !kogla_first, "kogla_first={kogla_first}");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1 + usize::from(back));
+    }
+}

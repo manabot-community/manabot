@@ -191,7 +191,8 @@ fn attack_triggers_distinguish_you_and_your_planeswalker() {
     use crate::support::{game::inject_ability, inspect::card_of};
     use managym::state::{
         ability::{
-            Ability, Actor, AttackSize, AttackedKind, Effect, Per, TriggerCondition, TriggerSubject,
+            Actor, AttackSize, AttackedKind, Effect, Per, TriggerCondition, TriggerSubject,
+            TriggeredAbility,
         },
         predicate::CardPredicate,
     };
@@ -205,7 +206,7 @@ fn attack_triggers_distinguish_you_and_your_planeswalker() {
             inject_ability(
                 &mut s,
                 object,
-                Ability::Triggered {
+                TriggeredAbility {
                     condition: TriggerCondition::Attacks {
                         subject: TriggerSubject::matching(
                             Actor::Opponent,

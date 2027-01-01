@@ -1,4 +1,5 @@
+m12.hunters_insight
 m12.jade_mage
 m12.rune_scarred_demon
 m12.rusted_sentinel
-m12.hunters_insight
+m12.titanic_growth

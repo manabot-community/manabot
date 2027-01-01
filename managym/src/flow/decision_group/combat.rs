@@ -60,7 +60,9 @@ impl DecisionGroupKind for DeclarationKind {
                 .filter_map(|(creature, is_suppressed)| {
                     let keep = !is_suppressed
                         || (*self == DeclarationKind::Attackers
-                            && game.attacker_must_attack_in_declaration(creature, &order));
+                            && game
+                                .declaration_obligation(creature, Some(&order))
+                                .must_attack());
                     keep.then_some(creature)
                 })
                 .collect()
@@ -70,24 +72,37 @@ impl DecisionGroupKind for DeclarationKind {
         }
         match *self {
             DeclarationKind::Attackers => {
-                let can_attack: Vec<ObjectRenderId> = game
+                // CR 701.43a: exerting is chosen as the attack is declared, so a
+                // grouped plan (which carries no exert flag) would hide the offer.
+                if game.any_can_exert_as_attacks(active_order.iter().copied()) {
+                    return None;
+                }
+                let defenders: Vec<_> = game
                     .declaration_targets(game.active_player())
                     .filter_map(|target| match target {
-                        AttackTarget::Permanent(object) => {
-                            game.object_event_ref(object).map(Into::into)
-                        }
+                        AttackTarget::Permanent(object) => game
+                            .object_event_ref(object)
+                            .map(|event| (target, ObjectRenderId::from(event))),
                         _ => None,
                     })
                     .collect();
                 Some(DecisionSpec::DeclareAttackers {
                     declarable: active_order
                         .iter()
-                        .map(|creature| AttackerItem {
-                            item: game.permanent_render_id(*creature),
-                            label: game.permanent_label(*creature),
-                            can_attack: can_attack.clone(),
-                            must_attack: game
-                                .attacker_must_attack_in_declaration(*creature, &active_order),
+                        .map(|creature| {
+                            let obligation =
+                                game.declaration_obligation(*creature, Some(&active_order));
+                            AttackerItem {
+                                item: game.permanent_render_id(*creature),
+                                label: game.permanent_label(*creature),
+                                can_attack: defenders
+                                    .iter()
+                                    .filter_map(|&(target, id)| {
+                                        obligation.allows_target(target).then_some(id)
+                                    })
+                                    .collect(),
+                                must_attack: obligation.must_attack(),
+                            }
                         })
                         .collect(),
                     committed: game.declared_attackers(),
@@ -506,6 +521,7 @@ impl Game {
                     ([attacker], _) | (_, [attacker]) => {
                         format!("{label} must block {}.", self.permanent_label(*attacker))
                     }
+                    (_, []) => format!("{label} must block."),
                     _ => format!("{label} must block an attacker that requires it."),
                 }
             }
@@ -596,14 +612,23 @@ impl Game {
             // The declaration waits on its attack tax (CR 508.1h): the
             // creatures are declared and the payment is the next decision.
             DeclarationKind::Attackers
+                if position.state.combat.as_ref().is_some_and(|combat| {
+                    combat.attack_tax_charged || !combat.enlist_asked.is_empty()
+                }) =>
+            {
+                DecisionOutcome::DeclareAttackers {
+                    attackers: position.declared_attackers(),
+                }
+            }
+            DeclarationKind::Blockers
                 if position
                     .state
                     .combat
                     .as_ref()
-                    .is_some_and(|combat| combat.attack_tax_charged) =>
+                    .is_some_and(|combat| combat.block_tax_charged) =>
             {
-                DecisionOutcome::DeclareAttackers {
-                    attackers: position.declared_attackers(),
+                DecisionOutcome::DeclareBlockers {
+                    blocks: position.declared_blocks(),
                 }
             }
             DeclarationKind::Attackers => DecisionOutcome::DeclareAttackers {
@@ -819,6 +844,7 @@ impl AttackPlanNormalizer {
             player,
             permanent: asked,
             attack,
+            exert: false,
         };
         let action_index = space.actions.iter().position(|action| *action == wanted);
         Some(NormalizedAttackStep {

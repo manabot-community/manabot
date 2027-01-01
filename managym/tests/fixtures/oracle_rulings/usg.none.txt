@@ -1,6 +1,11 @@
+usg.annul
+usg.bedlam
 usg.blanchwood_armor
 usg.duress
-usg.telepathy
-usg.annul
+usg.exhume
+usg.gaeas_cradle
 usg.phyrexian_tower
-usg.bedlam
+usg.serras_sanctum
+usg.telepathy
+usg.tolarian_academy
+usg.voltaic_key

@@ -21,6 +21,7 @@ export interface CardState {
   /** Mana cost of the active prototype characteristics. */
   prototype_cost?: string | null;
   printed_loyalty?: number | null;
+  printed_defense?: number | null;
   text_box?: string;
   id: number;
   registry_key: number;
@@ -36,6 +37,7 @@ export interface CardState {
   face_down?: boolean;
   drawn_this_turn?: boolean;
   put_into_graveyard_this_turn?: boolean;
+  graveyard_rank?: number;
   from_battlefield_this_turn?: boolean;
   discarded_this_turn?: boolean;
   /** The permission to play this card from its current zone, when it has one. */
@@ -92,6 +94,8 @@ export interface CastPermission {
   put_lore_counter_on_source?: boolean;
   /** Ends as the permitted player's next end step begins. */
   until_your_next_end_step?: boolean;
+  /** Ends as this player's next turn begins; the effect's controller. */
+  until_next_turn_of?: number;
   one_of?: boolean;
   /** What must hold to use it, such as "you control a Wizard". */
   condition?: string;
@@ -157,7 +161,10 @@ export type PermanentRestriction =
   | 'min_blockers'
   | 'cant_have_counters_put_on_it'
   | 'cant_be_sacrificed'
-  | 'cant_be_beamed_up';
+  | 'cant_be_beamed_up'
+  | 'cant_block_alone'
+  | 'cant_turn_face_up'
+  | 'cant_become_suspected';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
@@ -173,7 +180,9 @@ export interface PermanentState {
   color_sources?: string[];
   definition_key?: string;
   printed_loyalty?: number | null;
+  printed_defense?: number | null;
   loyalty_activated_this_turn?: boolean;
+  further_loyalty_activations_this_turn?: number;
   attacked_permanent?: number;
   /** Effective evergreen grants, keyed by keyword: granting permanent, effect timestamp, or counter. */
   keyword_grants?: Record<string, AbilityGrantView>;
@@ -194,16 +203,22 @@ export interface PermanentState {
   /** Power-up activations this object has used. */
   power_up_activations?: number;
   phased_out?: boolean;
-  /** Designations held, by lowercase name: harnessed, suspected, prepared. */
+  /** Designations held, by lowercase name. */
   designations?: string[];
+  /** Mana types last noted by the permanent's linked ability, e.g. blue, colorless. */
+  noted_mana_types?: string[];
   /** Class level; absent is level 1 or not a Class. */
   class_level?: number;
   /** Modes a modal trigger already chose on this permanent. */
   chosen_modes?: number[];
+  /** "Triggers only once" abilities already put on the stack (CR 603.2h). */
+  once_triggers_used?: number;
   /** "Once each turn" abilities this object has used this turn. */
   once_each_turn_used?: number;
   /** Firebending granted until end of turn. */
   granted_firebending?: number;
+  /** Total toxic value; omitted at zero. */
+  toxic?: number;
   text_box?: string;
   id: number;
   name: string | null;
@@ -221,6 +236,9 @@ export interface PermanentState {
   /** Counter kinds its controller put on it this turn (CR 122.6). */
   counters_put_this_turn?: string[];
   opponent_counters_put_this_turn?: string[];
+  /** A spell or ability its controller controlled targeted it this turn (CR 115.1). */
+  targeted_this_turn?: boolean;
+  opponent_targeted_this_turn?: boolean;
   has_dealt_damage?: boolean;
   has_dealt_damage_this_turn?: boolean;
   tapped_this_turn?: boolean;
@@ -262,12 +280,18 @@ export interface PermanentState {
   damaged_permanents?: number[];
   /** The Vehicles it crewed this turn. */
   crewed_vehicles?: number[];
+  /** The Mounts it saddled this turn. */
+  saddled_mounts?: number[];
   /** The permanents it chose, for its linked abilities. */
   chosen_permanents?: number[];
   ability_resolutions?: [number, number][];
   activation_resolutions?: [number, number][];
   /** It was dealt damage this turn. */
   dealt_damage_this_turn?: boolean;
+  /** Total damage dealt to it this turn, when a card reads it. */
+  damage_received_this_turn?: number;
+  /** Creatures that crewed it this turn, departed ones included. */
+  crewers_this_turn?: number;
   entered_this_turn?: boolean;
   /** Continuous effects on it, in timestamp order. */
   effects?: ContinuousEffect[];
@@ -291,7 +315,9 @@ export interface SideboardCard {
 
 export interface PlayerTurnHistory {
   attacked?: boolean;
+  attacked_player_or_planeswalker?: boolean;
   permanents_sacrificed?: number;
+  artifacts_sacrificed?: number;
   land_entered?: boolean;
   cards_drawn?: number;
   /** Bending kinds done this turn: bits water 1, earth 2, fire 4, air 8. */
@@ -301,6 +327,16 @@ export interface PlayerTurnHistory {
   life_gains?: number;
   life_gained?: number;
   creatures_died?: number;
+  /** Face-down permanents that entered this turn (CR 708.2). */
+  face_down_permanents_entered?: number;
+  /** Permanents turned face up this turn (CR 701.40). */
+  permanents_turned_face_up?: number;
+  /** Artifacts put into a graveyard from the battlefield this turn (CR 700.4). */
+  artifacts_died?: number;
+  /** Creature cards put into a graveyard this turn (CR 108.2b). */
+  creature_cards_put_into_graveyard?: number;
+  crimes_committed?: number;
+  creatures_exiled?: number;
   nontoken_creatures_died?: number;
   permanents_left?: number;
   nonland_permanents_left?: number;
@@ -330,6 +366,7 @@ export interface PlayerTurnHistory {
   max_attack_batch_power?: number;
   combat_phases?: number;
   end_steps?: number;
+  postcombat_mains?: number;
 }
 
 export type ManaExpiry = 'step' | 'end_of_combat' | 'end_of_turn';
@@ -345,12 +382,22 @@ export interface PlayerState {
   spent_graveyard_types?: [number, string][];
   /** Each source that dealt this player combat damage this turn, as it was then: registry key (null face down) and legendary. */
   combat_damage_sources?: [number | null, boolean][];
+  /** Damage this player's sources dealt this turn: combat, source color bits, amount. */
+  damage_dealt_this_turn?: [boolean, number, number][];
+  damage_sources_this_turn?: number;
   hand_only_until?: number;
   hexproof?: boolean;
   no_maximum_hand_size?: boolean;
   enduring_story?: boolean;
+  citys_blessing?: boolean;
+  ring_temptations?: number;
+  monarch?: boolean;
   /** Speed (CR 702.179); absent means no speed. */
   speed?: number;
+  /** Venture marker as [dungeon ordinal, room index] (CR 309.7); absent means none. */
+  venture_marker?: [number, number];
+  /** Bit per dungeon ordinal this player has completed (CR 309.7). */
+  completed_dungeons?: number;
   counters?: Record<string, number>;
   combat_mana?: number;
   inspected?: CardState[];
@@ -381,6 +428,8 @@ export interface PlayerState {
   noncombat_damage_taken_last_turn?: number;
   /** Spells this player cast this turn. */
   spells_cast?: number;
+  /** Spells this player cast this turn from their hand; zero unless a card in the game reads it. */
+  spells_cast_from_hand?: number;
   /** Spells this player cast during the preceding turn. */
   spells_cast_last_turn?: number;
   /** Extra turns this player will take after this one. */
@@ -389,6 +438,8 @@ export interface PlayerState {
   extra_turns_begun?: number;
   /** Whether this player has cast a spell in an earlier turn of the game. */
   cast_in_earlier_turn?: boolean;
+  /** Spell names this player has cast this game; a name cast twice repeats. */
+  names_cast?: string[];
   /** Additional combat phases still to come this turn. */
   additional_combats?: number;
   /** Additional upkeep steps still to come this turn. */
@@ -486,9 +537,18 @@ export interface StackEntryView {
   targets?: SubjectRef[];
   /** The announced value of X, when above zero. */
   x?: number;
+  kicked?: boolean;
+  additional_cost_count?: number;
+  phyrexian_paid_with_life?: number;
+  /** Spliced card names in resolution order. */
+  spliced_cards?: string[];
   /** The player or permanent a Sneak spell enters attacking. */
   sneak_defender?: SubjectRef;
   gift_recipient?: SubjectRef;
+  buyback?: boolean;
+  evidence_collected?: boolean;
+  /** CR 601.2i: the "as you cast this spell" condition held. */
+  cast_condition_met?: boolean;
   /** A prepare spell, including copies of a prepare spell. */
   from_prepared?: boolean;
   flash_cleanup_sacrifice?: boolean;
@@ -507,6 +567,7 @@ export interface PlayerControlView {
   player: number;
   controller: number;
   whole_turn: boolean;
+  extra_turn_after?: boolean;
   active: boolean;
   effective: boolean;
 }
@@ -521,7 +582,14 @@ export interface CombatView {
   after_main?: boolean;
 }
 
+export interface SkippedTurnActionView {
+  player_index: number;
+  source_id: number;
+  description: string;
+}
+
 export interface ScheduleView {
+  skipped_turn_actions?: SkippedTurnActionView[];
   extra_turns: number[];
   resume_with?: number;
   current_combat?: CombatView;
@@ -697,6 +765,8 @@ export const PRESENTATION_KIND_NAMES = [
   'lost',
   'life',
   'exiled',
+  'monarch',
+  'voted',
   'day_night',
   'token_created',
   'pt_changed',
@@ -859,6 +929,15 @@ export type PresentationKind =
   | {
       kind: 'exiled';
       objects: ObjectRenderId[];
+    }
+  | {
+      kind: 'voted';
+      player: number;
+      object: ObjectRenderId;
+    }
+  | {
+      kind: 'monarch';
+      player: number;
     }
   | {
       /** It became day or night (CR 732.2). */

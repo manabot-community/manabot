@@ -458,7 +458,9 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
     use managym::{
         agent::action::Action,
         state::{
-            ability::{Ability, Actor, Effect, TargetRequirement, TargetSpec, TriggerCondition},
+            ability::{
+                Actor, Effect, TargetRequirement, TargetSpec, TriggerCondition, TriggeredAbility,
+            },
             player::ManaPayment,
             predicate::CardPredicate,
         },
@@ -481,7 +483,7 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
     let object = card_of(&s, giant);
-    s.game_mut().state[object].abilities = vec![Ability::Triggered {
+    s.game_mut().state[object].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: None,
         program: Program::from(Modes {
@@ -504,6 +506,8 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
             when_kicked: None,
             costs: Vec::new(),
             escalate: None,
+            pawprint_budget: None,
+            pawprints: Vec::new(),
         }),
     }];
     s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -525,7 +529,9 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
     use managym::{
         agent::observation::Observation,
         state::{
-            ability::{Ability, Actor, Condition, Effect, ObjectSelector, TriggerCondition},
+            ability::{
+                Actor, Condition, Effect, ObjectSelector, TriggerCondition, TriggeredAbility,
+            },
             player::ManaPayment,
             predicate::CardPredicate,
         },
@@ -534,7 +540,7 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
     let object = card_of(&s, giant);
-    s.game_mut().state[object].abilities = vec![Ability::Triggered {
+    s.game_mut().state[object].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: Some(Condition::at_least(
             ObjectSelector::each_you_control(CardPredicate::creature()).count(),
@@ -550,6 +556,8 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
             when_kicked: None,
             costs: Vec::new(),
             escalate: None,
+            pawprint_budget: None,
+            pawprints: Vec::new(),
         }),
     }];
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -609,8 +617,8 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
         cards::{content_pack::default_content_pack, tokens::rules_tokens},
         state::{
             ability::{
-                Ability, Actor, Condition, Effect, ObjectSelector, TargetRequirement, TargetSpec,
-                TriggerCondition, TurnStep,
+                Actor, Condition, Effect, ObjectSelector, TargetRequirement, TargetSpec,
+                TriggerCondition, TriggeredAbility, TurnStep,
             },
             effect::Modification,
             game_object::Target,
@@ -638,13 +646,15 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
                 CounterKind::PlusOnePlusOne,
                 1,
             )),
+            otherwise: vec![],
         }],
     }];
     until_end_of_turn(
         &mut s,
         source,
-        Modification::GrantTriggered(Box::new(Ability::Triggered {
+        Modification::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::OnceEachTurn {
+                max: 1,
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
             },
             intervening_if: Some(condition.clone()),
@@ -760,6 +770,8 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
             when_kicked: None,
             costs: Vec::new(),
             escalate: None,
+            pawprint_budget: None,
+            pawprints: Vec::new(),
         })),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::ThisTurn,
@@ -880,8 +892,8 @@ fn batch_attack_trigger_binds_remembered_and_delayed_whenever_uses_shared_matche
         },
         state::{
             ability::{
-                Ability, Actor, AttackSize, AttackedKind, DelayedExpiry, DelayedFrequency, Effect,
-                ObjectSelector, Per, TriggerCondition, TriggerSubject,
+                Actor, AttackSize, AttackedKind, DelayedExpiry, DelayedFrequency, Effect,
+                ObjectSelector, Per, TriggerCondition, TriggerSubject, TriggeredAbility,
             },
             effect::Modification,
             predicate::CardPredicate,
@@ -904,7 +916,7 @@ fn batch_attack_trigger_binds_remembered_and_delayed_whenever_uses_shared_matche
     let opp_pw_obj = card_of(&s, opp_pw);
 
     // Printed Per::Batch attack trigger reading Remembered buffs only player-attackers.
-    s.game_mut().state[watcher_obj].abilities = vec![Ability::Triggered {
+    s.game_mut().state[watcher_obj].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::Attacks {
             subject: TriggerSubject::any(CardPredicate::creature()),
             per: Per::Batch,
@@ -986,8 +998,8 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
         agent::action::ActionType,
         state::{
             ability::{
-                Ability, Condition, Effect, ObjectSelector, Per, PlayerSelector, TargetRequirement,
-                TargetSpec, TriggerCondition, TriggerSubject,
+                Condition, Effect, ObjectSelector, Per, PlayerSelector, TargetRequirement,
+                TargetSpec, TriggerCondition, TriggerSubject, TriggeredAbility,
             },
             predicate::CardPredicate,
         },
@@ -998,7 +1010,7 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
         let giant_card = card_of(&s, giant);
         let spec = TargetSpec::creature_opponent_controls();
-        s.game_mut().state[giant_card].abilities = vec![Ability::Triggered {
+        s.game_mut().state[giant_card].abilities = vec![TriggeredAbility {
             condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
             intervening_if: None,
             program: vec![Effect::TargetClause {
@@ -1334,4 +1346,68 @@ fn cr_113_3d_unmet_possession_gate_grants_no_triggered_ability() {
             .len(),
         1
     );
+}
+
+#[test]
+fn remembered_attacker_checks_the_monarch_independently_of_the_watchers_controller() {
+    use crate::support::play::attack_with_group;
+    use managym::{
+        flow::trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
+        state::{
+            ability::{
+                AttackSize, AttackedKind, DelayedExpiry, DelayedFrequency, Effect, ObjectSelector,
+                Per, TriggerSubject,
+            },
+            binding::ObjectBinding,
+            effect::Modification,
+        },
+    };
+
+    for active in [0, 1] {
+        let defender = PlayerId(1 - active);
+        for monarch in [None, Some(PlayerId(active)), Some(defender)] {
+            let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
+            let source = s.force_permanent_on_battlefield(defender.0, "Hill Giant");
+            let source = card_of(&s, source);
+            let [chosen, other] = [(); 2].map(|_| {
+                let id = s.force_permanent_on_battlefield(active, "Gray Ogre");
+                clear_summoning_sickness(&mut s, id);
+                id
+            });
+            s.advance_to_active_step(active, StepKind::DeclareAttackers);
+            let object = card_of(&s, chosen);
+            s.game_mut().state.monarch = monarch;
+            s.game_mut().state.delayed_triggers.push(DelayedTrigger {
+                departed: None,
+                event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::Attacks {
+                    subject: TriggerSubject::Remembered,
+                    per: Per::Object,
+                    attackers: AttackSize::Any,
+                    attacked: Actor::You,
+                    attacked_kind: AttackedKind::Monarch,
+                    nth: None,
+                })),
+                controller: defender,
+                source_identity: AbilitySource::new(source, Some(source)),
+                remembered: vec![ObjectBinding {
+                    object,
+                    selection: None,
+                    known_to: [true; 2],
+                }],
+                effects: DelayedEffects::new(vec![Effect::until_end_of_turn(
+                    ObjectSelector::Remembered,
+                    Modification::pump(1, 0),
+                )]),
+                frequency: DelayedFrequency::EachMatch,
+                expiry: DelayedExpiry::ThisTurn,
+                x: 0,
+                source_transforms: None,
+            });
+            attack_with_group(&mut s, &[chosen, other]);
+            settle(&mut s);
+            let bonus = i32::from(monarch == Some(defender));
+            assert_eq!(s.game().characteristics(chosen).pt(), (2 + bonus, 2));
+            assert_eq!(s.game().characteristics(other).pt(), (2, 2));
+        }
+    }
 }

@@ -26,6 +26,7 @@ use crate::flow::combat::DeclarationKind;
 use crate::flow::decision::Decision;
 use crate::flow::event::GameEvent;
 use crate::flow::game::Game;
+use crate::flow::view::View;
 use crate::state::ability::LibraryEnd as StateLibraryEnd;
 use crate::state::game_object::{ObjectId, PlayerId};
 use crate::state::zone::ZoneType;
@@ -424,10 +425,11 @@ fn active_spec(game: &Game, viewer: PlayerId) -> DecisionSpec {
 /// Every hidden-zone object `viewer` can currently see: hands of seats sharing
 /// information with `viewer`, plus `library_inspection` across the
 /// suspended decision continuation.
-fn visible_hidden_objects(game: &Game, viewer: PlayerId) -> BTreeSet<ObjectId> {
+fn visible_hidden_objects(view: &View<'_>) -> BTreeSet<ObjectId> {
+    let game = view.game;
     let mut visible = BTreeSet::new();
     for seat in [PlayerId(0), PlayerId(1)] {
-        if game.shares_information(viewer, seat) {
+        if view.shares(seat) {
             for card in game.state.zone_cards(ZoneType::Hand, seat) {
                 visible.insert(game.state.object_of(card));
             }
@@ -438,7 +440,7 @@ fn visible_hidden_objects(game: &Game, viewer: PlayerId) -> BTreeSet<ObjectId> {
             .decisions()
             .filter_map(Decision::library_inspection)
         {
-            if game.shares_information(viewer, player) {
+            if view.shares(player) {
                 visible.extend(objects.iter().copied());
             }
         }
@@ -449,12 +451,12 @@ fn visible_hidden_objects(game: &Game, viewer: PlayerId) -> BTreeSet<ObjectId> {
 /// True when stepping from step `i` into step `i+1` crossed a hidden-info
 /// boundary (draw, reveal, RNG advance/shuffle, or newly visible hidden object).
 fn crossed_hidden_boundary(
-    position: &Game,
-    viewer: PlayerId,
+    view: &View<'_>,
     events_before: usize,
     rng_before: &ChaCha8Rng,
     visible_at_start: &BTreeSet<ObjectId>,
 ) -> bool {
+    let position = view.game;
     if position.state.rng != *rng_before {
         return true;
     }
@@ -466,7 +468,7 @@ fn crossed_hidden_boundary(
     }) {
         return true;
     }
-    let visible_now = visible_hidden_objects(position, viewer);
+    let visible_now = visible_hidden_objects(view);
     visible_now.iter().any(|id| !visible_at_start.contains(id))
 }
 
@@ -493,7 +495,7 @@ fn drive_preview<K: DecisionGroupKind>(
     let mut progress = kind.start(live, viewer, choice)?;
     let mut position = live.fork_observed();
     let obs_events_from = 0;
-    let visible_at_start = visible_hidden_objects(&position, viewer);
+    let visible_at_start = visible_hidden_objects(&position.view(viewer)?);
     let mut steps = Vec::new();
 
     while !position.is_game_over() && kind.continues(&position, viewer, &decision.spec, &progress) {
@@ -518,8 +520,7 @@ fn drive_preview<K: DecisionGroupKind>(
                 if !position.is_game_over()
                     && kind.continues(&position, viewer, &decision.spec, &progress)
                     && crossed_hidden_boundary(
-                        &position,
-                        viewer,
+                        &position.view(viewer)?,
                         events_before,
                         &rng_before,
                         &visible_at_start,
@@ -574,7 +575,7 @@ fn format_offer_label(
     let spell_name = |object: ObjectId| -> String {
         default_content_pack()
             .spell_definition(&game.state[object], action.spell_profile())
-            .map(|def| def.name.clone())
+            .map(|def| def.name.to_string())
             .unwrap_or_else(|| game.observed_object_name(object))
     };
     let perm_name = |permanent| -> String {
@@ -587,15 +588,22 @@ fn format_offer_label(
         Action::CastSpell { object, .. } => format!("Cast {}", spell_name(*object)),
         Action::PassPriority { .. } => "Pass priority".to_string(),
         Action::DeclareAttacker {
-            permanent, attack, ..
+            permanent,
+            attack,
+            exert,
+            ..
         } => {
             let name = perm_name(*permanent);
+            let exerted = if *exert { " (exert)" } else { "" };
             match attack {
                 Some(crate::flow::combat::AttackTarget::Permanent(object)) => {
-                    format!("Attack {} with {name}", game.observed_object_name(*object))
+                    format!(
+                        "Attack {} with {name}{exerted}",
+                        game.observed_object_name(*object)
+                    )
                 }
                 Some(crate::flow::combat::AttackTarget::Player(_)) => {
-                    format!("Attack with {name}")
+                    format!("Attack with {name}{exerted}")
                 }
                 None => format!("Don't attack with {name}"),
             }
@@ -630,13 +638,48 @@ fn format_offer_label(
                     .unwrap_or_else(|| game.observed_object_name(*object))
             )
         }
+        Action::UnlockDoor { object, door, .. } | Action::LockDoor { object, door, .. } => {
+            let verb = if matches!(action, Action::LockDoor { .. }) {
+                "Lock"
+            } else {
+                "Unlock"
+            };
+            let half = game.state[*object]
+                .copiable_face()
+                .split_halves()
+                .map(|(left, right)| {
+                    if *door == crate::state::permanent::RoomDoor::Left {
+                        left
+                    } else {
+                        right
+                    }
+                });
+            match half {
+                Some(half) => format!("{verb} {}", half.name),
+                None => format!("{verb} door"),
+            }
+        }
         Action::Suspend { object, .. } => {
             format!("Suspend {}", game.observed_object_name(*object))
         }
         Action::TakeCompanion { object, .. } => {
             format!("Take companion {}", game.observed_object_name(*object))
         }
-        Action::Plot { object, .. } => format!("Plot {}", game.observed_object_name(*object)),
+        // The priced label tells Fblthp's granted offer from the printed one.
+        Action::Plot {
+            player,
+            object,
+            granted,
+        } => {
+            let name = game.observed_object_name(*object);
+            match game.plot_cost(*player, *object, *granted) {
+                Some(cost) => format!(
+                    "Plot {name} {}",
+                    crate::agent::ability_description::cost_description(&cost)
+                ),
+                None => format!("Plot {name}"),
+            }
+        }
         Action::Foretell { object, .. } => {
             format!("Foretell {}", game.observed_object_name(*object))
         }
@@ -692,14 +735,15 @@ fn format_offer_label(
 }
 
 fn project_offers(
-    game: &Game,
-    actor: PlayerId,
+    visible: &View<'_>,
     frame: &crate::decision::DecisionFrame,
-) -> Vec<DecisionOffer> {
-    let subjects = game.decision_offer_subjects(actor);
-    let mut aliases = game.decision_offer_aliases(actor);
+) -> Result<Vec<DecisionOffer>, AgentError> {
+    let game = visible.game;
+    let subjects = game.try_decision_offer_subjects(visible)?;
+    let mut aliases = game.offer_aliases(visible);
+    let mut descriptions = crate::agent::ability_description::TriggerDescriptions::default();
     let space = game.action_space();
-    frame
+    Ok(frame
         .offers
         .iter()
         .enumerate()
@@ -713,9 +757,14 @@ fn project_offers(
             let label = space
                 .and_then(|s| {
                     s.actions.get(index).map(|action| {
-                        game.action_description(action).unwrap_or_else(|| {
-                            format_offer_label(game, s.kind, action, offer_subjects)
-                        })
+                        game.action_description_with_trigger(
+                            visible,
+                            action,
+                            game.action_trigger(action),
+                            &mut descriptions,
+                            None,
+                        )
+                        .unwrap_or_else(|| format_offer_label(game, s.kind, action, offer_subjects))
                     })
                 })
                 .unwrap_or_else(|| offer.label.clone());
@@ -727,24 +776,28 @@ fn project_offers(
                 aliases: offer_aliases,
             }
         })
-        .collect()
+        .collect())
 }
 
 impl Game {
-    fn build_decision(&self, frame: crate::decision::DecisionFrame) -> ActiveDecision {
+    fn build_decision(
+        &self,
+        frame: crate::decision::DecisionFrame,
+        visible: &View<'_>,
+    ) -> Result<ActiveDecision, AgentError> {
         let actor = PlayerId(frame.actor as usize);
-        let offers = project_offers(self, actor, &frame);
+        let offers = project_offers(visible, &frame)?;
         let address = DecisionAddress {
             viewer: actor.0,
             revision: frame.revision,
             fingerprint: frame.fingerprint,
         };
         let spec = active_spec(self, actor);
-        ActiveDecision {
+        Ok(ActiveDecision {
             address,
             offers,
             spec,
-        }
+        })
     }
 
     pub(crate) fn verify_step(&self, step: &DecisionStep) -> Result<(), AgentError> {
@@ -763,15 +816,12 @@ impl Game {
     /// acting player). Returns `None` when the game is over, there is no
     /// active chooser, or `viewer` is specified and is not the current actor.
     pub fn decision(&self, viewer: Option<PlayerId>) -> Option<ActiveDecision> {
-        if self.is_game_over() {
-            return None;
-        }
-        let frame = self.semantic_decision_frame().ok()?;
+        let (frame, visible) = self.decision_with_view().ok()?;
         let actor = PlayerId(frame.actor as usize);
         if viewer.is_some_and(|requested| requested != actor) {
             return None;
         }
-        Some(self.build_decision(frame))
+        self.build_decision(frame, &visible).ok()
     }
 
     /// Read-only preview of `choice`, optionally bound to `at` for optimistic
@@ -782,8 +832,8 @@ impl Game {
         at: Option<&DecisionAddress>,
         choice: &DecisionChoice,
     ) -> Result<DecisionPreview, AgentError> {
-        let frame = self
-            .semantic_decision_frame()
+        let (frame, visible) = self
+            .decision_with_view()
             .map_err(|error| AgentError(error.to_string()))?;
         let actor = PlayerId(frame.actor as usize);
         if let Some(expected) = at {
@@ -794,7 +844,7 @@ impl Game {
                 return Err(AgentError("stale or unauthorized decision".into()));
             }
         }
-        let decision = self.build_decision(frame);
+        let decision = self.build_decision(frame, &visible)?;
         if let &DecisionChoice::Single { offer_id } = choice {
             if offer_id >= decision.offers.len() {
                 return Ok(DecisionPreview::refused(
@@ -898,11 +948,10 @@ mod tests {
         let viewer = PlayerId(0);
         let events_before = base.state.events.len();
         let rng_before = base.state.rng.clone();
-        let visible_at_start = visible_hidden_objects(&base, viewer);
+        let visible_at_start = visible_hidden_objects(&base.view(viewer).unwrap());
 
         assert!(!crossed_hidden_boundary(
-            &base,
-            viewer,
+            &base.view(viewer).unwrap(),
             events_before,
             &rng_before,
             &visible_at_start
@@ -912,8 +961,7 @@ mod tests {
         let mut rng_moved = base.clone();
         let _ = rng_moved.state.rng_mut().next_u64();
         assert!(crossed_hidden_boundary(
-            &rng_moved,
-            viewer,
+            &rng_moved.view(viewer).unwrap(),
             events_before,
             &rng_before,
             &visible_at_start
@@ -922,12 +970,12 @@ mod tests {
         // 2. CardDrawn event.
         let mut drew = base.clone();
         drew.state.events.push(GameEvent::CardDrawn {
+            first_in_draw_step: false,
             player: viewer,
             nth_this_turn: 1,
         });
         assert!(crossed_hidden_boundary(
-            &drew,
-            viewer,
+            &drew.view(viewer).unwrap(),
             events_before,
             &rng_before,
             &visible_at_start
@@ -940,8 +988,7 @@ mod tests {
             definition: CardDefId(0),
         });
         assert!(crossed_hidden_boundary(
-            &revealed,
-            viewer,
+            &revealed.view(viewer).unwrap(),
             events_before,
             &rng_before,
             &visible_at_start
@@ -958,8 +1005,7 @@ mod tests {
             .state
             .place_object(unseen, viewer, ZoneType::Hand);
         assert!(crossed_hidden_boundary(
-            &gained_hand,
-            viewer,
+            &gained_hand.view(viewer).unwrap(),
             events_before,
             &rng_before,
             &visible_at_start

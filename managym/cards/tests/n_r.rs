@@ -16,6 +16,8 @@ mod nph;
 mod ody;
 #[path = "cards/ogw.rs"]
 mod ogw;
+#[path = "cards/onc.rs"]
+mod onc;
 #[path = "cards/one.rs"]
 mod one;
 #[path = "cards/ons.rs"]
@@ -28,8 +30,14 @@ mod otc;
 mod otj;
 #[path = "cards/p02.rs"]
 mod p02;
+#[path = "cards/pal04.rs"]
+mod pal04;
+#[path = "cards/pc2.rs"]
+mod pc2;
 #[path = "cards/pcy.rs"]
 mod pcy;
+#[path = "cards/phpr.rs"]
+mod phpr;
 #[path = "cards/pip.rs"]
 mod pip;
 #[path = "cards/pjou.rs"]

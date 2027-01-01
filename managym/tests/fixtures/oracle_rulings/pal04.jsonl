@@ -1,0 +1,2 @@
+{"card":"pal04.booster_tutor","published_at":"2020-02-29","ruling_hash":"894c501469c8","status":"tested","test":"cards::pal04::booster_tutor_adds_only_the_pick_and_it_can_be_cast","summary":"A previously unopened pack can be used only once."}
+{"card":"pal04.booster_tutor","published_at":"2020-02-29","ruling_hash":"e45d30feabd4","status":"tested","test":"cards::pal04::booster_tutor_adds_only_the_pick_and_it_can_be_cast","summary":"The pack may contain cards outside the format."}

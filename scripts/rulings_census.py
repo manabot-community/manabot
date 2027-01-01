@@ -201,19 +201,33 @@ def check(
         f"{statuses['needs']} needs, {statuses['out-of-scope']} out-of-scope",
         file=report,
     )
+    existing_tests: dict[str, list[str]] = {}
+    if dump_missing:
+        by_digest: dict[str, set[str]] = {}
+        for (_, digest), row in rows.items():
+            if row["status"] == "tested":
+                by_digest.setdefault(digest, set()).add(row["test"])
+        existing_tests = {digest: sorted(tests) for digest, tests in by_digest.items()}
     print(f"missing rulings: {len(missing)}", file=report)
     for card, digest in sorted(
         missing, key=lambda key: (key[0], expected[key][0], key[1])
     ):
         published_at, comment = expected[card, digest]
         if dump_missing:
+            prefill = classifications.get(digest, {})
+            hint = (
+                {"existing_tests": existing_tests[digest]}
+                if "status" not in prefill and digest in existing_tests
+                else {}
+            )
             print(
                 json.dumps(
                     {
                         "card": card,
                         "published_at": published_at,
                         "ruling_hash": digest,
-                        **classifications.get(digest, {}),
+                        **prefill,
+                        **hint,
                         "comment": comment,
                     },
                     ensure_ascii=False,

@@ -248,7 +248,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                     ability_set,
                     exiled_object,
                     turn,
-                    return_to: None,
+                    returns: managym::flow::trigger::ExileReturn::Never,
                 });
             }
             let id = game.lookup_current_permanent(source).unwrap();
@@ -302,7 +302,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                         ability_set,
                         exiled_object,
                         turn,
-                        return_to: None,
+                        returns: managym::flow::trigger::ExileReturn::Never,
                     });
                 } else {
                     game.state
@@ -356,6 +356,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 PlayerId(0),
                 [Affected::Player(PlayerId(0))],
                 Modification::replacement(ReplacementEffect::MultiplyTokens {
+                    predicate: Default::default(),
                     controlled_by: managym::state::ability::Actor::You,
                     multiplier: 2,
                 }),

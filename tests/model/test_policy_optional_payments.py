@@ -396,6 +396,10 @@ def test_wildborn_preserver_offers_payable_x_and_decline(policy: Policy) -> None
             payment = observe(branch)
             assert ask_text(payment)[0] == word("variant", "Effect::MayPay")
             assert printing(names, payment, source_permanent(payment)) == preserver
+            assert all(
+                literal_parts(option)[0].word != word("variant", "Action::Decline")
+                for option in offer_edges(payment)
+            )
             price = ask_terms(payment)
             assert mana_value(price) == x
             (pay,) = [

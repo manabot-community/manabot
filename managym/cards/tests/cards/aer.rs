@@ -3,7 +3,7 @@
 use crate::support::{
     game::{five_color_setup, five_color_setup_counts, set_counters},
     inspect::keywords,
-    play::{cast_owned, settle},
+    play::{cast_owned, settle, settle_targeting_opponent},
 };
 use managym::state::{card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType};
 
@@ -573,7 +573,7 @@ fn whir_of_invention_fetches_an_artifact_up_to_x_with_improvise() {
     let offered = offered_cards(&s);
     let names: Vec<_> = offered
         .iter()
-        .map(|o| s.game().state[*o].name.clone())
+        .map(|o| s.game().state[*o].name.to_string())
         .collect();
     assert!(
         names.iter().all(|n| n == "Sol Ring"),
@@ -1110,4 +1110,536 @@ fn tezzerets_touch_leaving_removes_its_artifact_from_combat() {
     assert!(!s.game().characteristics(ring).is_creature());
     let combat = s.game().state.combat.as_ref();
     assert!(combat.is_none_or(|c| !c.attackers().any(|a| a == ring)));
+}
+
+/// WotC ruling 2017-02-09: the target needs a strictly lesser mana value than the
+/// dying artifact had on the battlefield (CR 603.10a), so a mana value 3 Scrap
+/// Trawler offers mana value 1 and 2 artifact cards and never 3 or more.
+#[test]
+fn scrap_trawler_returns_only_strictly_lesser_artifact_cards() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, now, offered_targets},
+    };
+    let mut s = five_color_setup(&["Scrap Trawler", "Sol Ring", "Myr Retriever", "Gilded Lotus"]);
+    let trawler = s.force_permanent_on_battlefield(0, "Scrap Trawler");
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let retriever = plant_in_graveyard(&mut s, 0, "Myr Retriever");
+    let lotus = plant_in_graveyard(&mut s, 0, "Gilded Lotus");
+    let trawler = card_of(&s, trawler);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, trawler, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::GraveyardCard(now(&s, ring))));
+    assert!(offered.contains(&Target::GraveyardCard(now(&s, retriever))));
+    assert!(!offered.contains(&Target::GraveyardCard(now(&s, lotus))));
+    // Scrap Trawler itself reached the graveyard at mana value 3, so it is not lesser.
+    assert_eq!(offered.len(), 2);
+}
+
+/// A mana value 0 artifact leaving the battlefield gives Scrap Trawler no legal
+/// target, so its trigger is removed from the stack (CR 603.3d, CR 608.2b).
+#[test]
+fn scrap_trawler_trigger_is_removed_when_the_artifact_has_mana_value_zero() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, stack_text},
+    };
+    let mut s = five_color_setup(&["Scrap Trawler", "Mox Opal", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Scrap Trawler");
+    let opal = s.force_permanent_on_battlefield(0, "Mox Opal");
+    plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let opal = card_of(&s, opal);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, opal, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_ne!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::ChooseTarget
+    );
+    assert!(
+        !stack_text(&s).contains("Scrap Trawler"),
+        "trigger should be gone: {}",
+        stack_text(&s)
+    );
+}
+
+/// WotC ruling 2017-02-09: {X} in an object's mana cost is 0 on the battlefield
+/// and in a graveyard, so a Walking Ballista leaving gives Scrap Trawler no
+/// lesser target (CR 107.3m, CR 603.3d).
+#[test]
+fn scrap_trawler_treats_a_departed_walking_ballista_as_mana_value_zero() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, stack_text},
+    };
+    let mut s = five_color_setup(&["Scrap Trawler", "Walking Ballista", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Scrap Trawler");
+    let ballista = s.force_permanent_on_battlefield(0, "Walking Ballista");
+    plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let ballista = card_of(&s, ballista);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, ballista, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !stack_text(&s).contains("Scrap Trawler"),
+        "no target is lesser than {{X}} = 0: {}",
+        stack_text(&s)
+    );
+}
+
+/// WotC ruling 2017-02-09: each artifact (and Scrap Trawler itself) that goes to
+/// a graveyard triggers it separately, each bounded by its own mana value.
+#[test]
+fn scrap_trawler_triggers_once_per_artifact_that_goes_to_a_graveyard() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, offered_targets},
+    };
+    let mut s = five_color_setup(&["Scrap Trawler", "Sol Ring", "Mox Opal", "Myr Retriever"]);
+    let trawler = s.force_permanent_on_battlefield(0, "Scrap Trawler");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    plant_in_graveyard(&mut s, 0, "Myr Retriever");
+    let (trawler, ring) = (card_of(&s, trawler), card_of(&s, ring));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, ring, ZoneType::Graveyard);
+    move_card(&mut s, trawler, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    use managym::agent::action::ActionSpaceKind::ChooseTarget;
+    // Sol Ring (mana value 1) offers nothing lesser than 1 but Scrap Trawler's own
+    // trigger (mana value 3) still finds Myr Retriever: two triggers, one target.
+    crate::support::play::pass_until(&mut s, ChooseTarget);
+    let offered = offered_targets(&s);
+    assert!(!offered.is_empty());
+    assert!(s.choose_target(offered[0]));
+}
+
+/// WotC ruling 2017-02-09: a copy of a greater-mana-value artifact keeps that
+/// mana value for the trigger's target bound (CR 603.10a, CR 707.2). A Clone
+/// that entered as Wurmcoil Engine (mana value 6) dies with last-known mana
+/// value 6, not Clone's printed 4, so a mana value 5 artifact card is offered.
+#[test]
+fn scrap_trawler_bounds_a_dying_copy_by_the_mana_value_it_had_as_a_copy() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, now, offered_targets},
+        play::{cast_clone_as, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind::ChooseTarget;
+    let mut s = five_color_setup(&["Scrap Trawler", "Wurmcoil Engine", "Clone", "Gilded Lotus"]);
+    s.force_permanent_on_battlefield(0, "Scrap Trawler");
+    let wurmcoil = s.force_permanent_on_battlefield(0, "Wurmcoil Engine");
+    cast_clone_as(&mut s, wurmcoil);
+    let lotus = plant_in_graveyard(&mut s, 0, "Gilded Lotus");
+    let copy = s
+        .battlefield_permanents_named(0, "Wurmcoil Engine")
+        .into_iter()
+        .find(|id| *id != wurmcoil)
+        .expect("Clone entered as Wurmcoil Engine");
+    let copy_card = card_of(&s, copy);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, copy_card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ChooseTarget);
+    assert!(offered_targets(&s).contains(&Target::GraveyardCard(now(&s, lotus))));
+}
+
+/// Changing the target of a Scrap Trawler trigger keeps the departed artifact's
+/// last-known mana value as the bound (CR 115.7a, CR 603.10a): Scrap Trawler
+/// itself left at mana value 3, so Bolt Bend may move the trigger to another
+/// mana value 2 card but never to a mana value 5 card.
+#[test]
+fn bolt_bend_retargets_a_scrap_trawler_trigger_within_the_same_mana_value_bound() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, now, offered_targets},
+        play::{cast, pass_until, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind::ChooseTarget;
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_setup(&[
+        "Scrap Trawler",
+        "Sol Ring",
+        "Myr Retriever",
+        "Gilded Lotus",
+        "Bolt Bend",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let trawler = s.force_permanent_on_battlefield(0, "Scrap Trawler");
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let retriever = plant_in_graveyard(&mut s, 0, "Myr Retriever");
+    let lotus = plant_in_graveyard(&mut s, 0, "Gilded Lotus");
+    let trawler = card_of(&s, trawler);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, trawler, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ring))));
+    let trigger = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    // The trigger was put on the stack during the pass; the opponent holds priority first.
+    s.pass_priority();
+    cast(&mut s, "Bolt Bend");
+    assert!(s.choose_target(trigger));
+    resolve_top(&mut s);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::GraveyardCard(now(&s, retriever))));
+    assert!(!offered.contains(&Target::GraveyardCard(now(&s, lotus))));
+}
+
+/// Kari Zev: Ragavan enters tapped and attacking, and is exiled at end of
+/// combat.
+#[test]
+fn kari_zev_attacks_with_ragavan_who_leaves_at_end_of_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::tapped,
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Kari Zev, Skyship Raider"]);
+    let kari = s.force_permanent_on_battlefield(0, "Kari Zev, Skyship Raider");
+    clear_summoning_sickness(&mut s, kari);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, kari);
+    settle(&mut s);
+    let ragavan = s.battlefield_permanents_named(0, "Ragavan");
+    assert_eq!(ragavan.len(), 1);
+    assert!(tapped(&s, ragavan[0]));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(s.battlefield_permanents_named(0, "Ragavan").is_empty());
+}
+
+fn kari_attacking(
+    extra: &[&str],
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+) {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut cards = vec!["Kari Zev, Skyship Raider"];
+    cards.extend_from_slice(extra);
+    let mut s = combat_priority_setup(&cards);
+    let kari = s.force_permanent_on_battlefield(0, "Kari Zev, Skyship Raider");
+    clear_summoning_sickness(&mut s, kari);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, kari);
+    (s, kari)
+}
+
+/// CR 508.4: Ragavan enters attacking without being declared as an attacker,
+/// so "whenever a creature you control attacks" fires once for Kari Zev alone.
+#[test]
+fn kari_zev_ragavan_does_not_trigger_attack_watchers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::attack_with,
+    };
+    let mut s = combat_priority_setup(&["Kari Zev, Skyship Raider", "Ingris Stingerquill"]);
+    let kari = s.force_permanent_on_battlefield(0, "Kari Zev, Skyship Raider");
+    s.force_permanent_on_battlefield(0, "Ingris Stingerquill");
+    clear_summoning_sickness(&mut s, kari);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, kari);
+    settle_targeting_opponent(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Ragavan").len(), 1);
+    s.assert_life(1, 19);
+}
+
+/// Ruling 2017-02-09: Ragavan is exiled at end of combat even when Kari Zev
+/// has already left the battlefield.
+#[test]
+fn kari_zev_ragavan_is_exiled_at_end_of_combat_after_kari_dies() {
+    use crate::support::play::{bolt, settle};
+    use managym::flow::turn::StepKind;
+    let (mut s, kari) = kari_attacking(&["Lightning Bolt"]);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Ragavan").len(), 1);
+    bolt(&mut s, kari);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Kari Zev, Skyship Raider")
+        .is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Ragavan").len(), 1);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(s.battlefield_permanents_named(0, "Ragavan").is_empty());
+}
+
+/// CR 508.4, ruling 2017-02-09: Ragavan chooses its defender as it enters,
+/// independently of Kari Zev's, and was never declared as an attacker.
+#[test]
+fn kari_zev_ragavan_chooses_a_planeswalker_independently_of_kari() {
+    use crate::support::game::put_onto_battlefield;
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::game_object::{AttackTarget, PlayerId, Target},
+    };
+    let (mut s, kari) = {
+        use crate::support::game::{clear_summoning_sickness, combat_priority_setup};
+        let mut s = combat_priority_setup(&["Kari Zev, Skyship Raider", "Ajani Resolute"]);
+        let kari = s.force_permanent_on_battlefield(0, "Kari Zev, Skyship Raider");
+        let _ = put_onto_battlefield(&mut s, 1, "Ajani Resolute");
+        clear_summoning_sickness(&mut s, kari);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        // Kari attacks the player.
+        let i = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Player(_)), .. } if *permanent == kari))
+            .unwrap();
+        s.step_action(i);
+        (s, kari)
+    };
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let i = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| {
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Permanent(_),
+                    ..
+                }
+            )
+        })
+        .expect("the planeswalker is offered");
+    assert!(s.action_space().actions.iter().any(|a| matches!(
+        a,
+        Action::ChooseTarget {
+            target: Target::Player(PlayerId(1)),
+            ..
+        }
+    )));
+    s.step_action(i);
+    crate::support::play::settle(&mut s);
+    let ragavan = s.battlefield_permanents_named(0, "Ragavan")[0];
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert!(matches!(
+        combat.defender(ragavan),
+        Some(AttackTarget::Permanent(_))
+    ));
+    assert!(matches!(
+        combat.defender(kari),
+        Some(AttackTarget::Player(_))
+    ));
+}
+
+/// Spire of Industry's colored mana needs an artifact and 1 life; its {C}
+/// ability has neither requirement.
+#[test]
+fn spire_of_industry_makes_color_only_while_you_control_an_artifact() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::tapped,
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Spire of Industry", "Healer's Hawk", "Sol Ring"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let spire = s.force_permanent_on_battlefield(0, "Spire of Industry");
+    let hawk = move_to_hand(&mut s, "Healer's Hawk");
+    assert!(!castable(&mut s, hawk), "no artifact, colorless only");
+
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    assert!(castable(&mut s, hawk));
+    cast_card(&mut s, hawk);
+    settle(&mut s);
+    assert!(tapped(&s, spire));
+    s.assert_life(0, 19);
+}
+
+/// CR 119.4: a player may pay life only if their life total is at least the
+/// payment, so Spire of Industry's colored ability is still legal at 1 life
+/// (and costs the game); a player already at 0 could not pay it.
+#[test]
+fn spire_of_industry_colored_mana_is_payable_at_one_life() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Spire of Industry", "Healer's Hawk", "Sol Ring"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Spire of Industry");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let hawk = move_to_hand(&mut s, "Healer's Hawk");
+    s.game_mut().state.players[0].life = 1;
+    assert!(castable(&mut s, hawk), "1 life covers the 1-life payment");
+    cast_card(&mut s, hawk);
+    settle(&mut s);
+    s.assert_life(0, 0);
+    s.assert_game_over();
+    s.assert_winner(1);
+}
+
+mod renegade_rallier {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, offered_targets, zone_of},
+        play::{bolt, enter_and_settle, enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// A permanent leaving first turns revolt on; only MV 2 or less is offered.
+    #[test]
+    fn revolt_returns_a_cheap_permanent_card() {
+        let mut s = five_color_setup(&[
+            "Renegade Rallier",
+            "Lightning Bolt",
+            "Hill Giant",
+            "Llanowar Elves",
+            "Gray Ogre",
+        ]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        bolt(&mut s, giant);
+        settle(&mut s);
+        enter_until_target(&mut s, "Renegade Rallier");
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::GraveyardCard(elves)));
+        assert!(!offered.contains(&Target::GraveyardCard(ogre)));
+        assert!(s.choose_target(Target::GraveyardCard(elves)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Battlefield));
+    }
+
+    /// With nothing having left, the trigger is never put on the stack.
+    #[test]
+    fn without_revolt_nothing_returns() {
+        let mut s = five_color_setup(&["Renegade Rallier", "Llanowar Elves"]);
+        let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        enter_and_settle(&mut s, "Renegade Rallier");
+        assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Graveyard));
+    }
+
+    /// Revolt is checked when Rallier enters: a permanent leaving afterwards
+    /// returns nothing.
+    #[test]
+    fn a_departure_after_entry_returns_nothing() {
+        let mut s = five_color_setup(&[
+            "Renegade Rallier",
+            "Llanowar Elves",
+            "Hill Giant",
+            "Lightning Bolt",
+        ]);
+        let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        enter_and_settle(&mut s, "Renegade Rallier");
+        bolt(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Graveyard));
+    }
+
+    /// A land card has mana value 0, each colored symbol counts, and {X} is 0
+    /// in the graveyard; a three-mana card is still out of range.
+    #[test]
+    fn graveyard_mana_value_reads_the_printed_cost() {
+        let mut s = five_color_setup(&[
+            "Renegade Rallier",
+            "Lightning Bolt",
+            "Hill Giant",
+            "Plains",
+            "Baleful Strix",
+            "Walking Ballista",
+            "Gray Ogre",
+        ]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let plains = plant_in_graveyard(&mut s, 0, "Plains");
+        let strix = plant_in_graveyard(&mut s, 0, "Baleful Strix");
+        let ballista = plant_in_graveyard(&mut s, 0, "Walking Ballista");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        bolt(&mut s, giant);
+        settle(&mut s);
+        enter_until_target(&mut s, "Renegade Rallier");
+        let offered = offered_targets(&s);
+        for card in [plains, strix, ballista] {
+            assert!(offered.contains(&Target::GraveyardCard(card)));
+        }
+        assert!(!offered.contains(&Target::GraveyardCard(ogre)));
+    }
+
+    /// Revolt is a yes-or-no check: two permanents leaving still return one card.
+    #[test]
+    fn revolt_with_two_departures_returns_one_card() {
+        let mut s = five_color_setup(&[
+            "Renegade Rallier",
+            "Lightning Bolt",
+            "Hill Giant",
+            "Llanowar Elves",
+            "Baleful Strix",
+        ]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let second = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        let strix = plant_in_graveyard(&mut s, 0, "Baleful Strix");
+        bolt(&mut s, giant);
+        settle(&mut s);
+        bolt(&mut s, second);
+        settle(&mut s);
+        enter_until_target(&mut s, "Renegade Rallier");
+        assert!(s.choose_target(Target::GraveyardCard(elves)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, now(&s, strix)), Some(ZoneType::Graveyard));
+    }
+}
+
+/// Glint-Sleeve Siphoner earns energy on entering and attacking and may spend two at upkeep.
+mod glint_sleeve_siphoner {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, pay_or_decline, resolve_everything},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    fn energy(s: &crate::support::game::Scenario) -> i32 {
+        s.game().state.players[0].counters.get(CounterKind::Energy)
+    }
+
+    #[test]
+    fn entering_gives_energy_and_upkeep_pays_two_to_draw() {
+        let mut s = five_color_setup(&["Glint-Sleeve Siphoner"]);
+        enter_and_settle(&mut s, "Glint-Sleeve Siphoner");
+        assert_eq!(energy(&s), 1);
+        s.game_mut().state.players[0]
+            .counters
+            .change(CounterKind::Energy, 1);
+        let hand = crate::support::inspect::hand(&s, 0).len();
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::PayOrNot);
+        pay_or_decline(&mut s, true);
+        resolve_everything(&mut s);
+        assert_eq!(energy(&s), 0);
+        assert_eq!(s.life(0), 19);
+        assert!(crate::support::inspect::hand(&s, 0).len() > hand);
+    }
+
+    #[test]
+    fn attacking_gives_energy() {
+        use crate::support::{game::clear_summoning_sickness, play::attack_with};
+        let mut s = five_color_setup(&["Glint-Sleeve Siphoner"]);
+        let siphoner = s.force_permanent_on_battlefield(0, "Glint-Sleeve Siphoner");
+        clear_summoning_sickness(&mut s, siphoner);
+        assert_eq!(energy(&s), 0);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, siphoner);
+        resolve_everything(&mut s);
+        assert_eq!(energy(&s), 1);
+    }
 }

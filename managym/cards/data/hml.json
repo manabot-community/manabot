@@ -1,0 +1,13 @@
+[
+  {
+    "key": "hml.memory_lapse",
+    "scryfall_id": "3d2cc591-3a81-468a-91a4-3c3aac83a21a",
+    "name": "Memory Lapse",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}, "to": "LibraryTop"}
+    ],
+    "text_box": "Counter target spell. If that spell is countered this way, put it on top of its owner's library instead of into that player's graveyard."
+  }
+]

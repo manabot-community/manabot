@@ -107,7 +107,7 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
             terms[key] = True
     if permission.condition is not None:
         terms["condition"] = str(permission.condition)
-    for key in ("after_turn", "source_permanent_id"):
+    for key in ("after_turn", "source_permanent_id", "until_next_turn_of"):
         if (value := getattr(permission, key)) is not None:
             terms[key] = int(value)
     return terms
@@ -166,6 +166,8 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
             details["drawn_this_turn"] = True
         if card.put_into_graveyard_this_turn:
             details["put_into_graveyard_this_turn"] = True
+        if card.graveyard_rank:
+            details["graveyard_rank"] = card.graveyard_rank
         if card.from_battlefield_this_turn:
             details["from_battlefield_this_turn"] = True
         if card.discarded_this_turn:
@@ -186,6 +188,8 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
             details["chosen"] = choice
     if characteristics.printed_loyalty is not None:
         details["printed_loyalty"] = characteristics.printed_loyalty
+    if characteristics.printed_defense is not None:
+        details["printed_defense"] = characteristics.printed_defense
     if announced_x is not None:
         details["x"] = int(announced_x)
     return {
@@ -216,10 +220,14 @@ def _serialize_permanent(
         details = {"types": types, "is_token": bool(permanent.is_token)}
     if characteristics.printed_loyalty is not None:
         details["printed_loyalty"] = characteristics.printed_loyalty
+    if characteristics.printed_defense is not None:
+        details["printed_defense"] = characteristics.printed_defense
     if (cost := permanent.prototype_mana_cost) is not None:
         details["prototype_cost"] = _mana_symbols(cost)
     if permanent.loyalty_activated_this_turn:
         details["loyalty_activated_this_turn"] = True
+    if permanent.further_loyalty_activations_this_turn:
+        details["further_loyalty_activations_this_turn"] = int(permanent.further_loyalty_activations_this_turn)
     return {
         **details,
         "id": int(permanent.id),
@@ -232,15 +240,17 @@ def _serialize_permanent(
                 "transforms",
                 "exhausted_abilities",
                 "power_up_activations",
+                "once_triggers_used",
                 "once_each_turn_used",
                 "granted_firebending",
+                "toxic",
                 "class_level",
             )
             if getattr(permanent, field)
         },
         **{
             field: list(getattr(permanent, field))
-            for field in ("designations", "chosen_modes")
+            for field in ("designations", "noted_mana_types", "chosen_modes")
             if getattr(permanent, field)
         },
         **({"phased_out": True} if permanent.phased_out else {}),
@@ -275,6 +285,8 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
             permanent.opponent_counters_put_this_turn
         )
         or None,
+        "targeted_this_turn": bool(permanent.targeted_this_turn) or None,
+        "opponent_targeted_this_turn": bool(permanent.opponent_targeted_this_turn) or None,
         "attached_to": permanent.attached_to,
         "chosen": permanent.chosen,
         **_effective_colors(permanent),
@@ -298,6 +310,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "combat_damage_to_players": list(permanent.combat_damage_to_players) or None,
         "damaged_permanents": list(permanent.damaged_permanents) or None,
         "crewed_vehicles": list(permanent.crewed_vehicles) or None,
+        "saddled_mounts": list(permanent.saddled_mounts) or None,
         "chosen_permanents": list(permanent.chosen_permanents) or None,
         "ability_resolutions": list(permanent.ability_resolutions) or None,
         "activation_resolutions": list(permanent.activation_resolutions) or None,
@@ -307,6 +320,8 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "cast_with": permanent.cast_with,
         "entered_this_turn": bool(permanent.entered_this_turn) or None,
         "dealt_damage_this_turn": bool(permanent.dealt_damage_this_turn) or None,
+        "damage_received_this_turn": int(permanent.damage_received_this_turn) or None,
+        "crewers_this_turn": int(permanent.crewers_this_turn) or None,
         "has_dealt_damage": bool(permanent.has_dealt_damage) or None,
         "has_dealt_damage_this_turn": bool(permanent.has_dealt_damage_this_turn)
         or None,
@@ -326,6 +341,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
     """What a player has done this turn, absent facts omitted."""
     values = {
         "attacked": history.attacked,
+        "attacked_player_or_planeswalker": history.attacked_player_or_planeswalker,
         "permanents_sacrificed": history.permanents_sacrificed,
         "land_entered": history.land_entered,
         "cards_drawn": history.cards_drawn,
@@ -353,6 +369,16 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "tokens_created": history.tokens_created,
         "dilemmas_faced": history.dilemmas_faced,
         "permanents_returned_to_hand": history.permanents_returned_to_hand,
+        "creatures_left": history.creatures_left,
+        "creatures_exiled": history.creatures_exiled,
+        "foods_sacrificed": history.foods_sacrificed,
+        "artifacts_sacrificed": history.artifacts_sacrificed,
+        "descended": history.descended,
+        "face_down_permanents_entered": history.face_down_permanents_entered,
+        "permanents_turned_face_up": history.permanents_turned_face_up,
+        "artifacts_died": history.artifacts_died,
+        "creature_cards_put_into_graveyard": history.creature_cards_put_into_graveyard,
+        "crimes_committed": history.crimes_committed,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "counters_put_on_creatures": history.counters_put_on_creatures,
         "searched_library": history.searched_library,
@@ -362,6 +388,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "max_attack_batch_power": history.max_attack_batch_power,
         "combat_phases": history.combat_phases,
         "end_steps": history.end_steps,
+        "postcombat_mains": history.postcombat_mains,
         "life_lost": history.life_lost,
     }
     return {key: value for key, value in values.items() if value}
@@ -578,6 +605,11 @@ def _serialize_player(
         **({"keeps_red_mana": True} if player.keeps_red_mana else {}),
         **({"spells_cast": player.spells_cast} if player.spells_cast else {}),
         **(
+            {"spells_cast_from_hand": player.spells_cast_from_hand}
+            if player.spells_cast_from_hand
+            else {}
+        ),
+        **(
             {"spells_cast_last_turn": player.spells_cast_last_turn}
             if player.spells_cast_last_turn
             else {}
@@ -589,6 +621,7 @@ def _serialize_player(
             else {}
         ),
         **({"cast_in_earlier_turn": True} if player.cast_in_earlier_turn else {}),
+        **({"names_cast": list(player.names_cast)} if player.names_cast else {}),
         **(
             {"additional_combats": player.additional_combats}
             if player.additional_combats
@@ -626,10 +659,33 @@ def _serialize_player(
             if (sources := player.combat_damage_sources)
             else {}
         ),
+        **(
+            {"damage_dealt_this_turn": dealt}
+            if (dealt := player.damage_dealt_this_turn)
+            else {}
+        ),
+        **(
+            {"damage_sources_this_turn": count}
+            if (count := player.damage_sources_this_turn)
+            else {}
+        ),
         **({"hexproof": True} if player.hexproof else {}),
         **({"no_maximum_hand_size": True} if player.no_maximum_hand_size else {}),
         **({"enduring_story": True} if player.enduring_story else {}),
+        **({"citys_blessing": True} if player.citys_blessing else {}),
+        **({"monarch": True} if player.monarch else {}),
         **({"speed": player.speed} if player.speed else {}),
+        **({"ring_temptations": player.ring_temptations} if player.ring_temptations else {}),
+        **(
+            {"venture_marker": tuple(player.venture_marker)}
+            if player.venture_marker is not None
+            else {}
+        ),
+        **(
+            {"completed_dungeons": player.completed_dungeons}
+            if player.completed_dungeons
+            else {}
+        ),
         **({"effects": _effects(player.effects)} if player.effects else {}),
         "hand": grouped_cards["HAND"],
         "graveyard": grouped_cards["GRAVEYARD"],
@@ -832,12 +888,19 @@ def stack_entries(
             "chosen_mode": entry.chosen_mode,
             "targets": stack_target_subjects(entry, by_id),
             "x": int(entry.x) or None,
+            "kicked": bool(entry.kicked and entry.additional_cost_count),
+            "additional_cost_count": entry.additional_cost_count or None,
+            "phyrexian_paid_with_life": entry.phyrexian_paid_with_life or None,
+            "spliced_cards": entry.spliced_cards,
             "sneak_defender": by_id.get(entry.sneak_defender)
             if entry.sneak_defender is not None
             else None,
             "gift_recipient": by_id.get(entry.gift_recipient)
             if entry.gift_recipient is not None
             else None,
+            "buyback": entry.buyback,
+            "evidence_collected": entry.evidence_collected,
+            "cast_condition_met": entry.cast_condition_met,
             "from_prepared": entry.from_prepared,
             "flash_cleanup_sacrifice": entry.flash_cleanup_sacrifice,
             "flashback": entry.flashback and entry.cast_with != "BeamMeUp",

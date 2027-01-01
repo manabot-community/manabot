@@ -4,7 +4,17 @@ use crate::state::{
     target::Target,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, strum::EnumCount)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    strum::EnumCount,
+    strum::VariantNames,
+    strum::IntoStaticStr,
+)]
 #[repr(i32)]
 pub enum ActionType {
     PriorityPlayLand = 0,
@@ -104,6 +114,18 @@ pub enum Action {
         player: PlayerId,
         object: ObjectId,
     },
+    /// CR 116.2k: pay a locked door's mana cost to unlock it. A special action.
+    UnlockDoor {
+        player: PlayerId,
+        object: ObjectId,
+        door: crate::state::permanent::RoomDoor,
+    },
+    /// CR 709.5e: lock an unlocked door, offered while resolving an effect.
+    LockDoor {
+        player: PlayerId,
+        object: ObjectId,
+        door: crate::state::permanent::RoomDoor,
+    },
     PassPriority {
         player: PlayerId,
     },
@@ -112,6 +134,9 @@ pub enum Action {
         permanent: PermanentId,
         #[serde(serialize_with = "crate::flow::combat::serialize_attack")]
         attack: Option<crate::flow::combat::AttackTarget>,
+        /// CR 701.43a: exert the creature as it attacks.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        exert: bool,
     },
     DeclareBlocker {
         player: PlayerId,
@@ -174,11 +199,16 @@ pub enum Action {
     PayLifeToAddMana {
         player: PlayerId,
     },
-    /// Plot this card from hand as a special action (CR 116.2k, 702.170a).
+    /// Plot this card as a special action (CR 116.2k, 702.170a): from hand
+    /// for its printed plot cost, or from the top of its owner's library when
+    /// `granted` (CR 702.170f), for its mana cost. A top card with a printed
+    /// plot cost can be plotted either way.
     Plot {
         player: PlayerId,
         #[serde(rename = "card", serialize_with = "crate::state::game_object::exact")]
         object: ObjectId,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        granted: bool,
     },
 }
 
@@ -210,6 +240,8 @@ impl Action {
             | Action::ActivateAbility { player, .. }
             | Action::ActivateCardAbility { player, .. }
             | Action::TurnFaceUp { player, .. }
+            | Action::UnlockDoor { player, .. }
+            | Action::LockDoor { player, .. }
             | Action::TakeCompanion { player, .. }
             | Action::Foretell { player, .. }
             | Action::Plot { player, .. }
@@ -248,6 +280,8 @@ impl Action {
             | Action::ActivateCardAbility { .. }
             | Action::Suspend { .. }
             | Action::TurnFaceUp { .. }
+            | Action::UnlockDoor { .. }
+            | Action::LockDoor { .. }
             | Action::TakeCompanion { .. }
             | Action::Foretell { .. }
             | Action::Plot { .. } => ActionType::PriorityActivateAbility,

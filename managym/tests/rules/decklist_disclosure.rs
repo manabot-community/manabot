@@ -32,6 +32,7 @@ fn configs(disclosure: DecklistDisclosure) -> GameSetup {
         decklists: disclosure.into(),
         mana_floats: [ManaFloats::Off; 2],
         mana_payment: Default::default(),
+        ..GameSetup::from(Vec::new())
     }
 }
 
@@ -45,7 +46,7 @@ fn by_name(game: &Game, counts: &BTreeMap<u32, u32>) -> BTreeMap<String, u32> {
                 .iter()
                 .find(|object| object.definition_id.0 == *definition)
                 .expect("definition has a card");
-            (object.name.clone(), *count)
+            (object.name.to_string(), *count)
         })
         .collect()
 }
@@ -98,9 +99,9 @@ fn a_revealed_hand_card_leaves_unseen_counts_but_stays_in_the_pool() {
     let mut game = Game::new(configs(DecklistDisclosure::Open), 7, true);
     let (viewer, opponent) = (PlayerId(0), PlayerId(1));
     let revealed = &game.state[game.state.zones.zone_objects(ZoneType::Hand, opponent)[0]];
-    let (definition, name) = (revealed.definition_id, revealed.name.clone());
-    game.state.players[opponent.0]
-        .known_hand
+    let (definition, name) = (revealed.definition_id, revealed.name.to_string());
+    game.state
+        .fixture_hand_mut(opponent.0)
         .insert(definition, 1);
 
     // The unseen counts plus the revealed copy are the possible-world pool.

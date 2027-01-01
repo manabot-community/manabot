@@ -130,7 +130,7 @@
                 },
                 "max": 1
               },
-              "effects": [{"effect": "Attach", "attachment": "Targets", "what": "This"}]
+              "effects": [{"effect": "Attach", "attachment": "Targets"}]
             }
           ]
         }

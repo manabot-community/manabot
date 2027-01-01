@@ -85,6 +85,9 @@ class Definition(CaptureModel):
     printed_loyalty: int | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    printed_defense: int | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     kicker: ManaCost | None
     ward: ManaCost | None
     # The life a ward costs ("Ward—Pay 7 life."); absent for any other ward.

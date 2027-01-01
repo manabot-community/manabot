@@ -1,1 +1,2 @@
 frf.valorous_stance
+frf.crux_of_fate

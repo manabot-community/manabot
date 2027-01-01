@@ -6,8 +6,8 @@ use std::{fs, path::PathBuf};
 use managym_cards::{catalog, token_catalog};
 use managym_state::{
     ability::{
-        Ability, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec,
-        TriggerCondition,
+        Condition, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec, TriggerCondition,
+        TriggeredAbility,
     },
     authoring::{Authored, Authoring, Definition, Json, Path as JsonPath},
     card::{
@@ -16,6 +16,7 @@ use managym_state::{
         TokenDefinition,
     },
     cost_modification::CostSubject,
+    dungeon::DungeonDefinition,
     mana::{ManaRestriction, SpendEffect},
     permission::PlayScope,
 };
@@ -46,6 +47,7 @@ fn data_files_are_canonical() {
             "tokens.json" => canonical::<TokenDefinition>(file, &text, Some(|token| token.key)),
             // Emblem and meld result order is part of the catalog.
             "emblems.json" => canonical::<EmblemDefinition>(file, &text, None),
+            "dungeons.json" => canonical::<DungeonDefinition>(file, &text, None),
             "meld_results.json" => canonical::<MeldResultDefinition>(file, &text, None),
             _ => canonical::<CardDefinition>(file, &text, Some(|card| card.key)),
         };
@@ -63,6 +65,19 @@ fn data_files_are_canonical() {
         stale.is_empty(),
         "run MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog: {stale:?}"
     );
+}
+
+#[test]
+fn dungeon_validation_rejects_broken_paths_and_empty_programs() {
+    let dungeon = (managym_cards::managym_card_sets().dungeons)().remove(0);
+    for arrows in [vec![], vec![0], vec![1, 1], vec![1], vec![u8::MAX]] {
+        let mut broken = dungeon.clone();
+        broken.rooms[0].next = arrows;
+        assert!(broken.validate().is_err(), "{:?}", broken.rooms[0].next);
+    }
+    let mut broken = dungeon;
+    broken.rooms[0].effects.clear();
+    assert!(broken.validate().is_err());
 }
 
 /// JSON rows cannot share a face, so the copies are held equal here.
@@ -126,13 +141,14 @@ type Read = fn(&Json) -> Result<(), String>;
 
 /// The tag key a value holds names its type.
 const TAGGED: [(&str, Read); 11] = [
+    // ActiveIf carries a nested "effect" under its "replace" tag.
+    ("replace", read::<ReplacementEffect>),
     ("effect", read::<Effect>),
     ("select", read::<ObjectSelector>),
     ("when", read::<TriggerCondition>),
     ("if", read::<Condition>),
     ("value", read::<EffectValue>),
     ("cost", read::<PaymentCost>),
-    ("replace", read::<ReplacementEffect>),
     ("static", read::<StaticAbility>),
     ("subject", read::<CostSubject>),
     ("spend", read::<SpendEffect>),
@@ -140,11 +156,12 @@ const TAGGED: [(&str, Read); 11] = [
 ];
 
 /// What an untagged documented value may be.
-const UNTAGGED: [Read; 8] = [
+const UNTAGGED: [Read; 9] = [
+    read::<DungeonDefinition>,
     read::<PrintedCharacteristics>,
     read::<TargetSpec>,
     read::<ActivatedAbilityDefinition>,
-    read::<Ability>,
+    read::<TriggeredAbility>,
     read::<StaticAbility>,
     read::<TriggerCondition>,
     read::<EntryCopyScope>,

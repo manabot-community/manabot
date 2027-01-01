@@ -1,5 +1,6 @@
 """Read public board facts at priority, before they shape later offers."""
 
+import pytest
 import torch
 
 from manabot.backends.torch.arrays import on_device
@@ -218,6 +219,36 @@ def test_summoning_sickness_is_visible_before_combat_offers() -> None:
         (ogre,) = battlefield(branch, native, "Gray Ogre")
         assert columns(native, ogre)["summoning_sick"] == int(not ready)
         assert not any(label.startswith("Attack ") for label in choices(branch))
+
+
+def test_obeka_previews_each_upkeep_and_the_return_to_main() -> None:
+    env = priority_root((), ("Obeka, Splitter of Seconds",))
+    resolve(env)  # First main
+    resolve(env)  # Beginning of combat
+    choose(env, "Attack with ")
+    for _ in range(4):  # Attackers, blockers, Obeka's trigger, then combat damage
+        resolve(env)
+
+    step = managym.StepEnum
+    upkeep = word("field", "additional_upkeep_steps")
+    for current, following, count in (
+        (step.COMBAT_END, step.BEGINNING_UPKEEP, 2),
+        (step.BEGINNING_UPKEEP, step.BEGINNING_UPKEEP, 1),
+        (step.BEGINNING_UPKEEP, step.POSTCOMBAT_MAIN_STEP, 0),
+    ):
+        graph = observe(env)
+        turn = columns(graph, graph.turn)
+        assert turn["step"] == int(current) + 1
+        assert turn["step_after_passes"] == int(following) + 1
+        pending = [
+            program
+            for node in graph.nodes
+            for program in node.programs
+            if program[:1] == [upkeep]
+        ]
+        assert pending == ([[upkeep, (TOKEN_KINDS["integer"], count)]] if count else [])
+        resolve(env)
+    assert env.decision_observation().turn.step == step.POSTCOMBAT_MAIN_STEP
 
 
 def test_power_up_programs_keep_the_entrance_and_activation_count() -> None:
@@ -501,3 +532,24 @@ def test_policy_reads_drawn_this_turn_in_both_card_layouts() -> None:
         assert set(graph.text_node[first_words == token].tolist()) == marked
         logits, value = policy.forward_distribution(prepared)
         assert logits[prepared.legal].isfinite().all() and value.isfinite().all()
+
+
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_pentad_prism_charge_counters_reach_the_policy_input(
+    card_frames: bool,
+) -> None:
+    prism = "Pentad Prism"
+    env = priority_root((), (prism,))
+    (permanent,) = [
+        p.id
+        for p in env.decision_observation().agent_permanents
+        if p.characteristics.name == prism
+    ]
+    env.edit_game_state([managym.GameStateEdit.set_counters(permanent, "charge", 2)])
+    native = observe(env, card_frames=card_frames)
+    (node,) = battlefield(env, native, prism)
+    charge = word("variant", "CounterKind::charge")
+    assert any(
+        charge in program and (TOKEN_KINDS["integer"], 2) in program
+        for program in native.nodes[node].programs
+    )

@@ -1412,26 +1412,7 @@
               }
             }
           },
-          "program": [
-            "RevealLibraryTop",
-            {
-              "effect": "If",
-              "condition": {"if": "CardsThisWayMatch", "card_types_any": ["Land"]},
-              "then": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Hand"}],
-              "otherwise": [
-                {
-                  "effect": "PutCounters",
-                  "on": "Triggering",
-                  "kind": "plus_one_plus_one",
-                  "amount": 1
-                },
-                {
-                  "effect": "May",
-                  "effects": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Graveyard"}]
-                }
-              ]
-            }
-          ]
+          "program": [{"effect": "Explore", "what": "Triggering"}]
         }
       }
     ],
@@ -4693,7 +4674,7 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {"effect": "CreateToken", "token": "token.neuroflux_heirloom", "count": 1},
-            {"effect": "Attach", "attachment": "CreatedThisWay", "what": "This"}
+            {"effect": "Attach", "attachment": "CreatedThisWay"}
           ]
         }
       }
@@ -10965,28 +10946,7 @@
               {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
             ]
           },
-          "program": [
-            {
-              "effect": "ExileUntil",
-              "player": "You",
-              "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 5}},
-              "effects": [
-                {
-                  "effect": "MayCast",
-                  "from": {"Objects": "Selected"},
-                  "mana_value": {"TotalAtMost": 5},
-                  "cost": "WithoutPayingManaCost",
-                  "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-                },
-                {
-                  "effect": "Move",
-                  "library_end": "BottomRandom",
-                  "what": "Unselected",
-                  "to": "Library"
-                }
-              ]
-            }
-          ]
+          "program": [{"effect": "Discover", "value": 5}]
         }
       }
     ],

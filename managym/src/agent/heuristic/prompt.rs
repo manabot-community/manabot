@@ -37,6 +37,7 @@ pub(super) enum Prompt<'a> {
     Learn,
     Discard,
     SelectCard,
+    Vote(&'a [i32]),
     Scry(&'a [i32]),
     Surveil,
     OrderLibrary,
@@ -92,6 +93,7 @@ impl<'a> Prompt<'a> {
         }
         if let Some(suspended) = suspended {
             match suspended.kind {
+                Kind::Vote => return Self::Vote(&suspended.voted_for),
                 Kind::AssignCombatDamage => return Self::AssignCombatDamage,
                 Kind::ChooseObject => {
                     if let Some(action) = suspended.chosen_object_action {
@@ -100,6 +102,7 @@ impl<'a> Prompt<'a> {
                 }
                 Kind::Scry => return Self::Scry(&suspended.kept_on_top),
                 Kind::Surveil => return Self::Surveil,
+                Kind::OrderGraveyard => return Self::SelectCard,
                 Kind::OrderLibrary => return Self::OrderLibrary,
                 Kind::DiscardFromRevealedHand | Kind::ExileLinked => return Self::SelectForLoss,
                 Kind::SelectObjects if suspended.each_player => return Self::SelectForLoss,

@@ -236,7 +236,7 @@ fn eye_of_ugin_tutors_a_colorless_creature_card() {
     let offered = offered_cards_with_aliases(&s);
     let mut names: Vec<String> = offered
         .iter()
-        .map(|&card| s.game().state[card].name.clone())
+        .map(|&card| s.game().state[card].name.to_string())
         .collect();
     names.sort();
     names.dedup();
@@ -920,6 +920,38 @@ fn deaths_shadow_is_thirteen_thirteen_in_hand() {
     assert_eq!((printed.power, printed.toughness), (Some(13), Some(13)));
 }
 
+/// Stoneforge Mystic searches for an Equipment on entering and later puts an
+/// Equipment from hand onto the battlefield, unattached.
+#[test]
+fn stoneforge_mystic_fetches_and_puts_an_equipment_onto_the_battlefield() {
+    use crate::support::{
+        game::{five_color_setup, put_onto_battlefield},
+        inspect::{library_card, permanent_of},
+        play::{activate, pass_until, select_card},
+    };
+    let mut s = five_color_setup(&["Stoneforge Mystic", "Fireshrieker", "Gray Ogre"]);
+    let mystic = put_onto_battlefield(&mut s, 0, "Stoneforge Mystic");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let equipment = library_card(&s, 0, "Fireshrieker");
+    assert!(offered_cards_with_aliases(&s).contains(&equipment));
+    select_card(&mut s, equipment);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, equipment), Some(ZoneType::Hand));
+    crate::support::game::clear_summoning_sickness(&mut s, mystic);
+    s.set_player_mana_pool(0, "1W");
+    activate(&mut s, mystic, 0);
+    crate::support::play::pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, equipment);
+    settle(&mut s);
+    let fireshrieker = permanent_of(&s, equipment).unwrap();
+    assert!(s.game().state.permanents[fireshrieker]
+        .as_ref()
+        .unwrap()
+        .attached_to
+        .is_none());
+}
+
 /// Jace, the Mind Sculptor `+2` (Forge `Dig`, XMage `LookLibraryTopCardTargetPlayerEffect`):
 /// the looker alone learns the top card of the target library (CR 401.2).
 mod jace_the_mind_sculptor {
@@ -1036,7 +1068,7 @@ mod jace_the_mind_sculptor {
             known(&s, 0, false).is_empty(),
             "the shuffle retires the look"
         );
-        let name = s.game().state[top[0]].name.clone();
+        let name = s.game().state[top[0]].name.to_string();
         assert!(s
             .game()
             .known_decklist(PlayerId(0))
@@ -1233,4 +1265,268 @@ mod jace_the_mind_sculptor {
         assert_eq!(s.zone_size(1, ZoneType::Library), hand_before);
         assert_eq!(s.zone_size(1, ZoneType::Exile), library_before);
     }
+}
+
+/// The second ability may put any Equipment card from hand onto the
+/// battlefield, not only the one the first ability fetched.
+#[test]
+fn stoneforge_mystic_puts_any_equipment_card_from_hand_onto_the_battlefield() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand, put_onto_battlefield},
+        inspect::permanent_of,
+        play::{activate, pass_until, pay_rest, select_card},
+    };
+    let mut s = five_color_setup(&["Stoneforge Mystic", "Umezawa's Jitte"]);
+    let mystic = put_onto_battlefield(&mut s, 0, "Stoneforge Mystic");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    s.take_action_by_type(managym::agent::action::ActionType::DeclineChoice);
+    settle(&mut s);
+    let jitte = force_new_card_in_hand(&mut s, 0, "Umezawa's Jitte");
+    clear_summoning_sickness(&mut s, mystic);
+    s.set_player_mana_pool(0, "1W");
+    activate(&mut s, mystic, 0);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, jitte);
+    settle(&mut s);
+    assert!(permanent_of(&s, jitte).is_some());
+}
+
+#[test]
+fn everflowing_chalice_prices_the_total_and_taps_for_each_counter() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{counters_of, permanent_named, top_spell},
+        play::tap_for_mana,
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+    const NAME: &str = "Everflowing Chalice";
+    const REDUCER: &str = "Voyager Quickwelder";
+    const TAX: &str = "Thalia, Guardian of Thraben";
+    for payment in [ManaPayment::Auto, ManaPayment::Manual] {
+        for (modifier, mana, count) in [
+            (None, 4, 0),
+            (None, 2, 1),
+            (Some(REDUCER), 3, 2),
+            (Some(TAX), 5, 2),
+        ] {
+            let mut s = five_color_unfunded_setup(&[NAME, REDUCER, TAX]);
+            s.game_mut().mana_payment[0] = payment;
+            if let Some(name) = modifier {
+                s.force_permanent_on_battlefield(0, name);
+            }
+            let card = force_new_card_in_hand(&mut s, 0, NAME);
+            s.set_player_mana_pool(0, &mana.to_string());
+            cast_card(&mut s, card);
+            let max = if mana == 2 { 1 } else { 2 };
+            assert!(s
+                .action_space()
+                .actions
+                .iter()
+                .map(|a| match a {
+                    Action::ChooseMode { mode, .. } => *mode,
+                    _ => panic!("{a:?}"),
+                })
+                .eq(0..=max));
+            choose_mode(&mut s, count);
+            let spell = top_spell(&s);
+            assert_eq!(spell.spent.total(), if count == 0 { 0 } else { mana });
+            assert_eq!(spell.announced_costs.kicker_count() as usize, count);
+            assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 0);
+            settle(&mut s);
+            let chalice = permanent_named(&s, NAME);
+            assert_eq!(counters_of(&s, chalice, CounterKind::Charge), count as i32);
+            s.allow_priority_floats();
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let before = s.game().state.players[0].mana_pool.total();
+            tap_for_mana(&mut s, chalice);
+            assert_eq!(
+                s.game().state.players[0].mana_pool.total() - before,
+                count as u16
+            );
+        }
+    }
+}
+
+#[test]
+fn everflowing_chalice_from_lurrus_can_be_kicked_beyond_the_mana_value_limit() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{counters_of, permanent_named},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+    const NAME: &str = "Everflowing Chalice";
+    const LURRUS: &str = "Lurrus of the Dream-Den";
+    let mut s = five_color_setup(&[NAME, LURRUS]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, LURRUS);
+    let card = plant_in_graveyard(&mut s, 0, NAME);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    assert_eq!(
+        counters_of(&s, permanent_named(&s, NAME), CounterKind::Charge),
+        3
+    );
+}
+
+mod arbor_elf {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{offered_targets, tapped},
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+
+    fn tap(s: &mut crate::support::game::Scenario, id: managym::state::game_object::PermanentId) {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+
+    /// Untaps a basic Forest.
+    #[test]
+    fn untaps_a_basic_forest() {
+        let mut s = five_color_setup(&["Arbor Elf", "Forest"]);
+        let elf = s.force_permanent_on_battlefield(0, "Arbor Elf");
+        clear_summoning_sickness(&mut s, elf);
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        tap(&mut s, forest);
+        activate(&mut s, elf, 0);
+        let _ = s.choose_target(Target::Permanent(forest));
+        settle(&mut s);
+        assert!(!tapped(&s, forest));
+        assert!(tapped(&s, elf));
+    }
+
+    /// 2022-... Forest is a land type: a nonbasic land with the subtype
+    /// Forest is a legal target; a Mountain is not.
+    #[test]
+    fn targets_any_land_with_the_forest_subtype_and_no_other() {
+        let mut s = five_color_setup(&["Arbor Elf", "Breeding Pool", "Mountain"]);
+        let elf = s.force_permanent_on_battlefield(0, "Arbor Elf");
+        clear_summoning_sickness(&mut s, elf);
+        let pool = s.force_permanent_on_battlefield(0, "Breeding Pool");
+        let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+        tap(&mut s, pool);
+        activate(&mut s, elf, 0);
+        let targets = offered_targets(&s);
+        assert!(targets.contains(&Target::Permanent(pool)), "{targets:?}");
+        assert!(
+            !targets.contains(&Target::Permanent(mountain)),
+            "{targets:?}"
+        );
+        assert!(s.choose_target(Target::Permanent(pool)));
+        settle(&mut s);
+        assert!(!tapped(&s, pool));
+    }
+}
+
+/// Lodestone Golem taxes nonartifact spells for both players and leaves
+/// artifact spells alone (it is a static cost increase, CR 601.2f).
+#[test]
+fn lodestone_golem_taxes_nonartifact_spells_of_both_players() {
+    for golem_controller in [0, 1] {
+        let mut s = five_color_setup(&["Lodestone Golem", "Lightning Bolt", "Ichor Wellspring"]);
+        s.force_permanent_on_battlefield(golem_controller, "Lodestone Golem");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        let artifact = force_new_card_in_hand(&mut s, 0, "Ichor Wellspring");
+        s.set_player_mana_pool(0, "R");
+        assert!(!castable(&mut s, bolt), "{{R}} plus the Golem's {{1}}");
+        s.set_player_mana_pool(0, "1R");
+        assert!(castable(&mut s, bolt));
+        s.set_player_mana_pool(0, "2");
+        assert!(castable(&mut s, artifact), "artifact spells are untaxed");
+    }
+}
+
+/// Lodestone Golem rulings 2010-03-01: the tax adds to the total cost without
+/// changing X, and increases apply before reductions.
+#[test]
+fn lodestone_golem_tax_keeps_x_and_applies_before_reductions() {
+    use crate::support::{
+        inspect::hand,
+        play::{cast_card, choose_mode},
+    };
+    let mut s = five_color_setup(&["Lodestone Golem", "Prosperity"]);
+    s.force_permanent_on_battlefield(0, "Lodestone Golem");
+    let card = force_new_card_in_hand(&mut s, 0, "Prosperity");
+    let before = hand(&s, 1).len();
+    s.set_player_mana_pool(0, "3U");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 2, "X stays 2 with the tax paid");
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+
+    let mut s = five_color_setup(&["Lodestone Golem", "Mocking Sprite", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Lodestone Golem");
+    s.force_permanent_on_battlefield(0, "Mocking Sprite");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    assert!(castable(&mut s, bolt), "{{R}} + {{1}} - {{1}}");
+}
+
+/// [2017-03-14] Explore draws a card and lets its controller play a second land.
+#[test]
+fn explore_draws_and_allows_exactly_one_additional_land() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::can_play_land,
+        play::{cast, play_land, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Explore", "Forest"]);
+    cast(&mut s, "Explore");
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+    play_land(&mut s, "Forest");
+    play_land(&mut s, "Forest");
+    let third = force_new_card_in_hand(&mut s, 0, "Forest");
+    assert!(!can_play_land(&s, third));
+}
+
+/// [2017-03-14] Two Explores stack: three land plays this turn.
+#[test]
+fn two_explores_allow_three_land_plays() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::can_play_land,
+        play::{cast, play_land, settle},
+    };
+    let mut s = five_color_setup(&["Explore", "Forest"]);
+    cast(&mut s, "Explore");
+    settle(&mut s);
+    cast(&mut s, "Explore");
+    settle(&mut s);
+    for _ in 0..3 {
+        play_land(&mut s, "Forest");
+    }
+    let fourth = force_new_card_in_hand(&mut s, 0, "Forest");
+    assert!(!can_play_land(&s, fourth));
+}
+
+/// [2017-03-14] Cast on another player's turn (here with Leyline of
+/// Anticipation), Explore still draws a card but grants no extra land play.
+#[test]
+fn explore_on_another_players_turn_draws_but_allows_no_extra_land() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::can_play_land,
+        play::{cast, play_land, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Explore", "Forest", "Leyline of Anticipation"]);
+    s.force_permanent_on_battlefield(0, "Leyline of Anticipation");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "2G");
+    cast(&mut s, "Explore");
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+    s.advance_to_active_step(0, StepKind::Main);
+    play_land(&mut s, "Forest");
+    let second = force_new_card_in_hand(&mut s, 0, "Forest");
+    assert!(!can_play_land(&s, second));
 }

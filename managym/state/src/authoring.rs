@@ -477,6 +477,102 @@ macro_rules! integers {
 
 integers!(u8, u16, u32, u64, usize, i8, i16, i32, i64);
 
+// compatibility: remove in 0.5.0 (engine-refactor)
+impl Authoring for crate::ability::TriggeredAbility {
+    fn to_json(&self) -> Json {
+        let mut fields = Object::new();
+        put(&mut fields, "condition", &self.condition);
+        put(&mut fields, "intervening_if", &self.intervening_if);
+        put(&mut fields, "program", &self.program);
+        variant("Triggered", Json::Object(fields))
+    }
+
+    fn from_json(value: Json, at: &mut Path) -> Result<Self, AuthoringError> {
+        let (name, payload) = entry(value, at)?;
+        if name != "Triggered" {
+            return Err(at.error(format!("unknown or misshapen Ability variant {name:?}")));
+        }
+        at.field("Triggered", |at| {
+            let mut fields = Fields::new(payload, at)?;
+            let ability = Self {
+                condition: fields.take("condition", at)?,
+                intervening_if: fields.take("intervening_if", at)?,
+                program: fields.take("program", at)?,
+            };
+            fields.finish(at)?;
+            Ok(ability)
+        })
+    }
+}
+
+impl Authoring for crate::card::StaticBlockRestriction {
+    fn to_json(&self) -> Json {
+        if self.scope.is_this() {
+            return self.restriction.to_json();
+        }
+        Json::Object(vec![
+            ("scope".into(), self.scope.to_json()),
+            ("restriction".into(), self.restriction.to_json()),
+        ])
+    }
+
+    fn from_json(value: Json, at: &mut Path) -> Result<Self, AuthoringError> {
+        if matches!(&value, Json::Object(entries) if entries.iter().any(|(key, _)| key == "scope"))
+        {
+            let mut fields = Fields::new(value, at)?;
+            let rule = Self {
+                scope: fields.take("scope", at)?,
+                restriction: fields.take("restriction", at)?,
+            };
+            fields.finish(at)?;
+            Ok(rule)
+        } else {
+            crate::card::BlockRestriction::from_json(value, at).map(Self::this)
+        }
+    }
+}
+
+impl Authoring for crate::ability::TargetChooser {
+    const MERGES: bool = true;
+    const KEYS: Keys = Keys {
+        own: &["opponent_chooses", "chooser"],
+        flat: &[],
+    };
+
+    fn to_json(&self) -> Json {
+        let mut fields = Vec::new();
+        self.write_fields(&mut fields);
+        Json::Object(fields)
+    }
+
+    fn from_json(value: Json, at: &mut Path) -> Result<Self, AuthoringError> {
+        let mut fields = Fields::new(value, at)?;
+        let chooser = Self::take_fields(&mut fields, at)?;
+        fields.finish(at)?;
+        Ok(chooser)
+    }
+
+    fn write_fields(&self, out: &mut Object) {
+        match self {
+            Self::Controller => (),
+            Self::Opponent => put(out, "opponent_chooses", &true),
+            Self::TriggeringPlayer => put(out, "chooser", &"TriggeringPlayer".to_owned()),
+        }
+    }
+
+    fn take_fields(fields: &mut Fields, at: &mut Path) -> Result<Self, AuthoringError> {
+        match (
+            fields.take::<Option<bool>>("opponent_chooses", at)?,
+            fields.take::<Option<String>>("chooser", at)?.as_deref(),
+        ) {
+            (None | Some(false), None) => Ok(Self::Controller),
+            (Some(true), None) => Ok(Self::Opponent),
+            (None, Some("TriggeringPlayer")) => Ok(Self::TriggeringPlayer),
+            _ => Err(at.error("expected either opponent_chooses or chooser TriggeringPlayer")),
+        }
+    }
+}
+
 impl Authoring for bool {
     fn to_json(&self) -> Json {
         Json::Bool(*self)
@@ -535,6 +631,9 @@ macro_rules! text {
 }
 
 text!(
+    crate::symbol::SubtypeId => |s| s.as_str().into(),
+    crate::symbol::NameId => |s| s.into(),
+    crate::symbol::Supertype => |s| s.as_str().into(),
     &'static str => |s| if s.is_empty() { "" } else { Box::leak(s.into_boxed_str()) },
     Arc<str> => Arc::from,
     Box<str> => String::into_boxed_str,

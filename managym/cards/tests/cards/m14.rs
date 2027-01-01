@@ -154,7 +154,9 @@ fn cr_610_3d_banisher_priests_return_both_cards_together() {
         play::{cast, enter_until_target, settle, spend_colorless},
     };
     use managym::state::{
-        ability::{Ability, Condition, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
+        ability::{
+            Condition, Effect, ObjectSelector, TriggerCondition, TriggerSubject, TriggeredAbility,
+        },
         predicate::CardPredicate,
     };
 
@@ -171,7 +173,7 @@ fn cr_610_3d_banisher_priests_return_both_cards_together() {
         inject_ability(
             &mut s,
             card,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,
@@ -218,7 +220,7 @@ fn banisher_priest_leaving_early_exiles_nothing_and_the_returned_card_misses_its
         play::{bolt, enter_until_target},
     };
     use managym::state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         predicate::CardPredicate,
     };
 
@@ -229,7 +231,7 @@ fn banisher_priest_leaving_early_exiles_nothing_and_the_returned_card_misses_its
         inject_ability(
             &mut s,
             ogre_card,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::dies(TriggerSubject::another(
                     CardPredicate::creature(),
                 )),
@@ -471,4 +473,54 @@ fn savage_summoning_and_the_creature_survive_a_counterspell_that_draws() {
             assert_eq!(counters(&s, permanent_of(&s, spell).unwrap()), 1);
         }
     }
+}
+
+/// Elvish Mystic taps for {G}, but not the turn it arrives (CR 302.6).
+#[test]
+fn elvish_mystic_taps_for_green_once_it_has_been_under_control_since_the_turn_began() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::can_activate,
+        play::tap_for_mana,
+    };
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Elvish Mystic"]);
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "G");
+    let card = enter_and_settle(&mut s, "Elvish Mystic");
+    let mystic = permanent_of(&s, card).unwrap();
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, mystic));
+    clear_summoning_sickness(&mut s, mystic);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, mystic);
+    assert_eq!(
+        *s.game().state.players[0].mana_pool.mana(),
+        Mana::parse("G")
+    );
+}
+
+#[test]
+fn young_pyromancer_makes_an_elemental_for_instants_and_sorceries_only() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_everything, spend_colorless, target_opponent},
+    };
+
+    let mut s = five_color_setup(&["Young Pyromancer", "Lightning Bolt", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Young Pyromancer");
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Elemental Token")
+        .is_empty());
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Elemental Token").len(),
+        1
+    );
 }

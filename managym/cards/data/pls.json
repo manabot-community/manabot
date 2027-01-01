@@ -40,6 +40,31 @@
     "text_box": "Search your library for a creature card, reveal that card, put it into your hand, then shuffle."
   },
   {
+    "key": "pls.flametongue_kavu",
+    "scryfall_id": "e5056bca-bd90-4b50-8630-105558f8ef92",
+    "name": "Flametongue Kavu",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Kavu"],
+    "power": 4,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 4,
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, it deals 4 damage to target creature."
+  },
+  {
     "key": "pls.hull_breach",
     "scryfall_id": "6907fa19-29ed-4319-8835-68f424c92831",
     "name": "Hull Breach",

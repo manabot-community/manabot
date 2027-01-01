@@ -6,7 +6,7 @@
 //! authority for that fixed point.
 
 use crate::{
-    agent::action::ActionSpace,
+    agent::action::{ActionSpace, AgentError},
     flow::{game::Game, sba::SbaProgress, turn::StepKind},
 };
 
@@ -16,7 +16,7 @@ impl Game {
     /// A trigger target choice is itself a required player decision, so it may
     /// suspend stabilization. Completing that choice re-enters this routine
     /// through the ordinary action boundary before priority can be granted.
-    pub(crate) fn stabilize_before_priority(&mut self) -> Option<ActionSpace> {
+    pub(crate) fn stabilize_before_priority(&mut self) -> Result<Option<ActionSpace>, AgentError> {
         debug_assert!(self.state.suspended_decision.is_none() && self.state.cast_caller.is_none());
         self.state.priority_mut().sba_done = false;
         // What led here (combat damage, a turn-based action, a resolution)
@@ -28,13 +28,13 @@ impl Game {
             self.refresh_control();
             self.prune_lost_control_play_grants();
             self.sync_day_night();
-            self.sync_enduring_story();
+            self.sync_player_designations();
             self.refresh_visible_cards();
             // CR 603.3b: finish this placement round before another SBA or
             // collection pass, including after an ordering/target suspension.
             if self.state.trigger_placement.is_some() {
                 if let Some(choice) = self.flush_triggers() {
-                    return Some(choice);
+                    return Ok(Some(choice));
                 }
                 self.presentation_cut();
             }
@@ -42,7 +42,7 @@ impl Game {
 
             // CR 704.3 — after any SBA is performed, check the complete set
             // again before putting waiting triggers on the stack.
-            let progress = self.perform_state_based_actions();
+            let progress = self.perform_state_based_actions()?;
             if progress == SbaProgress::Changed {
                 self.presentation_cut();
             }
@@ -50,10 +50,10 @@ impl Game {
                 self.state.set_cleanup_priority(true);
             }
             if self.is_game_over() {
-                return None;
+                return Ok(None);
             }
             match progress {
-                SbaProgress::Pending => return self.suspended_decision_action_space(),
+                SbaProgress::Pending => return Ok(self.suspended_decision_action_space()),
                 SbaProgress::Changed => continue,
                 SbaProgress::Stable => {}
             }
@@ -65,7 +65,7 @@ impl Game {
                     self.state.set_cleanup_priority(true);
                 }
                 if let Some(choice) = self.flush_triggers() {
-                    return Some(choice);
+                    return Ok(Some(choice));
                 }
                 self.presentation_cut();
                 continue;
@@ -74,7 +74,7 @@ impl Game {
             self.release_lost_acquired_links();
             self.state.priority_mut().sba_done = true;
             self.presentation_settled();
-            return None;
+            return Ok(None);
         }
     }
 
@@ -85,6 +85,9 @@ impl Game {
     fn release_lost_acquired_links(&mut self) {
         use crate::state::ability::AbilitySet;
         let lost = |game: &Game, link: &crate::flow::trigger::ExileLink| {
+            if !link.held_by_source() {
+                return false;
+            }
             let AbilitySet::Acquired(key) = link.ability_set else {
                 return false;
             };

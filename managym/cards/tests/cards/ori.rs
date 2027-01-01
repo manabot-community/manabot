@@ -1,5 +1,5 @@
 //! Tests for cards filed in `src/ori.rs`, in card order.
-use crate::support::inspect::card_of;
+use crate::support::inspect::{card_of, zone_of};
 use crate::support::play::settle;
 use managym::flow::turn::StepKind;
 use managym::state::card::Restriction;
@@ -9,7 +9,7 @@ use crate::support::{
     play::enter_and_settle,
 };
 use managym::state::{
-    game_object::{ObjectId, PlayerId},
+    game_object::{ObjectId, PermanentId, PlayerId},
     zone::ZoneType,
 };
 
@@ -689,7 +689,7 @@ fn tutelage_opponent_top(s: &mut Scenario, names: &[&str]) -> Vec<ObjectId> {
             .unwrap_or_else(|| panic!("no remaining library copy of {name}"));
         top.push(object);
     }
-    state.players[player.0].known_library.forget_order();
+    state.fixture_library_mut(player.0).forget_order();
     for &object in top.iter().rev() {
         state
             .zones
@@ -1259,4 +1259,1446 @@ fn chandras_ignition_damage_is_dealt_by_the_chosen_creature_with_its_lifelink() 
     settle(&mut s);
     s.assert_life(1, 20 - 2);
     s.assert_life(0, 20 + 4);
+}
+
+const JACE_PRODIGY: &str = "Jace, Vryn's Prodigy";
+const JACE_TELEPATH: &str = "Jace, Telepath Unbound";
+
+fn jace_with_graveyard(cards: usize) -> Scenario {
+    jace_with_spells(cards, &["Lightning Bolt"])
+}
+
+fn jace_with_spells(cards: usize, spells: &[&str]) -> Scenario {
+    use crate::support::game::{force_new_card_in_hand, move_card};
+    let mut deck = vec![JACE_PRODIGY, "Forest", "Gray Ogre"];
+    deck.extend_from_slice(spells);
+    let mut s = five_color_setup(&deck);
+    s.force_permanent_on_battlefield(0, JACE_PRODIGY);
+    for _ in 0..cards {
+        let id = force_new_card_in_hand(&mut s, 0, "Forest");
+        move_card(&mut s, id, ZoneType::Graveyard);
+    }
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    s
+}
+
+/// The graveyard is counted after the discard, so four cards plus the
+/// looted one transform Jace (CR 712.14); three plus the discard do not.
+#[test]
+fn jace_vryns_prodigy_transforms_only_with_five_cards_after_the_discard() {
+    use crate::support::{
+        inspect::permanent_named,
+        play::{activate, resolve_top},
+    };
+    let mut s = jace_with_graveyard(4);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, JACE_PRODIGY).is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, JACE_TELEPATH).len(), 1);
+
+    let mut s = jace_with_graveyard(3);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, JACE_PRODIGY).len(), 1);
+}
+
+/// CR 712.14 / 306.5b / 712.8: a Jace transformed by his own ability enters
+/// with his printed loyalty, uses only the back face's characteristics (mana
+/// value of the front face), and may activate in the main phase it arrives.
+#[test]
+fn jace_telepath_unbound_enters_with_loyalty_and_activates_the_turn_it_transforms() {
+    use crate::support::{
+        inspect::{counters_of, observed, permanent_named},
+        play::{activate, resolve_top},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = jace_with_graveyard(4);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, JACE_TELEPATH);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 5);
+    assert_eq!(observed(&s, walker).mana_value(), 2);
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 6);
+}
+
+/// CR 712.8a: off the battlefield the card has only its front face, so the
+/// graveyard Jace has mana value 2 and the planeswalker face is never offered
+/// as a cast.
+#[test]
+fn jace_vryns_prodigy_off_the_battlefield_is_only_its_front_face() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::now;
+    let mut s = five_color_setup(&[JACE_PRODIGY]);
+    let card = plant_in_graveyard(&mut s, 0, JACE_PRODIGY);
+    let object = now(&s, card);
+    assert_eq!(s.game().state[object].name, JACE_PRODIGY);
+    assert_eq!(s.game().state[object].mana_value_with_x(0), 2);
+}
+
+/// CR 712.2 / 704.5j: the front face and the transformed back face have
+/// different names, so one of each stays under the legend rule.
+#[test]
+fn jace_front_and_back_faces_coexist_under_the_legend_rule() {
+    use crate::support::play::{activate, resolve_top};
+    let mut s = jace_with_graveyard(4);
+    let jace = crate::support::inspect::permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.force_permanent_on_battlefield(0, JACE_PRODIGY);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, JACE_PRODIGY).len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, JACE_TELEPATH).len(), 1);
+}
+
+/// −3 lets you cast the card at sorcery timing, pays full costs, exiles it
+/// when it would be put into the graveyard, and leaves it alone if it is not
+/// cast (CR 601.2, 117.1a).
+#[test]
+fn jace_telepath_unbound_minus_three_casts_from_the_graveyard_and_exiles() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{can_cast, now, permanent_named, zone_of},
+        play::{activate, cast_card, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = jace_with_graveyard(4);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, JACE_TELEPATH);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, bolt))));
+    assert!(!s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, bolt));
+    cast_card(&mut s, bolt);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// Ruling 2015-06-22: the −3 permission follows the card's timing rules and
+/// full costs: a sorcery is castable in your main phase with an empty stack,
+/// not in combat, and only with its whole cost.
+#[test]
+fn jace_telepath_unbound_minus_three_keeps_sorcery_timing_and_full_cost() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card, plant_in_graveyard},
+        inspect::{can_cast, now, permanent_named},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[JACE_PRODIGY, "Forest", "Divination"]);
+    s.force_permanent_on_battlefield(0, JACE_PRODIGY);
+    for _ in 0..4 {
+        let id = force_new_card_in_hand(&mut s, 0, "Forest");
+        move_card(&mut s, id, ZoneType::Graveyard);
+    }
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, JACE_TELEPATH);
+    let divination = plant_in_graveyard(&mut s, 0, "Divination");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, divination))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, divination), "{{2}}{{U}} is the full cost");
+    s.set_player_mana_pool(0, "2U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, divination));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "2U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, divination), "sorcery timing");
+}
+
+/// "If you don't cast the card that turn, nothing happens": it stays in the
+/// graveyard, and the permission ends with the turn.
+#[test]
+fn jace_telepath_unbound_minus_three_uncast_card_stays_in_the_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{can_cast, now, permanent_named, zone_of},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = jace_with_graveyard(4);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, JACE_TELEPATH);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, bolt))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    crate::support::play::next_precombat_main_of(&mut s, 1);
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert!(!can_cast(&s, bolt));
+}
+
+/// The exile applies only to a spell cast from the graveyard under the
+/// permission: a card that goes to hand and is later put into the graveyard
+/// is not exiled, though it was targeted.
+#[test]
+fn jace_telepath_unbound_minus_three_loses_track_of_a_card_in_a_hidden_zone() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{now, permanent_named, zone_of},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = jace_with_graveyard(4);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, JACE_TELEPATH);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, bolt))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let in_hand = move_card(&mut s, bolt, ZoneType::Hand);
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let again = move_card(&mut s, in_hand, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, again), Some(ZoneType::Graveyard));
+}
+
+/// Ruling [2015-06-22]: a transform effect on the front-face creature Jace
+/// makes a planeswalker with no loyalty counters, which goes to the graveyard.
+#[test]
+fn jace_vryns_prodigy_transformed_by_a_spell_dies_without_loyalty() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::ability::{Effect, ObjectSelector, TargetSpec};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Jace, Vryn's Prodigy", "Unsummon"]);
+    let jace = s.force_permanent_on_battlefield(0, "Jace, Vryn's Prodigy");
+    let card = card_of(&s, jace);
+    let spell = crate::support::game::move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![Effect::Transform {
+        what: ObjectSelector::target(TargetSpec::creature()),
+        may: false,
+    }]
+    .into();
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(jace)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Jace, Telepath Unbound")
+        .is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Day's Undoing shuffles every hand and graveyard into its library, deals
+/// both players seven, then ends the caster's turn: the spell leaves the
+/// stack for exile instead of its graveyard (CR 725.1a) and the opponent's
+/// turn begins.
+#[test]
+fn days_undoing_wheels_both_players_then_ends_the_turn() {
+    use crate::support::{
+        game::{force_new_card_in_hand, plant_in_graveyard},
+        play::{cast_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Day's Undoing", "Gray Ogre", "Shivan Dragon"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Shivan Dragon");
+    let undoing = force_new_card_in_hand(&mut s, 0, "Day's Undoing");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, undoing);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, undoing), Some(ZoneType::Exile));
+    assert_ne!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 7);
+    assert_eq!(s.active_player(), 1);
+}
+
+/// With an empty hand and graveyard Day's Undoing still shuffles the library
+/// before the draw, so the seven cards dealt are not the seven that were on
+/// top (Oracle ruling 2015-06-22).
+#[test]
+fn days_undoing_shuffles_even_with_empty_hand_and_graveyard() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Day's Undoing", "Gray Ogre"]);
+    let undoing = force_new_card_in_hand(&mut s, 0, "Day's Undoing");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, undoing);
+    assert!(crate::support::inspect::hand(&s, 0).is_empty());
+    let top_seven: Vec<_> = crate::support::inspect::library(&s, 0)
+        .into_iter()
+        .rev()
+        .take(7)
+        .collect();
+    assert_eq!(
+        top_seven.len(),
+        7,
+        "fixture library too small to witness a shuffle"
+    );
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let mut drawn = crate::support::inspect::hand(&s, 0);
+    drawn.sort();
+    let mut before = top_seven.clone();
+    before.sort();
+    assert_ne!(
+        drawn, before,
+        "the library was not shuffled before the draw"
+    );
+}
+
+/// Abilities that trigger while Day's Undoing wheels the table cease to
+/// exist when the turn ends: the opponent's Orcish Bowmasters never gets to
+/// put its seven "draws a card" triggers on the stack (Oracle ruling
+/// 2017-04-18).
+#[test]
+fn days_undoing_draw_triggers_cease_when_the_turn_ends() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Day's Undoing", "Orcish Bowmasters"]);
+    s.force_permanent_on_battlefield(1, "Orcish Bowmasters");
+    let undoing = force_new_card_in_hand(&mut s, 0, "Day's Undoing");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, undoing);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.active_player(), 1);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 7);
+    assert_eq!(
+        s.life(0),
+        20,
+        "a draw trigger resolved after the turn ended"
+    );
+    assert!(s.battlefield_permanents_named(1, "Orc Army").is_empty());
+}
+
+/// Cast on the opponent's turn through High Fae Trickster, Day's Undoing
+/// wheels both players but leaves that turn running (Cranial Insertion
+/// 4328 Q9).
+#[test]
+fn days_undoing_cast_on_an_opponents_turn_does_not_end_it() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Day's Undoing", "High Fae Trickster"]);
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    s.advance_until(
+        |s| {
+            s.active_player() == 1
+                && s.current_step() == StepKind::Main
+                && s.action_space().kind == ActionSpaceKind::Priority
+                && s.action_space().player == Some(PlayerId(0))
+        },
+        "player 0 never got priority in the opponent's main phase".into(),
+    );
+    let undoing = force_new_card_in_hand(&mut s, 0, "Day's Undoing");
+    s.set_player_mana_pool(0, "2U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, undoing);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, undoing), Some(ZoneType::Graveyard));
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 7);
+    assert_eq!(s.active_player(), 1);
+    assert_eq!(s.current_step(), StepKind::Main);
+}
+
+const KYTHEON: &str = "Kytheon, Hero of Akros";
+const GIDEON: &str = "Gideon, Battle-Forged";
+
+fn kytheon_attacks_with(others: usize, extras: &[&str]) -> Scenario {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+    let mut deck = vec![KYTHEON, "Gray Ogre"];
+    deck.extend_from_slice(extras);
+    let mut s = five_color_setup(&deck);
+    s.game_mut().skip_trivial = false;
+    let kytheon = s.force_permanent_on_battlefield(0, KYTHEON);
+    clear_summoning_sickness(&mut s, kytheon);
+    let mut attackers = vec![kytheon];
+    for _ in 0..others {
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        attackers.push(ogre);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    s
+}
+
+fn finish_combat(s: &mut Scenario) {
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(s);
+}
+
+/// CR 508.1a: Kytheon and two other declared attackers transform it at end of
+/// combat, returning under its owner's control with Gideon's printed loyalty.
+#[test]
+fn kytheon_transforms_at_end_of_combat_after_two_other_attackers() {
+    use crate::support::inspect::{counters_of, permanent_named};
+    use managym::state::permanent::CounterKind;
+    let mut s = kytheon_attacks_with(2, &[]);
+    finish_combat(&mut s);
+    assert!(s.battlefield_permanents_named(0, KYTHEON).is_empty());
+    let gideon = permanent_named(&s, GIDEON);
+    assert_eq!(counters_of(&s, gideon, CounterKind::Loyalty), 3);
+}
+
+/// Only one other attacker: the intervening "if" is false, so nothing happens.
+#[test]
+fn kytheon_stays_a_creature_with_only_one_other_attacker() {
+    let mut s = kytheon_attacks_with(1, &[]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.battlefield_permanents_named(0, KYTHEON).len(), 1);
+    assert!(s.battlefield_permanents_named(0, GIDEON).is_empty());
+}
+
+fn gideon_targets_opposing_ogre() -> (Scenario, PermanentId, PermanentId) {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::permanent_named,
+        play::{activate, resolve_top},
+    };
+    use managym::state::game_object::Target;
+    let mut s = kytheon_attacks_with(2, &[]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    finish_combat(&mut s);
+    let gideon = permanent_named(&s, GIDEON);
+    activate(&mut s, gideon, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    (s, gideon, ogre)
+}
+
+/// Gideon's +2 (ruling 2015-07-13): the opponent's creature must attack Gideon
+/// on its controller's next turn, and the requirement does not bind before then.
+#[test]
+fn gideon_battle_forged_makes_a_creature_attack_him_next_turn() {
+    use crate::support::play::attack_requirements;
+    let (mut s, _, ogre) = gideon_targets_opposing_ogre();
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let (forced, optional) = attack_requirements(&mut s);
+    assert_eq!((forced, optional), (vec![ogre], vec![]));
+}
+
+fn gideon_in_postcombat_main(extras: &[&str]) -> (Scenario, PermanentId) {
+    let mut s = kytheon_attacks_with(2, extras);
+    finish_combat(&mut s);
+    let gideon = crate::support::inspect::permanent_named(&s, GIDEON);
+    (s, gideon)
+}
+
+/// Gideon's +1 gives a creature indestructible and untaps it.
+#[test]
+fn gideon_battle_forged_plus_one_untaps_and_grants_indestructible() {
+    use crate::support::{
+        inspect::{keywords, tapped},
+        play::{activate, resolve_top},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let (mut s, gideon) = gideon_in_postcombat_main(&[]);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    activate(&mut s, gideon, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(!tapped(&s, ogre));
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// Gideon's +1 lasts "until your next turn": indestructible survives the
+/// opponent's turn and ends when your next turn begins.
+#[test]
+fn gideon_battle_forged_plus_one_lasts_until_your_next_turn() {
+    use crate::support::{
+        inspect::keywords,
+        play::{activate, resolve_top},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let (mut s, gideon) = gideon_in_postcombat_main(&[]);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    activate(&mut s, gideon, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// CR 201.5: "Kytheon and at least two other creatures" needs Kytheon himself
+/// among the attackers; three other attackers alone do not transform him.
+#[test]
+fn kytheon_needs_to_attack_himself() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+    let mut s = five_color_setup(&[KYTHEON, "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, KYTHEON);
+    let mut attackers = vec![];
+    for _ in 0..3 {
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        attackers.push(ogre);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.battlefield_permanents_named(0, KYTHEON).len(), 1);
+    assert!(s.battlefield_permanents_named(0, GIDEON).is_empty());
+}
+
+/// Gideon's 0 makes him a 4/4 indestructible creature that's still a planeswalker.
+#[test]
+fn gideon_battle_forged_zero_becomes_a_creature_planeswalker() {
+    use crate::support::{
+        inspect::keywords,
+        play::{activate, resolve_top},
+    };
+    use managym::state::card::{CardType, Keyword};
+    let (mut s, gideon) = gideon_in_postcombat_main(&[]);
+    activate(&mut s, gideon, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(gideon);
+    assert!(c.types.types.contains(&CardType::Creature));
+    assert!(c.types.types.contains(&CardType::Planeswalker));
+    assert_eq!((c.power, c.toughness), (4, 4));
+    assert!(keywords(&s, gideon).has(Keyword::Indestructible));
+}
+
+/// Ruling 2015-07-13: if Gideon is gone before the creature's controller's next
+/// combat, the creature is no longer required to attack.
+#[test]
+fn gideon_battle_forged_plus_two_binds_nothing_once_gideon_is_gone() {
+    use crate::support::{game::set_counters, play::attack_requirements};
+    use managym::state::permanent::CounterKind;
+    let (mut s, gideon, _) = gideon_targets_opposing_ogre();
+    set_counters(&mut s, gideon, CounterKind::Loyalty, 0);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(s.battlefield_permanents_named(0, GIDEON).is_empty());
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let (forced, _) = attack_requirements(&mut s);
+    assert!(forced.is_empty());
+}
+
+/// Ruling 2015-06-22: Gideon's +2 requirement is skipped for a creature that
+/// is tapped when attackers are declared (CR 508.1c).
+#[test]
+fn gideon_forced_attack_skips_a_tapped_creature() {
+    use crate::support::play::attack_requirements;
+    let (mut s, _, ogre) = gideon_targets_opposing_ogre();
+    s.advance_to_active_step(1, StepKind::Main);
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let (forced, _) = attack_requirements(&mut s);
+    assert!(forced.is_empty());
+}
+
+/// Ruling 2015-06-22 (7ad40f): Gideon becoming a creature is not entering the
+/// battlefield, so Impact Tremors does not trigger.
+#[test]
+fn gideon_becoming_a_creature_does_not_trigger_enter_abilities() {
+    use crate::support::play::{activate, resolve_top};
+    let (mut s, gideon) = gideon_in_postcombat_main(&["Impact Tremors"]);
+    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    let before = s.life(1);
+    activate(&mut s, gideon, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().characteristics(gideon).is_creature());
+    s.assert_life(1, before);
+    // The trigger is live: an actual creature entering pings the opponent.
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, before - 1);
+}
+
+/// Ruling 2015-06-22 (10f4ff): damage to an animated Gideon is marked as damage
+/// to a creature and also removes that many loyalty counters. His prevention
+/// shield is switched off by Stomp (damage can't be prevented this turn).
+#[test]
+fn damage_to_an_animated_planeswalker_is_marked_and_removes_loyalty() {
+    use crate::support::{
+        inspect::counters_of,
+        play::{activate, cast_profile, resolve_top},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target, permanent::CounterKind};
+    let (mut s, gideon) = gideon_in_postcombat_main(&["Bonecrusher Giant"]);
+    activate(&mut s, gideon, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let giant = crate::support::game::force_new_card_in_hand(&mut s, 0, "Bonecrusher Giant");
+    s.set_player_mana_pool(0, "2R");
+    cast_profile(&mut s, giant, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(gideon)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, gideon, CounterKind::Loyalty), 1);
+    assert_eq!(
+        s.game().state.permanents[gideon].as_ref().unwrap().damage,
+        2
+    );
+}
+
+/// Ruling 2015-06-22 (7c3164): Kytheon counts creatures declared as attackers,
+/// not creatures put onto the battlefield attacking. Kari Zev's Ragavan makes a
+/// third attacker, but only Kari Zev was declared besides Kytheon.
+#[test]
+fn kytheon_does_not_count_a_token_put_onto_the_battlefield_attacking() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+    let mut s = five_color_setup(&[KYTHEON, "Kari Zev, Skyship Raider"]);
+    s.game_mut().skip_trivial = false;
+    let kytheon = s.force_permanent_on_battlefield(0, KYTHEON);
+    let kari = s.force_permanent_on_battlefield(0, "Kari Zev, Skyship Raider");
+    clear_summoning_sickness(&mut s, kytheon);
+    clear_summoning_sickness(&mut s, kari);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[kytheon, kari]);
+    finish_combat(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, KYTHEON).len(), 1);
+    assert!(s.battlefield_permanents_named(0, GIDEON).is_empty());
+}
+
+/// Ruling 2015-06-22 (7c3164): a declared attacker that has since left the
+/// battlefield still counts.
+#[test]
+fn kytheon_counts_a_declared_attacker_that_left_the_battlefield() {
+    use crate::support::{inspect::permanent_named, play::cast};
+    use managym::state::game_object::Target;
+    let mut s = kytheon_attacks_with(2, &["Lightning Bolt"]);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    finish_combat(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(0, KYTHEON).is_empty());
+    permanent_named(&s, GIDEON);
+}
+
+/// Ruling 2015-06-22 (d7f7c3): an animated Gideon controlled by an opponent can
+/// be attacked and can block in the same combat.
+#[test]
+fn an_animated_gideon_you_gave_away_is_attacked_and_blocks_at_once() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        play::{activate, cast_card, choose, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        state::game_object::{AttackTarget, PlayerId, Target},
+    };
+    let (mut s, gideon) = gideon_in_postcombat_main(&["Harmless Offering"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    for ogre in &ogres {
+        clear_summoning_sickness(&mut s, *ogre);
+    }
+    activate(&mut s, gideon, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let offering = force_new_card_in_hand(&mut s, 0, "Harmless Offering");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, offering);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(gideon)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[gideon]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(1)
+    );
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let target = s.game().permanent_object(gideon).unwrap();
+    let (index, attacker) = s
+        .action_space()
+        .actions
+        .iter()
+        .enumerate()
+        .find_map(|(index, a)| match a {
+            Action::DeclareAttacker {
+                permanent,
+                attack: Some(AttackTarget::Permanent(o)),
+                ..
+            } if *o == target => Some((index, *permanent)),
+            _ => None,
+        })
+        .expect("the opponent's animated Gideon can be attacked");
+    s.step_action(index);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::DeclareBlocker { blocker, attacker: Some(t), .. } if *blocker == gideon && *t == attacker),
+    );
+}
+
+/// Hangarback Walker's dies trigger counts the +1/+1 counters it had on the
+/// battlefield (CR 603.10a), and its tap ability grows it.
+#[test]
+fn hangarback_walker_grows_then_dies_into_a_thopter_per_counter() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand, set_counters},
+        inspect::{counters_of, permanent_named},
+        play::{activate, cast_card},
+    };
+    use managym::state::{permanent::CounterKind, target::Target};
+    let mut s = five_color_setup(&["Hangarback Walker", "Lightning Bolt"]);
+    let walker = s.force_permanent_on_battlefield(0, "Hangarback Walker");
+    clear_summoning_sickness(&mut s, walker);
+    set_counters(&mut s, walker, CounterKind::PlusOnePlusOne, 1);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    let walker = permanent_named(&s, "Hangarback Walker");
+    assert_eq!(counters_of(&s, walker, CounterKind::PlusOnePlusOne), 2);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(walker)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 2);
+}
+
+/// Hangarback Walker rulings 2015-06-22: both X values are equal, and a
+/// simultaneous lethal -1/-1 batch still counts its +1/+1 counters.
+#[test]
+fn hangarback_walker_pays_both_x_and_counts_counters_before_a_lethal_batch() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, set_counters},
+        inspect::{counters_of, permanent_named},
+        play::{cast_card, choose_mode},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_unfunded_setup(&["Hangarback Walker"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Hangarback Walker");
+    s.set_player_mana_pool(0, "4");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    let walker = permanent_named(&s, "Hangarback Walker");
+    assert_eq!(counters_of(&s, walker, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "X paid twice"
+    );
+
+    set_counters(&mut s, walker, CounterKind::PlusOnePlusOne, 3);
+    set_counters(&mut s, walker, CounterKind::MinusOneMinusOne, 4);
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 3);
+}
+
+mod pia_and_kiran_nalaar {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, enter_and_settle, resolve_top, settle, target_opponent},
+    };
+
+    #[test]
+    fn enters_with_two_thopters() {
+        let mut s = five_color_setup(&["Pia and Kiran Nalaar"]);
+        enter_and_settle(&mut s, "Pia and Kiran Nalaar");
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 2);
+    }
+
+    /// Sacrificing an artifact pays for 2 damage to any target.
+    #[test]
+    fn sacrificing_an_artifact_deals_two_damage_to_any_target() {
+        let mut s = five_color_setup(&["Pia and Kiran Nalaar"]);
+        enter_and_settle(&mut s, "Pia and Kiran Nalaar");
+        let pia = s.battlefield_permanents_named(0, "Pia and Kiran Nalaar")[0];
+        s.set_player_mana_pool(0, "2R");
+        let before = s.life(1);
+        activate(&mut s, pia, 0);
+        target_opponent(&mut s);
+        settle(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.life(1), before - 2);
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
+    }
+}
+
+#[test]
+fn impersonator_looting_as_jace_stays_exiled_when_it_cannot_return_transformed() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{card_of, permanent_of, zone_of},
+        play::{activate, cast, resolve_top, select_card},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+    let mut s = five_color_setup(&[JACE_PRODIGY, "Clever Impersonator", "Forest"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    for _ in 0..4 {
+        plant_in_graveyard(&mut s, 0, "Forest");
+    }
+    let jace = s.force_permanent_on_battlefield(0, JACE_PRODIGY);
+    let original = card_of(&s, jace);
+    let card = cast(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(jace)));
+    let copy = permanent_of(&s, card).unwrap();
+    let keep = card_of(&s, copy);
+    select_card(&mut s, keep);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
+    clear_summoning_sickness(&mut s, copy);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, copy, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(s.battlefield_permanents_named(0, JACE_TELEPATH).is_empty());
+}
+
+#[test]
+fn jace_casts_ice_or_a_modal_front_from_the_graveyard_and_exiles_the_card() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{card_of, now, permanent_named, tapped, zone_of},
+        play::{activate, cast_card, cast_profile},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target};
+
+    for (name, mana) in [("Fire // Ice", "1U"), ("Sink into Stupor", "1UU")] {
+        let mut s = jace_with_spells(4, &[name]);
+        let jace = permanent_named(&s, JACE_PRODIGY);
+        activate(&mut s, jace, 0);
+        settle(&mut s);
+        let walker = permanent_named(&s, JACE_TELEPATH);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let creature = card_of(&s, ogre);
+        let spell = plant_in_graveyard(&mut s, 0, name);
+        activate(&mut s, walker, 1);
+        assert!(s.choose_target(Target::GraveyardCard(now(&s, spell))));
+        settle(&mut s);
+        s.set_player_mana_pool(0, mana);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let hand = s.zone_size(0, ZoneType::Hand);
+        if name == "Fire // Ice" {
+            cast_profile(&mut s, spell, SpellProfile::SplitRight);
+        } else {
+            cast_card(&mut s, spell);
+        }
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        if name == "Fire // Ice" {
+            assert!(tapped(&s, ogre));
+            s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+        } else {
+            assert_eq!(zone_of(&s, creature), Some(ZoneType::Hand));
+        }
+    }
+}
+
+/// Spell mastery counts instant and sorcery cards in the graveyard; Dark
+/// Petition itself is still on the stack and does not count.
+#[test]
+fn dark_petition_adds_bbb_only_with_two_instants_or_sorceries_in_the_graveyard() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::hand,
+        play::{cast, resolve_top, search_select},
+    };
+    for (spells, mana) in [(0, 0), (1, 0), (2, 3)] {
+        let mut s = five_color_unfunded_setup(&["Dark Petition", "Serra Angel", "Lightning Bolt"]);
+        for _ in 0..spells {
+            plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        }
+        s.set_player_mana_pool(0, "3BB");
+        cast(&mut s, "Dark Petition");
+        resolve_top(&mut s);
+        let offered = search_select(&mut s, |name| name == "Serra Angel");
+        assert!(offered.iter().any(|n| n == "Serra Angel"));
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|id| s.game().state[*id].name == "Serra Angel"));
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            mana,
+            "{spells}"
+        );
+    }
+}
+
+#[test]
+fn whirler_rogue_makes_thopters_that_tap_for_unblockability_while_summoning_sick() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{permanent_of, tapped},
+        play::{activate, enter_and_settle, select_cost_cards, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Whirler Rogue", "Gray Ogre"]);
+    let rogue = enter_and_settle(&mut s, "Whirler Rogue");
+    let rogue = permanent_of(&s, rogue).unwrap();
+    let thopters = s.battlefield_permanents_named(0, "Thopter Token");
+    assert_eq!(thopters.len(), 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, rogue, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    select_cost_cards(&mut s);
+    settle(&mut s);
+    assert!(thopters.iter().all(|t| tapped(&s, *t)));
+}
+
+/// Oracle ruling: making a creature unblockable after it was blocked does not
+/// remove the blocker.
+#[test]
+fn whirler_rogue_unblockable_after_blockers_leaves_the_attacker_blocked() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::permanent_of,
+        play::{
+            activate, attack_with, choose, enter_and_settle, pass_until, select_cost_cards, settle,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::game_object::Target,
+    };
+
+    let mut s = combat_priority_setup(&["Whirler Rogue", "Gray Ogre", "Hill Giant"]);
+    let rogue = enter_and_settle(&mut s, "Whirler Rogue");
+    let rogue = permanent_of(&s, rogue).unwrap();
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )
+    });
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, rogue, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    select_cost_cards(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(
+        s.life(1),
+        20,
+        "the blocked Ogre deals no damage to the player"
+    );
+}
+
+mod archangel_of_tithes {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, set_counters, until_end_of_turn,
+            Scenario,
+        },
+        play::{attack_with, attack_with_group, pass_until, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{
+            card::{Restriction, StaticAbility, StaticRestriction, StaticScope},
+            effect::Modification,
+            game_object::{PermanentId, PlayerId},
+            permanent::CounterKind,
+        },
+    };
+
+    const ARCHANGEL: &str = "Archangel of Tithes";
+    const CHANDRA: &str = "Chandra, Chill of Compliance";
+    const PLAYER: Option<AttackTarget> = Some(AttackTarget::Player(PlayerId(1)));
+
+    fn board() -> Scenario {
+        five_color_unfunded_setup(&[
+            ARCHANGEL,
+            CHANDRA,
+            "Gray Ogre",
+            "Bear Cub",
+            "Llanowar Elves",
+            "Wind Drake",
+            "Boggart Brute",
+            "Invasion of Gobakhan",
+        ])
+    }
+
+    fn creature(s: &mut Scenario, player: usize, name: &str) -> PermanentId {
+        let id = s.force_permanent_on_battlefield(player, name);
+        clear_summoning_sickness(s, id);
+        id
+    }
+
+    fn offers(s: &Scenario) -> Vec<Option<AttackTarget>> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::DeclareAttacker { attack, .. } => Some(*attack),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn to_attack(s: &mut Scenario) {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(s, ActionSpaceKind::DeclareAttacker);
+    }
+
+    /// Blockers offered a block of `attacker`, in the order asked.
+    fn block_offers(s: &Scenario) -> Vec<Option<PermanentId>> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::DeclareBlocker { attacker, .. } => Some(*attacker),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn blocked_by(s: &Scenario, attacker: PermanentId) -> Vec<PermanentId> {
+        s.game()
+            .state
+            .combat
+            .as_ref()
+            .and_then(|combat| combat.attacker_to_blockers.get(&attacker).cloned())
+            .unwrap_or_default()
+    }
+
+    /// Untapped, Archangel taxes attacks on its controller and on their
+    /// planeswalkers ({1} each, CR 508.1d) but not on a battle (CR 506.2);
+    /// an attacker with no mana to pay can only decline. Tapped, it taxes
+    /// nothing.
+    #[test]
+    fn archangel_of_tithes_taxes_attacks_on_you_and_your_planeswalkers_while_untapped() {
+        let mut s = board();
+        let archangel = s.force_permanent_on_battlefield(1, ARCHANGEL);
+        let walker = s.force_permanent_on_battlefield(1, CHANDRA);
+        set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+        creature(&mut s, 0, "Gray Ogre");
+        to_attack(&mut s);
+        assert_eq!(offers(&s), vec![None], "no mana pays for any attack");
+
+        // CR 506.2: a battle isn't a player or planeswalker, so it is untaxed.
+        let mut s = board();
+        s.force_permanent_on_battlefield(1, ARCHANGEL);
+        let siege = crate::support::play::enter_and_settle(&mut s, "Invasion of Gobakhan");
+        creature(&mut s, 0, "Gray Ogre");
+        to_attack(&mut s);
+        assert!(
+            offers(&s).contains(&Some(AttackTarget::Permanent(siege))),
+            "the battle can be attacked without paying"
+        );
+        assert!(!offers(&s).contains(&PLAYER), "the player stays taxed");
+
+        let mut s = board();
+        let archangel_id = s.force_permanent_on_battlefield(1, ARCHANGEL);
+        let walker = s.force_permanent_on_battlefield(1, CHANDRA);
+        set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+        creature(&mut s, 0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Forest");
+        to_attack(&mut s);
+        let walker_target = s.game().state.permanents[walker].as_ref().unwrap().object;
+        let mut taxed = offers(&s);
+        taxed.sort_by_key(|o| o.is_some());
+        assert_eq!(
+            taxed,
+            vec![None, PLAYER, Some(AttackTarget::Permanent(walker_target))],
+            "{{1}} pays for the player or the planeswalker"
+        );
+
+        let mut s = board();
+        let tapped = s.force_permanent_on_battlefield(1, ARCHANGEL);
+        s.game_mut().state.permanents[tapped]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        creature(&mut s, 0, "Gray Ogre");
+        to_attack(&mut s);
+        assert!(
+            offers(&s).contains(&PLAYER),
+            "a tapped Archangel taxes nothing"
+        );
+        let _ = (archangel, archangel_id);
+    }
+
+    /// Ruling ee51f5021031: an untapped creature that attacks each combat if
+    /// able, with mana available to pay, may still stay home: it is never
+    /// required to pay the tax (CR 508.1d).
+    #[test]
+    fn archangel_of_tithes_excuses_a_creature_that_must_attack() {
+        let mut s = board();
+        s.force_permanent_on_battlefield(1, ARCHANGEL);
+        let ogre = creature(&mut s, 0, "Gray Ogre");
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
+                any_zone: false,
+                kind: Restriction::AttacksEachCombat,
+                scope: StaticScope::This,
+                unless: None,
+            }))),
+        );
+        s.force_permanent_on_battlefield(0, "Forest");
+        to_attack(&mut s);
+        let offered = offers(&s);
+        assert!(offered.contains(&PLAYER), "{{1}} pays for the attack");
+        assert!(offered.contains(&None), "the Ogre may decline to attack");
+    }
+
+    fn attacking_archangel(s: &mut Scenario) -> PermanentId {
+        let archangel = creature(s, 0, ARCHANGEL);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(s, archangel);
+        pass_until(s, ActionSpaceKind::DeclareBlocker);
+        archangel
+    }
+
+    /// An attacking Archangel taxes each blocking creature {1} (CR 509.1c):
+    /// with one {1} only one of two blockers may block, and the tax is paid
+    /// after the last blocker answers; with two, both may.
+    #[test]
+    fn archangel_of_tithes_taxes_every_block_while_attacking() {
+        for (plains, blockers) in [(1, 1), (2, 2)] {
+            let mut s = board();
+            for _ in 0..plains {
+                s.force_permanent_on_battlefield(1, "Plains");
+            }
+            s.force_permanent_on_battlefield(1, "Wind Drake");
+            s.force_permanent_on_battlefield(1, "Wind Drake");
+            let archangel = attacking_archangel(&mut s);
+            assert!(block_offers(&s).contains(&Some(archangel)));
+            s.declare_block();
+            while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                if block_offers(&s).contains(&None) && blocked_by(&s, archangel).len() < blockers {
+                    assert!(blocked_by(&s, archangel).len() < blockers);
+                    s.declare_block();
+                } else {
+                    s.decline_block();
+                }
+            }
+            spend_colorless(&mut s);
+            assert_eq!(
+                blocked_by(&s, archangel).len(),
+                blockers,
+                "{plains} mana pays for {blockers} blockers"
+            );
+        }
+    }
+
+    /// Menace needs two blockers (CR 509.1b) and each costs {1}: one {1}
+    /// leaves a Menace attacker unblockable, two let a pair block it.
+    #[test]
+    fn archangel_of_tithes_budget_decides_whether_menace_can_be_blocked() {
+        for (plains, offered) in [(1, false), (2, true)] {
+            let mut s = board();
+            for _ in 0..plains {
+                s.force_permanent_on_battlefield(1, "Plains");
+            }
+            s.force_permanent_on_battlefield(1, "Wind Drake");
+            s.force_permanent_on_battlefield(1, "Wind Drake");
+            let archangel = creature(&mut s, 0, ARCHANGEL);
+            let brute = creature(&mut s, 0, "Boggart Brute");
+            s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &[archangel, brute]);
+            pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+            if offered {
+                assert_eq!(block_offers(&s), [Some(brute), Some(archangel), None]);
+                s.step_action(0);
+                // The second Drake must finish the group, even with one payment left.
+                if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                    assert_eq!(block_offers(&s), [Some(brute)]);
+                    s.declare_block();
+                }
+                assert_eq!(blocked_by(&s, brute).len(), 2);
+            } else {
+                assert_eq!(block_offers(&s), [Some(archangel), None]);
+                s.decline_block();
+                assert!(block_offers(&s).iter().all(Option::is_none));
+            }
+        }
+    }
+
+    #[test]
+    fn archangel_of_tithes_last_payment_can_join_but_not_start_a_menace_group() {
+        let mut s = board();
+        for _ in 0..4 {
+            s.force_permanent_on_battlefield(1, "Plains");
+            creature(&mut s, 1, "Wind Drake");
+        }
+        let angel = creature(&mut s, 0, ARCHANGEL);
+        let ogre = creature(&mut s, 0, "Gray Ogre");
+        let brute = creature(&mut s, 0, "Boggart Brute");
+        let other = creature(&mut s, 0, "Boggart Brute");
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
+                any_zone: false,
+                kind: Restriction::CantBeBlockedByMoreThanOne,
+                scope: StaticScope::This,
+                unless: None,
+            }))),
+        );
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[angel, ogre, brute, other]);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        for target in [ogre, other, other] {
+            let index = block_offers(&s)
+                .iter()
+                .position(|a| *a == Some(target))
+                .unwrap();
+            s.step_action(index);
+        }
+        assert_eq!(block_offers(&s), [Some(other), Some(angel), None]);
+    }
+
+    /// With nothing to pay, blocking isn't offered at all.
+    #[test]
+    fn archangel_of_tithes_leaves_blockers_unoffered_without_mana() {
+        let mut s = board();
+        s.force_permanent_on_battlefield(1, "Wind Drake");
+        let archangel = creature(&mut s, 0, ARCHANGEL);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, archangel);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::CombatDamage);
+        assert!(blocked_by(&s, archangel).is_empty());
+    }
+
+    /// The tax applies to every block while Archangel attacks (CR 509.1c),
+    /// not only blocks of Archangel: a Bear Cub blocking a different
+    /// attacker is offered that block only with {1} to pay.
+    #[test]
+    fn archangel_of_tithes_taxes_a_block_of_a_different_attacker() {
+        for (plains, offered) in [(0, false), (1, true)] {
+            let mut s = board();
+            for _ in 0..plains {
+                s.force_permanent_on_battlefield(1, "Plains");
+            }
+            creature(&mut s, 1, "Bear Cub");
+            let archangel = creature(&mut s, 0, ARCHANGEL);
+            let ogre = creature(&mut s, 0, "Gray Ogre");
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &[archangel, ogre]);
+            pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+            assert_eq!(
+                block_offers(&s).contains(&Some(ogre)),
+                offered,
+                "{plains} mana: blocking the Ogre offered = {offered}"
+            );
+        }
+    }
+
+    /// A blocking mana creature pays its own {1} block tax by tapping for
+    /// mana; a Bear Cub with no mana source cannot.
+    #[test]
+    fn archangel_of_tithes_lets_a_mana_creature_pay_its_own_block_tax() {
+        for (blocker, offered) in [("Llanowar Elves", true), ("Bear Cub", false)] {
+            let mut s = board();
+            creature(&mut s, 1, blocker);
+            let archangel = creature(&mut s, 0, ARCHANGEL);
+            let ogre = creature(&mut s, 0, "Gray Ogre");
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &[archangel, ogre]);
+            pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+            assert_eq!(
+                block_offers(&s).contains(&Some(ogre)),
+                offered,
+                "{blocker} blocking the Ogre offered = {offered}"
+            );
+        }
+    }
+
+    /// Two attacking Archangels each tax a block {1}: a lone blocker needs
+    /// {2} (CR 509.1c, 117.7).
+    #[test]
+    fn archangel_of_tithes_taxes_stack_across_two_attacking_archangels() {
+        for (plains, offered) in [(1, false), (2, true)] {
+            let mut s = board();
+            for _ in 0..plains {
+                s.force_permanent_on_battlefield(1, "Plains");
+            }
+            s.force_permanent_on_battlefield(1, "Wind Drake");
+            let first = creature(&mut s, 0, ARCHANGEL);
+            let second = creature(&mut s, 0, ARCHANGEL);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &[first, second]);
+            pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+            assert_eq!(
+                block_offers(&s).contains(&Some(first)),
+                offered,
+                "{plains} mana against two Archangels: block offered = {offered}"
+            );
+        }
+    }
+
+    /// A block tax excuses a blocking requirement (CR 509.1c: no requirement
+    /// compels paying a cost): with {1} available, a creature that must block
+    /// is offered both the block and declining.
+    #[test]
+    fn archangel_of_tithes_excuses_a_creature_that_must_block() {
+        let mut s = board();
+        s.force_permanent_on_battlefield(1, "Plains");
+        let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+        until_end_of_turn(
+            &mut s,
+            drake,
+            Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
+                any_zone: false,
+                kind: Restriction::BlocksEachCombat,
+                scope: StaticScope::This,
+                unless: None,
+            }))),
+        );
+        let archangel = attacking_archangel(&mut s);
+        let offered = block_offers(&s);
+        assert!(
+            offered.contains(&Some(archangel)),
+            "{{1}} pays for the block"
+        );
+        assert!(offered.contains(&None), "the tax excuses the must-block");
+    }
+
+    /// The grouped DeclareBlockers decision enforces the block tax the same
+    /// way (CR 509.1c): a group costing more than the budget is refused
+    /// without touching the game, and a legal group parks on the payment.
+    #[test]
+    fn archangel_of_tithes_taxes_a_grouped_block_declaration() {
+        use managym::{
+            experience::ObjectRenderId,
+            flow::decision_group::{DecisionChoice, PlannedBlock},
+        };
+        let render = |s: &Scenario, id: PermanentId| {
+            let permanent = s.game().state.permanents[id].as_ref().unwrap();
+            ObjectRenderId {
+                entity: permanent.id.0,
+                incarnation: permanent.object.generation(),
+            }
+        };
+        let mut s = board();
+        s.force_permanent_on_battlefield(1, "Plains");
+        let drakes = [
+            s.force_permanent_on_battlefield(1, "Wind Drake"),
+            s.force_permanent_on_battlefield(1, "Wind Drake"),
+        ];
+        let archangel = attacking_archangel(&mut s);
+        let active = s.game().decision(Some(PlayerId(1))).unwrap();
+        let group = |s: &Scenario, blockers: &[PermanentId]| DecisionChoice::DeclareBlockers {
+            blocks: blockers
+                .iter()
+                .map(|blocker| PlannedBlock {
+                    blocker: render(s, *blocker),
+                    attacker: render(s, archangel),
+                })
+                .collect(),
+        };
+
+        let over_budget = group(&s, &drakes);
+        let before = s.game().state.deterministic_hash();
+        assert!(s
+            .game()
+            .preview(Some(&active.address), &over_budget)
+            .unwrap()
+            .refused
+            .is_some());
+        assert!(s
+            .game_mut()
+            .submit(Some(&active.address), &over_budget)
+            .is_err());
+        assert_eq!(
+            s.game().state.deterministic_hash(),
+            before,
+            "refusal is read-only"
+        );
+        assert!(!s.game().state.combat.as_ref().unwrap().block_tax_charged);
+
+        let one = group(&s, &drakes[..1]);
+        s.game_mut().submit(Some(&active.address), &one).unwrap();
+        assert!(s.game().state.combat.as_ref().unwrap().block_tax_charged);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+
+        let parked = s.snapshot();
+        s.step_action(0);
+        spend_colorless(&mut s);
+        let live = s.game().state.deterministic_hash();
+        // Identical Drakes are interchangeable, so either may be the one that blocks.
+        let blockers = blocked_by(&s, archangel);
+        assert!(blockers.len() == 1 && drakes.contains(&blockers[0]));
+        s.restore(&parked);
+        s.step_action(0);
+        spend_colorless(&mut s);
+        assert_eq!(
+            s.game().state.deterministic_hash(),
+            live,
+            "a fork mid-payment matches"
+        );
+    }
+
+    /// A Archangel that isn't attacking taxes no block.
+    #[test]
+    fn archangel_of_tithes_taxes_no_block_while_not_attacking() {
+        let mut s = board();
+        s.force_permanent_on_battlefield(0, ARCHANGEL);
+        let ogre = creature(&mut s, 0, "Gray Ogre");
+        creature(&mut s, 1, "Bear Cub");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        assert!(block_offers(&s).contains(&Some(ogre)));
+    }
 }

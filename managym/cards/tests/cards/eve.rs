@@ -39,6 +39,21 @@ fn bloom_tender_taps_for_its_own_color_when_ready() {
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
 }
 
+/// Cranial Insertion 4324 Q6: Bloom Tender reads permanent colors, not what the
+/// lands and the colorless Talisman could produce, so it adds only green.
+#[test]
+fn bloom_tender_ignores_what_other_permanents_could_produce() {
+    let mut s = five_color_unfunded_setup(&["Bloom Tender", "Talisman of Curiosity"]);
+    let tender = s.force_permanent_on_battlefield(0, "Bloom Tender");
+    s.force_permanent_on_battlefield(0, "Talisman of Curiosity");
+    s.force_permanent_on_battlefield(0, "Island");
+    s.force_permanent_on_battlefield(0, "Forest");
+    clear_summoning_sickness(&mut s, tender);
+    s.allow_priority_floats();
+    tap_bloom_tender(&mut s, tender);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
+}
+
 #[test]
 fn bloom_tender_counts_distinct_effective_colors_of_controlled_permanents() {
     let mut s = five_color_unfunded_setup(&["Bloom Tender", "Gray Ogre", "Progenitus"]);
@@ -160,9 +175,8 @@ fn waves_of_aggression_adds_a_combat_and_main_phase_after_the_main_phase() {
     cast_card(&mut s, waves);
     pay_rest(&mut s);
     settle(&mut s);
-    let turn = &s.game().state.turn;
-    assert_eq!(turn.additional_combats.len(), 1);
-    assert!(turn.additional_combats[0].followed_by_main);
+    let combats = s.game().state.turn.additional_combats();
+    assert!(combats.map(|combat| combat.followed_by_main).eq([true]));
 
     let mut seen = vec![];
     for _ in 0..60 {
@@ -214,7 +228,7 @@ fn waves_of_aggression_retraces_only_by_discarding_a_land() {
     settle(&mut s);
     assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, waves), Some(ZoneType::Graveyard));
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
 }
 
 #[test]
@@ -239,7 +253,7 @@ fn waves_of_aggression_retrace_stacks_with_thalia_cost_increase() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
     settle(&mut s);
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
 }
 
 #[test]
@@ -371,7 +385,7 @@ fn waves_of_aggression_cast_in_combat_only_untaps_attackers() {
     assert!(!tapped(&s, ogre), "the attacker untaps");
     let turn = &s.game().state.turn;
     assert!(
-        turn.additional_combats.is_empty(),
+        turn.additional_combats().next().is_none(),
         "no phases are added outside a main phase"
     );
 }

@@ -1,4 +1,4 @@
-//! Browser binding for the same closed-decklist Pitfight played natively.
+//! Browser binding for native Pitfight.
 mod builds;
 mod matches;
 mod printings;

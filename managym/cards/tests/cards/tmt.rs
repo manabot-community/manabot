@@ -10,7 +10,7 @@ use crate::support::{
         zone_of,
     },
     play::{
-        activate, attack_with, attack_with_group, cast, cast_card, castable, choose,
+        activate, attack_with, attack_with_group, cast, cast_card, castable, choose, enchant_with,
         enter_and_settle, enter_until_target, fork_choosing, move_and_settle, pass_until,
         select_card, settle, spend_colorless, tap_for_mana, target_opponent,
     },
@@ -2718,21 +2718,6 @@ fn zog_stops_a_creature_blocking() {
         }
         assert_eq!(blocker_offered(&mut s, attacker, giant), !stopped);
     }
-}
-
-/// Casts an Aura from player 0's library onto `target` and returns its permanent.
-fn enchant_with(
-    s: &mut crate::support::game::Scenario,
-    name: &str,
-    mana: &str,
-    target: managym::state::game_object::PermanentId,
-) -> managym::state::game_object::PermanentId {
-    s.set_player_mana_pool(0, mana);
-    let aura = cast(s, name);
-    pass_until(s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(target)));
-    settle(s);
-    crate::support::inspect::permanent_of(s, aura).expect("aura entered")
 }
 
 /// Dimensional Exile exiles until it leaves: removing the Aura returns the
@@ -6844,8 +6829,18 @@ fn turtles_forever_search_under_opposition_agent_exiles_four_library_cards() {
             .iter()
             .all(|&object| zone_of(&s, object) == Some(ZoneType::Library)));
         let chosen = offers[0];
-        assert!(s.game().unseen_objects(owner, owner).contains(&chosen));
-        assert!(!s.game().unseen_objects(owner, chooser).contains(&chosen));
+        assert!(s
+            .game()
+            .view(owner)
+            .unwrap()
+            .unseen_objects(owner)
+            .contains(&chosen));
+        assert!(!s
+            .game()
+            .view(chooser)
+            .unwrap()
+            .unseen_objects(owner)
+            .contains(&chosen));
         select_card(&mut s, chosen);
         found.push(chosen);
     }

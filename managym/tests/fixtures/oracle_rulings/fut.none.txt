@@ -1,3 +1,4 @@
 fut.akroma_s_memorial
 fut.grove_of_the_burnwillows
+fut.horizon_canopy
 fut.thornweald_archer

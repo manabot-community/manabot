@@ -59,5 +59,25 @@
       }
     ],
     "text_box": "If this land would enter, sacrifice a Swamp instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.\n{T}: Add {B}.\n{T}, Sacrifice a Swamp: Add {B}{B}{B}{B}."
+  },
+  {
+    "key": "all.pyrokinesis",
+    "scryfall_id": "db2a5e85-6cbc-43c1-9362-4056ad017ef0",
+    "name": "Pyrokinesis",
+    "mana_cost": "{4}{R}{R}",
+    "types": ["Instant"],
+    "alternative_costs": [{"Pay": {"cost": {"cost": "ExileFromHand", "colors_any": ["Red"]}}}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "max": 2147483647,
+          "division": 4
+        },
+        "effects": [{"effect": "DealDamage", "amount": "TargetDivision", "what": "Targets"}]
+      }
+    ],
+    "text_box": "You may exile a red card from your hand rather than pay this spell's mana cost.\nPyrokinesis deals 4 damage divided as you choose among any number of target creatures."
   }
 ]
