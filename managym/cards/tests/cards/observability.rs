@@ -8221,6 +8221,13 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
             "Magma Pummeler",
             &["DamageTransform::PreventAndRemoveCounters"][..],
         ),
+        (
+            "Anti-Venom, Horrifying Healer",
+            &[
+                "DamageTransform::PreventAndAddCounters",
+                "PreventionCounterAmount::PreventedDamage",
+            ][..],
+        ),
         ("Angel's Grace", &["Modification::DamageLifeFloor"][..]),
         (
             "Deflecting Palm",
