@@ -17,6 +17,7 @@ Install the macOS LaunchAgent on a persistent host (e.g. ``mini-heart``) with::
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import fcntl
 import json
 import os
@@ -27,7 +28,6 @@ import shutil
 import subprocess
 import tempfile
 import time
-from datetime import datetime, timezone
 from typing import Any
 
 REPO = os.environ.get("MANABOT_ISSUE_REPO", "manabot-community/manabot")
