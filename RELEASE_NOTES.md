@@ -1,153 +1,125 @@
-# v0.4.1
+# v0.4.2
 
-Play a Pitfight battle in Academy, or open a public 17Lands replay to see what
-Manabot would play. Pitfight hosts can choose their own card pool and open
-both players' build lists. Managym adds 358 card definitions, including cube
-staples and their lands, and makes large mana choices easier to play through.
+Managym adds 2,265 card definitions (`5,120` → `7,385` across 207 sets),
+closing *Wilds of Eldraine*, *The Lost Caverns of Ixalan*, *Murders at Karlov
+Manor*, *Outlaws of Thunder Junction*, *The Big Score*, *Bloomburrow*,
+*Duskmourn*, and the Cube staples cohorts, while starting *The Brothers' War*.
+This patch also fixes unpreventable-damage counter replacements (CR 615.12),
+graveyard/hand cast affordability when moving a spell shrinks available mana,
+and infinite free-equip loops in the built-in heuristic.
 
-## Play Pitfight in Academy or embed it in your app
+## Fix rules, casting, and heuristic edge cases
 
-- Pick **Pitfight** in Academy and choose **Round 1** or **Carryover**. Edit
-  your opening hand and three basics, choose to play or draw, and face the
-  built-in Heuristic with the standalone `managym[academy]` install. History
-  and Replay show the battle's result, surviving Treasures, poison and revealed
-  Upgrades. Unrevealed opposing Upgrades stay private through game end.
-  [#1151](https://github.com/manabot-community/manabot/pull/1151),
-  [#1157](https://github.com/manabot-community/manabot/pull/1157)
-- Run a seeded 1v1 battle from two submitted builds in Rust or with the
-  `managym-pitfight-wasm` WebAssembly and TypeScript package. Both use the same
-  snapshot format and default to the 250-card Crucible pool and closed build
-  lists. The WASM API accepts Scryfall printing IDs and tracks individual
-  submitted cards across zones, with a separate view for each seat. A host can
-  use the battle result to carry Treasures, poison and revealed Upgrades into
-  the next round.
-  [#1137](https://github.com/manabot-community/manabot/pull/1137),
-  [#1145](https://github.com/manabot-community/manabot/pull/1145),
-  [#1153](https://github.com/manabot-community/manabot/pull/1153)
-- Bring your own pool from Managym's supported non-Conspiracy catalog using
-  `CardPool` in Rust or `cardPool` in WASM. Pool entries accept Oracle IDs,
-  catalog names and combined face names. The pool governs starting hands,
-  sideboards and Upgrade targets. Each player still submits three starting
-  basics separately. [#1180](https://github.com/manabot-community/manabot/pull/1180)
-- Set `DecklistDisclosure::Open` in Rust or `buildVisibility: "open"` in WASM
-  to share both submitted main and sideboard lists as card counts. In WASM,
-  read them from `viewerState(seat).buildLists`. The main counts include the
-  three starting basics, so both players can infer the opponent's starting
-  hand. Individual card instances, printings and submission order stay out of
-  the lists. Face-down Upgrades and their chosen names stay private through
-  game end in either mode. [#1180](https://github.com/manabot-community/manabot/pull/1180)
+- **Unpreventable damage still applies counter side effects (CR 615.12).**
+  Anti-Venom, Horrifying Healer now puts `+1/+1` counters equal to the proposed
+  damage even when damage can't be prevented, alongside Magma Pummeler and
+  Polukranos, Unchained removing that many `+1/+1` counters. Stacked
+  counter-removing preventions (such as Magma Pummeler with a shield counter)
+  all commit instead of overwriting one another.
+  [#1358](https://github.com/manabot-community/manabot/pull/1358)
+- **Price and validate casts after the spell leaves its zone (CR 601.2a).**
+  When a board static, mana ability cost, or cost modifier can observe a spell
+  leaving the graveyard, hand, library, or exile (such as `Dragonfly Swarm` +
+  `Raucous Audience` on `Fire Nation Attacks` flashback, or `Rubble Rouser`
+  exiling `Tome Blast`), cast legality, pricing, and payment previews evaluate
+  on an announced fork instead of crashing with an empty `PayOrNot` action
+  space. Spells also no longer target themselves in the graveyard or exile.
+  Fixes [#1348](https://github.com/manabot-community/manabot/issues/1348).
+  [#1365](https://github.com/manabot-community/manabot/pull/1365)
+- **Stop free no-op equip loops in the built-in heuristic.**
+  Heuristic activation scoring now prices target-dependent cost discounts and
+  skips targets blocked by protection, hexproof, or targeting restrictions,
+  ranking the current Equipment holder last so discounted free equips
+  (`Dwarven Mauler` + `Lavaspur Boots`) no longer loop. Each heuristic seat
+  also caps non-pass priority plays at 64 per `(turn, step)` so native seats
+  cannot hang inside `env.step(None)`.
+  Fixes [#1344](https://github.com/manabot-community/manabot/issues/1344).
+  [#1363](https://github.com/manabot-community/manabot/pull/1363)
+- **Cap runaway token creation.** Token creation is capped at 250 per player
+  so token doublers cannot exhaust host memory in self-play or evaluation.
+  [#1267](https://github.com/manabot-community/manabot/pull/1267)
 
-## Ask Manabot about a replay
+## Play 2,265 more cards across Standard, Limited, and Cube
 
-- Open **Ask** in Academy and paste a public 17Lands game or draft link.
-  At supported decisions, a registered policy can show move probabilities,
-  an estimated score and a continuation line. Compatible policies also offer
-  optional search with a decision budget capped at 10 seconds. Replays with
-  unsupported cards remain watchable and identify where analysis is
-  unavailable. [#1134](https://github.com/manabot-community/manabot/pull/1134)
-- In **Replay**, switch from **Step** to **Animate** to follow recorded
-  actions through card movement, targeting, combat and life changes. The
-  win-estimate chart follows the playhead as the replay advances.
-  [#1105](https://github.com/manabot-community/manabot/pull/1105),
-  [#1144](https://github.com/manabot-community/manabot/pull/1144)
-
-## Build with more cube cards and mechanics
-
-- Build with 30 more lands, including fetches, surveil lands, Triomes and
-  original duals. Cast Adventures and play cards with emerge, impending,
-  bestow and offspring, including Crabomination, Overlord of the Balemurk
-  and Springheart Nantuko.
-  [#1107](https://github.com/manabot-community/manabot/pull/1107),
-  [#1124](https://github.com/manabot-community/manabot/pull/1124),
-  [#1147](https://github.com/manabot-community/manabot/pull/1147),
-  [#1167](https://github.com/manabot-community/manabot/pull/1167)
-- Exert Glorybringer as it attacks, earn the city's blessing with ascend,
-  and venture through the three Adventures in the Forgotten Realms dungeons.
-  Academy shows the city's blessing, venture progress and inspectable
-  companions beside the players' nameplates. Take your companion from its
-  card when the action is available.
-  [#1146](https://github.com/manabot-community/manabot/pull/1146),
-  [#1169](https://github.com/manabot-community/manabot/pull/1169),
-  [#1171](https://github.com/manabot-community/manabot/pull/1171)
-- Choose multi-color mana one unit at a time. Coalition Relic with 28
-  charges now offers at most five choices at each step while keeping all
-  35,960 final splits reachable. Manual payment also stays open for
-  Krark-Clan Ironworks sacrifices while paying for Chromatic Sphere, so you
-  can reach the trigger-ordering prompt.
-  [#1168](https://github.com/manabot-community/manabot/pull/1168),
-  [#1173](https://github.com/manabot-community/manabot/pull/1173)
-- For repeatable mana costs such as Intrepid Adversary's, choose how many
-  times to pay or decline before picking mana sources. Each offered count
-  is affordable, and choosing one commits the whole payment.
-  [#1179](https://github.com/manabot-community/manabot/pull/1179)
-- Cards chosen for delve stay in the graveyard until payment completes, then
-  go into exile together. Delving seven cards for Treasure Cruise now triggers
-  Laelia, the Blade Reforged once.
-  [#1177](https://github.com/manabot-community/manabot/pull/1177)
+- **Standard and Limited sets:** Completed *The Lost Caverns of Ixalan*
+  (+261), *Duskmourn: House of Horrors* (+257), *Outlaws of Thunder Junction*
+  (+245), *Murders at Karlov Manor* (+245), *Bloomburrow* (+233), *Wilds of
+  Eldraine* (+225), and *The Big Score* (+22), and added the first 61 *The
+  Brothers' War* cards.
+  [#1303](https://github.com/manabot-community/manabot/pull/1303),
+  [#1309](https://github.com/manabot-community/manabot/pull/1309),
+  [#1315](https://github.com/manabot-community/manabot/pull/1315),
+  [#1320](https://github.com/manabot-community/manabot/pull/1320),
+  [#1328](https://github.com/manabot-community/manabot/pull/1328),
+  [#1335](https://github.com/manabot-community/manabot/pull/1335),
+  [#1347](https://github.com/manabot-community/manabot/pull/1347),
+  [#1357](https://github.com/manabot-community/manabot/pull/1357),
+  [#1362](https://github.com/manabot-community/manabot/pull/1362)
+- **Cube staples and classic mechanics:** Added remaining Cube staple cohorts
+  with full support for Rooms and door unlocks, Craft, Disguise and Collect
+  Evidence, Cases, Plot and Saddle, Forage, Bargain and Gift, Discover,
+  Monarch, shared Energy payments, Madness, Splice, Buyback, Miracle, Level
+  Up, Fading, Monstrosity, Multikicker/Squad, and public permanent voting.
+  [#1183](https://github.com/manabot-community/manabot/pull/1183),
+  [#1195](https://github.com/manabot-community/manabot/pull/1195),
+  [#1196](https://github.com/manabot-community/manabot/pull/1196),
+  [#1199](https://github.com/manabot-community/manabot/pull/1199),
+  [#1202](https://github.com/manabot-community/manabot/pull/1202),
+  [#1203](https://github.com/manabot-community/manabot/pull/1203),
+  [#1204](https://github.com/manabot-community/manabot/pull/1204),
+  [#1205](https://github.com/manabot-community/manabot/pull/1205),
+  [#1206](https://github.com/manabot-community/manabot/pull/1206),
+  [#1214](https://github.com/manabot-community/manabot/pull/1214),
+  [#1222](https://github.com/manabot-community/manabot/pull/1222),
+  [#1233](https://github.com/manabot-community/manabot/pull/1233),
+  [#1236](https://github.com/manabot-community/manabot/pull/1236),
+  [#1237](https://github.com/manabot-community/manabot/pull/1237)
+- **Rules engine precision:** Competing life-loss replacements can now be
+  ordered by the affected player, face-down look permissions unify under one
+  rule, `A Killer Among Us` keeps its chosen creature type secret until
+  sacrificed, and `Forage` and `Collect Evidence` mana abilities pay inline
+  during casting.
+  [#1320](https://github.com/manabot-community/manabot/pull/1320),
+  [#1340](https://github.com/manabot-community/manabot/pull/1340),
+  [#1350](https://github.com/manabot-community/manabot/pull/1350),
+  [#1353](https://github.com/manabot-community/manabot/pull/1353),
+  [#1356](https://github.com/manabot-community/manabot/pull/1356)
 
 ## Operational notes
 
-- Start an installed Academy with `uv run --no-project managym academy`
-  and open `/?pitfight=round1` for the preset battle. To serve Academy in
-  replay-analysis mode, set `ACADEMY_MODE=ask` when starting the server.
-  This directs visitors to `/ask` and disables live play and watch.
-  [#1151](https://github.com/manabot-community/manabot/pull/1151),
-  [#1134](https://github.com/manabot-community/manabot/pull/1134)
-- Download the Pitfight WASM archive and checksum from the GitHub release.
-  Run `shasum -a 256 -c SHA256SUMS.txt` or `sha256sum -c SHA256SUMS.txt`
-  before installing the archive with npm. For competitive multiplayer, keep
-  the match and full replay on a trusted host and send each player only
-  their own `viewerState(seat)`.
-  [WASM archive](https://github.com/manabot-community/manabot/releases/download/v0.4.1/managym-pitfight-wasm-0.4.1.tgz),
-  [SHA-256 checksum](https://github.com/manabot-community/manabot/releases/download/v0.4.1/SHA256SUMS.txt),
-  [Pitfight WASM quick start](https://github.com/manabot-community/manabot/blob/v0.4.1/pitfight/README.md)
-- For additional printings in custom WASM pools, use `printingMap` to map each
-  Scryfall printing ID to its Oracle ID. Keep the original builds and any
-  `printingMap` alongside the replay for `fromReplayJson`.
-  Replay restore reads build visibility from the saved game.
-  [#1180](https://github.com/manabot-community/manabot/pull/1180)
-- Early Pitfight snapshots with synthetic Upgrades under
-  `format.seats[].command` require the build that wrote them to verify or
-  resume. New snapshots store physical Conspiracy cards under
-  `player_configs[].command`. Sampling now waits until the viewer can see
-  every opposing command-zone card. Use an exact restore to resume from a
-  snapshot while an opposing agenda is still hidden.
-  [#1157](https://github.com/manabot-community/manabot/pull/1157),
-  [#1162](https://github.com/manabot-community/manabot/pull/1162)
-- For Limited decks, pass `minimum_deck_size=40` to `managym.GameSetup` so
-  Yorion can qualify as a companion with a 60-card deck. The default minimum
-  is 60. Integrations that automate mana splits should read fresh offers after
-  each color choice. [#1171](https://github.com/manabot-community/manabot/pull/1171),
-  [#1173](https://github.com/manabot-community/manabot/pull/1173)
-- Integrations that automate repeatable mana payments should handle the count
-  prompt before selecting sources. Use the writing build to resume a game
-  saved mid-payment with the old serialized `repeats` field.
-  [#1179](https://github.com/manabot-community/manabot/pull/1179)
+- Upgrade both paired packages together:
+  ```bash
+  uv pip install --upgrade managym==0.4.2 manabot==0.4.2
+  ```
+- This release stays patch-compatible with `0.4.0` and `0.4.1`: the published
+  Python API is strictly additive, `MATCH_STATE_HASH_VERSION` stays `61`, and
+  existing single-removal replays hash identically. Games that previously lost
+  a second stacked counter removal or triggered the fixed heuristic equip loop
+  will now produce the corrected game state.
+  [#1358](https://github.com/manabot-community/manabot/pull/1358),
+  [#1363](https://github.com/manabot-community/manabot/pull/1363)
+- Download the updated Pitfight WASM archive and checksum from the GitHub
+  release and verify `SHA256SUMS.txt` before installing:
+  [WASM archive](https://github.com/manabot-community/manabot/releases/download/v0.4.2/managym-pitfight-wasm-0.4.2.tgz),
+  [SHA-256 checksum](https://github.com/manabot-community/manabot/releases/download/v0.4.2/SHA256SUMS.txt),
+  [Pitfight WASM quick start](https://github.com/manabot-community/manabot/blob/v0.4.2/pitfight/README.md).
 
 ## Small changes
 
-- Autumn's Veil protects your creatures from blue and black spells already on
-  the stack, blocks retargeting to protected creatures, and covers lands that
-  become creatures later that turn.
-  [#1174](https://github.com/manabot-community/manabot/pull/1174)
-- Springleaf Drum choices during improvise use the same offers in live play,
-  policy input and restored games.
-  [#1178](https://github.com/manabot-community/manabot/pull/1178)
-- Investigate triggers fire once per investigation, including when Academy
-  Manufactor replaces Clue creation. Copies cast from exile trigger
-  Ghost-Spider's spell ability, while Prosper counts physical cards.
-  [#1159](https://github.com/manabot-community/manabot/pull/1159),
-  [#1109](https://github.com/manabot-community/manabot/pull/1109),
-  [#1161](https://github.com/manabot-community/manabot/pull/1161)
-- Priority and mana checks skip repeated work on quiet boards and token-heavy
-  boards. Wide retarget menus reuse the legal candidate list for each part of
-  the spell or ability. [#1165](https://github.com/manabot-community/manabot/pull/1165),
-  [#1156](https://github.com/manabot-community/manabot/pull/1156),
-  [#1150](https://github.com/manabot-community/manabot/pull/1150)
-- Compiled CUDA policies declare dynamic shapes per forward pass. The new
-  forwards use a fresh compile-cache key.
-  [#1129](https://github.com/manabot-community/manabot/pull/1129)
-- manabot.gg has a new layout with a widescreen recording of Academy self-play
-  and its moving win-estimate chart.
-  [#1144](https://github.com/manabot-community/manabot/pull/1144),
-  [#1154](https://github.com/manabot-community/manabot/pull/1154)
+- Flattened resolution frames, reused payment witnesses and borrowed viewer
+  projections, skipped unrelated trigger listeners on casts/draws/departures,
+  and moved wide-board stress sentinels into PR CI.
+  [#1304](https://github.com/manabot-community/manabot/pull/1304),
+  [#1308](https://github.com/manabot-community/manabot/pull/1308),
+  [#1326](https://github.com/manabot-community/manabot/pull/1326),
+  [#1331](https://github.com/manabot-community/manabot/pull/1331),
+  [#1333](https://github.com/manabot-community/manabot/pull/1333)
+- Added `scripts/issue_responder.py` for ETag-polled GitHub issue triage and
+  batched patch-release coordination.
+  [#1359](https://github.com/manabot-community/manabot/pull/1359)
+- Froze a Standard evaluation corpus, fed live mana basics into the MDLM
+  deckbuilder, and gated search labels on split-half agreement with roster
+  evidence sampling.
+  [#1155](https://github.com/manabot-community/manabot/pull/1155),
+  [#1346](https://github.com/manabot-community/manabot/pull/1346),
+  [#1354](https://github.com/manabot-community/manabot/pull/1354)
