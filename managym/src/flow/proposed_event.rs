@@ -576,6 +576,13 @@ impl TokenSource {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LifeChangeCause {
+    Effect,
+    Lifelink(ObjectId),
+    Damage,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ProposedEvent {
     Damage {
@@ -587,9 +594,7 @@ pub(crate) enum ProposedEvent {
         cant_be_prevented: bool,
     },
     LifeChange {
-        /// The damage source whose lifelink generated this batch member. V16
-        /// already records its contributing damage in the same batch.
-        lifelink: Option<ObjectId>,
+        cause: LifeChangeCause,
         player: PlayerId,
         delta: i32,
     },
@@ -670,6 +675,14 @@ pub(crate) enum ProposedEvent {
 }
 
 impl ProposedEvent {
+    pub(crate) fn life_change(player: PlayerId, delta: i32) -> Self {
+        Self::LifeChange {
+            player,
+            delta,
+            cause: LifeChangeCause::Effect,
+        }
+    }
+
     /// Redirect the whole hit in place, or return the portion that splits off.
     fn redirect_damage(&mut self, moved: u32, destination: ProposedDamageTarget) -> Option<Self> {
         let Self::Damage {
@@ -809,11 +822,23 @@ impl serde::Serialize for ProposedEvent {
                 variant.serialize_field("delta", delta)?;
                 variant.end()
             }
-            Self::LifeChange { player, delta, .. } => {
-                let mut variant =
-                    serializer.serialize_struct_variant("ProposedEvent", 1, "LifeChange", 2)?;
+            Self::LifeChange {
+                player,
+                delta,
+                cause,
+            } => {
+                let damage = *cause == LifeChangeCause::Damage;
+                let mut variant = serializer.serialize_struct_variant(
+                    "ProposedEvent",
+                    1,
+                    "LifeChange",
+                    2 + usize::from(damage),
+                )?;
                 variant.serialize_field("player", player)?;
                 variant.serialize_field("delta", delta)?;
+                if damage {
+                    variant.serialize_field("from_damage", &true)?;
+                }
                 variant.end()
             }
             Self::Destroy {
@@ -1004,6 +1029,13 @@ pub(crate) enum CandidateEffect {
     BuybackHand,
     /// CR 702.52a: mill this many cards and return the dredge card instead of drawing.
     Dredge(u8),
+    DamageLifeFloor,
+}
+
+impl From<ReplacementEffect> for CandidateEffect {
+    fn from(effect: ReplacementEffect) -> Self {
+        Self::Declared(effect)
+    }
 }
 
 impl CandidateEffect {
@@ -1014,6 +1046,7 @@ impl CandidateEffect {
             | Self::ReboundExile
             | Self::MadnessExile
             | Self::BuybackHand
+            | Self::DamageLifeFloor
             | Self::Dredge(_) => None,
         }
     }
@@ -1035,6 +1068,9 @@ impl serde::Serialize for CandidateEffect {
             }
             Self::ReboundExile => {
                 serializer.serialize_unit_variant("ReplacementEffect", 0, "ReboundExile")
+            }
+            Self::DamageLifeFloor => {
+                serializer.serialize_unit_variant("ReplacementEffect", 0, "DamageLifeFloor")
             }
             Self::Dredge(n) => {
                 serializer.serialize_newtype_variant("ReplacementEffect", 0, "Dredge", n)
@@ -1140,8 +1176,8 @@ impl ReplacementCandidate {
         }
     }
 
-    fn static_protection(source: ObjectId, slot: usize) -> Self {
-        let mut candidate = Self::printed(source, slot, prevent_all_damage());
+    fn from_static(source: ObjectId, slot: usize, effect: impl Into<CandidateEffect>) -> Self {
+        let mut candidate = Self::declared(source, slot, effect.into(), true);
         candidate.identity.static_ability = true;
         candidate
     }
@@ -1152,11 +1188,11 @@ impl ReplacementCandidate {
         object: ObjectId,
         record: &ContinuousEffect,
         controller: PlayerId,
-        effect: ReplacementEffect,
+        effect: impl Into<CandidateEffect>,
     ) -> Self {
         Self {
             identity: ReplacementId::continuous(object, record),
-            effect: CandidateEffect::Declared(effect),
+            effect: effect.into(),
             printed: false,
             source_definition: record.source,
             effect_controller: Some(controller),
@@ -1174,6 +1210,11 @@ impl ReplacementCandidate {
 
     /// What a player sees this offer as: the redirect destination, else the source.
     pub(crate) fn focus(&self) -> ReplacementFocus {
+        if let (CandidateEffect::DamageLifeFloor, Some(player)) =
+            (&self.effect, self.effect_controller)
+        {
+            return ReplacementFocus::Player(player);
+        }
         match self.redirect_destination() {
             Some((RedirectTarget::ExactPlayer(player), _)) => ReplacementFocus::Player(player),
             Some((RedirectTarget::Exact(dest), _)) => ReplacementFocus::Object(dest),
@@ -1219,6 +1260,7 @@ impl ReplacementCandidate {
             CandidateEffect::MadnessExile => return "Exile with madness".into(),
             CandidateEffect::BuybackHand => return "Return to hand with buyback".into(),
             CandidateEffect::ReboundExile => return "Exile with rebound".into(),
+            CandidateEffect::DamageLifeFloor => return "Reduce life total to 1 instead".into(),
             CandidateEffect::Dredge(n) => return format!("Dredge {n}"),
         };
         match effect {
@@ -1266,6 +1308,17 @@ impl ReplacementCandidate {
                 (multiplier, 0) => format!("Gain {multiplier} times as much life"),
                 (multiplier, additional) => {
                     format!("Gain {multiplier} times as much life plus {additional}")
+                }
+            },
+            ReplacementEffect::ModifyLifeLoss {
+                multiplier,
+                additional,
+                ..
+            } => match (*multiplier, *additional) {
+                (1, additional) => format!("Lose {additional} additional life"),
+                (multiplier, 0) => format!("Lose {multiplier} times as much life"),
+                (multiplier, additional) => {
+                    format!("Lose {multiplier} times as much life plus {additional}")
                 }
             },
             ReplacementEffect::ModifyMill {
@@ -1822,8 +1875,11 @@ impl std::ops::IndexMut<usize> for EventGraph {
 /// known information are read as the batch commits rather than retained.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct EventBatch {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub lifelink_proposed: bool,
+    #[serde(
+        rename = "lifelink_proposed",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub damage_consequences_proposed: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_mill: bool,
     pub events: EventGraph,
@@ -1938,10 +1994,9 @@ impl EntryQuestion {
                 self.kind.card_types().len()
             }
             ValueChoiceKind::BasicLandType => crate::state::subtype::BASIC_LAND_TYPES.len(),
-            ValueChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
-            ValueChoiceKind::LorwynCreatureType => {
-                crate::state::subtype::LORWYN_CREATURE_TYPES.len()
-            }
+            ValueChoiceKind::CreatureType
+            | ValueChoiceKind::LorwynCreatureType
+            | ValueChoiceKind::CreatureTypes(_) => self.kind.creature_types().len(),
             &ValueChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
             ValueChoiceKind::LifeToPay => game.life_budget(player).most_payable() as usize + 1,
             ValueChoiceKind::Parity => crate::state::permanent::Parity::ALL.len(),
@@ -2413,6 +2468,7 @@ fn matching_sources<'a>(
 }
 
 fn matching_records<'a>(
+    game: &'a Game,
     records: impl Iterator<Item = &'a ContinuousEffect> + 'a,
     frame: impl Fn(&ContinuousEffect) -> Option<(ObjectId, PlayerId)> + 'a,
     applies: impl Fn(ObjectId, PlayerId, &ReplacementEffect) -> bool + 'a,
@@ -2422,8 +2478,9 @@ fn matching_records<'a>(
             return None;
         };
         let (source, controller) = frame(record)?;
+        let effect = game.active_replacement(effect, controller, source)?;
         applies(source, controller, effect).then(|| {
-            ReplacementCandidate::effect_replacement(source, record, controller, (**effect).clone())
+            ReplacementCandidate::effect_replacement(source, record, controller, effect.clone())
         })
     })
 }
@@ -2439,6 +2496,7 @@ pub(crate) enum ReplacementFocus {
 /// leaves the same event and the same replacements applicable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DuplicateFoldKey {
+    DamageLifeFloor,
     Skip(Skipped),
     PreventAll,
     Regenerate,
@@ -2447,7 +2505,7 @@ enum DuplicateFoldKey {
     Prevent(u32),
     RedirectNext(RedirectTarget, u32),
     AddFixed(i32),
-    LifeGain {
+    LifeChange {
         multiplier: i32,
         additional: i32,
     },
@@ -2474,6 +2532,9 @@ fn duplicate_fold_key(
     candidate: &ReplacementCandidate,
     game: &Game,
 ) -> Option<DuplicateFoldKey> {
+    if candidate.effect == CandidateEffect::DamageLifeFloor {
+        return Some(DuplicateFoldKey::DamageLifeFloor);
+    }
     let effect = candidate.effect.declared()?;
     use DamageTransform::*;
     match (event, effect) {
@@ -2530,8 +2591,13 @@ fn duplicate_fold_key(
                 multiplier,
                 additional,
                 ..
+            }
+            | ReplacementEffect::ModifyLifeLoss {
+                multiplier,
+                additional,
+                ..
             },
-        ) => Some(DuplicateFoldKey::LifeGain {
+        ) => Some(DuplicateFoldKey::LifeChange {
             multiplier: *multiplier,
             additional: *additional,
         }),
@@ -2623,7 +2689,11 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Candidates,
         ProposedEvent::LifeChange { .. } => candidates.iter().all(|c| {
             matches!(
                 c.effect,
-                CandidateEffect::Declared(ReplacementEffect::ModifyLifeGain { .. })
+                CandidateEffect::DamageLifeFloor
+                    | CandidateEffect::Declared(
+                        ReplacementEffect::ModifyLifeGain { .. }
+                            | ReplacementEffect::ModifyLifeLoss { .. }
+                    )
             )
         }),
         ProposedEvent::BeginTurn(_) => candidates.iter().all(|c| {
@@ -2680,6 +2750,26 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Candidates,
         seen.push(key);
         true
     });
+}
+
+fn equal_damage_additions(
+    event: &ProposedEvent,
+    candidates: &[ReplacementCandidate],
+    game: &Game,
+) -> bool {
+    let [first, rest @ ..] = candidates else {
+        return false;
+    };
+    if rest.is_empty() || !matches!(event, ProposedEvent::Damage { amount: 1.., .. }) {
+        return false;
+    }
+    let Some(key @ DuplicateFoldKey::AddFixed(1..)) = duplicate_fold_key(event, first, game) else {
+        return false;
+    };
+    !first.is_optional()
+        && rest.iter().all(|candidate| {
+            !candidate.is_optional() && duplicate_fold_key(event, candidate, game) == Some(key)
+        })
 }
 
 fn prevent_all_damage() -> ReplacementEffect {
@@ -2805,7 +2895,7 @@ impl Game {
         let events = events.into_iter();
         let capacity = events.size_hint().0;
         let mut batch = EventBatch {
-            lifelink_proposed: false,
+            damage_consequences_proposed: false,
             has_mill: false,
             events: EventGraph {
                 nodes: smallvec::SmallVec::with_capacity(capacity),
@@ -2910,6 +3000,7 @@ impl Game {
         }
         if !cant_regenerate && self.state.effects.has_replacement() {
             out.extend(matching_records(
+                self,
                 self.state.effects.on(object),
                 |_| Some((object, permanent.controller)),
                 |_, _, effect| matches!(effect, ReplacementEffect::Regenerate),
@@ -3422,6 +3513,20 @@ impl Game {
                     )
                 });
             }
+            // CR 616.1: equal mandatory additions leave the same next choice.
+            // Increasing positive damage cannot enable an inactive AtLeast floor,
+            // the only amount-sensitive match. Audit still observes every round.
+            if !AUDIT && equal_damage_additions(&pending.event, &candidates, self) {
+                for candidate in &candidates {
+                    if !pending.applied.contains(&candidate.identity) {
+                        match self.apply_replacement(pending, candidate) {
+                            Rewrite::Replace => {}
+                            other => return other,
+                        }
+                    }
+                }
+                return Rewrite::Replace;
+            }
             fold_duplicate_candidates(&pending.event, &mut candidates, self);
             candidates
         } else {
@@ -3566,14 +3671,14 @@ impl Game {
             if let Some(decision) = self.prepare_event_members(batch, effect_controller) {
                 return Ok(BatchProgress::Decision(Box::new(decision)));
             }
-            if batch.lifelink_proposed {
+            if batch.damage_consequences_proposed {
                 break;
             }
             let consequences = self.damage_consequences(&batch.events);
             if consequences.is_empty() {
                 break;
             }
-            batch.lifelink_proposed = true;
+            batch.damage_consequences_proposed = true;
             for event in consequences {
                 if let Some(pending) = self.pending_event(batch.events.len(), event) {
                     batch.events.push(pending);
@@ -3599,6 +3704,21 @@ impl Game {
                     results: smallvec::smallvec![result],
                     followups: Vec::new(),
                 });
+            }
+        }
+        // A floor can replace the entire loss. Even a zero member owns
+        // the life change for all damage to that seat (CR 120.4c).
+        let mut loss_proposed = [false; 2];
+        if batch.damage_consequences_proposed {
+            for member in batch.events.iter() {
+                if let ProposedEvent::LifeChange {
+                    cause: LifeChangeCause::Damage,
+                    player,
+                    ..
+                } = member.event
+                {
+                    loss_proposed[player.0] = true;
+                }
             }
         }
         // Every member is ready. The board has not changed since the
@@ -4057,6 +4177,7 @@ impl Game {
             }
             let mut result = self.commit_proposed_event(
                 event,
+                loss_proposed,
                 appearance,
                 context,
                 departing_lki,
@@ -4385,7 +4506,14 @@ impl Game {
     /// snapshot nor simultaneous bookkeeping. Keep both trigger boundaries.
     fn commit_single_event(&mut self, event: &ProposedEvent) -> EventResult {
         let result = if self.proposal_is_current(event) {
-            self.commit_proposed_event(event, None, MoveContext::default(), None, &mut Vec::new())
+            self.commit_proposed_event(
+                event,
+                [false; 2],
+                None,
+                MoveContext::default(),
+                None,
+                &mut Vec::new(),
+            )
         } else {
             EventResult::default()
         };
@@ -5851,6 +5979,7 @@ impl Game {
         if self.state.effects.has_replacement() {
             let controller = self.source_controller(object).unwrap_or(face.owner);
             out.extend(matching_records(
+                self,
                 self.state.effects.on(object),
                 |_| Some((object, controller)),
                 &applies,
@@ -6043,6 +6172,7 @@ impl Game {
         let records = self.state.effects.has_replacement().then(|| {
             players.into_iter().flat_map(move |player| {
                 matching_records(
+                    self,
                     self.player_effects(player),
                     move |record| {
                         // CR 614.5: skip spent effects before matching and cloning.
@@ -6094,6 +6224,24 @@ impl Game {
                         if who.includes(controller, *player))
                 })
                 .collect()
+            }
+            ProposedEvent::LifeChange { player, delta, cause }
+                if *delta < 0 && !self.life_total_cant_change(*player) =>
+            {
+                let mut candidates: Candidates = self.replacements_with_players(
+                    self.functioning_replacements(None), [*player], applied.unwrap_or_default(),
+                    |_, controller, effect| matches!(effect, ReplacementEffect::ModifyLifeLoss { who, .. }
+                        if who.includes(controller, *player))
+                ).collect();
+                let life = self.state.players[player.0].life;
+                if *cause == LifeChangeCause::Damage && life >= 1 && life.saturating_add(*delta) < 1 {
+                    self.add_player_replacements(
+                        &mut candidates, *player, None,
+                        |m| matches!(m, Modification::DamageLifeFloor),
+                        || CandidateEffect::DamageLifeFloor,
+                    );
+                }
+                candidates
             }
             ProposedEvent::BeginTurn(next) => self.turn_skip_replacements(*next),
             ProposedEvent::Mill { player, count } if *count > 0 => self
@@ -6462,6 +6610,7 @@ impl Game {
         if has_records {
             if let Some(dealer) = damage_source {
                 out.extend(matching_records(
+                    self,
                     self.state.effects.on(dealer),
                     |record| {
                         Some((
@@ -6566,7 +6715,11 @@ impl Game {
                 .as_ref()
                 .is_some_and(|source| source.is_warded_off_by(ability, protected))
             {
-                out.push(ReplacementCandidate::static_protection(object, index));
+                out.push(ReplacementCandidate::from_static(
+                    object,
+                    index,
+                    prevent_all_damage(),
+                ));
             }
         }
         if self.state.permanents[id]
@@ -6616,7 +6769,7 @@ impl Game {
             }) {
                 out.reserve_exact(runs);
                 if runs == count {
-                    out.extend(matching_records(records, frame, applies));
+                    out.extend(matching_records(self, records, frame, applies));
                     return out;
                 }
                 let mut last_kept: Option<&ContinuousEffect> = None;
@@ -6632,9 +6785,9 @@ impl Game {
                     last_kept = Some(next);
                     true
                 });
-                out.extend(matching_records(distinct, frame, applies));
+                out.extend(matching_records(self, distinct, frame, applies));
             } else {
-                out.extend(matching_records(records, frame, applies));
+                out.extend(matching_records(self, records, frame, applies));
             }
         }
         out
@@ -6646,7 +6799,6 @@ impl Game {
         player: PlayerId,
         damage_source: Option<ObjectId>,
     ) {
-        let board = self.layer_board();
         let source = LazyCell::new(|| {
             let source = damage_source?;
             Some(self.targeting_source(self.source_controller(source)?, source))
@@ -6663,19 +6815,33 @@ impl Game {
             }
             _ => false,
         };
+        self.add_player_replacements(candidates, player, damage_source, protects, || {
+            prevent_all_damage().into()
+        });
+    }
+
+    fn add_player_replacements(
+        &self,
+        candidates: &mut Candidates,
+        player: PlayerId,
+        fallback_source: Option<ObjectId>,
+        applies: impl Fn(&Modification) -> bool,
+        effect: impl Fn() -> CandidateEffect,
+    ) {
+        let board = self.layer_board();
         let statics = board.player_modifications[player.0]
             .iter()
-            .filter(|rule| protects(&rule.modification) && rule.applies(self))
-            .map(|rule| ReplacementCandidate::static_protection(rule.source, rule.slot));
+            .filter(|rule| applies(&rule.modification) && rule.applies(self))
+            .map(|rule| ReplacementCandidate::from_static(rule.source, rule.slot, effect()));
         let records = self
             .player_effects(player)
-            .filter(|record| protects(&record.modification))
+            .filter(|record| applies(&record.modification))
             .filter_map(|record| {
                 Some(ReplacementCandidate::effect_replacement(
-                    record.source_object.or(damage_source)?,
+                    record.source_object.or(fallback_source)?,
                     record,
                     player,
-                    prevent_all_damage(),
+                    effect(),
                 ))
             });
         candidates.extend(statics.chain(records));
@@ -6804,7 +6970,29 @@ impl Game {
                     {
                         ReplacementEffect::enters_tapped()
                     }
-                    ReplacementEffect::EntersTappedUnless(EntryUnless::Pay(_))
+                    ReplacementEffect::EntersTappedUnless(EntryUnless::PayOrCondition {
+                        condition,
+                        ..
+                    }) if self.entry_condition(
+                        Some(condition),
+                        object,
+                        entry,
+                        entering_controller,
+                        object,
+                    ) =>
+                    {
+                        return None;
+                    }
+                    // Nothing payable: the permanent simply enters tapped.
+                    ReplacementEffect::EntersTappedUnless(EntryUnless::PayOrCondition {
+                        cost,
+                        ..
+                    }) if !self.entry_cost_payable(entering_controller, object, cost) => {
+                        ReplacementEffect::enters_tapped()
+                    }
+                    ReplacementEffect::EntersTappedUnless(
+                        EntryUnless::Pay(_) | EntryUnless::PayOrCondition { .. },
+                    )
                     | ReplacementEffect::EnterOrZone { .. } => effect.clone(),
                     _ => return None,
                 };
@@ -6896,6 +7084,7 @@ impl Game {
         }
         if self.state.effects.has_replacement() {
             entries.extend(matching_records(
+                self,
                 self.state.effects.on(object),
                 |_| Some((object, entering_controller)),
                 |_, controller, effect| self.replaces_own_entry(effect, object, entry, controller),
@@ -7179,6 +7368,12 @@ impl Game {
                 }
                 return Rewrite::Replace;
             }
+            CandidateEffect::DamageLifeFloor => {
+                if let ProposedEvent::LifeChange { player, delta, .. } = &mut pending.event {
+                    *delta = 1 - self.state.players[player.0].life;
+                }
+                return Rewrite::Replace;
+            }
             CandidateEffect::Dredge(n) => {
                 let source = candidate.source();
                 return pending.replace_with(
@@ -7377,6 +7572,18 @@ impl Game {
                 *delta = delta
                     .saturating_mul(*multiplier)
                     .saturating_add(*additional);
+            }
+            (
+                ProposedEvent::LifeChange { delta, .. },
+                ReplacementEffect::ModifyLifeLoss {
+                    multiplier,
+                    additional,
+                    ..
+                },
+            ) => {
+                *delta = delta
+                    .saturating_mul(*multiplier)
+                    .saturating_sub(*additional);
             }
             (
                 ProposedEvent::Mill { count, .. },
@@ -7776,7 +7983,9 @@ impl Game {
             }
             (
                 ProposedEvent::ZoneMove { .. },
-                ReplacementEffect::EntersTappedUnless(EntryUnless::Pay(cost)),
+                ReplacementEffect::EntersTappedUnless(
+                    EntryUnless::Pay(cost) | EntryUnless::PayOrCondition { cost, .. },
+                ),
             ) => {
                 pending.extras.get_or_insert_default().entry_payment = Some(Box::new(cost.clone()));
             }
@@ -7865,6 +8074,7 @@ impl Game {
     fn commit_proposed_event(
         &mut self,
         event: &ProposedEvent,
+        loss_proposed: [bool; 2],
         appearance: Option<LatestAppearance>,
         context: MoveContext,
         lki: Option<PermanentLki>,
@@ -7879,7 +8089,8 @@ impl Game {
                 combat,
                 ..
             } => {
-                return self.commit_damage(source, target, amount, combat);
+                let routed = matches!(target, ProposedDamageTarget::Player(player) if loss_proposed[player.0]);
+                return self.commit_damage_member(source, target, amount, combat, routed);
             }
             ProposedEvent::PlayerCounterChange {
                 player,
@@ -9008,14 +9219,7 @@ mod tests {
         let (mut game, _) = game_with_ogre();
         let player = PlayerId(0);
         *game.state.life_mut(player).unwrap() = i32::MAX - 1;
-        let batch = game.event_batch(
-            EventBinding::None,
-            [ProposedEvent::LifeChange {
-                lifelink: None,
-                player,
-                delta: 3,
-            }],
-        );
+        let batch = game.event_batch(EventBinding::None, [ProposedEvent::life_change(player, 3)]);
         let results = game.complete_immediate_batch(batch).unwrap();
         assert_eq!(game.state.players[0].life, i32::MAX);
         assert_eq!(results[0].life_delta, 1);
@@ -9147,11 +9351,7 @@ mod tests {
                     ..Default::default()
                 },
             );
-            let gain = ProposedEvent::LifeChange {
-                lifelink: None,
-                player: life_player,
-                delta: 1,
-            };
+            let gain = ProposedEvent::life_change(life_player, 1);
             let events = if entry_player == active {
                 [gain, entry]
             } else {
@@ -10202,6 +10402,45 @@ mod tests {
     }
 
     #[test]
+    fn fixed_adds_match_audited_rounds_for_players_and_permanents() {
+        for on_player in [true, false] {
+            let (mut game, mut batch) = damage_order_fixture(
+                (0..8).map(|_| (DamageTransform::add(1.into()), DamageRecipient::any())),
+            );
+            if !on_player {
+                let ProposedEvent::Damage { source, target, .. } = &mut batch.events[0].event
+                else {
+                    unreachable!()
+                };
+                *target = ProposedDamageTarget::Object(source.unwrap());
+            }
+            let mut audit = game.clone();
+            let mut reference = batch.clone();
+            let mut rounds = 0;
+            assert!(audit
+                .member_question::<true>(0, &mut reference, None, |_, _| {
+                    rounds += 1;
+                    true
+                })
+                .is_none());
+            assert_eq!(rounds, 9);
+            assert!(damage_choices(&mut game, &mut batch).is_empty());
+            assert_eq!(batch.events[0], reference.events[0]);
+            assert!(matches!(
+                batch.events[0].event,
+                ProposedEvent::Damage { amount: 11, .. }
+            ));
+            assert!(game.commit_single_event(&batch.events[0].event).committed);
+            assert!(
+                audit
+                    .commit_single_event(&reference.events[0].event)
+                    .committed
+            );
+            assert!(game.state.events.iter().eq(audit.state.events.iter()));
+        }
+    }
+
+    #[test]
     fn fixed_adds_fold_only_when_equal() {
         use DamageTransform::{Double, Prevent};
         let add = |n: i32| DamageTransform::add(n.into());
@@ -10252,33 +10491,210 @@ mod tests {
         (outcomes, candidates.len())
     }
 
-    fn life_gain_fixture(effects: &[(i32, i32)]) -> (Game, EventBatch) {
+    fn loss_modifier(multiplier: i32, additional: i32) -> ReplacementEffect {
+        ReplacementEffect::ModifyLifeLoss {
+            who: Actor::You,
+            multiplier,
+            additional,
+        }
+    }
+
+    fn damage_life_totals(mut game: Game, mut batch: EventBatch) -> BTreeSet<i32> {
+        let before = game.state.players[0].life;
+        let super::BatchProgress::Decision(decision) =
+            game.advance_event_batch(&mut batch, None).unwrap()
+        else {
+            return BTreeSet::from([game.state.players[0].life]);
+        };
+        let Decision::OrderReplacement { player, candidates } = *decision else {
+            panic!("expected replacement order")
+        };
+        assert_eq!(player, PlayerId(0));
+        assert_eq!(game.state.players[0].life, before);
+        assert_eq!(candidates.len(), 2);
+        candidates
+            .iter()
+            .flat_map(|choice| {
+                let mut branch = game.clone();
+                let mut pending = batch.clone();
+                branch.choose_replacement(&mut pending, choice);
+                damage_life_totals(branch, pending)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn bloodletter_doubles_life_paid_and_lost_to_a_lower_total() {
+        use crate::{
+            flow::decision::Frame,
+            state::ability::{Effect, PlayerSelector},
+        };
+        let mut game = damage_test_game(&["Bloodletter of Aclazotz"]);
+        game.keep_opening_hands();
+        game.scenario_force_battlefield(PlayerId(0), "Bloodletter of Aclazotz", true)
+            .unwrap();
+        game.pay_life(PlayerId(1), 2).unwrap();
+        assert_eq!(game.state.players[1].life, 16);
+        game.run_execution(Frame::new(
+            PlayerId(0),
+            vec![Effect::SetLifeTotal {
+                who: PlayerSelector::EachOpponent,
+                amount: 13.into(),
+            }],
+        ))
+        .unwrap();
+        assert_eq!(game.state.players[1].life, 10);
+    }
+
+    #[test]
+    fn cr_616_damage_life_loss_orders_modifiers() {
+        let (mut game, ogre) = game_with_ogre();
+        let source = game.permanent_object(ogre).unwrap();
+        game.state[source].replacement_effects = vec![loss_modifier(2, 0), loss_modifier(1, 1)];
+        let batch = game.event_batch(
+            EventBinding::None,
+            [ProposedEvent::Damage {
+                source: None,
+                target: ProposedDamageTarget::Player(PlayerId(0)),
+                amount: 3,
+                combat: false,
+                cant_be_prevented: false,
+            }],
+        );
+        assert_eq!(damage_life_totals(game, batch), BTreeSet::from([12, 13]));
+    }
+
+    #[test]
+    fn cr_616_damage_life_loss_static_floor_and_duplicate_doublers() {
+        let (mut game, batch) = damage_order_fixture([]);
+        let ProposedEvent::Damage {
+            source: Some(source),
+            ..
+        } = batch.events[0].event
+        else {
+            unreachable!()
+        };
+        game.state[source].replacement_effects = vec![loss_modifier(2, 0); 2];
+        game.state[source]
+            .statics
+            .push(crate::state::card::StaticAbility::PlayerHas {
+                who: Actor::You,
+                modification: Box::new(super::Modification::DamageLifeFloor),
+                condition: None,
+                enchanted: false,
+            });
+        game.scenario_set_life(PlayerId(0), 3);
+        assert_eq!(
+            damage_life_totals(game.clone(), batch),
+            BTreeSet::from([-5, -1, 1])
+        );
+        game.state[source].replacement_effects.clear();
+        game.change_life(PlayerId(0), -3).unwrap();
+        assert_eq!(
+            game.state.players[0].life, 0,
+            "direct loss ignores the floor"
+        );
+    }
+
+    #[test]
+    fn cr_616_damage_life_loss_floor_preserves_resolved_effect_digest() {
+        use crate::state::effect::{Affected, EffectDuration, Modification};
+        let (mut game, ogre) = game_with_ogre();
+        let source = game.permanent_object(ogre).unwrap();
+        game.apply_continuous(
+            Some(source),
+            PlayerId(0),
+            [Affected::Player(PlayerId(0))],
+            Modification::DamageLifeFloor,
+            EffectDuration::EndOfTurn,
+        );
+        let mut legacy = game.state.effects.as_slice()[0].clone();
+        assert_eq!(legacy.source_object.take(), Some(source));
+        let digest = game.state.deterministic_hash();
+        game.state.effects = Default::default();
+        game.state.effects.push(legacy);
+        assert_eq!(game.state.deterministic_hash(), digest);
+    }
+
+    #[test]
+    fn cr_616_damage_life_loss_command_source() {
+        let (mut game, batch) = damage_order_fixture([]);
+        let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", PlayerId(0));
+        game.state[emblem].replacement_effects = vec![loss_modifier(2, 0)];
+        game.complete_immediate_batch(batch).unwrap();
+        assert_eq!(game.state.players[0].life, 14);
+    }
+
+    #[test]
+    fn cr_616_damage_life_loss_continuous_source() {
+        use crate::state::effect::{Affected, EffectDuration, Modification};
+        for conditional in [false, true] {
+            let (mut game, batch) = damage_order_fixture([]);
+            let ProposedEvent::Damage {
+                source: Some(source),
+                ..
+            } = batch.events[0].event
+            else {
+                unreachable!()
+            };
+            let mut effect = loss_modifier(2, 0);
+            if conditional {
+                effect = ReplacementEffect::ActiveIf {
+                    active_if: crate::state::ability::Condition::YourTurn,
+                    effect: Box::new(effect),
+                };
+            }
+            game.apply_continuous(
+                Some(source),
+                PlayerId(0),
+                [Affected::Player(PlayerId(0))],
+                Modification::replacement(effect),
+                EffectDuration::EndOfTurn,
+            );
+            game.complete_immediate_batch(batch).unwrap();
+            assert_eq!(
+                game.state.players[0].life,
+                if conditional && game.active_player() != PlayerId(0) {
+                    17
+                } else {
+                    14
+                }
+            );
+        }
+    }
+
+    fn life_change_fixture(delta: i32, effects: &[(i32, i32)]) -> (Game, EventBatch) {
         let (mut game, ogre) = game_with_ogre();
         let object = game.permanent_object(ogre).unwrap();
         game.state[object].replacement_effects = effects
             .iter()
-            .map(
-                |&(multiplier, additional)| ReplacementEffect::ModifyLifeGain {
-                    who: Actor::AnyPlayer,
-                    multiplier,
-                    additional,
-                },
-            )
+            .map(|&(multiplier, additional)| {
+                let who = Actor::AnyPlayer;
+                if delta > 0 {
+                    ReplacementEffect::ModifyLifeGain {
+                        who,
+                        multiplier,
+                        additional,
+                    }
+                } else {
+                    ReplacementEffect::ModifyLifeLoss {
+                        who,
+                        multiplier,
+                        additional,
+                    }
+                }
+            })
             .collect();
         let batch = game.event_batch(
             EventBinding::None,
-            [ProposedEvent::LifeChange {
-                lifelink: None,
-                player: PlayerId(0),
-                delta: 2,
-            }],
+            [ProposedEvent::life_change(PlayerId(0), delta)],
         );
         (game, batch)
     }
 
     #[test]
     fn state_based_death_propagates_an_unanswerable_exile_life_gain() {
-        let (mut game, _) = life_gain_fixture(&[(1, 1), (2, 0)]);
+        let (mut game, _) = life_change_fixture(2, &[(1, 1), (2, 0)]);
         let watcher = game
             .scenario_force_battlefield(PlayerId(1), "Mountain", true)
             .unwrap();
@@ -10315,7 +10731,28 @@ mod tests {
             (&[(1, 1), (1, 1), (2, 0)], 2, &[6, 7, 8]),
             (&[(2, 0), (2, 0), (1, 1)], 2, &[9, 10, 12]),
         ] {
-            let (game, batch) = life_gain_fixture(effects);
+            let (game, batch) = life_change_fixture(2, effects);
+            let (found, first) = explored_outcomes(&game, &batch, &read);
+            assert_eq!(first, offered, "{effects:?}");
+            assert_eq!(found, outcomes.iter().copied().collect(), "{effects:?}");
+        }
+    }
+
+    /// CR 616.1: doubling then adding one and adding one then doubling differ
+    /// (7 vs 8 for a loss of 3), so the affected player orders them; identical
+    /// modifiers fold without a prompt (CR 614.5-style duplicates).
+    #[test]
+    fn life_loss_folds_equal_modifiers_and_offers_non_commutative_orders() {
+        let read = |_: &Game, event: &ProposedEvent| match event {
+            ProposedEvent::LifeChange { delta, .. } => -*delta,
+            _ => panic!("expected life change"),
+        };
+        for (effects, offered, outcomes) in [
+            (&[(2, 0), (2, 0)][..], 0, &[12][..]),
+            (&[(2, 0), (1, 1)], 2, &[7, 8]),
+            (&[(1, 1), (1, 1)], 0, &[5]),
+        ] {
+            let (game, batch) = life_change_fixture(-3, effects);
             let (found, first) = explored_outcomes(&game, &batch, &read);
             assert_eq!(first, offered, "{effects:?}");
             assert_eq!(found, outcomes.iter().copied().collect(), "{effects:?}");
@@ -11230,11 +11667,7 @@ mod tests {
         game.state.events.clear();
 
         assert!(game
-            .apply_immediate_event(ProposedEvent::LifeChange {
-                lifelink: None,
-                player: PlayerId(0),
-                delta: -3,
-            })
+            .apply_immediate_event(ProposedEvent::life_change(PlayerId(0), -3))
             .unwrap());
 
         assert_eq!(game.state.players[0].life, 17);

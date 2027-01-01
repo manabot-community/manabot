@@ -84,6 +84,7 @@ has not been run, so typing the command again launches what is new.
 | [search_auto_mana](search_auto_mana.py) | rollout-only automatic mana payment in `flat_mirror` search and live `auto` vs `manual` parity on `u1868` ([guide](../docs/evaluation.md#rollout-only-automatic-mana-payment)) | — | closed-deck TLA/FDN (`0..63`) live parity and open-deck TLA (`380..395`, `404..435`) / FDN (`200..215`, `224..255`) rollout benchmarks | [report](reports/search_auto_mana.md) |
 | [search_exit](search_exit.py) | Search Expert Iteration (ExIt) vs continued pure RL at equal compute ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)) | `pure-rl`, `exit-pure`, and `exit-hybrid` from warm `champion-u4000` u1600, two seeds each | 64-deal closed-deck TLA H2H, vs warm start and `native-v4`, Value Lens, and `search_benchmark` `SCREEN` | equal-compute learning curves, paired H2H and behavioral breakdown |
 | [stage2_4_sealed](stage2_4_sealed.py) | zero-human 84-card 6-pack Sealed Circular MDLM ladder ([report](reports/stage2_4_sealed.md)) | `sealed-circular-profile`, `sealed-circular-latent-z-multimode`, and `sealed-circular-no-plan`, two seeds each (`<= $15.00`) | 96 held-out 84-card Sealed pools (`TLA`, `FDN`, `DFT`) vs cached Stage C v1 search oracle (`workers=1`) | ExIt/JEPA curves, mode health, and [report](reports/stage2_4_sealed.md) |
+| [standard_warm_start](standard_warm_start.py) | Standard Constructed RL warm transfer from 9-set Limited (`geo-fast` u2500) with fresh optimizer and LR schedule ([corpus guide](../docs/deck-building.md#standard-constructed-corpus)) | `warm-standard-pure`, `warm-standard-mix`, and `cold-standard`, two seeds each (`4.0h` active GPU time) | 64-deal closed-deck in-meta Standard, unseen archetypes, late-event Standard, and Limited retention (`TLA, FDN, DFT`) vs `geo-fast-u2500`, `native-v4`, and arm H2H | matched-update and endpoint curves, macro/archetype breakdowns, and [report](reports/standard_warm_start.md) |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -443,20 +444,6 @@ milestone seats the nearest checkpoint once every line has ended and covered it.
 The [loop guide](../docs/training-loop.md#search-expert-iteration-exit)
 explains teacher settings, label metrics, and clocks.
 
-Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
-including a flame graph of each update's `time/` seconds. The two-deck
-benchmark that scored it was removed with the scalar arena (last commit
-`ba4e4967ad`), so `seat_comparison` has no `eval_jobs(state)` yet.
-
-The MTG-183 follower and its report, the MTG-186 pairings and card tables, the
-curriculum grid readers, the inference baselines and the LLM campaign drivers
-were removed; the last commit with them is `b49df79b49`. The compound-decision
-study is at commit `ba3cd58de25bcc5d0b32e0fa3c546ee3d27be52b`.
-
-Reports of finished studies stay as the record. The runners, contracts, plans
-and fixtures they cite were removed once nothing current used them; git
-history holds them at the commit each report names.
-
 ### Zero-human 84-card Sealed Circular MDLM ladder
 
 The [study report](reports/stage2_4_sealed.md) compares a four-mode latent
@@ -509,6 +496,87 @@ doppler run -p loopflow -c prd -- uv run python -m experiments.stage2_4_sealed e
 - Read `.runs/stage2_4_sealed_eval/summary.json` for paired intervals by
   seed, referee and set. The primary estimate excludes EOE and TDM. Smaller
   panels and checkpoints before four active hours are preliminary.
+
+### Standard Constructed warm-start experiment
+
+[Standard transfer](standard_warm_start.py) compares the 9-set Limited u2500 EMA
+on pure Standard and an [80/20 Standard and Limited mix](../docs/deck-building.md#standard-constructed-corpus)
+against a cold Standard start. Each arm runs two seeds with fresh plain Adam and
+a 25-update warmup. The [study report](reports/standard_warm_start.md#how-to-read-the-training-comparison)
+explains the damping choice, archetype-balanced roster, evaluation panels and matched checkpoints.
+
+Fetch the corpora and cache the parent once. Etude verifies all inputs even
+when CPU smoke skips loading the weights. Run MLX checks sequentially on a
+high-memory Mac with no heavy builds or other evaluations. Leave at least
+16 GiB free after peak usage on a 128 GiB host.
+
+```sh
+doppler run -p manabot -c prd -- uv run --no-sync python -m manabot.data fetch \
+    experiments/data/standard/corpus-v1/corpus.json \
+    experiments/data/mtg409/pools-v2/corpus.json \
+    experiments/data/{mtg540,fin,vow,dft}/pools-v1/corpus.json
+doppler run -p loopflow -c prd -- uv run --no-sync python -c \
+    'from experiments.standard_warm_start import cached_parent; cached_parent()'
+uv run --no-sync etude check experiments/standard_warm_start.py
+ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=cpu uv run --no-sync etude smoke experiments/standard_warm_start.py
+ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+    uv run --no-sync python -m experiments.standard_warm_start audit \
+    --deals 32 --out .runs/standard_warm_start
+```
+
+`audit` writes `admission.json` and `audit.json` under `--out`. It checks
+maindecks and sideboards, then plays both seats of 32 deals. Token errors
+stop the audit. Strict 512-action replay counts offers beyond the parent's
+64-action limit by acting archetype.
+
+Use a separate local track for the zero-shot baseline against `native-v4`
+so smoke checkpoints cannot select the one-update panel. Seating tags
+describe both decks. Filter `plays` by `split`, `macro` or `archetype` for the
+deck each participant piloted.
+
+```sh
+(
+    export ETUDE_TRACK_DIR="$PWD/.runs/standard_warm_start/track"
+    export ETUDE_OUTPUT_DIR="$PWD/.runs/standard_warm_start/out"
+    mkdir -p "$ETUDE_TRACK_DIR" "$ETUDE_OUTPUT_DIR"
+    ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+        doppler run -p loopflow -c prd -- uv run --no-sync etude eval \
+        experiments/standard_warm_start.py --source "$ETUDE_TRACK_DIR"
+)
+```
+
+Quote each arm separately to keep the two seeds together and avoid renting
+a machine for the local baseline. Target `rp-l40s-d100` (100 GB disk L40S;
+avoid `rp-l40s-p2` whose default 20 GB disk hits `ENOSPC`) and check all three
+quotes including startup against $3.00 per run ($18 total). See the
+[launch decision](reports/standard_warm_start.md#launch-decision) before
+submitting. Read the training report from the template's delivery storage.
+
+```sh
+for arm in warm-standard-pure warm-standard-mix cold-standard; do
+    doppler run -p manabot -c prd -- uv run --no-sync etude launch \
+        experiments/standard_warm_start.py --revision "$(git rev-parse HEAD)" \
+        --rent rp-l40s-d100 --job "$arm" --quote
+done
+doppler run -p loopflow -c prd -- uv run --no-sync etude report \
+    experiments/standard_warm_start.py --source r2://manabot/jobs --open
+```
+
+### Historical experiments
+
+Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
+including a flame graph of each update's `time/` seconds. The two-deck
+benchmark that scored it was removed with the scalar arena (last commit
+`ba4e4967ad`), so `seat_comparison` has no `eval_jobs(state)` yet.
+
+The MTG-183 follower and its report, the MTG-186 pairings and card tables, the
+curriculum grid readers, the inference baselines and the LLM campaign drivers
+were removed; the last commit with them is `b49df79b49`. The compound-decision
+study is at commit `ba3cd58de25bcc5d0b32e0fa3c546ee3d27be52b`.
+
+Reports of finished studies stay as the record. The runners, contracts, plans
+and fixtures they cite were removed once nothing current used them; git
+history holds them at the commit each report names.
 
 ## Data
 

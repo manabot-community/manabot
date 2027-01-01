@@ -374,6 +374,7 @@ execution_fields! {
     CAST_WITH, "cast with", 156_978_266;
     CONSPIRE_GRANTOR, "conspire grantor", 1_083_936_172;
     CASUALTY_GRANTOR, "casualty grantor", 1_425_093_643;
+    SURVEILLED_ON_TOP, "surveilled on top", 1_022_550_419;
 
     // Keep these existing emissions outside the catalog and subject to the
     // same registration assertion until the vocabulary changes.
@@ -2652,6 +2653,9 @@ fn project_frame(
     if results.counters_moved != 0 {
         out.field(field::COUNTERS_MOVED_THIS_WAY, &results.counters_moved);
     }
+    if results.surveilled_top != 0 {
+        out.field(field::SURVEILLED_ON_TOP, &results.surveilled_top);
+    }
     if results.countered != 0 {
         out.field(field::COUNTERED_THIS_WAY, &results.countered);
     }
@@ -3460,6 +3464,7 @@ pub(crate) fn completion_terms(
             ("manifest dread", "GameEvent::ManifestedDread", player)
         }
         GameEvent::Connived { player } => ("connive", "GameEvent::Connived", player),
+        GameEvent::Discovered { player, .. } => ("discover", "GameEvent::Discovered", player),
         GameEvent::Investigated { player } => ("investigate", "GameEvent::Investigated", player),
         GameEvent::LibrarySearched { player } => {
             ("library search", "GameEvent::LibrarySearched", player)

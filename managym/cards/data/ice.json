@@ -25,6 +25,30 @@
     "text_box": "Draw three cards, then put two cards from your hand on top of your library in any order."
   },
   {
+    "key": "ice.brushland",
+    "scryfall_id": "170e5ccd-54bf-4c6d-86b4-0359ca8f36e8",
+    "name": "Brushland",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {G} or {W}. This land deals 1 damage to you."
+  },
+  {
     "key": "ice.demonic_consultation",
     "scryfall_id": "8d727b9b-6114-414d-9172-16b6e1db41cc",
     "name": "Demonic Consultation",

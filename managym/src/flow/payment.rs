@@ -11,7 +11,7 @@ use smallvec::SmallVec;
 use std::{
     borrow::{Borrow, Cow},
     collections::BTreeMap,
-    sync::Arc,
+    sync::{Arc, LazyLock},
 };
 
 use crate::{
@@ -196,6 +196,7 @@ pub enum CostComponent {
     DiscardAtRandom,
     /// "Discard your hand" (`PaymentCost::DiscardHand`).
     DiscardHand,
+    RevealChosen,
     AnyOf(Vec<Vec<CostComponent>>),
     Exile {
         what: ObjectSelector,
@@ -290,6 +291,7 @@ pub enum CostComponent {
     Craft {
         predicate: CardPredicate,
         min: u8,
+        slots: Vec<CardPredicate>,
         chosen: u8,
     },
     /// The mana still owed, and how its payer may pay part of it without
@@ -400,9 +402,16 @@ impl CostComponent {
             } => (types.len() >= usize::from(*min_types))
                 .then_some(())
                 .ok_or("more card types are owed"),
-            Self::Craft { min, chosen, .. } => (chosen >= min)
-                .then_some(())
-                .ok_or("more craft materials are owed"),
+            Self::Craft {
+                min, chosen, slots, ..
+            } => (usize::from(*chosen)
+                >= if slots.is_empty() {
+                    usize::from(*min)
+                } else {
+                    slots.len()
+                })
+            .then_some(())
+            .ok_or("more craft materials are owed"),
             Self::CollectEvidence {
                 min_value, value, ..
             } => (value >= min_value)
@@ -462,6 +471,7 @@ impl CostComponent {
                 crate::agent::ability_description::predicate_description(predicate, "a card")
             ),
             Self::DiscardAtRandom => "Discard a card at random".into(),
+            Self::RevealChosen => "Reveal the creature type you chose".into(),
             Self::DiscardHand => "Discard your hand".into(),
             Self::Life(life) => format!("Pay {life} life"),
             Self::OpponentGainsLife(life) => format!("An opponent gains {life} life"),
@@ -641,6 +651,7 @@ impl CostComponent {
             PaymentCost::GetCounters { kind, count } => vec![Self::GetCounters(*kind, *count)],
             PaymentCost::Discard => vec![Self::Discard],
             PaymentCost::DiscardAtRandom => vec![Self::DiscardAtRandom],
+            PaymentCost::RevealChosen => vec![Self::RevealChosen],
             PaymentCost::DiscardHand => vec![Self::DiscardHand],
             PaymentCost::DiscardMatching(predicate) => {
                 vec![Self::DiscardMatching(predicate.clone())]
@@ -671,9 +682,14 @@ impl CostComponent {
                 min_types: *min_types,
                 types: CardTypeSet::default(),
             }],
-            PaymentCost::Craft { predicate, min } => vec![Self::Craft {
+            PaymentCost::Craft {
+                predicate,
+                min,
+                slots,
+            } => vec![Self::Craft {
                 predicate: predicate.clone(),
                 min: *min,
+                slots: slots.clone(),
                 chosen: 0,
             }],
             PaymentCost::CollectEvidence(min_value) => vec![Self::CollectEvidence {
@@ -1972,6 +1988,21 @@ impl Game {
             .collect()
     }
 
+    pub(super) fn forage_food_candidates<'a>(
+        &'a self,
+        player: PlayerId,
+        asker: Asker<'a>,
+    ) -> impl Iterator<Item = PermanentId> + 'a {
+        self.component_candidates(
+            player,
+            How::Sacrificed,
+            &FORAGE_FOOD,
+            Toward::Forage,
+            asker,
+            None,
+        )
+    }
+
     fn forage_foods<'a>(
         &'a self,
         player: PlayerId,
@@ -1980,18 +2011,10 @@ impl Game {
         receipt: &PaymentReceipt,
         owed: &[CostComponent],
     ) -> impl Iterator<Item = ObjectId> + 'a {
-        static FOOD: std::sync::LazyLock<SacrificeCost> =
-            std::sync::LazyLock::new(forage_food_cost);
         let claimed = self.claimed_departures(source, receipt, owed);
-        self.cost_candidates(
-            player,
-            How::Sacrificed,
-            &FOOD.predicate,
-            Asker::Frame(frame),
-        )
-        .filter(move |id| !claimed.contains(id))
-        .filter(|&id| self.can_pay_toward(id, Toward::Forage))
-        .filter_map(|id| self.permanent_object(id))
+        self.forage_food_candidates(player, Asker::Frame(frame))
+            .filter(move |id| !claimed.contains(id))
+            .filter_map(|id| self.permanent_object(id))
     }
 
     pub(crate) fn cost_objects(
@@ -2078,13 +2101,18 @@ impl Game {
                 .graveyard_exile_matches(player, source, None, predicate)
                 .filter(unreserved_exiles(receipt))
                 .collect(),
-            CostComponent::Craft { predicate, .. } => self
-                .cost_candidates(player, How::Exiled, predicate, Asker::Frame(frame))
-                .filter_map(|id| self.permanent_object(id))
-                .filter(|&object| Some(object) != source)
-                .chain(self.graveyard_exile_matches(player, source, None, predicate))
-                .filter(unreserved_exiles(receipt))
-                .collect(),
+            CostComponent::Craft {
+                predicate, slots, ..
+            } => {
+                let pool = self
+                    .craft_materials(player, source, frame, predicate, receipt)
+                    .collect();
+                if slots.is_empty() {
+                    pool
+                } else {
+                    self.craft_slot_offers(slots, receipt, pool, Asker::Frame(frame))
+                }
+            }
             CostComponent::CollectEvidence { .. } => {
                 let mut cards =
                     Vec::with_capacity(self.state.zones.size(ZoneType::Graveyard, player));
@@ -2519,6 +2547,20 @@ impl Game {
         })
     }
 
+    /// Whether `player` can pay every component of an as-enters `cost` for `object`.
+    pub(crate) fn entry_cost_payable(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cost: &PaymentCost,
+    ) -> bool {
+        let frame = Frame::new(player, Vec::new());
+        let receipt = PaymentReceipt::default();
+        CostComponent::resolving(cost)
+            .iter()
+            .all(|part| self.can_pay_component(player, Some(object), &frame, part, &receipt))
+    }
+
     pub(crate) fn can_pay_component(
         &self,
         player: PlayerId,
@@ -2535,6 +2577,9 @@ impl Game {
                 cost,
                 CostPermissionContext::from_help(*help),
             ),
+            CostComponent::RevealChosen => source
+                .and_then(|object| self.state.knowledge.secret_choice(object))
+                .is_some_and(|choice| choice.chooser == player),
             CostComponent::Life(life) => self.can_pay_life(player, *life),
             CostComponent::OpponentGainsLife(life) => {
                 *life == 0 || self.can_gain_life(PlayerId(1 - player.0))
@@ -2665,6 +2710,22 @@ impl Game {
                     among.extend(self.state[object].types.types);
                 }
                 among.len() >= usize::from(*min_types)
+            }
+            // Before the first pick, a full matching proves affordability.
+            // Stop as soon as it exists without collecting the remaining offers.
+            CostComponent::Craft {
+                chosen: 0,
+                slots,
+                predicate,
+                ..
+            } if !slots.is_empty() => {
+                let pool = self.craft_materials(player, source, frame, predicate, receipt);
+                self.filled_selection_slots(slots.iter(), pool, Asker::Frame(frame)) == slots.len()
+            }
+            // CR 702.167a: with slots, an offer exists only while the chosen
+            // materials and the pool can still fill every slot.
+            CostComponent::Craft { chosen, slots, .. } if !slots.is_empty() => {
+                usize::from(*chosen) >= slots.len() || !objects().is_empty()
             }
             CostComponent::Craft { min, chosen, .. } => {
                 objects().len() >= usize::from(min.saturating_sub(*chosen))
@@ -2963,7 +3024,7 @@ impl Game {
     }
 
     /// CR 701.61a: each Food sacrificed, or three cards exiled, is a forage.
-    fn emit_foraged(&mut self, player: PlayerId, receipt: &PaymentReceipt) {
+    pub(super) fn emit_foraged(&mut self, player: PlayerId, receipt: &PaymentReceipt) {
         let foraged = receipt.contributed(How::Sacrificed, Toward::Forage).count()
             + receipt.contributed(How::Exiled, Toward::Forage).count() / usize::from(FORAGE_CARDS);
         for _ in 0..foraged {
@@ -3272,7 +3333,7 @@ impl Game {
                     player,
                     payment,
                     How::Sacrificed,
-                    &forage_food_cost(),
+                    &FORAGE_FOOD,
                     Toward::Forage,
                     None,
                 )
@@ -3355,7 +3416,7 @@ impl Game {
     /// Graveyard cards to choose from, in definition order so
     /// interchangeable copies sit together; nothing unless `remaining` of
     /// them are there.
-    fn graveyard_choices(
+    pub(super) fn graveyard_choices(
         &self,
         cards: impl IntoIterator<Item = ObjectId>,
         remaining: u8,
@@ -4075,9 +4136,9 @@ impl Game {
                 {
                     match component {
                         CostComponent::Mana { cost: extra, .. } => cost = cost.plus(&extra),
-                        CostComponent::RemovePlayerCounters(..) | CostComponent::DiscardHand => {
-                            after_mana.push(component)
-                        }
+                        CostComponent::RemovePlayerCounters(..)
+                        | CostComponent::RevealChosen
+                        | CostComponent::DiscardHand => after_mana.push(component),
                         component if component.chosen_after_mana() => after_mana.push(component),
                         // CR 601.2f, 702.6a: an alternative that pays mana is
                         // priced like the ability's own mana cost.
@@ -4811,12 +4872,14 @@ impl Game {
             CostComponent::Craft {
                 predicate,
                 min,
+                slots,
                 chosen,
             } => {
                 reserve_exile(&mut payment, Toward::Craft)?;
                 payment.owed[0] = CostComponent::Craft {
                     predicate,
                     min,
+                    slots,
                     chosen: chosen.saturating_add(1),
                 };
             }
@@ -4891,6 +4954,7 @@ impl Game {
             | CostComponent::GetCounters(..)
             | CostComponent::DiscardAtRandom
             | CostComponent::DiscardHand
+            | CostComponent::RevealChosen
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Grantor(..) => {
@@ -5349,11 +5413,10 @@ impl Game {
                     if !self.can_gain_life(opponent) {
                         return Err(AgentError("opponent cannot gain life".into()));
                     }
-                    chosen.push(ProposedEvent::LifeChange {
-                        player: opponent,
-                        delta: i32::try_from(*life).unwrap_or(i32::MAX),
-                        lifelink: None,
-                    });
+                    chosen.push(ProposedEvent::life_change(
+                        opponent,
+                        i32::try_from(*life).unwrap_or(i32::MAX),
+                    ));
                 }
             }
         }
@@ -5417,6 +5480,28 @@ impl Game {
                 ability.copiable_ability = copiable_ability;
                 ability.answers = answers;
                 let source_object = ability.source_object;
+                // Publish before building the sacrifice batch so source LKI
+                // carries the choice even for copies of the ability.
+                if payment.owed.contains(&CostComponent::RevealChosen) {
+                    let ActivationSource::Permanent(permanent) = source else {
+                        return Err(AgentError("reveal requires a permanent".into()));
+                    };
+                    let choice = self
+                        .state
+                        .knowledge
+                        .secret_choice(source_object)
+                        .filter(|choice| choice.chooser == player)
+                        .ok_or_else(|| AgentError("cannot reveal chosen value".into()))?;
+                    if let crate::state::permanent::ValueChoice::CreatureType(name) =
+                        choice.value.as_ref()
+                    {
+                        payment.receipt.choose_creature_type(name);
+                    }
+                    let value = choice.value.clone();
+                    self.state.take_secret_choice(source_object);
+                    self.state
+                        .edit_permanent(permanent, |p| p.chosen = Some(value));
+                }
                 // The source's own sacrifice is on the receipt.
                 let mut source_costs = Vec::new();
                 for component in &payment.owed {
@@ -5578,7 +5663,10 @@ impl Game {
             .collect()
     }
 
-    fn graveyard_exile_proposal(&self, object: ObjectId) -> Result<ProposedEvent, AgentError> {
+    pub(super) fn graveyard_exile_proposal(
+        &self,
+        object: ObjectId,
+    ) -> Result<ProposedEvent, AgentError> {
         if self.state.zones.is_latest(object)
             && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
         {
@@ -5797,6 +5885,57 @@ impl Game {
         self.iter_battlefield_permanents(player)
             .filter(|&id| !self.live_permanent(id).tapped && board.view(id).has_waterbend_type())
             .collect()
+    }
+
+    fn craft_materials<'a>(
+        &'a self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        frame: &'a Frame,
+        predicate: &'a CardPredicate,
+        receipt: &'a PaymentReceipt,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        self.cost_candidates(player, How::Exiled, predicate, Asker::Frame(frame))
+            .filter_map(|id| self.permanent_object(id))
+            .filter(move |&object| Some(object) != source)
+            .chain(self.graveyard_exile_matches(player, source, None, predicate))
+            .filter(unreserved_exiles(receipt))
+    }
+
+    /// CR 702.167a: the pool cards that keep every craft slot fillable. The
+    /// chosen materials plus the offered card must each fill a distinct slot,
+    /// and the rest of the pool must be able to fill the slots still empty,
+    /// so no offer dead-ends. Nothing is offered once every slot is chosen.
+    fn craft_slot_offers(
+        &self,
+        slots: &[CardPredicate],
+        receipt: &PaymentReceipt,
+        mut pool: Vec<ObjectId>,
+        asker: Asker<'_>,
+    ) -> Vec<ObjectId> {
+        let chosen: SmallVec<[ObjectId; 8]> = receipt
+            .contributions()
+            .iter()
+            .filter(|paid| paid.how == How::Exiled && paid.toward == Toward::Craft)
+            .map(|paid| paid.object)
+            .collect();
+        if chosen.len() >= slots.len() {
+            return Vec::new();
+        }
+        // The chosen materials and the whole pool must fill every slot; this
+        // holds for every offer alike, so it is checked once.
+        let all = chosen.iter().copied().chain(pool.iter().copied());
+        if self.filled_selection_slots(slots.iter(), all, asker) != slots.len() {
+            return Vec::new();
+        }
+        // With a full matching possible, any distinct assignment of the picks
+        // and one candidate can be augmented to fill the remaining slots.
+        let open = self.open_selection_slots(slots, &chosen, asker);
+        pool.retain(|&card| {
+            open.iter()
+                .any(|slot| self.object_matches_predicate(card, slot, asker))
+        });
+        pool
     }
 
     /// The objects that can pay `component` of an announced spell or
@@ -6194,15 +6333,13 @@ fn reserved_exiles(receipt: &PaymentReceipt) -> impl Iterator<Item = ObjectId> +
         )
 }
 
-pub(super) fn forage_food_cost() -> SacrificeCost {
-    SacrificeCost {
-        count: 1,
-        predicate: CardPredicate::subtype("Food"),
-        another: false,
-        attached_to_source: false,
-        distinct_names: false,
-    }
-}
+pub(super) static FORAGE_FOOD: LazyLock<SacrificeCost> = LazyLock::new(|| SacrificeCost {
+    count: 1,
+    predicate: CardPredicate::subtype("Food"),
+    another: false,
+    attached_to_source: false,
+    distinct_names: false,
+});
 
 /// Station and `another` tap costs tap a permanent other than their source.
 fn excluded_tap_source<A>(

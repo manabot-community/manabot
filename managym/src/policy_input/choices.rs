@@ -116,6 +116,7 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
         }
         CostComponent::Discard => Ok(PaymentCost::Discard),
         CostComponent::DiscardAtRandom => Ok(PaymentCost::DiscardAtRandom),
+        CostComponent::RevealChosen => Ok(PaymentCost::RevealChosen),
         CostComponent::DiscardHand => Ok(PaymentCost::DiscardHand),
         CostComponent::DiscardMatching(predicate) => {
             Ok(PaymentCost::DiscardMatching(predicate.clone()))
@@ -192,9 +193,15 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             predicate: predicate.clone(),
             min_types: *min_types,
         }),
-        CostComponent::Craft { predicate, min, .. } => Ok(PaymentCost::Craft {
+        CostComponent::Craft {
+            predicate,
+            min,
+            slots,
+            ..
+        } => Ok(PaymentCost::Craft {
             predicate: predicate.clone(),
             min: *min,
+            slots: slots.clone(),
         }),
         CostComponent::Forage { .. } => Ok(PaymentCost::Forage),
         CostComponent::Behold {
@@ -849,15 +856,22 @@ impl<'game> Projection<'game> {
         } else if let CostComponent::Craft {
             predicate,
             min,
+            slots,
             chosen,
         } = component
         {
             self.ask_text = program(&CostComponent::Craft {
                 predicate: predicate.clone(),
                 min: *min,
+                slots: slots.clone(),
                 chosen: 0,
             })?;
-            self.remaining = Some(i32::from(min.saturating_sub(*chosen)));
+            let required = if slots.is_empty() {
+                usize::from(*min)
+            } else {
+                slots.len()
+            };
+            self.remaining = Some(required.saturating_sub(usize::from(*chosen)) as i32);
         } else if let CostComponent::ExileFromHand { remaining, .. } = component {
             self.remaining = (*remaining > 1).then_some(i32::from(*remaining));
             self.ask_term = Some(AskTerm::ExileFromHand);
@@ -1055,6 +1069,9 @@ impl<'game> Projection<'game> {
         if let Some(how) = activation.source_departure {
             costs.push(PaymentCost::source(how));
         }
+        if activation.forage {
+            costs.push(PaymentCost::Forage);
+        }
         if let Some(min) = activation.collect_evidence {
             costs.push(PaymentCost::CollectEvidence(min));
         }
@@ -1089,7 +1106,7 @@ impl<'game> Projection<'game> {
             activation.announced_x.map_or(0, i32::from),
         );
         self.cost_objects(node, &activation.chosen)?;
-        for object in activation.evidence_cards() {
+        for object in activation.graveyard_cards() {
             self.object_edge(node, object, answer(AnswerLabel::Selected));
         }
         for object in activation.sacrificed() {
@@ -1155,6 +1172,9 @@ impl<'game> Projection<'game> {
             });
         }
 
+        if let Some(exiled) = suspended.decision.mana_forage_exiled() {
+            return self.component_offers(&CostComponent::Forage { exiled }, actions);
+        }
         if let Some(min_value) = suspended.decision.mana_evidence_threshold() {
             return self.component_offers(
                 &CostComponent::CollectEvidence {
@@ -2798,6 +2818,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::GetCounters(..)
                     | CostComponent::DiscardAtRandom
                     | CostComponent::DiscardHand
+                    | CostComponent::RevealChosen
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
                     | CostComponent::Grantor(..) => {

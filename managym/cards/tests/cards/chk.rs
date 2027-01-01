@@ -242,12 +242,7 @@ fn time_stop_exiles_the_stack_during_opposing_combat() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(AdditionalCombat::default());
     s.game_mut()
         .state
         .turn
@@ -270,7 +265,7 @@ fn time_stop_exiles_the_stack_during_opposing_combat() {
     assert!(s.game().state.stack_objects.is_empty());
     assert!(s.game().state.combat.is_none());
     assert!(!permanent(&s, ogre).attacking);
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
     assert_eq!(s.current_step(), StepKind::Cleanup);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
@@ -666,7 +661,7 @@ fn godo_first_attack_untaps_samurai_and_adds_a_combat_phase() {
     resolve_top(&mut s);
     assert!(!tapped(&s, godo));
     assert!(!tapped(&s, isshin));
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
 }
 
 /// Whether the blocker declaration offers any block at all.

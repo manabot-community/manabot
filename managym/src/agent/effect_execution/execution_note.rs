@@ -593,6 +593,7 @@ impl ExecutionNote for CostComponent {
                 purpose(*toward)
             ),
             Self::Discard => "discard a card".into(),
+            Self::RevealChosen => "reveal the creature type you chose".into(),
             Self::DiscardHand => "discard your hand".into(),
             Self::DiscardAtRandom => "discard a card at random".into(),
             Self::AnyOf(branches) => {
@@ -696,10 +697,16 @@ impl ExecutionNote for CostComponent {
                 types.len(),
                 predicate.note()
             ),
+            Self::Craft { slots, chosen, .. } if !slots.is_empty() => format!(
+                "exile {} other permanents you control or cards in your graveyard, one per slot \
+                 ({chosen} so far)",
+                slots.len()
+            ),
             Self::Craft {
                 predicate,
                 min,
                 chosen,
+                ..
             } => format!(
                 "exile {min} or more other permanents you control or cards in your graveyard \
                  ({chosen} so far): {}",

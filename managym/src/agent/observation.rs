@@ -231,7 +231,7 @@ pub struct PlayerData {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,
     /// Additional upkeep steps still to come this turn, on the active player's
-    /// row (CR 500.9).
+    /// row (CR 500.9–10).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_upkeep_steps: u32,
     /// Additional end steps still to come this turn, on the active player's
@@ -2281,12 +2281,12 @@ impl Observation {
                 })
                 .collect(),
             additional_combats: if game.active_player() == player {
-                game.state.turn.additional_combats.len() as u32
+                game.state.turn.additional_combats().count() as u32
             } else {
                 0
             },
             additional_upkeep_steps: if game.active_player() == player {
-                game.state.turn.additional_upkeep_steps
+                game.state.turn.total_additional_upkeep_steps()
             } else {
                 0
             },
@@ -2634,7 +2634,10 @@ impl Observation {
             )
         };
         permanent::PermanentData {
-            chosen: match permanent.chosen.as_deref() {
+            chosen: match viewer.map_or_else(
+                || permanent.chosen.as_deref(),
+                |v| v.permanent_chosen(permanent),
+            ) {
                 Some(crate::state::permanent::ValueChoice::Objects(_)) => None,
                 choice => choice.cloned(),
             },
@@ -3238,6 +3241,7 @@ impl Observation {
             flashback: matches!(stack_object, StackObject::Spell(spell)
                 if spell.leave_stack == LeaveStack::Exile && !harmonizing),
             chosen_creature_type: match stack_object {
+                StackObject::ActivatedAbility(a) => a.paid.creature_type().map(str::to_owned),
                 StackObject::Spell(spell) => spell.spent.creature_type().map(str::to_owned),
                 _ => None,
             },
@@ -3555,6 +3559,7 @@ impl Observation {
             | GameEvent::ManifestedDread { .. }
             | GameEvent::Connived { .. }
             | GameEvent::RingTempted { .. }
+            | GameEvent::Discovered { .. }
             | GameEvent::Investigated { .. }
             | GameEvent::Foraged { .. }
             | GameEvent::CollectedEvidence { .. }
@@ -3775,11 +3780,8 @@ impl Observation {
                 .map(|id| smallvec![PublicId(id as u32)])
                 .unwrap_or_default(),
             Action::PlayLand { object, .. } | Action::CastSpell { object, .. }
-                if let Some(PlayRoute::Static {
-                    source,
-                    kind: Some(_),
-                    ..
-                }) = route =>
+                if let Some(PlayRoute::Static { source, .. }) = route
+                    && game.state.live(source).is_some() =>
             {
                 smallvec![game.state[object].id, game.state[source].id]
             }

@@ -268,6 +268,20 @@ impl Game {
 }
 
 impl<'a> View<'a> {
+    pub(crate) fn permanent_chosen<'b>(
+        &'b self,
+        permanent: &'b crate::state::permanent::Permanent,
+    ) -> Option<&'b crate::state::permanent::ValueChoice> {
+        permanent.chosen.as_deref().or_else(|| {
+            self.game
+                .state
+                .knowledge
+                .secret_choice(permanent.object)
+                .filter(|choice| self.shares(choice.chooser))
+                .map(|choice| choice.value.as_ref())
+        })
+    }
+
     pub(crate) fn frame_references(
         &self,
         effect: crate::flow::decision::FrameRef<'_>,

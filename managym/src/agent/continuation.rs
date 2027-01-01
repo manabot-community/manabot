@@ -1107,7 +1107,7 @@ mod tests {
         let mut frame = crate::flow::decision::Execution::from(Frame::new(actor, vec![]));
         frame.env_mut().program = programs[0].clone();
         for (index, program) in programs.iter().enumerate().skip(1) {
-            frame.choose_value_scope(vec![]);
+            frame.choose_value_scope(vec![], None);
             frame.env_mut().program = program.clone();
             frame.env_mut().x = index as i32;
         }

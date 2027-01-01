@@ -91,6 +91,8 @@ pub struct ManaUpfrontActivation {
     pub(crate) graveyard_exile: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) collect_evidence: Option<u16>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) forage: bool,
     /// Objects chosen for costs, owed until completion.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub(crate) chosen: PaymentReceipt,
@@ -120,14 +122,26 @@ impl ManaUpfrontActivation {
             exile: raw.mana_exile().cloned().map(Box::new),
             graveyard_exile: raw.mana_graveyard_exile().unwrap_or(0),
             collect_evidence: raw.mana_collect_evidence(),
+            forage: raw.has_forage_cost(),
             chosen: PaymentReceipt::default(),
             output: output.clone(),
             suffix: suffix.to_vec(),
         }
     }
 
-    pub(crate) fn evidence_cards(&self) -> impl Iterator<Item = ObjectId> + '_ {
-        self.chosen.contributed(How::Exiled, Toward::GraveyardExile)
+    pub(super) fn chooses_graveyard(&self) -> bool {
+        self.forage || self.collect_evidence.is_some()
+    }
+
+    /// Only one graveyard cost can be paid inline. Chosen permanent exiles
+    /// are recorded separately under Toward::Printed.
+    pub(crate) fn graveyard_cards(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        let toward = if self.forage {
+            Toward::Forage
+        } else {
+            Toward::GraveyardExile
+        };
+        self.chosen.contributed(How::Exiled, toward)
     }
 
     pub(super) fn departure_how(&self) -> How {
@@ -627,6 +641,7 @@ pub struct FrameScope {
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     pub remembered: FrameCaptures,
     pub chosen_value: Option<Box<ValueChoice>>,
+    pub(crate) secret_kind: Option<Box<crate::state::card::ValueChoiceKind>>,
     pub accepting: [bool; 2],
     /// Exact objects selected by the enclosing selection operation.
     pub selected: Vec<ObjectId>,
@@ -669,6 +684,9 @@ pub struct FrameResults {
     pub counters_removed: i32,
     /// Counters the scope's latest `MoveCounters` actually moved (CR 122.5).
     pub counters_moved: i32,
+    /// Cards the scope's latest surveil kept on top of the library (CR 701.25a),
+    /// counted before any graveyard replacement can move a chosen card.
+    pub surveilled_top: i32,
     /// Spells and abilities the scope's latest `Counter` actually countered.
     pub countered: i32,
     /// Controllers of the abilities the scope's `Counter` removed from the
@@ -944,8 +962,13 @@ impl Execution {
         }
     }
 
-    pub(crate) fn choose_value_scope(&mut self, effects: Vec<Effect>) {
+    pub(crate) fn choose_value_scope(
+        &mut self,
+        effects: Vec<Effect>,
+        secret_kind: Option<Box<crate::state::card::ValueChoiceKind>>,
+    ) {
         self.push(self.child_scope(effects), ReturnAction::Return);
+        self.scope_mut().secret_kind = secret_kind;
     }
 
     /// A surveil batch commits before any pending ordering choice. The saved
@@ -2076,18 +2099,27 @@ fn order_next(cards: &mut [ObjectId], next: &mut usize, object: ObjectId) -> boo
 }
 
 impl Decision {
-    pub(crate) fn mana_evidence_threshold(&self) -> Option<u16> {
+    fn funded_activation(&self) -> Option<&ManaUpfrontActivation> {
         match self {
             Self::ManaUpfront {
                 activation,
                 tap_remaining: 0,
                 departure_remaining: 0,
                 ..
-            } if !activation.needs_x() && activation.mana_cost.mana_value == 0 => {
-                activation.collect_evidence
-            }
+            } if !activation.needs_x() && activation.mana_cost.mana_value == 0 => Some(activation),
             _ => None,
         }
+    }
+
+    pub(crate) fn mana_evidence_threshold(&self) -> Option<u16> {
+        self.funded_activation()?.collect_evidence
+    }
+
+    pub(crate) fn mana_forage_exiled(&self) -> Option<u8> {
+        let activation = self.funded_activation()?;
+        activation
+            .forage
+            .then(|| activation.graveyard_cards().count() as u8)
     }
 
     pub(super) fn select_one(
@@ -2549,7 +2581,7 @@ impl Game {
         kind: &crate::state::card::ValueChoiceKind,
         row: usize,
     ) -> Result<ValueChoice, AgentError> {
-        use crate::state::{card::ValueChoiceKind, mana::Color, subtype::creature_type_names};
+        use crate::state::{card::ValueChoiceKind, mana::Color};
         Ok(match kind {
             ValueChoiceKind::Color => ValueChoice::Color(Color::COLORS[row]),
             ValueChoiceKind::ColorOrColorless => {
@@ -2569,11 +2601,10 @@ impl Game {
             } else {
                 self.next_player(player)
             }),
-            ValueChoiceKind::CreatureType => {
-                ValueChoice::CreatureType(creature_type_names()[row].into())
-            }
-            ValueChoiceKind::LorwynCreatureType => {
-                ValueChoice::CreatureType(crate::state::subtype::LORWYN_CREATURE_TYPES[row].into())
+            ValueChoiceKind::CreatureType
+            | ValueChoiceKind::LorwynCreatureType
+            | ValueChoiceKind::CreatureTypes(_) => {
+                ValueChoice::CreatureType(kind.creature_types()[row].into())
             }
             ValueChoiceKind::Number { min, .. } => {
                 ValueChoice::Number(u32::from(*min) + row as u32)
@@ -2778,6 +2809,20 @@ impl Game {
             };
             let min = bound(&walk.min);
             let max = walk.max.as_ref().map(&mut bound).unwrap_or(pool.len());
+            // The first pick must fit the power budget by itself, so a pool
+            // of only over-budget objects offers nothing ("choose a creature
+            // with power 2 or less" from a player who controls none).
+            if let Some(limit) = walk.max_total_power {
+                if pool
+                    .iter()
+                    .all(|&object| self.selection_power(object) > limit)
+                {
+                    if !has_categories {
+                        walk.unchosen.extend(pool);
+                    }
+                    continue;
+                }
+            }
             if pool.len() > min && max > 0 {
                 // A power budget is checked per pick against the signed remaining
                 // total (`available_selections`), so the whole pool stays offered:
@@ -3226,8 +3271,10 @@ impl Game {
                         (parent.moved, parent.moved_from) = (results.moved, results.moved_from);
                     }
                 } else if matches!(event, GameEvent::Surveilled { .. }) {
-                    frame.results_mut().this_way =
-                        child.results.map(|r| r.this_way).unwrap_or_default();
+                    let results = child.results.map(|r| *r).unwrap_or_default();
+                    let parent = frame.results_mut();
+                    parent.this_way = results.this_way;
+                    parent.surveilled_top = results.surveilled_top;
                 } else if matches!(event, GameEvent::Investigated { .. }) {
                     frame.scope_mut().created = child.scope.map(|s| s.created).unwrap_or_default();
                 }
@@ -4256,6 +4303,11 @@ impl Game {
                         ActionSpaceKind::LookAndSelect,
                         self.mana_chosen_cost_actions(*player, None),
                     )
+                } else if let Some(exiled) = suspended.decision.mana_forage_exiled() {
+                    (
+                        ActionSpaceKind::LookAndSelect,
+                        self.mana_forage_actions(*player, exiled, None),
+                    )
                 } else if suspended.decision.mana_evidence_threshold().is_some() {
                     (
                         ActionSpaceKind::LookAndSelect,
@@ -4313,6 +4365,7 @@ impl Game {
                             ..
                         }
                         | CostComponent::Behold { .. }
+                        | CostComponent::Reveal(_)
                         | CostComponent::Blight(_)
                         | CostComponent::Choose(_),
                     ) => Some((
@@ -5111,6 +5164,20 @@ impl Game {
                 }
                 return self.apply_mana_evidence(action);
             }
+            (decision @ Decision::ManaUpfront { player, .. }, action)
+                if let Some(exiled) = decision.mana_forage_exiled() =>
+            {
+                return match action {
+                    Action::SelectCard { object, .. }
+                        if self
+                            .mana_forage_actions(*player, exiled, Some(*object))
+                            .contains(action) =>
+                    {
+                        self.apply_mana_forage(*object)
+                    }
+                    _ => Err(AgentError("invalid mana forage payment".into())),
+                };
+            }
             (
                 Decision::ManaUpfront {
                     player,
@@ -5563,6 +5630,7 @@ impl Game {
                             ..
                         }
                         | CostComponent::Behold { .. }
+                        | CostComponent::Reveal(_)
                         | CostComponent::Blight(_)
                         | CostComponent::Choose(_)
                 )
@@ -6927,8 +6995,8 @@ impl Game {
                     .then_some(i)
             })
         };
-        let mut assigned = vec![None; count];
-        let mut seen = vec![false; count];
+        let mut assigned = smallvec::SmallVec::<[Option<ObjectId>; 4]>::from_elem(None, count);
+        let mut seen = smallvec::SmallVec::<[bool; 4]>::from_elem(false, count);
         cards
             .filter(|&object| {
                 seen.fill(false);
@@ -6936,6 +7004,27 @@ impl Game {
             })
             .take(count)
             .count()
+    }
+
+    /// A candidate can take any slot the existing picks can leave open,
+    /// including by reassigning picks that match several slots.
+    pub(super) fn open_selection_slots<'s>(
+        &self,
+        slots: &'s [CardPredicate],
+        selected: &[ObjectId],
+        asker: Asker<'_>,
+    ) -> smallvec::SmallVec<[&'s CardPredicate; 4]> {
+        slots
+            .iter()
+            .enumerate()
+            .filter_map(|(i, slot)| {
+                let others = slots[..i].iter().chain(&slots[i + 1..]);
+                (selected.is_empty()
+                    || self.filled_selection_slots(others, selected.iter().copied(), asker)
+                        == selected.len())
+                .then_some(slot)
+            })
+            .collect()
     }
 
     pub(super) fn available_selections<'a>(
@@ -6956,23 +7045,9 @@ impl Game {
         else {
             unreachable!("pending card selection")
         };
-        // A candidate can take any slot the existing picks can leave open.
-        let open_slots = slots.as_ref().map(|slots| {
-            slots
-                .iter()
-                .enumerate()
-                .filter_map(|(i, slot)| {
-                    let others = slots[..i].iter().chain(&slots[i + 1..]);
-                    (selected.is_empty()
-                        || self.filled_selection_slots(
-                            others,
-                            selected.iter().copied(),
-                            Asker::SourceNotKept,
-                        ) == selected.len())
-                    .then_some(slot)
-                })
-                .collect::<Vec<_>>()
-        });
+        let open_slots = slots
+            .as_ref()
+            .map(|slots| self.open_selection_slots(slots, selected, Asker::SourceNotKept));
         let mv_left =
             max_total_mana_value.map(|limit| self.remaining_selection_mana_value(limit, selected));
         let power_left = walk
@@ -7552,6 +7627,7 @@ impl Game {
         let batch = self.event_batch(EventBinding::Surveil, events);
         self.stage_public_surveil(*player, looked.len() as u32, graveyard.len() as u32);
         looked.retain(|object| !graveyard.contains(object));
+        suspended.execution.results_mut().surveilled_top = looked.len() as i32;
         // A single kept card is already in order. The batch shifts its known
         // position when the selected cards actually leave the library.
         let next = (looked.len() > 1).then(|| Decision::OrderLibrary {

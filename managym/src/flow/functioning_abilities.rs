@@ -377,6 +377,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             ..
         }
         | ReplacementEffect::ModifyLifeGain { .. }
+        | ReplacementEffect::ModifyLifeLoss { .. }
         | ReplacementEffect::ModifyMill { .. }
         | ReplacementEffect::ModifyDraw { .. }
         | ReplacementEffect::Skip { .. }
@@ -613,6 +614,25 @@ impl Game {
         .is_break()
     }
 
+    pub(super) fn active_replacement<'a>(
+        &self,
+        mut effect: &'a ReplacementEffect,
+        seat: PlayerId,
+        object: ObjectId,
+    ) -> Option<&'a ReplacementEffect> {
+        while let ReplacementEffect::ActiveIf {
+            active_if,
+            effect: inner,
+        } = effect
+        {
+            if !self.check_source_condition(active_if, seat, object) {
+                return None;
+            }
+            effect = inner;
+        }
+        Some(effect)
+    }
+
     /// Functioning battlefield replacements in seat and zone order, followed
     /// by command-zone replacements (CR 113.6, 114.4, 702.26b).
     pub(super) fn functioning_replacements(
@@ -646,12 +666,7 @@ impl Game {
                         }
                         // Consumers see the wrapped replacement, under the
                         // printed ability's index.
-                        let effect = match effect {
-                            ReplacementEffect::ActiveIf { active_if, effect } => self
-                                .check_source_condition(active_if, seat, object)
-                                .then_some(&**effect)?,
-                            effect => effect,
-                        };
+                        let effect = self.active_replacement(effect, seat, object)?;
                         Some((object, seat, index, effect))
                     })
             })

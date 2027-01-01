@@ -2665,6 +2665,16 @@ fn payment_color_bound_keeps_payable_costs_at_the_bound() {
     ));
     herbalist.abilities[0].outputs = outputs.into();
     let cases: Vec<(Vec<ManaSource>, Mana, Vec<Obligation>)> = vec![
+        // Greedy U from the first tap strands R. Keep both modes for
+        // the subset check and let exact search choose R, then U.
+        (
+            vec![
+                modal_source(8, &["U", "R"], ""),
+                modal_source(9, &["U"], ""),
+            ],
+            Mana::default(),
+            vec![pay("UR")],
+        ),
         // Two U/R sources and a Forest pay two hybrid pips and green.
         (
             vec![
@@ -2880,6 +2890,8 @@ fn registered_mana_activations_consume_finite_payment_resources() {
         suffixes,
         [
             "Ancient Tomb",
+            "Battlefield Forge",
+            "Brushland",
             "Codie, Vociferous Codex",
             "Cryptex",
             "Elves of Deep Shadow",
@@ -2888,6 +2900,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             "Foreboding Statue",
             "Gemstone Mine",
             "Grove of the Burnwillows",
+            "Llanowar Wastes",
             "Temple of Cyclical Time",
             "Rubble Rouser",
             "Strixhaven Stadium",

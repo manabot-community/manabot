@@ -36,7 +36,7 @@ use crate::{
         priority::PriorityState,
         proposed_event::{
             DiscardCause, EntryFace, EntryQuestion, EventBatch, EventBinding, EventNode,
-            ProposedDamageTarget, ProposedEvent, ReplacementId, ZoneEntry,
+            LifeChangeCause, ProposedDamageTarget, ProposedEvent, ReplacementId, ZoneEntry,
         },
         statics::{CharacteristicDetails, Characteristics},
         trigger::{
@@ -346,7 +346,11 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             library_top_announcement: _, // timing only
             library_top_exposure,
             face_down_exile,
+            secret_choices,
         } = knowledge;
+        for choice in secret_choices {
+            self.mark_object(choice.object);
+        }
         for FaceDownExile {
             object,
             viewer,
@@ -618,7 +622,8 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             beginning: _,
             skipped_turn_actions,
             resume_with: _,
-            additional_combats: _,
+            additional_phases: _,
+            upkeep_only_after: _,
             additional_upkeep_steps: _,
             additional_end_steps: _,
             in_additional_upkeep: _,
@@ -1176,6 +1181,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | GameEvent::ManifestedDread { .. }
             | GameEvent::Connived { .. }
             | GameEvent::RingTempted { .. }
+            | GameEvent::Discovered { .. }
             | GameEvent::Investigated { .. }
             | GameEvent::Foraged { .. }
             | GameEvent::CollectedEvidence { .. }
@@ -1606,6 +1612,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | CostComponent::GetCounters(..)
             | CostComponent::DiscardAtRandom
             | CostComponent::DiscardHand
+            | CostComponent::RevealChosen
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileTotalManaValue { .. }
@@ -1721,6 +1728,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
         let FrameScope {
             remembered,
             chosen_value: _,
+            secret_kind: _,
             accepting: _,
             selected,
             unselected,
@@ -1738,6 +1746,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             cards_drawn: _,
             counters_removed: _,
             counters_moved: _,
+            surveilled_top: _,
             countered: _,
             countered_abilities: _,
             countered_ability_sources,
@@ -1896,7 +1905,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
 
     fn walk_event_batch(&mut self, batch: &EventBatch) {
         let EventBatch {
-            lifelink_proposed: _,
+            damage_consequences_proposed: _,
             has_mill: _,
             events,
             cursor: _,
@@ -1926,7 +1935,11 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                         ProposedDamageTarget::Object(object) => self.mark_object(*object),
                     }
                 }
-                ProposedEvent::LifeChange { lifelink, .. } => self.mark_opt_object(*lifelink),
+                ProposedEvent::LifeChange { cause, .. } => {
+                    if let LifeChangeCause::Lifelink(source) = cause {
+                        self.mark_object(*source);
+                    }
+                }
                 ProposedEvent::PlayerCounterChange { .. } => {}
                 ProposedEvent::Destroy { target, .. }
                 | ProposedEvent::Sacrifice { target }

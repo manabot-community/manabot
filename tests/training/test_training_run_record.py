@@ -136,6 +136,15 @@ def test_resume_explicit_034_decision_schedules(tmp_path: Path) -> None:
     assert attempt.read_bytes() == original
 
 
+def test_saved_adam_run_cannot_resume_with_decoupled_decay() -> None:
+    current = DampedPolicyLearning(gradient="damped_policy").model_dump(mode="json")
+    saved = current.copy()
+    assert saved.pop("adamw_weight_decay") is None
+    loop.resume_learning(saved, current)
+    with pytest.raises(ValueError, match="resumed learning settings differ"):
+        loop.resume_learning(saved, current | {"adamw_weight_decay": 0.01})
+
+
 @pytest.mark.parametrize(
     ("schedule", "field", "value"),
     [
