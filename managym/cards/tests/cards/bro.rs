@@ -3170,7 +3170,10 @@ mod compositions {
     use crate::support::{
         game::{clear_summoning_sickness, planeswalker_with_loyalty},
         inspect::{counters, counters_of, keywords, pt_modifications},
-        play::{castable, choose, next_precombat_main_of, pass_until, settle as settle_all},
+        play::{
+            castable, castable_with_pool, choose, next_precombat_main_of, pass_until,
+            settle as settle_all,
+        },
     };
     use managym::agent::action::Action;
     use managym::state::card::Keyword as K;
@@ -3827,5 +3830,125 @@ mod compositions {
         // Over the Top itself plus the revealed sorcery in player 0's graveyard.
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
         assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+    }
+
+    /// 2022-10-14 ruling: "can't be countered" beats ward's counter, so Raze
+    /// resolves whether or not its controller pays the ward cost.
+    #[test]
+    fn raze_to_the_ground_is_not_countered_by_ward_whether_or_not_it_is_paid() {
+        for pay in [false, true] {
+            let mut s = five_color_setup(&["Raze to the Ground", "Dusk Rose Reliquary"]);
+            let target = s.force_permanent_on_battlefield(1, "Dusk Rose Reliquary");
+            s.set_player_mana_pool(0, "2R");
+            cast(&mut s, "Raze to the Ground");
+            assert!(s.choose_target(Target::Permanent(target)));
+            if pay {
+                s.set_player_mana_pool(0, "2");
+            }
+            pass_until(&mut s, ActionSpaceKind::PayOrNot);
+            if pay {
+                choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            } else {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            }
+            settle_all(&mut s);
+            assert!(
+                s.game().state.permanents[target].is_none(),
+                "Raze resolved (ward paid: {pay})"
+            );
+        }
+    }
+
+    /// CR 302.6 / 2022-10-14 rulings: a permanent that came under your control
+    /// this turn stays summoning sick when animated; an old one does not.
+    #[test]
+    fn tawnos_tinkering_animated_new_land_is_summoning_sick() {
+        let mut s = five_color_setup(&["Tawnos's Tinkering", "Mountain"]);
+        let land = s.force_permanent_on_battlefield(0, "Mountain");
+        cast_at(
+            &mut s,
+            "Tawnos's Tinkering",
+            "3G",
+            Some(Target::Permanent(land)),
+        );
+        assert!(s.game().characteristics(land).is_animated);
+        assert!(permanent(&s, land).without_continuous_control);
+    }
+
+    #[test]
+    fn tawnos_tinkering_animated_old_land_can_attack_and_tap() {
+        let mut s = five_color_setup(&["Tawnos's Tinkering", "Mountain"]);
+        let land = s.force_permanent_on_battlefield(0, "Mountain");
+        clear_summoning_sickness(&mut s, land);
+        cast_at(
+            &mut s,
+            "Tawnos's Tinkering",
+            "3G",
+            Some(Target::Permanent(land)),
+        );
+        assert!(s.game().characteristics(land).is_animated);
+        assert!(!permanent(&s, land).without_continuous_control);
+    }
+
+    /// 2022-10-14 ruling: a target player who becomes illegal (here, by gaining
+    /// hexproof in response) removes the whole spell from the stack.
+    #[test]
+    fn titanias_command_fizzles_entirely_if_graveyard_target_player_is_illegal() {
+        let mut s = five_color_setup(&["Titania's Command", "Crystal Barricade", "Gray Ogre"]);
+        plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let life = s.life(0);
+        s.set_player_mana_pool(0, "4GG");
+        cast(&mut s, "Titania's Command");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 2);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        s.force_permanent_on_battlefield(1, "Crystal Barricade");
+        settle_all(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1, "no card exiled");
+        assert_eq!(s.life(0), life);
+        assert_eq!(permanent_count(&s, 0, "Bear Token"), 0, "no mode resolved");
+    }
+
+    /// 2022-10-14 ruling: cards exiled by a replacement effect are still
+    /// "milled this way", so the permanent may be returned from exile.
+    #[test]
+    fn wasteful_harvest_returns_permanent_exiled_by_mill_replacement() {
+        let mut s = five_color_setup(&["Wasteful Harvest", "Gray Ogre", "Rest in Peace"]);
+        s.force_permanent_on_battlefield(0, "Rest in Peace");
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "2G");
+        cast(&mut s, "Wasteful Harvest");
+        settle_until_offer(&mut s);
+        let offered = offered_cards(&s);
+        assert!(!offered.is_empty(), "an exiled milled permanent is offered");
+        assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Exile));
+        select_card(&mut s, offered[0]);
+        settle_all(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard);
+    }
+
+    /// 2022-10-14 ruling: the cost floor is {B} however many creatures fill the
+    /// graveyard, and the spell is not castable for less.
+    #[test]
+    fn overwhelming_remorse_cost_never_drops_below_a_single_black() {
+        let mut s = five_color_setup(&["Overwhelming Remorse", "Gray Ogre", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        for name in [
+            "Gray Ogre",
+            "Gray Ogre",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Craw Wurm",
+        ] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        let remorse = crate::support::game::move_to_hand(&mut s, "Overwhelming Remorse");
+        assert!(
+            !castable_with_pool(&mut s, "", remorse),
+            "{{B}} is still owed"
+        );
+        assert!(castable_with_pool(&mut s, "B", remorse));
     }
 }
