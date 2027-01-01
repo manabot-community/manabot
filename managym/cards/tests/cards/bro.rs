@@ -4255,6 +4255,114 @@ mod compositions {
         assert_eq!(counters_of(&s, entered[0], CounterKind::PlusOnePlusOne), 1);
     }
 
+    /// CR 614.12 / 616.1a: an entrant that copies a noncreature artifact is not a
+    /// creature once the copy applies, so Recommission's counter is never placed.
+    #[test]
+    fn recommission_puts_no_counter_on_a_returned_card_that_copies_an_artifact() {
+        use crate::support::play::resolve_top;
+        use managym::state::{
+            ability::ObjectClause,
+            card::{CardType, EntryCopyScope, ReplacementEffect},
+            predicate::CardPredicate,
+        };
+
+        let mut s = five_color_setup(&["Recommission", "Gray Ogre", "Goblin Firebomb"]);
+        let source = s.force_permanent_on_battlefield(1, "Goblin Firebomb");
+        let dead = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.game_mut().state[dead]
+            .replacement_effects
+            .push(ReplacementEffect::EntersAsCopy {
+                tapped: false,
+                on: EntryCopyScope::This(ObjectClause::permanent(CardPredicate::card_type(
+                    CardType::Artifact,
+                ))),
+                exceptions: vec![],
+                additional_counters: None,
+                copied_counters: false,
+                then: Vec::new(),
+            });
+        s.set_player_mana_pool(0, "1W");
+        cast(&mut s, "Recommission");
+        assert!(s.choose_target(Target::GraveyardCard(dead)));
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(source)));
+        settle_all(&mut s);
+        let entered = s.battlefield_permanents_named(0, "Goblin Firebomb");
+        assert_eq!(
+            entered.len(),
+            1,
+            "the returned card entered as the artifact"
+        );
+        assert_eq!(counters_of(&s, entered[0], CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// CR 701.22b / 701.20a: a card scried to the bottom stays known to its owner
+    /// while Over the Top moves the revealed cards out of the top of the library.
+    #[test]
+    fn over_the_top_keeps_a_scried_bottom_card_known() {
+        use crate::support::play::{cast_card, choose, pass_until};
+        use managym::agent::{
+            action::{Action, ActionSpaceKind},
+            observation::Observation,
+        };
+
+        let mut s = five_color_setup(&[
+            "Opt",
+            "Over the Top",
+            "Gray Ogre",
+            "Goblin Firebomb",
+            "Stern Lesson",
+        ]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        // Fetching a spell from the library would itself forget its order.
+        let opt = crate::support::game::move_to_hand(&mut s, "Opt");
+        let over_the_top = crate::support::game::move_to_hand(&mut s, "Over the Top");
+        crate::support::game::pin_library_top(
+            &mut s,
+            0,
+            &["Stern Lesson", "Gray Ogre", "Goblin Firebomb", "Gray Ogre"],
+        );
+        s.set_player_mana_pool(0, "U");
+        cast_card(&mut s, opt);
+        pass_until(&mut s, ActionSpaceKind::Scry);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::ScryCard {
+                    to_bottom: true,
+                    ..
+                }
+            )
+        });
+        settle_all(&mut s);
+        let bottom = |s: &crate::support::game::Scenario| {
+            let known = Observation::for_player(s.game(), PlayerId(0))
+                .agent
+                .known_library
+                .keys()
+                .copied()
+                .collect::<Vec<_>>();
+            (known, s.zone_size(0, ZoneType::Library))
+        };
+        let (known, size) = bottom(&s);
+        assert_eq!(
+            known,
+            [size as u32 - 1],
+            "Stern Lesson is known at the bottom"
+        );
+
+        s.set_player_mana_pool(0, "5RR");
+        cast_card(&mut s, over_the_top);
+        settle_all(&mut s);
+        assert!(
+            s.zone_size(0, ZoneType::Library) < size,
+            "cards left the top"
+        );
+        let (known, size) = bottom(&s);
+        assert_eq!(known, [size as u32 - 1], "the bottom card stays known");
+    }
+
     /// CR 122.6: counter doublers apply to the conditional counter; CR 115:
     /// only mana value 3 or less is targetable.
     #[test]
