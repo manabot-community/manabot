@@ -2896,24 +2896,19 @@ impl TrackedState {
         if from_zone == Some(ZoneType::Library) {
             self.forget_library_appearance(self.state.objects[object.slot()].owner, object);
         }
-        let touches = |zone| to_zone == zone || from_zone == Some(zone);
-        // The hand revision also counts library size (`CardsInLibrary`).
-        let hand = touches(ZoneType::Hand) || touches(ZoneType::Library);
-        let graveyard = touches(ZoneType::Graveyard) || touches(ZoneType::Exile);
-        if hand {
+        let changed = FactMask::zone_move(from_zone, to_zone);
+        if changed.has(FactMask::HAND) {
             self.revisions.hand += 1;
         }
-        if graveyard {
+        if changed.has(FactMask::GRAVEYARD) {
             self.revisions.graveyard_and_exile += 1;
         }
+        let touches = |zone| to_zone == zone || from_zone == Some(zone);
         let battlefield = touches(ZoneType::Battlefield);
         if battlefield {
             self.note_write();
             self.revisions.characteristics += 1;
         } else {
-            let mut changed = FactMask::default();
-            changed.include_if(FactMask::HAND, hand);
-            changed.include_if(FactMask::GRAVEYARD, graveyard);
             self.note_sba_write(changed);
         }
         let listener_left = from_zone == Some(ZoneType::Graveyard)
