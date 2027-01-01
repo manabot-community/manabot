@@ -126,6 +126,9 @@ def learner_digest(
     )
     if settings.value_head.kind == "scalar":
         payload.pop("value_head", None)
+    # Preserve the identity of runs recorded before AdamW was available.
+    if payload["learning"].get("adamw_weight_decay") is None:
+        payload["learning"].pop("adamw_weight_decay", None)
     return canonical_sha256(payload | checksums)
 
 

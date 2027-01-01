@@ -1,5 +1,22 @@
 [
   {
+    "key": "ktk.become_immense",
+    "scryfall_id": "5e17b65e-56c3-4e12-a774-780514dfd8ba",
+    "name": "Become Immense",
+    "mana_cost": "{5}{G}",
+    "types": ["Instant"],
+    "mana_assists": ["Delve"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 6, "toughness": 6}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nTarget creature gets +6/+6 until end of turn."
+  },
+  {
     "key": "ktk.bloodfell_caves",
     "scryfall_id": "15a7b30a-c59f-4a87-9e8a-b29daea27422",
     "name": "Bloodfell Caves",
@@ -29,6 +46,33 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {B} or {R}."
+  },
+  {
+    "key": "ktk.bloodsoaked_champion",
+    "scryfall_id": "34bc9bb0-5ec1-400f-89e7-b450980a3391",
+    "name": "Bloodsoaked Champion",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{1}{B}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {"value": "AttackedThisTurn"},
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "effects": [{"effect": "Move", "what": "This", "to": "Battlefield"}]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "text_box": "This creature can't block.\nRaid — {1}{B}: Return this card from your graveyard to the battlefield. Activate only if you attacked this turn."
   },
   {
     "key": "ktk.blossoming_sands",
@@ -93,11 +137,28 @@
         "chooser": "EachOpponent",
         "min": 1,
         "max": 1,
-        "greatest_power": true,
+        "greatest": "Power",
         "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
       }
     ],
     "text_box": "Crackling Doom deals 2 damage to each opponent. Each opponent sacrifices a creature with the greatest power among creatures that player controls."
+  },
+  {
+    "key": "ktk.defiant_strike",
+    "scryfall_id": "39ec83fa-5cb4-4633-8827-36d874a2d2e7",
+    "name": "Defiant Strike",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Target creature gets +1/+0 until end of turn.\nDraw a card."
   },
   {
     "key": "ktk.deflecting_palm",
@@ -326,6 +387,21 @@
       }
     ],
     "text_box": "Haste\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)"
+  },
+  {
+    "key": "ktk.murderous_cut",
+    "scryfall_id": "b2dadff2-883f-4134-a881-be145cdcbd84",
+    "name": "Murderous Cut",
+    "mana_cost": "{4}{B}",
+    "types": ["Instant"],
+    "mana_assists": ["Delve"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nDestroy target creature."
   },
   {
     "key": "ktk.opulent_palace",

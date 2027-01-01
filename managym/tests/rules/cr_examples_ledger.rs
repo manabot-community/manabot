@@ -45,7 +45,7 @@ fn cr_examples_ledger_is_valid() {
         );
         example
             .status
-            .validate(&modules)
+            .validate_scenario(&modules)
             .unwrap_or_else(|error| panic!("{label}: {error}"));
     }
 }

@@ -6,12 +6,13 @@ use crate::{
     cards::content_pack::default_content_pack,
     state::{
         ability::{
-            Ability, ContextRead, Per, TargetRequirement, TriggerCarrier, TriggerCondition,
-            TriggerRule, TurnStep,
+            ContextMask, Per, TargetRequirement, TriggerCarrier, TriggerCondition, TriggerRule,
+            TriggeredAbility, TurnStep,
         },
         card::{ActivatedAbilityDefinition, CardDefId, PrintedCharacteristics},
         mana::ManaCost,
         payment::Toward,
+        stack_object::AnnouncedCosts,
         zone::ZoneType,
     },
 };
@@ -112,7 +113,7 @@ fn trigger_mode(condition: &TriggerCondition) -> Option<&'static str> {
             TurnStep::Draw => "Draw",
             TurnStep::FirstMain => "Main1",
             TurnStep::Combat => "BeginCombat",
-            TurnStep::SecondMain => "Main2",
+            TurnStep::SecondMain | TurnStep::PostcombatMain => "Main2",
             TurnStep::Cleanup => "Cleanup",
             TurnStep::End => "End of Turn",
             TurnStep::EndOfCombat => "EndCombat",
@@ -126,7 +127,7 @@ pub(super) fn projected_trigger_mode(rule: TriggerRule<'_>) -> Option<&'static s
         return None;
     };
     let mode = trigger_mode(condition)?;
-    if mode == "SpellCast" && rule == Ability::prowess().trigger_rule() {
+    if mode == "SpellCast" && rule == TriggeredAbility::prowess().trigger_rule() {
         return Some("Prowess");
     }
     Some(mode)
@@ -177,7 +178,7 @@ impl AbilityRef {
             return None;
         }
         let mode = self.trigger_mode.as_deref()?;
-        let prowess = (mode == "Prowess").then(Ability::prowess);
+        let prowess = (mode == "Prowess").then(TriggeredAbility::prowess);
         let candidates = face.abilities.iter().enumerate().filter(|(_, ability)| {
             let rule = ability.trigger_rule();
             let event_agrees = if let Some(prowess) = &prowess {
@@ -202,7 +203,7 @@ impl AbilityRef {
         })?;
         let rule = face.abilities[index].trigger_rule();
         if !provenance_complete(
-            |read| rule.reads(read),
+            rule.context_reads(),
             matches!(zone, ZoneType::Battlefield | ZoneType::Stack),
             false,
         ) {
@@ -217,7 +218,7 @@ impl StackItem {
         &self,
         source: CardDefId,
         zone: Option<ZoneType>,
-    ) -> Option<(&'static PrintedCharacteristics, usize)> {
+    ) -> Option<(&'static std::sync::Arc<PrintedCharacteristics>, usize)> {
         let identity = self.ability.as_ref()?;
         let announced = &self.announced;
         if identity.kind != self.kind
@@ -228,6 +229,7 @@ impl StackItem {
         let face = &default_content_pack().definition(source)?.printed;
         // Establish uniqueness before checking provenance. Dropping candidates
         // with missing state first could make the wrong slot look unique.
+        let costs = announced.costs(face);
         let index = match self.kind {
             StackKind::Ability => {
                 let (index, ability) =
@@ -236,6 +238,7 @@ impl StackItem {
                             && clauses_match(
                                 &ability.target_requirements_for_modes(&announced.modes),
                                 announced,
+                                &costs,
                             )
                     }))?;
                 if (ability.announces_x() && announced.x.is_none())
@@ -244,7 +247,7 @@ impl StackItem {
                         .all_effects()
                         .any(|effect| effect.retains_copy_ability())
                     || !provenance_complete(
-                        |read| read.in_effects(ability.effects.in_modes(&announced.modes)),
+                        ContextMask::effects(ability.effects.in_modes(&announced.modes)),
                         zone == Some(ability.zone.zone()),
                         announced.x.is_some(),
                     )
@@ -257,11 +260,11 @@ impl StackItem {
                 let modes = Some(announced.modes.as_slice());
                 let index = identity.trigger_slot(face, |rule| {
                     valid_modes(rule.modes(), announced)
-                        && clauses_match(&rule.target_requirements(modes), announced)
+                        && clauses_match(&rule.target_requirements(modes), announced, &costs)
                 })?;
                 let rule = face.abilities[index].trigger_rule();
                 if !provenance_complete(
-                    |read| rule.reads_for_modes(read, modes),
+                    rule.context_for_modes(modes),
                     matches!(zone, Some(ZoneType::Battlefield | ZoneType::Stack)),
                     announced.x.is_some(),
                 ) {
@@ -275,43 +278,33 @@ impl StackItem {
     }
 }
 
-fn provenance_complete(
-    reads: impl Fn(ContextRead) -> bool,
-    source_present: bool,
-    has_x: bool,
-) -> bool {
-    ![
-        ContextRead::PaidCost,
-        ContextRead::SourceCastPayment,
-        ContextRead::Remembered,
-        ContextRead::TriggeringObject,
-        ContextRead::TriggeringEventValue,
-        ContextRead::TriggeringSpellManaSources,
-        ContextRead::SourceAttachment,
-        ContextRead::SourceRecordedState,
-    ]
-    .into_iter()
-    .any(&reads)
-        && (source_present
-            || ![
-                ContextRead::SourceObject,
-                ContextRead::SourceLki,
-                ContextRead::SourcePower,
-            ]
-            .into_iter()
-            .any(&reads))
-        && (has_x || !reads(ContextRead::AnnouncedX))
+fn provenance_complete(reads: ContextMask, source_present: bool, has_x: bool) -> bool {
+    use ContextMask as M;
+    !reads.reads(
+        M::PAID_COST
+            | M::SOURCE_CAST_PAYMENT
+            | M::REMEMBERED
+            | M::TRIGGERING_OBJECT
+            | M::TRIGGERING_EVENT_VALUE
+            | M::TRIGGERING_SPELL_MANA_SOURCES
+            | M::SOURCE_ATTACHMENT
+            | M::SOURCE_RECORDED_STATE,
+    ) && (source_present || !reads.reads(M::SOURCE_OBJECT | M::SOURCE_LKI | M::SOURCE_POWER))
+        && (has_x || !reads.reads(M::ANNOUNCED_X))
 }
 
-fn clauses_match(clauses: &[TargetRequirement], announced: &Announced) -> bool {
+fn clauses_match(
+    clauses: &[TargetRequirement],
+    announced: &Announced,
+    costs: &AnnouncedCosts,
+) -> bool {
     let x = i32::from(announced.x.unwrap_or_default());
     clauses.len() == announced.target_groups.len()
         && clauses
             .iter()
             .zip(&announced.target_groups)
             .all(|(clause, targets)| {
-                clause.division.is_none()
-                    && (clause.min_for(x, announced.kicked)..=clause.max_for(x, announced.kicked))
-                        .contains(&targets.len())
+                let (min, max) = (clause.min_for(x, costs), clause.max_for(x, costs));
+                clause.division.is_none() && (min..=max).contains(&targets.len())
             })
 }

@@ -1,5 +1,33 @@
 [
   {
+    "key": "wwk.arbor_elf",
+    "scryfall_id": "6d32a4ed-6b43-4473-91ec-08cd5414f2f0",
+    "name": "Arbor Elf",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "subtype": "Forest"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Untap", "what": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Untap target Forest."
+  },
+  {
     "key": "wwk.basilisk_collar",
     "scryfall_id": "55cdba1b-7a80-435f-9cff-b9365f62e311",
     "name": "Basilisk Collar",
@@ -229,6 +257,48 @@
       }
     ],
     "text_box": "At the beginning of your upkeep, if you control six or more lands, create a 5/5 red Dragon creature token with flying."
+  },
+  {
+    "key": "wwk.everflowing_chalice",
+    "scryfall_id": "1fdcc0c3-4029-4fc3-a486-5d7f45c910bd",
+    "name": "Everflowing Chalice",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "additional_costs": [{"Multikicker": {"Mana": "{2}"}}],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": "{C}",
+            "amount": {"value": "Property", "of": "This", "property": {"Counters": "charge"}}
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "charge", "count": "TimesKicked"}
+    ],
+    "text_box": "Multikicker {2} (You may pay an additional {2} any number of times as you cast this spell.)\nThis artifact enters with a charge counter on it for each time it was kicked.\n{T}: Add {C} for each charge counter on this artifact."
+  },
+  {
+    "key": "wwk.explore",
+    "scryfall_id": "d8f81e8a-e309-4bac-81de-326756cd8901",
+    "name": "Explore",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "AdditionalLandPlay",
+        "duration": "EndOfTurn"
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "You may play an additional land this turn.\nDraw a card."
   },
   {
     "key": "wwk.eye_of_ugin",
@@ -486,6 +556,29 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\n{T}: Add {B} or {R}.\n{1}{B}{R}: Until end of turn, this land becomes a 2/2 black and red Elemental creature with \"{X}: This creature gets +X/+0 until end of turn.\" It's still a land."
+  },
+  {
+    "key": "wwk.lodestone_golem",
+    "scryfall_id": "9bb0ee6a-852a-4f1e-8f03-40b6d505bc82",
+    "name": "Lodestone Golem",
+    "mana_cost": "{4}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 5,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"none_of": [{"card_type": "Artifact"}]},
+          "origin": "Any"
+        },
+        "who": "AnyPlayer",
+        "change": {"Increase": {"Mana": "{1}"}}
+      }
+    ],
+    "text_box": "Nonartifact spells cost {1} more to cast."
   },
   {
     "key": "wwk.natures_claim",

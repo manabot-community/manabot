@@ -441,3 +441,120 @@ fn game_state_edits_clear_pre_edit_decline_suppression_without_reprompting() {
         )
     }));
 }
+
+#[test]
+fn splice_policy_cold_replay_preserves_each_cast_decision() {
+    use crate::state::player::ManaPayment;
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        replay_splice(42, payment, false);
+        replay_splice(43, payment, true);
+    }
+}
+
+fn replay_splice(seed: u64, payment: crate::state::player::ManaPayment, reverse: bool) {
+    use crate::flow::state_edit::CardDestination;
+    use crate::state::player::ManaPayment;
+    let journey = "Otherworldly Journey";
+    let breach = "Through the Breach";
+    let vengeance = "Goryo's Vengeance";
+    let legend = "Azusa, Lost but Seeking";
+    let lands = ["Mountain", "Plains", "Swamp"];
+    let deck = lands
+        .into_iter()
+        .chain([
+            journey,
+            breach,
+            vengeance,
+            legend,
+            "Gray Ogre",
+            "Fork",
+            "Duress",
+        ])
+        .map(|name| (name.to_owned(), 12))
+        .collect::<BTreeMap<_, _>>();
+    let mut setup = GameSetup::from(
+        ["a", "b"]
+            .map(|name| PlayerConfig::new(name, deck.clone()))
+            .to_vec(),
+    );
+    setup.mana_payment = [payment; 2];
+    let mut env = Env::new(seed, false, false);
+    env.reset(setup).unwrap();
+    for _ in 0..8 {
+        if env.action_space_kind() == Some(ActionSpaceKind::Priority) {
+            break;
+        }
+        env.step(0).unwrap();
+    }
+    let player = env.semantic_decision_frame().unwrap().actor as usize;
+    let mut edits = vec![GameStateEdit::ClearHand { player }];
+    for name in [journey, breach, vengeance, legend] {
+        edits.push(GameStateEdit::MoveCard {
+            player,
+            name: name.into(),
+            zone: Some(SourceZone::Library),
+            to: if name == legend {
+                CardDestination::Graveyard
+            } else {
+                CardDestination::Hand
+            },
+        });
+    }
+    // Leave a choice of untapped color so payment has a manual decision.
+    for name in lands.into_iter().cycle().take(10).chain(["Gray Ogre"]) {
+        edits.push(GameStateEdit::MoveToBattlefield {
+            player,
+            name: name.into(),
+            zone: Some(SourceZone::Library),
+            controller: None,
+            ready: true,
+            tapped: false,
+            attached_to: None,
+        });
+    }
+    env.edit_game_state(edits).unwrap();
+    let mut choose = |matches: &dyn Fn(&Game, &Action) -> bool| {
+        let game = env.game.as_ref().unwrap();
+        for fork in [game.fork_observed(), game.fork_unobserved()] {
+            assert!(crate::search_state::witness(game) == crate::search_state::witness(&fork));
+        }
+        let actions = &game.action_space().unwrap().actions;
+        let index = actions
+            .iter()
+            .position(|a| matches(game, a))
+            .unwrap_or_else(|| panic!("{actions:?}"));
+        let frame = env.semantic_decision_frame().unwrap();
+        let mut choice = command(&frame);
+        choice.offer_id = frame.offers[index].id.0;
+        choice.object_preconditions.clear();
+        env.execute_semantic_command(&choice).unwrap();
+        let snapshot = env.snapshot().unwrap();
+        let cold = GameSnapshot::from_replay_json(&snapshot.to_replay_json().unwrap()).unwrap();
+        assert_eq!(cold.state_digest(), snapshot.state_digest());
+        env = cold.restore(Default::default()).unwrap();
+    };
+    choose(
+        &|game, a| matches!(a, Action::CastSpell {object,..} if game.state[*object].name == journey),
+    );
+    let mut order = [breach, vengeance];
+    if reverse {
+        order.reverse();
+    }
+    for name in order {
+        choose(
+            &|game, a| matches!(a, Action::SelectCard {object,..} if game.state[*object].name == name),
+        );
+    }
+    for _ in 0..2 {
+        choose(&|_, a| matches!(a, Action::ChooseTarget { .. }));
+    }
+    if payment == ManaPayment::Manual {
+        choose(&|_, a| matches!(a, Action::PayCost { .. }));
+    }
+    assert_eq!(env.action_space_kind(), Some(ActionSpaceKind::Priority));
+    let view = crate::agent::observation::Observation::for_player(
+        env.game.as_ref().unwrap(),
+        PlayerId(1 - player),
+    );
+    assert_eq!(view.stack_objects[0].spliced_cards, order);
+}

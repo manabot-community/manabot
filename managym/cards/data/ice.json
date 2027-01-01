@@ -25,6 +25,55 @@
     "text_box": "Draw three cards, then put two cards from your hand on top of your library in any order."
   },
   {
+    "key": "ice.brushland",
+    "scryfall_id": "170e5ccd-54bf-4c6d-86b4-0359ca8f36e8",
+    "name": "Brushland",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {G} or {W}. This land deals 1 damage to you."
+  },
+  {
+    "key": "ice.demonic_consultation",
+    "scryfall_id": "8d727b9b-6114-414d-9172-16b6e1db41cc",
+    "name": "Demonic Consultation",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ChooseValue",
+        "kind": {"CardName": {}},
+        "effects": [
+          {"effect": "Move", "what": {"LibraryTop": 6}, "to": "Exile"},
+          {
+            "effect": "RevealUntil",
+            "predicate": {"source_relation": "ChosenName"},
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              {"effect": "Move", "what": "Unselected", "to": "Exile"}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Choose a card name. Exile the top six cards of your library, then reveal cards from the top of your library until you reveal a card with the chosen name. Put that card into your hand and exile all other cards revealed this way."
+  },
+  {
     "key": "ice.fire_covenant",
     "scryfall_id": "6a0139c2-ad86-4c71-ab6d-4840c37d5d20",
     "name": "Fire Covenant",
@@ -43,6 +92,45 @@
       }
     ],
     "text_box": "As an additional cost to cast this spell, pay X life.\nFire Covenant deals X damage divided as you choose among any number of target creatures."
+  },
+  {
+    "key": "ice.fyndhorn_elves",
+    "scryfall_id": "3ba95ffa-990a-4013-98b7-5d8c0b34e9c4",
+    "name": "Fyndhorn Elves",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 1,
+    "toughness": 1,
+    "mana_abilities": [{"mana": "{G}"}],
+    "text_box": "{T}: Add {G}."
+  },
+  {
+    "key": "ice.jeweled_amulet",
+    "scryfall_id": "34f7bad2-d28f-42d2-9246-fe3545ef49a7",
+    "name": "Jeweled Amulet",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "restrictions": {"condition": {"Not": {"if": "SourceMatches", "with_counter": "charge"}}},
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "charge", "amount": 1},
+          "NoteManaTypeSpent"
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}
+        ],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddManaOfType", "of": "LastNoted"}]
+      }
+    ],
+    "text_box": "{1}, {T}: Put a charge counter on this artifact. Note the type of mana spent to pay this activation cost. Activate only if there are no charge counters on this artifact.\n{T}, Remove a charge counter from this artifact: Add one mana of this artifact's last noted type."
   },
   {
     "key": "ice.lost_order_of_jarkeld",
@@ -148,6 +236,130 @@
     "text_box": "Cumulative upkeep {1} (At the beginning of your upkeep, put an age counter on this permanent, then sacrifice it unless you pay its upkeep cost for each age counter on it.)\nWhenever an opponent casts a noncreature spell, you may draw a card unless that player pays {4}."
   },
   {
+    "key": "ice.natures_lore",
+    "scryfall_id": "668d2969-b6b7-4507-bdd4-20bbaa68035a",
+    "name": "Nature's Lore",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"subtypes_any": ["Forest"]},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a Forest card, put that card onto the battlefield, then shuffle."
+  },
+  {
+    "key": "ice.necropotence",
+    "scryfall_id": "54d7a0c1-efb4-4a8d-ad92-a96d43835052",
+    "name": "Necropotence",
+    "mana_cost": "{B}{B}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Discards",
+            "who": "You",
+            "per": "Object",
+            "card": {"Matching": {}}
+          },
+          "program": [
+            {
+              "effect": "Move",
+              "what": {"select": "Matching", "of": "Triggering", "in_zone": "Graveyard"},
+              "to": "Exile"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Life": 1}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "Move", "face_down": true, "what": {"LibraryTop": 1}, "to": "Exile"},
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Hand"}]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "Skip", "who": "You", "what": {"Step": "Draw"}}],
+    "text_box": "Skip your draw step.\nWhenever you discard a card, exile that card from your graveyard.\nPay 1 life: Exile the top card of your library face down. Put that card into your hand at the beginning of your next end step."
+  },
+  {
+    "key": "ice.orcish_lumberjack",
+    "scryfall_id": "21ef13e3-658c-43a3-a290-4c5dde8e8b55",
+    "name": "Orcish Lumberjack",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Orc"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"subtype": "Forest"}}
+        ],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddManaCombination", "amount": 3, "colors": ["Red", "Green"]}]
+      }
+    ],
+    "text_box": "{T}, Sacrifice a Forest: Add three mana in any combination of {R} and/or {G}."
+  },
+  {
+    "key": "ice.pyroblast",
+    "scryfall_id": "c342cac5-08ae-4428-9c2c-f6c5904e54d2",
+    "name": "Pyroblast",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Stack"]}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"colors_any": ["Blue"]}},
+                  "then": [{"effect": "Counter", "what": "Target"}]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"colors_any": ["Blue"]}},
+                  "then": [{"effect": "Destroy", "what": "Targets"}]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Counter target spell if it's blue.\n• Destroy target permanent if it's blue."
+  },
+  {
     "key": "ice.pyroclasm",
     "scryfall_id": "88040748-ad76-4b9a-bd4e-87e5980e9816",
     "name": "Pyroclasm",
@@ -161,6 +373,41 @@
       }
     ],
     "text_box": "Pyroclasm deals 2 damage to each creature."
+  },
+  {
+    "key": "ice.tinder_wall",
+    "scryfall_id": "2a7c6489-21e9-4b86-a54a-b1e2f1fce318",
+    "name": "Tinder Wall",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Plant", "Wall"],
+    "power": 0,
+    "toughness": 3,
+    "keywords": ["defender"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{R}{R}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{R}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "source_relation": "BlockedBySource",
+              "card_types_any": ["Creature"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Defender (This creature can't attack.)\nSacrifice this creature: Add {R}{R}.\n{R}, Sacrifice this creature: It deals 2 damage to target creature it's blocking."
   },
   {
     "key": "ice.urzas_bauble",
@@ -199,5 +446,20 @@
       }
     ],
     "text_box": "{T}, Sacrifice this artifact: Look at a card at random in target player's hand. You draw a card at the beginning of the next turn's upkeep."
+  },
+  {
+    "key": "ice.zuran_orb",
+    "scryfall_id": "3a9d1082-a862-45d4-9e5e-392e879fead6",
+    "name": "Zuran Orb",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Land"}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "GainLife", "amount": 2}]
+      }
+    ],
+    "text_box": "Sacrifice a land: You gain 2 life."
   }
 ]

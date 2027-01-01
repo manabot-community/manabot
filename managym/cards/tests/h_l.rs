@@ -4,6 +4,8 @@ use managym_test_support::cards::*;
 
 #[path = "cards/hml.rs"]
 mod hml;
+#[path = "cards/hoc.rs"]
+mod hoc;
 #[path = "cards/hou.rs"]
 mod hou;
 #[path = "cards/ice.rs"]

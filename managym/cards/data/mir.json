@@ -22,6 +22,27 @@
     "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Add {C}{C}."
   },
   {
+    "key": "mir.enlightened_tutor",
+    "scryfall_id": "cbac1d27-15e2-4e2f-82ab-625a16e096cb",
+    "name": "Enlightened Tutor",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_types_any": ["Artifact", "Enchantment"]},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for an artifact or enchantment card, reveal it, then shuffle and put that card on top."
+  },
+  {
     "key": "mir.flash",
     "scryfall_id": "63af3c26-5b1f-46f6-9aa2-036c615bf5ea",
     "name": "Flash",
@@ -76,6 +97,22 @@
     "text_box": "If this creature would die, put it on top of its owner's library instead."
   },
   {
+    "key": "mir.lions_eye_diamond",
+    "scryfall_id": "63bacc32-d6ba-420c-9b49-299c08e5fb39",
+    "name": "Lion's Eye Diamond",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": ["DiscardHand", {"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "restrictions": {"instant_timing": true},
+        "effects": [{"effect": "AddOneColorManaValue", "amount": 3}]
+      }
+    ],
+    "text_box": "Discard your hand, Sacrifice this artifact: Add three mana of any one color. Activate only as an instant."
+  },
+  {
     "key": "mir.maro",
     "scryfall_id": "bcfec2de-cff3-4015-9a43-a58be525a2da",
     "name": "Maro",
@@ -100,6 +137,27 @@
       }
     ],
     "text_box": "Maro's power and toughness are each equal to the number of cards in your hand."
+  },
+  {
+    "key": "mir.mystical_tutor",
+    "scryfall_id": "5d98101f-e32a-4a4a-a649-faa920d111ee",
+    "name": "Mystical Tutor",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for an instant or sorcery card, reveal it, then shuffle and put that card on top."
   },
   {
     "key": "mir.pacifism",
@@ -167,5 +225,86 @@
     ],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Color"}],
     "text_box": "As this creature enters, choose a color.\n{T}: Add {G}.\n{T}: Add one mana of the chosen color."
+  },
+  {
+    "key": "mir.rampant_growth",
+    "scryfall_id": "a9dd8043-4099-42bb-9d54-4efc8b38fe18",
+    "name": "Rampant Growth",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"supertype": "basic", "card_type": "Land"},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle."
+  },
+  {
+    "key": "mir.shallow_grave",
+    "scryfall_id": "d5c782cc-c951-4c6f-a93f-774ae6c1c214",
+    "name": "Shallow Grave",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "GraveyardTopMatching",
+          "owner": "You",
+          "predicate": {"card_type": "Creature"}
+        },
+        "to": "Battlefield"
+      },
+      {
+        "effect": "If",
+        "condition": "Moved",
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Return the top creature card of your graveyard to the battlefield. That creature gains haste until end of turn. Exile it at the beginning of the next end step."
+  },
+  {
+    "key": "mir.worldly_tutor",
+    "scryfall_id": "f00115bc-b551-4bf5-a121-bebb37201575",
+    "name": "Worldly Tutor",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Creature"},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a creature card, reveal it, then shuffle and put the card on top."
   }
 ]

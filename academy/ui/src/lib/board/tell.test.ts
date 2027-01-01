@@ -266,6 +266,25 @@ describe('tell', () => {
       .toBe('An ability did not resolve · illegal targets');
   });
 
+  it('links a public vote to the exact permanent from either seat', () => {
+    const object = { entity: 81, incarnation: 1 };
+    for (const player of [0, 1]) {
+      const line = event(1, { kind: 'voted', player, object }, {
+        labels: { objects: { '81:1': 'Gray Ogre' }, object_keys: { '81:1': 'lea.gray_ogre' } },
+      });
+      const segments = tell(line, EMPTY, PLAYERS);
+      expect(segmentText(segments)).toBe(`${player ? 'Heuristic' : 'You'} voted for Gray Ogre`);
+      expect(segments.find(s => s.card)?.ref).toEqual({ of: 'key', target: 'lea.gray_ogre' });
+    }
+  });
+
+  it('names the new monarch from either seat', () => {
+    expect(segmentText(tell(event(1, { kind: 'monarch', player: 0 }), EMPTY, PLAYERS)))
+      .toBe('You became the monarch');
+    expect(segmentText(tell(event(2, { kind: 'monarch', player: 1 }), EMPTY, PLAYERS)))
+      .toBe('Heuristic became the monarch');
+  });
+
   it('words day and night changes', () => {
     expect(segmentText(tell(event(1, { kind: 'day_night', to: 'night' }), EMPTY, PLAYERS)))
       .toBe('It became night');
@@ -475,4 +494,12 @@ describe('segmentsFromText', () => {
       { text: ' for {W}', card: null },
     ]);
   });
+});
+
+it('leaves the type of an unnamed attacked permanent open', () => {
+  const attack = event(1, {
+    kind: 'attack_group', attackers: [{ entity: 1, incarnation: 0 }],
+    defender: { kind: 'object', id: { entity: 2, incarnation: 0 } },
+  });
+  expect(segmentText(tell(attack, EMPTY, PLAYERS))).toContain('a permanent');
 });

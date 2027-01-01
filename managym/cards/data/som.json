@@ -42,6 +42,138 @@
     "text_box": "Arc Trail deals 2 damage to any target and 1 damage to any other target."
   },
   {
+    "key": "som.blackcleave_cliffs",
+    "scryfall_id": "3d71be5f-0fd7-4a88-8041-f4d6bc4cc9ac",
+    "name": "Blackcleave Cliffs",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {B} or {R}."
+  },
+  {
+    "key": "som.copperline_gorge",
+    "scryfall_id": "28f1d784-f286-418d-a712-bc07ad10d4a2",
+    "name": "Copperline Gorge",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {R} or {G}."
+  },
+  {
+    "key": "som.darkslick_shores",
+    "scryfall_id": "e530388b-eb19-4211-abd8-8a4c3c38c3af",
+    "name": "Darkslick Shores",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {U} or {B}."
+  },
+  {
     "key": "som.exsanguinate",
     "scryfall_id": "0878b541-a730-49db-b062-5a01656e269d",
     "name": "Exsanguinate",
@@ -410,6 +542,94 @@
       }
     ],
     "text_box": "You may have this creature enter as a copy of any creature on the battlefield, except it's 7/7."
+  },
+  {
+    "key": "som.razorverge_thicket",
+    "scryfall_id": "345e053a-3178-485c-8602-1624bbf2f064",
+    "name": "Razorverge Thicket",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {G} or {W}."
+  },
+  {
+    "key": "som.seachrome_coast",
+    "scryfall_id": "99939b90-e88c-4c2f-ba78-56d455611703",
+    "name": "Seachrome Coast",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {W} or {U}."
   },
   {
     "key": "som.skithiryx_the_blight_dragon",

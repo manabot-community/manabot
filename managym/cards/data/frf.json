@@ -117,6 +117,46 @@
     "text_box": "{T}: Draw two cards. Target opponent gains control of this creature. Activate only during your turn."
   },
   {
+    "key": "frf.monastery_mentor",
+    "scryfall_id": "abcd0e32-2e6b-419b-9e8a-af38f2b48a66",
+    "name": "Monastery Mentor",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.monk_1_1_w_prowess", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhenever you cast a noncreature spell, create a 1/1 white Monk creature token with prowess."
+  },
+  {
     "key": "frf.shamanic_revelation",
     "scryfall_id": "5c7f2c73-26d8-42a6-acde-2c5a2f4e21a1",
     "name": "Shamanic Revelation",
@@ -159,6 +199,50 @@
       }
     ],
     "text_box": "Draw a card for each creature you control.\nFerocious — You gain 4 life for each creature you control with power 4 or greater."
+  },
+  {
+    "key": "frf.temur_battle_rage",
+    "scryfall_id": "8a1dd786-f4e3-4951-b87b-82442edec016",
+    "name": "Temur Battle Rage",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"AddKeywords": ["double_strike"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "min_power": 4,
+                "card_type": "Creature"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["trample"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature gains double strike until end of turn.\nFerocious — That creature also gains trample until end of turn if you control a creature with power 4 or greater."
   },
   {
     "key": "frf.valorous_stance",

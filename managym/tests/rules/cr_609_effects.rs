@@ -13,8 +13,9 @@ use managym::{
     cards::tokens::{name_value, TokenKind},
     state::{
         ability::{
-            Ability, Actor, Condition, Effect, ObjectClause, ObjectSelector, PlayerControlDuration,
-            PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
+            Actor, Condition, Effect, ObjectClause, ObjectSelector, PlayerControlDuration,
+            PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject, TriggeredAbility,
+            ValueNeeds,
         },
         card::ReplacementEffect,
         effect::Modification,
@@ -50,7 +51,7 @@ fn player_damage_uses_the_departed_sources_lifelink() {
         let watcher = card_of(&s, watcher);
         s.game_mut().state[watcher]
             .abilities
-            .push(Ability::Triggered {
+            .push(TriggeredAbility {
                 condition: TriggerCondition::dies(subject),
                 intervening_if: None,
                 program: vec![Effect::DealDamage {
@@ -225,6 +226,7 @@ fn players_selector_for_opponent_restricts_controls_and_discards() {
             Effect::ControlPlayer {
                 player: PlayerSelector::EachOpponent,
                 duration: PlayerControlDuration::NextTurn,
+                extra_turn_after: false,
             },
             Effect::Discard {
                 who: PlayerSelector::EachOpponent,
@@ -252,7 +254,7 @@ fn players_selector_without_trigger_resolves_to_no_recipients() {
     let card = force_new_card_in_hand(&mut s, 0, "Plains");
     let spell = move_to_hand(&mut s, "Day of Judgment");
     let nobody = ObjectSelector::Players(PlayerSelector::TriggeringPlayer);
-    assert!(nobody.needs().triggering);
+    assert!(ValueNeeds::TRIGGERING.fits(nobody.needs()));
     resolve_spell_with(
         &mut s,
         spell,
@@ -261,6 +263,7 @@ fn players_selector_without_trigger_resolves_to_no_recipients() {
             Effect::ControlPlayer {
                 player: PlayerSelector::TriggeringPlayer,
                 duration: PlayerControlDuration::NextTurn,
+                extra_turn_after: false,
             },
             Effect::deal_damage(5, nobody.clone()),
             Effect::Discard {
@@ -318,8 +321,9 @@ fn each_player_chooses_over_no_players_does_nothing() {
             min: 0.into(),
             max: Some(1.into()),
             max_total_power: None,
-            greatest_power: false,
-            card_types: Vec::new(),
+            greatest: None,
+            card_types: Box::default(),
+            subtypes: None,
             effects: vec![Effect::gain_life(5)],
         }],
     );
@@ -361,8 +365,9 @@ fn players_selector_discards_bind_this_way_without_exporting_nested_choice_resul
                 min: 2.into(),
                 max: Some(2.into()),
                 max_total_power: None,
-                greatest_power: false,
-                card_types: Vec::new(),
+                greatest: None,
+                card_types: Box::default(),
+                subtypes: None,
                 effects: vec![Effect::DiscardCards {
                     what: ObjectSelector::Selected,
                 }],
@@ -450,7 +455,7 @@ fn cr_122_5_and_609_3_move_counters() {
     // Watch LastCounterRemoved on source and PutsCountersOn on dest.
     s.game_mut().state[source_obj]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::LastCounterRemoved {
                 subject: TriggerSubject::This,
                 kind: CounterKind::PlusOnePlusOne,
@@ -460,7 +465,7 @@ fn cr_122_5_and_609_3_move_counters() {
         });
     s.game_mut().state[dest_obj]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::PutsCountersOn {
                 first_this_turn: false,
                 who: Actor::AnyPlayer,
@@ -511,8 +516,10 @@ fn cr_122_5_and_609_3_move_counters() {
             predicate: CardPredicate::creature(),
             multiplier: 2,
             additional: 0,
+            divisor: 1,
             effects_only: true,
             who: Actor::AnyPlayer,
+            players: false,
         },
     );
     let spell = move_to_hand(&mut clamped, "Day of Judgment");

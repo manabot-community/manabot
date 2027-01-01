@@ -1,6 +1,7 @@
 """Refresh Oracle IDs, set membership, and uncollated boosters from Scryfall.
 
-Run after rebuilding the extension for the current catalog. Pass a local
+If the native catalog disagrees with managym/cards/data, refresh stops
+and prints the extension rebuild command. Pass a local
 Default Cards .jsonl.gz path, or omit it to reuse or download
 .cache/scryfall/default-cards.jsonl.gz automatically. Join the authored
 printing by Scryfall ID, then collect the sets and booster pools of all
@@ -15,24 +16,26 @@ from collections.abc import Iterable
 import json
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import NamedTemporaryFile
 
-if __package__:
-    from . import limited_sheets
-    from .printing_records import (
-        ORACLE_ID,
-        PRINTINGS_DIR,
-        SET_CODE,
-        write_printing_rows,
-    )
-else:
-    import limited_sheets
-    from printing_records import ORACLE_ID, PRINTINGS_DIR, SET_CODE, write_printing_rows
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-DEFAULT_BULK_URL = "https://api.scryfall.com/bulk-data/default-cards"
-DEFAULT_BULK_CACHE = (
-    Path(__file__).resolve().parents[2] / ".cache/scryfall/default-cards.jsonl.gz"
+from scripts.card_tests import CARD_ROOT, card_sets
+from scripts.cards import limited_sheets
+from scripts.cards.printing_records import (
+    ORACLE_ID,
+    PRINTINGS_DIR,
+    SET_CODE,
+    write_printing_rows,
 )
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_BULK_URL = "https://api.scryfall.com/bulk-data/default-cards"
+DEFAULT_BULK_CACHE = REPO_ROOT / ".cache/scryfall/default-cards.jsonl.gz"
+CARDS_DIR = REPO_ROOT / CARD_ROOT
+REBUILD_EXTENSION_CMD = "uv run python scripts/build_managym_extension.py"
 
 
 def fetch_default_cards(destination: Path = DEFAULT_BULK_CACHE) -> Path:
@@ -90,22 +93,88 @@ def resolve_bulk(
     return fetch_default_cards(cache)
 
 
+def authored_scryfall_ids() -> dict[str, str]:
+    ids = {}
+    for code in card_sets(CARDS_DIR):
+        path = CARDS_DIR / "data" / f"{code}.json"
+        try:
+            cards = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise ValueError(f"{path}: {error}") from error
+        if not isinstance(cards, list):
+            raise ValueError(f"{path}: expected a list of cards")
+        for index, card in enumerate(cards):
+            if not isinstance(card, dict) or not isinstance(card.get("key"), str):
+                raise ValueError(f"{path}: invalid card key at index {index}")
+            if not isinstance(card.get("scryfall_id"), str):
+                raise ValueError(f"{path}: invalid scryfall_id for {card['key']}")
+            ids[card["key"]] = card["scryfall_id"]
+    if not ids:
+        raise ValueError(f"No authored cards in {CARDS_DIR}/data")
+    return ids
+
+
+def compiled_scryfall_ids(definitions: Iterable[dict]) -> dict[str, str]:
+    return {
+        row["key"]: row["scryfall_id"]
+        for row in definitions
+        if row["kind"] == "card" and not row["fixture"] and row["key"] is not None
+    }
+
+
+def world_scryfall_ids() -> dict[str, str]:
+    try:
+        import managym
+    except ImportError as error:
+        raise ValueError(f"Cannot load managym. Run {REBUILD_EXTENSION_CMD}") from error
+
+    native = compiled_scryfall_ids(managym.content_pool("world")["definitions"])
+    authored = authored_scryfall_ids()
+    if native == authored:
+        return native
+
+    missing = sorted(authored.keys() - native.keys())
+    extra = sorted(native.keys() - authored.keys())
+    changed = [
+        f"{key} (authored {authored[key]}, native {native[key]})"
+        for key in sorted(authored.keys() & native.keys())
+        if authored[key] != native[key]
+    ]
+    problems = [
+        f"{label} ({len(items)}): {', '.join(items[:10])}"
+        for label, items in (
+            ("Missing from native catalog", missing),
+            ("Extra in native catalog", extra),
+            ("Changed scryfall_id", changed),
+        )
+        if items
+    ]
+    detail = "\n".join(problems)
+    raise ValueError(f"Stale native catalog.\n{detail}\nRun {REBUILD_EXTENSION_CMD}")
+
+
 def refresh(
-    bulk: Path,
+    bulk: Path | None,
     *,
+    refresh_cache: bool = False,
     collation_dir: Path = limited_sheets.COLLATION_DIR,
     out_dir: Path = PRINTINGS_DIR,
     definitions: Iterable[dict] | None = None,
 ) -> None:
-    if definitions is None:
-        import managym
+    ids = (
+        world_scryfall_ids()
+        if definitions is None
+        else compiled_scryfall_ids(definitions)
+    )
+    key_by_printing = {}
+    for key, printing in ids.items():
+        if printing in key_by_printing:
+            raise ValueError(
+                f"Duplicate scryfall_id {printing}: {key_by_printing[printing]}, {key}"
+            )
+        key_by_printing[printing] = key
 
-        definitions = managym.content_pool("world")["definitions"]
-    rows = {
-        row["scryfall_id"]: row["key"]
-        for row in definitions
-        if row["kind"] == "card" and not row["fixture"] and row["key"] is not None
-    }
+    bulk = resolve_bulk(bulk, refresh_cache=refresh_cache)
     oracle_by_key: dict[str, str] = {}
     sets_by_oracle: dict[str, set[str]] = defaultdict(set)
     boosters_by_oracle: dict[str, set[str]] = defaultdict(set)
@@ -125,7 +194,7 @@ def refresh(
         set_code = card["set"]
         printing = card["id"]
         sets_by_oracle[oracle].add(set_code)
-        if (key := rows.get(printing)) is not None:
+        if (key := key_by_printing.get(printing)) is not None:
             oracle_by_key[key] = oracle
         if set_code not in collated and limited_sheets.main_booster(card):
             boosters_by_oracle[oracle].add(set_code)
@@ -140,7 +209,7 @@ def refresh(
                 boosters_by_oracle[oracle].add(sheet.host)
                 found.add(sheet)
 
-    if missing := sorted(set(rows.values()) - oracle_by_key.keys()):
+    if missing := sorted(ids.keys() - oracle_by_key.keys()):
         raise ValueError(f"No Oracle ID in {bulk.name} for {', '.join(missing)}")
     if missing_sheets := sorted(sheet.slug for sheet in set(indexed_sheets) - found):
         raise ValueError(
@@ -208,7 +277,7 @@ def main(argv: list[str] | None = None) -> None:
         help="Re-download Scryfall Default Cards into the local cache",
     )
     args = parser.parse_args(argv)
-    refresh(resolve_bulk(args.bulk, refresh_cache=args.refresh_cache))
+    refresh(args.bulk, refresh_cache=args.refresh_cache)
 
 
 if __name__ == "__main__":

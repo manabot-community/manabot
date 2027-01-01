@@ -2,7 +2,8 @@
 //! supplies a scope and usage limit, while a resolving effect binds exact objects.
 
 use crate::{
-    ability::{Actor, Condition, ContextRead, EffectValue, PaymentCost},
+    ability::{Actor, Condition, ContextMask, EffectValue, PaymentCost},
+    effect::Modification,
     mana::{ManaCost, ManaSpending},
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -66,11 +67,15 @@ pub struct PlayTerms {
     /// This permission opens only during the caster’s main phase with an empty stack (CR 702.170d).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub sorcery_only: bool,
+    /// What the permanent played or cast this way gains as it enters and
+    /// keeps for as long as it remains (CR 611.2a, 400.7a).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub entry_modifications: Vec<Modification<EffectValue>>,
 }
 
 impl PlayTerms {
     /// What using these terms reads from the granting ability's context.
-    pub fn reads(&self, read: ContextRead) -> bool {
+    pub(crate) fn context_reads(&self) -> ContextMask {
         let Self {
             predicate: _,
             max_mana_value,
@@ -89,14 +94,24 @@ impl PlayTerms {
             lands_enter_tapped: _,
             warped: _,
             sorcery_only: _,
+            entry_modifications,
         } = self;
-        max_mana_value
+        let mut reads = max_mana_value
             .as_ref()
-            .is_some_and(|value| value.reads(read))
-            || condition
+            .map_or(ContextMask::NONE, |v| v.context_reads())
+            | condition
                 .as_ref()
-                .is_some_and(|condition| condition.reads(read))
-            || additional_costs.iter().any(|cost| cost.reads(read))
+                .map_or(ContextMask::NONE, |c| c.context_reads());
+        for cost in additional_costs {
+            reads = reads | cost.context_reads();
+        }
+        for modification in entry_modifications {
+            modification.find_amount(|v| {
+                reads = reads | v.context_reads();
+                None::<()>
+            });
+        }
+        reads
     }
 
     pub fn flashback(cost: PlayCost) -> Self {
@@ -187,6 +202,9 @@ pub enum PlayScope {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         this_turn: bool,
     },
+    /// Cards exiled with the objects this emblem names (CR 114.4, 607.2a),
+    /// which stay linked after those objects leave the battlefield.
+    ExiledWithChosen,
     ExiledWithCounter {
         counter: CounterKind,
         owner: Actor,
@@ -226,6 +244,9 @@ pub enum PlayDuration {
     /// Ends as the permitted player's next end step begins (CR 513.1); a
     /// grant made during that player's end step lasts until their next one.
     UntilYourNextEndStep,
+    /// Ends as the next turn of the grant's `expires_on_turn_of` player begins
+    /// (CR 502.1, 611.2a): the effect's controller, not the permitted player.
+    UntilYourNextTurn,
     WhileInZone,
     /// Ends when the grant's source exiles another card with the same
     /// effect; a new grant from that source replaces the old one.
@@ -239,17 +260,18 @@ pub enum PlayDuration {
 
 impl PlayDuration {
     /// Whether the grant lasts only while its exact source stays as it was.
-    pub fn reads_source(self, read: ContextRead) -> bool {
+    pub(crate) fn source_reads(self) -> ContextMask {
         match self {
             Self::UntilAnotherExiledWithSource
             | Self::WhileControllingSource
             | Self::WhileSourceOnBattlefield
-            | Self::WhileSourceFunctions => read == ContextRead::SourceObject,
+            | Self::WhileSourceFunctions => ContextMask::SOURCE_OBJECT,
             Self::ThisTurn
             | Self::ThroughYourNextTurn
             | Self::UntilYourNextEndStep
+            | Self::UntilYourNextTurn
             | Self::WhileInZone
-            | Self::WhileInExileAfterThisTurn => false,
+            | Self::WhileInExileAfterThisTurn => ContextMask::NONE,
         }
     }
 }
@@ -310,10 +332,20 @@ pub enum PlayKeyword {
     Plot,
     /// Surge (CR 702.117a): the spell was cast for its surge cost.
     Surge,
+    /// Retrace (CR 702.81a): cast from the graveyard, discarding a land card
+    /// as an additional cost.
+    Retrace,
+    Madness,
+    /// Cast for the spell's own unkeyworded alternative cost (CR 118.9).
+    AlternativeCost,
+    /// Blitz (CR 702.152a): the spell was cast for its blitz cost, so a
+    /// creature has haste, draws a card when it dies, and is sacrificed at the
+    /// next end step.
+    Blitz,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 24] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -334,6 +366,10 @@ impl PlayKeyword {
         Self::Aftermath,
         Self::Plot,
         Self::Surge,
+        Self::Retrace,
+        Self::Madness,
+        Self::AlternativeCost,
+        Self::Blitz,
     ];
 }
 
@@ -357,6 +393,7 @@ pub enum PlayFace {
     TransformedBack,
     /// "Cast it as an Adventure" (CR 716.3a): only the Adventure face.
     AdventureOnly,
+    BestowOnly,
 }
 
 #[derive(
@@ -419,6 +456,12 @@ pub enum PlayCost {
     /// Beam me up (CR 702.196a) granted to a card: its own mana cost and a
     /// creature returned, so a card with its own beam me up is cast through either.
     GrantedBeamMeUp,
+    /// Replace mana with player counters during resolution (CR 118.9).
+    PayCountersManaValue(CounterKind),
+    /// Discard a card rather than pay the spell's mana cost, cast during
+    /// resolution (CR 118.9, 701.9a). Additional costs and cost increases
+    /// still apply (CR 118.9d).
+    Discard,
 }
 
 impl PlayCost {
@@ -430,6 +473,8 @@ impl PlayCost {
             | Self::OwnManaCost
             | Self::WithoutPayingManaCost
             | Self::Mana(_)
+            | Self::PayCountersManaValue(_)
+            | Self::Discard
             | Self::Miracle(_) => true,
             Self::Sneak(_)
             | Self::BeamMeUp(_)
@@ -440,17 +485,33 @@ impl PlayCost {
         }
     }
 
+    /// Price the chosen spell face. A zero mana value needs no payment step.
+    pub fn mana_value_payment(&self, mana_value: u8) -> Option<PaymentCost> {
+        match self {
+            _ if mana_value == 0 => None,
+            Self::PayLifeManaValue => Some(PaymentCost::Life(mana_value.into())),
+            Self::PayCountersManaValue(kind) => Some(PaymentCost::RemoveCounters {
+                from: crate::ability::ObjectSelector::you(),
+                kind: Some(*kind),
+                count: mana_value.into(),
+            }),
+            _ => None,
+        }
+    }
+
     pub fn is_alternative(&self) -> bool {
         *self != Self::Normal
     }
 
     /// The non-mana cost this alternative pays with its mana.
-    pub fn nonmana(&self) -> Option<crate::ability::PaymentCost> {
-        matches!(
-            self,
-            Self::Sneak(_) | Self::BeamMeUp(_) | Self::GrantedBeamMeUp
-        )
-        .then(crate::card::AlternativeCost::creature_return)
+    pub fn nonmana(&self) -> Option<PaymentCost> {
+        match self {
+            Self::Discard => Some(PaymentCost::Discard),
+            Self::Sneak(_) | Self::BeamMeUp(_) | Self::GrantedBeamMeUp => {
+                Some(crate::card::AlternativeCost::creature_return())
+            }
+            _ => None,
+        }
     }
 }
 
@@ -474,4 +535,7 @@ pub enum LeaveStack {
     Exile,
     /// Exile instead of moving from the stack to a graveyard.
     ExileInsteadOfGraveyard,
+    /// "Put it on the bottom of its owner's library instead of into a
+    /// graveyard" (CR 614.1a).
+    BottomOfLibraryInsteadOfGraveyard,
 }

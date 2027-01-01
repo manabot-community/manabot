@@ -717,6 +717,7 @@ impl DecisionGroupKind for PartitionPilesGroup {
             next,
             face_up,
             public,
+            ..
         } = &game.state.suspended_decision.as_ref()?.decision
         else {
             return None;

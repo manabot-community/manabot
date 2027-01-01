@@ -3,15 +3,16 @@
 //! No impl formats with `Debug`, every match is exhaustive, and every struct
 //! is destructured in full, so new data fails to compile until it has words.
 //! Anonymous tuples have no type to own words: their call sites say them.
-use std::{borrow::Cow, collections::VecDeque, sync::Arc};
+use crate::state::stack_object::AdditionalCostKind;
+use std::{borrow::Cow, sync::Arc};
 
 use crate::{
     agent::ability_description::{
         behold_description, card_type, choose_description, color_word, continuous_description,
         copy_exceptions_text, cost_description, counter_description, effects_description,
         keywords_description, mana_description, object_selector_description, paid_object_name,
-        play_keyword_words, play_terms_description, predicate_description, toward_words,
-        triggered_ability_description, value_choice_description, zone_word,
+        paid_object_verb, play_keyword_words, play_terms_description, predicate_description,
+        toward_words, triggered_ability_description, value_choice_description, zone_word,
     },
     flow::{
         game::{CastAlternative, CastChoices, HarmonizeTap},
@@ -26,7 +27,7 @@ use crate::{
         effect::{CopyException, EffectDuration, Modification},
         game_object::{BattlefieldFacts, PermanentLki, PlayerId},
         mana::{Color, Mana, ManaCost, ManaSpending},
-        payment::{How, Toward},
+        payment::Toward,
         permanent::{CounterKind, Counters, Parity, ValueChoice},
         permission::{LeaveStack, PlayDuration, PlayKeyword},
         predicate::CardPredicate,
@@ -126,7 +127,7 @@ impl ExecutionNote for CardDefId {
     fn note(&self) -> String {
         default_content_pack()
             .definition(*self)
-            .map_or_else(|| "an unrevealed card".into(), |card| card.name.clone())
+            .map_or_else(|| "an unrevealed card".into(), |card| card.name.to_string())
     }
 }
 
@@ -144,17 +145,6 @@ impl ExecutionNote for [Effect] {
 impl ExecutionNote for Vec<Effect> {
     fn note(&self) -> String {
         self.as_slice().note()
-    }
-}
-
-impl ExecutionNote for VecDeque<Effect> {
-    fn note(&self) -> String {
-        let (first, second) = self.as_slices();
-        match (first.is_empty(), second.is_empty()) {
-            (_, true) => first.note(),
-            (true, false) => second.note(),
-            (false, false) => format!("{} {}", first.note(), second.note()),
-        }
     }
 }
 
@@ -244,7 +234,10 @@ impl ExecutionNote for SpellProfile {
 
 impl ExecutionNote for PlayKeyword {
     fn note(&self) -> String {
-        play_keyword_words(*self).into()
+        match self {
+            Self::AlternativeCost => "its alternative cost".into(),
+            _ => play_keyword_words(*self).into(),
+        }
     }
 }
 
@@ -254,6 +247,7 @@ impl ExecutionNote for PlayDuration {
             PlayDuration::ThisTurn => "this turn",
             PlayDuration::ThroughYourNextTurn => "through your next turn",
             PlayDuration::UntilYourNextEndStep => "until your next end step",
+            PlayDuration::UntilYourNextTurn => "until your next turn",
             PlayDuration::WhileInZone => "while it stays there",
             PlayDuration::UntilAnotherExiledWithSource => {
                 "until another card is exiled with the source"
@@ -388,9 +382,18 @@ impl ExecutionNote for CastChoices {
             resolving,
             // Where the card was cast from; its reference says that.
             origin: _,
+            count_announced,
             window_keyword,
         } = self;
         let mut facts = Vec::new();
+        let kicks = announced_costs.kicker_count();
+        let squad = announced_costs.paid_count(AdditionalCostKind::Squad);
+        if *count_announced && kicks == 0 && squad == 0 {
+            facts.push(format!(
+                "additional cost count {}",
+                announced_costs.paid_count(AdditionalCostKind::AnyNumber)
+            ));
+        }
         if let Some(keyword) = window_keyword {
             if *keyword == PlayKeyword::Plot {
                 facts.push("cast from exile as a plotted card".into());
@@ -415,9 +418,20 @@ impl ExecutionNote for CastChoices {
                 announced_costs.has_flash_surcharge(),
                 "paying extra for flash",
             ),
-            (announced_costs.was_kicked(), "kicked"),
-            (announced_costs.was_bargained(), "bargained"),
-            (announced_costs.was_offspring_paid(), "offspring paid"),
+            (announced_costs.was_buyback_paid(), "buyback paid"),
+            (
+                announced_costs.was_evidence_collected(),
+                "evidence collected",
+            ),
+            (kicks == 1, "kicked"),
+            (
+                announced_costs.paid_count(AdditionalCostKind::Bargain) > 0,
+                "bargained",
+            ),
+            (
+                announced_costs.paid_count(AdditionalCostKind::Offspring) > 0,
+                "offspring paid",
+            ),
             (announced_costs.gift_promised().is_some(), "gift promised"),
             (announced_costs.was_optional_paid(), "optional cost paid"),
             (*resolving, "cast during resolution"),
@@ -426,8 +440,21 @@ impl ExecutionNote for CastChoices {
                 facts.push(words.into());
             }
         }
+        if kicks > 1 {
+            facts.push(format!("kicked {kicks}"));
+        }
+        if squad > 0 {
+            facts.push(format!("squad {squad}"));
+        }
         match alternative {
             None => {}
+            Some(CastAlternative::PayCountersManaValue(kind)) => facts.push(format!(
+                "for {} counters equal to its mana value",
+                counter_description(*kind)
+            )),
+            Some(CastAlternative::Discard) => {
+                facts.push("by discarding a card instead of paying its mana cost".into())
+            }
             Some(CastAlternative::Free) => facts.push("without paying its mana cost".into()),
             Some(CastAlternative::Permission) => facts.push("for the permission's cost".into()),
             Some(CastAlternative::Warp) => facts.push("for its warp cost".into()),
@@ -445,7 +472,11 @@ impl ExecutionNote for CastChoices {
         for (count, name) in [
             (usize::from(*x), "X ="),
             (usize::from(announced_costs.replicate_count()), "replicated"),
-            (announced_costs.casualty_grants().count(), "casualty"),
+            (
+                announced_costs.casualty_grants().count()
+                    + announced_costs.paid_printed_casualty().count(),
+                "casualty",
+            ),
             (announced_costs.conspire_grants().count(), "conspired"),
         ] {
             if count > 0 {
@@ -488,6 +519,12 @@ impl ExecutionNote for CastChoices {
             LeaveStack::ExileInsteadOfGraveyard => {
                 facts.push("exiled instead of going to a graveyard".into());
             }
+            LeaveStack::BottomOfLibraryInsteadOfGraveyard => {
+                facts.push(
+                    "put on the bottom of its owner's library instead of going to a graveyard"
+                        .into(),
+                );
+            }
         }
         if facts.is_empty() {
             "normal".into()
@@ -503,23 +540,6 @@ fn pip_words(pip: CostPip) -> String {
         CostPip::Hybrid { hybrid: [a, b] } => format!("{{{}/{}}}", a.symbol(), b.symbol()),
         CostPip::Phyrexian { phyrexian } => format!("{{{}/P}}", phyrexian.symbol()),
         CostPip::PhyrexianAny {} => "{P}".into(),
-    }
-}
-
-fn how_words(how: How) -> &'static str {
-    match how {
-        How::Tapped => "tap",
-        How::Sacrificed => "sacrifice",
-        How::Exiled => "exile",
-        How::Discarded => "discard",
-        How::Returned => "return to hand",
-        How::Beheld => "behold",
-        How::Chosen => "choose",
-        How::Blighted => "blight",
-        How::Exerted => "exert",
-        How::Unattached => "unattach",
-        How::LibraryBottom => "put on the bottom of your library",
-        How::CounterRemoved(_) => "remove a counter from",
     }
 }
 
@@ -559,19 +579,28 @@ impl ExecutionNote for CostComponent {
             Self::SacrificePower { power } => {
                 format!("sacrifice creatures with total power {power}")
             }
+            Self::ExileTotalManaValue {
+                predicate,
+                another,
+                owed,
+            } => format!(
+                "exile {} with total mana value {owed} more",
+                counted(1, *another, predicate)
+            ),
             Self::Tap(cost, toward) => format!(
                 "tap {} untapped{}",
                 counted(cost.count, cost.another, &cost.predicate),
                 purpose(*toward)
             ),
             Self::Discard => "discard a card".into(),
+            Self::RevealChosen => "reveal the creature type you chose".into(),
             Self::DiscardHand => "discard your hand".into(),
             Self::DiscardAtRandom => "discard a card at random".into(),
             Self::AnyOf(branches) => {
                 let branches: Vec<_> = branches.iter().map(|parts| parts.note()).collect();
                 format!("one of {}", branches.join(" or "))
             }
-            Self::Exile { what } => format!("exile {}", object_selector_description(what)),
+            Self::Exile { what, .. } => format!("exile {}", object_selector_description(what)),
             Self::Behold {
                 predicate,
                 remaining,
@@ -607,7 +636,7 @@ impl ExecutionNote for CostComponent {
             Self::Reveal(predicate) => format!("reveal: {}", predicate.note()),
             Self::DiscardMatching(predicate) => format!("discard: {}", predicate.note()),
             Self::Unattach(predicate) => format!("unattach from this: {}", predicate.note()),
-            Self::ExileFromHand(predicate) => {
+            Self::ExileFromHand { predicate, .. } => {
                 format!("exile from your hand: {}", predicate.note())
             }
             Self::Sacrifice(cost, toward) | Self::ReturnToHand(cost, toward) => {
@@ -620,6 +649,11 @@ impl ExecutionNote for CostComponent {
                     " attached to this"
                 } else {
                     ""
+                };
+                let attached = if cost.distinct_names {
+                    format!("{attached} with different names")
+                } else {
+                    attached.to_string()
                 };
                 format!(
                     "{verb} {}{attached}{}",
@@ -646,6 +680,36 @@ impl ExecutionNote for CostComponent {
                 "exile from your graveyard until {min_symbols} {} mana symbols \
                  ({symbols} so far): {}",
                 color.note(),
+                predicate.note()
+            ),
+            Self::CollectEvidence {
+                min_value, value, ..
+            } => {
+                format!("collect evidence {min_value} ({value} mana value so far)")
+            }
+            Self::ExileFromGraveyardCardTypes {
+                predicate,
+                min_types,
+                types,
+            } => format!(
+                "exile from your graveyard until {min_types} card types \
+                 ({} so far): {}",
+                types.len(),
+                predicate.note()
+            ),
+            Self::Craft { slots, chosen, .. } if !slots.is_empty() => format!(
+                "exile {} other permanents you control or cards in your graveyard, one per slot \
+                 ({chosen} so far)",
+                slots.len()
+            ),
+            Self::Craft {
+                predicate,
+                min,
+                chosen,
+                ..
+            } => format!(
+                "exile {min} or more other permanents you control or cards in your graveyard \
+                 ({chosen} so far): {}",
                 predicate.note()
             ),
             Self::Mana { cost, help } => {
@@ -697,6 +761,9 @@ impl ExecutionNote for CostComponent {
             Self::Life(life) => format!("pay {life} life"),
             Self::OpponentGainsLife(life) => format!("an opponent gains {life} life"),
             Self::LifeForMana(pip) => format!("pay 2 life for {}", pip_words(*pip)),
+            Self::RemovePlayerCounters(kind, count) => {
+                format!("pay {}", counted_counters(*kind, i64::from(*count)))
+            }
             Self::GetCounters(kind, count) => {
                 format!("get {}", counted_counters(*kind, i64::from(*count)))
             }
@@ -708,11 +775,12 @@ impl ExecutionNote for CostComponent {
                 format!("put {} on this", counted_counters(*kind, i64::from(*count)))
             }
             Self::Loyalty(amount) => format!("loyalty {amount:+}"),
-            Self::Source(how) => format!("{} this", how_words(*how)),
-            Self::ExileGrantor(_) => {
-                format!("exile {}", paid_object_name(&ObjectSelector::Grantor))
-            }
-            Self::TapGrantor(_) => format!("tap {}", paid_object_name(&ObjectSelector::Grantor)),
+            Self::Source(how) => format!("{} this", paid_object_verb(*how)).to_ascii_lowercase(),
+            Self::Grantor(_, how) => format!(
+                "{} {}",
+                paid_object_verb(*how).to_ascii_lowercase(),
+                paid_object_name(&ObjectSelector::Grantor)
+            ),
         }
     }
 }
@@ -738,6 +806,8 @@ impl ExecutionNote for EventBinding {
             EventBinding::CountersPut => "the counters put".into(),
             EventBinding::CountersMoved => "the counters moved".into(),
             EventBinding::Moved {
+                holder,
+                reordered: _,
                 linked,
                 shuffle,
                 library_end,
@@ -745,7 +815,12 @@ impl ExecutionNote for EventBinding {
                 attacking,
             } => {
                 let mut facts = vec!["the cards moved".to_owned()];
-                if linked.is_some() {
+                if let Some(holder) = holder {
+                    facts.push(format!(
+                        "until an opponent of {} becomes the monarch",
+                        holder.note()
+                    ));
+                } else if linked.is_some() {
                     facts.push("linked to the source".into());
                 }
                 if *shuffle {
@@ -765,6 +840,9 @@ impl ExecutionNote for EventBinding {
                     }
                 }
                 facts.join(", ")
+            }
+            EventBinding::Monstrosity { amount, .. } => {
+                format!("monstrosity {amount}")
             }
             EventBinding::ThisWay => "the objects affected this way".into(),
             EventBinding::Surveil => "surveil".into(),
@@ -827,6 +905,7 @@ impl ExecutionNote for EventBinding {
                 }
             }
             EventBinding::Connive => "connive".into(),
+            EventBinding::Explore => "explore".into(),
         }
     }
 }
@@ -849,6 +928,7 @@ pub(super) fn keyword_and_counter_facts(keywords: &Keywords, counters: &Counters
 /// origins, grant keys and object ids stay internal.
 pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
     let PermanentLki {
+        designations: _,
         copiable: _,
         transforms,
         inherited_from,
@@ -862,6 +942,7 @@ pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
         meld_partner: _,
         abilities_lost,
         dealt_damage_this_turn,
+        saddled: _,
         power,
         toughness,
         counters,
@@ -881,6 +962,7 @@ pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
         is_legendary,
         token,
         // Their own notes.
+        toxic: _,
         attacking: _,
         in_combat: _,
         tapped: _,
@@ -897,11 +979,11 @@ pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
     let mut facts = vec![if name.is_empty() {
         "nameless".to_owned()
     } else {
-        name.clone()
+        name.to_string()
     }];
     let type_words: Vec<_> = supertypes
         .iter()
-        .map(String::as_str)
+        .map(|kind| kind.as_str())
         .chain(types.types.iter().map(|card| card_type(*card)))
         .collect();
     let mut type_line = type_words.join(" ");

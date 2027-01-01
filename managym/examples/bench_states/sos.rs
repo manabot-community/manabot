@@ -395,13 +395,6 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 .position(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode == size))
                 .expect("X = size option");
             env.step(max_x as i64).unwrap();
-            if env.action_space_kind() == Some(ActionSpaceKind::PayOrNot) {
-                let pay = actions(&mut env)
-                    .iter()
-                    .position(|a| matches!(a, Action::PayCost { .. }))
-                    .expect("PayCost");
-                env.step(pay as i64).unwrap();
-            }
             let target = advance_to(env, ActionSpaceKind::ChooseTarget);
             let target_count = actions(&mut target.fork().unwrap())
                 .iter()

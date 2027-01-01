@@ -250,6 +250,23 @@
     "text_box": "Each player chooses a number of lands they control equal to the number of lands controlled by the player who controls the fewest, then sacrifices the rest. Players discard cards and sacrifice creatures the same way."
   },
   {
+    "key": "lea.basalt_monolith",
+    "scryfall_id": "66a74c89-6f86-4ec8-af17-391cd5026054",
+    "name": "Basalt Monolith",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}{C}{C}"}]
+      },
+      {"mana_cost": "{3}", "effects": [{"effect": "Untap", "what": "This"}]}
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "DoesntUntap"}],
+    "text_box": "This artifact doesn't untap during your untap step.\n{T}: Add {C}{C}{C}.\n{3}: Untap this artifact."
+  },
+  {
     "key": "lea.bayou",
     "scryfall_id": "412ceddd-2b9a-4551-a6bf-ae2830a2010a",
     "name": "Bayou",
@@ -318,6 +335,91 @@
     "text_box": "Cast this spell only before the combat damage step.\nTarget creature gains trample and gets +X/+0 until end of turn, where X is its power. At the beginning of the next end step, destroy that creature if it attacked this turn."
   },
   {
+    "key": "lea.birds_of_paradise",
+    "scryfall_id": "55fe6449-1f23-43dc-adee-d144cd505b5c",
+    "name": "Birds of Paradise",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Bird"],
+    "power": 0,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\n{T}: Add one mana of any color."
+  },
+  {
+    "key": "lea.black_lotus",
+    "scryfall_id": "b0faa7f2-b547-42c4-a810-839da50dadfe",
+    "name": "Black Lotus",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}{W}{W}"}],
+              [{"effect": "AddMana", "mana": "{U}{U}{U}"}],
+              [{"effect": "AddMana", "mana": "{B}{B}{B}"}],
+              [{"effect": "AddMana", "mana": "{R}{R}{R}"}],
+              [{"effect": "AddMana", "mana": "{G}{G}{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice this artifact: Add three mana of any one color."
+  },
+  {
+    "key": "lea.blue_elemental_blast",
+    "scryfall_id": "20d666ef-39bf-4fbf-8201-5f1056539da2",
+    "name": "Blue Elemental Blast",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Counter",
+              "what": {"select": "Target", "zones": ["Stack"], "colors_any": ["Red"]}
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {"select": "Target", "zones": ["Battlefield"], "colors_any": ["Red"]}
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Counter target red spell.\n• Destroy target red permanent."
+  },
+  {
     "key": "lea.channel",
     "scryfall_id": "c1862c47-71cc-45a3-8805-a5ddc62e55ea",
     "name": "Channel",
@@ -349,6 +451,23 @@
       }
     ],
     "text_box": "You may have this creature enter as a copy of any creature on the battlefield."
+  },
+  {
+    "key": "lea.control_magic",
+    "scryfall_id": "7b52f459-c703-4a0b-9114-ff69eec61287",
+    "name": "Control Magic",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [{"static": "Continuous", "scope": "Attached", "modifications": ["Control"]}],
+    "text_box": "Enchant creature\nYou control enchanted creature."
   },
   {
     "key": "lea.copy_artifact",
@@ -431,6 +550,23 @@
       }
     ],
     "text_box": "Destroy target artifact or enchantment."
+  },
+  {
+    "key": "lea.fastbond",
+    "scryfall_id": "a575a9af-e1de-4a1d-91d8-440585377e4f",
+    "name": "Fastbond",
+    "mana_cost": "{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "PlaysLand", "who": "You", "min_nth": 2},
+          "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "modification": "UnlimitedLandPlays"}],
+    "text_box": "You may play any number of lands on each of your turns.\nWhenever you play a land, if it wasn't the first land you played this turn, this enchantment deals 1 damage to you."
   },
   {
     "key": "lea.fire_elemental",
@@ -538,6 +674,41 @@
       }
     ],
     "text_box": "At the beginning of each player's draw step, if this artifact is untapped, that player draws an additional card."
+  },
+  {
+    "key": "lea.hypnotic_specter",
+    "scryfall_id": "b43b900f-2d9b-442b-9699-058483604ec9",
+    "name": "Hypnotic Specter",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Specter"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "DealsDamage", "source": "This", "to": {"Player": "Opponent"}},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Hand"},
+                  "min": 1,
+                  "max": 1,
+                  "random": true,
+                  "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature deals damage to an opponent, that player discards a card at random."
   },
   {
     "key": "lea.island",
@@ -704,6 +875,51 @@
     "text_box": "({T}: Add {R}.)"
   },
   {
+    "key": "lea.mox_emerald",
+    "scryfall_id": "b0e1427c-05cd-465b-be59-97ed6e39f7ba",
+    "name": "Mox Emerald",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "mana_abilities": [{"mana": "{G}"}],
+    "text_box": "{T}: Add {G}."
+  },
+  {
+    "key": "lea.mox_jet",
+    "scryfall_id": "92bcd1ce-19b1-4d78-8b09-95242ca08d76",
+    "name": "Mox Jet",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "mana_abilities": [{"mana": "{B}"}],
+    "text_box": "{T}: Add {B}."
+  },
+  {
+    "key": "lea.mox_pearl",
+    "scryfall_id": "8ebe4be7-e12a-4596-a899-fbd5b152e879",
+    "name": "Mox Pearl",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "mana_abilities": [{"mana": "{W}"}],
+    "text_box": "{T}: Add {W}."
+  },
+  {
+    "key": "lea.mox_ruby",
+    "scryfall_id": "8945585f-4773-493d-a0fe-d707db910b38",
+    "name": "Mox Ruby",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "mana_abilities": [{"mana": "{R}"}],
+    "text_box": "{T}: Add {R}."
+  },
+  {
+    "key": "lea.mox_sapphire",
+    "scryfall_id": "82da0972-b17b-4600-9efd-e9430a0db04b",
+    "name": "Mox Sapphire",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "mana_abilities": [{"mana": "{U}"}],
+    "text_box": "{T}: Add {U}."
+  },
+  {
     "key": "lea.plains",
     "scryfall_id": "b1623d57-4729-4796-b3f7-f1837a05c6ed",
     "name": "Plains",
@@ -761,6 +977,21 @@
       }
     },
     "text_box": "Choose one —\n• Counter target blue spell.\n• Destroy target blue permanent."
+  },
+  {
+    "key": "lea.regrowth",
+    "scryfall_id": "badc73ec-3728-4246-90c7-5f4eb7051ed5",
+    "name": "Regrowth",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Graveyard"], "whose": {"owned_by": "You"}},
+        "to": "Hand"
+      }
+    ],
+    "text_box": "Return target card from your graveyard to your hand."
   },
   {
     "key": "lea.savannah",
@@ -923,6 +1154,61 @@
     "text_box": "({T}: Add {R} or {G}.)"
   },
   {
+    "key": "lea.time_vault",
+    "scryfall_id": "902441dc-c976-4c92-b897-6376eaa0fe38",
+    "name": "Time Vault",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "TakeExtraTurn"}]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "DoesntUntap"}],
+    "replacement_effects": [
+      {"replace": "EntersTapped", "on": "This"},
+      {
+        "replace": "ActiveIf",
+        "active_if": "SourceTapped",
+        "effect": {
+          "replace": "Skip",
+          "who": "You",
+          "what": "Turn",
+          "optional": true,
+          "then": [{"effect": "Untap", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "This artifact enters tapped.\nThis artifact doesn't untap during your untap step.\nIf you would begin your turn while this artifact is tapped, you may skip that turn instead. If you do, untap this artifact.\n{T}: Take an extra turn after this one."
+  },
+  {
+    "key": "lea.time_walk",
+    "scryfall_id": "e0139f60-d48e-46fb-9f5a-1e3d7558c834",
+    "name": "Time Walk",
+    "mana_cost": "{1}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "TakeExtraTurn"}],
+    "text_box": "Take an extra turn after this one."
+  },
+  {
+    "key": "lea.timetwister",
+    "scryfall_id": "9a49dc44-616e-4bdd-8220-0bb71eccc512",
+    "name": "Timetwister",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ShuffleIntoLibrary",
+        "player": "EachPlayer",
+        "what": {"Union": [{"Zone": "Hand"}, {"Zone": "Graveyard"}]}
+      },
+      {"effect": "DrawCards", "who": "EachPlayer", "count": 7}
+    ],
+    "text_box": "Each player shuffles their hand and graveyard into their library, then draws seven cards. (Then put Timetwister into its owner's graveyard.)"
+  },
+  {
     "key": "lea.tropical_island",
     "scryfall_id": "a9c6c759-aabf-44e7-ba8c-33c5df232b56",
     "name": "Tropical Island",
@@ -1029,5 +1315,48 @@
     "toughness": 3,
     "keywords": ["trample"],
     "text_box": "Trample"
+  },
+  {
+    "key": "lea.wheel_of_fortune",
+    "scryfall_id": "67b369c4-faa8-45c8-a1b9-98f228b69682",
+    "name": "Wheel of Fortune",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "DiscardHand", "who": "EachPlayer"},
+      {"effect": "DrawCards", "who": "EachPlayer", "count": 7}
+    ],
+    "text_box": "Each player discards their hand, then draws seven cards."
+  },
+  {
+    "key": "lea.winter_orb",
+    "scryfall_id": "9359f60c-9a27-4e53-b35b-964a121a6fba",
+    "name": "Winter Orb",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "statics": [
+      {
+        "static": "UntapLimit",
+        "predicate": {"card_type": "Land"},
+        "max": 1,
+        "condition": {"Not": "SourceTapped"}
+      }
+    ],
+    "text_box": "As long as this artifact is untapped, players can't untap more than one land during their untap steps."
+  },
+  {
+    "key": "lea.wrath_of_god",
+    "scryfall_id": "a2788d69-6a3a-42f0-8736-cc6b57755ecd",
+    "name": "Wrath of God",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "cant_regenerate": true
+      }
+    ],
+    "text_box": "Destroy all creatures. They can't be regenerated."
   }
 ]

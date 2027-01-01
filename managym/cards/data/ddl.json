@@ -1,0 +1,50 @@
+[
+  {
+    "key": "ddl.polukranos_world_eater",
+    "scryfall_id": "8b5a1182-c707-4024-9000-de57793fba0d",
+    "name": "Polukranos, World Eater",
+    "mana_cost": "{2}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Hydra"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesMonstrous", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "max": 2147483647,
+                "division": "X"
+              },
+              "effects": [
+                {"effect": "DealDamage", "amount": "TargetDivision", "what": "Targets"},
+                {
+                  "effect": "DealDamage",
+                  "amount": {"value": "Property", "of": "Affected", "property": "Power"},
+                  "what": "This",
+                  "by": "Targets"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{X}{X}{G}",
+        "effects": [{"effect": "Monstrosity", "what": "This", "amount": "X"}]
+      }
+    ],
+    "text_box": "{X}{X}{G}: Monstrosity X. (If this creature isn't monstrous, put X +1/+1 counters on it and it becomes monstrous.)\nWhen Polukranos becomes monstrous, it deals X damage divided as you choose among any number of target creatures your opponents control. Each of those creatures deals damage equal to its power to Polukranos."
+  }
+]

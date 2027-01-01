@@ -8,6 +8,7 @@ use std::{collections::BTreeMap, sync::Arc};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CharacteristicsData {
     pub printed_loyalty: Option<i32>,
+    pub printed_defense: Option<i32>,
     pub name: String,
     /// Printed rules text, not a rendering of effective abilities.
     pub text_box: Arc<str>,
@@ -84,18 +85,28 @@ pub struct PermanentData {
     /// Designations it holds (CR 701.60 suspected, 701.64 harnessed, 723.3
     /// prepared), by lowercase name; an open vocabulary.
     pub designations: Vec<String>,
+    /// Types of mana last noted by this permanent's linked ability (CR 607.2,
+    /// 106.1b), by lowercase name; empty until one is noted.
+    pub noted_mana_types: crate::state::mana::ManaTypeSet,
     /// Class level (CR 717.2d); `0` means level 1 or not a Class.
     pub class_level: u8,
     /// Indices of the modes a modal trigger already chose on this permanent
     /// and may not choose again.
     pub chosen_modes: Vec<usize>,
+    /// "Triggers only once" abilities of this object already put on the
+    /// stack (CR 603.2h).
+    pub once_triggers_used: i32,
     /// "Once each turn" abilities this object has used this turn: activated
     /// abilities, once-each-turn triggers that fired and "do this only once
     /// each turn" options taken.
     pub once_each_turn_used: i32,
     pub loyalty_activated_this_turn: bool,
+    /// Loyalty activations after the first this turn (CR 606.3).
+    pub further_loyalty_activations_this_turn: u8,
     /// Firebending granted until end of turn, summed over grants.
     pub granted_firebending: i32,
+    /// Total toxic value (CR 702.164b), effective after layers; zero without Toxic.
+    pub toxic: u32,
     pub temp_subtypes: Vec<String>,
     /// Counters other than +1/+1 by kind (CR 122.1; `CounterKind` names in
     /// snake case), only the kinds present.
@@ -105,6 +116,12 @@ pub struct PermanentData {
     pub counters_put_this_turn: Vec<String>,
     /// Counter kinds its controller's opponent put on it this turn (CR 122.6).
     pub opponent_counters_put_this_turn: Vec<String>,
+    /// A spell or ability its controller controlled targeted it this turn
+    /// (CR 115.1, 400.7).
+    pub targeted_this_turn: bool,
+    /// A spell or ability its controller's opponent controlled targeted it
+    /// this turn (CR 115.1).
+    pub opponent_targeted_this_turn: bool,
     /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
     /// 303.4); a player is named by its player id.
     pub attached_to: Option<i32>,
@@ -151,6 +168,8 @@ pub struct PermanentData {
     pub damaged_permanents: Vec<i32>,
     /// The live Vehicles this exact permanent crewed this turn (CR 702.122a).
     pub crewed_vehicles: Vec<i32>,
+    /// The live Mounts this exact permanent saddled this turn (CR 702.171c).
+    pub saddled_mounts: Vec<i32>,
     /// The live permanents this one chose, for its linked abilities (CR 607.2).
     pub chosen_permanents: Vec<i32>,
     pub ability_resolutions: Vec<(usize, u32)>,
@@ -159,6 +178,13 @@ pub struct PermanentData {
     /// It was dealt damage this turn, whether or not that damage is still
     /// marked.
     pub dealt_damage_this_turn: bool,
+    /// Total damage dealt to it this turn (CR 120.3), marked or not, read by
+    /// "damage dealt to it this turn" values; zero when no card in the match
+    /// reads it.
+    pub damage_received_this_turn: u32,
+    /// Creatures that crewed it this turn (CR 702.122a), departed crewers
+    /// included, when a card reads it.
+    pub crewers_this_turn: u32,
     /// It has dealt damage since entering, when tracked by the match.
     pub has_dealt_damage: bool,
     /// It dealt damage as a source this turn.
@@ -170,7 +196,7 @@ pub struct PermanentData {
     /// It was cast with an optional additional cost paid (kicker; CR 400.7d
     /// keeps the choice on the permanent). Hidden while face down.
     pub kicked: bool,
-    /// The keyword whose alternative cost paid for the cast (`Sneak`).
+    /// The cast keyword or `AlternativeCost` for a marked printed alternative.
     /// Hidden while face down.
     pub cast_with: Option<String>,
     /// Continuous effects on this permanent, in timestamp order; the

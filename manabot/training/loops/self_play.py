@@ -648,6 +648,11 @@ def create(
         precision=settings.precision,
         execution_rows=settings.learner_rows,
         bootstrap_rows=settings.bootstrap_rows,
+        adamw_weight_decay=(
+            settings.learning.adamw_weight_decay
+            if isinstance(settings.learning, DampedPolicyLearning)
+            else None
+        ),
     )
     ema = deepcopy(learner.agent) if settings.learning.ema is not None else None
     return learner, ema
@@ -660,6 +665,7 @@ def resume_learning(saved: dict[str, object], current: dict[str, object]) -> Non
     if saved.get("gradient") == "damped_policy":
         # The counts digest includes 0.3.4's inactive update clocks.
         saved = deepcopy(saved)
+        saved.setdefault("adamw_weight_decay", None)
         wsd = saved.get("wsd_schedule")
         for section, key in (
             (saved, "iteration_schedule"),

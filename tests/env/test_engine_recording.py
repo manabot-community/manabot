@@ -251,3 +251,51 @@ def test_legacy_decision_capture_setting_keeps_its_replay_meaning() -> None:
         GameInputs.model_validate(disabled.model_dump(mode="json")).decision_memory
         is False
     )
+
+
+def test_closed_graveyard_order_survives_indexed_replay_and_recapture() -> None:
+    from managym.recording import GameInputs, _retain_players
+
+    players = [managym.PlayerConfig(name, {"Forest": 40}) for name in ("a", "b")]
+    ordinary = managym.GameSetup(players, decklists="closed")
+    ordinary_wire = GameInputs(
+        seed=419, players=_retain_players(ordinary, 419)
+    ).model_dump(mode="json")
+    for seat in ordinary_wire["players"]:
+        assert "closed_graveyard_order" not in seat
+
+    enabled = managym.GameSetup._from_recording(
+        players,
+        decklists="closed",
+        mana_floats=("off", "off"),
+        mana_payment=("manual", "manual"),
+        closed_graveyard_order=True,
+    )
+    wire = GameInputs(seed=419, players=_retain_players(enabled, 419)).model_dump(
+        mode="json"
+    )
+    current = GameInputs.model_validate(wire).setup()
+    assert _retain_players(current, 419) == _retain_players(enabled, 419)
+    assert wire["players"][0].pop("closed_graveyard_order") is True
+    with pytest.raises(ValueError, match="graveyard ordering values disagree"):
+        GameInputs.model_validate(wire)
+    assert wire["players"][1].pop("closed_graveyard_order") is True
+    assert wire == ordinary_wire
+
+    for expected, setup in (
+        (ordinary_wire, ordinary),
+        (
+            GameInputs(seed=419, players=_retain_players(enabled, 419)).model_dump(
+                mode="json"
+            ),
+            enabled,
+        ),
+    ):
+        copied = managym.GameSetup(setup)[:]
+        vector = managym.VectorEnv(num_envs=1, seed=419, skip_trivial=True, threads=1)
+        vector.reset_all(copied)
+        (root,) = vector.current_player_configs()
+        recaptured = GameInputs(seed=419, players=_retain_players(root, 419))
+        assert recaptured.model_dump(mode="json") == expected
+    for seat in _retain_players(managym.GameSetup(players), 419):
+        assert "closed_graveyard_order" not in seat.model_dump()

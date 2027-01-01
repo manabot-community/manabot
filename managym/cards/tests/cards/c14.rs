@@ -178,6 +178,7 @@ fn comeuppance_deals_noncombat_damage_with_its_own_source() {
             target: DamageTarget::Player(PlayerId(1)),
             amount: 3,
             combat: false,
+            ..
         } if *source == comeuppance
     )));
 }
@@ -586,6 +587,25 @@ fn containment_priest_rechecks_the_animated_type_after_copying() {
             let copy = permanent_of(&branch, grave).unwrap();
             assert_eq!(branch.game().characteristics(copy).name, "Sol Ring");
         }
+    }
+}
+
+#[test]
+fn containment_priest_exiles_both_players_exhume_choices() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Containment Priest", "Exhume", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    let creatures = [0, 1].map(|owner| plant_in_graveyard(&mut s, owner, "Gray Ogre"));
+    s.set_player_mana_pool(0, "1B");
+    cast(&mut s, "Exhume");
+    settle(&mut s);
+    for card in creatures {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
 }
 

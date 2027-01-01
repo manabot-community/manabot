@@ -9,6 +9,8 @@ use crate::agent::observation::{
     StackTargetData, TurnData,
 };
 use crate::agent::shared_effects::{EffectMembership, EffectObject, SharedEffectData};
+use crate::decision_view::PendingPrograms;
+use crate::flow::turn::PlayerControl;
 
 #[derive(Clone, Copy)]
 #[cfg_attr(not(test), allow(dead_code))]
@@ -96,6 +98,7 @@ viewer_fields!(CastPermissionData {
     pay_life,
     put_lore_counter_on_source,
     until_your_next_end_step,
+    until_next_turn_of,
     one_of,
     condition,
     foretold,
@@ -210,6 +213,7 @@ viewer_fields!(ContinuationFrame {
     granted_keywords,
     this_turn,
     until_next_turn,
+    until_end_of_next_turn,
     delayed_frequency,
 });
 viewer_fields!(ClauseTarget {
@@ -264,6 +268,25 @@ viewer_fields!(EventData {
     target_incarnation,
 });
 
+coverage!(PENDING, PendingPrograms {
+    opening => Derived("opening player facts and bottom prompt"),
+    stack => EffectNode,
+    delayed => EffectNode,
+    turns => Term(TextTerm::ExtraTurn),
+    combats => Term(TextTerm::AdditionalCombat),
+    controls => EffectNode,
+    delegation => Edge(EdgeKind::Answers),
+    offered_triggers => Program,
+});
+
+coverage!(CONTROL, PlayerControl {
+    player => Edge(EdgeKind::Affects),
+    controller => Column("viewer_controls"),
+    duration => Program,
+    active => Term(TextTerm::PlayerControlActive),
+    extra_turn_after => Program,
+});
+
 coverage!(TURN, TurnData {
     creature_died_this_turn => Derived("either player has a current CreaturesDied history fact"),
     day_night => Program,
@@ -294,10 +317,14 @@ coverage!(PLAYER, PlayerData {
     hand_only_until => EffectNode,
     spent_graveyard_types => Term(TextTerm::SpentGraveyardType),
     combat_damage_sources => Term(TextTerm::CombatDamageSource),
+    damage_dealt_this_turn => Term(TextTerm::DamageDealtThisTurn),
+    damage_sources_this_turn => Term(TextTerm::DamageSourcesThisTurn),
     no_maximum_hand_size => EffectNode,
     enduring_story => Term(TextTerm::EnduringStory),
     citys_blessing => Term(TextTerm::CitysBlessing),
+    monarch => Term(TextTerm::Monarch),
     speed => Term(TextTerm::Speed),
+    ring_temptations => Term(TextTerm::RingTemptations),
     venture_marker => Term(TextTerm::VentureMarker),
     completed_dungeons => Term(TextTerm::CompletedDungeons),
     hexproof => Derived("effect nodes and player static rules in definitions"),
@@ -311,10 +338,12 @@ coverage!(PLAYER, PlayerData {
     turn_history => Program,
     noncombat_damage_taken_last_turn => Derived("previous-turn NoncombatDamageTaken count"),
     spells_cast => Derived("current SpellsCast count"),
+    spells_cast_from_hand => Derived("current SpellsCastFromHand count"),
     spells_cast_last_turn => Derived("previous-turn SpellsCast count"),
     extra_turns => Term(TextTerm::ExtraTurn),
     extra_turns_begun => Term(TextTerm::ExtraTurnsBegun),
     cast_in_earlier_turn => Term(TextTerm::CastInEarlierTurn),
+    names_cast => Term(TextTerm::CastNamed),
     additional_combats => Term(TextTerm::AdditionalCombat),
     additional_upkeep_steps => Term(TextTerm::AdditionalUpkeepSteps),
     additional_end_steps => Term(TextTerm::AdditionalEndSteps),
@@ -353,15 +382,21 @@ coverage!(PERMANENT, PermanentData {
     power_up_activations => Term(TextTerm::PowerUpActivations),
     phased_out => Term(TextTerm::PhasedOut),
     designations => Derived("one flag word per Designation"),
+    noted_mana_types => Term(TextTerm::NotedManaType),
     class_level => Term(TextTerm::ClassLevel),
     chosen_modes => Term(TextTerm::ChosenMode),
+    once_triggers_used => Derived("SpentTrigger programs"),
     once_each_turn_used => Derived("UsedAbility and AbilityTriggered programs"),
     loyalty_activated_this_turn => Term(TextTerm::LoyaltyActivatedThisTurn),
+    further_loyalty_activations_this_turn => Term(TextTerm::FurtherLoyaltyActivations),
     granted_firebending => Term(TextTerm::GrantedFirebending),
+    toxic => Program,
     temp_subtypes => Term(TextTerm::EffectiveSubtypes),
     counters => Program,
     counters_put_this_turn => Term(TextTerm::CounterPutThisTurn),
     opponent_counters_put_this_turn => Term(TextTerm::CounterPutThisTurn),
+    targeted_this_turn => Term(TextTerm::TargetedThisTurn),
+    opponent_targeted_this_turn => Term(TextTerm::TargetedThisTurn),
     attached_to => Edge(EdgeKind::Attached),
     name => Term(TextTerm::EffectiveName),
     creature_types => Term(TextTerm::EffectiveSubtypes),
@@ -382,10 +417,13 @@ coverage!(PERMANENT, PermanentData {
     combat_damage_to_players => Edge(EdgeKind::Answers),
     damaged_permanents => Edge(EdgeKind::Answers),
     crewed_vehicles => Edge(EdgeKind::Answers),
+    saddled_mounts => Edge(EdgeKind::Answers),
     chosen_permanents => Edge(EdgeKind::Answers),
     ability_resolutions => Term(TextTerm::AbilityResolved),
     activation_resolutions => Term(TextTerm::AbilityResolved),
     dealt_damage_this_turn => Term(TextTerm::DealtDamageThisTurn),
+    damage_received_this_turn => Term(TextTerm::DamageReceivedThisTurn),
+    crewers_this_turn => Term(TextTerm::CrewersThisTurn),
     has_dealt_damage => Term(TextTerm::HasDealtDamage),
     has_dealt_damage_this_turn => Term(TextTerm::HasDealtDamageThisTurn),
     tapped_this_turn => Term(TextTerm::TappedThisTurn),
@@ -400,6 +438,7 @@ coverage!(PERMANENT, PermanentData {
 
 coverage!(CHARACTERISTICS, CharacteristicsData {
     printed_loyalty => Definition,
+    printed_defense => Definition,
     name => Definition,
     text_box => Definition,
     power => Column("power"),
@@ -426,6 +465,7 @@ coverage!(CARD, CardData {
     face_down => Column("face_down"),
     cast_permissions => Program,
     x => Omitted("legacy stack-spell JSON field; live non-stack cards have no announced X"),
+    graveyard_rank => Column("rank"),
     from_battlefield_this_turn => Term(TextTerm::FromBattlefieldThisTurn),
     put_into_graveyard_this_turn => Term(TextTerm::PutIntoGraveyardThisTurn),
     discarded_this_turn => Term(TextTerm::DiscardedThisTurn),
@@ -456,8 +496,14 @@ coverage!(STACK_OBJECT, StackObjectData {
     granted_keywords => Term(TextTerm::EffectiveCharacteristics),
     kicked => Column("kicked"),
     cast_with => Term(TextTerm::CastWith),
+    additional_cost_count => Program,
+    phyrexian_paid_with_life => Term(TextTerm::PhyrexianPaidWithLife),
+    spliced_cards => Program,
     sneak_defender => Edge(EdgeKind::Attacks),
     gift_recipient => Edge(EdgeKind::Affects),
+    buyback => Term(TextTerm::CastWith),
+    evidence_collected => Term(TextTerm::CastWith),
+    cast_condition_met => Term(TextTerm::CastConditionMet),
     from_prepared => Column("from_prepared"),
     flash_cleanup_sacrifice => Term(TextTerm::CastWith),
     flashback => Program,
@@ -472,7 +518,7 @@ coverage!(SPELL, SpellData {
     owner_id => Column("viewer_owns"),
     registry_key => Definition,
     is_copy => Column("is_copy"),
-    has_announced_x => Derived("definition's mana cost or replicate ability"),
+    has_announced_x => Derived("printed and chosen costs or replicate ability"),
     cast_from_graveyard => Term(TextTerm::CastFrom),
     effective_mana_value => Column("mana_value"),
     characteristics => Derived("CharacteristicsData coverage above"),
@@ -481,6 +527,8 @@ coverage!(SPELL, SpellData {
 // Keep type checking the declarations in production builds.
 const _: () = {
     let _ = (
+        PENDING,
+        CONTROL,
         TURN,
         PLAYER,
         PERMANENT,
@@ -501,6 +549,8 @@ fn input_coverage_columns_and_gap_count() {
     let words = super::vocabulary_words();
     let mut omissions = Vec::new();
     for (record, kind, fields) in [
+        ("PendingPrograms", NodeKind::Turn, PENDING),
+        ("PlayerControl", NodeKind::Effect, CONTROL),
         ("TurnData", NodeKind::Turn, TURN),
         ("PlayerData", NodeKind::Player, PLAYER),
         ("PermanentData", NodeKind::Object, PERMANENT),
@@ -543,44 +593,52 @@ fn every_object_history_bit_maps_to_a_input_fact() {
     use super::{admit_words, program, AnswerLabel};
     use crate::{
         agent::effect_execution::ManaSpent,
-        flow::history_reads::{HistoryReads, PlayerHistoryFact},
+        flow::history_reads::{HistoryMask, PlayerHistoryFact},
         state::{ability::HistoryTurn, card::Keyword},
     };
 
-    let mut covered = HistoryReads::EMPTY;
-    for &(name, bit) in HistoryReads::OBJECT_FACTS {
+    let mut covered = HistoryMask::EMPTY;
+    for &(name, bit) in HistoryMask::OBJECT_FACTS {
         use TextTerm::*;
         let words = match bit {
-            HistoryReads::FIRST_TAP => vec![TappedThisTurn.word()],
-            HistoryReads::DAMAGE_TAKEN => vec![DealtDamageThisTurn.word()],
-            HistoryReads::DAMAGE_DEALT => vec![HasDealtDamageThisTurn.word()],
-            HistoryReads::COUNTERS_PUT | HistoryReads::SOURCE_COUNTERS_PUT => {
+            HistoryMask::FIRST_TAP => vec![TappedThisTurn.word()],
+            HistoryMask::DAMAGE_TAKEN => vec![DealtDamageThisTurn.word()],
+            HistoryMask::DAMAGE_DEALT => vec![HasDealtDamageThisTurn.word()],
+            HistoryMask::DAMAGE_DEALT_LOG => vec![DamageDealtThisTurn.word()],
+            HistoryMask::DAMAGE_SOURCES => vec![DamageSourcesThisTurn.word()],
+            HistoryMask::DAMAGE_RECEIVED_AMOUNT => vec![DamageReceivedThisTurn.word()],
+            HistoryMask::COUNTERS_PUT | HistoryMask::SOURCE_COUNTERS_PUT => {
                 vec![CounterPutThisTurn.word()]
             }
-            HistoryReads::ATTACKS => vec![AttackedThisTurn.word()],
-            HistoryReads::ENTRY | HistoryReads::ENTERED_PERMANENTS => {
+            HistoryMask::ATTACKS => vec![AttackedThisTurn.word()],
+            HistoryMask::TARGETED_THIS_TURN => vec![TargetedThisTurn.word()],
+            HistoryMask::ENTRY | HistoryMask::ENTERED_PERMANENTS => {
                 vec![EnteredThisTurn.word()]
             }
-            HistoryReads::DAMAGE_PAIRS => vec![AnswerLabel::Damaged.word()],
-            HistoryReads::COMBAT_HITS => {
+            HistoryMask::DAMAGE_PAIRS => vec![AnswerLabel::Damaged.word()],
+            HistoryMask::DAMAGE_CONTROLLERS => vec![AnswerLabel::DamagedByController.word()],
+            HistoryMask::COMBAT_HITS => {
                 vec![
                     AnswerLabel::DealtCombatDamageTo.word(),
                     CombatDamageSource.word(),
                 ]
             }
-            HistoryReads::CREWED => vec![AnswerLabel::Crewed.word()],
-            HistoryReads::GRAVEYARD_ARRIVAL => {
+            HistoryMask::CREWED => vec![AnswerLabel::Crewed.word(), CrewersThisTurn.word()],
+            HistoryMask::SADDLED => vec![AnswerLabel::Saddled.word()],
+            HistoryMask::GRAVEYARD_ARRIVAL => {
                 vec![
                     PutIntoGraveyardThisTurn.word(),
                     FromBattlefieldThisTurn.word(),
                 ]
             }
-            HistoryReads::SOURCE_COMBAT_DAMAGE => vec![DealtCombatDamage.word()],
-            HistoryReads::SOURCE_DAMAGE => vec![HasDealtDamage.word()],
-            HistoryReads::DISCARDED => vec![DiscardedThisTurn.word()],
-            HistoryReads::DRAWN => vec![DrawnThisTurn.word()],
-            HistoryReads::MANA_SOURCES => vec![AnswerLabel::Context.word()],
-            HistoryReads::MANA_SPENT => program(&ManaSpent {
+            HistoryMask::SOURCE_COMBAT_DAMAGE => vec![DealtCombatDamage.word()],
+            HistoryMask::SOURCE_DAMAGE => vec![HasDealtDamage.word()],
+            HistoryMask::DISCARDED => vec![DiscardedThisTurn.word()],
+            HistoryMask::DRAWN => vec![DrawnThisTurn.word()],
+            HistoryMask::DIED_THIS_TURN => vec![CreaturesDiedThisTurn.word()],
+            HistoryMask::GRAVEYARD_ORDER => vec![AnswerLabel::Order.word()],
+            HistoryMask::MANA_SOURCES => vec![AnswerLabel::Context.word()],
+            HistoryMask::MANA_SPENT => program(&ManaSpent {
                 amounts: [1, 0, 0, 0, 0, 0],
                 entry_counters: 1,
                 gains: vec![Keyword::Haste],
@@ -595,9 +653,9 @@ fn every_object_history_bit_maps_to_a_input_fact() {
         admit_words(words).unwrap_or_else(|error| panic!("{name}: {error}"));
         covered = covered.union(bit);
     }
-    assert_eq!(covered, HistoryReads::OBJECT_MASK);
+    assert_eq!(covered, HistoryMask::OBJECT_MASK);
     assert_eq!(
-        HistoryReads::OBJECT_COUNT,
+        HistoryMask::OBJECT_COUNT,
         PlayerHistoryFact::offset(HistoryTurn::ThisTurn) as usize
     );
 }

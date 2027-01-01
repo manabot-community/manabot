@@ -30,7 +30,10 @@ fn cr_106_12a_produced_types_ignore_amounts_and_restrictions() {
                 ManaRestriction::spell(["Lesson"]),
                 amounts,
             ));
-            assert_eq!(bonus.alternatives(&produced), vec![unit.clone()]);
+            assert_eq!(
+                bonus.alternatives(&produced).as_slice(),
+                std::slice::from_ref(&unit)
+            );
         }
     }
 }

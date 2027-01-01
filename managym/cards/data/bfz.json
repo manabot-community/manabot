@@ -46,6 +46,72 @@
     "text_box": "Sacrifice this creature: Destroy target enchantment."
   },
   {
+    "key": "bfz.gideon_ally_of_zendikar",
+    "scryfall_id": "187e887c-c39d-4d25-a506-cdc95fc70316",
+    "name": "Gideon, Ally of Zendikar",
+    "mana_cost": "{2}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Gideon"],
+    "loyalty": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Human", "Soldier", "Ally"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 5, "toughness": 5}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "EachPlayer"},
+            "modification": {
+              "Replacement": {
+                "replace": "ModifyDamage",
+                "source": {"Matching": {}},
+                "recipient": "This",
+                "transform": "PreventAll"
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 0}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.knight_ally_2_2_w", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -4}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateEmblem", "key": "emblem.gideon_ally_of_zendikar"}]
+      }
+    ],
+    "text_box": "+1: Until end of turn, Gideon becomes a 5/5 Human Soldier Ally creature with indestructible that's still a planeswalker. Prevent all damage that would be dealt to him this turn.\n0: Create a 2/2 white Knight Ally creature token.\n−4: You get an emblem with \"Creatures you control get +1/+1.\""
+  },
+  {
     "key": "bfz.hedron_archive",
     "scryfall_id": "2519149c-f8a3-413f-b7b2-cd596970be4c",
     "name": "Hedron Archive",
@@ -234,6 +300,45 @@
       }
     ],
     "text_box": "Target creature gets +3/+0 and gains first strike until end of turn. (It deals combat damage before creatures without first strike.)"
+  },
+  {
+    "key": "bfz.ulamog_the_ceaseless_hunger",
+    "scryfall_id": "1192f7a9-102e-4b3a-b154-18c8eb332217",
+    "name": "Ulamog, the Ceaseless Hunger",
+    "mana_cost": "{10}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Eldrazi"],
+    "power": 10,
+    "toughness": 10,
+    "keywords": ["indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 2, "max": 2},
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {"select": "LibraryTopOf", "player": "EachOpponent", "count": 20},
+              "to": "Exile"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When you cast this spell, exile two target permanents.\nIndestructible\nWhenever Ulamog attacks, defending player exiles the top twenty cards of their library."
   },
   {
     "key": "bfz.vampiric_rites",

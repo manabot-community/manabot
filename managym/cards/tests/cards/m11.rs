@@ -172,7 +172,7 @@ fn redirect_keeps_the_announced_mode_and_an_unreplaceable_target() {
 
     resolve_top(&mut s);
     assert!(s.choose_target(Target::Permanent(dragon)));
-    assert_eq!(top_spell(&s).chosen_modes, [2]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [2]);
     resolve_top(&mut s);
     assert!(keywords(&s, angel).has(Keyword::Flying));
     assert!(!keywords(&s, dragon).has(Keyword::Flying));
@@ -906,6 +906,83 @@ fn autumns_veil_stops_blue_spells_from_countering_but_not_red_ones() {
     assert_eq!(s.game().state.players[1].life, 17);
 }
 
+/// CR 608.2b — check the original target again after Veil resolves.
+#[test]
+fn autumns_veil_in_response_fizzles_blue_and_black_spells_on_resolution() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::{cast_card, cast_profile, spend_colorless};
+    use managym::state::card::SpellProfile;
+
+    for (spell, profile, survives) in [
+        ("Unsummon", SpellProfile::Front, true),
+        ("Fatal Push", SpellProfile::Front, true),
+        // The green Hunter is cast as Puny Snack, a black Adventure.
+        ("Gingerbread Hunter", SpellProfile::Adventure, true),
+        ("Lightning Bolt", SpellProfile::Front, false),
+    ] {
+        let mut s = five_color_setup(&["Autumn's Veil", spell, "Savannah Lions"]);
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let card = card_of(&s, lions);
+        let veil = force_new_card_in_hand(&mut s, 1, "Autumn's Veil");
+        let source = move_to_hand(&mut s, spell);
+        cast_profile(&mut s, source, profile);
+        assert!(s.choose_target(Target::Permanent(lions)));
+        spend_colorless(&mut s);
+        s.pass_priority();
+        cast_card(&mut s, veil);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(permanent_of(&s, card).is_some(), survives, "{spell}");
+    }
+}
+
+#[test]
+fn autumns_veil_blocks_redirect_to_a_protected_creature() {
+    use crate::support::{inspect::top_spell, play::resolve_top};
+
+    let mut s = five_color_setup(&["Autumn's Veil", "Fatal Push", "Redirect", "Savannah Lions"]);
+    let protected = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let original = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    let other = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    cast(&mut s, "Autumn's Veil");
+    settle(&mut s);
+    cast(&mut s, "Fatal Push");
+    assert!(!s.choose_target(Target::Permanent(protected)));
+    assert!(s.choose_target(Target::Permanent(original)));
+    let push = Target::StackSpell(top_spell(&s).object);
+    cast(&mut s, "Redirect");
+    assert!(s.choose_target(push));
+    resolve_top(&mut s);
+    assert!(!s.choose_target(Target::Permanent(protected)));
+    assert!(s.choose_target(Target::Permanent(other)));
+    assert_eq!(top_spell(&s).answers.chosen, [Target::Permanent(other)]);
+}
+
+#[test]
+fn autumns_veil_covers_a_land_animated_later_until_cleanup() {
+    use crate::support::play::animate_land;
+
+    let mut s = five_color_setup(&["Autumn's Veil", "Unsummon", "Mishra's Factory", "Gray Ogre"]);
+    let factory = s.force_permanent_on_battlefield(0, "Mishra's Factory");
+    let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Autumn's Veil");
+    settle(&mut s);
+    let animate_and_cast = |s: &mut Scenario| {
+        animate_land(s, factory, 0, "1");
+        s.set_player_mana_pool(0, "U");
+        cast(s, "Unsummon");
+    };
+    animate_and_cast(&mut s);
+    assert!(!s.choose_target(Target::Permanent(factory)));
+    assert!(s.choose_target(Target::Permanent(other)));
+    settle(&mut s);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    animate_and_cast(&mut s);
+    assert!(s.choose_target(Target::Permanent(factory)));
+}
+
 #[test]
 fn autumns_veil_stops_blue_and_black_spells_from_targeting_your_creatures_only_this_turn() {
     use crate::support::game::{five_color_setup, force_new_card_in_hand};
@@ -935,6 +1012,7 @@ fn autumns_veil_does_not_stop_a_blue_sources_activated_ability_from_targeting() 
     let mut s = five_color_setup(&["Autumn's Veil", "Hapatra, the Desert Frost", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let hapatra = s.force_permanent_on_battlefield(1, "Hapatra, the Desert Frost");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tap();
     cast(&mut s, "Autumn's Veil");
     spend_colorless(&mut s);
     settle(&mut s);
@@ -942,6 +1020,9 @@ fn autumns_veil_does_not_stop_a_blue_sources_activated_ability_from_targeting() 
     activate(&mut s, hapatra, 0);
     assert!(offered_targets(&s).contains(&Target::Permanent(ogre)));
     assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(!tapped(&s, ogre));
 }
 
 /// Autumn's Veil is itself a spell and can be countered by a blue spell; it
@@ -1123,4 +1204,151 @@ fn phylactery_lich_ignores_an_artifact_entering_with_it() {
     let ring = permanent_of(&s, now(&s, entering[1])).expect("Sol Ring entered");
     assert_eq!(counters_of(&s, ring, CounterKind::Phylactery), 0);
     assert!(permanent_of(&s, now(&s, entering[0])).is_none());
+}
+
+/// Grave Titan: deathtouch, and two 2/2 Zombies when it enters and again
+/// each time it attacks.
+#[test]
+fn grave_titan_makes_two_zombies_on_enter_and_on_attack() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::keywords,
+        play::{attack_with, cast, settle},
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Grave Titan"]);
+    cast(&mut s, "Grave Titan");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 2);
+    let titan = s.battlefield_permanents_named(0, "Grave Titan")[0];
+    assert!(keywords(&s, titan).has(Keyword::Deathtouch));
+    clear_summoning_sickness(&mut s, titan);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, titan);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 4);
+}
+
+/// Steel Overseer counts only your artifact creatures, itself included.
+#[test]
+fn steel_overseer_pumps_each_artifact_creature_you_control_including_itself() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::counters_of;
+    use crate::support::play::{activate, settle};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&[
+        "Steel Overseer",
+        "Foreboding Statue",
+        "Gray Ogre",
+        "Sol Ring",
+    ]);
+    let overseer = s.force_permanent_on_battlefield(0, "Steel Overseer");
+    let statue = s.force_permanent_on_battlefield(0, "Foreboding Statue");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let theirs = s.force_permanent_on_battlefield(1, "Foreboding Statue");
+    clear_summoning_sickness(&mut s, overseer);
+    activate(&mut s, overseer, 0);
+    settle(&mut s);
+    let plus =
+        |s: &crate::support::game::Scenario, id| counters_of(s, id, CounterKind::PlusOnePlusOne);
+    assert_eq!(plus(&s, overseer), 1);
+    assert_eq!(plus(&s, statue), 1);
+    assert_eq!(plus(&s, ogre), 0);
+    assert_eq!(plus(&s, ring), 0);
+    assert_eq!(plus(&s, theirs), 0);
+}
+
+#[test]
+fn autumns_veil_protects_a_later_creature_from_counterspell_but_not_mana_tithe() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{top_spell, zone_of},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::agent::action::ActionType;
+    for (counter, expected) in [
+        ("Counterspell", ZoneType::Battlefield),
+        ("Mana Tithe", ZoneType::Graveyard),
+    ] {
+        let mut s = five_color_setup(&["Autumn's Veil", "Elvish Mystic", counter]);
+        cast(&mut s, "Autumn's Veil");
+        pay_rest(&mut s);
+        settle(&mut s);
+        let response = force_new_card_in_hand(&mut s, 1, counter);
+        let elf = cast(&mut s, "Elvish Mystic");
+        pay_rest(&mut s);
+        let spell = top_spell(&s).object;
+        s.pass_priority();
+        cast_card(&mut s, response);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        pay_rest(&mut s);
+        if counter == "Mana Tithe" {
+            s.pass_priority();
+            s.pass_priority();
+            assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        } else {
+            resolve_top(&mut s);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, elf), Some(expected));
+        assert_eq!(zone_of(&s, response), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn sun_titan_returns_a_cheap_permanent_card_and_skips_spells_and_big_cards() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::library_card,
+        play::{enter_until_target, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Sun Titan", "Gray Ogre", "Serra Angel", "Lightning Bolt"]);
+    let ogre = library_card(&s, 0, "Gray Ogre");
+    let angel = library_card(&s, 0, "Serra Angel");
+    let bolt = library_card(&s, 0, "Lightning Bolt");
+    let land = library_card(&s, 0, "Mountain");
+    let [ogre, angel, bolt, land] =
+        [ogre, angel, bolt, land].map(|card| move_card(&mut s, card, ZoneType::Graveyard));
+    enter_until_target(&mut s, "Sun Titan");
+    let offered = crate::support::inspect::offered_targets(&s);
+    let card = Target::GraveyardCard;
+    assert!(offered.contains(&card(ogre)) && offered.contains(&card(land)));
+    assert!(!offered.contains(&card(angel)) && !offered.contains(&card(bolt)));
+    assert!(s.choose_target(card(land)));
+    settle(&mut s);
+    assert!(crate::support::inspect::permanent_of(&s, land).is_some());
+}
+
+#[test]
+fn sword_of_vengeance_equips_for_three_with_four_keywords() {
+    use crate::support::{
+        inspect::{keywords, permanent_named},
+        play::spend_colorless,
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Sword of Vengeance", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.set_player_mana_pool(0, "8");
+    cast(&mut s, "Sword of Vengeance");
+    settle(&mut s);
+    let sword = permanent_named(&s, "Sword of Vengeance");
+    crate::support::play::activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(giant).pt(), (5, 3));
+    let k = keywords(&s, giant);
+    for keyword in [
+        Keyword::FirstStrike,
+        Keyword::Vigilance,
+        Keyword::Trample,
+        Keyword::Haste,
+    ] {
+        assert!(k.has(keyword), "{keyword:?}");
+    }
 }

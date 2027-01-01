@@ -19,6 +19,7 @@ export interface CardFace {
   keywords: string[] | null;
   power: number | null;
   toughness: number | null;
+  printed_defense?: number;
   prototype?: { power: number; toughness: number };
 }
 

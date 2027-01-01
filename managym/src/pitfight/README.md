@@ -1,8 +1,11 @@
 # Headless 1v1 Pitfight
 
-`managym::pitfight` is an internal Rust module for playing one closed-decklist
-game on `managym::Env`. The host submits two builds from the pinned 250-card
-Crucible pool and reads the result and carryover values at game end.
+`managym::pitfight` is an internal Rust module for playing one 1v1 Pitfight
+game on `managym::Env`. By default, the host submits two builds from the pinned
+250-card Crucible pool with closed decklists (`DecklistDisclosure::Closed`) and
+reads the result and carryover values at game end. Hosts can also supply an
+explicit `CardPool` from Managym's supported catalog and choose
+`DecklistDisclosure::Open` or `Closed` per match via `FightOptions`.
 Ordinary games omit the format from replay and state digests.
 
 ## Run the headless example
@@ -72,15 +75,80 @@ let result = pitfight::FightResult::read(&env);
 `pitfight::FightResult::read` returns `None` for an unfinished Fight or an
 ordinary game.
 
+### Custom card pools and build visibility
+
+To override the default Crucible pool or enable open build lists, build a
+`pitfight::CardPool` from Managym's supported non-Conspiracy catalog and pass
+`pitfight::FightOptions` to `Fight::setup_with` (or validate one seat alone
+with `SeatBuild::admit_with`):
+
+```rust
+use managym::{
+    pitfight::{self, BasicLand::*, CardPool, DecklistDisclosure, Fight, FightOptions, SeatBuild},
+    Env,
+};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let options = FightOptions {
+        pool: CardPool::new([
+            "Shock", "Llanowar Elves", "Giant Growth", "Serra Angel",
+            "Delver of Secrets // Insectile Aberration", "Opt", "Unsummon", "Disenchant",
+        ])?,
+        decklists: DecklistDisclosure::Open,
+    };
+    let seat = |hand: [&str; 3], basics, spare: &str| SeatBuild {
+        hand: hand.map(String::from).into(),
+        basics,
+        sideboard: vec![spare.into()],
+        treasures: 0,
+        poison: 0,
+        upgrades: vec![],
+    };
+    let builds = [
+        seat(["Shock", "Llanowar Elves", "Giant Growth"], [Mountain, Forest, Forest], "Serra Angel"),
+        seat(["Delver of Secrets", "Opt", "Unsummon"], [Island; 3], "Disenchant"),
+    ];
+
+    // Optional before pairing. setup_with validates both seats.
+    builds[0].admit_with(3, &options.pool)?;
+    let fight = Fight { stage: 3, builds };
+    let mut env = Env::new(7, true, false);
+    env.reset(fight.setup_with(&options)?)?;
+
+    let opponent = pitfight::build_list(&env, 1, 0).ok_or("missing open list")?;
+    assert_eq!(opponent.main[0].name, "Delver of Secrets");
+    assert_eq!(opponent.sideboard[0].name, "Disenchant");
+    Ok(())
+}
+```
+
+Use `..FightOptions::default()` to override just one setting.
+`Fight::setup()` and `SeatBuild::admit(stage)` use the default Crucible pool.
+
+`pitfight::build_list(&env, owner, viewer)` returns the submitted `main` and
+`sideboard` as `BuildListEntry { oracle_id, name, count }` rows sorted by name.
+Each seat can read its own list. The function returns `None` for a closed
+opponent list, an invalid seat, or a game outside Pitfight. Any card added to a
+player's hand from an opened sealed pack is excluded from both `build_list` and
+`submitted_slots`.
+
+When either seat's submitted build includes a card that opens a sealed pack
+(such as Booster Tutor), `Fight::setup_with` attaches `SealedPacks::Cube` built
+from `options.pool`, drawing `min(15, pool.len())` cards per opened pack from
+`state.rng` ([sealed booster packs](../../../docs/engine.md#sealed-booster-packs)).
+When neither submitted build can open a pack, `sealed_packs` stays `None` even
+if `options.pool` contains pack-opening cards, keeping existing Fight digests
+unchanged.
+
 ### Card and Upgrade identifiers
 
-- **`hand` and `sideboard`** entries identify cards in the pinned 250-card
-  Crucible pool (`pool.tsv`, byte-identical to
-  `.lf/wave/coverage/targets/crucible.tsv`). Each entry may be the card's pinned
-  Scryfall Oracle ID, its `managym` catalog name (`"Bonecrusher Giant"`,
-  `"Consign // Oblivion"`), or its Scryfall pool name
-  (`"Bonecrusher Giant // Stomp"`). All three resolve to the same pinned Oracle
-  identity for validation and duplicate detection.
+- **`CardPool::new`, `hand`, and `sideboard`** accept Oracle IDs, catalog names
+  (`"Bonecrusher Giant"`), and combined face names (`"Bonecrusher Giant // Stomp"`).
+  Repeated entries count once per Oracle ID in the pool. Each seat may submit
+  a card only once across hand and sideboard.
+- **`pitfight::catalog_card(entry)`** looks up a supported non-Conspiracy card.
+  Use `pool.resolve(entry)` to restrict the lookup to the active pool. Both
+  return `Option<PoolCard>`. Call `card.faces()` for names in printed order.
 - **`pitfight::SeatBuild.upgrades`** accepts a list of `pitfight::Upgrade` values.
   Set `kind` to `UpgradeKind::BragosFavor`, `ImmediateAction`,
   `MuzziosPreparations` or `UnexpectedPotential`. Set `revealed` to true for
@@ -89,11 +157,12 @@ ordinary game.
   the named card separately in `card.chosen` (`ValueChoice::CardName` in Rust,
   `"card name Great Sable Stag"` in Python). The reveal action pairs both
   names in its label, e.g. `Immediate Action (Great Sable Stag)`.
-- **`pitfight::Upgrade.chosen_name`** names a single card face from the pinned
-  Crucible pool per CR 201.4f (`"Bonecrusher Giant"`, `"Stomp"`, `"Consign"`,
-  `"Oblivion"`), matching `NameVocabulary` and `SourceRelation::ChosenName`.
-  Combined `"A // B"` strings are rejected so an Upgrade never silently fails to
-  match spells or permanents.
+- **`pitfight::Upgrade.chosen_name`** names a single card face from the active
+  `CardPool` per CR 201.4f (`"Bonecrusher Giant"`, `"Stomp"`, `"Consign"`,
+  `"Oblivion"`, `"Insectile Aberration"`, `"Claim Territory"`), matching
+  `NameVocabulary` and `SourceRelation::ChosenName`. Combined `"A // B"`
+  strings are rejected so an Upgrade never silently fails to match spells or
+  permanents.
 - **`pitfight::FightResult`** carries only post-Fight facts the host cannot read
   directly from `Env`:
   - `outcome`: `pitfight::Outcome::Winner(seat)` or `pitfight::Outcome::Draw { mandatory_loop }`
@@ -106,16 +175,18 @@ ordinary game.
     each face-up Upgrade at game end (previously revealed or revealed during this
     Fight), never exposing unrevealed Upgrades
   - `final_poison`: `[u32; 2]` — each seat's poison counter total at game end
-- **`pitfight::pool()`** iterates the 250 pinned Crucible `PoolCard` entries
-  (`oracle_id`, pool name, and face names in printed order) from the single
-  canonical `pool.tsv` reader.
+- **`pitfight::pool()` and `pitfight::pool_names()`** always read the pinned
+  Crucible pool in `pool.tsv` (byte-identical to
+  `.lf/wave/coverage/targets/crucible.tsv`). Use `pool.cards()` for a custom pool.
 - **`pitfight::submitted_slots(&env, viewer)`** maps visible JSON object
   IDs (`card.id`, `permanent.id`, `stack_object.card.id`, or
   `sideboard_card.candidate_id`) to the corresponding
   `pitfight::Slot { seat, section, index }` (`Hand`, `Sideboard`, `Basic`, or
   `Upgrade`). Sideboard indices follow canonical catalog name order. Other
-  indices follow submission order. The map omits tokens, copies, hidden opponent cards,
-  face-down aliases, and an opponent's unrevealed Upgrade.
+  indices follow submission order (with starting basics ordered before hand
+  cards when a custom pool includes a basic land). The map omits tokens,
+  copies, hidden opponent cards, face-down aliases, and an opponent's
+  unrevealed Upgrade.
 
 Turn counts, life totals, and `state_digest()` are read directly from `Env`.
 
@@ -137,7 +208,8 @@ below say otherwise (Companion legality).
 
 Inside a Fight, `managym` enforces:
 
-- **Pinned 250-card Crucible pool:** resolved by Oracle ID via `CardSets::key_by_oracle_id`.
+- **Card pool** defaults to the 250 Crucible cards. Hosts can supply any
+  nonempty subset of supported non-Conspiracy cards.
 - **Starting life:** `10` (CR 103.4 override).
 - **Starting battlefield:** each seat's 3 chosen basic lands (`Plains`, `Island`,
   `Swamp`, `Mountain`, `Forest`; repeats allowed) plus carried-over `treasures` as
@@ -158,14 +230,15 @@ Inside a Fight, `managym` enforces:
   applies at `>= 10`).
 - **Sideboard:** unused pool cards live outside the game (`Player.sideboard`, CR
   400.11) for Wishes (`Living Wish`, `Cunning Wish`) and Companions (`Jegantha`,
-  `Kaheera`, `Lurrus`, `Obosh`, `Umori`, `Zirda`).
+  `Kaheera`, `Lurrus`, `Obosh`, `Umori`, `Zirda`). Opened sealed-pack cards stay
+  separate from `Player.sideboard` and cannot be fetched by Wishes or Learn.
 - Base Upgrades follow the engine's [Hidden Agenda rules](../../../docs/engine.md#conspiracies-and-hidden-agenda).
   Only the owner sees a face-down Upgrade and can turn it face up at priority
   (CR 315.7, 116.2j, 702.106c, 905.4a). Its ability takes effect immediately.
   Pitfight sets `FormatRules.reveal_command_at_end = false` so unrevealed
   Upgrades stay hidden after the Fight.
-- **Visibility and concession:** closed decklists (`DecklistMode::Closed`);
-  no concede action is offered.
+- **Decklists** are closed unless the host selects `DecklistDisclosure::Open`.
+  Neither mode offers a concede action.
 
 ### Resolved Primer vs pitfightmtg.com differences
 
@@ -199,36 +272,56 @@ Inside a Fight, `managym` enforces:
 
 ## Validation, privacy, and replay
 
-`pitfight::Fight::setup()` treats all inputs as untrusted and returns `Err(AgentError)`
-without panicking when:
+`CardPool::new`, `SeatBuild::admit_with`, and `Fight::setup_with` (plus the
+default `admit` / `setup` methods) treat all inputs as untrusted and return
+`Err(AgentError)` without panicking when:
 
+- a custom pool is empty (`"Pitfight card pool must not be empty"`) or contains
+  an unknown, unsupported, Conspiracy, or back-face-only entry
+  (`"unsupported Pitfight pool card: <entry>"`)
 - `stage` is outside `3..=7` (`"Pitfight stage must be 3 through 7"`)
 - `hand.len() != stage`
 - `poison >= 10`
-- any `hand` or `sideboard` card is missing from the pinned 250-card Crucible pool
-  or unsupported (`"unknown Pitfight card: <entry>"`)
+- any `hand` or `sideboard` card is missing from the active `CardPool` or
+  unsupported (`"unknown Pitfight card: <entry>"`)
 - any card appears more than once across a seat's `hand` + `sideboard` (singleton
-  enforced per seat; cross-seat draft uniqueness belongs to the host)
-- any `pitfight::Upgrade.chosen_name` is not a legal single card/face name in the
-  pinned Crucible pool
+  enforced per seat under every pool; cross-seat draft uniqueness belongs to
+  the host)
+- any `pitfight::Upgrade.chosen_name` is not a legal single card/face name in
+  the active `CardPool`
 
-**Viewer privacy:** Every per-viewer surface (`Observation`, `DecisionView`, text
-observation, and `PolicyInput` for both `card_frames=false` and `card_frames=true`)
-hides the opponent's hand, sideboard, and face-down Upgrades (including chosen names).
-A seat sees its own face-down Upgrades and chosen names; once turned face up, an
-Upgrade is visible to both viewers. [World sampling](../../../docs/engine.md#conspiracies-and-hidden-agenda)
-rejects a viewer while any opposing Upgrade remains hidden, even at game end
-because Pitfight sets `reveal_command_at_end` to `false`.
+**Viewer privacy:**
+
+- **Closed** hides the opponent’s submitted hand and sideboard.
+- **Open** exposes submitted counts via `pitfight::build_list` and decklist
+  counts in `Observation` (`main_counts`, `unseen_counts`, `sideboard_counts`,
+  `remaining_sideboard_counts`). Subtracting the three starting basics from
+  `main` reveals the entire starting hand as a multiset.
+- **Private in both modes:** face-down Upgrades and their chosen names,
+  unrevealed opponent hand/sideboard object identities, and hand submission
+  order remain hidden across `Observation`, `DecisionView`, text observation,
+  `PolicyInput` (`card_frames=false/true`), `build_list`, `submitted_slots`,
+  and `FightResult` through terminal state (`reveal_command_at_end == false`).
+  A seat sees its own face-down Upgrades and chosen names; once turned face up,
+  an Upgrade is visible to both viewers.
+  [World sampling](../../../docs/engine.md#conspiracies-and-hidden-agenda)
+  rejects a viewer while any opposing Upgrade remains hidden — even in open
+  mode and at game end.
 
 **Replay:** Pitfight uses `GameSnapshot::to_replay_json` and
 `GameSnapshot::from_replay_json` (`managym-snapshot-v1`), serializing the format
-start under an optional `format` key and starting Upgrades under
-`PlayerConfig.command` (with `FormatRules.reveal_command_at_end` defaulting to
-`false` and omitted when false). The trusted replay includes private builds
-and submitted hand order so that visible card IDs reproduce on later casts.
-Only share viewer projections with players. Ordinary Magic replays omit `format`
-and `command` and round-trip byte-for-byte within the same catalog. Readers that
-predate the optional `format` key reject Pitfight replays.
+start under an optional `format` key, starting Upgrades under
+`PlayerConfig.command`, and `DecklistDisclosure` under
+`player_configs[].disclosure` (omitted when open, `"closed"` when closed;
+`FormatRules.reveal_command_at_end` defaults to `false` and is omitted when
+false). No snapshot schema change is needed for custom pools or open visibility:
+`GameSnapshot::from_replay_json` restores custom-pool and open Fights directly
+from the admitted cards in the snapshot without needing a `CardPool`. The
+trusted replay includes private builds and submitted hand order so that visible
+card IDs reproduce on later casts. Only share viewer projections with players.
+Ordinary Magic replays omit `format` and `command` and round-trip byte-for-byte
+within the same catalog. Readers that predate the optional `format` key reject
+Pitfight replays.
 
 ### Snapshot compatibility
 

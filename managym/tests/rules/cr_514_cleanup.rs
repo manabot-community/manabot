@@ -138,3 +138,24 @@ fn cr_514_3a_turn_history_holds_during_cleanup_priority() {
     assert!(history.taken_this_turn());
     assert!(!offers_ability(&mut s, ogre, 0));
 }
+
+#[test]
+fn cr_514_3a_discarding_a_madness_card_opens_cleanup_priority() {
+    use crate::support::{inspect::zone_of, play::select_card};
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Basking Rootwalla"]);
+    s.advance_to_active_step(0, StepKind::End);
+    for _ in 0..7 {
+        force_new_card_in_hand(&mut s, 0, "Forest");
+    }
+    let card = force_new_card_in_hand(&mut s, 0, "Basking Rootwalla");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    select_card(&mut s, card);
+    assert_eq!(s.current_step(), StepKind::Cleanup);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+}

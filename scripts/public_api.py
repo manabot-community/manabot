@@ -24,9 +24,12 @@ import warnings
 
 from pydantic import BaseModel, Field
 
-from manabot.infra.files import atomic_json
-
 ROOT = Path(__file__).resolve().parents[1]
+if not __package__ and sys.path[:1] != [str(ROOT)]:
+    sys.path.insert(0, str(ROOT))
+
+from manabot.infra.files import atomic_json  # noqa: E402
+
 SNAPSHOT = ROOT / "tests/public_api.json"
 RECORD = "uv run python scripts/public_api.py record"
 PUBLIC_MODULES = (
@@ -326,6 +329,8 @@ def stub_class(
                     and ast.unparse(item.annotation.value) == "NotRequired"
                 )
                 member = Symbol(kind="field", required=not optional)
+            elif item.target.id.startswith("_"):
+                continue
             else:
                 member = Symbol(kind="attribute")
             member.deprecated = item.lineno in marked

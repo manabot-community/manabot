@@ -40,10 +40,16 @@ an unknown name fails before anything is written.
   copy `managym/cards` into the scratch root in place of the symlink. Remove
   the only literal for a card in its set test file. Run `coverage.py report`
   and check for exit 1 and an `admitted_untested` line naming that file on stderr.
-- `refresh_printings.py` writes into `<root>/managym/cards/src/printings`, so run it in a
-  scratch root too (copy `scripts/cards`, `managym/cards/src`, `managym/cards/data` and
-  `managym/cards/tests`). Compare uncollated booster membership using column 4
-  of the printing records. A line diff also shows bulk-data drift.
+- `refresh_printings.py` reads `<root>/managym/cards/data` via `scripts/card_tests.py`
+  and writes into `<root>/managym/cards/src/printings`, so run it in a scratch root too
+  (copy `scripts/card_tests.py`, `scripts/cards`, `managym/cards/src`,
+  `managym/cards/data` and `managym/cards/tests`). To exercise stale-extension
+  detection offline without rebuilding, add a card or change a `scryfall_id` in the
+  scratch `managym/cards/data/<set>.json` and run `refresh_printings.py` (even with no
+  bulk cache): expect a `ValueError` naming the mismatched card key and
+  `uv run python scripts/build_managym_extension.py`, with `src/printings/` unchanged.
+  With matching data, compare uncollated booster membership using column 4 of the
+  printing records; a line diff also shows bulk-data drift.
 - `--set` accepts any case; an unknown code fails "Unknown target or authored
   set"; a non-target authored set (`lea`) prints Admitted/Tested only and
   refuses `--missing`.

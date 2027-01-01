@@ -131,6 +131,12 @@ fn sen_triplets_opens_the_opponents_hand_to_its_controller() {
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::Main);
     assert!(can_cast(&s, mine), "own hand still castable");
+    let view = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert!(view
+        .agent
+        .effects
+        .iter()
+        .any(|e| e.description.as_deref() == Some("You may play cards from your opponents' hand")));
     assert!(can_cast(&s, spell), "opponent's hand spell is castable");
     assert!(can_play_land(&s, land), "opponent's hand land is playable");
 }
@@ -580,4 +586,208 @@ fn soul_manipulation_can_do_both_modes() {
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, angel), Some(ZoneType::Hand));
+}
+
+/// Bloodbraid Elf's cascade exiles to the first cheaper nonland card and
+/// casts it free; the rest go to the bottom.
+#[test]
+fn bloodbraid_elf_cascades_into_a_cheaper_spell() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, pin_top},
+        inspect::zone_of,
+        play::{cast_card, choose, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Bloodbraid Elf", "Forest", "Gray Ogre", "Hill Giant"]);
+    let elf = move_to_hand(&mut s, "Bloodbraid Elf");
+    let pinned = pin_top(&mut s, &["Forest", "Hill Giant", "Gray Ogre"]);
+    cast_card(&mut s, elf);
+    spend_colorless(&mut s);
+    while s.action_space().kind == ActionSpaceKind::Priority
+        && s.game().state.stack_objects.len() > 1
+    {
+        s.pass_priority();
+    }
+    // Hill Giant costs as much as the Elf, so cascade passes it for the Ogre.
+    let ogre = crate::support::inspect::now(&s, pinned[2]);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    assert!(!s
+        .battlefield_permanents_named(0, "Bloodbraid Elf")
+        .is_empty());
+}
+
+/// 2021-06-18 ruling (CR 708.4/702.85a): cascade compares a split card's
+/// combined mana value, so Consign // Oblivion (7) is passed over, while
+/// Life // Death (3) is cheaper than the Elf and one half may be cast.
+#[test]
+fn bloodbraid_elf_cascade_uses_a_split_cards_combined_mana_value() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, pin_top},
+        inspect::zone_of,
+        play::{cast_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Bloodbraid Elf", "Consign // Oblivion", "Life // Death"]);
+    let elf = move_to_hand(&mut s, "Bloodbraid Elf");
+    let pinned = pin_top(&mut s, &["Consign // Oblivion", "Life // Death"]);
+    cast_card(&mut s, elf);
+    spend_colorless(&mut s);
+    while s.action_space().kind == ActionSpaceKind::Priority
+        && s.game().state.stack_objects.len() > 1
+    {
+        s.pass_priority();
+    }
+    let consign = crate::support::inspect::now(&s, pinned[0]);
+    let life = crate::support::inspect::now(&s, pinned[1]);
+    let offered = s.action_space().actions.clone();
+    assert!(
+        !offered
+            .iter()
+            .any(|a| matches!(a, Action::CastSpell { object, .. } if *object == consign)),
+        "combined mana value 7 is not cheaper than the Elf"
+    );
+    assert!(
+        offered.iter().any(|a| matches!(
+            a,
+            Action::CastSpell { object, profile: managym::state::card::SpellProfile::SplitLeft, .. }
+                if *object == life
+        )),
+        "Life (combined value 3) may be cast as one half"
+    );
+    let pick = offered
+        .iter()
+        .position(|a| matches!(a, Action::CastSpell { object, .. } if *object == life))
+        .unwrap();
+    s.step_action(pick);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, life), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, consign), Some(ZoneType::Library));
+}
+
+/// Thopter Foundry sacrifices a nontoken artifact for a Thopter and 1 life;
+/// the Thopter token itself is not a legal sacrifice.
+#[test]
+fn thopter_foundry_sacrifices_nontoken_artifacts_for_thopters() {
+    use crate::support::{
+        inspect::card_of,
+        play::{activate, resolve_top, select_cost_cards},
+    };
+    let mut s = five_color_setup(&["Thopter Foundry", "Sol Ring"]);
+    let foundry = s.force_permanent_on_battlefield(0, "Thopter Foundry");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let ring_card = card_of(&s, ring);
+    let foundry_card = card_of(&s, foundry);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, foundry, 0);
+    select_cost_cards(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), 21);
+    assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
+    let sacrificed = [ring_card, foundry_card]
+        .iter()
+        .filter(|c| zone_of(&s, **c) == Some(ZoneType::Graveyard))
+        .count();
+    assert_eq!(sacrificed, 1);
+}
+
+/// Thopter Foundry may sacrifice itself to pay its own cost (ruling
+/// 2020-08-07), and the Thopter token it makes is never a legal sacrifice
+/// (the cost reads "nontoken").
+#[test]
+fn thopter_foundry_may_sacrifice_itself_and_never_a_token() {
+    use crate::support::{
+        inspect::{card_of, offered_cards},
+        play::{activate, resolve_top, select_card},
+    };
+    let mut s = five_color_setup(&["Thopter Foundry", "Sol Ring"]);
+    let foundry = s.force_permanent_on_battlefield(0, "Thopter Foundry");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let foundry_card = card_of(&s, foundry);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, foundry, 0);
+    assert!(offered_cards(&s).contains(&foundry_card));
+    select_card(&mut s, foundry_card);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, foundry_card), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(0), 21);
+    let thopters = s.battlefield_permanents_named(0, "Thopter Token");
+    assert_eq!(thopters.len(), 1);
+
+    // The new Thopter is an artifact token: with the Foundry gone it is not offered.
+    let ring = card_of(&s, s.battlefield_permanents_named(0, "Sol Ring")[0]);
+    let again = s.force_permanent_on_battlefield(0, "Thopter Foundry");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, again, 0);
+    let token_card = card_of(&s, thopters[0]);
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&ring));
+    assert!(!offered.contains(&token_card));
+}
+
+mod qasali_pridemage {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, zone_of},
+        play::{activate, resolve_top},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn exalted_counts_declared_attackers() {
+        crate::support::cards::exalted_counts_declared_attackers("Qasali Pridemage");
+    }
+
+    #[test]
+    fn sacrifices_itself_to_destroy_an_artifact_or_enchantment() {
+        let mut s = five_color_setup(&["Qasali Pridemage", "Sol Ring"]);
+        let pridemage = s.force_permanent_on_battlefield(0, "Qasali Pridemage");
+        clear_summoning_sickness(&mut s, pridemage);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let (pridemage_card, ring_card) = (card_of(&s, pridemage), card_of(&s, ring));
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, pridemage, 0);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(ring)));
+        resolve_top(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, pridemage_card)),
+            Some(ZoneType::Graveyard)
+        );
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, ring_card)),
+            Some(ZoneType::Graveyard)
+        );
+    }
+}
+
+#[test]
+fn bloodbraid_elf_cascades_into_the_creature_just_put_on_the_bottom() {
+    use crate::support::{
+        game::{move_to_hand, shorten_library},
+        inspect::card_of,
+        play::{cast_card, select_card},
+    };
+    let mut s = five_color_setup(&["Bloodbraid Elf", "The Spot's Portal", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let elf = move_to_hand(&mut s, "Bloodbraid Elf");
+    let portal = move_to_hand(&mut s, "The Spot's Portal");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    shorten_library(&mut s, 0, 0);
+    cast_card(&mut s, portal);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+    cast_card(&mut s, elf);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, card);
+    settle(&mut s);
+    for id in [card, elf] {
+        assert_eq!(zone_of(&s, id), Some(ZoneType::Battlefield));
+    }
 }

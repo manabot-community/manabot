@@ -11,6 +11,18 @@
       "reason": "Creator-set N/N token: endure N creates an N/N white Spirit creature token (CR 701.63a) and sets its base over the 0/0 definition (CR 111.3, not a CDA); ttdm #9 prints */* with no CDA text."
     }
   },
+  "90f6d606-55ca-4431-ae61-5d4f05259403": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Misty Salon (Smoky Lounge // Misty Salon, dsk) and Unwilling Vessel (dsk) create an X/X blue Spirit creature token with flying and set its base over the 0/0 definition (CR 111.3, 709.5, not a CDA); tdsk prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Misty Salon (Smoky Lounge // Misty Salon, dsk) and Unwilling Vessel (dsk) create an X/X blue Spirit creature token with flying and set its base over the 0/0 definition (CR 111.3, 709.5, not a CDA); tdsk prints */* with no CDA text."
+    }
+  },
   "d791c7af-1ba7-45ab-ad0c-be9ebc9e51f9": {
     "power": {
       "engine": "0",
@@ -45,6 +57,80 @@
       "engine": "0",
       "scryfall": "*",
       "reason": "Creator-set X/X token (CR 111.3): Devastating Summons (roe #140) sets its base toughness over the unset 0/0 definition. troe #2 uses a star placeholder without characteristic-defining text."
+    }
+  },
+  "1f5fc2cb-a172-418a-a0f3-1a63a5f1aa2c": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3). Nissa, Ascended Animist (one #175) sets its base power at resolution. tone #7 uses a star placeholder without characteristic-defining text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3). Nissa, Ascended Animist (one #175) sets its base toughness at resolution. tone #7 uses a star placeholder without characteristic-defining text."
+    }
+  },
+  "dc2dff97-a68b-497f-a004-1e14ba5116ea": {
+    "name": {
+      "engine": "Gingerbrute",
+      "scryfall": "Gingerbrute Token",
+      "reason": "CR 111.11 / WotC ruling 2026-08-21: Ginger, Queen of Sweets creates a token copy of the card Gingerbrute, which is named \"Gingerbrute\"; Scryfall tfrc #1 appends \" Token\"."
+    }
+  },
+  "30d12226-6417-4b98-beb5-89a36c774141": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3). Shark Typhoon (iko) sets its base power and toughness to X at creation; tiko prints */* with no characteristic-defining text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3). Shark Typhoon (iko) sets its base power and toughness to X at creation; tiko prints */* with no characteristic-defining text."
+    }
+  },
+  "6b76b7a4-f398-4bb4-833e-97ec0d4e581a": {
+    "type_line": {
+      "engine": "Token Land — Plains Island Swamp Mountain Forest",
+      "scryfall": "Token Land",
+      "reason": "Creator-defined token (CR 111.3): Overlord of the Hauntwoods creates a colorless Everywhere land token with every basic land type per its 2024-09-20 WotC ruling; tdsk #16 prints only 'Token Land'."
+    }
+  },
+  "008695e6-6d6f-4c16-bf05-377e8cc5f5ff": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Tumbleweed Rising and Dance of the Tumbleweeds (otj) create an X/X green Elemental creature token and set its base over the 0/0 definition (CR 111.3, not a CDA); totj #12 prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Tumbleweed Rising and Dance of the Tumbleweeds (otj) create an X/X green Elemental creature token and set its base over the 0/0 definition (CR 111.3, not a CDA); totj #12 prints */* with no CDA text."
+    }
+  },
+  "f92f2858-e524-4d23-b947-d4dff20e7f59": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: The Skullspore Nexus sets its base size from the total power of the dying nontoken creatures (CR 111.3, not a CDA); Scryfall prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: The Skullspore Nexus sets its base size from the total power of the dying nontoken creatures (CR 111.3, not a CDA); Scryfall prints */* with no CDA text."
+    }
+  },
+  "474c8cfe-71ce-46c7-8cf4-dfeae3c0e73b": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Mask of the Jadecrafter (bro) creates an X/X colorless Golem artifact creature token and sets its base over the 0/0 definition (CR 111.3, not a CDA); tbro prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Mask of the Jadecrafter (bro) creates an X/X colorless Golem artifact creature token and sets its base over the 0/0 definition (CR 111.3, not a CDA); tbro prints */* with no CDA text."
     }
   }
 }

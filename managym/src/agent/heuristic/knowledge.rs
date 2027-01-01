@@ -9,10 +9,10 @@ use crate::{
     cards::content_pack::default_content_pack,
     state::{
         ability::{
-            effect_target_requirements, Ability, Actor, ArithmeticOp, BoundController, CastFrom,
-            Condition, Effect, EffectValue, KeywordAction, ObjectClause, ObjectSelector,
-            PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
-            TriggerSubject, Whose,
+            effect_target_requirements, Actor, ArithmeticOp, BoundController, CastFrom, Condition,
+            Effect, EffectValue, KeywordAction, ObjectClause, ObjectSelector, PaymentCost,
+            PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+            TriggeredAbility, Whose,
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keyword, Keywords,
@@ -87,16 +87,14 @@ impl Damage {
                 self.add(right, repeat);
             }
             EffectValue::Objects { of, in_zone: None } => {
-                if let ObjectSelector::Each {
-                    clause,
-                    controller: None,
-                    ..
-                } = of.as_ref()
-                {
+                if let Some(clause) = match of.as_ref() {
+                    ObjectSelector::Each(each) if each.controller.is_none() => Some(&each.clause),
+                    _ => None,
+                } {
                     if let Some(predicate) =
                         clause.sole_battlefield_predicate(Whose::controlled_by(Actor::You))
                     {
-                        match predicate.card_type {
+                        match predicate.fast().card_type {
                             Some(CardType::Creature) => self.creatures += repeat,
                             Some(CardType::Land) => self.lands += repeat,
                             _ => {}
@@ -106,7 +104,8 @@ impl Damage {
                     if clause
                         .sole_zone_owner_predicate(ZoneType::Graveyard)
                         .is_some_and(|(owner, predicate)| {
-                            owner == Actor::You && predicate.subtype.as_deref() == Some("Lesson")
+                            owner == Actor::You
+                                && predicate.fast().subtype.as_deref() == Some("Lesson")
                         })
                     {
                         self.lessons += repeat;
@@ -288,18 +287,12 @@ impl Effects {
         if names_chosen_target(target) {
             self.polarity.include(polarity);
         }
-        if let ObjectSelector::Each {
-            clause,
-            controller,
-            max_mana_value,
-            ..
-        } = target
-        {
-            if clause.accepts_zone(ZoneType::Battlefield) {
+        if let ObjectSelector::Each(each) = target {
+            if each.clause.accepts_zone(ZoneType::Battlefield) {
                 self.sweep = Some(Sweep {
-                    clause,
-                    controller: *controller,
-                    max_mana_value: max_mana_value.as_deref(),
+                    clause: &each.clause,
+                    controller: each.controller,
+                    max_mana_value: each.max_mana_value.as_deref(),
                 });
             }
         }
@@ -355,6 +348,7 @@ impl Effects {
                 | Effect::ForEachTarget { effects }
                 | Effect::RepeatWhile { effects, .. }
                 | Effect::Simultaneously { effects }
+                | Effect::Sequence { effects }
                 | Effect::MayOnceEachTurn { effects } => {
                     self.visit(effects, kicked, weight, repeat);
                 }
@@ -397,7 +391,7 @@ impl Effects {
                         continue;
                     }
                     self.fetch |= *from == ObjectSelector::Zone(ZoneType::Library)
-                        && predicate.card_type == Some(CardType::Land);
+                        && predicate.fast().card_type == Some(CardType::Land);
                     self.visit(effects, kicked, weight, repeat);
                     self.visit(if_declined, kicked, 0.25 * weight, repeat);
                 }
@@ -506,10 +500,16 @@ impl Effects {
                 }
                 Effect::Prepare { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Unprepare { what } => self.mark(what, Polarity::Harmful),
+                Effect::LinkExiled { .. } => {}
                 Effect::Unattach { what } => self.mark(what, Polarity::Harmful),
-                Effect::Harness { what } => self.mark(what, Polarity::Beneficial),
+                Effect::ChooseRingBearer { what } | Effect::Harness { what } => {
+                    self.mark(what, Polarity::Beneficial)
+                }
                 Effect::Suspect { what } => self.mark(what, Polarity::Harmful),
-                Effect::Connive { what } => self.mark(what, Polarity::Beneficial),
+                Effect::Unsuspect { what } => self.mark(what, Polarity::Beneficial),
+                Effect::Monstrosity { what, .. } => self.mark(what, Polarity::Beneficial),
+                Effect::Connive { what, .. } => self.mark(what, Polarity::Beneficial),
+                Effect::Explore { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Endure { what, .. } => self.mark(what, Polarity::Beneficial),
                 Effect::Untap { what } => {
                     self.mark(what, Polarity::Beneficial);
@@ -620,7 +620,7 @@ impl Effects {
                     self.tokens += weight * repeat as f32 * estimate(count)
                 }
                 Effect::Investigate { .. } => self.tokens += weight * repeat as f32,
-                Effect::ManifestDread => self.tokens += weight,
+                Effect::ManifestDread | Effect::Cloak => self.tokens += weight,
                 // An Army grows by N counters: about one 2/2 per two.
                 Effect::Amass { count, .. } => {
                     self.tokens += weight * repeat as f32 * estimate(count) / 2.0
@@ -715,7 +715,7 @@ impl Profile {
             attached_restrictions: Vec::new(),
         };
         for ability in &p.abilities {
-            let Ability::Triggered {
+            let TriggeredAbility {
                 condition, program, ..
             } = ability;
             let trigger = Effects::compile_program(program, false);

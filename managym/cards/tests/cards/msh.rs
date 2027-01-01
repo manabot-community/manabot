@@ -1053,7 +1053,21 @@ fn atlantis_attacks_with_teamwork_makes_a_leviathan_and_bounces() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
     hand_card(&mut s, "Atlantis Attacks", "5UU");
+    let prompt = s.game().decision_context(PlayerId(0)).unwrap().pending;
+    assert!(
+        prompt
+            .iter()
+            .any(|line| line.contains("If it was cast using teamwork, choose all")),
+        "{prompt:?}"
+    );
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    // Control: the announcement and stack show both selected effects without the rider.
+    let pending = s.game().decision_context(PlayerId(0)).unwrap().pending;
+    let selected = pending
+        .iter()
+        .find_map(|line| line.strip_prefix("Chosen modes: "))
+        .unwrap();
+    assert!(!selected.contains("teamwork"), "{selected}");
     // Target yourself for the token and the opposing Ogre for the bounce.
     while has_action(&s, |a| matches!(a, Action::ChooseTarget { .. })) {
         let player = has_action(&s, |a| {
@@ -1092,6 +1106,15 @@ fn atlantis_attacks_with_teamwork_makes_a_leviathan_and_bounces() {
             |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
         );
     }
+    let view = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(
+        view.stack_objects[0].description,
+        Some(format!("Atlantis Attacks — {selected}"))
+    );
+    assert_eq!(
+        view.continuation[0].program_description.as_deref(),
+        Some(selected)
+    );
     settle(&mut s);
     assert!(gone(&s, foe), "bounced to its owner's hand");
     let leviathans = s.battlefield_permanents_named(0, "Leviathan Token");
@@ -1700,7 +1723,7 @@ fn loki_laufeyson_copy_keeps_teamwork_and_both_modes() {
     assert!(spells
         .iter()
         .all(|spell| spell.announced_costs.has_optional_additional_cost()
-            && spell.chosen_modes.len() == 2));
+            && spell.bound.chosen_modes().len() == 2));
 }
 
 /// CR 608.2h: Loki's delayed copy still reads his last known power after he
@@ -2108,7 +2131,7 @@ fn the_incredible_hulk_enrage_grows_and_extra_combats_only_when_attacking() {
     bolt(&mut s, hulk);
     settle(&mut s);
     assert_eq!(counters(&s, hulk), 1);
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
 
     clear_summoning_sickness(&mut s, hulk);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -2118,7 +2141,7 @@ fn the_incredible_hulk_enrage_grows_and_extra_combats_only_when_attacking() {
     settle(&mut s);
     assert_eq!(counters(&s, hulk), 2);
     assert!(!tapped(&s, hulk));
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
 }
 
 /// A dying attacking Hulk still earns the extra combat: enrage reads his last
@@ -2143,7 +2166,7 @@ fn the_incredible_hulk_dying_while_attacking_still_grants_the_extra_combat() {
     bolt(&mut s, hulk);
     settle(&mut s);
     assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
     let _ = permanent;
 }
 
@@ -2180,8 +2203,10 @@ fn tony_stark_takes_an_artifact_from_the_top_four() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     // The reveal is public: it is in the event log and the viewer ledger now
     // knows Sol Ring is in Tony's controller's hand.
-    let ring = s.game().state.players[0]
-        .known_hand
+    let ring = s
+        .game()
+        .state
+        .fixture_hand(0)
         .iter()
         .find(|(_, n)| **n == 1)
         .map(|(definition, _)| *definition)
@@ -8179,7 +8204,6 @@ fn hawkeye_offers_at_most_three_payments_and_one_reflexive_trigger() {
     );
     let before = hand(&s, 0).len();
     choose_mode(&mut s, 2);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert_eq!(modes_offered(&s), [0, 1, 2]);
     choose_mode(&mut s, 1);
     // Modes are chosen in printed order, and no more than X of them.
@@ -8236,7 +8260,6 @@ fn hawkeye_explosive_with_loki(loki_seat: usize) -> (usize, usize) {
     crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
     let before = hand(&s, loki_seat).len();
     choose_mode(&mut s, 1);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     choose_mode(&mut s, 1);
     settle_with_targets(
         &mut s,
@@ -8786,7 +8809,7 @@ fn powerful_broker_does_not_trigger_proliferate_watchers() {
         play::activate,
     };
     use managym::state::{
-        ability::{Ability, Actor, Effect, KeywordAction, TriggerCondition},
+        ability::{Actor, Effect, KeywordAction, TriggerCondition, TriggeredAbility},
         game_object::Target,
         permanent::CounterKind,
     };
@@ -8797,7 +8820,7 @@ fn powerful_broker_does_not_trigger_proliferate_watchers() {
     inject_ability(
         &mut s,
         tam_object,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::Performs {
                 who: Actor::You,
                 any_of: vec![KeywordAction::Proliferate],
@@ -10672,9 +10695,10 @@ fn vision_quest_puts_an_artifact_creature_onto_the_battlefield_with_x_counters()
         cast_card(&mut s, card);
         choose_mode(&mut s, x);
         resolve_top(&mut s);
-        // Chosen on resolution (CR 608.2d): option 0 searches the graveyard
-        // only; option 1 the library, then the graveyard.
-        choose_mode(&mut s, usize::from(buried == 0));
+        // Chosen on resolution (CR 608.2d): the graveyard-only option is
+        // offered only while the graveyard holds a legal card, so option 0 is
+        // the graveyard when buried and the library otherwise.
+        choose_mode(&mut s, 0);
         if s.action_space().kind == ActionSpaceKind::LookAndSelect {
             choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
         }
@@ -11178,7 +11202,7 @@ fn mighty_thor_cannot_flicker_a_token() {
     ready(&mut s, thor);
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with(&mut s, thor);
-    let name = s.game().characteristics(token).name.clone();
+    let name = s.game().characteristics(token).name.to_string();
     assert!(
         !s.action_space().actions.iter().any(|a| matches!(
             a,
@@ -11217,7 +11241,7 @@ fn shuri_discounts_artifacts_and_copies_one_onto_another() {
     assert!(s.choose_target(Target::Permanent(hammer)));
     spend_colorless(&mut s);
     settle(&mut s);
-    let name = s.game().characteristics(rings).name.clone();
+    let name = s.game().characteristics(rings).name.to_string();
     assert_eq!(&*name, "Mjölnir, Hammer of Thor");
 }
 
@@ -11278,7 +11302,7 @@ fn ultron_ignores_an_artifact_token_entering() {
         .game_mut()
         .create_token("token.treasure", PlayerId(0))
         .unwrap();
-    let name = s.game().characteristics(treasure).name.clone();
+    let name = s.game().characteristics(treasure).name.to_string();
     s.game_mut().scenario_refresh_priority().unwrap();
     for _ in 0..4 {
         let space = s.action_space();

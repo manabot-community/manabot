@@ -4,6 +4,20 @@ use crate::game::Scenario;
 use managym::state::game_object::{ObjectId, PermanentId};
 use managym_engine as managym;
 
+/// Answer an explored nonland card's "put it into your graveyard" choice
+/// (CR 701.44a): take it when `bin`, decline to leave it on top.
+pub fn answer_explore(s: &mut Scenario, bin: bool) {
+    use crate::play::{choose, pass_until};
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+    choose(s, |action| match action {
+        Action::SelectCard { .. } => bin,
+        Action::Decline { .. } => !bin,
+        _ => false,
+    });
+}
+
 /// A slow land checks only lands already on the battlefield, even when
 /// Genesis Wave puts several slow lands onto the battlefield together.
 pub fn slow_lands_ignore_simultaneous_entrants(lands: [&str; 2]) {
@@ -546,7 +560,7 @@ pub fn assert_sets_juggernaut_characteristics(
         vec![CardType::Creature],
         "{aura}: no longer an artifact"
     );
-    assert_eq!(set.subtypes, vec![subtype.to_string()], "{aura}");
+    assert_eq!(set.subtypes.as_slice(), [subtype], "{aura}");
     assert_eq!(set.colors, colors.iter().copied().collect(), "{aura}");
     assert_eq!(set.pt(), (1, 1), "{aura}");
     assert!(
@@ -619,7 +633,10 @@ pub fn assert_vehicle_subtype_replaced(aura: &str, subtype: &str) {
     cast(&mut s, aura);
     assert!(s.choose_target(Target::Permanent(vehicle)));
     settle(&mut s);
-    assert_eq!(s.game().characteristics(vehicle).subtypes, [subtype]);
+    assert_eq!(
+        s.game().characteristics(vehicle).subtypes.as_slice(),
+        [subtype]
+    );
 }
 
 pub fn assert_optional_revealed_search(name: &str, eligible: &[&str], excluded: &[&str]) {
@@ -662,10 +679,7 @@ pub fn assert_optional_revealed_search(name: &str, eligible: &[&str], excluded: 
             event,
             GameEvent::CardRevealed { owner: PlayerId(0), definition: shown } if *shown == definition
         )));
-        assert_eq!(
-            fork.game().state.players[0].known_hand.get(&definition),
-            Some(&1)
-        );
+        assert_eq!(fork.game().state.fixture_hand(0).get(&definition), Some(&1));
     }
 
     // Finding nothing still shuffles, without asking for a choice.
@@ -712,9 +726,7 @@ pub fn assert_required_library_search(name: &str, destination: managym::state::z
             assert!(!fork.game().state.events.iter().skip(event_cursor).any(|event|
                 matches!(event,GameEvent::CardRevealed {definition:shown,..} if *shown==definition)
             ));
-            assert!(!fork.game().state.players[0]
-                .known_hand
-                .contains_key(&definition));
+            assert!(!fork.game().state.fixture_hand(0).contains_key(&definition));
         }
     }
 }
@@ -746,9 +758,7 @@ pub fn assert_revealed_discard(spell: &str, eligible: &[&str]) {
     for id in hand {
         let face = &s.game().state[id];
         assert_eq!(
-            s.game().state.players[1]
-                .known_hand
-                .get(&face.definition_id),
+            s.game().state.fixture_hand(1).get(&face.definition_id),
             Some(&1)
         );
         assert_eq!(
@@ -1695,6 +1705,43 @@ pub fn offers_tap_for_mana(s: &mut Scenario, source: PermanentId) -> bool {
     )
 }
 
+pub fn talisman_pings_only_for_colored_mana(name: &str, colors: [&str; 2]) {
+    use crate::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose, choose_mode},
+    };
+    use managym::{agent::action::Action, state::mana::Mana};
+
+    for (mode, color) in colors.into_iter().enumerate() {
+        let mut s = five_color_unfunded_setup(&[name]);
+        s.allow_priority_floats();
+        let talisman = s.force_permanent_on_battlefield(0, name);
+        activate(&mut s, talisman, 0);
+        choose_mode(&mut s, mode);
+        assert_eq!(
+            s.game().state.players[0].mana_pool,
+            Mana::parse(color),
+            "{name}"
+        );
+        assert_eq!(s.life(0), 19, "{name}");
+    }
+
+    let mut s = five_color_unfunded_setup(&[name]);
+    s.allow_priority_floats();
+    let talisman = s.force_permanent_on_battlefield(0, name);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == talisman),
+    );
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        Mana::parse("C"),
+        "{name}"
+    );
+    assert_eq!(s.life(0), 20, "{name}");
+}
+
 /// One creature with its own lifelink and a second granted instance gains
 /// life only once (CR 702.15f).
 pub fn assert_one_lifelink_gain(s: &mut Scenario, attacker: PermanentId, damage: i32) {
@@ -1870,20 +1917,18 @@ pub fn typecycling_is_cycling(card: &str, land: &str) {
     use managym::{
         agent::action::{Action, ActionSpaceKind},
         state::{
-            ability::{Ability, Effect, TriggerCondition},
+            ability::{Effect, TriggerCondition, TriggeredAbility},
             zone::ZoneType,
         },
     };
 
     let mut s = five_color_setup(&[card]);
     let cycler = force_new_card_in_hand(&mut s, 0, card);
-    s.game_mut().state[cycler]
-        .abilities
-        .push(Ability::Triggered {
-            condition: TriggerCondition::YouCycleThis,
-            intervening_if: None,
-            program: vec![Effect::gain_life(1)].into(),
-        });
+    s.game_mut().state[cycler].abilities.push(TriggeredAbility {
+        condition: TriggerCondition::YouCycleThis,
+        intervening_if: None,
+        program: vec![Effect::gain_life(1)].into(),
+    });
     let life = s.life(0);
     s.set_player_mana_pool(0, "1");
     activate_card(&mut s, cycler, 0);
@@ -2110,13 +2155,15 @@ pub fn triomes_become_mountains_under_magus_of_the_moon(lands: &[Triome]) {
 
 /// "Whenever you investigate, you gain 1 life." (CR 701.16a)
 pub fn watch_investigations(s: &mut Scenario, player: usize) {
-    use managym::state::ability::{Ability, Actor, Effect, KeywordAction, TriggerCondition};
+    use managym::state::ability::{
+        Actor, Effect, KeywordAction, TriggerCondition, TriggeredAbility,
+    };
     let bear = s.force_permanent_on_battlefield(player, "Bear Cub");
     let object = crate::inspect::card_of(s, bear);
     crate::game::inject_ability(
         s,
         object,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::Performs {
                 who: Actor::You,
                 any_of: vec![KeywordAction::Investigate],
@@ -2138,4 +2185,70 @@ pub fn investigators(s: &Scenario) -> Vec<usize> {
             _ => None,
         })
         .collect()
+}
+
+#[derive(Debug)]
+pub enum OgreTarget {
+    Player,
+    Ajani,
+    Siege,
+}
+
+/// Declare one opposing Gray Ogre per target, stopping before triggers resolve.
+pub fn declare_ogres(defender: &str, targets: &[OgreTarget]) -> (Scenario, Vec<PermanentId>) {
+    use crate::game::{
+        clear_summoning_sickness, five_color_setup, planeswalker_with_loyalty, set_counters,
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{AttackTarget, PlayerId},
+            permanent::CounterKind,
+        },
+    };
+
+    let mut s = five_color_setup(&[
+        defender,
+        "Gray Ogre",
+        "Ajani, Caller of the Pride",
+        "Invasion of Gobakhan",
+    ]);
+    s.force_permanent_on_battlefield(0, defender);
+    let ajani = planeswalker_with_loyalty(&mut s, "Ajani, Caller of the Pride", 4);
+    let siege = s.force_permanent_on_battlefield(1, "Invasion of Gobakhan");
+    set_counters(&mut s, siege, CounterKind::Defense, 3);
+    let attacks: Vec<_> = targets
+        .iter()
+        .map(|target| {
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            let defender = match target {
+                OgreTarget::Player => AttackTarget::Player(PlayerId(0)),
+                OgreTarget::Ajani => {
+                    AttackTarget::Permanent(s.game().permanent_object(ajani).unwrap())
+                }
+                OgreTarget::Siege => {
+                    AttackTarget::Permanent(s.game().permanent_object(siege).unwrap())
+                }
+            };
+            (ogre, defender)
+        })
+        .collect();
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        let index = s.action_space().actions.iter().position(|action| {
+            matches!(action, Action::DeclareAttacker { permanent, attack: Some(attack), .. }
+                if attacks.contains(&(*permanent, *attack)))
+        });
+        match index {
+            Some(index) => s.step_action(index),
+            None => s.decline_attack(),
+        }
+    }
+    let combat = s.game().state.combat.as_ref().unwrap();
+    for &(ogre, target) in &attacks {
+        assert_eq!(combat.defender(ogre), Some(target));
+    }
+    (s, attacks.into_iter().map(|(ogre, _)| ogre).collect())
 }

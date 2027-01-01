@@ -186,10 +186,14 @@ def test_explicit_legal_prefix_keeps_first_actions_in_scalar_and_vector_rows(
 
 def test_first_64_legal_actions_preserve_membership_mapping_and_masks() -> None:
     defs = json.loads(managym.card_definitions_json())
+    back_faces = {card["back_face"] for card in defs if card.get("back_face")}
     distinct_lands = [
         card["name"]
         for card in defs
-        if not card["is_token"] and "Land" in card["types"]["types"]
+        if not card["is_token"]
+        and "Land" in card["types"]["types"]
+        and not card.get("back_face")
+        and card["name"] not in back_faces
     ][:70]
     assert len(distinct_lands) == 70
     deck = {name: 1 for name in distinct_lands}
@@ -223,18 +227,16 @@ def test_first_64_legal_actions_preserve_membership_mapping_and_masks() -> None:
     assert scalar.state_digest() == before
     assert len(json.loads(scalar.semantic_decision_frame_json())["offers"]) == 71
     # The retained final row is still the same native offer, not a page index.
-    selected = obs.action_space.actions[63]
+    native = scalar.snapshot().restore()
+    native.step(63)
     command = {
         "command_id": "prefix-last",
         "expected_revision": frame["revision"],
         "offer_id": frame["offers"][63]["id"],
         "answers": [],
     }
-    _, after, *_ = scalar.step_semantic_command(json.dumps(command))
-    assert any(
-        permanent.object_id in selected.focus
-        for permanent in after.agent_permanents + after.opponent_permanents
-    )
+    scalar.step_semantic_command(json.dumps(command))
+    assert scalar.state_digest() == native.state_digest()
 
 
 def test_cutoff_diagnostics_keep_exact_counts_and_bounded_replay_samples(
