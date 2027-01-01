@@ -1,0 +1,189 @@
+<h1>Ship review: Obeka, Splitter of Seconds (CR 500.10)</h1>
+
+<p><strong>Outcome:</strong> Admits <code>otj.obeka_splitter_of_seconds</code> and adds CR 500.10 (Comprehensive Rules section 500.10) upkeep-only beginning phases to <code>managym</code>'s turn state machine, taking Outlaws of Thunder Junction (<code>otj</code>) to <strong>276/276 playable identities</strong> (259/259 authored, 17 reprinted including basics) on PR <a href="https://github.com/manabot-community/manabot/pull/1352">#1352</a> (<code>760da4310</code>).</p>
+
+<p><strong>Verdict:</strong> <code>advance</code> — all six concept-review targets hold, <code>Engine Budget</code> passed with zero digest changes (+8.1% steps throughput vs reference), and the one CI failure caught on <code>a68c167335</code> (a stale description in <code>protocol/experience-v1.schema.json</code>) is fixed in <code>760da4310</code>. Two outside choices below wait for review; neither blocks shipping.</p>
+
+<h2>What changes for the person</h2>
+
+<p>When <strong>Obeka, Splitter of Seconds</strong> deals combat damage to a player, the active player gets that many additional upkeep steps after the combat phase finishes — each as its own <em>upkeep-only beginning phase</em> (skipping untap and draw), ordered last-in, first-out (LIFO, CR 500.8) alongside additional combat phases, before returning to postcombat main (or an owed extra main / resumed phase). Existing 0.4.x public APIs, state digests, and non-Obeka card definitions stay unchanged.</p>
+
+<pre><code># Live QA trace (managym.Env(seed=1, skip_trivial=False), Turn 19 — Obeka 2/5 unblocked):
+326 0 Turn 19. Phase: combat. Step: declare attackers. -&gt; Attack with P10 (Obeka, Splitter of Seconds)
+...
+335 0 Turn 19. Phase: combat. Step: end of combat.     -&gt; Pass priority
+337 0 Turn 19. Phase: beginning. Step: upkeep.         -&gt; Pass priority   # upkeep-only #1 (no untap/draw)
+339 0 Turn 19. Phase: beginning. Step: upkeep.         -&gt; Pass priority   # upkeep-only #2 (no untap/draw)
+341 0 Turn 19. Phase: second main. Step: second main.  -&gt; Pass priority
+343 0 Turn 19. Phase: ending. Step: end.               -&gt; Pass priority
+345 1 Turn 20. Phase: beginning. Step: upkeep.         -&gt; Pass priority   # normal turn resumes</code></pre>
+
+<pre><code># Census and coverage on this branch:
+# scripts/cards/coverage.py report --set otj ...  -&gt; 259/259 authored &amp; tested (276/276 eligible with reprints)
+# scripts/rulings_census.py --set otj             -&gt; 276 cards, 0 missing rulings, 0 stale rows (all 5 Obeka rulings tested)
+# scripts/judge_qa_census.py check                -&gt; 0 missing, 0 stale
+# scripts/public_api.py check                     -&gt; public API matches tests/public_api.json</code></pre>
+
+<p><strong>Try it in one line:</strong></p>
+<pre><code>uv run --no-sync python -m pytest tests/model/test_policy_board_facts.py -k obeka -v</code></pre>
+
+<h2>How it works</h2>
+
+<p>Five subsystems cooperate so CR 500.10 detours behave like real beginning phases without duplicating combat/main continuation rules or breaking 0.4.x state hashes. Select a node to inspect its diff and notes.</p>
+
+<div class="lf-split">
+<div class="lf-sticky">
+<lf-map group="sub">
+  <lf-node key="ast" title="Card AST &amp; OTJ" kicker="ability.rs · otj.json" delta="+38" diff="changed">Adds <code>UpkeepAfterPhase</code> + defaulted <code>count</code>; admits Obeka.</lf-node>
+  <lf-node key="turn" title="Turn State Machine" kicker="turn.rs · tick.rs · play.rs" delta="+360" diff="changed">Shared LIFO <code>additional_phases</code> stack and <code>exit_position()</code> detour.</lf-node>
+  <lf-node key="hash" title="Canonical State Hash" kicker="hash.rs" delta="+5" diff="changed">Untagged <code>AdditionalPhase</code> under <code>additional_combats</code> key.</lf-node>
+  <lf-node key="views" title="PolicyInput &amp; Views" kicker="runtime_facts.rs · experience.rs" delta="+50" diff="changed">Execution-order policy facts, total upkeep count, synced schema doc.</lf-node>
+  <lf-node key="tests" title="Tests &amp; Fixtures" kicker="otj.rs · fixtures" delta="+260" diff="added">8 card tests, live Python countdown, 5 rulings, CR 500.10.</lf-node>
+  <lf-tier label="Authoring">ast</lf-tier>
+  <lf-tier label="Engine">turn</lf-tier>
+  <lf-tier label="Projection &amp; Identity">hash views</lf-tier>
+  <lf-tier label="Proof">tests</lf-tier>
+  <lf-edge from="ast" to="turn" />
+  <lf-edge from="turn" to="hash" />
+  <lf-edge from="turn" to="views" />
+  <lf-edge from="views" to="tests" />
+</lf-map>
+</div>
+
+<div>
+<section data-panel="sub:ast">
+<h3>Card AST &amp; OTJ Catalog</h3>
+<p><code>AdditionalStep</code> encodes timing directly as an enum variant (<code>Upkeep</code>, <code>End</code>, <code>UpkeepAfterPhase</code>) instead of a boolean flag, making the unsupported "end step after phase" combination unrepresentable. <code>count: EffectValue</code> defaults to <code>Fixed(1)</code> and is skipped on serialization when 1, keeping <code>tsp.paradox_haze</code> and <code>fin.yshtola_rhul</code> byte-identical.</p>
+<lf-diff path="managym/state/src/ability.rs" lines="2922-2930">
+  <lf-note line="2927">Replaces an earlier <code>after_phase: bool</code> (compressed in <code>013bbe280f</code>) so <code>End</code> cannot pair with after-phase timing.</lf-note>
+</lf-diff>
+<lf-diff path="managym/state/src/ability.rs" lines="6045-6057">
+  <lf-note line="6053">Omitted when <code>Fixed(1)</code>; <code>Effect::find_value</code> visits <code>count</code> so <code>TriggeringAmount</code> is captured automatically.</lf-note>
+</lf-diff>
+<lf-diff path="managym/cards/data/otj.json" lines="6120-6149"></lf-diff>
+</section>
+
+<section data-panel="sub:turn">
+<h3>Turn State Machine &amp; Skip Preview</h3>
+<p><code>TurnState.additional_combats</code> becomes <code>additional_phases: EcoVec&lt;AdditionalPhase&gt;</code>, unifying CR 500.8 (extra combat phases) and CR 500.10 (upkeep-only beginning phases) on one LIFO stack. Adjacent <code>UpkeepOnly</code> entries coalesce via <code>saturating_add</code> for O(1) memory at arbitrary damage. During a detour, <code>upkeep_only_after: Option&lt;PhaseKind&gt;</code> records which phase ended so <code>exit_position()</code> runs that phase's existing exit logic once when the detour finishes.</p>
+<lf-diff path="managym/src/flow/turn.rs" lines="140-150">
+  <lf-note line="142"><code>#[serde(untagged)]</code> keeps <code>Combat</code> entries identical to <code>main</code>'s wire JSON (<code>[{}]</code>).</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/turn.rs" lines="1706-1796">
+  <lf-note line="1708">CR 500.9 same-phase repeats (Paradox Haze) always run before leaving an upkeep-only phase.</lf-note>
+  <lf-note line="1730">Enters <code>(Beginning, Upkeep)</code> at any non-cleanup phase end when <code>UpkeepOnly</code> sits on top of the stack.</lf-note>
+  <lf-note line="1770">Records the followed phase once on entry; consecutive upkeep-only phases keep the same anchor.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/tick.rs" lines="232-248">
+  <lf-note line="235">Hot path stays allocation-free unless a skipped step actually meets an active extra phase, detour, or resume point.</lf-note>
+</lf-diff>
+</section>
+
+<section data-panel="sub:hash">
+<h3>Canonical State Hash</h3>
+<p><code>CanonicalTurn</code> keeps the <code>additional_combats</code> JSON key and binds it to <code>&amp;[AdditionalPhase]</code>, adding <code>upkeep_only_after</code> (omitted when <code>None</code>). Because <code>AdditionalPhase</code> is untagged, every 0.4.x state without an upkeep-only phase hashes byte-for-byte identically without bumping <code>MATCH_STATE_HASH_VERSION</code> (the engine's state-digest schema version).</p>
+<lf-diff path="managym/src/state/hash.rs" lines="192-202">
+  <lf-note line="195">One emission shape; combat-only schedules serialize as <code>[{}]</code>, while upkeep-only phases serialize as <code>{"upkeep_only": n}</code>.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/state/hash.rs" lines="267-276"></lf-diff>
+</section>
+
+<section data-panel="sub:views">
+<h3>PolicyInput, Observation &amp; Experience Views</h3>
+<p><code>PolicyInput</code> (the neural-policy token stream) walks <code>additional_phases</code> in execution order, emitting <code>TextTerm::AdditionalCombat</code> and <code>TextTerm::AdditionalUpkeepSteps</code> without adding new vocabulary terms. Outside CR 500.10, same-phase upkeep repeats still emit after combats to preserve legacy token order. <code>Observation</code> and <code>ScheduleView</code> (the Experience/Academy projection) report <code>total_additional_upkeep_steps()</code> with zero schema additions.</p>
+<lf-diff path="managym/src/policy_input/runtime_facts.rs" lines="280-319">
+  <lf-note line="300">Preserves legacy combat-before-repeat ordering whenever no upkeep-only phase is present or queued.</lf-note>
+</lf-diff>
+<lf-diff path="protocol/experience-v1.schema.json" lines="4072-4079">
+  <lf-note line="4075">Fixed in <code>ship-review</code> (<code>760da4310</code>) to match the updated Rust doc comment on <code>ScheduleView.additional_upkeep_steps</code>.</lf-note>
+</lf-diff>
+</section>
+
+<section data-panel="sub:tests">
+<h3>Tests &amp; Ledgers</h3>
+<p>Covers Obeka's 5 Oracle rulings, CR 500.10 example #1, Cranial Insertion <code>4219#q9</code> and <code>4216#q15</code>, closed-deck snapshot restore, double strike damage locking, zero/prevented/noncombat damage, both LIFO orderings with Great Train Heist, Waves of Aggression owed mains, Paradox Haze / Mishra's Bauble non-repetition, skip previews, and the live Python <code>PolicyInput</code> countdown.</p>
+<lf-diff path="tests/model/test_policy_board_facts.py" lines="224-252">
+  <lf-note line="235">Verifies live <code>step_after_passes</code> and <code>additional_upkeep_steps</code> countdown across <code>COMBAT_END -&gt; UPKEEP -&gt; UPKEEP -&gt; POSTCOMBAT_MAIN</code>.</lf-note>
+</lf-diff>
+</section>
+</div>
+</div>
+
+<h3>Key contracts future work builds on</h3>
+
+<table>
+<thead><tr><th>Contract</th><th>Current shape (0.4.x)</th><th>Notes for future work</th></tr></thead>
+<tbody>
+<tr><td><code>Effect::AdditionalStep</code></td><td><code>{ step: Upkeep | End | UpkeepAfterPhase, count: EffectValue }</code></td><td><code>count</code> defaults to <code>Fixed(1)</code> and omits when 1.</td></tr>
+<tr><td><code>AdditionalPhase</code></td><td><code>#[serde(untagged)]</code> <code>Combat(AdditionalCombat)</code> | <code>UpkeepOnly { upkeep_only: u32 }</code></td><td>Adjacent <code>UpkeepOnly</code> entries coalesce via <code>saturating_add</code>. Full beginning phases (Sphinx of the Second Sun) would be a third variant.</td></tr>
+<tr><td><code>CanonicalTurn</code> wire keys</td><td><code>additional_combats: &amp;[AdditionalPhase]</code>, <code>upkeep_only_after?: PhaseKind</code></td><td>Ships once until <code>0.5.0</code>; renaming key to <code>additional_phases</code> or tagging variants requires a <code>MATCH_STATE_HASH_VERSION</code> bump.</td></tr>
+<tr><td><code>TurnState</code> turn-progress queries</td><td><code>step_in_sequence()</code> returns the followed phase's last step during a detour</td><td>Use <code>step_in_sequence()</code> for "how far has the turn progressed" (<code>before_attackers_declared</code>, <code>before_combat_damage_step</code>, <code>start_cleanup</code>); use <code>current_phase_kind()</code> for current-phase rules.</td></tr>
+</tbody>
+</table>
+
+<h2>Engine Budget &amp; hot-path analysis</h2>
+
+<p><code>CI/Engine Budget</code> ran on <code>a68c167335</code> (identical Rust code to <code>760da4310</code>; the follow-up commit edits only one JSON description string in <code>protocol/experience-v1.schema.json</code>) on GitHub-hosted <code>ubuntu-24.04</code> (AMD EPYC 9V74, 4 vCPU, release), paired against reference <code>e57d1d57b</code> rebuilt on the same runner:</p>
+
+<table>
+<thead><tr><th>Metric</th><th>Reference (<code>e57d1d57b</code>)</th><th>Candidate (<code>a68c167335</code>)</th><th>Delta vs ref</th><th>Base <code>main</code> normalized delta</th></tr></thead>
+<tbody>
+<tr><td>Steps throughput (512 games, 119,452 steps)</td><td>22,217.3/s</td><td>24,024.6/s</td><td><strong>+8.1%</strong> (faster)</td><td>+7.2% (candidate +0.9% ahead)</td></tr>
+<tr><td>Search total (3 seeds)</td><td>86.410 s</td><td>66.684 s</td><td><strong>−22.8%</strong> (faster)</td><td>−26.2% (cross-CPU Xeon vs EPYC noise)</td></tr>
+<tr><td>Search worst reply</td><td>2.124 s</td><td>1.622 s</td><td><strong>−23.6%</strong> (faster)</td><td>−26.8%</td></tr>
+<tr><td>Digests (steps + seeds 1–3)</td><td>4 digests</td><td>4 digests</td><td><strong>0 changes</strong></td><td>0 changes</td></tr>
+</tbody>
+</table>
+
+<p><strong>Hot-path inspection:</strong> no avoidable overhead was added on non-Obeka boards. <code>additional_phases: EcoVec&lt;AdditionalPhase&gt;</code> keeps the same 8-byte inline header as <code>additional_combats</code>; <code>upkeep_only_after: Option&lt;PhaseKind&gt;</code> adds 8 bytes (<code>PhaseKind</code> is <code>#[repr(i32)]</code>) and passes the compile-time <code>GameState</code>/<code>TrackedState</code>/<code>Game</code> size ceilings; <code>step_after_passes</code> stays allocation-free unless a skipped step meets an active extra phase or resume point; and <code>runtime_facts.rs</code> eliminated the temporary <code>Vec</code> grouping buffer previously constructed in <code>scheduled_programs</code>. Per-seed search times: seed 1 <code>26.333 s</code> (worst <code>1.622 s</code>), seed 2 <code>24.386 s</code> (worst <code>1.131 s</code>), seed 3 <code>15.965 s</code> (worst <code>1.196 s</code>).</p>
+
+<h2>Trade-offs &amp; security</h2>
+
+<ul>
+<li><strong>Settled — shared LIFO stack vs separate upkeep counter:</strong> keeping <code>additional_combats</code> separate from an upkeep counter cannot express Obeka's 2024-04-12 ruling #5 (interleaved LIFO order with Great Train Heist). Unifying both in <code>additional_phases</code> solves both resolution orders cleanly with O(1) coalesced upkeep storage.</li>
+<li><strong>Settled — <code>upkeep_only_after</code> + <code>exit_position()</code> vs stored resume position:</strong> storing <code>(phase, step)</code> to resume at would duplicate combat-repeat, owed-main, and <code>extra_main_resume</code> logic inside the <code>Upkeep</code> arm. Anchoring to the followed phase lets existing phase-exit code run once.</li>
+<li><strong>Settled — <code>AdditionalStep::UpkeepAfterPhase</code> vs <code>after_phase: bool</code>:</strong> compressed in <code>013bbe280f</code> so the unsupported "end step after phase" pairing cannot be constructed or guarded against.</li>
+<li><strong>Settled (until <code>0.5.0</code>) — untagged wire shape under <code>additional_combats</code>:</strong> avoids bumping <code>MATCH_STATE_HASH_VERSION</code> during <code>0.4.x</code>, so all existing replays, receipts, and digests remain bit-for-bit identical; states holding upkeep-only phases hash with <code>{"upkeep_only": n}</code> inside <code>additional_combats</code> until the minor cut.</li>
+<li><strong>Settled (until <code>0.5.0</code>) — <code>in_additional_upkeep: bool</code> vs <code>history.upkeeps</code>:</strong> counting upkeeps in <code>PlayerTurnHistory</code> would change every turn's digest. Marking every upkeep-only phase as not-first matches CR 500.11 for every catalog card today (none skips an upkeep).</li>
+<li><strong>Security &amp; review scope:</strong> pure in-memory rules state machine and card data — no auth, secrets, network, or untrusted input, so <code>lf security-review</code> is not needed. Run <code>lf tech-review</code> only when scheduling the <code>0.5.0</code> wire/hash bump.</li>
+</ul>
+
+<h2>Fixed here</h2>
+
+<ul>
+<li>Synced <code>protocol/experience-v1.schema.json</code> line 4075 (<code>ScheduleView.additional_upkeep_steps</code> description) to match <code>managym/src/experience.rs</code>, resolving the <code>CI/Protocol v1 Conformance</code> failure on <code>a68c167335</code> (verified with <code>tests/academy/test_experience_protocol.py</code>, 29 passed; committed in <code>760da4310</code>, Rust test rerun deferred to CI while <code>/tmp/manabot-local-native.lock</code> was held).</li>
+<li>Corrected PR <a href="https://github.com/manabot-community/manabot/pull/1352">#1352</a>'s description to remove false claims that additional-combat canonical hashes or <code>PolicyInput</code> grouping changed, and added the real QA live-game walkthrough.</li>
+<li>Updated <code>.lf/scratch/tour.yaml</code> to <code>760da4310</code> (with mechanical test-rename fallout hidden) and pruned the two findings already resolved by <code>013bbe280f</code> from <code>.lf/scratch/plan.md</code>.</li>
+</ul>
+
+<h2>Outside findings</h2>
+
+<lf-component name="decision" id="d1" title="1. Bundle history.upkeeps + additional_phases wire rename for 0.5.0" recommendation="File Task">
+<p><strong>What:</strong> Replace <code>TurnState.in_additional_upkeep: bool</code> with a <code>PlayerTurnHistory.upkeeps</code> begun-counter (fixing the currently unreachable CR 500.11 interaction where a skipped regular upkeep precedes Obeka + Paradox Haze) and rename the serialized <code>additional_combats</code> key to <code>additional_phases</code> with tagged enum variants instead of untagged <code>{"upkeep_only": n}</code>.</p>
+<p><strong>Practical effect &amp; cost:</strong> Closes the last CR 500.11 / wire-naming mismatch in one clean minor-release change. Costs one <code>MATCH_STATE_HASH_VERSION</code> bump and fixture refresh at <code>0.5.0</code> (cannot land in <code>0.4.x</code>). Filing now tracks it for the minor cut; dropping waits until an upkeep-skipping card is authored.</p>
+<div data-choice="q1" data-label="1. 0.5.0 turn schedule cleanup">
+  <button data-value="1a">1a. File bundled 0.5.0 Task (Recommended)</button>
+  <button data-value="1b">1b. Drop until an upkeep-skipping card is authored</button>
+</div>
+<p><button data-lf='{"kind":"work.create","title":"0.5.0 turn schedule cleanup: history.upkeeps counter and additional_phases wire rename"}'>File bundled 0.5.0 Task</button></p>
+</lf-component>
+
+<lf-component name="decision" id="d2" title="2. Consolidate local native build lock name" recommendation="File Task">
+<p><strong>What:</strong> Task briefs on this MacBook pass <code>/tmp/manabot-local-native.lock</code> while <code>managym/AGENTS.md</code> specifies <code>/tmp/manabot-native-build.lock</code>. Holding them in opposite orders across sibling checkouts deadlocked during pass 1, and holding both blocked concept-review's test rerun and queued QA for 25 minutes.</p>
+<p><strong>Practical effect &amp; cost:</strong> Eliminates cross-checkout build deadlocks and double-lock stalls. Costs a one-line alignment across local Task briefs/templates or <code>managym/AGENTS.md</code>; zero engine impact.</p>
+<div data-choice="q2" data-label="2. Local native build lock name">
+  <button data-value="2a">2a. Standardize on /tmp/manabot-native-build.lock (Recommended)</button>
+  <button data-value="2b">2b. Standardize on /tmp/manabot-local-native.lock</button>
+  <button data-value="2c">2c. Drop — leave both conventions as-is</button>
+</div>
+<p><button data-lf='{"kind":"work.create","title":"Standardize local macOS Cargo build lock on /tmp/manabot-native-build.lock"}'>File lock-name cleanup Task</button></p>
+</lf-component>
+
+<h3>Dropped (no Task needed)</h3>
+<ul>
+<li><strong>Full additional beginning phases (Sphinx/Shadow of the Second Sun, Temple of Atropos):</strong> not in catalog; defer until authored as a third <code>AdditionalPhase</code> variant on the same stack.</li>
+<li><strong><code>ScheduleView</code> interleave order:</strong> Experience and Academy display combats and pending upkeep count separately while <code>PolicyInput</code> preserves LIFO order; fine while only Obeka creates upkeep-only phases.</li>
+<li><strong><code>DecisionView.scheduled_combats()</code> vs <code>ScheduleView.current_combat</code> during a post-combat detour:</strong> <code>DecisionView</code> keeps reporting an owed-main combat as ordinal 0 while <code>ScheduleView.current_combat</code> is <code>None</code>; the owed main is still owed.</li>
+<li><strong><code>UpkeepAfterPhase</code> during the ending phase:</strong> unreachable today; ignored by the <code>Cleanup</code> guard in <code>next_step_position</code> and cleared at untap.</li>
+<li><strong>Already resolved in <code>013bbe280f</code>:</strong> <code>End</code> + <code>after_phase</code> guard (eliminated by <code>AdditionalStep::UpkeepAfterPhase</code>) and pre-CR-500.10 policy-fact order (restored in <code>runtime_facts.rs</code>).</li>
+</ul>
