@@ -614,6 +614,7 @@ impl EffectContext<'_, '_> {
             || a.sacrifice().is_some()
             || a.has_graveyard_exile_cost()
             || a.has_collect_evidence_cost()
+            || a.has_forage_cost()
         {
             impact -= 1.25;
         }

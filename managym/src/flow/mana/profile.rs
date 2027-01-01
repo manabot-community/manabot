@@ -717,7 +717,7 @@ impl BoardArithmeticProfile {
 
     pub(super) fn activation_mutates(self, facts: ActivationFacts, help: Help) -> bool {
         let reads = self.reads;
-        facts.collect_evidence
+        facts.chooses_graveyard()
             || facts.announces_x
             || facts.chosen_exile
             || facts.exhaust_closes_reuse
@@ -757,6 +757,7 @@ pub(super) struct ActivationFacts {
     pub(super) sacrifices: bool,
     pub(super) announces_x: bool,
     pub(super) collect_evidence: bool,
+    pub(super) forage: bool,
     pub(super) chosen_exile: bool,
     pub(super) rule_source: bool,
     /// Another mana ability's output or activation condition may read the departing source.
@@ -767,6 +768,10 @@ pub(super) struct ActivationFacts {
 }
 
 impl ActivationFacts {
+    pub(super) fn chooses_graveyard(self) -> bool {
+        self.collect_evidence || self.forage
+    }
+
     /// `activation_mutates` holds for the union exactly when it holds for
     /// either side. It asks about a departing source only when it departs.
     pub(super) fn union(self, other: Self) -> Self {
@@ -778,6 +783,7 @@ impl ActivationFacts {
             life: self.life || other.life,
             sacrifices: self.sacrifices || other.sacrifices,
             collect_evidence: self.collect_evidence || other.collect_evidence,
+            forage: self.forage || other.forage,
             announces_x: self.announces_x || other.announces_x,
             chosen_exile: self.chosen_exile || other.chosen_exile,
             rule_source: self.sacrifices && self.rule_source
