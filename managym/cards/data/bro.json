@@ -2872,7 +2872,7 @@
     "key": "bro.legions_to_ashes",
     "scryfall_id": "33a5af15-86cf-48c7-8743-6b13295db41e",
     "name": "Legions to Ashes",
-    "mana_cost": "{2}{W}{B}",
+    "mana_cost": "{1}{W}{B}",
     "types": ["Sorcery"],
     "spell_effects": [
       {
