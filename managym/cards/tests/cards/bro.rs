@@ -5260,17 +5260,16 @@ mod bro_spells {
         let mut s = five_color_setup(&["Hostile Negotiations"]);
         auto(&mut s);
         cast(&mut s, "Hostile Negotiations");
-        crate::support::play::resolve_top(&mut s);
         let known = |s: &crate::support::game::Scenario| -> usize {
             s.game()
                 .known_decklist(PlayerId(1))
                 .unwrap()
                 .known_main
                 .values()
-                .map(|n| *n as usize)
                 .sum()
         };
         let before = known(&s);
+        crate::support::play::resolve_top(&mut s);
         choose_mode(&mut s, 0);
         assert_eq!(known(&s) - before, 3, "only the turned-up pile is learned");
     }
