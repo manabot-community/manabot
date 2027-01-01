@@ -1,0 +1,1 @@
+The cached TLA held-out pool has 45 of 873 builds above 40. Preserve every original list when dealing and resetting, and require exactly 40 for Start game and Save to My decks. Basic land controls draw from an unlimited supply. Preserve edits across tab changes until the format or filter changes.
