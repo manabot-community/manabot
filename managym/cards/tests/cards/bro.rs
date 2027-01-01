@@ -2060,6 +2060,23 @@ fn mishras_research_desk_exiled_card_keeps_its_cost_and_timing() {
     assert!(!can_cast(&later, ogre), "creature timing still applies");
 }
 
+fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
+    s.game().characteristics(id).pt()
+}
+
+fn arms_race_with_sol_ring() -> (Scenario, managym::state::game_object::ObjectId) {
+    use crate::support::play::{activate, settle};
+    let mut s = five_color_setup(&["Arms Race", "Sol Ring"]);
+    let race = s.force_permanent_on_battlefield(0, "Arms Race");
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    s.set_player_mana_pool(0, "3R");
+    activate(&mut s, race, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, ring);
+    settle(&mut s);
+    (s, ring)
+}
+
 mod noncreature_permanents_1 {
     use crate::support::cards::cant_block_sources;
     use crate::support::game::{clear_summoning_sickness, five_color_setup};
@@ -2068,12 +2085,7 @@ mod noncreature_permanents_1 {
     use managym::flow::turn::StepKind;
     use managym::state::{card::Keyword, game_object::Target};
 
-    fn pt(
-        s: &crate::support::game::Scenario,
-        id: managym::state::game_object::PermanentId,
-    ) -> (i32, i32) {
-        s.game().characteristics(id).pt()
-    }
+    use super::pt;
 
     #[test]
     fn aeronauts_wings_equips_for_plus_one_power_and_flying() {
@@ -2095,11 +2107,10 @@ mod noncreature_permanents_1 {
         let mut s = five_color_setup(&["Audacity", "Gray Ogre", "Lightning Bolt"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let base = pt(&s, ogre);
-        let aura = enchant_with(&mut s, "Audacity", "G", ogre);
+        enchant_with(&mut s, "Audacity", "G", ogre);
         assert_eq!(pt(&s, ogre), (base.0 + 2, base.1));
         assert!(keywords(&s, ogre).has(Keyword::Trample));
         let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
-        let _ = aura;
         crate::support::play::bolt(&mut s, ogre);
         settle(&mut s);
         assert_eq!(
@@ -2174,17 +2185,16 @@ mod noncreature_permanents_1 {
 
     #[test]
     fn prison_sentence_stops_attacks_and_scries() {
+        use crate::support::play::{cast, pass_until};
+        use managym::agent::action::ActionSpaceKind;
         let mut s = five_color_setup(&["Prison Sentence", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         clear_summoning_sickness(&mut s, ogre);
-        enchant_with(&mut s, "Prison Sentence", "2W", ogre);
-        for _ in 0..4 {
-            if s.action_space().kind == managym::agent::action::ActionSpaceKind::Scry {
-                crate::support::play::choose(&mut s, |a| {
-                    matches!(a, managym::agent::action::Action::ScryCard { .. })
-                });
-            }
-        }
+        s.set_player_mana_pool(0, "2W");
+        cast(&mut s, "Prison Sentence");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pass_until(&mut s, ActionSpaceKind::Scry);
         settle(&mut s);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         assert!(!offers_attack(&mut s, ogre));
@@ -2195,8 +2205,7 @@ mod noncreature_permanents_1 {
         let mut s = five_color_setup(&["Draconic Destiny", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let base = pt(&s, ogre);
-        let aura = enchant_with(&mut s, "Draconic Destiny", "1RR", ogre);
-        let _ = aura;
+        enchant_with(&mut s, "Draconic Destiny", "1RR", ogre);
         assert_eq!(pt(&s, ogre), (base.0 + 1, base.1 + 1));
         assert!(keywords(&s, ogre).has(Keyword::Flying));
         assert!(keywords(&s, ogre).has(Keyword::Haste));
@@ -2225,13 +2234,12 @@ mod noncreature_permanents_1 {
     }
 
     #[test]
-    fn levitating_statue_grows_on_noncreature_spells_and_animates() {
-        let mut s = five_color_setup(&["Levitating Statue", "Lightning Bolt"]);
+    fn levitating_statue_animates_as_a_flying_one_one() {
+        let mut s = five_color_setup(&["Levitating Statue"]);
         let statue = s.force_permanent_on_battlefield(0, "Levitating Statue");
         crate::support::play::animate_land(&mut s, statue, 0, "2");
         assert_eq!(pt(&s, statue), (1, 1));
         assert!(keywords(&s, statue).has(Keyword::Flying));
-        let _ = permanent_named;
     }
 
     #[test]
@@ -2257,26 +2265,9 @@ mod noncreature_permanents_1 {
 
     #[test]
     fn arms_race_puts_an_artifact_in_with_haste_and_sacrifices_it_at_end() {
-        use crate::support::game::force_new_card_in_hand;
         use crate::support::inspect::{now, zone_of};
-        use crate::support::play::{pass_until, select_card};
-        use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
-        let mut s = five_color_setup(&["Arms Race", "Sol Ring"]);
-        let race = s.force_permanent_on_battlefield(0, "Arms Race");
-        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
-        s.set_player_mana_pool(0, "3R");
-        activate(&mut s, race, 0);
-        let _ = (pass_until, None::<ActionSpaceKind>);
-        for _ in 0..6 {
-            if crate::support::inspect::has_action(&s, |a| {
-                matches!(a, managym::agent::action::Action::SelectCard { .. })
-            }) {
-                break;
-            }
-            s.pass_priority();
-        }
-        select_card(&mut s, ring);
-        settle(&mut s);
+        use managym::state::zone::ZoneType;
+        let (mut s, ring) = super::arms_race_with_sol_ring();
         assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
         assert!(keywords(&s, permanent_named(&s, "Sol Ring")).has(Keyword::Haste));
         s.advance_to_active_step(0, StepKind::End);
@@ -2287,33 +2278,18 @@ mod noncreature_permanents_1 {
     #[test]
     fn dredging_claw_attaches_only_to_creatures_entering_from_your_graveyard() {
         use crate::support::game::plant_in_graveyard;
-        use crate::support::play::{move_and_settle, settle_answering_may};
-        use managym::state::zone::ZoneType;
-        let mut s = five_color_setup(&["Dredging Claw", "Gray Ogre"]);
-        s.force_permanent_on_battlefield(0, "Dredging Claw");
-        plant_in_graveyard(&mut s, 0, "Gray Ogre");
-        crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Gray Ogre");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        settle_answering_may(&mut s, true);
-        let ogre_id = permanent_named(&s, "Gray Ogre");
-        assert_eq!(pt(&s, ogre_id).0, 3);
-        assert!(keywords(&s, ogre_id).has(Keyword::Menace));
-        let _ = (move_and_settle, ZoneType::Hand);
-    }
-
-    #[test]
-    fn dredging_claw_may_decline_to_attach() {
-        use crate::support::game::plant_in_graveyard;
         use crate::support::play::settle_answering_may;
-        let mut s = five_color_setup(&["Dredging Claw", "Gray Ogre"]);
-        s.force_permanent_on_battlefield(0, "Dredging Claw");
-        plant_in_graveyard(&mut s, 0, "Gray Ogre");
-        crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Gray Ogre");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        settle_answering_may(&mut s, false);
-        let ogre_id = permanent_named(&s, "Gray Ogre");
-        assert!(!keywords(&s, ogre_id).has(Keyword::Menace));
-        assert_eq!(pt(&s, ogre_id).0, 2);
+        for attach in [true, false] {
+            let mut s = five_color_setup(&["Dredging Claw", "Gray Ogre"]);
+            s.force_permanent_on_battlefield(0, "Dredging Claw");
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Gray Ogre");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            settle_answering_may(&mut s, attach);
+            let ogre = permanent_named(&s, "Gray Ogre");
+            assert_eq!(keywords(&s, ogre).has(Keyword::Menace), attach);
+            assert_eq!(pt(&s, ogre).0, if attach { 3 } else { 2 });
+        }
     }
 
     #[test]
@@ -2345,18 +2321,6 @@ mod noncreature_permanents_1 {
         );
         let id = permanent_named(&s, "Gray Ogre");
         assert!(!keywords(&s, id).has(Keyword::Menace));
-    }
-
-    #[test]
-    fn mechanized_warfare_adds_one_to_red_and_artifact_sources_against_opponents() {
-        let mut s = five_color_setup(&["Mechanized Warfare", "Lightning Bolt"]);
-        s.force_permanent_on_battlefield(0, "Mechanized Warfare");
-        let before = s.life(1);
-        s.set_player_mana_pool(0, "R");
-        crate::support::play::cast(&mut s, "Lightning Bolt");
-        crate::support::play::target_opponent(&mut s);
-        settle(&mut s);
-        assert_eq!(s.life(1), before - 4);
     }
 }
 
@@ -2433,7 +2397,7 @@ mod lands_1 {
     fn mishras_foundry_pumps_only_an_attacking_assembly_worker() {
         use crate::support::play::{attack_with, spend_colorless};
         use managym::flow::turn::StepKind;
-        let mut s = five_color_setup(&["Mishra's Foundry", "Mishra's Foundry"]);
+        let mut s = five_color_setup(&["Mishra's Foundry"]);
         let attacker = s.force_permanent_on_battlefield(0, "Mishra's Foundry");
         let pumper = s.force_permanent_on_battlefield(0, "Mishra's Foundry");
         clear_summoning_sickness(&mut s, attacker);
@@ -2445,7 +2409,6 @@ mod lands_1 {
         assert_eq!(view.pt(), (2, 2));
         drop(view);
 
-        s.advance_to_active_step(0, StepKind::Main);
         s.set_player_mana_pool(0, "1");
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(
@@ -2457,12 +2420,6 @@ mod lands_1 {
             "no attacking Assembly-Worker, so the pump has no legal target"
         );
 
-        let mut s = five_color_setup(&["Mishra's Foundry", "Mishra's Foundry"]);
-        let attacker = s.force_permanent_on_battlefield(0, "Mishra's Foundry");
-        let pumper = s.force_permanent_on_battlefield(0, "Mishra's Foundry");
-        clear_summoning_sickness(&mut s, attacker);
-        clear_summoning_sickness(&mut s, pumper);
-        animate_land(&mut s, attacker, 0, "2");
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with(&mut s, attacker);
         s.set_player_mana_pool(0, "1");
@@ -2633,7 +2590,7 @@ mod beachhead_1 {
     use crate::support::game::{
         five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, move_to_hand,
     };
-    use crate::support::inspect::{pt_modifications, tapped};
+    use crate::support::inspect::{permanent_named, pt_modifications, tapped};
     use crate::support::play::{activate, choose, settle};
     use managym::agent::action::{Action, ActionSpaceKind};
     use managym::{flow::event::GameEvent, state::game_object::PlayerId};
@@ -2660,17 +2617,10 @@ mod beachhead_1 {
 
     fn play(s: &mut crate::support::game::Scenario) {
         let id = move_to_hand(s, LAND);
-        let i = s
-            .action_space()
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::PlayLand { object, .. } if *object == id))
-            .expect("land offered");
-        s.step_action(i);
-    }
-
-    fn land(s: &crate::support::game::Scenario) -> managym::state::game_object::PermanentId {
-        crate::support::inspect::permanent_named(s, LAND)
+        choose(
+            s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == id),
+        );
     }
 
     fn revealed(s: &crate::support::game::Scenario) -> bool {
@@ -2693,7 +2643,10 @@ mod beachhead_1 {
             let mut s = setup(true, in_hand);
             play(&mut s);
             assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
-            assert!(!tapped(&s, land(&s)), "soldier in hand: {in_hand}");
+            assert!(
+                !tapped(&s, permanent_named(&s, LAND)),
+                "soldier in hand: {in_hand}"
+            );
             assert!(!revealed(&s));
         }
     }
@@ -2703,7 +2656,7 @@ mod beachhead_1 {
         let mut s = setup(false, false);
         play(&mut s);
         assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
-        assert!(tapped(&s, land(&s)));
+        assert!(tapped(&s, permanent_named(&s, LAND)));
     }
 
     /// Revealing a Soldier card enters untapped and shows the opponent that
@@ -2719,7 +2672,11 @@ mod beachhead_1 {
             } else {
                 choose(&mut s, |a| matches!(a, Action::Decline { .. }));
             }
-            assert_eq!(tapped(&s, land(&s)), !reveal, "reveal: {reveal}");
+            assert_eq!(
+                tapped(&s, permanent_named(&s, LAND)),
+                !reveal,
+                "reveal: {reveal}"
+            );
             assert_eq!(revealed(&s), reveal, "reveal: {reveal}");
             // The opponent's own view learns the revealed card, and only then.
             let seen = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
@@ -2747,8 +2704,8 @@ mod beachhead_1 {
 }
 
 mod one_with_the_multiverse {
-    use crate::support::game::{five_color_unfunded_setup, move_to_hand, pin_library_top, pin_top};
-    use crate::support::inspect::{can_cast, library_top, offer_labels, zone_of};
+    use crate::support::game::{five_color_unfunded_setup, move_to_hand, pin_top};
+    use crate::support::inspect::{can_cast, library_top, offer_labels};
     use crate::support::play::{cast_card, castable, settle};
     use managym::agent::action::Action;
     use managym::agent::observation::Observation;
@@ -2767,9 +2724,7 @@ mod one_with_the_multiverse {
     fn only_the_controller_looks_at_the_top_of_the_library() {
         let mut s = setup(&["Gray Ogre"]);
         s.force_permanent_on_battlefield(0, ENGINE);
-        let [top] = pin_top(&mut s, &["Gray Ogre"])[..] else {
-            panic!("one pinned card")
-        };
+        let top = pin_top(&mut s, &["Gray Ogre"])[0];
         let looks = |s: &crate::support::game::Scenario, viewer| {
             let obs = Observation::for_player(s.game(), PlayerId(viewer));
             obs.agent_cards
@@ -2779,30 +2734,6 @@ mod one_with_the_multiverse {
         };
         assert!(looks(&s, 0));
         assert!(!looks(&s, 1));
-    }
-
-    /// CR 601.2: a free cast from hand uses up the turn's one free cast, the
-    /// library top included.
-    #[test]
-    fn one_free_cast_each_turn_across_hand_and_library_top() {
-        for from_hand_first in [true, false] {
-            let mut s = setup(&["Gray Ogre", "Bear Cub"]);
-            s.force_permanent_on_battlefield(0, ENGINE);
-            let hand = move_to_hand(&mut s, "Gray Ogre");
-            let [top] = pin_top(&mut s, &["Bear Cub"])[..] else {
-                panic!("one pinned card")
-            };
-            assert!(castable(&mut s, hand) && can_cast(&s, top));
-            let (first, second) = if from_hand_first {
-                (hand, top)
-            } else {
-                (top, hand)
-            };
-            cast_card(&mut s, first);
-            settle(&mut s);
-            assert_eq!(zone_of(&s, first), Some(ZoneType::Battlefield));
-            assert!(!castable(&mut s, second), "hand first: {from_hand_first}");
-        }
     }
 
     /// Two copies give two free casts a turn, and the offers name their source.
@@ -2875,12 +2806,10 @@ mod one_with_the_multiverse {
     }
 
     #[test]
-    fn library_top_lands_and_spells_are_playable() {
+    fn can_play_a_land_from_the_library_top() {
         let mut s = setup(&["Forest"]);
         s.force_permanent_on_battlefield(0, ENGINE);
-        let [top] = pin_library_top(&mut s, 0, &["Forest"])[..] else {
-            panic!("one pinned card")
-        };
+        let top = pin_top(&mut s, &["Forest"])[0];
         s.game_mut().scenario_refresh_priority().unwrap();
         assert_eq!(library_top(&s, 0), top);
         assert!(crate::support::inspect::can_play_land(&s, top));
@@ -2890,10 +2819,10 @@ mod one_with_the_multiverse {
 /// Oracle rulings for the part 1 enchantments, artifacts and lands.
 mod rulings_1 {
     use crate::support::game::{five_color_setup, five_color_unfunded_setup, move_to_hand};
-    use crate::support::inspect::{can_activate, now, permanent_named, zone_of};
+    use crate::support::inspect::{can_activate, now, permanent, zone_of};
     use crate::support::play::{
         activate, animate_land, cast, cast_card, castable_with_pool, enchant_with, move_and_settle,
-        pass_until, select_card, settle, spend_colorless,
+        pass_until, settle, spend_colorless,
     };
     use managym::{
         agent::action::ActionSpaceKind,
@@ -2904,16 +2833,7 @@ mod rulings_1 {
         },
     };
 
-    fn object_of(s: &crate::support::game::Scenario, permanent: PermanentId) -> ObjectId {
-        s.game().state.permanents[permanent]
-            .as_ref()
-            .unwrap()
-            .object
-    }
-
-    fn pt(s: &crate::support::game::Scenario, id: PermanentId) -> (i32, i32) {
-        s.game().characteristics(id).pt()
-    }
+    use super::pt;
 
     fn damage_amounts(s: &crate::support::game::Scenario) -> Vec<u32> {
         s.game()
@@ -2938,7 +2858,7 @@ mod rulings_1 {
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::Permanent(ogre)));
         let hand = s.zone_size(0, ZoneType::Hand);
-        let ogre_object = object_of(&s, ogre);
+        let ogre_object = permanent(&s, ogre).object;
         move_and_settle(&mut s, ogre_object, ZoneType::Graveyard);
         assert_eq!(zone_of(&s, now(&s, aura)), Some(ZoneType::Graveyard));
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
@@ -2960,9 +2880,9 @@ mod rulings_1 {
         let mut s = five_color_setup(&["Draconic Destiny", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let aura = enchant_with(&mut s, "Draconic Destiny", "1RR", ogre);
-        let aura_object = object_of(&s, aura);
+        let aura_object = permanent(&s, aura).object;
         let hand = s.zone_size(0, ZoneType::Hand);
-        let ogre_object = object_of(&s, ogre);
+        let ogre_object = permanent(&s, ogre).object;
         move_and_settle(&mut s, ogre_object, ZoneType::Graveyard);
         assert_eq!(zone_of(&s, now(&s, aura_object)), Some(ZoneType::Hand));
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
@@ -2989,23 +2909,8 @@ mod rulings_1 {
     /// came back is a new object and is kept.
     #[test]
     fn arms_race_does_not_sacrifice_an_artifact_that_left_and_returned() {
-        use crate::support::game::force_new_card_in_hand;
-        let mut s = five_color_setup(&["Arms Race", "Sol Ring"]);
-        let race = s.force_permanent_on_battlefield(0, "Arms Race");
-        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
-        s.set_player_mana_pool(0, "3R");
-        activate(&mut s, race, 0);
-        for _ in 0..6 {
-            if crate::support::inspect::has_action(&s, |a| {
-                matches!(a, managym::agent::action::Action::SelectCard { .. })
-            }) {
-                break;
-            }
-            s.pass_priority();
-        }
-        select_card(&mut s, ring);
-        settle(&mut s);
-        let entered = object_of(&s, permanent_named(&s, "Sol Ring"));
+        let (mut s, ring) = super::arms_race_with_sol_ring();
+        let entered = now(&s, ring);
         let in_hand = move_and_settle(&mut s, entered, ZoneType::Hand);
         move_and_settle(&mut s, in_hand, ZoneType::Battlefield);
         s.advance_to_active_step(0, StepKind::End);
@@ -3034,7 +2939,7 @@ mod rulings_1 {
         use_trenches(&mut s, trenches, theirs);
         settle(&mut s);
         assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
-        let object = object_of(&s, trenches);
+        let object = permanent(&s, trenches).object;
         move_and_settle(&mut s, object, ZoneType::Graveyard);
         assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
         let second = s.force_permanent_on_battlefield(0, "In the Trenches");
@@ -3050,7 +2955,7 @@ mod rulings_1 {
         let trenches = s.force_permanent_on_battlefield(0, "In the Trenches");
         let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
         use_trenches(&mut s, trenches, theirs);
-        let object = object_of(&s, trenches);
+        let object = permanent(&s, trenches).object;
         move_and_settle(&mut s, object, ZoneType::Graveyard);
         assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
         assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
@@ -3063,7 +2968,7 @@ mod rulings_1 {
         let trenches = s.force_permanent_on_battlefield(0, "In the Trenches");
         let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
         use_trenches(&mut s, trenches, theirs);
-        let object = object_of(&s, theirs);
+        let object = permanent(&s, theirs).object;
         move_and_settle(&mut s, object, ZoneType::Graveyard);
         s.force_permanent_on_battlefield(1, "Gray Ogre");
         s.set_player_mana_pool(0, "5W");
@@ -3081,6 +2986,7 @@ mod rulings_1 {
         cast(&mut s, "Lightning Bolt");
         crate::support::play::target_opponent(&mut s);
         settle(&mut s);
+        assert_eq!(s.life(1), 16);
         assert_eq!(damage_amounts(&s), vec![4]);
     }
 
@@ -3148,56 +3054,42 @@ mod rulings_1 {
         assert_eq!(pt(&s, foundry), (2, 2));
     }
 
-    /// A free cast consumes the turn's permission; a library-top cast after it
-    /// is a normal cast that must be paid for.
+    /// The hand and library share one free cast. Either order leaves the second spell payable at full cost.
     #[test]
     fn one_with_the_multiverse_library_top_cast_pays_its_cost_after_the_free_cast() {
+        for hand_first in [true, false] {
+            let (mut s, hand, top) = multiverse_pair();
+            assert!(castable_with_pool(&mut s, "", hand));
+            assert!(castable_with_pool(&mut s, "", top));
+            let (free, paid, cost) = if hand_first {
+                (hand, top, "1G")
+            } else {
+                (top, hand, "2R")
+            };
+            cast_card(&mut s, free);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, now(&s, free)), Some(ZoneType::Battlefield));
+            assert!(!castable_with_pool(&mut s, "", paid));
+            assert!(castable_with_pool(&mut s, cost, paid));
+            cast_card(&mut s, paid);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, now(&s, paid)), Some(ZoneType::Battlefield));
+            assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        }
+    }
+
+    fn multiverse_pair() -> (crate::support::game::Scenario, ObjectId, ObjectId) {
         let mut s =
             five_color_unfunded_setup(&["One with the Multiverse", "Gray Ogre", "Bear Cub"]);
         s.force_permanent_on_battlefield(0, "One with the Multiverse");
         let hand = move_to_hand(&mut s, "Gray Ogre");
-        let [top] = crate::support::game::pin_top(&mut s, &["Bear Cub"])[..] else {
-            panic!("one pinned card")
-        };
-        cast_card(&mut s, hand);
-        settle(&mut s);
-        assert!(!castable_with_pool(&mut s, "", top));
-        assert!(castable_with_pool(&mut s, "1G", top));
-        cast_card(&mut s, top);
-        settle(&mut s);
-        assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Battlefield));
-        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        let top = crate::support::game::pin_top(&mut s, &["Bear Cub"])[0];
+        (s, hand, top)
     }
 
-    /// XMage pairing: the free cast is spent on the library top, so a hand
-    /// spell afterwards is a normal cast that must be paid for.
-    #[test]
-    fn one_with_the_multiverse_free_top_cast_leaves_hand_spells_paid() {
-        let mut s =
-            five_color_unfunded_setup(&["One with the Multiverse", "Gray Ogre", "Bear Cub"]);
-        s.force_permanent_on_battlefield(0, "One with the Multiverse");
-        let hand = move_to_hand(&mut s, "Gray Ogre");
-        let [top] = crate::support::game::pin_top(&mut s, &["Bear Cub"])[..] else {
-            panic!("one pinned card")
-        };
-        cast_card(&mut s, top);
-        settle(&mut s);
-        assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Battlefield));
-        assert!(!castable_with_pool(&mut s, "", hand));
-        assert!(castable_with_pool(&mut s, "2R", hand));
-    }
-
-    /// XMage pairing: a paid cast from hand does not spend the free cast, so
-    /// the library top is still free afterwards.
     #[test]
     fn one_with_the_multiverse_paid_hand_cast_keeps_the_free_top_cast() {
-        let mut s =
-            five_color_unfunded_setup(&["One with the Multiverse", "Gray Ogre", "Bear Cub"]);
-        s.force_permanent_on_battlefield(0, "One with the Multiverse");
-        let hand = move_to_hand(&mut s, "Gray Ogre");
-        let [top] = crate::support::game::pin_top(&mut s, &["Bear Cub"])[..] else {
-            panic!("one pinned card")
-        };
+        let (mut s, hand, top) = multiverse_pair();
         assert!(castable_with_pool(&mut s, "", top));
         s.set_player_mana_pool(0, "2R");
         cast_card(&mut s, hand);
@@ -3236,7 +3128,7 @@ mod rulings_1 {
     /// so Snuff Out does not take 4 life.
     #[test]
     fn one_with_the_multiverse_free_cast_bars_alternative_costs() {
-        use crate::support::play::{resolve_top, spend_colorless};
+        use crate::support::play::resolve_top;
         let mut s =
             five_color_unfunded_setup(&["One with the Multiverse", "Snuff Out", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "One with the Multiverse");
@@ -3247,7 +3139,6 @@ mod rulings_1 {
         assert!(s.choose_target(Target::Permanent(ogre)));
         resolve_top(&mut s);
         settle(&mut s);
-        let _ = spend_colorless;
         assert_eq!(s.life(0), life);
         assert_eq!(zone_of(&s, now(&s, snuff)), Some(ZoneType::Graveyard));
     }
@@ -3263,7 +3154,7 @@ mod rulings_1 {
         cast_card(&mut s, first);
         settle(&mut s);
         assert!(!castable_with_pool(&mut s, "", second));
-        let object = object_of(&s, engine);
+        let object = permanent(&s, engine).object;
         let in_hand = move_and_settle(&mut s, object, ZoneType::Hand);
         move_and_settle(&mut s, in_hand, ZoneType::Battlefield);
         assert!(castable_with_pool(&mut s, "", second));
