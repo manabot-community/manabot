@@ -12,3 +12,13 @@
 3. **Waiting/syncing onto LCI 5 (`46d26e`, PR #1355) at the start of Pass 1.**
    - *Fact observed:* PR #1355 is currently `OPEN` (`MERGEABLE`, auto-merge enabled, 29/30 checks passed, `Rust Tests` `IN_PROGRESS`) and owns `ReplacementEffect::ModifyLifeLoss` and `Game::damage_life_loss`.
    - *Choice:* Pass 1 checks PR #1355 and runs `lf sync main` once merged (or `lf sync 46d26e` if still open), reproducing the three bugs on the synced base before editing.
+
+4. **Concept review (plan pass): `cause: LifeChangeCause` replaces `lifelink` + `from_damage`.**
+   - *Why:* one field for why a life total changes; the two flags allowed a lifelink-and-damage member no rule produces. Wire is unchanged apart from `from_damage: true` on damage members.
+   - *Reversibility:* `pub(crate)` type; local to `proposed_event.rs` and its pattern sites.
+
+5. **Irreversible once shipped, not blocking: the policy token `ReplacementEffect::DamageLifeFloor`.**
+   - It enters `record_vocabulary` with this change and cannot be renamed on the patch line. It is the name a real `ReplacementEffect` variant would take if `Modification::DamageLifeFloor` migrates at `0.5.0`, so it is forward-compatible.
+
+6. **For a person at the `0.5.0` cut: remove the `LIFE_LOSS_REPLACEMENTS` gate?**
+   - Keeping it (choice 2) means trigger counts for `LosesLife` cards on two simultaneous hits differ between routed and unrouted boards. Removing it is one line plus `scripts/pinned_pilot.py record` and `scripts/engine_budget.py record`.
