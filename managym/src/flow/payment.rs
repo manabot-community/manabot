@@ -948,6 +948,7 @@ impl Help {
         if cost.generic_requirement() == 0 {
             self.improvise = false;
             self.delve = None;
+            self.tap_creatures = false;
         }
         self
     }

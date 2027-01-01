@@ -332,6 +332,7 @@ impl Game {
                         unreachable!()
                     };
                     let cost = cost.clone();
+                    helped = any_help(&owed);
                     position.to_mut().pending_choice = Some(PendingChoice::Pay {
                         player,
                         payment: Box::new(Payment {
@@ -421,7 +422,11 @@ impl Game {
                         "Choose the activation's additional costs before previewing payment.",
                     ));
                 }
-                let cost = ability.mana_cost.clone();
+                let CostComponent::Mana { cost, .. } = &owed[0] else {
+                    unreachable!()
+                };
+                let cost = cost.clone();
+                helped = any_help(&owed);
                 position.to_mut().pending_choice = Some(PendingChoice::Pay {
                     player,
                     payment: Box::new(Payment {
@@ -1004,5 +1009,43 @@ mod tests {
             .restriction
             .as_ref()
             .is_some_and(|r| r.contains("Lesson"))));
+    }
+
+    #[test]
+    fn heirloom_epic_preview_reports_creature_taps_as_needing_a_choice() {
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new(
+                    "payer",
+                    BTreeMap::from([
+                        ("Island".into(), 24),
+                        ("Heirloom Epic".into(), 8),
+                        ("Gray Ogre".into(), 8),
+                    ]),
+                ),
+                PlayerConfig::new("other", BTreeMap::from([("Plains".into(), 40)])),
+            ],
+            165,
+            true,
+        );
+        game.keep_opening_hands();
+        game.scenario_force_battlefield(PlayerId(0), "Heirloom Epic", true)
+            .unwrap();
+        for _ in 0..4 {
+            game.scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
+                .unwrap();
+        }
+        game.scenario_refresh_priority().unwrap();
+        let index = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::ActivateAbility { .. }))
+            .unwrap();
+        let before = witness(&game);
+        let result = preview(&game, index);
+        assert_ne!(result.state, PaymentPreviewState::Exact);
+        assert_eq!(before, witness(&game));
     }
 }

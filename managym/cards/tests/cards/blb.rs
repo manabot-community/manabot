@@ -18017,6 +18017,12 @@ fn heirloom_epic_needs_four_distinct_tapped_creatures_or_mana() {
     assert!(!offers_ability(&mut s, epic, 0));
     let (mut s, epic) = setup(3, &["Llanowar Elves"]);
     assert!(offers_ability(&mut s, epic, 0));
+    // A creature sacrificed for mana is spent once: Tinder Wall's {R}{R} plus
+    // two taps pays {4}, but one tap plus the Wall falls short.
+    let (mut s, epic) = setup(1, &["Tinder Wall"]);
+    assert!(!offers_ability(&mut s, epic, 0));
+    let (mut s, epic) = setup(2, &["Tinder Wall"]);
+    assert!(offers_ability(&mut s, epic, 0));
 }
 
 /// CR 601.2f: a cost reduction applies before creature taps are counted, so
