@@ -420,6 +420,7 @@ _SPELL_PROFILES = {
     6: "right half",
     7: "left half",
     8: "prototype",
+    9: "fused halves",
 }
 
 

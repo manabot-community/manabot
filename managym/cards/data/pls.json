@@ -175,6 +175,35 @@
     "text_box": "{T}: Choose a color of a permanent you control. Add one mana of that color."
   },
   {
+    "key": "pls.orims_chant",
+    "scryfall_id": "055afa78-b969-498f-a3ad-c792426e5ee6",
+    "name": "Orim's Chant",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "additional_costs": [{"Kicker": {"Mana": "{W}"}}],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "players": "AnyPlayer"},
+        "modification": {"CantCast": {}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "If",
+        "condition": "Kicked",
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "EachPlayer"},
+            "modification": {"Restriction": "CantAttack"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Kicker {W} (You may pay an additional {W} as you cast this spell.)\nTarget player can't cast spells this turn. If this spell was kicked, creatures can't attack this turn."
+  },
+  {
     "key": "pls.terminate",
     "scryfall_id": "190ca502-672d-4cc0-b6e0-b9de517058d0",
     "name": "Terminate",

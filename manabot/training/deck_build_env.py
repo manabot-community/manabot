@@ -278,12 +278,7 @@ def catalog_card_rules_facts() -> tuple[dict[str, CardRulesFacts], dict[int, Car
 
 def pool_to_counts(pool: Pool | managym.CardPool | Mapping[str, int]) -> dict[str, int]:
     """Extract nonbasic card counts from a `Pool`, `CardPool`, or name->count mapping."""
-    if isinstance(pool, Pool):
-        raw = pool.cards
-    elif isinstance(pool, Mapping):
-        raw = pool
-    else:
-        raw = dict(pool)
+    raw = pool.cards if isinstance(pool, (Pool, managym.CardPool)) else pool
     return {
         str(k): int(v) for k, v in raw.items() if int(v) > 0 and str(k) not in BASIC_SET
     }
@@ -503,6 +498,52 @@ def infer_deck_macro_profile(pool_info: PoolBuildInfo, spec: DeckSpec) -> np.nda
     return out
 
 
+def nonbasic_jaccard_distance(a: DeckSpec, b: DeckSpec) -> float:
+    """Multiset distance between builds of the same pool, counting duplicate copies."""
+    union = sum(
+        max(x, y) for x, y in zip(a.nonbasic_counts, b.nonbasic_counts, strict=True)
+    )
+    intersection = a.num_nonbasics + b.num_nonbasics - union
+    return 1.0 - intersection / union if union else 0.0
+
+
+def mode_diversity_metrics(
+    pool_info: PoolBuildInfo, specs: Sequence[DeckSpec]
+) -> dict[str, float]:
+    """Within-pool diversity. TV and Jaccard are pair means, count spreads are ranges."""
+    profiles = np.stack([infer_deck_macro_profile(pool_info, s) for s in specs])
+    colors = profiles[:, PROFILE_COLOR_SLICE]
+    pairs = list(combinations(range(len(specs)), 2))
+    denom = max(1, len(pairs))
+    _, by_id = catalog_card_rules_facts()
+    facts = [by_id[cid] for cid in pool_info.nonbasic_def_ids]
+    copies = np.asarray([s.nonbasic_counts for s in specs])
+    lands = copies @ [f.is_land for f in facts] + [s.num_basics for s in specs]
+    creatures = copies @ [f.is_creature and not f.is_land for f in facts]
+
+    def mean_tv(rows: np.ndarray) -> float:
+        return sum(float(np.abs(rows[i] - rows[j]).sum()) for i, j in pairs) / (
+            2 * denom
+        )
+
+    primary = {
+        tuple(sorted(int(i) for i in np.argsort(-row, kind="stable")[:2] if row[i] > 0))
+        for row in colors
+    }
+    return {
+        "pairwise_jaccard_dist": sum(
+            nonbasic_jaccard_distance(specs[i], specs[j]) for i, j in pairs
+        )
+        / denom,
+        "unique_deck_ratio": len(set(specs)) / len(specs),
+        "wubrg_tv": mean_tv(colors),
+        "distinct_primary_pairs": float(len(primary)),
+        "curve_tv": mean_tv(profiles[:, PROFILE_CURVE_SLICE]),
+        "land_spread": float(np.ptp(lands)),
+        "creature_spread": float(np.ptp(creatures)),
+    }
+
+
 def linear_probe_latent_z(
     z_vectors: np.ndarray,
     profile_targets: np.ndarray,
@@ -520,6 +561,7 @@ def linear_probe_latent_z(
             "z_probe/r2_lands": 0.0,
             "z_probe/r2_curve": 0.0,
             "z_probe/r2_types": 0.0,
+            "z_probe/r2_creatures": 0.0,
             "z_probe/r2_overall": 0.0,
             "z_probe/active_dims_std01": 0.0,
             "z_probe/effective_rank": 0.0,
@@ -564,6 +606,7 @@ def linear_probe_latent_z(
         "z_probe/r2_lands": _slice_r2(PROFILE_LAND_IDX),
         "z_probe/r2_curve": _slice_r2(PROFILE_CURVE_SLICE),
         "z_probe/r2_types": _slice_r2(PROFILE_TYPE_SLICE),
+        "z_probe/r2_creatures": _slice_r2(PROFILE_TYPE_SLICE.start),
         "z_probe/r2_overall": _slice_r2(slice(0, MACRO_PROFILE_DIM)),
         "z_probe/active_dims_std01": active_dims,
         "z_probe/effective_rank": eff_rank,
@@ -779,6 +822,7 @@ def sample_two_color_core_deck(
     rng: np.random.Generator,
     *,
     core_rank: int | None = None,
+    max_core_rank: int = 3,
     allow_splash: bool = True,
     total_lands: int | None = None,
     low_curve_bias: bool = False,
@@ -794,8 +838,15 @@ def sample_two_color_core_deck(
     if core_rank is not None:
         pair = viable[min(core_rank, len(viable) - 1)][0]
     else:
-        top_k = viable[: min(3, len(viable))]
-        probs = np.array([0.55, 0.30, 0.15][: len(top_k)], dtype=np.float64)
+        if max_core_rank < 1:
+            raise ValueError("max_core_rank must be positive")
+        top_k = viable[:max_core_rank]
+        # Preserve the Draft distribution and sample wider Sealed slates uniformly.
+        probs = (
+            np.array([0.55, 0.30, 0.15][: len(top_k)], dtype=np.float64)
+            if max_core_rank <= 3
+            else np.ones(len(top_k), dtype=np.float64)
+        )
         probs /= probs.sum()
         pair = top_k[int(rng.choice(len(top_k), p=probs))][0]
 
