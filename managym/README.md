@@ -2830,6 +2830,7 @@ Supported `Decision` kinds and grouped activation thresholds:
 | `single` | any other decision, or below threshold | — | `int` (raw offer id) | `offer_id` |
 | `declare_attackers` | `>= 1` declarable creature | `declarable` (`AttackerItem`: `item`, `label`, `can_attack`, `must_attack`), `committed` (`PlannedAttack`) | `DeclareAttackersChoice(attackers)` (`PlannedAttack`: `entity`, `incarnation`, optional `defender`) | `attackers` (`PlannedAttack`) |
 | `declare_blockers` | `>= 1` declarable creature | `declarable` (`BlockerItem`: `item`, `label`, `can_block`, `must_block`), `committed` (`PlannedBlock`) | `DeclareBlockersChoice(blocks)` (`PlannedBlock`) | `blocks` |
+| `bottom` | `>= 2` London mulligan picks remaining | `items` (hand cards), `remaining` | `BottomChoice(order)` | `order` |
 | `scry` | `>= 2` remaining cards | `items` (`DecisionCard`), `committed_top` (`DecisionCard`), `committed_bottom` (`DecisionCard`) | `ScryChoice(top, bottom)` | `top`, `bottom` |
 | `surveil` | `>= 2` remaining cards | `items` (`DecisionCard`), `committed_graveyard` (`DecisionCard`) | `SurveilChoice(graveyard)` | `graveyard`, `kept` |
 | `order_library` | `>= 2` remaining cards | `end` (`"top"` or `"bottom"`), `items` (`DecisionCard`), `committed` (`DecisionCard`) | `OrderLibraryChoice(order)` | `end`, `order` |
@@ -2847,8 +2848,8 @@ Supported `Decision` kinds and grouped activation thresholds:
   `Game::action_aliases` for lowering) without changing
   `semantic_decision_frame()` fingerprints. Halfway through raw
   stepping a grouped decision, `env.decision()` returns the remaining undecided
-  items plus immutable `committed*` state (and drops to `SingleDecision` below
-  threshold).
+  items and drops to `SingleDecision` below threshold. Combat and library
+  arrangements also report immutable `committed*` state.
 - **`env.preview(choice, *, at=None)`** is read-only: the live game's state
   digest, RNG, revision, trace and pending decision do not change. `choice` is
   either a single `int` offer id or a grouped `Choice`; `at` defaults to the
@@ -2878,6 +2879,9 @@ Supported `Decision` kinds and grouped activation thresholds:
   otherwise steps all compiled sequential actions, drains `observation_events`,
   and settles any built-in opponent policies so mixed-policy envs match manual
   `env.step` identically. It returns `(obs, reward, done, trunc, info)`.
+- **London mulligans** require exactly `remaining` distinct hand cards in
+  `BottomChoice.order`. The first card goes deepest. Interchangeable copies
+  share a raw offer, and each copy can be picked once.
 - **Scry bottom order:** `ScryChoice.bottom` uses top-to-bottom reading order
   (`bottom[0]` is drawn first among bottomed cards and `bottom[-1]` sits on the
   very bottom of the library), matching `OrderLibraryChoice` with `end="bottom"`.

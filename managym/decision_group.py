@@ -1,8 +1,8 @@
 """Unified interactive decision, preview, and atomic submission types.
 
-Multi-part decisions (combat declarations, Scry, Surveil, OrderLibrary and
-PartitionPiles) keep their flat sequential native ``Action``s. Callers inspect
-the active decision through ``env.decision()``, preview a single offer id or
+Multi-part decisions (combat declarations, London bottoming, Scry, Surveil,
+OrderLibrary and PartitionPiles) keep their flat sequential native ``Action``s.
+Callers inspect the decision through ``env.decision()``, preview an offer id or
 grouped ``Choice`` on a native clone via ``env.preview(choice, at=...)``, and
 commit atomically via ``env.submit(choice, at=...)`` without touching
 ``env.step(action)`` or the observation contract.
@@ -94,6 +94,12 @@ class DeclareBlockersDecision(DecisionBase):
     committed: list[PlannedBlock]
 
 
+class BottomDecision(DecisionBase):
+    kind: Literal["bottom"] = "bottom"
+    items: list[DecisionCard]
+    remaining: int
+
+
 class ScryDecision(DecisionBase):
     kind: Literal["scry"] = "scry"
     items: list[DecisionCard]
@@ -125,6 +131,7 @@ class PartitionPilesDecision(DecisionBase):
 type DecisionGroup = Annotated[
     DeclareAttackersDecision
     | DeclareBlockersDecision
+    | BottomDecision
     | ScryDecision
     | SurveilDecision
     | OrderLibraryDecision
@@ -136,6 +143,7 @@ type Decision = Annotated[
     SingleDecision
     | DeclareAttackersDecision
     | DeclareBlockersDecision
+    | BottomDecision
     | ScryDecision
     | SurveilDecision
     | OrderLibraryDecision
@@ -152,6 +160,13 @@ class DeclareAttackersChoice(ProtocolModel):
 class DeclareBlockersChoice(ProtocolModel):
     kind: Literal["declare_blockers"] = "declare_blockers"
     blocks: list[PlannedBlock] = Field(default_factory=list)
+
+
+class BottomChoice(ProtocolModel):
+    """Choose exactly the remaining London mulligan cards, deepest first."""
+
+    kind: Literal["bottom"] = "bottom"
+    order: list[ObjectRenderId]
 
 
 class ScryChoice(ProtocolModel):
@@ -186,6 +201,7 @@ class PartitionPilesChoice(ProtocolModel):
 type DecisionGroupChoice = Annotated[
     DeclareAttackersChoice
     | DeclareBlockersChoice
+    | BottomChoice
     | ScryChoice
     | SurveilChoice
     | OrderLibraryChoice
@@ -226,6 +242,11 @@ class DeclareBlockersOutcome(ProtocolModel):
     blocks: list[PlannedBlock]
 
 
+class BottomOutcome(ProtocolModel):
+    kind: Literal["bottom"] = "bottom"
+    order: list[ObjectRenderId]
+
+
 class ScryOutcome(ProtocolModel):
     kind: Literal["scry"] = "scry"
     top: list[ObjectRenderId]
@@ -254,6 +275,7 @@ type DecisionOutcome = Annotated[
     SingleOutcome
     | DeclareAttackersOutcome
     | DeclareBlockersOutcome
+    | BottomOutcome
     | ScryOutcome
     | SurveilOutcome
     | OrderLibraryOutcome

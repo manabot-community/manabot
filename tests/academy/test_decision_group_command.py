@@ -119,6 +119,46 @@ def _advance_ws_to_surveil(
     raise AssertionError("did not reach Esper Origins Surveil")
 
 
+def test_bottom_command_records_only_the_remaining_picks(tmp_path: Path) -> None:
+    game = server.GameSession(tmp_path)
+    # Distinct lands keep each bottom pick from auto-stepping as a forced offer.
+    lands = dict.fromkeys(["Forest", "Island", "Plains", "Mountain", "Swamp"], 8)
+    game.new_game({**COMBAT_CONFIG, "hero_deck": lands})
+    frame = ExperienceFrame.model_validate(game._wire_message()["recovery"]["frame"])
+    for count in range(1, 4):
+        mulligan = next(o for o in frame.offers if o.label == "Mulligan")
+        frame = _step_command(game, frame, mulligan.id)
+        for _ in range(count if count < 3 else 1):
+            frame = _step_command(game, frame, frame.offers[0].id)
+
+    # One card was already committed through the raw offers on mulligan three.
+    group = game.live_decision_group()
+    assert group is not None and group["kind"] == "bottom"
+    assert group["remaining"] == 2
+    assert len(group["items"]) == 6
+    order = [entry["item"] for entry in group["items"][-2:]]
+    before = len(choices(game))
+    assert frame.prompt is not None
+    outcome = game.hero_decision_group(
+        {
+            "command_id": "bottom-rest",
+            "match_id": frame.match_id,
+            "expected_revision": frame.revision,
+            "prompt_id": frame.prompt.id,
+            "frame_hash": frame.frame_hash,
+            "plan": {"kind": "bottom", "order": order},
+        }
+    )
+    assert outcome["status"] == "accepted", outcome
+    assert game.live_decision_group() is None
+    assert [
+        row.decision["command"]["command_id"] for row in choices(game)[before:]
+    ] == [
+        "authority.decision_group.bottom-rest.0",
+        "authority.decision_group.bottom-rest.1",
+    ]
+
+
 def test_decision_group_command_records_identical_choices_and_digest_as_single_commands(
     tmp_path: Path,
 ) -> None:

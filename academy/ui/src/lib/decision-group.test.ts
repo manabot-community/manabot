@@ -20,16 +20,19 @@ describe('decisionGroupPlanKey', () => {
       .toBe(decisionGroupPlanKey({ kind: 'partition_piles', face_up: [b, a] }));
     expect(decisionGroupPlanKey({ kind: 'scry', top: [a, b], bottom: [] }))
       .not.toBe(decisionGroupPlanKey({ kind: 'scry', top: [b, a], bottom: [] }));
+    expect(decisionGroupPlanKey({ kind: 'bottom', order: [a, b] }))
+      .not.toBe(decisionGroupPlanKey({ kind: 'bottom', order: [b, a] }));
     expect(decisionGroupPlanKey({ kind: 'order_library', order: [a, b] }))
       .not.toBe(decisionGroupPlanKey({ kind: 'order_library', order: [b, a] }));
   });
 });
 
 describe('validDecisionGroupPlan', () => {
-  it('validates all six plan kinds and rejects malformed values', () => {
+  it('validates all plan kinds and rejects malformed values', () => {
     const id = { entity: 5, incarnation: 0 };
     expect(validDecisionGroupPlan({ kind: 'declare_attackers', attackers: [id] })).toBe(true);
     expect(validDecisionGroupPlan({ kind: 'declare_blockers', blocks: [{ blocker: id, attacker: id }] })).toBe(true);
+    expect(validDecisionGroupPlan({ kind: 'bottom', order: [id] })).toBe(true);
     expect(validDecisionGroupPlan({ kind: 'scry', top: [id], bottom: [] })).toBe(true);
     expect(validDecisionGroupPlan({ kind: 'surveil', graveyard: [] })).toBe(true);
     expect(validDecisionGroupPlan({ kind: 'order_library', order: [id] })).toBe(true);

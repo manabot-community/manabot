@@ -58,6 +58,12 @@ export interface DeclareBlockersDecisionGroup extends DecisionGroupAddress {
   committed: PlannedBlock[];
 }
 
+export interface BottomDecisionGroup extends DecisionGroupAddress {
+  kind: 'bottom';
+  items: DecisionCard[];
+  remaining: number;
+}
+
 export interface ScryDecisionGroup extends DecisionGroupAddress {
   kind: 'scry';
   items: DecisionCard[];
@@ -88,7 +94,7 @@ export interface PartitionPilesDecisionGroup extends DecisionGroupAddress {
 
 export type CombatDecisionGroup = DeclareAttackersDecisionGroup | DeclareBlockersDecisionGroup;
 export type ArrangeDecisionGroup = ScryDecisionGroup | SurveilDecisionGroup | OrderLibraryDecisionGroup;
-export type LiveDecisionGroup = CombatDecisionGroup | ArrangeDecisionGroup | PartitionPilesDecisionGroup;
+export type LiveDecisionGroup = CombatDecisionGroup | BottomDecisionGroup | ArrangeDecisionGroup | PartitionPilesDecisionGroup;
 export type DecisionGroupKind = LiveDecisionGroup['kind'];
 
 export interface DeclareAttackersPlan {
@@ -99,6 +105,12 @@ export interface DeclareAttackersPlan {
 export interface DeclareBlockersPlan {
   kind: 'declare_blockers';
   blocks: PlannedBlock[];
+}
+
+export interface BottomPlan {
+  kind: 'bottom';
+  /** London mulligan picks, deepest first. */
+  order: ObjectRenderId[];
 }
 
 export interface ScryPlan {
@@ -125,6 +137,7 @@ export interface PartitionPilesPlan {
 export type DecisionGroupPlan =
   | DeclareAttackersPlan
   | DeclareBlockersPlan
+  | BottomPlan
   | ScryPlan
   | SurveilPlan
   | OrderLibraryPlan
@@ -139,6 +152,7 @@ export interface DecisionGroupRefusal {
 export type DecisionGroupOutcome =
   | { kind: 'declare_attackers'; attackers: PlannedAttack[] }
   | { kind: 'declare_blockers'; blocks: PlannedBlock[] }
+  | BottomPlan
   | { kind: 'scry'; top: ObjectRenderId[]; bottom: ObjectRenderId[] }
   | { kind: 'surveil'; graveyard: ObjectRenderId[]; kept: ObjectRenderId[] }
   | { kind: 'order_library'; end: LibraryEnd; order: ObjectRenderId[] }
@@ -204,6 +218,7 @@ export function decisionGroupPlanKey(plan: DecisionGroupPlan): string {
       return JSON.stringify([plan.kind, plan.top.map(renderIdKey), plan.bottom.map(renderIdKey)]);
     case 'surveil':
       return JSON.stringify([plan.kind, plan.graveyard.map(renderIdKey).sort()]);
+    case 'bottom':
     case 'order_library':
       return JSON.stringify([plan.kind, plan.order.map(renderIdKey)]);
     case 'partition_piles':
@@ -242,6 +257,7 @@ export function validDecisionGroupPlan(value: unknown): value is DecisionGroupPl
       return validRenderIdList(plan.top) && validRenderIdList(plan.bottom);
     case 'surveil':
       return validRenderIdList(plan.graveyard);
+    case 'bottom':
     case 'order_library':
       return validRenderIdList(plan.order);
     case 'partition_piles':

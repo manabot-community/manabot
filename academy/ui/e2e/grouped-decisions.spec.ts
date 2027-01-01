@@ -518,7 +518,13 @@ test('Surveil 2 transitions cleanly into OrderLibrary across two grouped Confirm
   await expect(page.getByTestId('game')).toHaveAttribute('data-action-space', 'PRIORITY');
 });
 
-test('the opening hand moves to the table, commits each bottom once and returns to the ribbon on Keep', async ({ page }) => {
+test('London mulligans bottom one immediately, then draft two deepest first and confirm once', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const commands: DecisionGroupCommand[] = [];
+  page.on('websocket', socket => socket.on('framesent', frame => {
+    const message = JSON.parse(String(frame.payload));
+    if (message.type === 'decision_group_command') commands.push(message.command);
+  }));
   await page.goto(SETUP);
   await expect(page.getByTestId('connection-badge')).toHaveText('connected');
   await page.getByTestId('opponent-select').selectOption('passive');
@@ -544,13 +550,35 @@ test('the opening hand moves to the table, commits each bottom once and returns 
   await page.keyboard.press('2');
   await expect(stage).toContainText('0 of 2 placed');
   await expect(page.getByTestId('choices-toggle')).toHaveCount(0);
-  const first = stage.getByTestId('board-card').first();
-  const name = await first.getAttribute('data-card-name');
-  await first.click();
+  const raw = page.getByTestId('per-creature-choices');
+  await expect(raw).toHaveJSProperty('open', false);
+  await raw.locator('summary').click();
+  await expect(rail.first()).toContainText('1.');
+  await raw.locator('summary').click();
+
+  const confirm = stage.getByRole('button', { name: /Confirm order/ });
+  const placed = stage.locator('.placed').getByTestId('board-card');
+  const [first, second] = await stage.getByTestId('board-card').evaluateAll(cards =>
+    cards.map(card => card.getAttribute('data-object-id')!));
+  const pick = (id: string) => stage.locator(`[data-object-id="${id}"]`).click();
+  await pick(first);
+  await expect(confirm).toBeDisabled();
+  await pick(second);
+  await expect(confirm).toBeEnabled();
+  await expect(placed.first()).toHaveAttribute('data-object-id', first);
+  await placed.first().click();
   await expect(stage).toContainText('1 of 2 placed');
-  await expect(stage.locator('.placed').getByTestId('board-card')).toHaveAttribute('data-card-name', name!);
-  await page.keyboard.press('1');
+  await expect(confirm).toBeDisabled();
+  await expect(placed).toHaveAttribute('data-object-id', second);
+  await pick(first);
+  await expect(placed.last()).toHaveAttribute('data-object-id', first);
+  await expect(confirm).toBeEnabled();
+  expect(commands).toHaveLength(0);
+  await confirm.click();
   await expect(stage).toContainText('5 cards · 2 mulligans taken');
+  expect(commands.map(command => command.plan)).toMatchObject([
+    { kind: 'bottom', order: [{ entity: Number(second) }, { entity: Number(first) }] },
+  ]);
   await stage.getByRole('button', { name: /Keep hand/ }).click();
   await expect(stage).toHaveCount(0);
   await expect(ribbon.getByTestId('board-card')).toHaveCount(5);

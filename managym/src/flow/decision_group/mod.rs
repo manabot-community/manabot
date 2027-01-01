@@ -1,6 +1,6 @@
 //! Unified interactive decision API over sequential native `Action`s.
 //!
-//! Multi-part decisions (combat declarations, Scry, Surveil, OrderLibrary,
+//! Multi-part decisions (combat declarations, London bottoming, Scry, Surveil, OrderLibrary,
 //! PartitionPiles) stay flat and sequential in the core engine (`Game::step`)
 //! so RL policies, search, observations and replay digests never change. This
 //! module reads the current decision (`Game::decision`, returning either
@@ -34,7 +34,7 @@ use crate::state::zone::ZoneType;
 mod combat;
 mod library;
 
-use library::{OrderLibraryGroup, PartitionPilesGroup, ScryGroup, SurveilGroup};
+use library::{BottomGroup, OrderLibraryGroup, PartitionPilesGroup, ScryGroup, SurveilGroup};
 
 /// Which end of a library receives ordered cards (`snake_case` wire spelling):
 /// the end a placement is nearest. Only whole ends are ever ordered.
@@ -153,6 +153,10 @@ pub enum DecisionSpec {
         declarable: Vec<BlockerItem>,
         committed: Vec<PlannedBlock>,
     },
+    Bottom {
+        items: Vec<DecisionCard>,
+        remaining: usize,
+    },
     Scry {
         items: Vec<DecisionCard>,
         committed_top: Vec<DecisionCard>,
@@ -189,6 +193,7 @@ impl DecisionSpec {
                     Self::DeclareBlockers { .. },
                     DecisionChoice::DeclareBlockers { .. }
                 )
+                | (Self::Bottom { .. }, DecisionChoice::Bottom { .. })
                 | (Self::Scry { .. }, DecisionChoice::Scry { .. })
                 | (Self::Surveil { .. }, DecisionChoice::Surveil { .. })
                 | (
@@ -217,6 +222,10 @@ pub enum DecisionChoice {
     DeclareBlockers {
         #[serde(default)]
         blocks: Vec<PlannedBlock>,
+    },
+    /// London mulligan picks in placement order, deepest first.
+    Bottom {
+        order: Vec<ObjectRenderId>,
     },
     /// `top` is drawn-first at index 0. `bottom` is top-to-bottom of the bottom
     /// group (`bottom[0]` drawn first among bottomed cards; `bottom.last()` on
@@ -274,6 +283,9 @@ pub enum DecisionOutcome {
     },
     DeclareBlockers {
         blocks: Vec<PlannedBlock>,
+    },
+    Bottom {
+        order: Vec<ObjectRenderId>,
     },
     Scry {
         top: Vec<ObjectRenderId>,
@@ -414,6 +426,8 @@ fn active_spec(game: &Game, viewer: PlayerId) -> DecisionSpec {
             }
             _ => None,
         }
+    } else if game.state.opening().is_some() {
+        BottomGroup.describe(game, viewer)
     } else {
         space
             .declarer()
@@ -879,6 +893,9 @@ impl Game {
             DecisionSpec::DeclareBlockers { .. } => {
                 drive_preview(self, &DeclarationKind::Blockers, actor, decision, choice)
             }
+            DecisionSpec::Bottom { .. } => {
+                drive_preview(self, &BottomGroup, actor, decision, choice)
+            }
             DecisionSpec::Scry { .. } => drive_preview(self, &ScryGroup, actor, decision, choice),
             DecisionSpec::Surveil { .. } => {
                 drive_preview(self, &SurveilGroup, actor, decision, choice)
@@ -940,6 +957,121 @@ mod tests {
             PlayerConfig::new("P1", deck),
         ];
         Game::new(players, 42, true)
+    }
+
+    fn second_mulligan() -> Game {
+        let mut game = sample_game();
+        game.step(1).unwrap(); // Mulligan
+        game.step(0).unwrap(); // Opponent keeps
+        assert!(matches!(
+            game.decision(None).unwrap().spec,
+            DecisionSpec::Single
+        ));
+        game.step(0).unwrap(); // Bottom one
+        game.step(1).unwrap(); // Mulligan again
+        game
+    }
+
+    #[test]
+    fn bottom_describes_only_the_acting_hand_and_submits_deepest_first() {
+        let mut game = second_mulligan();
+        let player = PlayerId(0);
+        let decision = game.decision(Some(player)).unwrap();
+        assert!(game.decision(Some(PlayerId(1))).is_none());
+        let DecisionSpec::Bottom {
+            items,
+            remaining: 2,
+        } = &decision.spec
+        else {
+            panic!("expected two bottom picks");
+        };
+        assert_eq!(items.len(), 7);
+        let mut manual = game.clone();
+        let mut order = Vec::new();
+        let mut slots = Vec::new();
+        for index in [1, 0] {
+            let Action::SelectCard { object, .. } = manual.action_space().unwrap().actions[index]
+            else {
+                panic!("expected a hand card");
+            };
+            order.push(ObjectRenderId::from(
+                manual.object_event_ref(object).unwrap(),
+            ));
+            slots.push(object.slot());
+            manual.step(index).unwrap();
+            assert!(matches!(
+                manual.decision(None).unwrap().spec,
+                DecisionSpec::Single
+            ));
+        }
+        let choice = DecisionChoice::Bottom {
+            order: order.clone(),
+        };
+        let preview = game.submit(Some(&decision.address), &choice).unwrap();
+        assert_eq!(preview.outcome, Some(DecisionOutcome::Bottom { order }));
+        assert_eq!(
+            preview
+                .steps
+                .iter()
+                .map(|step| step.action_index)
+                .collect::<Vec<_>>(),
+            [1, 0]
+        );
+        let library = game.state.zones.zone_objects(ZoneType::Library, player);
+        assert_eq!([library[0].slot(), library[1].slot()], slots.as_slice());
+        assert_eq!(
+            game.state_digest_over(default_content_pack()),
+            manual.state_digest_over(default_content_pack())
+        );
+    }
+
+    #[test]
+    fn bottom_accepts_a_folded_copy_before_its_representative() {
+        let mut game = second_mulligan();
+        let &(index, alias) = game.action_aliases().first().unwrap();
+        let Action::SelectCard { object, .. } = game.action_space().unwrap().actions[index] else {
+            panic!("expected a hand card");
+        };
+        let order = [alias, object]
+            .map(|id| game.object_event_ref(id).unwrap().into())
+            .to_vec();
+        let mut manual = game.clone();
+        manual.step(index).unwrap();
+        manual.step(index).unwrap();
+        game.submit(None, &DecisionChoice::Bottom { order })
+            .unwrap();
+        assert_eq!(
+            game.state_digest_over(default_content_pack()),
+            manual.state_digest_over(default_content_pack())
+        );
+    }
+
+    #[test]
+    fn bottom_refuses_wrong_count_duplicate_and_non_hand_without_stepping() {
+        let mut game = second_mulligan();
+        let DecisionSpec::Bottom { items, .. } = game.decision(None).unwrap().spec else {
+            panic!("expected bottoming");
+        };
+        let before = game.state_digest_over(default_content_pack());
+        let other = game.state.zones.zone_objects(ZoneType::Hand, PlayerId(1))[0];
+        let hidden = ObjectRenderId::from(game.object_event_ref(other).unwrap());
+        let a = items[0].item;
+        for order in [
+            vec![a],
+            vec![a, items[1].item, items[2].item],
+            vec![a, a],
+            vec![a, hidden],
+        ] {
+            let choice = DecisionChoice::Bottom { order };
+            let preview = game.preview(None, &choice).unwrap();
+            assert!(!preview.complete && preview.steps.is_empty());
+            let refusal = preview.refused.unwrap();
+            if refusal.item == Some(hidden) {
+                assert_eq!(refusal.label, "That card");
+            }
+            assert!(game.submit(None, &choice).is_err());
+            assert_eq!(before, game.state_digest_over(default_content_pack()));
+        }
     }
 
     #[test]

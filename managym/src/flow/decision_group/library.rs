@@ -1,8 +1,9 @@
-//! Library arrangement and pile-split kinds (`Scry`, `Surveil`, `OrderLibrary`,
+//! Library arrangement and pile-split kinds (`Bottom`, `Scry`, `Surveil`, `OrderLibrary`,
 //! `PartitionPiles`) under the unified interactive decision driver.
 use std::collections::{HashMap, HashSet};
 
 use crate::agent::action::{Action, AgentError};
+use crate::decision_view::OpeningStep;
 use crate::experience::ObjectRenderId;
 use crate::flow::decision::Decision;
 use crate::flow::decision_group::{
@@ -11,10 +12,11 @@ use crate::flow::decision_group::{
 };
 use crate::flow::game::Game;
 use crate::state::game_object::{ObjectId, PlayerId};
+use crate::state::zone::ZoneType;
 
 fn card_render_id(game: &Game, object: ObjectId) -> ObjectRenderId {
     game.object_event_ref(object)
-        .expect("inspected library card has an observed identity")
+        .expect("decision card has an observed identity")
         .into()
 }
 
@@ -219,6 +221,150 @@ impl LibraryProgress {
             planned,
             next_index: 0,
         }
+    }
+}
+
+pub(crate) struct BottomGroup;
+
+impl DecisionGroupKind for BottomGroup {
+    type Progress = Vec<ObjectId>;
+
+    fn describe(&self, game: &Game, viewer: PlayerId) -> Option<DecisionSpec> {
+        let OpeningStep::Bottom { remaining } = game.state.opening()?.step(viewer.0)? else {
+            return None;
+        };
+        (remaining >= 2).then(|| DecisionSpec::Bottom {
+            items: group_cards(game, game.selection_zone_objects(viewer, ZoneType::Hand)),
+            remaining,
+        })
+    }
+
+    fn validate(&self, _game: &Game, spec: &DecisionSpec, choice: &DecisionChoice) -> ChoiceCheck {
+        let (DecisionSpec::Bottom { items, remaining }, DecisionChoice::Bottom { order }) =
+            (spec, choice)
+        else {
+            unreachable!("matches_choice already verified variant");
+        };
+        if order.len() != *remaining {
+            return ChoiceCheck::Refused(DecisionRefusal {
+                item: None,
+                label: "Mulligan".into(),
+                reason: format!("Choose exactly {remaining} cards to put on the bottom."),
+            });
+        }
+        for (index, &id) in order.iter().enumerate() {
+            let Some(card) = items.iter().find(|card| card.item == id) else {
+                // Never resolve a submitted id outside the visible hand for an error label.
+                return ChoiceCheck::Refused(DecisionRefusal {
+                    item: Some(id),
+                    label: "That card".into(),
+                    reason: "That card is not in your hand.".into(),
+                });
+            };
+            if order[..index].contains(&id) {
+                return ChoiceCheck::Refused(DecisionRefusal {
+                    item: Some(id),
+                    label: card.label.clone(),
+                    reason: format!("{} can only be chosen once.", card.label),
+                });
+            }
+        }
+        ChoiceCheck::Ready
+    }
+
+    fn start(
+        &self,
+        game: &Game,
+        viewer: PlayerId,
+        choice: &DecisionChoice,
+    ) -> Result<Self::Progress, AgentError> {
+        let DecisionChoice::Bottom { order } = choice else {
+            unreachable!("matches_choice already verified variant");
+        };
+        let hand = render_to_object_map(game, &game.selection_zone_objects(viewer, ZoneType::Hand));
+        order
+            .iter()
+            .rev()
+            .map(|&id| resolve_card(&hand, id, "card is not in hand"))
+            .collect()
+    }
+
+    fn continues(
+        &self,
+        position: &Game,
+        viewer: PlayerId,
+        _spec: &DecisionSpec,
+        progress: &Self::Progress,
+    ) -> bool {
+        // The last pick is Single when reached manually, and may auto-step under skip_trivial.
+        !progress.is_empty()
+            && matches!(
+                position
+                    .state
+                    .opening()
+                    .and_then(|opening| opening.step(viewer.0)),
+                Some(OpeningStep::Bottom { .. })
+            )
+    }
+
+    fn next_step(
+        &self,
+        live: &Game,
+        position: &Game,
+        viewer: PlayerId,
+        _choice: &DecisionChoice,
+        progress: &mut Self::Progress,
+    ) -> NextStep {
+        let Some(object) = progress.pop() else {
+            return NextStep::Done;
+        };
+        let wanted = Action::SelectCard {
+            player: viewer,
+            object,
+        };
+        let Some((action_index, representative)) = position.action_space().and_then(|space| {
+            let index = position.resolve_action_index(space, &wanted)?;
+            let Action::SelectCard { object, .. } = space.actions[index] else {
+                return None;
+            };
+            Some((index, object))
+        }) else {
+            let label = live.observed_object_name(object);
+            return NextStep::Refuse(DecisionRefusal {
+                item: Some(card_render_id(live, object)),
+                reason: format!("{label} cannot be put on the bottom."),
+                label,
+            });
+        };
+        // A folded offer moves its representative. If that copy was picked
+        // later, let the still-in-hand copy take its place.
+        if let Some(later) = progress.iter_mut().find(|id| **id == representative) {
+            *later = object;
+        }
+        NextStep::Step {
+            action_index,
+            item: Some(card_render_id(live, representative)),
+        }
+    }
+
+    fn finish(
+        &self,
+        _live: &Game,
+        _position: &Game,
+        _obs_events_from: usize,
+        _spec: &DecisionSpec,
+        choice: &DecisionChoice,
+        _progress: &Self::Progress,
+    ) -> (DecisionOutcome, Option<DecisionRefusal>) {
+        let DecisionChoice::Bottom { order } = choice else {
+            unreachable!("matches_choice already verified variant");
+        };
+        (
+            DecisionOutcome::Bottom {
+                order: order.clone(),
+            },
+            None,
+        )
     }
 }
 

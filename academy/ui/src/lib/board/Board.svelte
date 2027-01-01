@@ -47,6 +47,7 @@
     isPartitionDecisionGroup,
     loadDecisionGroupDraft,
     saveDecisionGroupDraft,
+    sanitizeEntityIds,
     type DecisionGroupPlan,
     type DecisionGroupPreviewFetcher,
     type DecisionGroupPreviewResponse,
@@ -288,7 +289,7 @@
   const draftLine = $derived(connect && current.phase === 'dragging'
     ? { from: connect.from, to: snapped ?? current.pointer, kind: connect.style } : null);
 
-  // ———————————————— Grouped decisions (combat, library arrangement & pile partition)
+  // ———————————————— Grouped decisions
 
   // Live grouped decisions come directly from the authority (`group`), bound
   // to `(match_id, frame_hash)`. Draft edits preview through `/decision-group-preview`
@@ -297,6 +298,7 @@
   /** The blocker being placed (blockers), or the drafted attacker last touched (attackers). */
   let armed = $state<number | null>(null);
   let arrangeDraft = $state.raw<ArrangeDraft | null>(null);
+  let bottomOrder = $state.raw<number[]>([]);
   let partitionFaceUp = $state.raw<number[]>([]);
   let partitionFolded = $state(false);
   let previewed = $state.raw<{ frameHash: string; planKey: string; response: DecisionGroupPreviewResponse } | null>(null);
@@ -307,6 +309,9 @@
     group && group.frame_hash === frame.frame_hash && group.match_id === frame.match_id ? group : null,
   );
   const combatGroup = $derived(isCombatDecisionGroup(activeGroup) ? activeGroup : null);
+  const bottomGroup = $derived(activeGroup?.kind === 'bottom' ? activeGroup : null);
+  const bottomItems = $derived(new Map(bottomGroup?.items.map(card => [card.item.entity, card.item])));
+  const bottomFull = $derived(bottomGroup !== null && bottomOrder.length === bottomGroup.remaining);
   const arrangeGroup = $derived(isArrangeDecisionGroup(activeGroup) ? activeGroup : null);
   const partitionGroup = $derived(isPartitionDecisionGroup(activeGroup) ? activeGroup : null);
   const activeArrangeDraft = $derived(
@@ -330,6 +335,9 @@
       partitionFolded = false;
       draft = combatGroup ? sanitizeCombatDraft(loadDecisionGroupDraft<Draft>(combatGroup), combatGroup) : EMPTY_DRAFT;
       arrangeDraft = arrangeGroup ? sanitizeArrangeDraft(loadDecisionGroupDraft<ArrangeDraft>(arrangeGroup), arrangeGroup) : null;
+      bottomOrder = bottomGroup
+        ? sanitizeEntityIds(loadDecisionGroupDraft(bottomGroup), new Set(bottomItems.keys())).slice(0, bottomGroup.remaining)
+        : [];
       partitionFaceUp = partitionGroup ? sanitizePartitionDraft(loadDecisionGroupDraft<number[]>(partitionGroup), partitionGroup) : [];
     });
   });
@@ -338,6 +346,9 @@
     if (combatGroup) return combatPlanOf(draft, combatGroup);
     if (arrangeGroup && activeArrangeDraft && isArrangeComplete(activeArrangeDraft, arrangeGroup)) {
       return arrangePlanOf(activeArrangeDraft, arrangeGroup);
+    }
+    if (bottomGroup && bottomFull) {
+      return { kind: 'bottom', order: bottomOrder.map(id => bottomItems.get(id)!) };
     }
     if (partitionGroup) return partitionPlanOf(partitionFaceUp, partitionGroup);
     return null;
@@ -374,6 +385,7 @@
   $effect(() => {
     if (combatGroup) saveDecisionGroupDraft(combatGroup, draft);
     else if (arrangeGroup && activeArrangeDraft) saveDecisionGroupDraft(arrangeGroup, activeArrangeDraft);
+    else if (bottomGroup) saveDecisionGroupDraft(bottomGroup, bottomOrder);
     else if (partitionGroup) saveDecisionGroupDraft(partitionGroup, partitionFaceUp);
   });
 
@@ -529,6 +541,14 @@
   function updateArrangeDraft(next: ArrangeDraft): void {
     dismissRejection();
     arrangeDraft = next;
+  }
+
+  function toggleBottomCard(id: number): void {
+    if (!live || pending || !bottomItems.has(id)) return;
+    const placed = bottomOrder.includes(id);
+    if (!placed && bottomFull) return;
+    dismissRejection();
+    bottomOrder = placed ? bottomOrder.filter(card => card !== id) : [...bottomOrder, id];
   }
 
   function confirmGroup(): void {
@@ -1188,7 +1208,7 @@
   const stage = $derived.by(() => {
     if (finished || activeCursor !== null) return null;
     if (arrangeGroup && activeArrangeDraft) return 'arrange';
-    if (recording || activeGroup || !(live || pending) || !view.list.length || decision?.actor !== projection.agent.player_index) return null;
+    if (recording || (activeGroup && !bottomGroup) || !(live || pending) || !view.list.length || decision?.actor !== projection.agent.player_index) return null;
     switch (decision.stage) {
       case 'opening_hand':
       case 'opening_bottom':
@@ -1967,8 +1987,13 @@
               <h2 class="type-display">{stageTitle}</h2>
               <p class="type-caption text-ink-2">
                 {#if bottoming}
-                  Click a card to send it down, deepest first. Each click is final.
-                  {#if decision?.remaining != null} · {placedCount} of {decision.mulligans} placed{/if}
+                  {#if bottomGroup}
+                    Pick cards deepest first. Click a placed card to take it back.
+                    · {placedCount + bottomOrder.length} of {decision?.mulligans} placed
+                  {:else}
+                    Click a card to put it on the bottom now.
+                    {#if decision?.remaining != null} · {placedCount} of {decision.mulligans} placed{/if}
+                  {/if}
                 {:else if opening}
                   {board.you.hand.length} {board.you.hand.length === 1 ? 'card' : 'cards'}
                   {#if decision?.mulligans != null} · {decision.mulligans || 'no'} {decision.mulligans === 1 ? 'mulligan' : 'mulligans'} taken{/if}
@@ -1989,20 +2014,23 @@
               ready={groupReady} refused={activeRefusal} onchange={updateArrangeDraft}
               onconfirm={confirmGroup} onpreviewcard={previewDecisionCard} />
           {:else if opening}
-            {@const hand = board.you.hand}
-            {@const count = hand.length + (bottoming ? placedCount + 1 : 0)}
-            {@const gap = bottoming && yourRows.width < 800 ? 4 : 8}
+            {@const hand = bottomGroup ? board.you.hand.filter(item => !bottomOrder.includes(item.card.id)) : board.you.hand}
+            {@const count = board.you.hand.length + (bottoming ? placedCount + 1 : 0)}
+            {@const gap = bottomGroup ? 12 : bottoming && yourRows.width < 800 ? 4 : 8}
             <!-- Leave the panel margins and padding clear, plus the library divider when bottoming. -->
             {@const available = yourRows.width - 58 - (bottoming ? 25 : 0)}
             {@const width = handFan(count, available, { min: 60, max: bottoming ? 84 : 100 }, gap).card}
-            <div class="spread" style:--card-gap={`${gap}px`}>
+            <div class="spread" class:ordering={bottomGroup !== null} style:--card-gap={`${gap}px`}>
               {#each hand as item (item.card.id)}
                 <div class="dealt">
-                  <BoardCard name={item.card.name} shape="stage" {width} card={item.card} offers={item.offers} {live}
+                  <BoardCard name={item.card.name} shape="stage" {width} card={item.card} offers={bottomGroup ? [] : item.offers} {live}
                     asked={pointedObjectIds.has(item.card.id)}
-                    onactivate={element => activate(item.card.name, item.offers, element)}
+                    draft={bottomGroup && !bottomFull ? 'can' : null}
+                    dim={bottomFull ? 'hand' : null}
+                    note={bottomGroup && !bottomFull ? 'Pick for the bottom' : null}
+                    onactivate={element => bottomGroup ? toggleBottomCard(item.card.id) : activate(item.card.name, item.offers, element)}
                     onpreview={element => previewCard(element ? item.card : null, element)} />
-                  {#if bottoming && item.offers.length === 1}<kbd>{item.offers[0].number}</kbd>{/if}
+                  {#if bottoming && !bottomGroup && item.offers.length === 1}<kbd>{item.offers[0].number}</kbd>{/if}
                 </div>
               {/each}
               {#if bottoming}
@@ -2013,11 +2041,34 @@
                     {@const name = definition != null ? projection.definition_names?.[definition] : null}
                     {#if name}<BoardCard {name} shape="stage" {width} travel={false} />{/if}
                   {/each}
-                  <span class="next-card type-caption text-ink-3" style:width={`${width}px`}>{placedCount + 1}<br />next card</span>
+                  {#if bottomGroup}
+                    {#each bottomOrder as id, i (id)}
+                      {@const card = cards.get(id)}
+                      {@const number = placedCount + i + 1}
+                      {#if card}
+                        <div class="dealt">
+                          <BoardCard name={card.name} shape="stage" {width} {card} {live} draft="in"
+                            note={`Bottom pick ${number}. Take back`}
+                            onactivate={() => toggleBottomCard(id)}
+                            onpreview={element => previewCard(element ? card : null, element)} />
+                          <span class="type-label">{number}{number === 1 ? ' · deepest' : ''}</span>
+                        </div>
+                      {/if}
+                    {/each}
+                  {/if}
+                  {#if !bottomFull}
+                    <span class="next-card type-caption text-ink-3" style:width={`${width}px`}>{placedCount + bottomOrder.length + 1}<br />next card</span>
+                  {/if}
                 </div>
               {/if}
             </div>
-            {#if !bottoming}
+            {#if bottomGroup}
+              <div class="answers">
+                <button type="button" class="btn btn-primary" disabled={!live || pending || !groupReady} onclick={confirmGroup}>
+                  Confirm order{#if groupReady}<kbd>Space</kbd>{/if}
+                </button>
+              </div>
+            {:else if !bottoming}
               <div class="answers">
                 {#each view.list as placed (placed.offer.id)}
                   <div class="answer">
@@ -2130,7 +2181,7 @@
       {catchingUp} walkCaption={active.caption}
       walkProgress={activeStopIndex >= 0 ? `${activeStopIndex + 1} of ${walkStopsShown.length}` : null}
       onnow={returnToNow}
-      draft={combatGroup ? combatControls : arrangeGroup ? arrangeControls : partitionGroup ? partitionControls : undefined}
+      draft={combatGroup ? combatControls : arrangeGroup || bottomGroup ? arrangeControls : partitionGroup ? partitionControls : undefined}
       groupKind={activeGroup?.kind ?? null} />
   </div>
 
@@ -2785,6 +2836,9 @@
   .answer .btn { min-width: 148px; min-height: 38px; }
   .placed { position: relative; border-left: 1px solid var(--border); margin-left: 8px; padding-left: 16px; }
   .placed p { position: absolute; bottom: calc(100% + 4px); white-space: nowrap; }
+  .ordering { padding-top: 16px; }
+  .ordering .placed p { bottom: calc(100% + 8px); }
+  .ordering .placed .dealt { gap: 8px; }
   .next-card { aspect-ratio: 63 / 88; display: grid; place-items: center; text-align: center; border: 1px dashed var(--border-strong); border-radius: var(--radius-card); }
   .mode-stage { display: flex; gap: 16px; align-items: center; }
   .modes { display: grid; gap: 8px; max-width: 420px; }
