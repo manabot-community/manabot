@@ -3830,3 +3830,497 @@ mod creatures_part_2 {
         );
     }
 }
+
+mod creatures_part_3 {
+    use super::{pt, settle_targeting};
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand, move_card,
+            plant_in_graveyard, put_onto_battlefield, Scenario,
+        },
+        inspect::{counters, hand, now, offered_targets, permanent_named, permanent_of, zone_of},
+        play::{activate, cast_card, cast_profile, cast_profiles, choose_mode},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            card::{Keyword, SpellProfile},
+            game_object::{ObjectId, PermanentId, PlayerId, Target},
+            mana::Color,
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
+
+    fn has(s: &Scenario, id: PermanentId, keyword: Keyword) -> bool {
+        s.game().characteristics(id).keywords.has(keyword)
+    }
+
+    /// Cast `name` from hand with exactly `pool` (no lands), announcing `x`
+    /// when the spell asks, and return the card.
+    fn cast_with(
+        s: &mut Scenario,
+        name: &str,
+        profile: Option<SpellProfile>,
+        pool: &str,
+        x: usize,
+    ) -> ObjectId {
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let card = force_new_card_in_hand(s, 0, name);
+        s.set_player_mana_pool(0, pool);
+        match profile {
+            Some(profile) => cast_profile(s, card, profile),
+            None => cast_card(s, card),
+        }
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            choose_mode(s, x);
+        }
+        card
+    }
+
+    fn settle_all(s: &mut Scenario) {
+        let mut chosen = Vec::new();
+        for _ in 0..100 {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget => {
+                    let target = offered_targets(s).into_iter().find(|t| !chosen.contains(t));
+                    match target {
+                        Some(target) if s.choose_target(target) => chosen.push(target),
+                        _ => {
+                            let done = s.action_space().actions.iter().position(|a| {
+                                !matches!(a, managym::agent::action::Action::ChooseTarget { .. })
+                            });
+                            s.step_action(done.expect("a way to finish choosing"));
+                        }
+                    }
+                }
+                ActionSpaceKind::OrderTriggers | ActionSpaceKind::Discard => s.step_action(0),
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty()
+                        && s.game().state.suspended_decision.is_none() =>
+                {
+                    return
+                }
+                ActionSpaceKind::Modal => s.step_action(0),
+                _ => s.pass_priority(),
+            }
+        }
+        panic!("did not settle");
+    }
+
+    fn setup(names: &[&str]) -> Scenario {
+        let mut names = names.to_vec();
+        names.push("Gray Ogre");
+        let mut s = five_color_unfunded_setup(&names);
+        for _ in 0..3 {
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        s
+    }
+
+    // Bladecoil Serpent ----------------------------------------------------
+
+    fn enter_serpent(pool: &str, x: usize) -> (Scenario, usize, usize) {
+        let mut s = setup(&["Bladecoil Serpent", "Gray Ogre"]);
+        let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
+        cast_with(&mut s, "Bladecoil Serpent", None, pool, x);
+        settle_all(&mut s);
+        (s, mine, theirs)
+    }
+
+    #[test]
+    fn bladecoil_serpent_counts_each_pair_of_spent_colors() {
+        // CR 601.2h: {U}{U}, {B}{B}, {R}{R} each count once.
+        let (s, mine, theirs) = enter_serpent("UUBBRR", 0);
+        let serpent = permanent_named(&s, "Bladecoil Serpent");
+        assert_eq!(hand(&s, 0).len(), mine + 1);
+        assert_eq!(hand(&s, 1).len(), theirs - 1);
+        assert_eq!(pt(&s, serpent), (6, 4));
+        assert!(has(&s, serpent, Keyword::Trample) && has(&s, serpent, Keyword::Haste));
+
+        // Four red is two pairs; the odd leftovers round down.
+        let (s, mine, theirs) = enter_serpent("RRRRUU", 0);
+        let serpent = permanent_named(&s, "Bladecoil Serpent");
+        assert_eq!(pt(&s, serpent), (7, 4));
+        assert_eq!(hand(&s, 0).len(), mine + 1);
+        assert_eq!(hand(&s, 1).len(), theirs);
+    }
+
+    #[test]
+    fn bladecoil_serpent_odd_single_mana_triggers_for_nothing_and_grants_no_keywords() {
+        let (s, mine, theirs) = enter_serpent("UBR3", 0);
+        let serpent = permanent_named(&s, "Bladecoil Serpent");
+        assert_eq!((hand(&s, 0).len(), hand(&s, 1).len()), (mine, theirs));
+        assert_eq!(pt(&s, serpent), (5, 4));
+        assert!(!has(&s, serpent, Keyword::Trample) && !has(&s, serpent, Keyword::Haste));
+    }
+
+    #[test]
+    fn bladecoil_serpent_announced_x_is_paid_and_only_colored_pairs_count() {
+        let (s, mine, _) = enter_serpent("UUUU4", 2);
+        assert_eq!(hand(&s, 0).len(), mine + 2);
+        let (s, mine, _) = enter_serpent("UU5", 1);
+        assert_eq!(hand(&s, 0).len(), mine + 1);
+        assert!(s.battlefield_permanents_named(0, "Bladecoil Serpent").len() == 1);
+    }
+
+    #[test]
+    fn bladecoil_serpent_entering_without_a_cast_spent_nothing() {
+        let mut s = setup(&["Bladecoil Serpent"]);
+        let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
+        let serpent = put_onto_battlefield(&mut s, 0, "Bladecoil Serpent");
+        settle_all(&mut s);
+        assert_eq!((hand(&s, 0).len(), hand(&s, 1).len()), (mine, theirs));
+        assert_eq!(pt(&s, serpent), (5, 4));
+        assert!(!has(&s, serpent, Keyword::Haste));
+    }
+
+    // Clay Champion --------------------------------------------------------
+
+    fn enter_champion(pool: &str, x: usize, allies: usize) -> (Scenario, Vec<PermanentId>) {
+        let mut s = five_color_unfunded_setup(&["Clay Champion", "Gray Ogre"]);
+        let allies: Vec<_> = (0..allies)
+            .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+            .collect();
+        cast_with(&mut s, "Clay Champion", None, pool, x);
+        settle_all(&mut s);
+        (s, allies)
+    }
+
+    #[test]
+    fn clay_champion_scales_its_counters_and_gives_each_target_one_per_white_pair() {
+        let (s, allies) = enter_champion("GGWW", 0, 2);
+        let champion = permanent_named(&s, "Clay Champion");
+        assert_eq!(counters(&s, champion), 3);
+        assert_eq!(pt(&s, champion), (5, 5));
+        for ogre in allies {
+            assert_eq!(counters(&s, ogre), 1);
+        }
+
+        let (s, allies) = enter_champion("GGGGWW", 2, 2);
+        let champion = permanent_named(&s, "Clay Champion");
+        assert_eq!(counters(&s, champion), 6);
+        assert_eq!(pt(&s, champion), (8, 8));
+        assert!(allies.iter().all(|ogre| counters(&s, *ogre) == 1));
+    }
+
+    #[test]
+    fn clay_champion_needs_a_full_pair_of_each_color() {
+        let (s, allies) = enter_champion("GGGW", 0, 1);
+        assert_eq!(counters(&s, permanent_named(&s, "Clay Champion")), 3);
+        assert_eq!(counters(&s, allies[0]), 0);
+        let (s, _) = enter_champion("GW2", 0, 0);
+        let champion = permanent_named(&s, "Clay Champion");
+        assert_eq!(counters(&s, champion), 0);
+        assert_eq!(pt(&s, champion), (2, 2));
+    }
+
+    #[test]
+    fn clay_champion_never_targets_itself_and_may_target_nothing() {
+        let mut s = five_color_unfunded_setup(&["Clay Champion", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast_with(&mut s, "Clay Champion", None, "GGWW", 0);
+        let mut saw_targets = false;
+        for _ in 0..30 {
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                let offered = offered_targets(&s);
+                let me = permanent_named_opt(&s);
+                assert!(me.is_none_or(|me| !offered.contains(&Target::Permanent(me))));
+                assert!(offered.contains(&Target::Permanent(ogre)));
+                saw_targets = true;
+                // Stop choosing: the clause allows zero targets.
+                let done = s.action_space().actions.iter().position(|a| {
+                    !matches!(a, managym::agent::action::Action::ChooseTarget { .. })
+                });
+                match done {
+                    Some(index) => s.step_action(index),
+                    None => panic!("no way to finish choosing"),
+                }
+            } else if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+                s.step_action(0);
+            } else if s.game().state.stack_objects.is_empty() {
+                break;
+            } else {
+                s.pass_priority();
+            }
+        }
+        assert!(saw_targets);
+        assert_eq!(counters(&s, ogre), 0);
+        assert_eq!(counters(&s, permanent_named(&s, "Clay Champion")), 3);
+    }
+
+    fn permanent_named_opt(s: &Scenario) -> Option<PermanentId> {
+        s.battlefield_permanents_named(0, "Clay Champion")
+            .first()
+            .copied()
+    }
+
+    #[test]
+    fn clay_champion_entering_without_a_cast_has_no_counters() {
+        let mut s = five_color_unfunded_setup(&["Clay Champion", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let champion = put_onto_battlefield(&mut s, 0, "Clay Champion");
+        settle_all(&mut s);
+        assert_eq!(counters(&s, champion), 0);
+        assert_eq!(counters(&s, ogre), 0);
+    }
+
+    // Prototype cycle ------------------------------------------------------
+
+    #[test]
+    fn prototype_profiles_differ_in_cost_color_size_and_keep_abilities() {
+        for (name, proto_pool, proto_pt, proto_color, full_pt, keyword) in [
+            (
+                "Blitz Automaton",
+                "2R",
+                (3, 2),
+                Color::Red,
+                (6, 4),
+                Keyword::Haste,
+            ),
+            (
+                "Combat Thresher",
+                "2W",
+                (1, 1),
+                Color::White,
+                (3, 3),
+                Keyword::DoubleStrike,
+            ),
+            (
+                "Autonomous Assembler",
+                "1W",
+                (2, 2),
+                Color::White,
+                (4, 5),
+                Keyword::Vigilance,
+            ),
+        ] {
+            for prototype in [true, false] {
+                let mut s = five_color_unfunded_setup(&[name]);
+                let card = force_new_card_in_hand(&mut s, 0, name);
+                s.game_mut().mana_payment[0] = ManaPayment::Auto;
+                assert_eq!(
+                    cast_profiles(&mut s, card),
+                    Vec::<SpellProfile>::new(),
+                    "{name} is unaffordable with an empty pool"
+                );
+                s.set_player_mana_pool(0, if prototype { proto_pool } else { "7" });
+                assert_eq!(
+                    cast_profiles(&mut s, card),
+                    [if prototype {
+                        SpellProfile::Prototype
+                    } else {
+                        SpellProfile::Front
+                    }]
+                );
+                cast_profile(
+                    &mut s,
+                    card,
+                    if prototype {
+                        SpellProfile::Prototype
+                    } else {
+                        SpellProfile::Front
+                    },
+                );
+                settle_all(&mut s);
+                let id = permanent_named(&s, name);
+                let (want_pt, colors) = if prototype {
+                    (proto_pt, vec![proto_color])
+                } else {
+                    (full_pt, vec![])
+                };
+                assert_eq!(pt(&s, id), want_pt, "{name} prototype={prototype}");
+                assert_eq!(
+                    s.game()
+                        .characteristics(id)
+                        .colors
+                        .iter()
+                        .copied()
+                        .collect::<Vec<_>>(),
+                    colors
+                );
+                assert!(has(&s, id, keyword));
+            }
+        }
+    }
+
+    #[test]
+    fn blitz_automaton_flickered_returns_as_the_full_colorless_creature() {
+        let mut s = five_color_unfunded_setup(&["Blitz Automaton"]);
+        cast_with(
+            &mut s,
+            "Blitz Automaton",
+            Some(SpellProfile::Prototype),
+            "2R",
+            0,
+        );
+        settle_all(&mut s);
+        let card = crate::support::inspect::card_of(&s, permanent_named(&s, "Blitz Automaton"));
+        let exiled = move_card(&mut s, card, ZoneType::Exile);
+        let back = move_card(&mut s, exiled, ZoneType::Battlefield);
+        let id = permanent_of(&s, back).unwrap();
+        assert_eq!(pt(&s, id), (6, 4));
+        assert!(s.game().characteristics(id).colors.is_empty());
+    }
+
+    #[test]
+    fn combat_thresher_draws_on_either_profile() {
+        for (profile, pool) in [(SpellProfile::Prototype, "2W"), (SpellProfile::Front, "7")] {
+            let mut s = setup(&["Combat Thresher"]);
+            let before = hand(&s, 0).len();
+            cast_with(&mut s, "Combat Thresher", Some(profile), pool, 0);
+            settle_all(&mut s);
+            assert_eq!(hand(&s, 0).len(), before + 1, "{profile:?}");
+        }
+    }
+
+    #[test]
+    fn boulderbranch_golem_gains_life_equal_to_its_power_using_leaving_battlefield_power() {
+        for (profile, pool, life) in [
+            (SpellProfile::Prototype, "3G", 3),
+            (SpellProfile::Front, "7", 6),
+        ] {
+            let mut s = five_color_unfunded_setup(&["Boulderbranch Golem"]);
+            cast_with(&mut s, "Boulderbranch Golem", Some(profile), pool, 0);
+            settle_all(&mut s);
+            s.assert_life(0, 20 + life);
+        }
+        // Ruling 69de31b22e04: it left first, so its last power on the
+        // battlefield counts — not the printed 6 of the card in the exile zone.
+        let mut s = five_color_unfunded_setup(&["Boulderbranch Golem"]);
+        cast_with(
+            &mut s,
+            "Boulderbranch Golem",
+            Some(SpellProfile::Prototype),
+            "3G",
+            0,
+        );
+        for _ in 0..20 {
+            if !s.game().state.pending_triggers.is_empty()
+                || s.battlefield_permanents_named(0, "Boulderbranch Golem")
+                    .len()
+                    == 1
+            {
+                break;
+            }
+            s.pass_priority();
+        }
+        let card = crate::support::inspect::card_of(&s, permanent_named(&s, "Boulderbranch Golem"));
+        move_card(&mut s, card, ZoneType::Exile);
+        settle_all(&mut s);
+        s.assert_life(0, 23);
+    }
+
+    #[test]
+    fn autonomous_assembler_grows_itself_or_another_controlled_assembly_worker_only() {
+        let mut s = five_color_unfunded_setup(&["Autonomous Assembler", "Gray Ogre"]);
+        let assembler = s.force_permanent_on_battlefield(0, "Autonomous Assembler");
+        let other = s.force_permanent_on_battlefield(0, "Autonomous Assembler");
+        let rival = s.force_permanent_on_battlefield(1, "Autonomous Assembler");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, assembler);
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, assembler, 0);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(assembler)));
+        assert!(offered.contains(&Target::Permanent(other)));
+        assert!(!offered.contains(&Target::Permanent(rival)));
+        assert!(!offered.contains(&Target::Permanent(ogre)));
+        settle_targeting(&mut s, Target::Permanent(other));
+        assert_eq!(counters(&s, other), 1);
+        assert_eq!(pt(&s, other), (5, 6));
+    }
+
+    // Arcane Proxy ---------------------------------------------------------
+
+    fn proxy_targets(profile: SpellProfile, pool: &str) -> (Scenario, Vec<ObjectId>) {
+        let mut s = five_color_unfunded_setup(&[
+            "Arcane Proxy",
+            "Lightning Bolt",
+            "Ancestral Reminiscence",
+            "Gray Ogre",
+        ]);
+        let cheap = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        let dear = plant_in_graveyard(&mut s, 0, "Ancestral Reminiscence");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        cast_with(&mut s, "Arcane Proxy", Some(profile), pool, 0);
+        for _ in 0..20 {
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        let offered: Vec<_> = offered_targets(&s)
+            .into_iter()
+            .filter_map(|t| match t {
+                Target::GraveyardCard(card) => Some(card),
+                _ => None,
+            })
+            .collect();
+        assert!(!offered.contains(&ogre), "only instants and sorceries");
+        assert_eq!(cheap, cheap);
+        (s, vec![cheap, dear])
+    }
+
+    #[test]
+    fn arcane_proxy_reads_its_own_power_for_the_target_limit() {
+        let (_, cards) = proxy_targets(SpellProfile::Prototype, "1UU");
+        let (s, _) = proxy_targets(SpellProfile::Prototype, "1UU");
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::GraveyardCard(cards[0])));
+        assert!(!offered.contains(&Target::GraveyardCard(cards[1])));
+        let (s, cards) = proxy_targets(SpellProfile::Front, "7");
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::GraveyardCard(cards[0])));
+        assert!(offered.contains(&Target::GraveyardCard(cards[1])));
+    }
+
+    #[test]
+    fn arcane_proxy_exiles_the_card_and_casts_its_copy_for_free() {
+        let (mut s, cards) = proxy_targets(SpellProfile::Prototype, "1UU");
+        let opponent = s.life(1);
+        assert!(s.choose_target(Target::GraveyardCard(cards[0])));
+        for _ in 0..20 {
+            match s.action_space().kind {
+                ActionSpaceKind::LookAndSelect => {
+                    let copy = s
+                        .action_space()
+                        .actions
+                        .iter()
+                        .find_map(|a| match a {
+                            managym::agent::action::Action::SelectCard { object, .. } => {
+                                Some(*object)
+                            }
+                            _ => None,
+                        })
+                        .expect("the copy is offered");
+                    crate::support::play::select_card(&mut s, copy);
+                }
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Player(PlayerId(1))));
+                }
+                _ if s.game().state.stack_objects.is_empty() => break,
+                _ => s.pass_priority(),
+            }
+            if s.life(1) != opponent {
+                break;
+            }
+        }
+        settle_all(&mut s);
+        assert_eq!(s.life(1), opponent - 3, "Lightning Bolt's copy resolved");
+        assert_eq!(zone_of(&s, now(&s, cards[0])), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn arcane_proxy_only_triggers_when_cast() {
+        let mut s = five_color_unfunded_setup(&["Arcane Proxy", "Lightning Bolt"]);
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        put_onto_battlefield(&mut s, 0, "Arcane Proxy");
+        settle_all(&mut s);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+}

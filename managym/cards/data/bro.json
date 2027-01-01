@@ -285,6 +285,94 @@
     "text_box": "When this creature enters, choose one —\n• This creature deals 1 damage to any target.\n• Put a +1/+1 counter on target creature. It gains trample and haste until end of turn.\n• Create a tapped Powerstone token. (It's an artifact with \"{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.\")"
   },
   {
+    "key": "bro.arcane_proxy",
+    "scryfall_id": "d6d74d2e-7382-4fe3-ac3e-6906203ffcc7",
+    "name": "Arcane Proxy",
+    "mana_cost": "{7}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Wizard"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "WasCast",
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": ["Instant", "Sorcery"]
+                },
+                "min": 1,
+                "max": 1,
+                "max_mana_value": {"value": "Property", "of": "This", "property": "Power"}
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {
+                  "effect": "MayCast",
+                  "from": {"CopiesOf": "Moved"},
+                  "cost": "WithoutPayingManaCost"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "inset": {
+      "Prototype": {
+        "name": "Arcane Proxy",
+        "mana_cost": "{1}{U}{U}",
+        "types": ["Creature", "Artifact"],
+        "subtypes": ["Wizard"],
+        "power": 2,
+        "toughness": 1,
+        "abilities": [
+          {
+            "Triggered": {
+              "condition": {
+                "when": "WasCast",
+                "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+              },
+              "program": [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {
+                      "zones": ["Graveyard"],
+                      "whose": {"owned_by": "You"},
+                      "card_types_any": ["Instant", "Sorcery"]
+                    },
+                    "min": 1,
+                    "max": 1,
+                    "max_mana_value": {"value": "Property", "of": "This", "property": "Power"}
+                  },
+                  "effects": [
+                    {"effect": "Move", "what": "Target", "to": "Exile"},
+                    {
+                      "effect": "MayCast",
+                      "from": {"CopiesOf": "Moved"},
+                      "cost": "WithoutPayingManaCost"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "text_box": "Prototype {1}{U}{U} — 2/1 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nWhen this creature enters, if you cast it, exile target instant or sorcery card with mana value less than or equal to this creature's power from your graveyard. Copy that card. You may cast the copy without paying its mana cost."
+      }
+    },
+    "text_box": "Prototype {1}{U}{U} — 2/1 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nWhen this creature enters, if you cast it, exile target instant or sorcery card with mana value less than or equal to this creature's power from your graveyard. Copy that card. You may cast the copy without paying its mana cost."
+  },
+  {
     "key": "bro.argivian_avenger",
     "scryfall_id": "28e3bf5a-0a90-46d3-bcfe-9a47df41b72b",
     "name": "Argivian Avenger",
@@ -667,6 +755,81 @@
     "text_box": "Enchant creature\nEnchanted creature gets +2/+0 and has trample. (It can deal excess combat damage to the player or planeswalker it's attacking.)\nWhen this Aura is put into a graveyard from the battlefield, draw a card."
   },
   {
+    "key": "bro.autonomous_assembler",
+    "scryfall_id": "d5dee863-e6ef-4061-a877-ddd3c4dbe87e",
+    "name": "Autonomous Assembler",
+    "mana_cost": "{5}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Assembly-Worker"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["vigilance"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Assembly-Worker"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+            ]
+          }
+        ]
+      }
+    ],
+    "inset": {
+      "Prototype": {
+        "name": "Autonomous Assembler",
+        "mana_cost": "{1}{W}",
+        "types": ["Creature", "Artifact"],
+        "subtypes": ["Assembly-Worker"],
+        "power": 2,
+        "toughness": 2,
+        "keywords": ["vigilance"],
+        "activated_abilities": [
+          {
+            "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+            "mana_cost": "{1}",
+            "effects": [
+              {
+                "effect": "TargetClause",
+                "requirement": {
+                  "spec": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Assembly-Worker"
+                  },
+                  "min": 1,
+                  "max": 1
+                },
+                "effects": [
+                  {
+                    "effect": "PutCounters",
+                    "on": "Target",
+                    "kind": "plus_one_plus_one",
+                    "amount": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "text_box": "Prototype {1}{W} — 2/2 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nVigilance\n{1}, {T}: Put a +1/+1 counter on target Assembly-Worker you control."
+      }
+    },
+    "text_box": "Prototype {1}{W} — 2/2 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nVigilance\n{1}, {T}: Put a +1/+1 counter on target Assembly-Worker you control."
+  },
+  {
     "key": "bro.awaken_the_woods",
     "scryfall_id": "1c95f8b8-faba-4412-8d8f-093e2ec903f0",
     "name": "Awaken the Woods",
@@ -807,6 +970,97 @@
     "text_box": "When this enchantment enters, you may discard a card. If you do, draw two cards.\n{1}, Sacrifice this enchantment: Creatures you control gain haste until end of turn."
   },
   {
+    "key": "bro.bladecoil_serpent",
+    "scryfall_id": "08c5a528-d16d-4cb9-b532-b85648c8395a",
+    "name": "Bladecoil Serpent",
+    "mana_cost": "{X}{6}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Serpent"],
+    "power": 5,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DrawCards",
+              "count": {
+                "value": "Arithmetic",
+                "op": "DivDown",
+                "left": {"value": "ManaSpentToCast", "color": "Blue"},
+                "right": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Discard",
+              "who": "EachOpponent",
+              "count": {
+                "value": "Arithmetic",
+                "op": "DivDown",
+                "left": {"value": "ManaSpentToCast", "color": "Black"},
+                "right": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Arithmetic",
+                  "op": "DivDown",
+                  "left": {"value": "ManaSpentToCast", "color": "Red"},
+                  "right": 2
+                },
+                "op": "Ge",
+                "right": 1
+              },
+              "then": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {
+                    "ModifyPt": {
+                      "power": {
+                        "value": "Arithmetic",
+                        "op": "DivDown",
+                        "left": {"value": "ManaSpentToCast", "color": "Red"},
+                        "right": 2
+                      },
+                      "toughness": 0
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"AddKeywords": ["haste", "trample"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, for each {U}{U} spent to cast it, draw a card.\nWhen this creature enters, for each {B}{B} spent to cast it, each opponent discards a card.\nWhen this creature enters, for each {R}{R} spent to cast it, it gets +1/+0 and gains trample and haste until end of turn."
+  },
+  {
     "key": "bro.blanchwood_prowler",
     "scryfall_id": "9c6988b6-ade0-4cd5-b27c-146e5e7ae91f",
     "name": "Blanchwood Prowler",
@@ -836,6 +1090,78 @@
       }
     ],
     "text_box": "When this creature enters, mill three cards. You may put a land card from among the cards milled this way into your hand. If you don't, put a +1/+1 counter on this creature. (To mill a card, put the top card of your library into your graveyard.)"
+  },
+  {
+    "key": "bro.blitz_automaton",
+    "scryfall_id": "e4e5529a-848b-486c-97fb-1def35df7837",
+    "name": "Blitz Automaton",
+    "mana_cost": "{7}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 6,
+    "toughness": 4,
+    "keywords": ["haste"],
+    "inset": {
+      "Prototype": {
+        "name": "Blitz Automaton",
+        "mana_cost": "{2}{R}",
+        "types": ["Creature", "Artifact"],
+        "subtypes": ["Construct"],
+        "power": 3,
+        "toughness": 2,
+        "keywords": ["haste"],
+        "text_box": "Prototype {2}{R} — 3/2 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nHaste"
+      }
+    },
+    "text_box": "Prototype {2}{R} — 3/2 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nHaste"
+  },
+  {
+    "key": "bro.boulderbranch_golem",
+    "scryfall_id": "6e6e5338-9b95-4ac7-a57c-5efaa6423531",
+    "name": "Boulderbranch Golem",
+    "mana_cost": "{7}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 6,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "GainLife",
+              "amount": {"value": "Property", "of": "This", "property": "Power"}
+            }
+          ]
+        }
+      }
+    ],
+    "inset": {
+      "Prototype": {
+        "name": "Boulderbranch Golem",
+        "mana_cost": "{3}{G}",
+        "types": ["Creature", "Artifact"],
+        "subtypes": ["Golem"],
+        "power": 3,
+        "toughness": 3,
+        "abilities": [
+          {
+            "Triggered": {
+              "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+              "program": [
+                {
+                  "effect": "GainLife",
+                  "amount": {"value": "Property", "of": "This", "property": "Power"}
+                }
+              ]
+            }
+          }
+        ],
+        "text_box": "Prototype {3}{G} — 3/3 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nWhen this creature enters, you gain life equal to its power."
+      }
+    },
+    "text_box": "Prototype {3}{G} — 3/3 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nWhen this creature enters, you gain life equal to its power."
   },
   {
     "key": "bro.brotherhoods_end",
@@ -1130,6 +1456,69 @@
     "text_box": "Trample\nWhen you cast this spell and whenever this creature attacks, destroy up to one target nonland permanent. Its controller creates a tapped Powerstone token.\nUnearth {8}"
   },
   {
+    "key": "bro.clay_champion",
+    "scryfall_id": "625f3b20-4b9a-4f61-8afe-31a761711b43",
+    "name": "Clay Champion",
+    "mana_cost": "{X}{4}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "max": 2,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Targets",
+                  "kind": "plus_one_plus_one",
+                  "amount": {
+                    "value": "Arithmetic",
+                    "op": "DivDown",
+                    "left": {"value": "ManaSpentToCast", "color": "White"},
+                    "right": 2
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "plus_one_plus_one",
+        "count": {
+          "value": "Arithmetic",
+          "op": "Mul",
+          "left": {
+            "value": "Arithmetic",
+            "op": "DivDown",
+            "left": {"value": "ManaSpentToCast", "color": "Green"},
+            "right": 2
+          },
+          "right": 3
+        }
+      }
+    ],
+    "text_box": "This creature enters with three +1/+1 counters on it for each {G}{G} spent to cast it.\nWhen this creature enters, choose up to two other target creatures you control. For each {W}{W} spent to cast this creature, put a +1/+1 counter on each of them."
+  },
+  {
     "key": "bro.clay_revenant",
     "scryfall_id": "fc295bac-5031-46c8-8d9a-368656bcf6d3",
     "name": "Clay Revenant",
@@ -1236,6 +1625,46 @@
       }
     ],
     "text_box": "{2}, Sacrifice this creature: Draw a card.\nUnearth {U} ({U}: Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)"
+  },
+  {
+    "key": "bro.combat_thresher",
+    "scryfall_id": "74dfabfd-e13b-4512-a733-abe514be6404",
+    "name": "Combat Thresher",
+    "mana_cost": "{7}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["double_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "inset": {
+      "Prototype": {
+        "name": "Combat Thresher",
+        "mana_cost": "{2}{W}",
+        "types": ["Creature", "Artifact"],
+        "subtypes": ["Construct"],
+        "power": 1,
+        "toughness": 1,
+        "keywords": ["double_strike"],
+        "abilities": [
+          {
+            "Triggered": {
+              "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+              "program": [{"effect": "DrawCards", "count": 1}]
+            }
+          }
+        ],
+        "text_box": "Prototype {2}{W} — 1/1 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nDouble strike\nWhen this creature enters, draw a card."
+      }
+    },
+    "text_box": "Prototype {2}{W} — 1/1 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nDouble strike\nWhen this creature enters, draw a card."
   },
   {
     "key": "bro.deadly_riposte",
