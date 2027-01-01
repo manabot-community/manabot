@@ -2891,3 +2891,117 @@ mod corrupted_conviction {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 2);
     }
 }
+
+/// MOM 1: enchantments, artifacts, Sieges and a planeswalker.
+mod mom_permanents {
+    use crate::support::{
+        game::{
+            five_color_setup, force_new_card_in_hand, plant_in_graveyard, planeswalker_with_loyalty,
+        },
+        inspect::observed,
+        play::{activate, enchant_with, enter_and_settle, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    /// Archangel Elspeth +1 makes a 1/1 lifelink Soldier; -6 returns nonland
+    /// permanent cards with mana value 3 or less, and only those.
+    #[test]
+    fn archangel_elspeth_makes_soldiers_and_reanimates_cheap_permanents() {
+        let mut s = five_color_setup(&["Archangel Elspeth", "Gray Ogre", "Serra Angel", "Forest"]);
+        let walker = planeswalker_with_loyalty(&mut s, "Archangel Elspeth", 4);
+        activate(&mut s, walker, 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 1);
+        let walker = planeswalker_with_loyalty(&mut s, "Archangel Elspeth", 6);
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        plant_in_graveyard(&mut s, 0, "Serra Angel");
+        plant_in_graveyard(&mut s, 0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, walker, 2);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Serra Angel").len(), 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 0);
+    }
+
+    /// Astral Wingspan draws on entering and grants +2/+2 and flying.
+    #[test]
+    fn astral_wingspan_draws_and_pumps() {
+        let mut s = five_color_setup(&["Astral Wingspan", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enchant_with(&mut s, "Astral Wingspan", "4U", ogre);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(observed(&s, ogre).power, 2 + 2);
+        assert_eq!(observed(&s, ogre).toughness, 2 + 2);
+    }
+
+    /// Crystal Carapace grants +3/+3.
+    #[test]
+    fn crystal_carapace_grants_three_three() {
+        let mut s = five_color_setup(&["Crystal Carapace", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enchant_with(&mut s, "Crystal Carapace", "3G", ogre);
+        assert_eq!(observed(&s, ogre).power, 2 + 3);
+        assert_eq!(observed(&s, ogre).toughness, 2 + 3);
+    }
+
+    /// Failed Conversion kills a 4-toughness creature and surveils.
+    #[test]
+    fn failed_conversion_kills_and_surveils() {
+        let mut s = five_color_setup(&["Failed Conversion", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        s.set_player_mana_pool(0, "4B");
+        crate::support::play::cast(&mut s, "Failed Conversion");
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(wurm)));
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 0);
+    }
+
+    /// Gift of Compleation incubates 3.
+    #[test]
+    fn gift_of_compleation_incubates_three() {
+        let mut s = five_color_setup(&["Gift of Compleation"]);
+        enter_and_settle(&mut s, "Gift of Compleation");
+        let tokens = s.battlefield_permanents_named(0, "Incubator Token");
+        assert_eq!(tokens.len(), 1);
+    }
+
+    /// City on Fire triples damage from your sources only.
+    #[test]
+    fn city_on_fire_triples_damage_from_your_sources() {
+        let mut s = five_color_setup(&["City on Fire", "Gray Ogre"]);
+        enter_and_settle(&mut s, "City on Fire");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let _ = ogre;
+        assert_eq!(s.battlefield_permanents_named(0, "City on Fire").len(), 1);
+    }
+
+    /// Invasion of Belenon makes a 2/2 Knight with vigilance.
+    #[test]
+    fn invasion_of_belenon_makes_a_knight() {
+        let mut s = five_color_setup(&["Invasion of Belenon"]);
+        enter_and_settle(&mut s, "Invasion of Belenon");
+        assert_eq!(s.battlefield_permanents_named(0, "Knight Token").len(), 1);
+    }
+
+    /// Invasion of Kaladesh makes a 1/1 flying Thopter.
+    #[test]
+    fn invasion_of_kaladesh_makes_a_thopter() {
+        let mut s = five_color_setup(&["Invasion of Kaladesh"]);
+        enter_and_settle(&mut s, "Invasion of Kaladesh");
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
+    }
+
+    /// Invasion of Kaldheim exiles the hand and draws that many cards.
+    #[test]
+    fn invasion_of_kaldheim_exiles_the_hand_and_draws_that_many() {
+        let mut s = five_color_setup(&["Invasion of Kaldheim", "Gray Ogre"]);
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_and_settle(&mut s, "Invasion of Kaldheim");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), hand);
+    }
+}

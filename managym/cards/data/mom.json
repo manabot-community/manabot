@@ -1,5 +1,249 @@
 [
   {
+    "key": "mom.archangel_elspeth",
+    "scryfall_id": "93f99e67-901f-4c8d-8a09-e443b7eb928f",
+    "name": "Archangel Elspeth",
+    "mana_cost": "{2}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Elspeth"],
+    "loyalty": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.soldier_1_1_w_lifelink", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "PutCounters", "on": "Targets", "kind": "plus_one_plus_one", "amount": 2},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Targets",
+                "modification": {"AddSubtypes": ["Angel"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Targets",
+                "modification": {"AddKeywords": ["flying"]},
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -6}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "none_of": [{"card_type": "Land"}],
+                "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Planeswalker"],
+                "max_mana_value": 3
+              }
+            },
+            "to": "Battlefield"
+          }
+        ]
+      }
+    ],
+    "text_box": "+1: Create a 1/1 white Soldier creature token with lifelink.\n−2: Put two +1/+1 counters on target creature. It becomes an Angel in addition to its other types and gains flying.\n−6: Return all nonland permanent cards with mana value 3 or less from your graveyard to the battlefield."
+  },
+  {
+    "key": "mom.astral_wingspan",
+    "scryfall_id": "be2ef728-a2c7-45ee-8594-372ed135b482",
+    "name": "Astral Wingspan",
+    "mana_cost": "{4}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "mana_assists": ["Convoke"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      },
+      {"static": "KeywordGrant", "scope": "Attached", "keywords": ["flying"]}
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nEnchant creature\nWhen this Aura enters, draw a card.\nEnchanted creature gets +2/+2 and has flying."
+  },
+  {
+    "key": "mom.beamtown_beatstick",
+    "scryfall_id": "2443cb94-b27e-4a96-93cb-ac7880149bcc",
+    "name": "Beamtown Beatstick",
+    "mana_cost": "{R}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "DealsDamage",
+                "kind": "Combat",
+                "source": "Attached",
+                "to": {"Player": "AnyPlayer"}
+              },
+              {
+                "when": "DealsDamage",
+                "kind": "Combat",
+                "source": "Attached",
+                "to": {"Permanent": {"Matching": {"predicate": {"card_type": "Battle"}}}}
+              }
+            ]
+          },
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}, {"AddKeywords": ["menace"]}]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+0 and has menace. (It can't be blocked except by two or more creatures.)\nWhenever equipped creature deals combat damage to a player or battle, create a Treasure token.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "mom.bladed_battle_fan",
+    "scryfall_id": "a28f5de4-2af6-44ff-9bb8-d874f8ae7dd1",
+    "name": "Bladed Battle-Fan",
+    "mana_cost": "{1}{B}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Attach",
+              "attachment": "This",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Target",
+              "modification": {"AddKeywords": ["indestructible"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Flash\nWhen this Equipment enters, attach it to target creature you control. That creature gains indestructible until end of turn.\nEquipped creature gets +1/+0.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "mom.blighted_burgeoning",
+    "scryfall_id": "007324b3-b8a9-4a32-a5a1-ad78f3a07bc3",
+    "name": "Blighted Burgeoning",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Land"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Incubate", "count": 2, "token": "token.incubator"}]
+        }
+      }
+    ],
+    "triggered_mana_abilities": [{"enchanted": true, "output": "AnyColor"}],
+    "text_box": "Enchant land\nWhen this Aura enters, incubate 2. (Create an Incubator token with two +1/+1 counters on it and \"{2}: Transform this token.\" It transforms into a 0/0 Phyrexian artifact creature.)\nWhenever enchanted land is tapped for mana, its controller adds an additional one mana of any color."
+  },
+  {
     "key": "mom.breach_the_multiverse",
     "scryfall_id": "daf51a76-7a57-4462-ae18-a19e817e49e5",
     "name": "Breach the Multiverse",
@@ -138,6 +382,23 @@
     "text_box": "Flying\nWhenever you cast a noncreature spell, incubate X, where X is that spell's mana value. (Create an Incubator token with X +1/+1 counters on it and \"{2}: Transform this token.\" It transforms into a 0/0 Phyrexian artifact creature.)"
   },
   {
+    "key": "mom.city_on_fire",
+    "scryfall_id": "6f455cc1-a822-44ef-ba7c-bfcff69bd45e",
+    "name": "City on Fire",
+    "mana_cost": "{5}{R}{R}{R}",
+    "types": ["Enchantment"],
+    "mana_assists": ["Convoke"],
+    "replacement_effects": [
+      {
+        "replace": "ModifyDamage",
+        "source": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+        "transform": "Triple"
+      }
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nIf a source you control would deal damage to a permanent or player, it deals triple that damage instead."
+  },
+  {
     "key": "mom.corrupted_conviction",
     "scryfall_id": "ce133ad5-8748-4a3d-ae8c-7b2a5938927d",
     "name": "Corrupted Conviction",
@@ -146,6 +407,41 @@
     "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}}],
     "spell_effects": [{"effect": "DrawCards", "count": 2}],
     "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nDraw two cards."
+  },
+  {
+    "key": "mom.crystal_carapace",
+    "scryfall_id": "e1888c61-dc2d-4a33-9ba4-439d97f490be",
+    "name": "Crystal Carapace",
+    "mana_cost": "{3}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 3, "toughness": 3}},
+          {"GrantStatic": {"Ward": {"Mana": "{2}"}}}
+        ]
+      }
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets +3/+3 and has ward {2}.\nCycling {2} ({2}, Discard this card: Draw a card.)"
   },
   {
     "key": "mom.deeproot_wayfinder",
@@ -320,6 +616,80 @@
     "text_box": "Flash\nFlying\nWhenever an opponent draws their second card each turn, you draw a card.\n{3}{U}: Each player draws a card."
   },
   {
+    "key": "mom.failed_conversion",
+    "scryfall_id": "358c18b7-5321-4793-b54a-e48e39548b9c",
+    "name": "Failed Conversion",
+    "mana_cost": "{4}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "Attached"},
+          "program": [{"effect": "Surveil", "count": 2}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": -4, "toughness": -4}}]
+      }
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets -4/-4.\nWhen enchanted creature dies, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+  },
+  {
+    "key": "mom.flywheel_racer",
+    "scryfall_id": "c694485d-a753-4e55-929c-d8e4a53c7d08",
+    "name": "Flywheel Racer",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["vigilance"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {"condition": {"if": "SourceMatches", "card_type": "Creature"}},
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "TapPower", "power": 1, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Vigilance\n{T}: Add one mana of any color. Activate only if this permanent is a creature.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)"
+  },
+  {
     "key": "mom.ghalta_and_mavren",
     "scryfall_id": "a9ec900f-1e31-4440-a75a-20b256734d5b",
     "name": "Ghalta and Mavren",
@@ -410,6 +780,36 @@
       }
     ],
     "text_box": "Trample\nWhenever you attack, choose one —\n• Create a tapped and attacking X/X green Dinosaur creature token with trample, where X is the greatest power among other attacking creatures.\n• Create X 1/1 white Vampire creature tokens with lifelink, where X is the number of other attacking creatures."
+  },
+  {
+    "key": "mom.gift_of_compleation",
+    "scryfall_id": "97e08244-bbdb-402a-8dde-93e17d989467",
+    "name": "Gift of Compleation",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Incubate", "count": 3, "token": "token.incubator"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"subtype": "Phyrexian"}
+              }
+            }
+          },
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, incubate 3. (Create an Incubator token with three +1/+1 counters on it and \"{2}: Transform this token.\" It transforms into a 0/0 Phyrexian artifact creature.)\nWhenever a Phyrexian you control dies, surveil 1. (Look at the top card of your library. You may put that card into your graveyard.)"
   },
   {
     "key": "mom.heliod_the_radiant_dawn",
@@ -558,6 +958,41 @@
         }
       ],
       "text_box": "You may have this creature enter as a copy of any creature card in a graveyard, except it's a 4/4 black Zombie in addition to its other colors and types."
+    }
+  },
+  {
+    "key": "mom.invasion_of_belenon",
+    "scryfall_id": "4fb0eb2d-9cb7-4e72-a970-5009b046df2a",
+    "name": "Invasion of Belenon",
+    "mana_cost": "{2}{W}",
+    "types": ["Battle"],
+    "subtypes": ["Siege"],
+    "defense": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.knight_2_2_wu_vigilance", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As a Siege enters, choose an opponent to protect it. You and others can attack it. When it's defeated, exile it, then cast it transformed.)\nWhen this Siege enters, create a 2/2 white and blue Knight creature token with vigilance.",
+    "back_face": {
+      "name": "Belenon War Anthem",
+      "color_override": ["White"],
+      "types": ["Enchantment"],
+      "statics": [
+        {
+          "static": "Continuous",
+          "scope": {
+            "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+          },
+          "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+        }
+      ],
+      "text_box": "Creatures you control get +1/+1."
     }
   },
   {
@@ -733,6 +1168,338 @@
         }
       ],
       "text_box": "Reach\nFor each non-Human creature you control, you may have that creature assign its combat damage as though it weren't blocked."
+    }
+  },
+  {
+    "key": "mom.invasion_of_innistrad",
+    "scryfall_id": "77720d2e-2b7b-492b-852c-eea5061eb31b",
+    "name": "Invasion of Innistrad",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Battle"],
+    "subtypes": ["Siege"],
+    "defense": 5,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Targets",
+                  "modification": {"ModifyPt": {"power": -13, "toughness": -13}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As a Siege enters, choose an opponent to protect it. You and others can attack it. When it's defeated, exile it, then cast it transformed.)\nFlash\nWhen this Siege enters, target creature an opponent controls gets -13/-13 until end of turn.",
+    "back_face": {
+      "name": "Deluge of the Dead",
+      "color_override": ["Black"],
+      "types": ["Enchantment"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+            "program": [{"effect": "CreateToken", "token": "token.zombie_2_2_b", "count": 2}]
+          }
+        }
+      ],
+      "activated_abilities": [
+        {
+          "mana_cost": "{2}{B}",
+          "effects": [
+            {"effect": "Move", "what": {"select": "Target", "zones": ["Graveyard"]}, "to": "Exile"},
+            {
+              "effect": "If",
+              "condition": {"if": "TargetCardExiled", "card_type": "Creature"},
+              "then": [{"effect": "CreateToken", "token": "token.zombie_2_2_b", "count": 1}]
+            }
+          ]
+        }
+      ],
+      "text_box": "When this enchantment enters, create two 2/2 black Zombie creature tokens.\n{2}{B}: Exile target card from a graveyard. If it was a creature card, create a 2/2 black Zombie creature token."
+    }
+  },
+  {
+    "key": "mom.invasion_of_kaladesh",
+    "scryfall_id": "4f7231f6-8adc-4a68-9984-e56b974c087b",
+    "name": "Invasion of Kaladesh",
+    "mana_cost": "{U}{R}",
+    "types": ["Battle"],
+    "subtypes": ["Siege"],
+    "defense": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.thopter_1_1_c_flying", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "(As a Siege enters, choose an opponent to protect it. You and others can attack it. When it's defeated, exile it, then cast it transformed.)\nWhen this Siege enters, create a 1/1 colorless Thopter artifact creature token with flying.",
+    "back_face": {
+      "name": "Aetherwing, Golden-Scale Flagship",
+      "color_override": ["Blue", "Red"],
+      "supertypes": ["Legendary"],
+      "types": ["Artifact"],
+      "subtypes": ["Vehicle"],
+      "toughness": 4,
+      "keywords": ["flying"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "TapPower", "power": 1, "toward": "Crew"}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": "BecomeCreature",
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      ],
+      "statics": [
+        {
+          "static": "Continuous",
+          "scope": "This",
+          "characteristic_defining": true,
+          "modifications": [
+            {
+              "SetBasePt": {
+                "power": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Artifact"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "text_box": "Flying\nAetherwing's power is equal to the number of artifacts you control.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)"
+    }
+  },
+  {
+    "key": "mom.invasion_of_kaldheim",
+    "scryfall_id": "f7cedd62-efc8-464d-8387-220bb55e07e9",
+    "name": "Invasion of Kaldheim",
+    "mana_cost": "{3}{R}",
+    "types": ["Battle"],
+    "subtypes": ["Siege"],
+    "defense": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": {"Zone": "Hand"}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThroughYourNextTurn",
+              "terms": {"play_lands": true}
+            },
+            {"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As a Siege enters, choose an opponent to protect it. You and others can attack it. When it's defeated, exile it, then cast it transformed.)\nWhen this Siege enters, exile all cards from your hand, then draw that many cards. Until the end of your next turn, you may play cards exiled this way.",
+    "back_face": {
+      "name": "Pyre of the World Tree",
+      "color_override": ["Red"],
+      "types": ["Enchantment"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "Discards",
+              "who": "You",
+              "per": "Object",
+              "card": {"Matching": {"predicate": {"card_type": "Land"}}}
+            },
+            "program": [
+              {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+              {
+                "effect": "GrantPlay",
+                "what": "Moved",
+                "until": "ThisTurn",
+                "terms": {"play_lands": true}
+              }
+            ]
+          }
+        }
+      ],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "DiscardMatching", "card_type": "Land"}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "DealDamage",
+              "amount": 2,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      ],
+      "text_box": "Discard a land card: This enchantment deals 2 damage to any target.\nWhenever you discard a land card, exile the top card of your library. You may play that card this turn."
+    }
+  },
+  {
+    "key": "mom.invasion_of_new_phyrexia",
+    "scryfall_id": "1b83af86-e1a9-4be1-83dc-0c1ab81b129e",
+    "name": "Invasion of New Phyrexia",
+    "mana_cost": "{X}{W}{U}",
+    "types": ["Battle"],
+    "subtypes": ["Siege"],
+    "defense": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.knight_2_2_wu_vigilance", "count": "X"}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As a Siege enters, choose an opponent to protect it. You and others can attack it. When it's defeated, exile it, then cast it transformed.)\nWhen this Siege enters, create X 2/2 white and blue Knight creature tokens with vigilance.",
+    "back_face": {
+      "name": "Teferi Akosa of Zhalfir",
+      "color_override": ["White", "Blue"],
+      "supertypes": ["Legendary"],
+      "types": ["Planeswalker"],
+      "subtypes": ["Teferi"],
+      "loyalty": 4,
+      "activated_abilities": [
+        {
+          "costs": [{"Loyalty": {"Fixed": 1}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {"effect": "DrawCards", "count": 2},
+            {
+              "effect": "OptionalPayment",
+              "cost": {"cost": "DiscardMatching", "card_type": "Creature"},
+              "if_declined": [{"effect": "Discard", "count": 2}]
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -2}}],
+          "mana_cost": "{0}",
+          "effects": [{"effect": "CreateEmblem", "key": "emblem.teferi_akosa_of_zhalfir"}]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -3}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "untapped": true,
+                  "card_type": "Creature"
+                }
+              },
+              "max": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "untapped": true,
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              "effects": [
+                {"effect": "Tap", "what": "Selected"},
+                {
+                  "effect": "WhenYouDo",
+                  "x": {"value": "Objects", "of": "Selected"},
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "Opponent"},
+                          "none_of": [{"card_type": "Land"}]
+                        },
+                        "min": 1,
+                        "max": 1,
+                        "max_mana_value": "X"
+                      },
+                      "effects": [
+                        {"effect": "ShuffleIntoLibrary", "player": "TargetOwner", "what": "Target"}
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "WhenYouDo",
+                  "x": 0,
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "Opponent"},
+                          "none_of": [{"card_type": "Land"}]
+                        },
+                        "min": 1,
+                        "max": 1,
+                        "max_mana_value": "X"
+                      },
+                      "effects": [
+                        {"effect": "ShuffleIntoLibrary", "player": "TargetOwner", "what": "Target"}
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "text_box": "+1: Draw two cards. Then discard two cards unless you discard a creature card.\n−2: You get an emblem with \"Knights you control get +1/+0 and have ward {1}.\"\n−3: Tap any number of untapped creatures you control. When you do, shuffle target nonland permanent an opponent controls with mana value X or less into its owner's library, where X is the number of creatures tapped this way."
     }
   },
   {

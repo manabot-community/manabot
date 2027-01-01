@@ -567,5 +567,22 @@
       }
     ],
     "text_box": "Instant and sorcery spells you cast have storm."
+  },
+  {
+    "key": "emblem.teferi_akosa_of_zhalfir",
+    "label": "Emblem — Teferi Akosa of Zhalfir",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Knight"}}
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 0}},
+          {"GrantStatic": {"Ward": {"Mana": "{1}"}}}
+        ]
+      }
+    ],
+    "text_box": "Knights you control get +1/+0 and have ward {1}."
   }
 ]
