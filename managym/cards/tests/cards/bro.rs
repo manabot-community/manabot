@@ -3931,6 +3931,25 @@ mod compositions {
         assert_eq!(permanent_count(&s, 0, "Gray Ogre"), 3, "Clone became an Ogre");
     }
 
+    /// CR 303.4g: an Aura put onto the battlefield with nothing legal to enchant
+    /// stays where it was; Over the Top must not strand it on the battlefield.
+    #[test]
+    fn over_the_top_aura_with_no_legal_object_to_enchant_never_enters_unattached() {
+        let mut s = five_color_setup(&["Over the Top", "Animate Dead", "Hill Giant", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::game::pin_library_top(&mut s, 0, &["Animate Dead", "Hill Giant"]);
+        s.set_player_mana_pool(0, "5RR");
+        cast(&mut s, "Over the Top");
+        settle_all(&mut s);
+        assert_eq!(permanent_count(&s, 0, "Hill Giant"), 1);
+        let unattached = s.game().state.permanents.iter().flatten().any(|p| {
+            s.game().state[p.object].name == "Animate Dead" && p.attached_to.is_none()
+        });
+        assert!(!unattached, "no unattached Aura on the battlefield");
+        assert_eq!(permanent_count(&s, 0, "Animate Dead"), 0);
+    }
+
     /// 2022-10-14 ruling: "can't be countered" beats ward's counter, so Raze
     /// resolves whether or not its controller pays the ward cost.
     #[test]
