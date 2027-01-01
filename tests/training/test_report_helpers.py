@@ -117,10 +117,15 @@ def test_frontier_selects_only_recorded_head_to_head_seatings() -> None:
     )
 
 
-def test_frontier_opens_ml_with_logged_learning_rates() -> None:
-    rate, damping = report().ml[:2]
-    assert isinstance(rate, Series) and rate.keys == ("learning_rate",)
-    assert isinstance(damping, Series) and damping.keys == ("tau",)
+def test_frontier_leads_ml_with_probes_and_losses_before_schedule_knobs() -> None:
+    series = [panel for panel in report().ml if isinstance(panel, Series)]
+    titles = [panel.title for panel in series]
+    assert titles[0] == "Probe score against heuristic"
+    assert titles.index("Losses") < titles.index("Learning rate")
+    assert titles.index("Losses") < titles.index("Policy damping")
+    by_title = {panel.title: panel for panel in series}
+    assert by_title["Learning rate"].keys == ("learning_rate",)
+    assert by_title["Policy damping"].keys == ("tau",)
 
 
 @pytest.mark.parametrize(
