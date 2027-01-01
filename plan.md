@@ -69,6 +69,15 @@ Pass 1 complete in `de747a3b91`. Both reported casts failed before the fix and p
 
 Pass 2 complete in `1be002f14f`. All 11 focused engine and 40 card tests passed, as did fmt. The debug Python extension suppressed #1348's flashback until pre-floating and completed SOS 780738 in 251 steps using cfe5f9166's deck builder. See `.lf/scratch/pr-evidence.md` for the PR, including 24d3a8 and engine Tasks b6fd14 and 3bf0de (saved locally, Linear sync timed out). Workspace clippy and release performance remain for pre-PR and CI.
 
+## Review targets
+
+From the built concept review (`.lf/scratch/concept-review.page.html`). Pass 3 fixes these directly.
+
+1. **`Game::payment_preview` judges a priority cast on the announced state.** The `Action::CastSpell` / `Action::SelectCard` arm in `managym/src/flow/mana/preview.rs:161-267` is a second copy of `fixed_cast_price`'s sequence that prices with `self.effective_spell_cost` and plans `position.automatic_taps` with the card still in its origin zone. Route it through the `announced_cast` guard (add a state-returning form, e.g. `Cow<Game>` + stack `ObjectId` + announced `CastChoices`, and build the closure form on it so there is still one guard) and use that state as the preview `position`. No change to `PaymentPreview`'s shape.
+   - Check A (price): on a board where a cost reduction counts graveyard cards and the spell is cast by flashback, `preview(..).cost` equals the `fixed_cast_price` quote for the same action.
+   - Check B (sources): on the `cast_move_shrinks_audience_output_unless_floated_first` board with enough extra lands that the flashback is offered, the previewed sources' total output pays the cost with Raucous Audience contributing `{G}`, not `{G}{G}`, and executing the cast with those taps reaches resolution.
+   - Add both as `cast_move_*` tests beside the existing ones in `managym/src/flow/mana/tests/manual_payment/coupled_boards.rs` (the `payment_preview` helper is at line ~3804) so the acceptance filter picks them up.
+
 ## Docs
 
 - [managym/README.md](file:///Users/jack/.lf/workspaces/manabot-c912e343/0d0113-fix-empty-payornot/managym/README.md): updated the CR 601.2a spell-announcement affordability description (replacing the narrower cost-reduction-only statement with board rules, mana-ability outputs/costs, and spell cost modifiers) and added the `Dragonfly Swarm` + `Raucous Audience` + `Fire Nation Attacks` pre-floating example under `Mana taps at priority and during payment`.
@@ -81,5 +90,8 @@ For `ship-review`. None blocks the outcome.
 2. **`ManaFloats::Off` drops a legal line.** With the fix, Fire Nation Attacks is not castable by default even though tapping Raucous Audience first and then casting is legal play. "Payable before the move, unpayable after" is exactly the signal that pre-floating matters, so `ManaFloats::Usable` could offer the float from it. Recorded direction excludes changing `Usable` here; separate outcome against the GOAL's "complete legal choices".
 3. **The catalog test matches spellings.** `mentions_zone` walks `serde_json::to_value` output, which `managym/AGENTS.md` rules out in favor of `Walk`/`Visitor`. Rewriting it as a visitor over typed zones is a separate small outcome.
 4. **Fail-loud on a leaked offer is kept.** The Task text asked to check CR rollback handling; it was checked and rejected with reasons in the inventory. A residual leak still ends a training game with `AgentError`; Ring 3's conformance probe is the guard. No change.
-5. *(note)* The probe and the real cast must stay the same code path after announcement. If `check_cast_prohibitions` is not re-run post-move in the real flow, the probe should not invent a stricter rule; verify while wiring consumer 1.
+5. **`priced_by_mode` uses `object == source` for "stayed in place"** (`play.rs:3748`). On a fork the price is exact, so the shortcut would still hold; the comparison only costs one extra `spell_mode_selection` on forking boards. Keep.
+6. **Nested consumers each re-run `cast_move_observed`.** `castable_mana_value`, `payable_cast_branch` and `probe_spell_cost` ask the guard again for an in-place candidate. Debug `bench_steps` digest matched with 0 forks; if CI `Engine Budget` moves, thread the in-place answer down rather than narrowing the rule.
+7. *(note)* The autotapper's follow-up reservation (`mana.rs:10460-10469`) prices other hand spells in place. Heuristic only; never gates an offer.
+8. *(resolved)* `castable_mana_value` mirrors `begin_cast` (ordinary prohibitions before the move) and `settle_free_cast_choice` (probe-state prohibitions for the free choice); the probe adds no stricter rule.
 
