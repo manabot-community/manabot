@@ -6799,6 +6799,14 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         permanents_of: Option<PlayerSelector>,
     },
+    /// Separate the objects the latest `Move` moved into two piles (CR 700.3):
+    /// the first `per_pile` (top first) and the rest, both exiled face down
+    /// (CR 406.3). The controller turns one pile face up, then an opponent
+    /// chooses a pile for the controller's hand; the other goes to their
+    /// graveyard.
+    ExileFaceDownPiles {
+        per_pile: usize,
+    },
     /// Surveil `count` (CR 701.25): look at the top cards and put any
     /// number of them into the graveyard, then order the kept cards on top.
     Surveil {
@@ -8798,6 +8806,7 @@ impl Effect {
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
+            | Self::ExileFaceDownPiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
             | Self::GiveGift { .. }
@@ -9000,6 +9009,7 @@ impl Effect {
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
+            | Self::ExileFaceDownPiles { .. }
             | Self::Investigate { .. }
             | Self::GiveGift { .. }
             | Self::Proliferate
@@ -9215,6 +9225,7 @@ impl Effect {
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
+            | Self::ExileFaceDownPiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
             | Self::GiveGift { .. }
@@ -9423,6 +9434,7 @@ impl Effect {
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
+            | Self::ExileFaceDownPiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
             | Self::GiveGift { .. }
@@ -9607,6 +9619,7 @@ impl Effect {
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
+            | Self::ExileFaceDownPiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
             | Self::GiveGift { .. }
@@ -9804,6 +9817,7 @@ impl Effect {
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
+            | Self::ExileFaceDownPiles { .. }
             | Self::Surveil { .. }
             | Self::PutTopCardsInHand { .. }
             | Self::NameAndExileFromTargetPlayer { .. }

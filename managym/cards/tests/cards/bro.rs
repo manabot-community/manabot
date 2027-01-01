@@ -3574,10 +3574,22 @@ mod bro_spells {
     fn legions_to_ashes_exiles_the_target_and_same_name_tokens_its_controller_has() {
         let mut s = five_color_setup(&["Legions to Ashes", "Gray Ogre"]);
         auto(&mut s);
-        let target = s.game_mut().create_token("token.powerstone", PlayerId(1)).unwrap();
-        let twin = s.game_mut().create_token("token.powerstone", PlayerId(1)).unwrap();
-        let other = s.game_mut().create_token("token.soldier_1_1_artifact", PlayerId(1)).unwrap();
-        let mine = s.game_mut().create_token("token.powerstone", PlayerId(0)).unwrap();
+        let target = s
+            .game_mut()
+            .create_token("token.powerstone", PlayerId(1))
+            .unwrap();
+        let twin = s
+            .game_mut()
+            .create_token("token.powerstone", PlayerId(1))
+            .unwrap();
+        let other = s
+            .game_mut()
+            .create_token("token.soldier_1_1_artifact", PlayerId(1))
+            .unwrap();
+        let mine = s
+            .game_mut()
+            .create_token("token.powerstone", PlayerId(0))
+            .unwrap();
         cast(&mut s, "Legions to Ashes");
         settle_targeting(&mut s, Target::Permanent(target));
         assert!(s.game().state.permanents[target].is_none());
@@ -3591,10 +3603,45 @@ mod bro_spells {
         let mut s = five_color_setup(&["Legions to Ashes", "Gray Ogre"]);
         auto(&mut s);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let token = s.game_mut().create_token("token.powerstone", PlayerId(1)).unwrap();
+        let token = s
+            .game_mut()
+            .create_token("token.powerstone", PlayerId(1))
+            .unwrap();
         cast(&mut s, "Legions to Ashes");
         settle_targeting(&mut s, Target::Permanent(ogre));
         assert!(s.game().state.permanents[ogre].is_none());
         assert!(s.game().state.permanents[token].is_some());
+    }
+
+    fn hostile_negotiations_pick(face_up_pile: usize, opponent_takes: usize) -> (i32, [usize; 4]) {
+        let mut s = five_color_setup(&["Hostile Negotiations"]);
+        auto(&mut s);
+        let life = s.life(0);
+        cast(&mut s, "Hostile Negotiations");
+        let library = s.zone_size(0, ZoneType::Library);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        crate::support::play::resolve_top(&mut s);
+        choose_mode(&mut s, face_up_pile);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 6);
+        choose_mode(&mut s, opponent_takes);
+        drain(&mut s);
+        (
+            s.life(0) - life,
+            [
+                library - s.zone_size(0, ZoneType::Library),
+                s.zone_size(0, ZoneType::Hand) - hand,
+                s.zone_size(0, ZoneType::Graveyard),
+                s.zone_size(0, ZoneType::Exile),
+            ],
+        )
+    }
+
+    #[test]
+    fn hostile_negotiations_gives_the_opponents_pile_and_bins_the_other_then_loses_3() {
+        for (face_up_pile, takes) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            let (life, [milled, hand, graveyard, exile]) =
+                hostile_negotiations_pick(face_up_pile, takes);
+            assert_eq!((life, milled, hand, graveyard, exile), (-3, 6, 3, 4, 0));
+        }
     }
 }

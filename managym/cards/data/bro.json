@@ -1381,6 +1381,20 @@
     "text_box": "When this creature dies, you gain 2 life.\n{G}, Sacrifice this creature: Exile target noncreature artifact or noncreature enchantment."
   },
   {
+    "key": "bro.hostile_negotiations",
+    "scryfall_id": "9525527a-1f4d-4050-893a-cbeca21dceeb",
+    "name": "Hostile Negotiations",
+    "mana_cost": "{3}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Move", "face_down": true, "what": {"LibraryTop": 6}, "to": "Exile"},
+      {"effect": "MayLookAtWhileExiled", "what": "Moved", "viewer": "SourceController"},
+      {"effect": "ExileFaceDownPiles", "per_pile": 3},
+      {"effect": "LoseLife", "player": "You", "amount": 3}
+    ],
+    "text_box": "Exile the top three cards of your library in a face-down pile, then exile the top three cards of your library in another face-down pile. Look at the cards in each pile, then turn a pile of your choice face up. An opponent chooses one of those piles. Put that pile into your hand and the other into your graveyard. You lose 3 life."
+  },
+  {
     "key": "bro.hurkyls_final_meditation",
     "scryfall_id": "5577f345-9577-42f8-b244-089b9a7c2e56",
     "name": "Hurkyl's Final Meditation",

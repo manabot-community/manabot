@@ -1618,6 +1618,12 @@ pub enum PileOutcome {
     HandOrGraveyard,
     /// Permanents on the battlefield: the chooser sacrifices the chosen pile.
     SacrificeChosen,
+    /// Two face-down exiled piles: the controller turns the chosen pile face
+    /// up (CR 406.3), then the outcome becomes `ExileHandOrGraveyard`.
+    ExileTurnFaceUp,
+    /// Two exiled piles: the chosen pile goes to the owner's hand, the other
+    /// to their graveyard.
+    ExileHandOrGraveyard,
 }
 
 impl PileOutcome {
@@ -6592,6 +6598,50 @@ impl Game {
                     });
                 suspended.execution.batch =
                     Some(self.event_batch(EventBinding::OwnSacrifices, events));
+                self.run_execution(suspended.execution)
+            }
+            (
+                Decision::ChoosePile {
+                    owner,
+                    looked,
+                    face_up,
+                    outcome: PileOutcome::ExileTurnFaceUp,
+                    ..
+                },
+                Action::ChooseMode { mode, .. },
+            ) if *mode < 2 => {
+                let turned: Vec<_> = pile_members(looked, face_up, *mode).collect();
+                self.turn_exiled_face_up(&turned);
+                let owner = *owner;
+                suspended.decision = Decision::ChoosePile {
+                    player: self.next_player(owner),
+                    owner,
+                    public: false,
+                    outcome: PileOutcome::ExileHandOrGraveyard,
+                    looked: std::mem::take(looked),
+                    face_up: turned,
+                };
+                *self.state.suspended_decision_mut() = Some(suspended);
+                Ok(())
+            }
+            (
+                Decision::ChoosePile {
+                    looked,
+                    face_up,
+                    outcome: PileOutcome::ExileHandOrGraveyard,
+                    ..
+                },
+                Action::ChooseMode { mode, .. },
+            ) if *mode < 2 => {
+                let events = looked.iter().map(|object| {
+                    let to = if face_up.contains(object) == (*mode == 0) {
+                        ZoneType::Hand
+                    } else {
+                        ZoneType::Graveyard
+                    };
+                    self.zone_move_proposal(*object, to, ZoneEntry::default())
+                });
+                suspended.execution.batch = Some(self.event_batch(EventBinding::moved(), events));
                 self.run_execution(suspended.execution)
             }
             (

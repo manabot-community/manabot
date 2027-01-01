@@ -1577,6 +1577,7 @@ fn effect_witnesses() -> Vec<Effect> {
             controller_splits: false,
             permanents_of: None,
         },
+        Effect::ExileFaceDownPiles { per_pile: 3 },
         Effect::surveil(1),
         Effect::Proliferate,
         Effect::AddCounterOfEachKind {

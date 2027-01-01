@@ -8041,6 +8041,19 @@ impl Game {
                     outcome: PileOutcome::SacrificeChosen,
                 })
             }
+            Effect::ExileFaceDownPiles { per_pile } => {
+                let owner = frame.actor;
+                let looked = frame.results().moved.clone();
+                let face_up: Vec<_> = looked.iter().copied().take(*per_pile).collect();
+                Some(Decision::ChoosePile {
+                    player: owner,
+                    owner,
+                    looked,
+                    face_up,
+                    public: false,
+                    outcome: PileOutcome::ExileTurnFaceUp,
+                })
+            }
             Effect::SeparatePiles {
                 look,
                 public,
