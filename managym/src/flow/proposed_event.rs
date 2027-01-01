@@ -2458,11 +2458,7 @@ enum DuplicateFoldKey {
     Prevent(u32),
     RedirectNext(RedirectTarget, u32),
     AddFixed(i32),
-    LifeGain {
-        multiplier: i32,
-        additional: i32,
-    },
-    LifeLoss {
+    LifeChange {
         multiplier: i32,
         additional: i32,
     },
@@ -2545,19 +2541,13 @@ fn duplicate_fold_key(
                 multiplier,
                 additional,
                 ..
-            },
-        ) => Some(DuplicateFoldKey::LifeGain {
-            multiplier: *multiplier,
-            additional: *additional,
-        }),
-        (
-            ProposedEvent::LifeChange { .. },
-            ReplacementEffect::ModifyLifeLoss {
+            }
+            | ReplacementEffect::ModifyLifeLoss {
                 multiplier,
                 additional,
                 ..
             },
-        ) => Some(DuplicateFoldKey::LifeLoss {
+        ) => Some(DuplicateFoldKey::LifeChange {
             multiplier: *multiplier,
             additional: *additional,
         }),
@@ -10302,25 +10292,34 @@ mod tests {
         (outcomes, candidates.len())
     }
 
-    fn life_gain_fixture(effects: &[(i32, i32)]) -> (Game, EventBatch) {
+    fn life_change_fixture(delta: i32, effects: &[(i32, i32)]) -> (Game, EventBatch) {
         let (mut game, ogre) = game_with_ogre();
         let object = game.permanent_object(ogre).unwrap();
         game.state[object].replacement_effects = effects
             .iter()
-            .map(
-                |&(multiplier, additional)| ReplacementEffect::ModifyLifeGain {
-                    who: Actor::AnyPlayer,
-                    multiplier,
-                    additional,
-                },
-            )
+            .map(|&(multiplier, additional)| {
+                let who = Actor::AnyPlayer;
+                if delta > 0 {
+                    ReplacementEffect::ModifyLifeGain {
+                        who,
+                        multiplier,
+                        additional,
+                    }
+                } else {
+                    ReplacementEffect::ModifyLifeLoss {
+                        who,
+                        multiplier,
+                        additional,
+                    }
+                }
+            })
             .collect();
         let batch = game.event_batch(
             EventBinding::None,
             [ProposedEvent::LifeChange {
                 lifelink: None,
                 player: PlayerId(0),
-                delta: 2,
+                delta,
             }],
         );
         (game, batch)
@@ -10328,7 +10327,7 @@ mod tests {
 
     #[test]
     fn state_based_death_propagates_an_unanswerable_exile_life_gain() {
-        let (mut game, _) = life_gain_fixture(&[(1, 1), (2, 0)]);
+        let (mut game, _) = life_change_fixture(2, &[(1, 1), (2, 0)]);
         let watcher = game
             .scenario_force_battlefield(PlayerId(1), "Mountain", true)
             .unwrap();
@@ -10365,35 +10364,11 @@ mod tests {
             (&[(1, 1), (1, 1), (2, 0)], 2, &[6, 7, 8]),
             (&[(2, 0), (2, 0), (1, 1)], 2, &[9, 10, 12]),
         ] {
-            let (game, batch) = life_gain_fixture(effects);
+            let (game, batch) = life_change_fixture(2, effects);
             let (found, first) = explored_outcomes(&game, &batch, &read);
             assert_eq!(first, offered, "{effects:?}");
             assert_eq!(found, outcomes.iter().copied().collect(), "{effects:?}");
         }
-    }
-
-    fn life_loss_fixture(effects: &[(i32, i32)], lost: i32) -> (Game, EventBatch) {
-        let (mut game, ogre) = game_with_ogre();
-        let object = game.permanent_object(ogre).unwrap();
-        game.state[object].replacement_effects = effects
-            .iter()
-            .map(
-                |&(multiplier, additional)| ReplacementEffect::ModifyLifeLoss {
-                    who: Actor::AnyPlayer,
-                    multiplier,
-                    additional,
-                },
-            )
-            .collect();
-        let batch = game.event_batch(
-            EventBinding::None,
-            [ProposedEvent::LifeChange {
-                lifelink: None,
-                player: PlayerId(0),
-                delta: -lost,
-            }],
-        );
-        (game, batch)
     }
 
     /// CR 616.1: doubling then adding one and adding one then doubling differ
@@ -10410,7 +10385,7 @@ mod tests {
             (&[(2, 0), (1, 1)], 2, &[7, 8]),
             (&[(1, 1), (1, 1)], 0, &[5]),
         ] {
-            let (game, batch) = life_loss_fixture(effects, 3);
+            let (game, batch) = life_change_fixture(-3, effects);
             let (found, first) = explored_outcomes(&game, &batch, &read);
             assert_eq!(first, offered, "{effects:?}");
             assert_eq!(found, outcomes.iter().copied().collect(), "{effects:?}");

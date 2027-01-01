@@ -916,13 +916,14 @@ impl ValueEnv for GameValueEnv<'_> {
                 })
             });
         }
-        let paid_property = |object, how| {
-            // If the paying appearance is gone, read it where it paid (CR 608.2h).
-            let object = game.paid_appearance(object, how).unwrap_or(object);
+        // CR 608.2h: read the recorded appearance even after it changes zones.
+        let recorded_property = |object| {
             live_or_lki(object)
                 .or_else(|| property_of(object))
                 .or_else(|| game.departed_card_property(object, property))
         };
+        let paid_property =
+            |object, how| recorded_property(game.paid_appearance(object, how).unwrap_or(object));
         match of {
             ObjectSelector::This => {
                 let value = match self.asker {
@@ -1027,24 +1028,25 @@ impl ValueEnv for GameValueEnv<'_> {
                         .filter_map(|paid| paid_property(paid.object, paid.how)),
                 ),
             ),
-            // A remembered permanent that has left is read as it last
-            // existed (CR 608.2h): "that creature deals damage equal to its power".
-            ObjectSelector::Remembered => Some(aggregate.properties(
-                self.frame?.scope().remembered.iter().filter_map(|binding| {
-                    live_or_lki(binding.object)
-                        .or_else(|| property_of(binding.object))
-                        .or_else(|| game.departed_card_property(binding.object, property))
-                }),
-            )),
-            // "the discovered card's mana value": a card that moved on from
-            // the way it was found is read where it last was (CR 608.2h).
-            ObjectSelector::CardsThisWay => Some(aggregate.properties(
-                self.frame?.results().this_way.iter().filter_map(|&object| {
-                    live_or_lki(object)
-                        .or_else(|| property_of(object))
-                        .or_else(|| game.departed_card_property(object, property))
-                }),
-            )),
+            ObjectSelector::Remembered => Some(
+                aggregate.properties(
+                    self.frame?
+                        .scope()
+                        .remembered
+                        .iter()
+                        .filter_map(|binding| recorded_property(binding.object)),
+                ),
+            ),
+            ObjectSelector::CardsThisWay => Some(
+                aggregate.properties(
+                    self.frame?
+                        .results()
+                        .this_way
+                        .iter()
+                        .copied()
+                        .filter_map(recorded_property),
+                ),
+            ),
             _ => aggregate.read(|add| {
                 self.for_each_object(of, |object, view| {
                     let value = if let Some((id, view)) = view {
@@ -6280,12 +6282,13 @@ impl Game {
                 let value = self.effect_value(value, frame).max(0);
                 let player = frame.actor;
                 let nonland = CardPredicate::nonland();
-                let (cards, hit) = self.exile_until(player, |game, top| {
-                    i64::from(game.object_mana_value(top)) <= i64::from(value)
+                let (mut passed, hit) = self.exile_until(player, |game, top| {
+                    i32::from(game.object_mana_value(top)) <= value
                         && game.object_matches_predicate(top, &nonland, Asker::Frame(frame))
                 });
-                let before_hit = cards.len() - usize::from(hit.is_some());
-                let passed = cards[..before_hit].to_vec();
+                if hit.is_some() {
+                    passed.pop();
+                }
                 // "The discovered card" (Hit the Mother Lode) reads what was exiled.
                 let hit: Vec<_> = hit.into_iter().collect();
                 frame.results_mut().this_way.clone_from(&hit);
