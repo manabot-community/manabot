@@ -840,24 +840,27 @@ fn output_departure_reads<'a>(
 
     let mut reads = SmallVec::new();
     match output {
-        Effect::AddManaPerColor { predicate }
-        | Effect::AddManaOfType {
-            of: ManaTypeSource::ColorsAmong(predicate),
+        Effect::AddManaPerColor {
+            predicate,
+            of: None,
         } => reads.push(DepartureRead {
             predicate,
             colors_only: true,
         }),
-        Effect::AddManaOfType {
-            of: ManaTypeSource::CouldProduce(predicate),
-        } => reads.push(DepartureRead {
-            predicate,
-            colors_only: false,
-        }),
-        // Linked notes and fixed combinations do not read other permanents.
-        Effect::AddManaOfType {
-            of: ManaTypeSource::LastNoted,
-        }
-        | Effect::AddManaCombination {
+        Effect::AddManaPerColor { of: Some(of), .. } | Effect::AddManaOfType { of } => match of {
+            ManaTypeSource::ColorsAmong(predicate) => reads.push(DepartureRead {
+                predicate,
+                colors_only: true,
+            }),
+            ManaTypeSource::CouldProduce(predicate) => reads.push(DepartureRead {
+                predicate,
+                colors_only: false,
+            }),
+            // Linked notes and exiled cards do not read other permanents.
+            ManaTypeSource::LastNoted | ManaTypeSource::ColorsOfExiledWithSource => {}
+        },
+        // Fixed combinations do not read other permanents.
+        Effect::AddManaCombination {
             amount: EffectValue::Fixed(_),
             ..
         } => {}
@@ -1012,6 +1015,7 @@ fn dynamic_activation_prices_are_separate_from_conditional_mana_availability() {
 
     ability.effects = vec![Effect::AddManaPerColor {
         predicate: Box::new(CardPredicate::creature()),
+        of: None,
     }]
     .into();
     profile.add_activation(&ability);

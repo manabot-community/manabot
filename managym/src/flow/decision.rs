@@ -669,6 +669,9 @@ pub struct FrameResults {
     pub counters_removed: i32,
     /// Counters the scope's latest `MoveCounters` actually moved (CR 122.5).
     pub counters_moved: i32,
+    /// Cards the scope's latest surveil kept on top of the library (CR 701.25a),
+    /// counted before any graveyard replacement can move a chosen card.
+    pub surveilled_top: i32,
     /// Spells and abilities the scope's latest `Counter` actually countered.
     pub countered: i32,
     /// Controllers of the abilities the scope's `Counter` removed from the
@@ -2778,6 +2781,20 @@ impl Game {
             };
             let min = bound(&walk.min);
             let max = walk.max.as_ref().map(&mut bound).unwrap_or(pool.len());
+            // The first pick must fit the power budget by itself, so a pool
+            // of only over-budget objects offers nothing ("choose a creature
+            // with power 2 or less" from a player who controls none).
+            if let Some(limit) = walk.max_total_power {
+                if pool
+                    .iter()
+                    .all(|&object| self.selection_power(object) > limit)
+                {
+                    if !has_categories {
+                        walk.unchosen.extend(pool);
+                    }
+                    continue;
+                }
+            }
             if pool.len() > min && max > 0 {
                 // A power budget is checked per pick against the signed remaining
                 // total (`available_selections`), so the whole pool stays offered:
@@ -3226,8 +3243,10 @@ impl Game {
                         (parent.moved, parent.moved_from) = (results.moved, results.moved_from);
                     }
                 } else if matches!(event, GameEvent::Surveilled { .. }) {
-                    frame.results_mut().this_way =
-                        child.results.map(|r| r.this_way).unwrap_or_default();
+                    let results = child.results.map(|r| *r).unwrap_or_default();
+                    let parent = frame.results_mut();
+                    parent.this_way = results.this_way;
+                    parent.surveilled_top = results.surveilled_top;
                 } else if matches!(event, GameEvent::Investigated { .. }) {
                     frame.scope_mut().created = child.scope.map(|s| s.created).unwrap_or_default();
                 }
@@ -6927,8 +6946,8 @@ impl Game {
                     .then_some(i)
             })
         };
-        let mut assigned = vec![None; count];
-        let mut seen = vec![false; count];
+        let mut assigned = smallvec::SmallVec::<[Option<ObjectId>; 4]>::from_elem(None, count);
+        let mut seen = smallvec::SmallVec::<[bool; 4]>::from_elem(false, count);
         cards
             .filter(|&object| {
                 seen.fill(false);
@@ -6936,6 +6955,27 @@ impl Game {
             })
             .take(count)
             .count()
+    }
+
+    /// A candidate can take any slot the existing picks can leave open,
+    /// including by reassigning picks that match several slots.
+    pub(super) fn open_selection_slots<'s>(
+        &self,
+        slots: &'s [CardPredicate],
+        selected: &[ObjectId],
+        asker: Asker<'_>,
+    ) -> smallvec::SmallVec<[&'s CardPredicate; 4]> {
+        slots
+            .iter()
+            .enumerate()
+            .filter_map(|(i, slot)| {
+                let others = slots[..i].iter().chain(&slots[i + 1..]);
+                (selected.is_empty()
+                    || self.filled_selection_slots(others, selected.iter().copied(), asker)
+                        == selected.len())
+                .then_some(slot)
+            })
+            .collect()
     }
 
     pub(super) fn available_selections<'a>(
@@ -6956,23 +6996,9 @@ impl Game {
         else {
             unreachable!("pending card selection")
         };
-        // A candidate can take any slot the existing picks can leave open.
-        let open_slots = slots.as_ref().map(|slots| {
-            slots
-                .iter()
-                .enumerate()
-                .filter_map(|(i, slot)| {
-                    let others = slots[..i].iter().chain(&slots[i + 1..]);
-                    (selected.is_empty()
-                        || self.filled_selection_slots(
-                            others,
-                            selected.iter().copied(),
-                            Asker::SourceNotKept,
-                        ) == selected.len())
-                    .then_some(slot)
-                })
-                .collect::<Vec<_>>()
-        });
+        let open_slots = slots
+            .as_ref()
+            .map(|slots| self.open_selection_slots(slots, selected, Asker::SourceNotKept));
         let mv_left =
             max_total_mana_value.map(|limit| self.remaining_selection_mana_value(limit, selected));
         let power_left = walk
@@ -7552,6 +7578,7 @@ impl Game {
         let batch = self.event_batch(EventBinding::Surveil, events);
         self.stage_public_surveil(*player, looked.len() as u32, graveyard.len() as u32);
         looked.retain(|object| !graveyard.contains(object));
+        suspended.execution.results_mut().surveilled_top = looked.len() as i32;
         // A single kept card is already in order. The batch shifts its known
         // position when the selected cards actually leave the library.
         let next = (looked.len() > 1).then(|| Decision::OrderLibrary {

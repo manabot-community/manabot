@@ -62,3 +62,13 @@ lci.huatlis_final_strike
 lci.out_of_air
 lci.quicksand_whirlpool
 lci.staggering_size
+lci.screaming_phantom
+lci.scytheclaw_raptor
+lci.seismic_monstrosaur
+lci.skullcap_snail
+lci.soaring_sandwing
+lci.staunch_crewmate
+lci.synapse_necromage
+lci.vanguard_of_the_rose
+lci.vitos_inquisitor
+lci.volatile_wanderglyph

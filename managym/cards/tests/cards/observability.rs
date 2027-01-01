@@ -766,6 +766,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
     }
     let PlayerTurnHistory {
         attacked: _,
+        attacked_player_or_planeswalker: _,
         permanents_sacrificed: _,
         land_entered: _,
         cards_drawn: _,
@@ -989,6 +990,10 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         (
             "history.attacked",
             Seen::Via("PlayerData.turn_history.attacked"),
+        ),
+        (
+            "history.attacked_player_or_planeswalker",
+            Seen::Via("PlayerData.turn_history.attacked_player_or_planeswalker"),
         ),
         (
             "history.permanents_sacrificed",
@@ -1908,6 +1913,11 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::AddManaPerColor {
             predicate: Box::new(creature()),
+            of: None,
+        },
+        Effect::AddManaPerColor {
+            predicate: Box::default(),
+            of: Some(ManaTypeSource::ColorsOfExiledWithSource),
         },
         Effect::AddManaOfType {
             of: ManaTypeSource::ColorsAmong(Box::new(creature())),

@@ -315,6 +315,7 @@ export interface SideboardCard {
 
 export interface PlayerTurnHistory {
   attacked?: boolean;
+  attacked_player_or_planeswalker?: boolean;
   permanents_sacrificed?: number;
   artifacts_sacrificed?: number;
   land_entered?: boolean;
