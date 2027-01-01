@@ -2968,14 +2968,27 @@ mod mom_permanents {
         assert_eq!(tokens.len(), 1);
     }
 
-    /// City on Fire triples damage from your sources only.
+    /// City on Fire triples damage from sources you control (CR 614.1a); an
+    /// opponent's City leaves your damage alone, and two Cities multiply by nine.
     #[test]
     fn city_on_fire_triples_damage_from_your_sources() {
-        let mut s = five_color_setup(&["City on Fire", "Gray Ogre"]);
-        enter_and_settle(&mut s, "City on Fire");
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let _ = ogre;
-        assert_eq!(s.battlefield_permanents_named(0, "City on Fire").len(), 1);
+        use crate::support::play::cast;
+        use managym::state::game_object::{PlayerId, Target};
+        use managym::state::player::ManaPayment;
+        for (mine, theirs, expected) in [(0, 0, 3), (1, 0, 9), (2, 0, 27), (0, 1, 3)] {
+            let mut s = five_color_setup(&["City on Fire", "Lightning Strike"]);
+            s.game_mut().mana_payment[0] = ManaPayment::Auto;
+            for _ in 0..mine {
+                s.force_permanent_on_battlefield(0, "City on Fire");
+            }
+            for _ in 0..theirs {
+                s.force_permanent_on_battlefield(1, "City on Fire");
+            }
+            cast(&mut s, "Lightning Strike");
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            settle(&mut s);
+            assert_eq!(s.life(1), 20 - expected, "{mine} mine, {theirs} theirs");
+        }
     }
 
     /// Invasion of Belenon makes a 2/2 Knight with vigilance.
