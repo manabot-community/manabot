@@ -5871,6 +5871,218 @@ mod joins_up {
     }
 }
 
+const OBEKA: &str = "Obeka, Splitter of Seconds";
+
+fn attack_with_obeka(s: &mut Scenario, obeka: PermanentId) {
+    clear_summoning_sickness(s, obeka);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(s, obeka);
+}
+
+/// Both players pass on an empty stack. Check each step, including consecutive upkeeps.
+fn obeka_next_step(s: &mut Scenario, expected: StepKind) {
+    assert!(s.game().state.stack_objects.is_empty());
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.active_player(), 0);
+    assert_eq!(s.current_step(), expected);
+}
+
+/// CR 500.10 example 1 and https://www.cranial-insertion.com/article/4219#q9
+#[test]
+fn obeka_adds_an_upkeep_only_phase_per_damage_after_end_of_combat() {
+    use managym::flow::turn::PhaseKind;
+
+    let mut s = five_color_setup(&[OBEKA, "Phyrexian Arena"]);
+    s.game_mut().state.disclosure = managym::state::player::DecklistDisclosure::Closed;
+    let obeka = s.force_permanent_on_battlefield(0, OBEKA);
+    s.force_permanent_on_battlefield(0, "Phyrexian Arena");
+    attack_with_obeka(&mut s, obeka);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(1, 18);
+    s.assert_life(0, 20);
+    assert_eq!(s.game().public_schedule().additional_upkeep_steps, 2);
+
+    s.assert_exact_restore(|s| {
+        for remaining in [1, 0] {
+            obeka_next_step(s, StepKind::Upkeep);
+            assert_eq!(s.current_phase(), PhaseKind::Beginning);
+            assert_eq!(s.game().state.stack_objects.len(), 1);
+            settle(s);
+            let mine = Observation::for_player(s.game(), PlayerId(0));
+            let theirs = Observation::for_player(s.game(), PlayerId(1));
+            assert_eq!(mine.agent.additional_upkeep_steps, remaining);
+            assert_eq!(theirs.opponent.additional_upkeep_steps, remaining);
+            assert_eq!(
+                s.game().public_schedule().additional_upkeep_steps,
+                remaining
+            );
+            assert!(theirs.opponent.known_hand.is_empty());
+            assert!(theirs
+                .opponent_cards
+                .iter()
+                .all(|card| card.zone != ZoneType::Hand));
+            assert!(tapped(s, obeka));
+            s.assert_life(0, 18 + remaining as i32);
+            assert_eq!(hand(s, 0).len(), 2 - remaining as usize);
+        }
+        obeka_next_step(s, StepKind::PostcombatMain);
+        assert_eq!(hand(s, 0).len(), 2);
+    });
+}
+
+#[test]
+fn obeka_double_strike_counts_damage_from_both_hits() {
+    let mut s = five_color_setup(&[OBEKA]);
+    let obeka = s.force_permanent_on_battlefield(0, OBEKA);
+    until_end_of_turn(
+        &mut s,
+        obeka,
+        Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+    );
+    attack_with_obeka(&mut s, obeka);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    assert_eq!(
+        Observation::for_player(s.game(), PlayerId(0)).turn.step,
+        StepKind::FirstStrikeCombatDamage
+    );
+    // The first hit is locked in even if Obeka grows before its trigger resolves.
+    set_counters(&mut s, obeka, CounterKind::PlusOnePlusOne, 1);
+    settle(&mut s);
+    assert_eq!(s.game().public_schedule().additional_upkeep_steps, 2);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(1, 15);
+    for _ in 0..5 {
+        obeka_next_step(&mut s, StepKind::Upkeep);
+    }
+    obeka_next_step(&mut s, StepKind::PostcombatMain);
+}
+
+#[test]
+fn obeka_needs_positive_combat_damage_to_a_player() {
+    for blocked in [false, true] {
+        let mut s = five_color_setup(&[OBEKA, "Llanowar Elves"]);
+        let obeka = s.force_permanent_on_battlefield(0, OBEKA);
+        if blocked {
+            for _ in 0..2 {
+                s.force_permanent_on_battlefield(1, "Llanowar Elves");
+            }
+        } else {
+            until_end_of_turn(&mut s, obeka, Modification::pump(-2, 0));
+        }
+        attack_with_obeka(&mut s, obeka);
+        if blocked {
+            s.advance_to_active_step(0, StepKind::DeclareBlockers);
+            s.declare_block();
+            s.declare_block();
+        }
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        s.assert_life(1, 20);
+        obeka_next_step(&mut s, StepKind::PostcombatMain);
+    }
+}
+
+#[test]
+fn obeka_ignores_prevented_combat_damage() {
+    let mut s = five_color_setup(&[OBEKA, "Darkness"]);
+    let obeka = s.force_permanent_on_battlefield(0, OBEKA);
+    cast(&mut s, "Darkness");
+    settle(&mut s);
+    attack_with_obeka(&mut s, obeka);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(1, 20);
+    obeka_next_step(&mut s, StepKind::PostcombatMain);
+}
+
+#[test]
+fn obeka_ignores_noncombat_damage_from_warstorm_surge() {
+    let mut s = five_color_setup(&[OBEKA, "Warstorm Surge"]);
+    s.force_permanent_on_battlefield(0, "Warstorm Surge");
+    cast(&mut s, OBEKA);
+    spend_colorless(&mut s);
+    crate::support::play::settle_targeting_opponent(&mut s);
+    s.assert_life(1, 18);
+    obeka_next_step(&mut s, StepKind::BeginningOfCombat);
+}
+
+/// CR 500.8: the most recently added phase happens first.
+#[test]
+fn obeka_and_great_train_heist_run_in_reverse_resolution_order() {
+    for heist_last in [true, false] {
+        let mut s = five_color_setup(&[OBEKA, "Great Train Heist"]);
+        let obeka = s.force_permanent_on_battlefield(0, OBEKA);
+        attack_with_obeka(&mut s, obeka);
+        if heist_last {
+            s.advance_to_active_step(0, StepKind::EndOfCombat);
+        }
+        cast_spree(&mut s, "Great Train Heist", "RR2", &[0]);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        assert_eq!(s.game().public_schedule().additional_upkeep_steps, 2);
+        if heist_last {
+            obeka_next_step(&mut s, StepKind::BeginningOfCombat);
+            s.advance_to_active_step(0, StepKind::EndOfCombat);
+        }
+        obeka_next_step(&mut s, StepKind::Upkeep);
+        obeka_next_step(&mut s, StepKind::Upkeep);
+        if !heist_last {
+            obeka_next_step(&mut s, StepKind::BeginningOfCombat);
+            s.advance_to_active_step(0, StepKind::EndOfCombat);
+        }
+        obeka_next_step(&mut s, StepKind::PostcombatMain);
+    }
+}
+
+#[test]
+fn obeka_preserves_the_main_and_regular_combat_after_waves_of_aggression() {
+    let mut s = five_color_setup(&[OBEKA, "Waves of Aggression"]);
+    let obeka = s.force_permanent_on_battlefield(0, OBEKA);
+    cast(&mut s, "Waves of Aggression");
+    pay_rest(&mut s);
+    settle(&mut s);
+    attack_with_obeka(&mut s, obeka);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    obeka_next_step(&mut s, StepKind::Upkeep);
+    obeka_next_step(&mut s, StepKind::Upkeep);
+    obeka_next_step(&mut s, StepKind::PostcombatMain);
+    obeka_next_step(&mut s, StepKind::BeginningOfCombat);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.game().state.turn.history[0].postcombat_mains, 2);
+}
+
+/// CR 603.7b and https://www.cranial-insertion.com/article/4216#q15
+#[test]
+fn obeka_does_not_repeat_mishras_bauble_or_paradox_haze() {
+    let mut s = five_color_setup(&[OBEKA, "Mishra's Bauble", "Paradox Haze"]);
+    let obeka = s.force_permanent_on_battlefield(0, OBEKA);
+    set_counters(&mut s, obeka, CounterKind::PlusOnePlusOne, 1);
+    cast(&mut s, "Paradox Haze");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let bauble = s.force_permanent_on_battlefield(0, "Mishra's Bauble");
+    s.advance_to_active_step(1, StepKind::End);
+    s.pass_priority();
+    activate(&mut s, bauble, 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 1);
+    obeka_next_step(&mut s, StepKind::Upkeep);
+    obeka_next_step(&mut s, StepKind::Draw);
+    attack_with_obeka(&mut s, obeka);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    for _ in 0..3 {
+        obeka_next_step(&mut s, StepKind::Upkeep);
+    }
+    obeka_next_step(&mut s, StepKind::PostcombatMain);
+    assert_eq!(hand(&s, 0).len(), 2);
+}
+
 mod oko_the_ringleader {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, planeswalker_with_loyalty, Scenario},

@@ -231,7 +231,7 @@ pub struct PlayerData {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,
     /// Additional upkeep steps still to come this turn, on the active player's
-    /// row (CR 500.9).
+    /// row (CR 500.9–10).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_upkeep_steps: u32,
     /// Additional end steps still to come this turn, on the active player's

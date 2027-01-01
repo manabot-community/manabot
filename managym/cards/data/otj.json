@@ -6119,6 +6119,39 @@
     "text_box": "When this creature enters, you gain 2 life.\n{T}: Add one mana of any color."
   },
   {
+    "key": "otj.obeka_splitter_of_seconds",
+    "scryfall_id": "03415c42-086e-4a2e-9be8-5cdcde83f134",
+    "name": "Obeka, Splitter of Seconds",
+    "mana_cost": "{1}{U}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Ogre", "Warlock"],
+    "power": 2,
+    "toughness": 5,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "AdditionalStep",
+              "step": "Upkeep",
+              "count": "TriggeringAmount",
+              "after_phase": true
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace\nWhenever Obeka deals combat damage to a player, you get that many additional upkeep steps after this phase."
+  },
+  {
     "key": "otj.oko_the_ringleader",
     "scryfall_id": "0bfbb249-f2cc-4295-b6e3-4fd7e1eac183",
     "name": "Oko, the Ringleader",
