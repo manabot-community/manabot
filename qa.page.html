@@ -1,0 +1,11 @@
+<h1>QA: damage life loss via ProposedEvent::LifeChange</h1>
+<p>Commit 1652d2fa6, debug build (opt-level 0) on this host.</p>
+<ul>
+<li>PASS <code>rules_tests cr_616_damage_life_loss_</code>: 5/5 (Angel's Grace + Bloodletter order, floor recheck after doubling, simultaneous attackers, infect, Ancient Tomb).</li>
+<li>PASS <code>rules_tests cr_614</code>: 33/33, including the legacy committed trace.</li>
+<li>PASS lib tests matching <code>life</code>: 50/50, including cold-snapshot replay of both orders and the command-zone and continuous sources.</li>
+<li>PASS <code>conformance_tests</code> and <code>semantic_conformance_tests</code>: 30/30, so receipts did not drift.</li>
+</ul>
+<h2>Not reached</h2>
+<p>I did not run the Python <code>managym.Env</code> end-to-end game, the native extension rebuild, or the benchmark budgets. Fixture refresh was not needed because conformance passed unchanged.</p>
+<h2>Fixes made</h2><p>None. Nothing broke.</p>
