@@ -643,6 +643,7 @@ fn except_token(except: &Except) -> &'static str {
         Except::Target => "Except::Target",
         Except::CreatedThisWay => "Except::CreatedThisWay",
         Except::Remembered => "Except::Remembered",
+        Except::Selected => "Except::Selected",
         Except::SelectedAndKin => "Except::SelectedAndKin",
         Except::Matching { .. } => "Except::Matching",
     }

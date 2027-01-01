@@ -3348,6 +3348,7 @@ fn describe_selector(
                             " except the tokens just created".to_string()
                         }
                         Some(Except::Remembered) => " except the remembered cards".to_string(),
+                        Some(Except::Selected) => " except the chosen permanents".to_string(),
                         Some(Except::SelectedAndKin) => {
                             " except each chosen creature and those sharing a type with it"
                                 .to_string()

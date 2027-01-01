@@ -3630,3 +3630,66 @@ mod the_temporal_anchor {
         assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
     }
 }
+
+mod urzas_sylex {
+    //! CR 101.4: each player chooses in APNAP order; CR 701.8a: destroy the
+    //! rest together. Exiling the Sylex as a cost puts its leaves-the-battlefield
+    //! trigger above the activated ability.
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_lands, Scenario},
+        play::{activate, choose, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    fn wiped(lands: [usize; 2]) -> Scenario {
+        let mut s = five_color_setup(&["Urza's Sylex", "Gray Ogre"]);
+        let sylex = s.force_permanent_on_battlefield(0, "Urza's Sylex");
+        clear_summoning_sickness(&mut s, sylex);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        for (seat, count) in lands.into_iter().enumerate() {
+            force_lands(&mut s, seat, "Plains", count.min(4));
+            force_lands(&mut s, seat, "Island", count.saturating_sub(4));
+        }
+        activate(&mut s, sylex, 0);
+        spend_colorless(&mut s);
+        // Decline the optional {2}; pick lands in offer order.
+        for _ in 0..60 {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+                && s.game().state.suspended_decision.is_none()
+            {
+                break;
+            }
+            choose_pass_or_decline(&mut s);
+        }
+        settle(&mut s);
+        s
+    }
+
+    fn choose_pass_or_decline(s: &mut Scenario) {
+        choose(s, |a| {
+            matches!(
+                a,
+                Action::PassPriority { .. } | Action::Decline { .. } | Action::SelectCard { .. }
+            )
+        });
+    }
+
+    #[test]
+    fn each_player_keeps_six_lands_and_everything_else_is_destroyed() {
+        let s = wiped([4, 8]);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1, "the Sylex was exiled");
+        let lands = |seat| {
+            s.battlefield_permanents_named(seat, "Plains").len()
+                + s.battlefield_permanents_named(seat, "Island").len()
+        };
+        assert_eq!(lands(0), 4);
+        assert_eq!(lands(1), 6);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+}

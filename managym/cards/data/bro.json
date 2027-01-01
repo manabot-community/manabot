@@ -2712,6 +2712,72 @@
     "text_box": "Equipped creature gets +2/+0.\nWhenever equipped creature dies, draw a card.\nEquip {2} or {B}"
   },
   {
+    "key": "bro.urzas_sylex",
+    "scryfall_id": "3000d1c6-dbb3-4e65-b428-dbf167bb8797",
+    "name": "Urza's Sylex",
+    "mana_cost": "{3}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This", "to": "Exile"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{2}"},
+              "if_paid": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Planeswalker"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Exiled"}
+        ],
+        "mana_cost": "{2}{W}{W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "EachPlayerChooses",
+            "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}},
+            "own": true,
+            "chooser": "EachPlayer",
+            "min": 6,
+            "max": 6,
+            "effects": [
+              {
+                "effect": "Destroy",
+                "what": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"]},
+                  "except": "Selected"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{2}{W}{W}, {T}, Exile Urza's Sylex: Each player chooses six lands they control. Destroy all other permanents. Activate only as a sorcery.\nWhen Urza's Sylex is put into exile from the battlefield, you may pay {2}. If you do, search your library for a planeswalker card, reveal it, put it into your hand, then shuffle."
+  },
+  {
     "key": "bro.veterans_powerblade",
     "scryfall_id": "64d823e1-a7d6-4296-94c8-b8ba9b4daa38",
     "name": "Veteran's Powerblade",

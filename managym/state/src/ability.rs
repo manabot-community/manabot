@@ -4990,6 +4990,9 @@ pub enum Except {
     CreatedThisWay,
     /// Permanents bound in `frame.remembered` during this resolution.
     Remembered,
+    /// Each selected permanent ("destroy all other permanents" after each
+    /// player chose lands to keep, CR 101.4).
+    Selected,
     /// Each selected permanent, and every permanent of its controller that
     /// shares a creature type with it (CR 205.3m): what "all other creatures
     /// ... that don't share a creature type with the chosen creature" keeps.
@@ -8066,7 +8069,11 @@ impl ObjectSelector {
             Some(Except::Triggering) => Needs::TRIGGERING,
             Some(Except::Matching { predicate, .. }) => Needs::predicate(predicate),
             Some(
-                Except::Moved | Except::Target | Except::CreatedThisWay | Except::SelectedAndKin,
+                Except::Moved
+                | Except::Target
+                | Except::CreatedThisWay
+                | Except::Selected
+                | Except::SelectedAndKin,
             ) => Needs::FRAME,
             Some(Except::Remembered) => Needs::REMEMBERED,
         };
@@ -8250,7 +8257,7 @@ impl Except {
             Self::This => ContextMask::SOURCE_OBJECT,
             Self::Triggering => ContextMask::TRIGGERING_OBJECT,
             Self::Remembered => ContextMask::REMEMBERED,
-            Self::SelectedAndKin => ContextMask::SELECTED,
+            Self::Selected | Self::SelectedAndKin => ContextMask::SELECTED,
             Self::Moved | Self::Target | Self::CreatedThisWay | Self::Matching { .. } => {
                 ContextMask::NONE
             }

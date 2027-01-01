@@ -9122,12 +9122,17 @@ impl Game {
             .into_iter()
             .flatten()
             .filter_map(|slot| self.present_target_object(slot.target));
+        let selected = match except {
+            Some(Except::Selected) => frame.scope().selected.as_slice(),
+            _ => &[],
+        };
         let kin = match except {
             Some(Except::SelectedAndKin) => self.selected_and_kin(&frame.scope().selected),
             _ => Vec::new(),
         };
         one.into_iter()
             .chain(kin)
+            .chain(selected.iter().copied())
             .chain(source)
             .chain(targets)
             .chain(list.iter().copied())
