@@ -1491,7 +1491,10 @@ impl<'a, 'game> Projection<'a, 'game> {
                 self.field(field::ENTRY_MODIFICATIONS, &entry.modifications);
             }
             if !entry.conditional_counters.is_empty() {
-                self.field(field::ENTRY_CONDITIONAL_COUNTERS, &entry.conditional_counters);
+                self.field(
+                    field::ENTRY_CONDITIONAL_COUNTERS,
+                    &entry.conditional_counters,
+                );
             }
         }
         if let Some(spell) = entry.spell.as_ref().filter(|spell| spell.x != 0) {
