@@ -2740,3 +2740,247 @@ mod one_with_the_multiverse {
         assert!(crate::support::inspect::can_play_land(&s, top));
     }
 }
+
+/// Oracle rulings for the part 1 enchantments, artifacts and lands.
+mod rulings_1 {
+    use crate::support::game::{five_color_setup, five_color_unfunded_setup, move_to_hand};
+    use crate::support::inspect::{can_activate, now, permanent_named, zone_of};
+    use crate::support::play::{
+        activate, animate_land, cast, cast_card, castable_with_pool, enchant_with, move_and_settle,
+        pass_until, select_card, settle, spend_colorless,
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::{event::GameEvent, turn::StepKind},
+        state::{
+            game_object::{ObjectId, PermanentId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    fn object_of(s: &crate::support::game::Scenario, permanent: PermanentId) -> ObjectId {
+        s.game().state.permanents[permanent]
+            .as_ref()
+            .unwrap()
+            .object
+    }
+
+    fn pt(s: &crate::support::game::Scenario, id: PermanentId) -> (i32, i32) {
+        s.game().characteristics(id).pt()
+    }
+
+    fn damage_amounts(s: &crate::support::game::Scenario) -> Vec<u32> {
+        s.game()
+            .state
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                GameEvent::DamageDealt { amount, .. } => Some(*amount),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// An Aura whose target is illegal on resolution is put into the
+    /// graveyard from the stack, so its leaves-the-battlefield draw never fires.
+    #[test]
+    fn audacity_with_an_illegal_target_fizzles_without_drawing() {
+        let mut s = five_color_setup(&["Audacity", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "G");
+        let aura = cast(&mut s, "Audacity");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let ogre_object = object_of(&s, ogre);
+        move_and_settle(&mut s, ogre_object, ZoneType::Graveyard);
+        assert_eq!(zone_of(&s, now(&s, aura)), Some(ZoneType::Graveyard));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    }
+
+    /// Being a Dragon is part of the Aura's static ability, not the activation.
+    #[test]
+    fn draconic_destiny_makes_the_creature_a_dragon_before_any_activation() {
+        let mut s = five_color_setup(&["Draconic Destiny", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert!(!s.game().characteristics(ogre).has_subtype("Dragon"));
+        enchant_with(&mut s, "Draconic Destiny", "1RR", ogre);
+        assert!(s.game().characteristics(ogre).has_subtype("Dragon"));
+    }
+
+    /// The end-step sacrifice tracks the object: an artifact that left and
+    /// came back is a new object and is kept.
+    #[test]
+    fn arms_race_does_not_sacrifice_an_artifact_that_left_and_returned() {
+        use crate::support::game::force_new_card_in_hand;
+        let mut s = five_color_setup(&["Arms Race", "Sol Ring"]);
+        let race = s.force_permanent_on_battlefield(0, "Arms Race");
+        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        s.set_player_mana_pool(0, "3R");
+        activate(&mut s, race, 0);
+        for _ in 0..6 {
+            if crate::support::inspect::has_action(&s, |a| {
+                matches!(a, managym::agent::action::Action::SelectCard { .. })
+            }) {
+                break;
+            }
+            s.pass_priority();
+        }
+        select_card(&mut s, ring);
+        settle(&mut s);
+        let entered = object_of(&s, permanent_named(&s, "Sol Ring"));
+        let in_hand = move_and_settle(&mut s, entered, ZoneType::Hand);
+        move_and_settle(&mut s, in_hand, ZoneType::Battlefield);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+    }
+
+    fn use_trenches(s: &mut crate::support::game::Scenario, trenches: PermanentId, t: PermanentId) {
+        s.set_player_mana_pool(0, "5W");
+        activate(s, trenches, 0);
+        assert!(s.choose_target(Target::Permanent(t)));
+        spend_colorless(s);
+    }
+
+    fn refresh(s: &mut crate::support::game::Scenario) {
+        s.game_mut().scenario_refresh_priority().unwrap();
+    }
+
+    /// The exiled card returns the moment Trenches leaves; a replacement
+    /// Trenches is a new object with its once-per-game ability unspent.
+    #[test]
+    fn in_the_trenches_returns_the_card_and_a_new_copy_can_activate_again() {
+        let mut s = five_color_setup(&["In the Trenches", "Gray Ogre"]);
+        let trenches = s.force_permanent_on_battlefield(0, "In the Trenches");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        use_trenches(&mut s, trenches, theirs);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        let object = object_of(&s, trenches);
+        move_and_settle(&mut s, object, ZoneType::Graveyard);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+        let second = s.force_permanent_on_battlefield(0, "In the Trenches");
+        s.set_player_mana_pool(0, "5W");
+        refresh(&mut s);
+        assert!(can_activate(&s, second));
+    }
+
+    /// Trenches leaving before its ability resolves means nothing is exiled.
+    #[test]
+    fn in_the_trenches_leaving_before_resolution_exiles_nothing() {
+        let mut s = five_color_setup(&["In the Trenches", "Gray Ogre"]);
+        let trenches = s.force_permanent_on_battlefield(0, "In the Trenches");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        use_trenches(&mut s, trenches, theirs);
+        let object = object_of(&s, trenches);
+        move_and_settle(&mut s, object, ZoneType::Graveyard);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    }
+
+    /// An activation that fails to resolve still spends the once-per-game use.
+    #[test]
+    fn in_the_trenches_cannot_activate_again_after_its_ability_fizzles() {
+        let mut s = five_color_setup(&["In the Trenches", "Gray Ogre"]);
+        let trenches = s.force_permanent_on_battlefield(0, "In the Trenches");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        use_trenches(&mut s, trenches, theirs);
+        let object = object_of(&s, theirs);
+        move_and_settle(&mut s, object, ZoneType::Graveyard);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "5W");
+        refresh(&mut s);
+        assert!(!can_activate(&s, trenches));
+    }
+
+    /// The extra point is part of the original source's damage event, and
+    /// each half of a divided Fire gets its own +1 after the division.
+    #[test]
+    fn mechanized_warfare_adds_to_the_original_sources_single_damage_event() {
+        let mut s = five_color_setup(&["Mechanized Warfare", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Mechanized Warfare");
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        crate::support::play::target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(damage_amounts(&s), vec![4]);
+    }
+
+    #[test]
+    fn mechanized_warfare_adds_one_after_dividing_fire() {
+        use crate::support::play::{cast_profile, resolve_top};
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_setup(&["Mechanized Warfare", "Fire // Ice", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Mechanized Warfare");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = move_to_hand(&mut s, "Fire // Ice");
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        crate::support::play::target_opponent(&mut s);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(damage_amounts(&s), vec![2, 2]);
+    }
+
+    /// A later setter overwrites an earlier one, so a creature already at
+    /// some other base power and toughness becomes 4/4.
+    #[test]
+    fn mightstones_animation_overrides_the_base_of_an_artifact_creature() {
+        let mut s = five_color_setup(&["Mightstone's Animation", "Haywire Mite"]);
+        let mite = s.force_permanent_on_battlefield(0, "Haywire Mite");
+        assert_eq!(pt(&s, mite), (1, 1));
+        enchant_with(&mut s, "Mightstone's Animation", "3U", mite);
+        assert_eq!(pt(&s, mite), (4, 4));
+    }
+
+    /// Activating the Foundry again later overrides an earlier base-setting effect.
+    #[test]
+    fn mishras_foundry_animation_overrides_an_earlier_base_setter() {
+        let mut s = five_color_setup(&["Mishra's Foundry", "Mightstone's Animation"]);
+        let foundry = s.force_permanent_on_battlefield(0, "Mishra's Foundry");
+        animate_land(&mut s, foundry, 0, "2");
+        enchant_with(&mut s, "Mightstone's Animation", "3U", foundry);
+        assert_eq!(pt(&s, foundry), (4, 4));
+        animate_land(&mut s, foundry, 0, "2");
+        assert_eq!(pt(&s, foundry), (2, 2));
+    }
+
+    /// A free cast consumes the turn's permission; a library-top cast after it
+    /// is a normal cast that must be paid for.
+    #[test]
+    fn one_with_the_multiverse_library_top_cast_pays_its_cost_after_the_free_cast() {
+        let mut s =
+            five_color_unfunded_setup(&["One with the Multiverse", "Gray Ogre", "Bear Cub"]);
+        s.force_permanent_on_battlefield(0, "One with the Multiverse");
+        let hand = move_to_hand(&mut s, "Gray Ogre");
+        let [top] = crate::support::game::pin_top(&mut s, &["Bear Cub"])[..] else {
+            panic!("one pinned card")
+        };
+        cast_card(&mut s, hand);
+        settle(&mut s);
+        assert!(!castable_with_pool(&mut s, "", top));
+        assert!(castable_with_pool(&mut s, "1G", top));
+        cast_card(&mut s, top);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Battlefield));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    /// A returning copy is a new object whose free cast is unspent.
+    #[test]
+    fn one_with_the_multiverse_returning_is_a_new_object_with_a_fresh_free_cast() {
+        let mut s =
+            five_color_unfunded_setup(&["One with the Multiverse", "Gray Ogre", "Bear Cub"]);
+        let engine = s.force_permanent_on_battlefield(0, "One with the Multiverse");
+        let first = move_to_hand(&mut s, "Gray Ogre");
+        let second = move_to_hand(&mut s, "Bear Cub");
+        cast_card(&mut s, first);
+        settle(&mut s);
+        assert!(!castable_with_pool(&mut s, "", second));
+        let object = object_of(&s, engine);
+        let in_hand = move_and_settle(&mut s, object, ZoneType::Hand);
+        move_and_settle(&mut s, in_hand, ZoneType::Battlefield);
+        assert!(castable_with_pool(&mut s, "", second));
+    }
+}

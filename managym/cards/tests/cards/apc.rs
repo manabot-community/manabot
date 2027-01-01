@@ -361,3 +361,26 @@ fn battlefield_forge_pings_only_for_colored_mana() {
 fn llanowar_wastes_pings_only_for_colored_mana() {
     crate::support::cards::talisman_pings_only_for_colored_mana("Llanowar Wastes", ["B", "G"]);
 }
+
+/// Like most lands, a pain land is colorless, so the damage it deals to its
+/// controller comes from a colorless source.
+#[test]
+fn battlefield_forge_damage_comes_from_a_colorless_source() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose_mode},
+    };
+    use managym::flow::event::GameEvent;
+    let mut s = five_color_unfunded_setup(&["Battlefield Forge"]);
+    s.allow_priority_floats();
+    let forge = s.force_permanent_on_battlefield(0, "Battlefield Forge");
+    let object = s.game().state.permanents[forge].as_ref().unwrap().object;
+    activate(&mut s, forge, 0);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.life(0), 19);
+    assert!(s.game().state.events.iter().any(|e| matches!(
+        e,
+        GameEvent::DamageDealt { source: Some(source), amount: 1, .. } if *source == object
+    )));
+    assert!(s.game().state[object].colors().is_empty());
+}
