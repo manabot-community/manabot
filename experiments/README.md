@@ -83,6 +83,7 @@ has not been run, so typing the command again launches what is new.
 | [search_u1868_meta](search_u1868_meta.py) | strong-policy (`u1868`) search meta-parameter sweep and per-bucket attribution across TLA and FDN ([guide](../docs/evaluation.md#decision-bucket-attribution-and-selective-search)) | — | open-deck TLA (`380..435`) and FDN (`200..255`) screen, confirm, and selective-gate ablation deals | [report](reports/search_u1868_meta.md) |
 | [search_auto_mana](search_auto_mana.py) | rollout-only automatic mana payment in `flat_mirror` search and live `auto` vs `manual` parity on `u1868` ([guide](../docs/evaluation.md#rollout-only-automatic-mana-payment)) | — | closed-deck TLA/FDN (`0..63`) live parity and open-deck TLA (`380..395`, `404..435`) / FDN (`200..215`, `224..255`) rollout benchmarks | [report](reports/search_auto_mana.md) |
 | [search_exit](search_exit.py) | Search Expert Iteration (ExIt) vs continued pure RL at equal compute ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)) | `pure-rl`, `exit-pure`, and `exit-hybrid` from warm `champion-u4000` u1600, two seeds each | 64-deal closed-deck TLA H2H, vs warm start and `native-v4`, Value Lens, and `search_benchmark` `SCREEN` | equal-compute learning curves, paired H2H and behavioral breakdown |
+| [standard_warm_start](standard_warm_start.py) | Standard Constructed RL warm transfer from 9-set Limited (`geo-fast` u2500) with fresh optimizer and LR schedule ([corpus guide](../docs/deck-building.md#standard-constructed-corpus)) | `warm-standard-pure`, `warm-standard-mix`, and `cold-standard`, two seeds each (`4.0h` active GPU time) | 64-deal closed-deck in-meta Standard, unseen archetypes, late-event Standard, and Limited retention (`TLA, FDN, DFT`) vs `geo-fast-u2500`, `native-v4`, and arm H2H | matched-update and endpoint curves, macro/archetype breakdowns, and [report](reports/standard_warm_start.md) |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -441,6 +442,92 @@ and RAM and six vCPUs. Scope `--source` to the six training lines. Each
 milestone seats the nearest checkpoint once every line has ended and covered it.
 The [loop guide](../docs/training-loop.md#search-expert-iteration-exit)
 explains teacher settings, label metrics, and clocks.
+
+### Standard Constructed warm-start experiment
+
+`experiments/standard_warm_start.py` tests weights-only transfer from the
+9-set Limited champion (`big_scene_9set_jace_r2/jace-geometric-fast@40902`
+`u2500-ema`, `W384L12_P6`) onto 60-card Standard tournament decks
+([Standard constructed corpus](../docs/deck-building.md#standard-constructed-corpus)).
+Fetch the corpus, check the Etude declaration, run the one-update CPU smoke, and
+run the local `$0` MLX safety audit before renting GPUs:
+
+```sh
+doppler run -p manabot -c prd -- uv run --extra artifacts \
+    python -m manabot.data fetch experiments/data/standard/corpus-v1/corpus.json
+uv run --no-sync etude check experiments/standard_warm_start.py
+uv run --no-sync etude smoke experiments/standard_warm_start.py
+MANABOT_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+    uv run --no-sync python -m experiments.standard_warm_start audit \
+    --deals 32 --out .runs/standard_warm_start
+```
+
+```text
+experiments/standard_warm_start.py: ok, as a first launch sees it (no stored runs)
+training  6 runs, up to 30 machine-hours, $14.70
+  standard_warm_start/warm-standard-pure@40901  max_hours 5.0  max_usd 2.45
+  ...
+```
+
+- **Three matched-compute arms (2 seeds: `40901`, `40902`; `4.0h` active GPU
+  time each):** `warm-standard-pure` (100% Standard `train` roster, 113
+  tier-weighted closed-decklist entries across 22 clusters),
+  `warm-standard-mix` (80% Standard + 20% Limited across `FDN`, `TLA`, `FIN`,
+  `VOW` at 5% each via `DeckSchedule(same_group_prob=1.0)`; `MSH` excluded), and
+  `cold-standard` (random init on the same 100% Standard roster). All three use
+  `W384L12_P6`, `DecisionSettings(max_actions=64, action_overflow="first-legal")`,
+  `batch_closure="exact-quota"`, `checkpoint_weights="ema"`,
+  `checkpoint_learner=False`, and a fresh AdamW optimizer with a fresh WSD
+  warmup/plateau LR schedule (`peak_lr=1e-4`, `final_lr=1e-5`, 25-update
+  warmup). Warm arms hold the parent's mature `tau` (`0.0067`, `tau_power=0.0`);
+  `cold-standard` keeps the fresh `tau` schedule (`tau_scale=0.1`,
+  `tau_power=0.3`).
+- **Local `$0` safety audit and zero-shot baseline:** `audit` runs
+  `managym.admit_decklists` on all 88 maindecks and sideboards and plays
+  `>= 64` neural `geo-fast-u2500` MLX games across all 23 admitted archetypes
+  under `action_overflow="error"` vs `max_actions=512`, recording per-archetype
+  overflow rates and verifying zero `NameScope` / runtime-token errors under
+  `--out`. The `$0` zero-shot `geo-fast-u2500` vs `native-v4` baseline across
+  the three Standard splits is declared directly in `eval_jobs(state)` and runs
+  with `etude eval` (and `etude smoke` sets `use_pretrained=False` so offline
+  smoke requires no R2 credentials):
+
+```sh
+ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+    doppler run -p loopflow -c prd -- uv run --no-sync etude eval \
+    experiments/standard_warm_start.py --source r2://manabot/jobs
+```
+
+  Run local MLX evaluations sequentially (`ETUDE_EVAL_WORKERS=1`, single live
+  process, `>= 16 GiB` free host RAM).
+- **Evaluation panels and comparison clock:** Each arm is scored at the largest
+  `u50` checkpoint all six runs reached (primary, matched learner decisions) and
+  at its own `4.0h` endpoint (secondary) across four 64-deal closed-deck panels:
+  in-meta Standard (`train` clusters), held-out unseen archetypes (`Dimir
+  Aggro`, `Orzhov Amalia`, `UW Control`, `>= 36` swaps from `train`), held-out
+  late-event Standard (`>= 5` swaps from `train`), and Limited retention (`TLA`,
+  `FDN`, `DFT`; `MSH` excluded), against `geo-fast-u2500`, `native-v4`, and
+  arm-vs-arm endpoint head-to-heads. Standard seatings carry `arch:<slug>` and
+  `macro:<bucket>` tags; conclusions are read at macro-bucket resolution
+  (`aggro`, `midrange_combo`, `control`) while per-archetype rows are
+  descriptive.
+- **Quoting, launching, and reporting:** Each training job requests
+  `Resources(vram_gb=20, ram_gb=16, vcpus=4)` (`max_hours=5.0`,
+  `max_usd=Decimal("2.45")`, `$14.70` total cap), packing 2/2 on `rp-l40s-p2`,
+  1/1 on `vast-4090-s2`, and 4/4 on `rp-pro6000-s8`. Check the quote before
+  launching so each run stays under `$2.45` for `4.5h` without an `over_budget`
+  stop, preferring paired `rp-l40s-p2` hosts (different arms of one seed per
+  host):
+
+```sh
+doppler run -p manabot -c prd -- uv run --no-sync etude launch \
+    experiments/standard_warm_start.py --revision COMMIT \
+    --rent rp-l40s-p2 --source r2://manabot/jobs --quote
+doppler run -p loopflow -c prd -- uv run --no-sync etude report \
+    experiments/standard_warm_start.py --source r2://manabot/jobs --open
+```
+
+  [Study report](reports/standard_warm_start.md) · [Standard constructed corpus](../docs/deck-building.md#standard-constructed-corpus)
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck
