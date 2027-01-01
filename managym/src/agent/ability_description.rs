@@ -1574,7 +1574,10 @@ fn turn_history_at_least_text(
         ),
         TurnCount::PlaysFromExile => format!(
             "{subject} played {}",
-            amount("a land or cast a spell from exile", "lands or spells from exile")
+            amount(
+                "a land or cast a spell from exile",
+                "lands or spells from exile"
+            )
         ),
         TurnCount::TokensCreated => format!("{subject} created {}", amount("a token", "tokens")),
         TurnCount::DilemmasFaced => {

@@ -2623,7 +2623,11 @@ impl Game {
     /// Loyalty activations per turn the permanent's own functioning statics
     /// allow its controller (CR 606.3, CR 101.1); the greatest count wins, and a
     /// permanent that lost the ability has none (CR 613.1f).
-    pub(crate) fn loyalty_activations_per_turn(&self, object: ObjectId, controller: PlayerId) -> u8 {
+    pub(crate) fn loyalty_activations_per_turn(
+        &self,
+        object: ObjectId,
+        controller: PlayerId,
+    ) -> u8 {
         if self.with_layer_board(|board| board.player_modifications[controller.0].is_empty()) {
             return 1;
         }

@@ -3553,7 +3553,11 @@ mod noncreature_permanents_2 {
     /// artifact spells cost {2} less.
     #[test]
     fn two_saheeli_emblems_stack_their_pump_and_cost_reduction() {
-        let mut s = two_saheeli_emblems(&["Saheeli, Filigree Master", "Rusted Sentinel", "Symmetry Matrix"]);
+        let mut s = two_saheeli_emblems(&[
+            "Saheeli, Filigree Master",
+            "Rusted Sentinel",
+            "Symmetry Matrix",
+        ]);
         let sentinel = s.force_permanent_on_battlefield(0, "Rusted Sentinel");
         s.game_mut().scenario_refresh_priority().unwrap();
         assert_eq!(pt(&s, sentinel), (3 + 2, 4 + 2));
@@ -3564,7 +3568,8 @@ mod noncreature_permanents_2 {
     /// The emblem only reduces generic mana: {1}{G} is never cheaper than {G}.
     #[test]
     fn saheelis_emblem_cannot_reduce_colored_mana() {
-        let mut s = two_saheeli_emblems(&["Saheeli, Filigree Master", "Ozolith, the Shattered Spire"]);
+        let mut s =
+            two_saheeli_emblems(&["Saheeli, Filigree Master", "Ozolith, the Shattered Spire"]);
         assert!(!castable_with(&mut s, "Ozolith, the Shattered Spire", "1"));
         assert!(castable_with(&mut s, "Ozolith, the Shattered Spire", "G"));
     }
@@ -3971,7 +3976,11 @@ mod visions_of_phyrexia {
             play::{attack_with, pass_until},
         };
         use managym::agent::action::ActionSpaceKind;
-        let mut s = five_color_setup(&["Visions of Phyrexia", "Laelia, the Blade Reforged", "Island"]);
+        let mut s = five_color_setup(&[
+            "Visions of Phyrexia",
+            "Laelia, the Blade Reforged",
+            "Island",
+        ]);
         s.force_permanent_on_battlefield(0, "Visions of Phyrexia");
         let laelia = s.force_permanent_on_battlefield(0, "Laelia, the Blade Reforged");
         clear_summoning_sickness(&mut s, laelia);
