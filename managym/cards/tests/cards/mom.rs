@@ -2891,3 +2891,34 @@ mod corrupted_conviction {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 2);
     }
 }
+
+/// CR 305.1, 406.3, 611.2a. Oracle leaves unplayed cards in exile after permission expires.
+#[test]
+fn wrenns_resolve_grants_two_plays_through_next_turn() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{can_play_land, now, zone_of},
+        play::{cast, castable_with_pool, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Wrenn's Resolve", "Lightning Bolt"]);
+    let top = pin_library_top(&mut s, 0, &["Forest", "Lightning Bolt"]);
+    cast(&mut s, "Wrenn's Resolve");
+    settle(&mut s);
+    let land = now(&s, top[0]);
+    let bolt = now(&s, top[1]);
+    assert!(can_play_land(&s, land));
+    assert!(!castable_with_pool(&mut s, "U", bolt));
+    assert!(castable_with_pool(&mut s, "R", bolt));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(can_play_land(&s, land));
+    assert!(castable_with_pool(&mut s, "R", bolt));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!can_play_land(&s, land));
+    assert!(!castable_with_pool(&mut s, "R", bolt));
+    for card in top {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+}

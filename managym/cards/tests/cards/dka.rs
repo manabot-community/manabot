@@ -36,6 +36,31 @@ fn predator_ooze_grows_on_attack_and_when_its_surviving_blocker_dies() {
     s.assert_life(0, 21);
 }
 
+/// CR 702.34a, 509.1b. Oracle allows flashback after mill and exiles the spell on departure.
+#[test]
+fn artful_dodge_flashes_back_for_one_turn_of_evasion() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast_card, castable_with_pool, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_unfunded_setup(&["Artful Dodge", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = plant_in_graveyard(&mut s, 0, "Artful Dodge");
+    assert!(castable_with_pool(&mut s, "U", card));
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(s.game().cant_be_blocked(ogre));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!s.game().cant_be_blocked(ogre));
+}
+
 #[test]
 fn drogskol_reaver_draws_once_in_each_damage_step() {
     let mut s = five_color_setup(&["Drogskol Reaver"]);

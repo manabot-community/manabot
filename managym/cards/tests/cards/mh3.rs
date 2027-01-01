@@ -4675,6 +4675,41 @@ fn assert_phoenix_creature(s: &Scenario) {
     assert!(view.keywords.has(Keyword::Flying) && view.keywords.has(Keyword::Haste));
 }
 
+/// CR 121.2, 601.2f, 608.2d. Oracle gives the placement choice to the owner.
+#[test]
+fn deem_inferior_counts_draws_and_lets_the_owner_choose() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{card_of, library, now, offered_targets},
+        play::{cast, cast_card, castable_with_pool, choose_mode, resolve_top, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_unfunded_setup(&["Deem Inferior", "Gray Ogre", "Divination"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let land = s.force_permanent_on_battlefield(1, "Island");
+    let card = card_of(&s, ogre);
+    let deem = move_to_hand(&mut s, "Deem Inferior");
+    assert!(!castable_with_pool(&mut s, "1U", deem));
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Divination");
+    settle(&mut s);
+    assert!(!castable_with_pool(&mut s, "U", deem));
+    assert!(castable_with_pool(&mut s, "1U", deem));
+    cast_card(&mut s, deem);
+    assert!(!offered_targets(&s).contains(&Target::Permanent(land)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    for mode in [0, 1] {
+        let mut branch = s.clone();
+        choose_mode(&mut branch, mode);
+        settle(&mut branch);
+        let cards = library(&branch, 1);
+        let index = if mode == 0 { cards.len() - 2 } else { 0 };
+        assert_eq!(cards[index], now(&branch, card));
+    }
+}
+
 #[test]
 fn detectives_phoenix_creature() {
     let mut s = phoenix_setup();

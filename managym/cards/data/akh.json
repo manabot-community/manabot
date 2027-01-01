@@ -133,6 +133,40 @@
     }
   },
   {
+    "key": "akh.cryptic_serpent",
+    "scryfall_id": "43d11a24-8abf-46ff-8cc6-57b8ac3013f6",
+    "name": "Cryptic Serpent",
+    "mana_cost": "{5}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Serpent"],
+    "power": 6,
+    "toughness": 5,
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_types_any": ["Instant", "Sorcery"]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast for each instant and sorcery card in your graveyard."
+  },
+  {
     "key": "akh.dispossess",
     "scryfall_id": "4eb88be3-f790-45d7-a6d1-c78f6ba00208",
     "name": "Dispossess",

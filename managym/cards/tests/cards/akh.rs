@@ -162,6 +162,31 @@ fn cr_201_4a_dispossess_names_printed_artifacts() {
     assert_eq!(zone_of(&s, now(&s, hand_ring)), Some(ZoneType::Exile));
 }
 
+/// CR 709.4c, 601.2f, 202.3. Oracle counts a split card once and preserves both blue pips.
+#[test]
+fn cryptic_serpent_counts_cards_and_only_reduces_generic_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, plant_in_graveyard},
+        inspect::top_spell,
+        play::{cast_card, castable_with_pool},
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Cryptic Serpent", "Commit // Memory", "Divination", "Opt"]);
+    let serpent = move_to_hand(&mut s, "Cryptic Serpent");
+    plant_in_graveyard(&mut s, 0, "Commit // Memory");
+    plant_in_graveyard(&mut s, 0, "Island");
+    assert!(!castable_with_pool(&mut s, "3UU", serpent));
+    assert!(castable_with_pool(&mut s, "4UU", serpent));
+    for name in ["Divination", "Opt", "Divination", "Opt", "Opt"] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    assert!(!castable_with_pool(&mut s, "U", serpent));
+    assert!(castable_with_pool(&mut s, "UU", serpent));
+    cast_card(&mut s, serpent);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    assert_eq!(s.game().state[top_spell(&s).object].mana_value_with_x(0), 7);
+}
+
 /// Doomed Dissenter leaves a 2/2 black Zombie behind.
 #[test]
 fn doomed_dissenter_leaves_a_zombie() {

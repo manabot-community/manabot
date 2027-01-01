@@ -1,1 +1,2 @@
 ltr.stern_scolding
+ltr.cast_into_the_fire

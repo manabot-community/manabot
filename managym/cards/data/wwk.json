@@ -224,6 +224,20 @@
     "text_box": "This creature gets -X/-X, where X is your life total."
   },
   {
+    "key": "wwk.dispel",
+    "scryfall_id": "f178d0cc-5dd1-41ab-a2e8-218ece6f2a86",
+    "name": "Dispel",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Counter",
+        "what": {"select": "Target", "zones": ["Stack"], "card_type": "Instant"}
+      }
+    ],
+    "text_box": "Counter target instant spell."
+  },
+  {
     "key": "wwk.dragonmaster_outcast",
     "scryfall_id": "c2297a4e-3c19-4748-9150-efbd2513066a",
     "name": "Dragonmaster Outcast",

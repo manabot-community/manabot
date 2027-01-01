@@ -776,6 +776,49 @@ fn settle_to_madness(s: &mut crate::support::game::Scenario) {
     }
 }
 
+/// CR 700.2, 601.2b–c, 608.2b. Oracle permits nonred targets in either mode and checks color at resolution.
+#[test]
+fn hydroblast_selects_mode_before_target_and_checks_red_on_resolution() {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        inspect::{card_of, now, zone_of},
+        play::{cast, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::{effect::Modification, game_object::Target, mana::Color, zone::ZoneType};
+    for (name, expected) in [
+        ("Gray Ogre", ZoneType::Graveyard),
+        ("Llanowar Elves", ZoneType::Battlefield),
+    ] {
+        for mode in [0, 1] {
+            let mut s = five_color_setup(&["Hydroblast", name]);
+            let (card, target) = if mode == 0 {
+                let spell = cast(&mut s, name);
+                spend_colorless(&mut s);
+                (spell, Target::StackSpell(now(&s, spell)))
+            } else {
+                let id = s.force_permanent_on_battlefield(1, name);
+                (card_of(&s, id), Target::Permanent(id))
+            };
+            cast(&mut s, "Hydroblast");
+            choose_mode(&mut s, mode);
+            assert!(s.choose_target(target));
+            if let Target::Permanent(id) = target {
+                let mut changed = s.clone();
+                let (color, zone) = if name == "Gray Ogre" {
+                    (Color::Blue, ZoneType::Battlefield)
+                } else {
+                    (Color::Red, ZoneType::Graveyard)
+                };
+                until_end_of_turn(&mut changed, id, Modification::SetColors([color].into()));
+                settle(&mut changed);
+                assert_eq!(zone_of(&changed, card), Some(zone));
+            }
+            settle(&mut s);
+            assert_eq!(zone_of(&s, card), Some(expected));
+        }
+    }
+}
+
 fn put_blue_charge_on_stack(s: &mut Scenario, amulet: PermanentId) {
     s.allow_priority_floats();
     activate(s, amulet, 0);

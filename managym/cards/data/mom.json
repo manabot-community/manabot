@@ -1213,5 +1213,22 @@
       }
     ],
     "text_box": "When this creature enters or dies, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "mom.wrenns_resolve",
+    "scryfall_id": "9a47999c-12d5-4e1a-a9c1-40a1757007f1",
+    "name": "Wrenn's Resolve",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+      {
+        "effect": "GrantPlay",
+        "what": "Moved",
+        "until": "ThroughYourNextTurn",
+        "terms": {"play_lands": true}
+      }
+    ],
+    "text_box": "Exile the top two cards of your library. Until the end of your next turn, you may play those cards."
   }
 ]

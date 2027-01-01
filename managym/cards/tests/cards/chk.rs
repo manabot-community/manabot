@@ -514,6 +514,25 @@ fn cr_713_8c_otherworldly_journey_returns_both_meld_cards_with_counters() {
     }
 }
 
+/// CR 205.3k, 115.1a, 120.3a. Oracle lists Arcane as a spell type with no inherent effect.
+#[test]
+fn lava_spike_is_arcane_and_cannot_target_creatures() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{offered_targets, top_spell},
+        play::{cast, settle, target_opponent},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Lava Spike", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Lava Spike");
+    assert!(!offered_targets(&s).contains(&Target::Permanent(ogre)));
+    target_opponent(&mut s);
+    assert!(s.game().state[top_spell(&s).object].has_subtype("Arcane"));
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+}
+
 // CR 400.7, 513.2, 704.5m and 704.5n.
 #[test]
 fn otherworldly_journey_cast_in_end_step_returns_a_new_creature_next_turn() {

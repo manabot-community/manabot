@@ -41,6 +41,16 @@
     "text_box": "At the beginning of combat on your turn, you may have target creature get +2/+0 until end of turn."
   },
   {
+    "key": "roe.deprive",
+    "scryfall_id": "2efecdd9-bd3a-4b79-92da-6485589d5bde",
+    "name": "Deprive",
+    "mana_cost": "{U}{U}",
+    "types": ["Instant"],
+    "additional_costs": [{"Pay": {"cost": "ReturnToHand", "predicate": {"card_type": "Land"}}}],
+    "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
+    "text_box": "As an additional cost to cast this spell, return a land you control to its owner's hand.\nCounter target spell."
+  },
+  {
     "key": "roe.devastating_summons",
     "scryfall_id": "15b09784-8e89-4013-975d-57e4d26cc926",
     "name": "Devastating Summons",

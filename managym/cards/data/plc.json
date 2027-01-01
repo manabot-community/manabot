@@ -105,6 +105,42 @@
     }
   },
   {
+    "key": "plc.keldon_marauders",
+    "scryfall_id": "677c28db-34d2-4325-99d1-9b689753802f",
+    "name": "Keldon Marauders",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "LeavesTheBattlefield", "subject": "This"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 1,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_type": "Planeswalker"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Vanishing": 2}],
+    "text_box": "Vanishing 2 (This creature enters with two time counters on it. At the beginning of your upkeep, remove a time counter from it. When the last is removed, sacrifice it.)\nWhen this creature enters or leaves the battlefield, it deals 1 damage to target player or planeswalker."
+  },
+  {
     "key": "plc.magus_of_the_library",
     "scryfall_id": "899db99b-df27-4848-a23d-5c645deae450",
     "name": "Magus of the Library",

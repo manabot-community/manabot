@@ -96,6 +96,29 @@ fn kalastria_highborn_reads_a_dying_creatures_last_known_types() {
     }
 }
 
+/// CR 115.1a, 701.6a. Dispel can answer the instant but not the sorcery below it.
+#[test]
+fn dispel_counters_only_an_instant() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{now, zone_of},
+        play::{cast, cast_card, castable, settle, target_opponent},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Dispel", "Lightning Bolt", "Lava Spike"]);
+    let dispel = move_to_hand(&mut s, "Dispel");
+    cast(&mut s, "Lava Spike");
+    target_opponent(&mut s);
+    assert!(!castable(&mut s, dispel));
+    let bolt = cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    cast_card(&mut s, dispel);
+    assert!(s.choose_target(Target::StackSpell(now(&s, bolt))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(1), 17);
+}
+
 /// Dragonmaster Outcast makes a 5/5 flying Dragon at its controller's
 /// upkeep only while that player controls six or more lands.
 #[test]

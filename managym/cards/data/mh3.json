@@ -731,6 +731,31 @@
     "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Search your library for a basic Plains, Swamp, or Forest card, put it onto the battlefield tapped, then shuffle.\nCycling {W}{B}{G} ({W}{B}{G}, Discard this card: Draw a card.)"
   },
   {
+    "key": "mh3.deem_inferior",
+    "scryfall_id": "cc0835c7-58ca-4f16-984a-c590ce6a229a",
+    "name": "Deem Inferior",
+    "mana_cost": "{3}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "OwnerPutsIntoLibrary",
+        "target": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {"Generic": {"value": "TurnHistory", "who": "You", "count": "CardsDrawn"}}
+          }
+        }
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast for each card you've drawn this turn.\nThe owner of target nonland permanent puts it into their library second from the top or on the bottom."
+  },
+  {
     "key": "mh3.detectives_phoenix",
     "scryfall_id": "e2a01edd-dbc0-4ed4-b827-9b608290e9a1",
     "name": "Detective's Phoenix",

@@ -102,6 +102,31 @@
     }
   },
   {
+    "key": "dka.artful_dodge",
+    "scryfall_id": "de6ce6aa-e19f-4299-9807-e68920e63c73",
+    "name": "Artful Dodge",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"Restriction": "CantBeBlocked"},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Target creature can't be blocked this turn.\nFlashback {U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "dka.drogskol_reaver",
     "scryfall_id": "af2d9e0b-6433-40a2-9847-9fa4e3c008c4",
     "name": "Drogskol Reaver",

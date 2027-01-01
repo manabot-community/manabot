@@ -82,6 +82,46 @@
     "text_box": "{T}: Add {G}."
   },
   {
+    "key": "ice.hydroblast",
+    "scryfall_id": "f62716f0-fde2-49ef-b8a4-c1b03f451194",
+    "name": "Hydroblast",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Stack"]}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"colors_any": ["Red"]}},
+                  "then": [{"effect": "Counter", "what": "Target"}]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"colors_any": ["Red"]}},
+                  "then": [{"effect": "Destroy", "what": "Targets"}]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Counter target spell if it's red.\n• Destroy target permanent if it's red."
+  },
+  {
     "key": "ice.jeweled_amulet",
     "scryfall_id": "34f7bad2-d28f-42d2-9246-fe3545ef49a7",
     "name": "Jeweled Amulet",

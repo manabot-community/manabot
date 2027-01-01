@@ -176,6 +176,27 @@
     "text_box": "Haste\n{T}: Create a token that's a copy of target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step."
   },
   {
+    "key": "chk.lava_spike",
+    "scryfall_id": "60b2fae1-242b-45e0-a757-b1adc02c06f3",
+    "name": "Lava Spike",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "subtypes": ["Arcane"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_type": "Planeswalker"
+        }
+      }
+    ],
+    "text_box": "Lava Spike deals 3 damage to target player or planeswalker."
+  },
+  {
     "key": "chk.minamo_school_at_waters_edge",
     "scryfall_id": "7536292c-da25-41c8-ba28-1e35758a7f3d",
     "name": "Minamo, School at Water's Edge",

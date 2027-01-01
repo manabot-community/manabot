@@ -4,3 +4,4 @@ roe.prophetic_prism
 roe.wall_of_omens
 roe.wildheart_invoker
 roe.flame_slash
+roe.deprive

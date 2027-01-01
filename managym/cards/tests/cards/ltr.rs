@@ -896,6 +896,41 @@ fn palantir_of_orthanc_does_nothing_when_its_target_becomes_illegal() {
     );
 }
 
+/// CR 700.2, 601.2c, 704.5g, 701.13a. The modes have distinct target sets.
+#[test]
+fn cast_into_the_fire_burns_two_creatures_or_exiles_an_artifact() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Cast into the Fire", "Llanowar Elves", "Sol Ring"]);
+    let a = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let b = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let cards = [a, b, ring].map(|id| card_of(&s, id));
+    cast(&mut s, "Cast into the Fire");
+    choose_mode(&mut s, 0);
+    let mut none = s.clone();
+    settle(&mut none);
+    for card in &cards[..2] {
+        assert_eq!(zone_of(&none, *card), Some(ZoneType::Battlefield));
+    }
+    for id in [a, b] {
+        assert!(s.choose_target(Target::Permanent(id)));
+    }
+    settle(&mut s);
+    for card in &cards[..2] {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Graveyard));
+    }
+    cast(&mut s, "Cast into the Fire");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cards[2]), Some(ZoneType::Exile));
+}
+
 /// Delighted Halfling's colored mana pays only for a legendary spell, which
 /// then can't be countered; a nonlegendary spell cannot spend it.
 #[test]

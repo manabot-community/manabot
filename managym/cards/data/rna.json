@@ -510,6 +510,39 @@
     "text_box": "Creature spells you control can't be countered.\nNontoken creatures you control have riot. (They enter with your choice of a +1/+1 counter or haste.)"
   },
   {
+    "key": "rna.skewer_the_critics",
+    "scryfall_id": "97295660-6bea-46ae-9a3b-0fc6abba407f",
+    "name": "Skewer the Critics",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"Mana": "{R}"},
+          "condition": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "EachOpponent", "count": "LifeLost"},
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "text_box": "Spectacle {R} (You may cast this spell for its spectacle cost rather than its mana cost if an opponent lost life this turn.)\nSkewer the Critics deals 3 damage to any target."
+  },
+  {
     "key": "rna.tithe_taker",
     "scryfall_id": "bd26b7b1-992d-4b8c-bc33-51aab5abdf98",
     "name": "Tithe Taker",

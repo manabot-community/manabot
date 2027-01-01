@@ -657,6 +657,39 @@
     "text_box": "Equipped creature gets +1/+1 and has trample and lifelink.\n{1}: Permanents your opponents control lose hexproof and indestructible until end of turn.\nEquip {2}"
   },
   {
+    "key": "thb.sleep_of_the_dead",
+    "scryfall_id": "4007572b-a6c8-4a56-b1a7-ff099189c9c0",
+    "name": "Sleep of the Dead",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Tap",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"Restriction": "DoesntUntap"},
+        "duration": "ControllersNextUntapStep"
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Escape",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{2}{U}"},
+          "additional_costs": [{"cost": "ExileFromGraveyard", "count": 3}]
+        }
+      }
+    ],
+    "text_box": "Tap target creature. It doesn't untap during its controller's next untap step.\nEscape—{2}{U}, Exile three other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)"
+  },
+  {
     "key": "thb.soul_guide_lantern",
     "scryfall_id": "7c850b94-75c9-4457-8b5e-1193352d6fcb",
     "name": "Soul-Guide Lantern",

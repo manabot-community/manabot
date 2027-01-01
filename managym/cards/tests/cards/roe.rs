@@ -1600,6 +1600,32 @@ fn eldrazi_temple_pays_generic_of_a_devoid_eldrazi_spell() {
     }
 }
 
+/// CR 118.8, 601.2h, 701.6a. Return the land during payment, before the spell resolves.
+#[test]
+fn deprive_requires_a_land_and_returns_it_before_countering() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{card_of, now, zone_of},
+        play::{cast, cast_card, castable, select_cost_cards, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Deprive", "Gray Ogre"]);
+    let deprive = move_to_hand(&mut s, "Deprive");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    assert!(!castable(&mut s, deprive));
+    let land = s.force_permanent_on_battlefield(0, "Forest");
+    let card = card_of(&s, land);
+    cast_card(&mut s, deprive);
+    assert!(s.choose_target(Target::StackSpell(now(&s, spell))));
+    select_cost_cards(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+}
+
 /// CR 107.3a: X names the land payment and the tokens' base P/T.
 #[test]
 fn devastating_summons_pays_announced_x_in_lands() {

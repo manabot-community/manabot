@@ -84,6 +84,41 @@ fn pongify_makes_an_ape_only_if_it_resolves() {
     assert_eq!(apes(&s, 1), 1);
 }
 
+/// CR 702.63a, 603.6c. The last upkeep counter causes a sacrifice and a separate leave trigger.
+#[test]
+fn keldon_marauders_hits_on_entry_and_after_vanishing() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, offered_targets, permanent_named, zone_of},
+        play::{cast, settle_targeting_opponent, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["Keldon Marauders"]);
+    let card = cast(&mut s, "Keldon Marauders");
+    spend_colorless(&mut s);
+    settle_targeting_opponent(&mut s);
+    assert_eq!(s.life(1), 19);
+    let id = permanent_named(&s, "Keldon Marauders");
+    assert_eq!(counters_of(&s, id, CounterKind::Time), 2);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(counters_of(&s, id, CounterKind::Time), 1);
+    s.advance_until(
+        |s| offered_targets(s).contains(&Target::Player(PlayerId(1))),
+        "missing leave trigger".into(),
+    );
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    settle_targeting_opponent(&mut s);
+    assert_eq!(s.life(1), 18);
+}
+
 #[test]
 fn magus_of_the_library_draws_only_with_exactly_seven_cards_in_hand() {
     use crate::support::{game::clear_hand, game::force_new_card_in_hand, inspect::can_activate};

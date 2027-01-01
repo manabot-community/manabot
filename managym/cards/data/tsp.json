@@ -323,6 +323,27 @@
     "text_box": "Enchant player\nAt the beginning of enchanted player's first upkeep each turn, that player gets an additional upkeep step after this step."
   },
   {
+    "key": "tsp.rift_bolt",
+    "scryfall_id": "88dde96e-6824-4d26-9fb5-86b9f3c50959",
+    "name": "Rift Bolt",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "statics": [{"static": "Suspend", "time": 1, "cost": "{R}"}],
+    "text_box": "Rift Bolt deals 3 damage to any target.\nSuspend 1—{R} (Rather than cast this card from your hand, you may pay {R} and exile it with a time counter on it. At the beginning of your upkeep, remove a time counter. When the last is removed, you may cast it without paying its mana cost.)"
+  },
+  {
     "key": "tsp.smallpox",
     "scryfall_id": "175d5a88-2597-4e85-aed6-7a65c0595fb4",
     "name": "Smallpox",

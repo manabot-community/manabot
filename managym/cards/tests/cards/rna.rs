@@ -927,6 +927,41 @@ mod judith {
     }
 }
 
+/// CR 702.137a, 601.2f, 120.3a. Oracle checks life lost this turn even after the opponent gains it back.
+#[test]
+fn skewer_the_critics_remembers_life_loss_after_healing() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::top_spell,
+        play::{cast, cast_card, castable_with_pool, settle, target_opponent},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Skewer the Critics",
+        "Lightning Bolt",
+        "Swords to Plowshares",
+        "Hill Giant",
+    ]);
+    let skewer = move_to_hand(&mut s, "Skewer the Critics");
+    assert!(!castable_with_pool(&mut s, "R", skewer));
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+    s.set_player_mana_pool(0, "W");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Swords to Plowshares");
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.life(1), 20);
+    assert!(castable_with_pool(&mut s, "R", skewer));
+    cast_card(&mut s, skewer);
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 1);
+    assert_eq!(s.game().state[top_spell(&s).object].mana_value_with_x(0), 3);
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+}
+
 #[test]
 fn tithe_taker_taxes_opponent_spells_only_during_its_controllers_turn() {
     use crate::support::{

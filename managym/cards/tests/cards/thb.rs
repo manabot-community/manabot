@@ -96,6 +96,44 @@ fn foundations_5f_terror_of_mount_velus() {
     assert!(keywords(&s, terror).has(Keyword::Flying));
 }
 
+/// CR 702.138a, 502.3. Oracle allows an already tapped target and returns the escaped sorcery to the graveyard.
+#[test]
+fn sleep_of_the_dead_escapes_and_skips_only_the_next_untap() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, tapped, zone_of},
+        play::{cast, cast_card, castable, select_cost_cards, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Sleep of the Dead", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let sleep = cast(&mut s, "Sleep of the Dead");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    let grave = now(&s, sleep);
+    let a = plant_in_graveyard(&mut s, 0, "Island");
+    let b = plant_in_graveyard(&mut s, 0, "Forest");
+    assert!(!castable(&mut s, grave));
+    let c = plant_in_graveyard(&mut s, 0, "Mountain");
+    cast_card(&mut s, grave);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    select_cost_cards(&mut s);
+    settle(&mut s);
+    for card in [a, b, c] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    assert_eq!(zone_of(&s, sleep), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(tapped(&s, ogre));
+    s.advance_to_active_step(0, StepKind::Main);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!tapped(&s, ogre));
+}
+
 #[test]
 fn terror_of_mount_velus_grants_no_extra_damage_steps_to_a_double_striker() {
     use crate::support::{

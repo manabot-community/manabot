@@ -1207,6 +1207,30 @@ mod woodfall_primus {
     }
 }
 
+/// CR 608.2b, 608.2h. Oracle rules out damage when the sole artifact target is illegal.
+#[test]
+fn smash_to_smithereens_checks_the_artifact_then_uses_its_last_controller() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, zone_of},
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Smash to Smithereens", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let card = card_of(&s, ring);
+    cast(&mut s, "Smash to Smithereens");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    let mut gone = s.clone();
+    move_card(&mut gone, card, ZoneType::Hand);
+    settle(&mut gone);
+    assert_eq!(gone.life(1), 20);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(1), 17);
+}
+
 /// CR 605.3c: a Sunken Ruins's fee may be paid with another Ruins's output, so
 /// Swamp + two Ruins pay {1}{B}{B}, while two Ruins alone cannot start the chain.
 #[test]

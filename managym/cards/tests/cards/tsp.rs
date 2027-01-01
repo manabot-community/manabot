@@ -1254,6 +1254,34 @@ fn empty_the_warrens_storm_counts_both_players_spells() {
     assert_eq!(goblins, 6);
 }
 
+/// CR 702.62a–d, 601.2c. Oracle (2024-02-02) puts target selection at the free cast.
+#[test]
+fn rift_bolt_targets_only_when_cast_on_upkeep() {
+    use crate::support::inspect::top_spell;
+    let mut s = five_color_setup(&["Rift Bolt", "Gray Ogre"]);
+    let bolt = move_to_hand(&mut s, "Rift Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    suspend(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    assert_eq!(time_counters(&s, bolt), 1);
+    assert!(s.game().state.stack_objects.is_empty());
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let victim = card_of(&s, ogre);
+    reach_the_free_cast(&mut s);
+    assert_eq!(s.current_step(), StepKind::Upkeep);
+    assert_eq!(s.active_player(), 0);
+    assert_eq!(time_counters(&s, bolt), 0);
+    let cast = free_cast_offer(&s).unwrap();
+    s.step_action(cast);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    assert_eq!(s.game().state[top_spell(&s).object].mana_value_with_x(0), 3);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+}
+
 #[test]
 fn smallpox_costs_each_player_a_life_card_creature_and_land() {
     use crate::support::play::{cast_owned, spend_colorless};
