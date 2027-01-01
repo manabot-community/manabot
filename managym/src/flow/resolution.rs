@@ -953,7 +953,7 @@ impl ValueEnv for GameValueEnv<'_> {
         match of {
             ObjectSelector::This => {
                 let value = match self.asker {
-                    Asker::PendingSpell(face, _) if property == ObjectProperty::Power => Some(
+                    Asker::PendingSpell(face) if property == ObjectProperty::Power => Some(
                         PropertyValue::Number(game.printed_power(face, self.controller)),
                     ),
                     _ => self
@@ -9866,7 +9866,6 @@ impl Game {
         requirement: impl Into<BoundClause<'a>>,
         targeting: &TargetingSource,
         face: &PrintedCharacteristics,
-        caster: PlayerId,
         x: i32,
     ) -> bool {
         self.target_clause_filter(
@@ -9879,7 +9878,7 @@ impl Game {
             None,
             None,
             &[],
-        )(&target, Asker::PendingSpell(face, caster))
+        )(&target, Asker::PendingSpell(face))
     }
 
     fn target_clause_filter<'a>(

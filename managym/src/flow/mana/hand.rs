@@ -129,9 +129,7 @@ impl Game {
             Some(id) == reserved || payment.reserved_hand_cards().any(|card| card == id)
         })?;
         let asker = match &payment.operation {
-            Operation::Spell { cast, .. } => {
-                Asker::PendingSpell(cast.spell(&self.state[object]), player)
-            }
+            Operation::Spell { cast, .. } => Asker::PendingSpell(cast.spell(&self.state[object])),
             Operation::Activation { .. } => Asker::if_present(source),
         };
         hand.slots = self.hand_slots(player, object, reserved, asker, &payment.owed);

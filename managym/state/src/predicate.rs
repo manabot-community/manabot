@@ -217,9 +217,6 @@ pub enum SourceRelation {
     /// controls (Fires of Invention). The count is the source controller's
     /// even when another player casts the spell.
     ManaValueAtMostYourLands,
-    /// Mana value at most the number of Plains the asking source's controller
-    /// controls (Lay Down Arms; CR 205.3i, 608.2b rechecks it on resolution).
-    ManaValueAtMostYourPlains,
 }
 
 /// Combat facts a predicate reads about its asking source.
@@ -245,8 +242,6 @@ pub struct PredicateSource<'a> {
     /// How many lands the asking source's controller controls, as their
     /// characteristics are now (Fires of Invention, CR 305.1).
     pub lands_you_control: Option<&'a dyn Fn() -> u32>,
-    /// How many Plains the asking source's controller controls (Lay Down Arms).
-    pub plains_you_control: Option<&'a dyn Fn() -> u32>,
     /// Whether the asking source's controller controls a token with the
     /// given name, as its characteristics are now.
     pub token_name_you_control: Option<&'a dyn Fn(NameId) -> bool>,
@@ -594,8 +589,7 @@ relations! {
     SharesCardTypeWithExiledWithSource, SharesNoLandTypeWithYourLands,
     NamesakeOfLegendaryYouControl, NamesakeOfTokenYouControl, NamesakeOfRoomYouControl,
     Other, OtherThanGrantor, This, Attached, BlockedBySource, SharesColorWithSource,
-    SharesNameWithAnotherPermanentYouControl, ManaValueAtMostYourLands,
-    ManaValueAtMostYourPlains;
+    SharesNameWithAnotherPermanentYouControl, ManaValueAtMostYourLands;
     ChosenParity => (ManaValue, Eq, ChosenParity),
     ManaValueAtMostSourcePower => (ManaValue, Le, SourcePower),
     ManaValueAtMostManaSpentToCast => (ManaValue, Le, ManaSpent),
@@ -642,9 +636,7 @@ impl PredicateNode {
                         Other | OtherThanGrantor | This => D::default(),
                         Attached => D::ATTACHMENT,
                         BlockedBySource => D::COMBAT,
-                        ManaValueAtMostYourLands | ManaValueAtMostYourPlains => {
-                            D::MANA_VALUE | D::TYPES | D::CONTROL | D::SUBTYPES
-                        }
+                        ManaValueAtMostYourLands => D::MANA_VALUE | D::TYPES | D::CONTROL,
                     }
             }
             Has(Symbol::Name(_)) => D::NAME,
@@ -1336,9 +1328,6 @@ impl RelKind {
             Self::ManaValueAtMostYourLands => source
                 .lands_you_control
                 .is_some_and(|lands| u32::from(t.mana_value()) <= lands()),
-            Self::ManaValueAtMostYourPlains => source
-                .plains_you_control
-                .is_some_and(|plains| u32::from(t.mana_value()) <= plains()),
             Self::SharesColorWithSource => source.colors & t.colors() & 0b11111 != 0,
         }
     }
@@ -1572,7 +1561,6 @@ mod tests {
             legendary_name_you_control: None,
             other_permanent_named: None,
             lands_you_control: None,
-            plains_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
             combat: None,
@@ -1630,7 +1618,6 @@ mod tests {
             legendary_name_you_control: None,
             other_permanent_named: None,
             lands_you_control: None,
-            plains_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
             combat: None,
@@ -1796,7 +1783,6 @@ mod tests {
             legendary_name_you_control: None,
             other_permanent_named: None,
             lands_you_control: None,
-            plains_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
             combat: None,
@@ -1916,7 +1902,6 @@ mod tests {
             legendary_name_you_control: None,
             other_permanent_named: None,
             lands_you_control: None,
-            plains_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
             combat: None,
@@ -1946,7 +1931,6 @@ mod tests {
             legendary_name_you_control: None,
             other_permanent_named: None,
             lands_you_control: None,
-            plains_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
             combat: None,
@@ -2015,7 +1999,6 @@ mod tests {
             legendary_name_you_control: None,
             other_permanent_named: None,
             lands_you_control: None,
-            plains_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
             combat: None,

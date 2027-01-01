@@ -3963,7 +3963,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     legendary_name_you_control: None,
                     other_permanent_named: None,
                     lands_you_control: None,
-                    plains_you_control: None,
                     token_name_you_control: None,
                     room_name_you_control: None,
                     combat: Some(self.input.game()),

@@ -5153,6 +5153,41 @@ mod bro_spells {
         assert!(s.game().state.permanents[ogre].is_some());
     }
 
+    /// CR 608.2b: the mana-value limit is checked again on resolution, so losing a
+    /// Plains while Lay Down Arms is on the stack makes its target illegal.
+    #[test]
+    fn lay_down_arms_fizzles_when_a_plains_leaves_before_resolution() {
+        let mut s = five_color_setup(&["Lay Down Arms", "Gray Ogre", "Plains"]);
+        auto(&mut s);
+        let plains: Vec<_> = (0..3)
+            .map(|_| s.force_permanent_on_battlefield(0, "Plains"))
+            .collect();
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Lay Down Arms");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let object = s.game().state.permanents[plains[0]].as_ref().unwrap().object;
+        crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s.game().state.permanents[ogre].is_some());
+        s.assert_life(1, 20);
+    }
+
+    /// Nonbasic lands with the Plains subtype count, and "its controller" may be you.
+    #[test]
+    fn lay_down_arms_counts_nonbasic_plains_and_can_exile_your_own_creature() {
+        let mut s = five_color_setup(&["Lay Down Arms", "Gray Ogre", "Plains", "Tundra"]);
+        auto(&mut s);
+        s.force_permanent_on_battlefield(0, "Plains");
+        s.force_permanent_on_battlefield(0, "Tundra");
+        s.force_permanent_on_battlefield(0, "Tundra");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let life = s.life(0);
+        cast(&mut s, "Lay Down Arms");
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert!(s.game().state.permanents[ogre].is_none());
+        s.assert_life(0, life + 3);
+    }
+
     #[test]
     fn legions_to_ashes_exiles_the_target_and_same_name_tokens_its_controller_has() {
         let mut s = five_color_setup(&["Legions to Ashes", "Gray Ogre"]);

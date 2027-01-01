@@ -87,7 +87,7 @@ pub(crate) enum Asker<'a> {
     Entering(ObjectId, &'a ValueChoice),
     /// A spell copy choosing targets before it has an appearance.
     /// A chosen-type check fails until that choice exists on the copy.
-    PendingSpell(&'a PrintedCharacteristics, PlayerId),
+    PendingSpell(&'a PrintedCharacteristics),
     /// A resolving frame. A frame made by the rules can have no source.
     Frame(&'a Frame),
     /// An ability predicate evaluated without a retained source.
@@ -120,7 +120,7 @@ impl Asker<'_> {
             Self::Frame(frame) => frame.source(),
             Self::Linked(linked) => Some(linked.creator),
             Self::TargetList(linked, _) => Some(linked.creator),
-            Self::PendingSpell(..) | Self::SourceNotKept | Self::Rules => None,
+            Self::PendingSpell(_) | Self::SourceNotKept | Self::Rules => None,
         }
     }
 }
@@ -2290,7 +2290,7 @@ impl Game {
         if !predicate.reads(PredicateDomain::SOURCE) {
             return None;
         }
-        if let Asker::PendingSpell(face, caster) = asker {
+        if let Asker::PendingSpell(face) = asker {
             return Some(PredicateSource {
                 name: face.name,
                 chosen: None,
@@ -2299,12 +2299,11 @@ impl Game {
                 legendary_name_you_control: None,
                 other_permanent_named: None,
                 lands_you_control: None,
-                plains_you_control: None,
                 token_name_you_control: None,
                 room_name_you_control: None,
                 combat: Some(self),
                 power: None,
-                controller: Some(caster),
+                controller: None,
                 object: None,
                 mana_spent: None,
                 colors: face.color_bits() | self.global_added_colors(),
@@ -2344,7 +2343,6 @@ impl Game {
             legendary_name_you_control: None,
             other_permanent_named: None,
             lands_you_control: None,
-            plains_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
             combat: Some(self),
@@ -2359,10 +2357,7 @@ impl Game {
                 Asker::Frame(frame) => Some(frame.actor),
                 _ => permanent
                     .map(|id| self.live_permanent(id).controller)
-                    .or_else(|| self.object_lki(object).map(|lki| lki.controller))
-                    // A spell being cast or on the stack is its caster's (CR 112.2).
-                    .or_else(|| self.spell_on_stack(object).map(|spell| spell.controller))
-                    .or_else(|| self.state.object(object).ok().map(|o| o.owner)),
+                    .or_else(|| self.object_lki(object).map(|lki| lki.controller)),
             },
             object: Some(object),
             colors: if predicate.reads(PredicateDomain::COLORS) {
@@ -4385,17 +4380,6 @@ impl Game {
             let count = |board: &LayerBoard| self.land_count_on(board, controller);
             board.map_or_else(|| self.with_layer_board(count), count)
         };
-        let plains_you_control = || {
-            let count = |board: &LayerBoard| {
-                self.iter_battlefield_permanents(controller)
-                    .filter(|&id| {
-                        let view = board.view(id);
-                        view.is_land() && view.has_subtype("Plains")
-                    })
-                    .count() as u32
-            };
-            board.map_or_else(|| self.with_layer_board(count), count)
-        };
         let room_name = |name: NameId| {
             let lookup = |board: &LayerBoard| {
                 self.iter_battlefield_permanents(controller).any(|id| {
@@ -4451,7 +4435,6 @@ impl Game {
         matches(source.map(|source| PredicateSource {
             other_permanent_named: Some(&other_named),
             lands_you_control: Some(&lands_you_control),
-            plains_you_control: Some(&plains_you_control),
             token_name_you_control: Some(&token_name),
             legendary_name_you_control: Some(&legendary_name),
             room_name_you_control: Some(&room_name),

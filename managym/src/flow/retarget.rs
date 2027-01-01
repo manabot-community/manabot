@@ -141,7 +141,6 @@ impl Game {
                 requirement,
                 &targeting,
                 face,
-                controller,
                 stacked.x(),
             ),
             None => self.target_fits_clause(
@@ -636,7 +635,6 @@ impl Game {
                         requirement,
                         &targeting,
                         &face,
-                        controller,
                         stacked.x(),
                     ) && self.slot_rules_hold(&stacked, requirement, &assignment, slot)
                 })
