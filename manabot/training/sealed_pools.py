@@ -58,11 +58,9 @@ def deal_sealed_pools(set_code: str, *, seed: int, count: int) -> tuple[Pool, ..
     return tuple(deal_sealed_pool(set_code, seed + i) for i in range(count))
 
 
-# One finite seat-zero payoff per game, in request order. Paired differences
-# work for both signed game outcomes and win points with draws worth half.
-BatchPlayFn = Callable[
-    [Sequence[tuple[managym.Deck, managym.Deck, int]]], Sequence[float] | np.ndarray
-]
+# One row per deal, with deck A's win points in both seat orders.
+type CrossedDeal = tuple[managym.Deck, managym.Deck, int]
+type PlayCrossed = Callable[[Sequence[CrossedDeal]], np.ndarray]
 
 
 @dataclass(frozen=True)
@@ -91,17 +89,18 @@ def _core_candidates(info: PoolBuildInfo, rng: np.random.Generator) -> list[Deck
         raise ValueError(f"{info.pool_id}: no two-color core with 22 spells")
     _, by_id = catalog_card_rules_facts()
     facts = [by_id[cid] for cid in info.nonbasic_def_ids]
-    candidates: list[DeckSpec] = []
-    for rank, _, depth in cores:
-        core = sample_two_color_core_deck(
+    candidates = [
+        sample_two_color_core_deck(
             info,
             rng,
             core_rank=rank,
             allow_splash=False,
             total_lands=max(17, TARGET_DECK_SIZE - depth),
         )
-        candidates.append(core)
-    for (_, pair, _), core in zip(cores, candidates.copy(), strict=True):
+        for rank, _, depth in cores
+    ]
+    for i, (_, pair, _) in enumerate(cores):
+        core = candidates[i]
         allowed = frozenset(pair)
         # A single off-color pip and a dual already in the deck keep this a splash.
         fixing = {
@@ -192,7 +191,7 @@ def _neighbors(
 
 def run_sealed_stage_c_oracle(
     info: PoolBuildInfo,
-    play_batch: BatchPlayFn,
+    play_batch: PlayCrossed,
     *,
     seed: int,
     config: SealedOracleConfig = SealedOracleConfig(),
@@ -207,16 +206,14 @@ def run_sealed_stage_c_oracle(
     def paired_scores(
         pairs: Sequence[tuple[DeckSpec, DeckSpec]], repeats: int
     ) -> np.ndarray:
-        games = []
-        for _ in range(repeats):
-            deal = int(rng.integers(1, 2**31 - 1))
-            for a, b in pairs:
-                games.extend(((deck(a), deck(b), deal), (deck(b), deck(a), deal)))
-        scores = np.asarray(play_batch(games), dtype=np.float64)
-        if scores.shape != (len(games),) or not np.isfinite(scores).all():
-            raise ValueError("expected one finite score per Sealed oracle game")
-        crossed = scores.reshape(repeats, len(pairs), 2)
-        return (crossed[:, :, 0] - crossed[:, :, 1]).mean(axis=0)
+        seeds = rng.integers(1, 2**31 - 1, size=repeats).tolist()
+        deals = [(deck(a), deck(b), seed) for seed in seeds for a, b in pairs]
+        scores = play_batch(deals)
+        if scores.shape != (len(deals), 2) or not np.isfinite(scores).all():
+            raise ValueError("expected two finite scores per crossed Sealed deal")
+        # Center on a split so reversing an edge negates its score in the ring.
+        margins = scores.sum(axis=1) - 1.0
+        return margins.reshape(repeats, len(pairs)).mean(axis=0)
 
     candidates = _core_candidates(info, rng)
     while len(candidates) > 2:

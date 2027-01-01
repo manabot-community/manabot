@@ -6,7 +6,7 @@ three readouts under each referee. Every resampling block is a whole pool.
 """
 
 import argparse
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 from functools import cache, lru_cache
@@ -36,6 +36,7 @@ from pydantic import Field
 import torch
 
 from experiments import stage2_3_deckbuilder as draft
+from manabot.backends.torch.arrays import to_numpy
 from manabot.backends.torch.checkpoint import (
     load_policy,
     save_policy,
@@ -48,6 +49,7 @@ from manabot.backends.torch.circular_mdlm_deck_builder import (
     CircularMdlmDeckBuilder,
     WubrgCardBatch,
     circular_mdlm_distillation_loss,
+    encode_packed_decks,
     evaluate_latent_z_diagnostics,
     load_circular_builder,
     pack_deck_specs,
@@ -84,15 +86,17 @@ from manabot.training.deck_build_env import (
 from manabot.training.loops.circular_deckbuilder_loop import (
     CircularSprintConfig,
     LadderRung,
+    build_circular_decks_for_pools,
     run_circular_deckbuilder_sprint,
     rung_plan_mode,
-    score_decks_with_v_deck,
 )
 from manabot.training.loops.self_play import CLOCKS
 from manabot.training.sealed_pools import (
     EVAL_SETS,
     EXTENDED_EVAL_SETS,
     TRAIN_SETS,
+    CrossedDeal,
+    PlayCrossed,
     SealedOracleConfig,
     deal_sealed_pools,
     run_sealed_stage_c_oracle,
@@ -117,6 +121,9 @@ SMOKE_MODEL = PolicyConfig(width=32, heads=4, depth=1, program_depth=1)
 GEO = "geo-fast-u2500"
 TLA = "tla-pure-rl-s91002"
 ORACLE_DIR = Path(".runs/stage2_4_sealed_oracle")
+DECODE_BATCH_SIZE = 8
+CROSSED_LEGS = (0, 3)
+SCORING_SEED = 2_000_000
 READOUTS = ("greedy", "best-of-4", "oracle-of-4")
 type RefereeDevice = Literal["mlx", "cpu"]
 
@@ -323,24 +330,20 @@ def _pairing(
         game_seconds=120,
         precision=precision,
         matchup_mode="cross",
-        leg_indices=(0, 3),
+        leg_indices=CROSSED_LEGS,
     )
-
-
-type Game = tuple[managym.Deck, managym.Deck, int]
-type Play = Callable[[Sequence[Game]], np.ndarray]
 
 
 def _referee(
     player: CheckpointPlayer, device: RefereeDevice, precision: EvalPrecision
-) -> Play:
+) -> PlayCrossed:
     """Return both scores for deck A per crossed deal in request order."""
 
-    def play(games: Sequence[Game]) -> np.ndarray:
-        scores = np.full((len(games), 2), np.nan)
+    def play(deals: Sequence[CrossedDeal]) -> np.ndarray:
+        scores = np.full((len(deals), 2), np.nan)
         matches = [
             Match(players=(player, player), config={"deal": seed}, games=1, index=i)
-            for i, (_, _, seed) in enumerate(games)
+            for i, (_, _, seed) in enumerate(deals)
         ]
 
         def emit(match: Match, outcome: Result | Exception) -> None:
@@ -348,12 +351,12 @@ def _referee(
                 raise outcome
             for row in outcome.tables["plays"]:
                 if row["seat"] == 0 and row["valid"] and row["score"] is not None:
-                    scores[match.index, (0, 3).index(row["game"])] = row["score"]
+                    scores[match.index, CROSSED_LEGS.index(row["game"])] = row["score"]
 
         play_deals(
             matches,
             emit,
-            lambda m: _pairing(*games[m.index], precision),
+            lambda m: _pairing(*deals[m.index], precision),
             device=device,
             slots=min(96, 2 * len(matches)),
             replay_workers=2,
@@ -393,7 +396,7 @@ def _oracle(
     pilot_sha: str,
     device: RefereeDevice,
     precision: EvalPrecision,
-    play: Play | None = None,
+    play: PlayCrossed | None = None,
     config: SealedOracleConfig = SealedOracleConfig(),
 ) -> OracleCache:
     path = directory / f"{pop}.json"
@@ -424,19 +427,18 @@ def _oracle(
     if play is None:
         raise ValueError(f"missing or incomplete {path}, run oracle-build first")
 
-    def seat_zero(requests: Sequence[Game]) -> np.ndarray:
+    def counted_play(deals: Sequence[CrossedDeal]) -> np.ndarray:
         nonlocal games
-        # Stage C requests (a,b), (b,a) in adjacent pairs. Leg 3 puts B in native seat zero.
-        crossed = play(requests[::2])
-        games += crossed.size
-        return np.column_stack((crossed[:, 0], 1 - crossed[:, 1])).ravel()
+        scores = play(deals)
+        games += scores.size
+        return scores
 
     directory.mkdir(parents=True, exist_ok=True)
     start = perf_counter()
     for i in range(len(decks), len(infos)):
         decks.append(
             run_sealed_stage_c_oracle(
-                infos[i], seat_zero, seed=99000 + i, config=config
+                infos[i], counted_play, seed=99000 + i, config=config
             )
         )
         saved = OracleCache(
@@ -484,7 +486,7 @@ def _decode(
     encoder.eval()
     gen = torch.Generator(device=encoder.device).manual_seed(seed)
     slates = []
-    for chunk in batched(infos, 8):
+    for chunk in batched(infos, DECODE_BATCH_SIZE):
         batch = TwoStageLimitedBuildBatch.from_pools(chunk)
         vecs = encoder.encode_definitions(batch.unique_def_ids, perm_id=0)
         candidates = rollout_candidate_builds(builder, vecs, batch, k=4, generator=gen)
@@ -493,9 +495,11 @@ def _decode(
             for info, row in zip(chunk, candidates, strict=True)
             for spec in row.specs
         ]
-        values = score_decks_with_v_deck(
-            builder, encoder, pairs, batch_size=32
-        ).reshape(len(chunk), 4)
+        # Repeating a pool for each candidate preserves first-seen card order.
+        packed = pack_deck_specs(pairs)
+        assert packed.unique_def_ids == batch.unique_def_ids
+        _, predictions = encode_packed_decks(builder, vecs, packed)
+        values = to_numpy(predictions).reshape(len(chunk), 4)
         if not np.isfinite(values).all():
             raise ValueError("nonfinite V_deck prediction")
         for info, row, scores in zip(chunk, candidates, values, strict=True):
@@ -521,7 +525,7 @@ def _rank_zero(info: PoolBuildInfo, index: int) -> DeckSpec:
 
 
 def _play_panel(
-    play: Play,
+    play: PlayCrossed,
     infos: Sequence[PoolBuildInfo],
     baselines: Sequence[DeckSpec],
     slates: dict[str, list[Slate]],
@@ -535,15 +539,20 @@ def _play_panel(
     n = len(infos)
     games = 0
 
+    @cache
+    def deck(i: int, spec: DeckSpec) -> managym.Deck:
+        return deck_spec_to_deck(infos[i], spec)
+
     def measure(edges: Sequence[Edge], base: int) -> dict[Edge, float]:
         nonlocal games
         scores = {}
         for chunk in batched(dict.fromkeys(edges), 48):
-            requests = []
-            for i, a, b in chunk:
-                decks = deck_spec_to_deck(infos[i], a), deck_spec_to_deck(infos[i], b)
-                requests.extend((*decks, base + 2 * i + r) for r in range(2))
-            outcomes = play(requests)
+            deals = [
+                (deck(i, a), deck(i, b), base + 2 * i + repeat)
+                for i, a, b in chunk
+                for repeat in range(2)
+            ]
+            outcomes = play(deals)
             games += outcomes.size
             points = outcomes.reshape(len(chunk), 4).mean(axis=1)
             scores.update(zip(chunk, points.tolist(), strict=True))
@@ -563,8 +572,12 @@ def _play_panel(
         for i, row in enumerate(rows):
             candidates = row.candidates.specs
             rates = [selection[i, spec, baselines[i]] for spec in candidates]
-            indexes = (0, int(np.argmax(row.values)), int(np.argmax(rates)))
-            for name, k in zip(READOUTS, indexes, strict=True):
+            indexes = {
+                "greedy": 0,
+                "best-of-4": int(np.argmax(row.values)),
+                "oracle-of-4": int(np.argmax(rates)),
+            }
+            for name, k in indexes.items():
                 picks[arm, name, i] = candidates[k]
             diagnostics[arm].append(
                 {
@@ -572,7 +585,7 @@ def _play_panel(
                     "mode_ids": row.candidates.mode_ids,
                     "v_deck": row.values,
                     "selection": rates,
-                    "picks": dict(zip(READOUTS, indexes, strict=True)),
+                    "picks": indexes,
                     "diversity": row.diversity,
                 }
             )
@@ -592,18 +605,14 @@ def _play_panel(
             panel[f"{name}/{a}/vs-{b}"] = [
                 (i, picks[a, name, i], picks[b, name, i]) for i in range(n)
             ]
-    scores = measure([edge for edges in panel.values() for edge in edges], 2_000_000)
+    scores = measure([edge for edges in panel.values() for edge in edges], SCORING_SEED)
     results = {name: [scores[e] for e in edges] for name, edges in panel.items()}
 
     def contrast(key: str, a: str, b: str) -> None:
         results[key] = [x - y for x, y in zip(results[a], results[b], strict=True)]
 
     for arm in slates:
-        for a, b in (
-            ("oracle-of-4", "greedy"),
-            ("oracle-of-4", "best-of-4"),
-            ("best-of-4", "greedy"),
-        ):
+        for b, a in combinations(READOUTS, 2):
             contrast(
                 f"delta/{arm}/{a}-minus-{b}",
                 f"{a}/{arm}/vs-stage-c",
@@ -654,14 +663,13 @@ def _evaluate(
     if missing:
         raise ValueError(f"missing trained Sealed builders: {missing}")
     pools = {pop: _infos(pop, count) for pop in sets}
+    pilot = referees["smoke-pilot" if smoke else GEO]
     oracles = {
         pop: _oracle(
             oracle_dir,
             pop,
             infos,
-            pilot_sha=referees[
-                "smoke-pilot" if smoke else GEO
-            ].checkpoint.artifact.sha256,
+            pilot_sha=pilot.checkpoint.artifact.sha256,
             device=device,
             precision=precision,
             config=SMOKE_SEARCH if smoke else SealedOracleConfig(),
@@ -678,8 +686,10 @@ def _evaluate(
             for s in seeds
         )
     )
+    primary = set(EVAL_SETS).intersection(sets) or set(sets)
     summary = {
         "preliminary": preliminary,
+        "pooled_sets": sorted(primary),
         "pools": count * len(sets),
         "oracle": {
             pop: cache.model_dump(exclude={"decks"}) for pop, cache in oracles.items()
@@ -691,8 +701,6 @@ def _evaluate(
         "precision": precision,
         "seeds": {},
     }
-    primary = set(EVAL_SETS).intersection(sets) or set(sets)
-    summary["pooled_sets"] = sorted(primary)
     probes = [
         (info, spec)
         for pop, infos in pools.items()
@@ -723,6 +731,12 @@ def _evaluate(
                     infos,
                     seed + 10_000 * EXTENDED_EVAL_SETS.index(pop),
                 )
+            diversity = [
+                row.diversity
+                for pop, panel in panels.items()
+                if pop in primary
+                for row in panel[arm]
+            ]
             builders[arm] = {
                 "sha256": ckpt.artifact.sha256,
                 "clocks": ckpt.at,
@@ -732,17 +746,8 @@ def _evaluate(
                 if len(probes) >= 5
                 else {},
                 "diversity": {
-                    key: float(
-                        np.mean(
-                            [
-                                row.diversity[key]
-                                for pop, panel in panels.items()
-                                if pop in primary
-                                for row in panel[arm]
-                            ]
-                        )
-                    )
-                    for key in panels[sets[0]][arm][0].diversity
+                    key: float(np.mean([row[key] for row in diversity]))
+                    for key in diversity[0]
                 },
             }
             del builder, encoder
@@ -764,8 +769,8 @@ def _evaluate(
                     out / f"{name}-{seed}-{pop}.json",
                     {"scores": rows, "candidates": diagnostics},
                 )
-                for key, points in rows.items():
-                    if pop in primary:
+                if pop in primary:
+                    for key, points in rows.items():
                         pooled.setdefault(key, []).extend(points)
             scores[name] = {**tables, "pooled": _intervals(pooled)}
         summary["seeds"][str(seed)] = {"builders": builders, "scores": scores}
@@ -799,13 +804,12 @@ def _greedy_pairs(
         Path(os.environ["ETUDE_OUTPUT_DIR"]) / "builders",
     )
     builder, encoder, _ = load_circular_builder(path, device="mps")
-    rows = _decode(builder, encoder, infos, 0)
+    _, decks = build_circular_decks_for_pools(
+        builder, encoder, infos, device=encoder.device, batch_size=DECODE_BATCH_SIZE
+    )
     return [
-        (
-            deck_spec_to_deck(info, row.candidates.specs[0]),
-            deck_spec_to_deck(info, spec),
-        )
-        for info, row, spec in zip(infos, rows, oracle.decks, strict=True)
+        (deck, deck_spec_to_deck(info, spec))
+        for info, deck, spec in zip(infos, decks, oracle.decks, strict=True)
     ]
 
 
@@ -817,7 +821,7 @@ def play_builder_batch(
     def pairing(match: Match[SealedDeal]) -> PairingSpec:
         deal = SealedDeal.model_validate(match.config)
         a, b = _greedy_pairs(deal.population, deal.builder.model_dump_json())[deal.pool]
-        return _pairing(a, b, 2_000_000 + 2 * deal.pool + deal.repeat, "bf16")
+        return _pairing(a, b, SCORING_SEED + 2 * deal.pool + deal.repeat, "bf16")
 
     play_deals(matches, emit, pairing, device="mlx", slots=96, replay_workers=2)
 
@@ -1012,11 +1016,11 @@ def run_smoke(out: Path) -> dict:
         Policy.from_config(SMOKE_MODEL, space=space), space, path, player_configs=None
     )
     player = CheckpointPlayer(name="smoke-pilot", checkpoint=local_checkpoint_ref(path))
-    cache = _oracle(
+    _oracle(
         out,
         "TLA",
         _infos("TLA", 1),
-        pilot_sha=file_sha256(path),
+        pilot_sha=player.checkpoint.artifact.sha256,
         device="cpu",
         precision="float32",
         play=_referee(player, "cpu", "float32"),
@@ -1054,7 +1058,7 @@ def run_smoke(out: Path) -> dict:
         "ok": True,
         "training": training,
         "builders": seed["builders"],
-        "oracle_games": cache.games,
+        "oracle_games": panel["oracle"]["TLA"]["games"],
         "panel_games": seed["scores"][player.name]["TLA"]["games"],
     }
 
@@ -1097,7 +1101,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         cmd.add_argument("--allow-busy", action="store_true")
     args = parser.parse_args(argv)
     torch.set_num_threads(2)
-    os.environ["ETUDE_EVAL_WORKERS"] = "1"
     with TemporaryDirectory() as tmp:
         out = args.out or Path(tmp)
         out.mkdir(parents=True, exist_ok=True)
@@ -1105,6 +1108,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command != "smoke":
             check_mlx_host_safety(allow_busy=args.allow_busy)
         if args.command == "smoke":
+            os.environ["ETUDE_EVAL_WORKERS"] = "1"
             summary = run_smoke(out)
         elif args.command == "mps-sanity":
             summary = _sanity(out, args.device, args.seed, args.geo_fast)

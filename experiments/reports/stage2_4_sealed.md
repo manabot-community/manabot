@@ -2,31 +2,25 @@
 
 Can a deckbuilder keep several viable builds in mind and choose the strongest one? With the frozen geo-fast encoder, the four-mode plan assigned disjoint two-color builds to different modes on all six test pools. All four modes received targets. On a separate pool after one CPU search cycle, the four modes produced only three distinct decks. I recommend running the two-seed comparison to see whether search supplies enough alternatives and whether the critic picks stronger decks. The local checks passed at $0. Playing strength remains unknown.
 
-## Question & pre-run commitment
-
-In [Stage 2.3](stage2_3_deckbuilder.md), a revisable 14D macro-profile (`mdlm-circular-profile`) beat the one-way 26-way waterfall control on 41-card Draft pools, while the 4-mode latent plan (`mdlm-circular-latent-z`) collapsed onto a single prior mode (`z_mode_entropy = 4.2e-5`) and encoded only WUBRG color share. True 84-card 6-pack Sealed pools support 5–6 viable archetypes per pool, giving a multi-mode latent plan real structural ambiguity to represent.
-
-**Commitment:** Starting from 100% zero-human ExIt + JEPA training on authentic 84-card 6-pack Play Booster Sealed pools (`FIN, SPM, SOS, HOB, TMT`; zero 17Lands human corpora, zero `MSH`), we compare `sealed-circular-latent-z-multimode` against `sealed-circular-profile` and `sealed-circular-no-plan` (3 arms × 2 seeds `96001, 96002`, hard `$15.00` cap on `vast-4090-s2` or `colab-t4-s1`). We score every arm locally at `$0` on 96 strictly unseen held-out Sealed pools (`32 TLA`, `32 FDN`, `32 DFT`; extended diagnostics on `EOE, TDM`) against a deterministic 84-card Sealed Stage C v1 search oracle and in all-pairs head-to-head under both independent frozen referees (`geo-fast-u2500` and `tla-pure-rl-s91002`, 4 crossed play/draw legs per pool), across three compute-matched readouts (`greedy`, `best-of-4 (V_deck)`, and `oracle-of-4`). The strongest confound is that symmetric distinct-runner-up distillation (`distill_distinct_runnerup=True`) feeds bimodal targets on the same pool to all three arms, which may degrade the unimodal `profile` and `no-plan` controls.
-
-We expect batch balance and a 20-cycle KL warmup to help the prior represent different builds from the same pool. After scoring, we will weigh paired effects under both referees, the gap to the search baseline, per-mode win rates, and confounds.
-
 ## Experimental design
 
-All three arms reuse Stage 2.3's `CatalogTokens`-only backbone (`CatalogTokenConvAttn` + `geo-fast u2500` `CardRulesEncoder`, zero card IDs at inference) and strictly masked `Stage2BasicAllocator` (`stop@40 = 100%`), mapped onto the existing circular rungs (`mdlm-circular-profile`, `mdlm-circular-latent-z`, `mdlm-circular-no-plan`):
+In [Stage 2.3](stage2_3_deckbuilder.md), a revisable 14D profile beat the one-way color plan on 41-card Draft pools. The latent plan mostly encoded color share and collapsed to one mode. A six-pack Sealed pool can support several two-color builds. We expect batch balance and a 20-cycle KL warmup to help the prior represent more than one build per pool.
+
+All three arms train with ExIt and JEPA without human decklists. They share Stage 2.3’s token-only card encoder (`CatalogTokenConvAttn` and the geo-fast u2500 program encoder) and masked `Stage2BasicAllocator`. We will compare them on 96 held-out pools under both frozen referees, `geo-fast-u2500` and `tla-pure-rl-s91002`. Training on two targets per pool may hurt the profile and no-plan controls, so we will also compare each arm’s gap to its search winner.
 
 | Arm | Underlying rung | Plan & multi-mode mechanism | Gen 0 candidates / pool | Eval `K=4` candidates |
 | --- | --- | --- | ---: | --- |
 | `sealed-circular-profile` *(Control)* | `mdlm-circular-profile` | Revisable 14D macro-profile + 5 live mana tokens | 8 | 1 greedy + 3 samples (`temp=0.85`) |
 | `sealed-circular-latent-z-multimode` | `mdlm-circular-latent-z` | 16D CVAE `z_deck` + 4-mode MoG prior (`balance=0.50`, `repulsion=0.50`, `margin=1.0`, `kl_warmup=20` cycles) + live mana | 8 (`argmax pi` + 3 other prior means) | 4 prior means (`argmax pi` first) |
-| `sealed-circular-no-plan` | `mdlm-circular-no-plan` | No plan head; 4 early 1-by-1 unmasking steps + live mana | 8 | 1 greedy + 3 samples (`temp=0.85`) |
+| `sealed-circular-no-plan` | `mdlm-circular-no-plan` | 4 early single-card unmasking steps + live mana | 8 | 1 greedy + 3 samples (`temp=0.85`) |
 
-- **Authentic 84-card Sealed pools (zero human data):** 100 training pools per set (seeds 97000–97099) and 32 primary evaluation pools per set (98000–98031) dealt once via `managym.format.BoosterCollation.of_set(code, arena=False).open_sealed(seed, packs=6)` and validated by `Limited.of_boosters([code])` (exact 84 cards, `~78–83` nonbasics with basics stripped into the unlimited basic station, `0` unsupported cards). Disjoint splits: `FIN, SPM, SOS, HOB, TMT` for training; `TLA, FDN, DFT` for primary scoring (`32` pools/set = `96` pools); `EOE, TDM` for extended diagnostics. `MSH` is excluded until PR #1267 lands.
+- **Sealed pools.** Deal six paper Play Boosters with `BoosterCollation` and validate all 84 cards with `Limited.of_boosters` before moving basics to the unlimited station. Training uses 100 pools per set from FIN, SPM, SOS, HOB and TMT (seeds 97000–97099). Primary scoring uses 32 each from TLA, FDN and DFT (98000–98031). EOE and TDM provide extra diagnostics. MSH stays out until PR #1267 lands.
 - **Equal search compute and multimodal targets.** Each arm plays eight Gen 0 candidates per pool. Four policy builds join two remasks and two core builds. The controls sample at 0.75, 1.0 and 1.25 after the greedy build. Exploration draws from up to six viable two-color cores. With a seeded elite opponent, each pool gets 24, 18 and 12 games across the three generations, including duplicate builds.
 - **Distillation.** Every arm also trains on the highest-scoring alternative with nonbasic Jaccard distance above 0.35 from the winner and mean payoff within 0.15 of the winner on the `[-1, 1]` scale. Each target gets its own margin weight. Only the winner enters the elite buffer.
 - **Three readouts from four builds.** Candidate 0 is greedy. Each builder’s own `V_deck` picks `best-of-4` without games. Under each referee, `oracle-of-4` picks the best performer against Stage C on two selection deals with seats swapped. Ties go to the earliest candidate. Every reported matchup gets two fresh deals with seats swapped. Identical deck matchups reuse scores. Selection is noisy, so even the game-selected build can lose to greedy on the scoring deals.
 - **Paired comparisons.** For each seed and referee, average the four scoring legs within a pool. Resample whole pools 2,000 times for 95% intervals on rates and within-pool differences. Compare each readout against Stage C and against the matching readout of each other arm. The difference between `oracle-of-4` and greedy estimates the benefit of a broader choice. The difference from `best-of-4` tests how well the critic ranks those choices.
-- **84-card Sealed Stage C v1 oracle:** Deterministic per-set search baseline built locally at `$0` under frozen `geo-fast u2500`: Stage B generates 12 builds spanning up to eight viable two-color cores plus fixing-supported splashes and runs a CRN successive-halving tournament (`12 -> 6 -> 3 -> top-2 elites`), followed by Stage C's 2 rounds of CRN local refinement (1–2 card swaps + 16/17/18 land adjustments) and a finalist playoff. Each halving or refinement matchup uses four shared deals with seats swapped. That gives each entrant 16 games per halving round and each neighbor 8 games per refinement round. We will compare the winner against the rank-0 two-color core on the same held-out panel with paired confidence intervals. If it fails to beat that core, we will call it a search baseline.
-- **Budget & packing:** 6 runs (`3` arms × `2` seeds `96001, 96002`), `active_seconds=14_400` (`4.0h`), `max_hours=6.0`, `max_usd=$2.50` (`$15.00` hard cap). Declares `Resources(vram_gb=10, ram_gb=12, vcpus=4)` with bounded backward batches (`distill_batch_size=12`, `v_deck_batch_size=32`, `jepa_batch_size=64`) to stay under ~5 GiB peak VRAM and pack 2-wide on `vast-4090-s2` (or 1-wide fallback on `colab-t4-s1` with `fp16` + `GradScaler` + gradient checkpointing).
+- **Stage C v1.** Frozen geo-fast plays 12 builds spanning up to eight two-color cores and splashes supported by mana fixing. Successive halving keeps 6, then 3, then 2 builds. Two refinement rounds try one- and two-card swaps and 16, 17 or 18 lands before the finalist playoff. Four shared deals with seats swapped give each entrant 16 games per halving round and each neighbor 8 per refinement round.
+- **Budget and packing.** Each arm gets two seeds (96001 and 96002), four active hours per seed, a six-hour limit and $2.50 per run ($15 total). Each job requests 10 GiB VRAM, 12 GiB RAM and 4 vCPUs. Batch sizes are 12 for distillation, 32 for the critic and 64 for JEPA. Peak CUDA memory on Sealed pools remains unmeasured. Verify it on the first cycles before relying on two jobs per `vast-4090-s2`. The `colab-t4-s1` fallback runs one job with fp16, gradient scaling and checkpointing.
 
 ## CPU check on paired targets
 
@@ -76,7 +70,7 @@ The 96-pool reporting test used synthetic scores. Hosted training and dual-refer
 
 ## Appendix — Local verification on 2026-12-31
 
-At `3bcdeb98ac`, 214 tests passed across the five files below. The public API matched its snapshot and Ruff passed on the Sealed experiment and tests. `etude check` declared six runs at $2.50 each. The only training input was the frozen geo-fast pilot. No rental or hosted job was started. Local spend was $0.
+At `3bcdeb98ac`, 214 tests passed across the Sealed, Draft, package boundary, public API and experiment inventory checks. The public API matched its snapshot and Ruff passed on the Sealed experiment and tests. `etude check` declared six runs at $2.50 each. The only training input was the frozen geo-fast pilot. No rental or hosted job was started. Local spend was $0.
 
 ### Offline CPU smoke
 
@@ -114,39 +108,15 @@ Seed 96001 ran with one worker and the host guard enabled. The Mac had 61 GiB av
 
 All losses stayed finite. The unequal update counts make the losses unsuitable for comparing arms. Final latent balance loss was 0.098, repulsion was zero and minimum prior separation was 1.104 against a margin of 1.0. Per-pool entropy averaged 0.843 and marginal entropy was 1.347.
 
-## Appendix — Pre-launch and scoring commands
+## Reproduction
 
-<details>
-<summary>Exact verification, launch, oracle-build, and local MLX scoring commands</summary>
+Run the focused checks below, then follow the [Sealed commands](../README.md#zero-human-84-card-sealed-circular-mdlm-ladder) for the local gates, launch quote, oracle cache and scoring.
 
 ```sh
-# 1. Offline tests, declaration check, and full CPU smoke
 uv run python -m pytest \
   tests/test_stage2_4_sealed.py \
   tests/test_stage2_3_deckbuilder.py \
   tests/test_package_boundaries.py \
   tests/test_public_api_contract.py \
   tests/eval/test_experiment_files.py -q
-uv run etude check experiments/stage2_4_sealed.py
-uv run python -m experiments.stage2_4_sealed smoke
-
-# 2. $0 local M4 Max MPS sanity gate (enforces >=1/8 free RAM & zero busy MLX/MPS processes)
-doppler run -p loopflow -c prd -- uv run python -m experiments.stage2_4_sealed mps-sanity
-
-# 3. Set the cap and quote the 6-run ladder (<= $15.00 hard cap; vast-4090-s2 or colab-t4-s1)
-doppler run -p manabot -c prd -- uv run etude limit set stage2_4_sealed --max-usd 15
-doppler run -p manabot -c prd -- uv run etude launch \
-  experiments/stage2_4_sealed.py --rent vast-4090-s2 --quote
-# Remove --quote only for an approved launch.
-
-# Build the Stage C cache with the frozen geo-fast pilot
-doppler run -p loopflow -c prd -- uv run python -m experiments.stage2_4_sealed oracle-build \
-  --sets TLA,FDN,DFT --pools 32 --out .runs/stage2_4_sealed_oracle
-doppler run -p loopflow -c prd -- uv run python -m experiments.stage2_4_sealed eval-sealed \
-  --runs-root r2://manabot/jobs \
-  --oracle-dir .runs/stage2_4_sealed_oracle \
-  --out .runs/stage2_4_sealed_eval \
-  --sets TLA,FDN,DFT --pools 32
 ```
-
-</details>

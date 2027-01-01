@@ -18,6 +18,7 @@ from collections import deque
 from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass
+from functools import cache
 import json
 from math import cos, pi
 from pathlib import Path
@@ -786,9 +787,12 @@ class _PoolSearchResult:
     population: Population
     pool_info: PoolBuildInfo
     winner_deck: managym.Deck
-    winner_score: float
     policy_greedy_score: float
     scored_specs: list[tuple[DeckSpec, float]]
+
+    @property
+    def winner_score(self) -> float:
+        return self.scored_specs[0][1]
 
 
 def _distillation_targets(
@@ -833,23 +837,6 @@ def _gen0_metrics(
     return {f"exit/{key}": float(np.mean(vals)) for key, vals in observations.items()}
 
 
-def _prescreen_with_v_deck(
-    builder: CircularMdlmDeckBuilder,
-    card_encoder: CardRulesEncoder,
-    pool_info: PoolBuildInfo,
-    candidates: Sequence[DeckSpec],
-    *,
-    pick_top: int = 1,
-) -> list[DeckSpec]:
-    if len(candidates) <= pick_top:
-        return list(candidates)
-    scores = score_decks_with_v_deck(
-        builder, card_encoder, [(pool_info, c) for c in candidates], batch_size=64
-    )
-    order = np.argsort(-scores)
-    return [candidates[int(i)] for i in order[:pick_top]]
-
-
 @torch.no_grad()
 def _run_exit_search_cycle(
     pilot: Policy,
@@ -869,7 +856,6 @@ def _run_exit_search_cycle(
     builder.eval()
     card_encoder.eval()
     cfg = builder.config
-    n_pools = len(selected_pools)
     prescreen_n = config.prescreen_mutations
 
     jepa_decks: list[tuple[PoolBuildInfo, DeckSpec]] = []
@@ -885,28 +871,28 @@ def _run_exit_search_cycle(
         jepa_decks.append((info, spec))
         return idx
 
-    cum_sum: list[dict[DeckSpec, float]] = [{} for _ in range(n_pools)]
-    cum_cnt: list[dict[DeckSpec, int]] = [{} for _ in range(n_pools)]
-    deck_cache: list[dict[DeckSpec, managym.Deck]] = [{} for _ in range(n_pools)]
-    jepa_id_cache: list[dict[DeckSpec, int]] = [{} for _ in range(n_pools)]
+    # Duplicate candidates share their games across all three generations.
+    payoffs: list[dict[DeckSpec, list[float]]] = [{} for _ in selected_pools]
 
-    def _ensure_materialized(p_idx: int, spec: DeckSpec) -> tuple[managym.Deck, int]:
+    @cache
+    def _materialize(p_idx: int, spec: DeckSpec) -> tuple[managym.Deck, int]:
         info = selected_pools[p_idx][1]
-        d = deck_cache[p_idx].get(spec)
-        if d is None:
-            d = deck_spec_to_deck(info, spec, verify=True)
-            deck_cache[p_idx][spec] = d
-            jepa_id_cache[p_idx][spec] = _register_jepa_deck(info, spec)
-        return d, jepa_id_cache[p_idx][spec]
+        return deck_spec_to_deck(info, spec), _register_jepa_deck(info, spec)
+
+    def _best_by_value(info: PoolBuildInfo, specs: Sequence[DeckSpec]) -> DeckSpec:
+        if len(specs) == 1:
+            return specs[0]
+        scores = score_decks_with_v_deck(
+            builder, card_encoder, [(info, spec) for spec in specs]
+        )
+        return specs[int(np.argsort(-scores)[0])]
 
     total_games = 0.0
     total_decisions = 0.0
     total_capped = 0.0
     total_errored = 0.0
 
-    def _score_generation(
-        gen_cands: list[list[DeckSpec]],
-    ) -> list[list[tuple[DeckSpec, float]]]:
+    def _play_generation(gen_cands: list[list[DeckSpec]]) -> None:
         nonlocal total_games, total_decisions, total_capped, total_errored
         matchups: list[tuple[managym.Deck, managym.Deck, int, int, int]] = []
         routing: list[tuple[int, DeckSpec | None, DeckSpec | None]] = []
@@ -918,8 +904,8 @@ def _run_exit_search_cycle(
             rng.shuffle(order)
             for i in range(0, k - 1, 2):
                 s_a, s_b = cands[order[i]], cands[order[i + 1]]
-                d_a, id_a = _ensure_materialized(p_idx, s_a)
-                d_b, id_b = _ensure_materialized(p_idx, s_b)
+                d_a, id_a = _materialize(p_idx, s_a)
+                d_b, id_b = _materialize(p_idx, s_b)
                 seed = int(rng.integers(1, 2**31 - 1))
                 matchups.append((d_a, d_b, seed, id_a, id_b))
                 routing.append((p_idx, s_a, s_b))
@@ -932,7 +918,7 @@ def _run_exit_search_cycle(
                 e_id = _register_jepa_deck(e_info, e_spec)
                 e_seed = int(rng.integers(1, 2**31 - 1))
                 for s_c in cands:
-                    d_c, id_c = _ensure_materialized(p_idx, s_c)
+                    d_c, id_c = _materialize(p_idx, s_c)
                     matchups.append((d_c, elite_opp, e_seed, id_c, e_id))
                     routing.append((p_idx, s_c, None))
                     matchups.append((elite_opp, d_c, e_seed, e_id, id_c))
@@ -941,8 +927,8 @@ def _run_exit_search_cycle(
                 for i in range(0, k - 1, 2):
                     s_a = cands[order[i]]
                     s_b = cands[order[(i + 2) % k]]
-                    d_a, id_a = _ensure_materialized(p_idx, s_a)
-                    d_b, id_b = _ensure_materialized(p_idx, s_b)
+                    d_a, id_a = _materialize(p_idx, s_a)
+                    d_b, id_b = _materialize(p_idx, s_b)
                     seed = int(rng.integers(1, 2**31 - 1))
                     matchups.append((d_a, d_b, seed, id_a, id_b))
                     routing.append((p_idx, s_a, s_b))
@@ -971,25 +957,18 @@ def _run_exit_search_cycle(
             j_t_all.extend(j_raw[2])
             j_b_all.extend(j_raw[3])
 
-        for g_i, (p_idx, s0, s1) in enumerate(routing):
-            val = float(outcomes[g_i])
+        for (p_idx, s0, s1), outcome in zip(routing, outcomes, strict=True):
             if s0 is not None:
-                cum_sum[p_idx][s0] = cum_sum[p_idx].get(s0, 0.0) + val
-                cum_cnt[p_idx][s0] = cum_cnt[p_idx].get(s0, 0) + 1
+                payoffs[p_idx].setdefault(s0, []).append(float(outcome))
             if s1 is not None:
-                cum_sum[p_idx][s1] = cum_sum[p_idx].get(s1, 0.0) - val
-                cum_cnt[p_idx][s1] = cum_cnt[p_idx].get(s1, 0) + 1
+                payoffs[p_idx].setdefault(s1, []).append(-float(outcome))
 
-        ranked: list[list[tuple[DeckSpec, float]]] = []
-        for p_idx, cands in enumerate(gen_cands):
-            uniq = list(dict.fromkeys(cands))
-            scored = [
-                (s, cum_sum[p_idx].get(s, 0.0) / max(cum_cnt[p_idx].get(s, 1), 1))
-                for s in uniq
-            ]
-            scored.sort(key=lambda x: x[1], reverse=True)
-            ranked.append(scored)
-        return ranked
+    def _rank(p_idx: int, specs: Sequence[DeckSpec]) -> list[tuple[DeckSpec, float]]:
+        scores = [
+            (spec, float(np.mean(payoffs[p_idx][spec])))
+            for spec in dict.fromkeys(specs)
+        ]
+        return sorted(scores, key=lambda item: item[1], reverse=True)
 
     def _rebalance_specs(
         info: PoolBuildInfo, specs: Sequence[DeckSpec]
@@ -1044,11 +1023,7 @@ def _run_exit_search_cycle(
             )
             for _ in range(max(2, prescreen_n))
         ]
-        cands.append(
-            _prescreen_with_v_deck(builder, card_encoder, info, expl_pool, pick_top=1)[
-                0
-            ]
-        )
+        cands.append(_best_by_value(info, expl_pool))
         cands.append(
             sample_two_color_core_deck(
                 info,
@@ -1061,7 +1036,8 @@ def _run_exit_search_cycle(
         )
         gen0_cands.append(cands)
 
-    gen0_ranked = _score_generation(gen0_cands)
+    _play_generation(gen0_cands)
+    gen0_ranked = [_rank(i, row) for i, row in enumerate(gen0_cands)]
     gen0_stats = _gen0_metrics(infos, builds, gen0_ranked)
 
     gen1_cands: list[list[DeckSpec]] = []
@@ -1080,9 +1056,7 @@ def _run_exit_search_cycle(
             rng=rng,
             generator=torch_gen,
         )
-        c1 = _prescreen_with_v_deck(
-            builder, card_encoder, info, remask_pool, pick_top=1
-        )[0]
+        c1 = _best_by_value(info, remask_pool)
         curves = _rebalance_specs(
             info,
             [
@@ -1097,7 +1071,7 @@ def _run_exit_search_cycle(
                 for _ in range(prescreen_n)
             ],
         )
-        c2 = _prescreen_with_v_deck(builder, card_encoder, info, curves, pick_top=1)[0]
+        c2 = _best_by_value(info, curves)
         crosses = _rebalance_specs(
             info,
             [
@@ -1113,7 +1087,7 @@ def _run_exit_search_cycle(
                 for _ in range(max(2, prescreen_n // 2))
             ],
         )
-        c3 = _prescreen_with_v_deck(builder, card_encoder, info, crosses, pick_top=1)[0]
+        c3 = _best_by_value(info, crosses)
         c4_raw = mutate_mana_and_curve(
             info,
             mutate_spell_swap(
@@ -1133,11 +1107,11 @@ def _run_exit_search_cycle(
         c4 = _rebalance_specs(info, [c4_raw])[0]
         gen1_cands.append([p1, p2, c1, c2, c3, c4])
 
-    gen1_ranked = _score_generation(gen1_cands)
+    _play_generation(gen1_cands)
 
     gen2_cands: list[list[DeckSpec]] = []
     for p_idx, info in enumerate(infos):
-        top = gen1_ranked[p_idx]
+        top = _rank(p_idx, gen1_cands[p_idx])
         f1 = top[0][0]
         f2 = top[1][0] if len(top) > 1 else f1
         fine1_pool = circular_mdlm_remask_proposals(
@@ -1151,9 +1125,7 @@ def _run_exit_search_cycle(
             generator=torch_gen,
             temperature=0.7,
         )
-        fine1 = _prescreen_with_v_deck(
-            builder, card_encoder, info, fine1_pool, pick_top=1
-        )[0]
+        fine1 = _best_by_value(info, fine1_pool)
         fine2_pool = _rebalance_specs(
             info,
             [
@@ -1168,34 +1140,22 @@ def _run_exit_search_cycle(
                 for _ in range(prescreen_n)
             ],
         )
-        fine2 = _prescreen_with_v_deck(
-            builder, card_encoder, info, fine2_pool, pick_top=1
-        )[0]
+        fine2 = _best_by_value(info, fine2_pool)
         gen2_cands.append([f1, f2, fine1, fine2])
 
-    _ = _score_generation(gen2_cands)
+    _play_generation(gen2_cands)
 
     results: list[_PoolSearchResult] = []
     for p_idx, (pop, info) in enumerate(selected_pools):
-        all_scored = [
-            (spec, cum_sum[p_idx][spec] / max(cum_cnt[p_idx][spec], 1))
-            for spec in cum_sum[p_idx]
-        ]
-        all_scored.sort(key=lambda x: x[1], reverse=True)
-        win_spec, win_score = all_scored[0]
-        win_deck = deck_cache[p_idx][win_spec]
-        g_spec = builds[p_idx].specs[0]
-        g_score = cum_sum[p_idx].get(g_spec, 0.0) / max(
-            cum_cnt[p_idx].get(g_spec, 1), 1
-        )
+        ranked = _rank(p_idx, list(payoffs[p_idx]))
+        winner, _ = _materialize(p_idx, ranked[0][0])
         results.append(
             _PoolSearchResult(
                 population=pop,
                 pool_info=info,
-                winner_deck=win_deck,
-                winner_score=win_score,
-                policy_greedy_score=g_score,
-                scored_specs=all_scored,
+                winner_deck=winner,
+                policy_greedy_score=dict(ranked)[builds[p_idx].specs[0]],
+                scored_specs=ranked,
             )
         )
 
@@ -1306,16 +1266,10 @@ def _distillation_metrics(logs: Sequence[dict[str, float]]) -> dict[str, float]:
         for key, value in row.items():
             values.setdefault(key, []).append(value)
     metrics = {key: float(np.mean(vals)) for key, vals in values.items()}
-    pairs = sum(row.get("distill/z_same_pool_pairs", 0.0) for row in logs)
-    if pairs:
-        metrics["distill/z_same_pool_pairs"] = pairs
-        metrics["distill/z_same_pool_separation"] = (
-            sum(
-                row["distill/z_same_pool_pairs"] * row["distill/z_same_pool_separation"]
-                for row in logs
-                if "distill/z_same_pool_pairs" in row
-            )
-            / pairs
+    if counts := values.get("distill/z_same_pool_pairs"):
+        metrics["distill/z_same_pool_pairs"] = sum(counts)
+        metrics["distill/z_same_pool_separation"] = float(
+            np.average(values["distill/z_same_pool_separation"], weights=counts)
         )
     return metrics
 

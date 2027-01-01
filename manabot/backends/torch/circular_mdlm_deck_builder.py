@@ -1356,14 +1356,6 @@ class LatentDeckPlanModule(nn.Module):
             + ((z[:, None, :] - mu_p) ** 2 / torch.exp(logvar_p)).sum(dim=-1)
         )
 
-    def mode_assignments(
-        self, mu_q: Tensor, mix_logits: Tensor, mu_p: Tensor, logvar_p: Tensor
-    ) -> Tensor:
-        """Assign targets at the posterior mean so sampling noise cannot hide collapse."""
-        return self._log_joint(
-            mu_q, F.log_softmax(mix_logits, dim=-1), mu_p, logvar_p
-        ).argmax(dim=-1)
-
     def _prior_regularization(
         self, pi_prob: Tensor, log_joint: Tensor, mu_p: Tensor, assignments: Tensor
     ) -> tuple[Tensor, dict[str, float]]:
@@ -1390,20 +1382,15 @@ class LatentDeckPlanModule(nn.Module):
             .float()
             .mean(dim=0)
         )
-        values = (
-            torch.cat(
-                (torch.stack((entropy, distances.min(), balance, repulsion)), usage)
-            )
-            .detach()
-            .tolist()
-        )
-        return penalty, {
-            "distill/z_mode_marginal_entropy": values[0],
-            "distill/z_mode_min_dist": values[1],
-            "distill/z_balance": values[2],
-            "distill/z_repulsion": values[3],
-            **{f"distill/z_mode_usage_{k}": v for k, v in enumerate(values[4:])},
+        stats = {
+            "distill/z_mode_marginal_entropy": entropy,
+            "distill/z_mode_min_dist": distances.min(),
+            "distill/z_balance": balance,
+            "distill/z_repulsion": repulsion,
+            **{f"distill/z_mode_usage_{k}": v for k, v in enumerate(usage.unbind())},
         }
+        values = torch.stack(tuple(stats.values())).detach().tolist()
+        return penalty, dict(zip(stats, values, strict=True))
 
     def compute_cvae_losses(
         self,
@@ -1437,10 +1424,11 @@ class LatentDeckPlanModule(nn.Module):
             if self.prior_modes > 1 and (
                 self.config.prior_balance_weight or self.config.prior_repulsion_weight
             ):
+                # Assign at posterior means so sampling noise cannot hide collapse.
                 with torch.no_grad():
-                    assignments = self.mode_assignments(
-                        mu_q, mix_logits, mu_p, logvar_p
-                    )
+                    assignments = self._log_joint(
+                        mu_q, log_pi, mu_p, logvar_p
+                    ).argmax(dim=-1)
                 penalty, mode_stats = self._prior_regularization(
                     pi_prob, log_joint, mu_p, assignments
                 )
@@ -2420,7 +2408,7 @@ def rollout_candidate_builds(
         raise ValueError("expected one temperature per non-greedy candidate")
     prior = model.latent_plan
     means = None
-    mode_ids: list[tuple[int, ...]] = [() for _ in build_batch.pool_infos]
+    mode_ids: list[tuple[int, ...]] = [()] * build_batch.batch_size
     if prior is not None and sample_temperatures is None:
         if k > prior.prior_modes:
             raise ValueError("k exceeds the number of prior modes")
@@ -2435,28 +2423,25 @@ def rollout_candidate_builds(
         mode_ids = [tuple(row) for row in order.tolist()]
         means = mu.gather(1, order.unsqueeze(-1).expand(-1, -1, prior.latent_dim))
 
-    rows: list[list[DeckSpec]] = [[] for _ in build_batch.pool_infos]
+    temperatures = (
+        (0.85,) * (k - 1) if sample_temperatures is None else sample_temperatures
+    )
+    draws = []
     for i in range(k):
         greedy = means is not None or i == 0
-        temperature = 1.0
-        if not greedy:
-            temperature = 0.85 if sample_temperatures is None else sample_temperatures[i - 1]
         specs, _ = rollout_circular_mdlm_builds(
             model,
             unique_card_vecs,
             build_batch,
             greedy=greedy,
-            temperature=temperature,
+            temperature=1.0 if greedy else temperatures[i - 1],
             override_z=means[:, i] if means is not None else None,
             generator=generator,
             verify=verify,
         )
-        for row, spec in zip(rows, specs, strict=True):
-            row.append(spec)
-    return [
-        CandidateBuilds(tuple(row), ids)
-        for row, ids in zip(rows, mode_ids, strict=True)
-    ]
+        draws.append(specs)
+    rows = zip(*draws, strict=True)
+    return [CandidateBuilds(row, ids) for row, ids in zip(rows, mode_ids, strict=True)]
 
 
 @torch.no_grad()
@@ -2651,11 +2636,7 @@ def circular_mdlm_distillation_loss(
             z_post,
             w_deck_t,
         )
-        plan_loss = (
-            z_recon
-            + kl_beta * kl_free
-            + prior_loss
-        )
+        plan_loss = z_recon + kl_beta * kl_free + prior_loss
         use_prior = from_numpy((rng.random(b_size) < cfg.latent_prior_cond_prob), dev)
         z_cond = torch.where(use_prior[:, None], z_prior_best.detach(), z_post)
         mu_q_target = mu_q.detach()

@@ -443,89 +443,6 @@ milestone seats the nearest checkpoint once every line has ended and covered it.
 The [loop guide](../docs/training-loop.md#search-expert-iteration-exit)
 explains teacher settings, label metrics, and clocks.
 
-### Zero-human 84-card Sealed Circular MDLM ladder
-
-`experiments/stage2_4_sealed.py` compares three zero-human Circular MDLM
-deckbuilder arms (`sealed-circular-profile`,
-`sealed-circular-latent-z-multimode`, and `sealed-circular-no-plan`) on
-authentic 84-card 6-pack Play Booster Sealed pools dealt via
-`managym.format.BoosterCollation` (`arena=False`) with zero 17Lands human
-corpora. Training draws fixed pools from five disjoint sets
-(`FIN, SPM, SOS, HOB, TMT`); primary evaluation uses 96 strictly unseen pools
-(`32 TLA`, `32 FDN`, `32 DFT`) with extended diagnostics on `EOE` and `TDM`
-(`MSH` is excluded).
-
-Verify declarations, run the offline CPU smoke, and run the `$0` local M4 Max
-MPS sanity gate before launching GPU jobs:
-
-```sh
-uv run etude check experiments/stage2_4_sealed.py
-uv run python -m experiments.stage2_4_sealed smoke
-doppler run -p loopflow -c prd -- uv run python -m experiments.stage2_4_sealed mps-sanity
-```
-
-`smoke` exercises all three arms end to end on CPU (ExIt + JEPA + `K=4`
-candidate decoding + `V_deck` ranking + Sealed Stage C v1 oracle + all-pairs
-H2H + mode diversity and `z_deck` linear-probe `R²` + `etude smoke --step
-report`) without network access and prints a JSON summary with `"ok": true`.
-`mps-sanity` runs a short `$0` local MPS gate verifying finite losses,
-`stop@40 = 100%`, and non-collapse on `sealed-circular-latent-z-multimode`
-using posterior-mean assignments. Each prior mode must receive at least 10%
-of distilled targets. Among pools with two distinct targets, at least 60%
-must assign them to different modes. The MPS check uses two disjoint
-two-color cores on each of six fixed SPM pools, with a frozen geo-fast
-program encoder. Entropy is diagnostic only.
-
-Set the cap and quote the 6-run ladder (`3` arms × `2` seeds `96001, 96002`,
-`4.0h` active time, `$2.50`/run, hard `$15.00` cap, `10 GiB VRAM / 12 GiB RAM /
-4 vCPUs`, packing 2-wide on `vast-4090-s2` or 1-wide on `colab-t4-s1`):
-
-```sh
-doppler run -p manabot -c prd -- uv run etude limit set stage2_4_sealed --max-usd 15
-doppler run -p manabot -c prd -- uv run etude launch \
-  experiments/stage2_4_sealed.py --rent vast-4090-s2 --quote
-# Remove --quote only for an approved launch.
-```
-
-Build the deterministic 84-card Sealed Stage C v1 search oracle cache once and
-score finished checkpoints locally at `$0` on M4 Max MLX (`bf16`,
-`ETUDE_EVAL_WORKERS=1`) under both frozen referees (`geo-fast-u2500` and
-`tla-pure-rl-s91002`, 4 crossed play/draw legs per pool):
-
-```sh
-# Build the Stage C cache with the frozen geo-fast pilot
-doppler run -p loopflow -c prd -- uv run python -m experiments.stage2_4_sealed oracle-build \
-  --sets TLA,FDN,DFT --pools 32 --out .runs/stage2_4_sealed_oracle
-
-# Score greedy, best-of-4 (V_deck), and oracle-of-4 vs oracle + all-pairs H2H
-doppler run -p loopflow -c prd -- uv run python -m experiments.stage2_4_sealed eval-sealed \
-  --runs-root r2://manabot/jobs \
-  --oracle-dir .runs/stage2_4_sealed_oracle \
-  --out .runs/stage2_4_sealed_eval \
-  --sets TLA,FDN,DFT --pools 32
-```
-
-- `mps-sanity`, `oracle-build`, and `eval-sealed` enforce local host safety
-  (`>= 1/8` host RAM free and zero concurrent local MLX/MPS training or eval
-  processes; pass `--allow-busy` only after manual verification) and pin
-  `ETUDE_EVAL_WORKERS=1`. Pass `--geo-fast` / `--tla-pure-rl` to use local
-  referee checkpoint files instead of fetching from R2. Allow 12 GiB for
-  the job in addition to the host reserve.
-- `--runs-root` accepts an Etude runs directory or an R2 source. Scoring reads
-  the latest trained builder per arm and seed and verifies the checkpoint
-  digests. `oracle-build` resumes at the next pool. Keep the same pool count,
-  precision and scoring source, or choose a fresh output directory. Local
-  Etude greedy curves read the default cache in `.runs/stage2_4_sealed_oracle`.
-- Every arm is scored on the same 4 candidate builds per pool (`K=4` prior
-  modes for `latent-z`; 1 greedy + 3 draws at `temp=0.85` for `profile` and
-  `no-plan`) to report `greedy` (candidate 0), `best-of-4 (V_deck)` (zero-game
-  critic pick), and `oracle-of-4` (best against Stage C on separate deals).
-  Read `summary.json` for paired intervals by seed, referee and set. The
-  primary pooled result excludes extended sets. Smaller panels and
-  checkpoints before four active hours are marked preliminary.
-- See the [study report](reports/stage2_4_sealed.md) for the pre-launch
-  design, confounds, and revisit triggers.
-
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck
 benchmark that scored it was removed with the scalar arena (last commit
@@ -539,6 +456,59 @@ study is at commit `ba3cd58de25bcc5d0b32e0fa3c546ee3d27be52b`.
 Reports of finished studies stay as the record. The runners, contracts, plans
 and fixtures they cite were removed once nothing current used them; git
 history holds them at the commit each report names.
+
+### Zero-human 84-card Sealed Circular MDLM ladder
+
+The [study report](reports/stage2_4_sealed.md) compares a four-mode latent
+plan, an explicit profile and no plan. All three builders learn from search
+on six paper boosters per pool without human decklists.
+
+Check the declaration and run the two local gates before requesting a GPU.
+
+```sh
+uv run etude check experiments/stage2_4_sealed.py
+uv run python -m experiments.stage2_4_sealed smoke
+doppler run -p loopflow -c prd -- uv run python -m experiments.stage2_4_sealed mps-sanity
+```
+
+The offline CPU smoke trains all three arms, reopens the checkpoints, scores
+the three readouts against Stage C and each other, and builds the report.
+Look for `"ok": true`. The MPS check requires finite losses and 40 cards in
+every deck. Each latent mode must receive at least 10% of the 12 targets,
+and at least 60% of the six SPM pools must separate their two targets.
+
+Set the $15 cap and quote six runs at $2.50 each. Use two slots on
+`vast-4090-s2` or one on `colab-t4-s1`.
+
+```sh
+doppler run -p manabot -c prd -- uv run etude limit set stage2_4_sealed --max-usd 15
+doppler run -p manabot -c prd -- uv run etude launch \
+  experiments/stage2_4_sealed.py --rent vast-4090-s2 --quote
+# Remove --quote only for an approved launch.
+```
+
+Build the Stage C cache once with geo-fast. Then score the latest trained
+builder for each arm and seed under both referees on M4 Max MLX. The defaults
+use 32 pools each from TLA, FDN and DFT. Add `--sets TLA,FDN,DFT,EOE,TDM`
+to both commands for extended diagnostics.
+
+```sh
+doppler run -p loopflow -c prd -- uv run python -m experiments.stage2_4_sealed oracle-build
+doppler run -p loopflow -c prd -- uv run python -m experiments.stage2_4_sealed eval-sealed \
+  --runs-root r2://manabot/jobs
+```
+
+- MPS and MLX commands pin one worker and require 12 GiB available plus
+  one eighth of host RAM in reserve. Use `--allow-busy` only after checking
+  for competing neural jobs. Use `--geo-fast` and `--tla-pure-rl` for local
+  referee files. `--runs-root` also accepts a local Etude runs directory.
+- `oracle-build` resumes at the next pool in `.runs/stage2_4_sealed_oracle`,
+  the cache used by Etude greedy curves. If pools, pilot, device, precision
+  or scoring source change, use a fresh `--out` and pass that path to
+  `eval-sealed --oracle-dir`.
+- Read `.runs/stage2_4_sealed_eval/summary.json` for paired intervals by
+  seed, referee and set. The primary estimate excludes EOE and TDM. Smaller
+  panels and checkpoints before four active hours are preliminary.
 
 ## Data
 

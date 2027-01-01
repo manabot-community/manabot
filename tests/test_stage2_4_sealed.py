@@ -25,7 +25,6 @@ from manabot.backends.torch.circular_mdlm_deck_builder import (
     rollout_circular_mdlm_builds,
     save_circular_builder,
 )
-from manabot.policy.config import PolicyConfig
 from manabot.training.deck_build_env import (
     BASIC_SET,
     DeckSpec,
@@ -42,6 +41,7 @@ from manabot.training.sealed_pools import (
     EVAL_SETS,
     EXTENDED_EVAL_SETS,
     TRAIN_SETS,
+    CrossedDeal,
     SealedOracleConfig,
     deal_sealed_pool,
     deal_sealed_pools,
@@ -95,32 +95,33 @@ def test_oracle_crosses_seats_halves_and_refines_legal_builds(
     limited = Limited.of_boosters(["fdn"])
     raw = managym.CardPool(pool.cards)
 
-    def play(games: Sequence[tuple[managym.Deck, managym.Deck, int]]) -> list[int]:
-        sizes.append(len(games))
-        finalists.append(games[0][1])
-        # Every deal crosses seats on the same edges, including the refinement cuts.
+    def play(deals: Sequence[CrossedDeal]) -> np.ndarray:
+        sizes.append(len(deals))
+        finalists.append(deals[0][1])
         repeats = config.playoff_seeds if len(sizes) == 6 else config.deals_per_edge
-        assert len({seed for _, _, seed in games}) == repeats
-        edges = Counter((id(a), id(b)) for a, b, _ in games[::2])
+        assert len({seed for _, _, seed in deals}) == repeats
+        edges = Counter((id(a), id(b)) for a, b, _ in deals)
         assert set(edges.values()) == {repeats}
-        for (a, b, seed), (x, y, other) in zip(games[::2], games[1::2], strict=True):
-            assert seed == other and a is y and b is x
+        for a, b, _ in deals:
             assert sum(a.main.values()) == sum(b.main.values()) == 40
             assert not limited.issues(a, pool=raw)
             assert not limited.issues(b, pool=raw)
-        # Force the second finalist to win regardless of seat.
-        return [-1, 1] * (len(games) // 2)
+        # Deck A wins one leg and draws the other until the final playoff.
+        # In the playoff a draw and a loss must give the win to deck B.
+        return np.tile([0.5, float(len(sizes) < 6)], (len(deals), 1))
 
     winner = run_sealed_stage_c_oracle(info, play, seed=11, config=config)
-    assert sizes[:3] == [2 * n * config.deals_per_edge for n in (12, 6, 3)]
-    assert len(sizes) == 6 and sizes[-1] == 2 * config.playoff_seeds
+    assert sizes[:3] == [n * config.deals_per_edge for n in (12, 6, 3)]
+    assert len(sizes) == 6 and sizes[-1] == config.playoff_seeds
     assert winner.total_cards == 40
     assert deck_spec_to_deck(info, winner).main == finalists[-1].main
     sizes.clear()
     assert winner == run_sealed_stage_c_oracle(info, play, seed=11, config=config)
     assert not limited.issues(deck_spec_to_deck(info, winner), pool=raw)
     with pytest.raises(ValueError, match="finite score"):
-        run_sealed_stage_c_oracle(info, lambda games: [np.nan] * len(games), seed=11)
+        run_sealed_stage_c_oracle(
+            info, lambda deals: np.full((len(deals), 2), np.nan), seed=11
+        )
 
 
 def test_diversity_counts_copies_and_ignores_basic_swaps_in_jaccard() -> None:
@@ -159,7 +160,7 @@ def test_wider_core_sampler_reaches_all_six_pairs() -> None:
 
 
 def test_stage23_checkpoint_loads_without_sealed_regularizers(tmp_path: Path) -> None:
-    policy = PolicyConfig(width=32, heads=4, depth=1, program_depth=1)
+    policy = study.SMOKE_MODEL
     sprint = loop.CircularSprintConfig(rung="mdlm-circular-latent-z", policy=policy)
     assert not sprint.gen0_prior_modes and not sprint.distill_distinct_runnerup
     assert sprint.exploratory_core_ranks == 3 and sprint.kl_warmup_cycles == 0
@@ -346,10 +347,7 @@ def test_sealed_latent_modes_separate_disjoint_core_targets(seed: int) -> None:
         prior_repulsion_weight=0.5,
         prior_repulsion_margin=1.0,
     )
-    encoder = CardRulesEncoder(
-        PolicyConfig(width=32, heads=4, depth=1, program_depth=1),
-        syntax_dim=cfg.syntax_dim,
-    )
+    encoder = CardRulesEncoder(study.SMOKE_MODEL, syntax_dim=cfg.syntax_dim)
     model = CircularMdlmDeckBuilder(cfg, card_input_dim=encoder.width)
     stats = study.fit_sanity(model, encoder, pairs, rng, steps=160)
     assert stats["distill/z_same_pool_median_dist"] > cfg.prior_repulsion_margin
@@ -406,62 +404,36 @@ def test_gen0_scores_follow_components_and_ties_do_not_beat_greedy() -> None:
     )
 
 
-@pytest.mark.parametrize(
-    "rung", ["mdlm-circular-profile", "mdlm-circular-latent-z", "mdlm-circular-no-plan"]
-)
+@pytest.mark.parametrize("arm", study.ARMS)
 def test_sealed_sprint_matches_games_and_replays_targets(
-    rung: loop.LadderRung, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    arm: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     torch.set_num_threads(2)
-    latent = rung == "mdlm-circular-latent-z"
-    config = loop.CircularSprintConfig(
-        rung=rung,
-        policy=PolicyConfig(width=32, heads=4, depth=1, program_depth=1),
-        builder=CircularMdlmConfig(
-            width=32,
-            heads=4,
-            set_depth=1,
-            syntax_dim=32,
-            mdlm_steps=4,
-            jepa_enabled=True,
-            prior_balance_weight=0.5 if latent else 0,
-            prior_repulsion_weight=0.5 if latent else 0,
-            prior_repulsion_margin=1.0 if latent else 0,
-        ),
-        device="cpu",
-        zero_human=True,
-        max_cycles=1,
-        pools_per_cycle=1,
-        prescreen_mutations=2,
-        distill_batch_size=4,
-        distill_prefixes=1,
-        distill_steps_per_cycle=1,
-        v_deck_steps_per_cycle=1,
-        v_deck_batch_size=4,
-        jepa_steps_per_cycle=1,
-        jepa_batch_size=4,
-        gen0_prior_modes=latent,
-        exploratory_core_ranks=6,
-        distill_distinct_runnerup=True,
-        kl_warmup_cycles=2,
-    )
+    config = study.JobConfig(arm=arm, smoke=True).to_sprint_config()
+    if arm == study.LATENT:
+        config = config.model_copy(update={"kl_warmup_cycles": 2})
     games = []
 
-    def draw_games(pilot, matchups, *, capture_jepa, **kwargs):
-        # All candidates tie, so any distinct alternative is competitive.
+    def play_games(pilot, matchups, *, capture_jepa, **kwargs):
+        # Candidates draw against one another and beat the elite in both seats.
         games.append(len(matchups))
         assert capture_jepa
         _, _, _, viewer, opponent = matchups[0]
         capture = ([viewer], [opponent], [0], [torch.ones(2 * pilot.config.width)])
-        return np.zeros(len(matchups)), {"arena/games": len(matchups)}, capture
+        outcomes = np.zeros(len(matchups))
+        n = len(matchups) // 3
+        outcomes[n:] = np.tile([1.0, -1.0], n)
+        return outcomes, {"arena/games": len(matchups)}, capture
 
-    monkeypatch.setattr(loop, "play_crn_games", draw_games)
+    monkeypatch.setattr(loop, "play_crn_games", play_games)
     run = Mock(seed=13, out=tmp_path, should_stop=False)
     pools = {"SPM": deal_sealed_pools("SPM", seed=99, count=1)}
     row = loop.run_circular_deckbuilder_sprint(config, run, pools)
     # One crossed pair per two candidates plus a crossed elite match per candidate.
     assert games == [3 * 8, 3 * 6, 3 * 4]
     assert row["arena/games"] == 54
+    # Each candidate plays both seats in two draws and two wins.
+    assert row["build/winner_win_rate"] == row["build/policy_win_rate"] == 0.75
     assert row["distill/runnerups"] == 1
     assert row["jepa/loss"] > 0
     assert np.isfinite(row["distill/total"])
@@ -473,11 +445,11 @@ def test_sealed_sprint_matches_games_and_replays_targets(
     assert first[2] == second[2] == 1.0
     builder, _, meta = load_circular_builder(run.checkpoint.call_args.args[0])
     assert meta["cycle"] == "1"
-    assert builder.config.plan_mode == loop.rung_plan_mode(rung)
-    if not latent:
+    assert builder.config.plan_mode == loop.rung_plan_mode(study.ARMS[arm])
+    if arm != study.LATENT:
         assert "exit/mode_score_0" not in row
         return
-    assert [row[f"exit/mode_score_{i}"] for i in range(4)] == [0.5] * 4
+    assert [row[f"exit/mode_score_{i}"] for i in range(4)] == [0.75] * 4
     assert sum(row[f"distill/z_mode_usage_{i}"] for i in range(4)) == 1
     assert row["distill/z_same_pool_pairs"] == 1
     assert row["distill/z_same_pool_separation"] in (0, 1)
