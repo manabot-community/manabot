@@ -406,10 +406,11 @@ def test_sample_review_and_hosted_play_on(hosted_env, monkeypatch) -> None:
     assert trace_id and not server.LIVE_GAMES
     recording = client.get(f"/api/traces/{trace_id}/recording").json()
     assert recording["status"] == "completed"
-    assert [player["deck"] for player in recording["players"]] == [
-        "gw_allies",
-        "ur_lessons",
-    ]
+    assert recording["starting_human_seat"] == 1 and recording["winner"] == 0
+    bot, human = recording["players"]
+    assert bot["kind"] == "bot" and bot["deck"] == "TLA Trophy · UR · 10aa3ce6"
+    assert human["kind"] == "human" and human["deck"] == "TLA Trophy · BRG · 8d284f07"
+    assert human["name"] == "You" and human["player_id"] == "human:local"
     choices = [p for p in recording["positions"] if p["kind"] == "choice"]
     decision = choices[len(choices) // 2]
     assert decision["event"] > 0
@@ -423,7 +424,8 @@ def test_sample_review_and_hosted_play_on(hosted_env, monkeypatch) -> None:
         assert reply["game"] != trace_id
         assert reply["opponent"]["sha256"] == registry.descriptor("manabot").id
         assert reply["setup"]["decklists"] == recording["decklists"] == "closed"
-        assert "villain_deck" not in reply["setup"]
+        assert reply["setup"]["villain_deck"] == "pool:held-out"
+        assert "deck_import" not in reply["setup"]
         # The frozen sample and the live game can use different catalog IDs.
         frame = frame_local_ids(reply["recovery"]["frame"])
         recorded = frame_local_ids(position["decision"]["frame"])
@@ -436,7 +438,7 @@ def test_sample_review_and_hosted_play_on(hosted_env, monkeypatch) -> None:
     assert client.get("/api/sample-review").json() == sample
 
 
-def test_sample_review_reads_frozen_decisions_without_history_or_policy(
+def test_sample_review_replays_human_game_without_history_or_policy(
     hosted_env, monkeypatch
 ) -> None:
     client, _ = hosted_env
@@ -445,22 +447,32 @@ def test_sample_review_reads_frozen_decisions_without_history_or_policy(
     path = f"/api/traces/{trace_id}"
     recording = client.get(f"{path}/recording").json()
     assert recording["status"] == "completed" and not recording["resumable"]
-    assert client.get(f"{path}/numbers").json()["numbers"]["complete"]
+    assert recording["revision"] == 155
+    latest = client.get(f"{path}/positions/latest").json()
+    assert latest["views_stopped"] is None and latest["can_reveal"]
+    numbers = client.get(f"{path}/numbers").json()["numbers"]
+    assert numbers["complete"] and numbers["turns"] == 19
     assert len(client.get(f"{path}/decklists").json()["seats"]) == 2
     policies = client.get(f"{path}/analyses/policies").json()
     assert policies["policies"] == [] and policies["default"] is None
     [analysis] = client.get(f"{path}/analyses").json()["analyses"]
-    assert analysis["status"] == "complete"
-    assert analysis["policy"]["id"] == recording["opponent"]["sha256"]
-    assert analysis["policy"]["config"]["hosted_id"]
+    assert analysis["status"] == "complete" and analysis["seat"] == 1
+    # The production opponent and local analyser can have different CPU runners.
+    policy = analysis["policy"]
+    opponent = recording["opponent_checkpoint"]["policy"]
+    assert policy["artifacts"]["actor"] == opponent["artifacts"]["actor"]
+    assert policy["config"]["hosted_id"] == "w256l12-p6.2026-12-15@u3556-ema"
+    assert policy["config"] == opponent["config"]
     decisions = analysis["decisions"]
-    assert len(decisions) == analysis["total"] > 0
+    assert len(decisions) == analysis["total"] == 45
     assert [d["event"] for d in decisions] == policies["events"]
     line_path = f"{path}/analyses/{analysis['id']}/line"
     for decision in decisions:
         event = decision["event"]
         line = client.post(line_path, json={"event": event}).json()
         probabilities = decision["annotation"]["probabilities"]
+        assert decision["annotation"]["value"] is not None
+        assert len(decision["after"]) == len(probabilities)
         assert line["event"] == event and line["steps"]
         assert line["offer"] == probabilities.index(max(probabilities))
     assert client.post(line_path, json={"event": -1}).status_code == 404

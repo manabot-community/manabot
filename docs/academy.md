@@ -495,9 +495,16 @@ just played selected and no confirmation dialog; the game you left stays
 unfinished in **History** with a **Resume** link. Until it is resumed, `/`
 opens setup rather than that game.
 
-On [hosted Play](https://play.manabot.gg), both players know both decklists.
+On [hosted Play](https://play.manabot.gg), new games start with open decklists.
 Click the opponent’s **Library** to see the list and remaining unseen copies.
 Their hand stays hidden by default.
+
+Choose **See a reviewed game** in the Hub to follow a human player’s 19-turn
+game against Manabot. The human player, labelled **You**, was on the draw
+with a black, red and green TLA trophy deck. The game used closed decklists.
+In **Key moments**, select **Activate ability: Omashu City** to compare the
+player’s move with Manabot’s pick, **Cast Beifong’s Bounty Hunters**. Choose
+**See its line** to watch how that choice plays out.
 
 Open **Opponent** to switch from **Neural** to **Neural + Search**. Search
 looks one decision ahead across four possible deals of unseen cards. Each
@@ -2034,8 +2041,9 @@ exceeded policy capacity** (keeping every move played up to that point). Decisio
 the policy could not read do not offer **See its line**. The board shows each
 move from your seat; **Previous** and **Next**, or the arrow keys, step through
 it, and **Return to the game**, or Escape, goes back to the decision. The line
-is one play-out of the real game's cards, not a forecast, and nothing about it
-is saved. Your opponent's moves are named once the game is over; in an
+is one play-out of the real game's cards. The Hub sample includes a saved
+line for each decision. Other games calculate lines on request and discard
+them. Your opponent's moves are named once the game is over. In an
 unfinished or stopped game they read **Opponent's move**. Priority passes fold
 into the move before them.
 

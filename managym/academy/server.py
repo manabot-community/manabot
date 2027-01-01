@@ -3919,7 +3919,7 @@ def sample_sealed_pool(pool_id: str) -> JSONResponse:
     return JSONResponse(sample_sealed_payload(pool), headers={"Cache-Control": "no-store"})
 
 
-_SAMPLE_REVIEW_ID = "sample-tla-7"
+_SAMPLE_REVIEW_ID = "sample-tla-8d284f07"
 
 
 @dataclass(frozen=True)

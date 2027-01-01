@@ -619,12 +619,17 @@ Original import files and metadata stay private.
 
 `GET /api/sample-review` returns `{"trace_id": "<id>"}` or `{"trace_id": null}`.
 The hosted Hub’s **See a reviewed game** link opens a read-only recording
-also available in full mode. Ask mode returns null. The bundled `fixtures/sample-review.json.xz`
-holds a completed game (GW Allies played by the native heuristic against
-Manabot’s hosted UR Lessons, seed 7), its numbers, the hosted policy’s analysis
-and a line for every decision. Review reads these without loading a policy
-or writing to game history. **Play on from here** starts a separate game
-against the current default opponent.
+also available in full mode. Ask mode returns null. In this closed-decklist
+game a human player (**You**, seat 1, TLA Trophy BRG `8d284f07`) played
+against Manabot (seat 0, TLA Trophy UR `10aa3ce6`). Manabot won on turn 19.
+
+`fixtures/sample-review.json.xz` bundles the 155 events under a public sample
+ID, the game numbers and the hosted policy’s analysis and line for each of
+the 45 deliberate human decisions. The analyser uses the opponent’s hosted
+checkpoint (`w256l12-p6.2026-12-15@u3556-ema`). Its runner ID can differ
+across platforms. Review reads the bundle without loading a policy or writing
+to game history. **Play on from here** starts a separate game against the
+current default opponent.
 
 `new_game {"played_from": {"trace_id", "event"}}` starts a new Play game from
 a deliberate decision (`actor` hero, not `auto`) of a saved played game.
