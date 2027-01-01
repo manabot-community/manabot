@@ -6,7 +6,7 @@ chosen by the system's colour scheme. `src/app.css` holds every value; this
 file says which values exist and what each is for. `src/lib/design.test.ts`
 reads the permitted list below and fails on any literal outside it in
 `app.css`, the board's Svelte styles (`src/lib/board/`), the Replay page,
-`GameSetup.svelte`, `CoverageExplorer.svelte`, `DeckImportPanel.svelte`,
+`GameSetup.svelte`, `PoolBuilder.svelte`, `CoverageExplorer.svelte`, `DeckImportPanel.svelte`,
 `ReviewSheet.svelte` and `ReviewDeck.svelte`.
 
 ```permitted

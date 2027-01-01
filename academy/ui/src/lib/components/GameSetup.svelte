@@ -6,6 +6,7 @@
   import { friendlyBotHighlight, friendlyColorCode, hostedRecordSummary, summarizeDeckSource, type HostedGameEntry } from '$lib/hosted-games';
   import { buildHostedSetupUrl, parseHostedSetup, WUBRG, type HostedSetup } from '$lib/setup-url';
   import type { OpponentCatalog, TrainedOpponent } from '$lib/types';
+  import PoolBuilder from './PoolBuilder.svelte';
   import PlayerPicker from './PlayerPicker.svelte';
   import DeckSelector from './DeckSelector.svelte';
   import CoverageExplorer from './CoverageExplorer.svelte';
@@ -208,6 +209,7 @@
   let selectedSavedHeroId = $state<string>('');
   let selectedSavedVillainId = $state<string>('');
   let heroImportPanel = $state<HTMLDivElement>();
+  let builtDeck = $state<DeckFilePayload | null>(null);
   let heroDraft = $state<DeckFilePayload | null>(null);
   let importedHeroInspection = $state<DeckInspection | null>(null);
   const importedHero = $derived(importedHeroInspection?.admitted ? heroDraft : null);
@@ -287,7 +289,7 @@
   async function selectCoverageSet(code: string): Promise<void> {
     const pool = poolsByCode.get(code);
     if (!pool) return;
-    selectPool(pool.key);
+    selectPool(pool.key, 'limited');
     coverageOpen = false;
     await tick();
     formatPills?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
@@ -306,8 +308,9 @@
 
     if (hostedTab === 'limited') {
       setup.setHeroDeck(heroPoolWithColor);
-    } else if (hostedTab === 'import') {
-      if (importedHero) nextImport.hero = importedHero;
+    } else if (hostedTab === 'import' || hostedTab === 'builder') {
+      const deck = hostedTab === 'builder' ? builtDeck : importedHero;
+      if (deck && hostedHeroReady) nextImport.hero = deck;
       setup.setHeroDeck(selectedPoolKey);
     } else {
       const savedHero = keptDecks.find(d => d.id === selectedSavedHeroId) ?? keptDecks[0] ?? null;
@@ -319,6 +322,7 @@
       }
     }
 
+    if (hostedTab === 'builder' && opponentMode !== 'mirror') opponentMode = 'same_pool';
     if (opponentMode === 'mirror') {
       setup.setVillainDeck('mirror');
     } else if (opponentMode === 'other_pool') {
@@ -396,11 +400,11 @@
     syncHostedSetup();
   }
 
-  function selectPool(key: PoolDeckChoice): void {
+  function selectPool(key: PoolDeckChoice, tab: HostedTab = hostedTab): void {
     deckEdited = true;
     selectedPoolKey = key;
     selectedPips = [];
-    selectHostedTab('limited');
+    selectHostedTab(tab);
   }
 
   function poolOptionLabel(pool: DeckPoolSummary): string {
@@ -430,13 +434,14 @@
         : (selectedPool.colors?.[selectedColor] ?? 0)
       : 0,
   );
-  const hostedHeroReady = $derived(
-    hostedTab === 'limited'
-      ? deckPools.length > 0 && matchingTrophyCount > 0
-      : hostedTab === 'import'
-        ? importedHero !== null
-        : keptDecks.some(d => d.id === selectedSavedHeroId),
-  );
+  const hostedHeroReady = $derived.by(() => {
+    switch (hostedTab) {
+      case 'limited': return matchingTrophyCount > 0;
+      case 'builder': return matchingTrophyCount > 0 && builtDeck !== null;
+      case 'import': return importedHero !== null;
+      case 'saved': return keptDecks.some(d => d.id === selectedSavedHeroId);
+    }
+  });
   const hostedVillainReady = $derived(
     opponentMode === 'import'
       ? importedVillain !== null
@@ -532,6 +537,7 @@
         <div class="flex flex-wrap gap-5 border-b border-line" role="tablist" aria-label="Deck source">
           {#each [
             ['limited', '17Lands Limited'],
+            ['builder', 'Pool builder'],
             ['import', 'Import deck'],
             ['saved', keptDecks.length ? `My decks (${keptDecks.length})` : 'My decks'],
           ] as [tabKey, tabLabel]}
@@ -547,11 +553,11 @@
           {/each}
         </div>
 
-        {#if hostedTab === 'limited'}
+        {#if hostedTab === 'limited' || hostedTab === 'builder'}
           <div class="space-y-4" data-testid="hosted-limited-panel">
             <div class="space-y-2">
               <div class="flex flex-wrap items-baseline justify-between gap-2">
-                <span class="type-label text-ink-2">17Lands format · {deckPools.length} sets</span>
+                <span class="type-label text-ink-2">17Lands format · {deckPools.length} {deckPools.length === 1 ? 'set' : 'sets'}</span>
                 {#if extraPools.length > 0}
                   <label class="inline-flex min-w-0 max-w-full items-center gap-1.5">
                     <span class="type-caption shrink-0 text-ink-3">More sets</span>
@@ -648,7 +654,9 @@
               </div>
             </div>
 
-            {#if selectedPool}
+            {#if hostedTab === 'builder' && !selectedPool}
+              <p class="type-caption text-ink-2">No 17Lands pools available.</p>
+            {:else if hostedTab === 'limited' && selectedPool}
               <p class="type-caption text-ink-2" data-testid="hosted-policy-fit">
                 {#if selectedPool.policy_fit === 'trained'}
                   Trained on {selectedPool.set_name ?? selectedPool.label} · {friendlyBotHighlight(hostedBot?.summary)}.
@@ -711,6 +719,19 @@
           </div>
         {/if}
 
+        {#if selectedPool && matchingTrophyCount > 0}
+          {#key poolKeyWithColors(selectedPool.key, selectedColor)}
+            <PoolBuilder
+              pool={selectedPool}
+              colors={selectedColor}
+              active={hostedTab === 'builder'}
+              {disabled}
+              onReady={deck => { builtDeck = deck; syncHostedSetup(); }}
+              onSaved={next => { keptDecks = next; selectedSavedHeroId = next[0].id; }}
+            />
+          {/key}
+        {/if}
+
         <div class="space-y-3 border-t border-line pt-4">
           <div class="flex flex-wrap items-end gap-4">
             <label class="flex min-w-52 flex-col gap-1">
@@ -734,13 +755,15 @@
                   {selectedPool?.set_code ? `Random ${selectedPool.set_code} trophy` : 'Random 17Lands trophy'}
                 </option>
                 <option value="mirror">Mirror match (same list as yours)</option>
-                {#if deckPools.length > 1}
-                  <option value="other_pool">Different 17Lands format…</option>
+                {#if hostedTab !== 'builder'}
+                  {#if deckPools.length > 1}
+                    <option value="other_pool">Different 17Lands format…</option>
+                  {/if}
+                  {#if keptDecks.length > 0}
+                    <option value="saved">One of my saved decks…</option>
+                  {/if}
+                  <option value="import">Import opponent deck…</option>
                 {/if}
-                {#if keptDecks.length > 0}
-                  <option value="saved">One of my saved decks…</option>
-                {/if}
-                <option value="import">Import opponent deck…</option>
               </select>
             </label>
 

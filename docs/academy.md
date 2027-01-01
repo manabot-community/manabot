@@ -500,6 +500,14 @@ In hosted play, open **Supported sets & cards** to search by card name
 or browse set counts. Choose a set marked **17Lands** to switch to
 **17Lands Limited** with all colors available.
 
+Choose **Pool builder** to tune a 7-win 17Lands deck from the selected set
+and colors. Select a card to move one copy between the maindeck and sideboard.
+Adjust basic lands with **−** and **+**. The mana curve counts nonlands.
+**Reset to 7-win build** restores the original list, which can have more than
+40 cards. With exactly 40 cards, **Save to My decks** keeps the build in this
+browser, or **Start game** plays it against a random trophy from the same set
+or a **Mirror match**. Changing the set or colors deals a new pool.
+
 Choose **Import deck** to start from a 60-card preset or paste your own
 list. You can edit the cards and check the mana curve before you
 play. A 60-card list defaults to a mirror match. To play against another
