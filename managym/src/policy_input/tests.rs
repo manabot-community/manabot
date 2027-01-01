@@ -16894,15 +16894,12 @@ fn wear_tear_fused_offer_and_target_slots_follow_the_announcement() {
                 .contains(name));
         }
     });
-    let mut replay = game.clone();
-    replay_choice(&mut game, &mut replay, |action| {
-        matches!(
-            action,
-            Action::CastSpell {
-                profile: SplitFused,
-                ..
-            }
-        )
+    let mut env = crate::Env::new(161, false, false);
+    env.game = Some(game.clone());
+    let mut cold = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    let replay = cold.fixture_game_mut();
+    replay_choice(&mut game, replay, |action| {
+        action.spell_profile() == SplitFused
     });
     for (slot, target) in targets.into_iter().enumerate() {
         let context = game.decision_context(player).unwrap();
@@ -16928,14 +16925,23 @@ fn wear_tear_fused_offer_and_target_slots_follow_the_announcement() {
         });
         replay_choice(
             &mut game,
-            &mut replay,
+            replay,
             |action| matches!(action, Action::ChooseTarget { target: chosen, .. } if *chosen == target),
         );
     }
+    let Some(StackObject::Spell(spell)) = replay.state.stack_objects.last() else {
+        panic!("expected fused spell on the stack")
+    };
+    assert_eq!(spell.profile, SplitFused);
+    assert_eq!(spell.answers.chosen, targets);
     check_views(&game, |input| {
         let obs = Observation::for_player(&game, input.viewer);
         assert_eq!(obs.stack_objects[0].targets.len(), 2);
         assert_eq!(obs.stack_objects[0].effective_mana_value(), Some(3));
     });
-    replay_resolution(&mut game, &mut replay);
+    replay_resolution(&mut game, replay);
+    assert_eq!(
+        game.state_digest_over(default_content_pack()),
+        cold.state_digest().unwrap()
+    );
 }

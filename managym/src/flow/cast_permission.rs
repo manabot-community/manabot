@@ -530,7 +530,7 @@ impl Game {
         !locked
             && self.state.zones.contains(object, ZoneType::Hand, player)
             && (self.can_cast_sorceries(player) || self.has_instant_timing(player, object, &cast))
-            && !self.cast_source_prohibited(player, object)
+            && !self.cast_source_prohibited(player, object, &cast)
             && self.with_layer_board(|board| {
                 let prohibitions = &board.play_rules[player.0].cast_prohibitions;
                 prohibitions.is_empty()

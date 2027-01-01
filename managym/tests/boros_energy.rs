@@ -38,45 +38,39 @@ fn mirror(payment: ManaPayment, boarded: bool) -> GameSetup {
         ("Mountain", 1),
         ("Ocelot Pride", 4),
         ("Plains", 3),
-        ("Ragavan, Nimble Pilferer", 4),
         ("Ranger-Captain of Eos", 2),
         ("Sacred Foundry", 3),
         ("Seasoned Pyromancer", 3),
-        ("Static Prison", 1),
         ("The Legend of Roku", 1),
         ("Thraben Charm", 3),
-        ("Voice of Victory", 3),
         ("Windswept Heath", 4),
     ]);
     let mut side = deck(&[
         ("Blood Moon", 1),
-        ("Celestial Purge", 1),
         ("Clarion Conqueror", 1),
         ("High Noon", 2),
-        ("Obsidian Charmaw", 2),
-        ("Orim's Chant", 1),
         ("Rest in Peace", 1),
-        ("Soul-Guide Lantern", 2),
-        ("Wear // Tear", 2),
         ("Wrath of the Skies", 2),
     ]);
+
+    let game_one = deck(&[
+        ("Ragavan, Nimble Pilferer", 4),
+        ("Static Prison", 1),
+        ("Voice of Victory", 3),
+    ]);
+    let post_board = deck(&[
+        ("Celestial Purge", 1),
+        ("Obsidian Charmaw", 2),
+        ("Orim's Chant", 1),
+        ("Soul-Guide Lantern", 2),
+        ("Wear // Tear", 2),
+    ]);
     if boarded {
-        for name in [
-            "Ragavan, Nimble Pilferer",
-            "Voice of Victory",
-            "Static Prison",
-        ] {
-            side.insert(name.into(), main.remove(name).unwrap());
-        }
-        for name in [
-            "Celestial Purge",
-            "Obsidian Charmaw",
-            "Orim's Chant",
-            "Soul-Guide Lantern",
-            "Wear // Tear",
-        ] {
-            main.insert(name.into(), side.remove(name).unwrap());
-        }
+        main.extend(post_board);
+        side.extend(game_one);
+    } else {
+        main.extend(game_one);
+        side.extend(post_board);
     }
     assert_eq!(main.values().sum::<usize>(), 60);
     assert_eq!(side.values().sum::<usize>(), 15);
@@ -102,12 +96,17 @@ fn mirror_completes_with_both_payment_modes() {
     }
 }
 
-#[test]
-fn guide_rewards_ajani_and_both_cats_after_a_kicked_chant() {
-    let mut s = Scenario::opening_with_setup(mirror(ManaPayment::Auto, true), 161);
+fn boarded_main_phase(payment: ManaPayment) -> Scenario {
+    let mut s = Scenario::opening_with_setup(mirror(payment, true), 161);
     s.keep_opening_hands();
     s.advance_to_active_step(0, StepKind::Main);
     clear_hand(&mut s, 0);
+    s
+}
+
+#[test]
+fn guide_rewards_ajani_and_both_cats_after_a_kicked_chant() {
+    let mut s = boarded_main_phase(ManaPayment::Auto);
     let guide = s.force_permanent_on_battlefield(0, "Guide of Souls");
     clear_summoning_sickness(&mut s, guide);
     for (mana, name) in [("W", "Ocelot Pride"), ("CW", "Ajani, Nacatl Pariah")] {
@@ -139,10 +138,7 @@ fn guide_rewards_ajani_and_both_cats_after_a_kicked_chant() {
 #[test]
 fn fusing_away_blood_moon_restores_charmaws_discount_and_exposes_arena() {
     for payment in [ManaPayment::Auto, ManaPayment::Manual] {
-        let mut s = Scenario::opening_with_setup(mirror(payment, true), 161);
-        s.keep_opening_hands();
-        s.advance_to_active_step(0, StepKind::Main);
-        clear_hand(&mut s, 0);
+        let mut s = boarded_main_phase(payment);
         s.force_permanent_on_battlefield(1, "Battlefield Forge");
         let arena = s.force_permanent_on_battlefield(1, "Arena of Glory");
         let lantern = s.force_permanent_on_battlefield(1, "Soul-Guide Lantern");

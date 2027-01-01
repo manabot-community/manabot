@@ -33,33 +33,16 @@ impl DisguiseCounts {
         value: &EffectValue,
         evaluate: impl FnOnce() -> i32,
     ) -> i32 {
-        use crate::state::ability::{EachSelector, ObjectClause, ObjectSelector};
+        use crate::state::ability::Actor;
         let EffectValue::Objects { of, in_zone: None } = value else {
             return evaluate();
         };
-        let ObjectSelector::Each(each) = of.as_ref() else {
+        let Some((Actor::You, predicate)) = of.as_each_zone_card(ZoneType::Graveyard) else {
             return evaluate();
         };
-        let EachSelector {
-            clause,
-            controller: None,
-            except: None,
-            max_mana_value: None,
-            exact_mana_value: None,
-            max_toughness: None,
-            min_power: None,
-            could_produce: None,
-        } = each.as_ref()
-        else {
-            return evaluate();
-        };
-        let predicate = &clause.predicate;
         // ChosenCardType also reads only the types domain, but its leaf
         // consults the choice recorded on this particular source.
-        if !predicate.only_card_types()
-            || !predicate.leaves().is_empty()
-            || **clause != ObjectClause::graveyard_card_you_own(predicate.clone())
-        {
+        if !predicate.only_card_types() || !predicate.leaves().is_empty() {
             return evaluate();
         }
         if let Some((owner, prior, count)) = &self.0 {

@@ -2762,14 +2762,7 @@ impl Game {
         cast: &CastChoices,
         prohibitions: &[CastProhibition],
     ) -> Option<u8> {
-        if self.cast_source_prohibited(player, object)
-            || self.cast_zone_prohibits(
-                player,
-                object,
-                cast.profile,
-                cast.spell(&self.state[object]),
-            )
-        {
+        if self.cast_source_prohibited(player, object, cast) {
             return None;
         }
         if self.free_cast_offered(player, object, cast) {

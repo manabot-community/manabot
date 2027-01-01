@@ -1080,13 +1080,22 @@ impl Game {
         })
     }
 
-    /// The object's own "can't be cast". The player-wide
-    /// `nonmana_priority_locked` is checked separately, once per offer scan.
-    pub(super) fn cast_source_prohibited(&self, player: PlayerId, object: ObjectId) -> bool {
+    /// Restrictions on this spell. The player-wide lock is checked once per offer scan.
+    pub(super) fn cast_source_prohibited(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+    ) -> bool {
         self.functioning_object_statics(object).any(|ability| {
             matches!(ability, StaticAbility::CastOnlyIf(condition)
                 if !self.check_source_condition(condition, player, object))
-        })
+        }) || self.cast_zone_prohibits(
+            player,
+            object,
+            cast.profile,
+            cast.spell(&self.state[object]),
+        )
     }
 
     /// Even a separate permission must respect Fuse's own-hand restriction
@@ -2036,13 +2045,7 @@ impl Game {
         cast: CastChoices,
     ) -> Result<(), AgentError> {
         if self.nonmana_priority_locked(player)
-            || self.cast_source_prohibited(player, object)
-            || self.cast_zone_prohibits(
-                player,
-                object,
-                cast.profile,
-                cast.spell(&self.state[object]),
-            )
+            || self.cast_source_prohibited(player, object, &cast)
         {
             return Err(AgentError("casting this spell is prohibited".into()));
         }
