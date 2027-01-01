@@ -3161,31 +3161,26 @@ mod rulings_1 {
     }
 }
 
-/// Creature cards, part 1: combat, mill-and-select, and activated abilities.
 mod creatures_part_1 {
     use super::{pt, settle_targeting};
     use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup, pin_library_top, plant_in_graveyard},
-        inspect::{counters_of, hand, library_card, offered_cards, permanent_named, zone_of},
+        game::{
+            clear_summoning_sickness, five_color_setup, pin_library_top, plant_in_graveyard,
+            put_onto_battlefield, Scenario,
+        },
+        inspect::{
+            counters, hand, keywords, offered_cards, offered_targets, permanent_named, zone_of,
+        },
         play::{
-            activate, attack_with, bolt, enter_and_settle, enter_until_target, pass_until,
-            select_card, settle,
+            activate, bolt, choose, enter_and_settle, enter_until_target, pass_until, select_card,
+            settle,
         },
     };
     use managym::{
         agent::action::ActionSpaceKind,
         flow::turn::StepKind,
-        state::{
-            card::Keyword,
-            game_object::{PermanentId, Target},
-            permanent::CounterKind,
-            zone::ZoneType,
-        },
+        state::{card::Keyword, game_object::Target, zone::ZoneType},
     };
-
-    fn has(s: &crate::support::game::Scenario, id: PermanentId, keyword: Keyword) -> bool {
-        s.game().characteristics(id).keywords.has(keyword)
-    }
 
     #[test]
     fn aeronaut_cavalry_counters_another_soldier_you_control() {
@@ -3194,13 +3189,13 @@ mod creatures_part_1 {
         let theirs = s.force_permanent_on_battlefield(1, "Air Marshal");
         enter_until_target(&mut s, "Aeronaut Cavalry");
         let cavalry = permanent_named(&s, "Aeronaut Cavalry");
-        let offered = crate::support::inspect::offered_targets(&s);
+        let offered = offered_targets(&s);
         assert!(offered.contains(&Target::Permanent(mine)));
         assert!(!offered.contains(&Target::Permanent(theirs)), "you control");
         assert!(!offered.contains(&Target::Permanent(cavalry)), "another");
         assert!(s.choose_target(Target::Permanent(mine)));
         settle(&mut s);
-        assert_eq!(counters_of(&s, mine, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters(&s, mine), 1);
         assert_eq!(pt(&s, mine), (3, 2));
     }
 
@@ -3213,32 +3208,30 @@ mod creatures_part_1 {
         s.set_player_mana_pool(0, "3");
         s.game_mut().scenario_refresh_priority().unwrap();
         activate(&mut s, marshal, 0);
-        let offered = crate::support::inspect::offered_targets(&s);
+        let offered = offered_targets(&s);
         assert!(offered.contains(&Target::Permanent(marshal)));
         assert!(offered.contains(&Target::Permanent(theirs)));
         assert!(!offered.contains(&Target::Permanent(ogre)), "not a Soldier");
         settle_targeting(&mut s, Target::Permanent(theirs));
-        assert!(has(&s, theirs, Keyword::Flying));
+        assert!(keywords(&s, theirs).has(Keyword::Flying));
         s.advance_to_active_step(1, StepKind::Upkeep);
         settle(&mut s);
-        assert!(!has(&s, theirs, Keyword::Flying));
+        assert!(!keywords(&s, theirs).has(Keyword::Flying));
     }
 
-    fn chaplain_milling(top: &[&str]) -> crate::support::game::Scenario {
-        let mut names = vec!["Airlift Chaplain"];
+    fn mill_and_select(name: &str, top: &[&str]) -> Scenario {
+        let mut names = vec![name];
         names.extend_from_slice(top);
         let mut s = five_color_setup(&names);
         pin_library_top(&mut s, 0, top);
-        let id = library_card(&s, 0, "Airlift Chaplain");
-        crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
-        s.game_mut().scenario_refresh_priority().unwrap();
+        put_onto_battlefield(&mut s, 0, name);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         s
     }
 
     #[test]
     fn airlift_chaplain_offers_plains_and_cheap_creatures_only() {
-        let mut s = chaplain_milling(&["Craw Wurm", "Gray Ogre", "Plains"]);
-        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let s = mill_and_select("Airlift Chaplain", &["Craw Wurm", "Gray Ogre", "Plains"]);
         let names: Vec<String> = offered_cards(&s)
             .into_iter()
             .map(|o| s.game().state[o].name.to_string())
@@ -3251,8 +3244,7 @@ mod creatures_part_1 {
 
     #[test]
     fn airlift_chaplain_taking_a_card_skips_the_counter() {
-        let mut s = chaplain_milling(&["Craw Wurm", "Gray Ogre", "Plains"]);
-        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let mut s = mill_and_select("Airlift Chaplain", &["Craw Wurm", "Gray Ogre", "Plains"]);
         let ogre = offered_cards(&s)
             .into_iter()
             .find(|&o| s.game().state[o].name == "Gray Ogre")
@@ -3263,7 +3255,7 @@ mod creatures_part_1 {
             .iter()
             .any(|&o| s.game().state[o].name == "Gray Ogre"));
         let chaplain = permanent_named(&s, "Airlift Chaplain");
-        assert_eq!(counters_of(&s, chaplain, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(counters(&s, chaplain), 0);
     }
 
     #[test]
@@ -3272,7 +3264,7 @@ mod creatures_part_1 {
         pin_library_top(&mut s, 0, &["Craw Wurm", "Craw Wurm", "Craw Wurm"]);
         enter_and_settle(&mut s, "Airlift Chaplain");
         let chaplain = permanent_named(&s, "Airlift Chaplain");
-        assert_eq!(counters_of(&s, chaplain, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters(&s, chaplain), 1);
         assert_eq!(pt(&s, chaplain), (2, 2));
     }
 
@@ -3286,7 +3278,7 @@ mod creatures_part_1 {
         s.set_player_mana_pool(0, "2G");
         s.game_mut().scenario_refresh_priority().unwrap();
         activate(&mut s, animist, 0);
-        let offered = crate::support::inspect::offered_targets(&s);
+        let offered = offered_targets(&s);
         assert!(offered.contains(&Target::Permanent(ring)));
         assert!(
             !offered.contains(&Target::Permanent(mite)),
@@ -3304,20 +3296,16 @@ mod creatures_part_1 {
 
     #[test]
     fn airlift_chaplain_may_decline_a_legal_card_and_grow_instead() {
-        let mut s = chaplain_milling(&["Craw Wurm", "Gray Ogre", "Plains"]);
-        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        let declined = s
-            .action_space()
-            .actions
-            .iter()
-            .position(|a| !matches!(a, managym::agent::action::Action::SelectCard { .. }));
-        s.step_action(declined.expect("a way to decline"));
+        let mut s = mill_and_select("Airlift Chaplain", &["Craw Wurm", "Gray Ogre", "Plains"]);
+        choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
         settle(&mut s);
         assert!(!hand(&s, 0)
             .iter()
             .any(|&o| s.game().state[o].name == "Gray Ogre"));
         let chaplain = permanent_named(&s, "Airlift Chaplain");
-        assert_eq!(counters_of(&s, chaplain, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters(&s, chaplain), 1);
         assert_eq!(
             s.zone_size(0, ZoneType::Graveyard),
             3,
@@ -3327,8 +3315,10 @@ mod creatures_part_1 {
 
     #[test]
     fn airlift_chaplain_returns_a_nonbasic_plains() {
-        let mut s = chaplain_milling(&["Craw Wurm", "Hallowed Fountain", "Craw Wurm"]);
-        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let mut s = mill_and_select(
+            "Airlift Chaplain",
+            &["Craw Wurm", "Hallowed Fountain", "Craw Wurm"],
+        );
         let fountain = offered_cards(&s)
             .into_iter()
             .find(|&o| s.game().state[o].name == "Hallowed Fountain")
@@ -3342,36 +3332,28 @@ mod creatures_part_1 {
 
     #[test]
     fn blanchwood_prowler_may_decline_a_milled_land_and_grow_instead() {
-        let mut s = five_color_setup(&["Blanchwood Prowler", "Forest", "Gray Ogre"]);
-        pin_library_top(&mut s, 0, &["Gray Ogre", "Forest", "Gray Ogre"]);
-        let id = library_card(&s, 0, "Blanchwood Prowler");
-        crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        let declined = s
-            .action_space()
-            .actions
-            .iter()
-            .position(|a| !matches!(a, managym::agent::action::Action::SelectCard { .. }));
-        s.step_action(declined.expect("a way to decline"));
+        let mut s = mill_and_select("Blanchwood Prowler", &["Gray Ogre", "Forest", "Gray Ogre"]);
+        choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
         settle(&mut s);
         assert!(!hand(&s, 0)
             .iter()
             .any(|&o| s.game().state[o].name == "Forest"));
         let prowler = permanent_named(&s, "Blanchwood Prowler");
-        assert_eq!(counters_of(&s, prowler, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters(&s, prowler), 1);
     }
 
     #[test]
     fn alloy_animist_on_an_artifact_land_keeps_land_alongside_artifact_and_creature() {
         let mut s = five_color_setup(&["Alloy Animist", "Silverbluff Bridge"]);
         let animist = s.force_permanent_on_battlefield(0, "Alloy Animist");
-        let citadel = s.force_permanent_on_battlefield(0, "Silverbluff Bridge");
+        let bridge = s.force_permanent_on_battlefield(0, "Silverbluff Bridge");
         s.set_player_mana_pool(0, "2G");
         s.game_mut().scenario_refresh_priority().unwrap();
         activate(&mut s, animist, 0);
-        settle_targeting(&mut s, Target::Permanent(citadel));
-        let c = s.game().characteristics(citadel);
+        settle_targeting(&mut s, Target::Permanent(bridge));
+        let c = s.game().characteristics(bridge);
         assert!(c.types.is_creature() && c.types.is_artifact() && c.types.is_land());
         assert_eq!(c.pt(), (4, 4));
     }
@@ -3446,11 +3428,11 @@ mod creatures_part_1 {
             let wanted = if keyword == Keyword::Flying { 0 } else { 3 };
             crate::support::play::choose_mode(&mut s, wanted);
             settle(&mut s);
-            assert!(has(&s, avenger, keyword));
+            assert!(keywords(&s, avenger).has(keyword));
             assert_eq!(pt(&s, avenger), (4 - i as i32, 4 - i as i32));
         }
-        assert!(has(&s, avenger, Keyword::Flying), "keywords stack");
-        assert!(!has(&s, avenger, Keyword::Vigilance));
+        assert!(keywords(&s, avenger).has(Keyword::Flying), "keywords stack");
+        assert!(!keywords(&s, avenger).has(Keyword::Vigilance));
     }
 
     #[test]
@@ -3480,7 +3462,7 @@ mod creatures_part_1 {
         let blocks = blocks_against(&mut s, sprite);
         assert!(blocks.iter().any(|(b, a)| *b == ogre && a == &vec![sprite]));
         assert!(
-            blocks.iter().all(|(b, a)| *b != mite || a.is_empty()),
+            blocks.iter().any(|(b, a)| *b == mite && a.is_empty()),
             "artifact creature"
         );
     }
@@ -3493,18 +3475,13 @@ mod creatures_part_1 {
         s.game_mut().scenario_refresh_priority().unwrap();
         activate(&mut s, sprite, 0);
         settle(&mut s);
-        assert_eq!(counters_of(&s, sprite, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(counters(&s, sprite), 2);
         assert_eq!(pt(&s, sprite), (4, 4));
     }
 
     #[test]
     fn blanchwood_prowler_takes_a_milled_land_or_grows() {
-        let mut s = five_color_setup(&["Blanchwood Prowler", "Forest", "Gray Ogre"]);
-        pin_library_top(&mut s, 0, &["Gray Ogre", "Forest", "Gray Ogre"]);
-        let id = library_card(&s, 0, "Blanchwood Prowler");
-        crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let mut s = mill_and_select("Blanchwood Prowler", &["Gray Ogre", "Forest", "Gray Ogre"]);
         let offered = offered_cards(&s);
         assert_eq!(offered.len(), 1, "only the land");
         select_card(&mut s, offered[0]);
@@ -3513,13 +3490,13 @@ mod creatures_part_1 {
             .iter()
             .any(|&o| s.game().state[o].name == "Forest"));
         let prowler = permanent_named(&s, "Blanchwood Prowler");
-        assert_eq!(counters_of(&s, prowler, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(counters(&s, prowler), 0);
 
         let mut s = five_color_setup(&["Blanchwood Prowler", "Gray Ogre"]);
         pin_library_top(&mut s, 0, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
         enter_and_settle(&mut s, "Blanchwood Prowler");
         let prowler = permanent_named(&s, "Blanchwood Prowler");
-        assert_eq!(counters_of(&s, prowler, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters(&s, prowler), 1);
     }
 
     #[test]
@@ -3557,7 +3534,6 @@ mod creatures_part_1 {
         crate::support::game::move_card(&mut s, ogre, ZoneType::Library);
         settle(&mut s);
         assert_eq!(s.life(1), 20);
-        let _ = attack_with;
     }
 }
 
@@ -3568,7 +3544,9 @@ mod creatures_part_2 {
             clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
             force_new_card_in_hand, plant_in_graveyard, put_onto_battlefield,
         },
-        inspect::{can_activate, can_cast, hand, offered_cards, permanent_named, tapped, zone_of},
+        inspect::{
+            can_activate, can_cast, hand, keywords, offered_cards, permanent_named, tapped, zone_of,
+        },
         play::{
             activate, activate_card, attack_with, choose_mode, pass_until, pay_or_decline, settle,
         },
@@ -3578,14 +3556,10 @@ mod creatures_part_2 {
         flow::turn::StepKind,
         state::{
             card::Keyword,
-            game_object::{PermanentId, PlayerId, Target},
+            game_object::{PlayerId, Target},
             zone::ZoneType,
         },
     };
-
-    fn has(s: &crate::support::game::Scenario, id: PermanentId, keyword: Keyword) -> bool {
-        s.game().characteristics(id).keywords.has(keyword)
-    }
 
     fn enter_modal(name: &str, mode: usize) -> crate::support::game::Scenario {
         let mut s = five_color_setup(&[name, "Gray Ogre"]);
@@ -3611,7 +3585,7 @@ mod creatures_part_2 {
         choose_mode(&mut s, 1);
         settle_targeting(&mut s, Target::Permanent(ogre));
         assert_eq!(pt(&s, ogre), (3, 3));
-        assert!(has(&s, ogre, Keyword::Trample) && has(&s, ogre, Keyword::Haste));
+        assert!(keywords(&s, ogre).has(Keyword::Trample) && keywords(&s, ogre).has(Keyword::Haste));
     }
 
     #[test]
@@ -3643,14 +3617,14 @@ mod creatures_part_2 {
     }
 
     #[test]
-    fn artificers_dragon_unearths_with_haste_and_is_exiled_when_it_dies() {
-        let mut s = five_color_setup(&["Artificer's Dragon", "Lightning Bolt"]);
+    fn artificers_dragon_unearths_with_haste_and_is_exiled_at_end_step() {
+        let mut s = five_color_setup(&["Artificer's Dragon"]);
         let card = plant_in_graveyard(&mut s, 0, "Artificer's Dragon");
         s.set_player_mana_pool(0, "3RR");
         activate_card(&mut s, card, 1);
         settle(&mut s);
         let dragon = permanent_named(&s, "Artificer's Dragon");
-        assert!(has(&s, dragon, Keyword::Haste));
+        assert!(keywords(&s, dragon).has(Keyword::Haste));
         s.advance_to_active_step(1, StepKind::Upkeep);
         settle(&mut s);
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
@@ -3671,14 +3645,14 @@ mod creatures_part_2 {
     }
 
     #[test]
-    fn ashnods_harvester_unearths_and_attacks_immediately() {
+    fn ashnods_harvester_unearths_with_haste() {
         let mut s = five_color_setup(&["Ashnod's Harvester"]);
         let card = plant_in_graveyard(&mut s, 0, "Ashnod's Harvester");
         s.set_player_mana_pool(0, "1B");
         activate_card(&mut s, card, 0);
         settle(&mut s);
         let harvester = permanent_named(&s, "Ashnod's Harvester");
-        assert!(has(&s, harvester, Keyword::Haste));
+        assert!(keywords(&s, harvester).has(Keyword::Haste));
         assert_eq!(pt(&s, harvester), (3, 1));
     }
 
@@ -3879,38 +3853,14 @@ mod creatures_part_2 {
         let mut s2 = s.clone();
         s2.allow_priority_floats();
         let own = s2.game().permanent_object(stalwart).unwrap();
-        let i = s2
-            .action_space()
-            .actions
-            .iter()
-            .position(|a| {
-                matches!(
-                    a,
-                    managym::agent::action::Action::TapForMana { permanent, .. }
-                        | managym::agent::action::Action::ActivateAbility { permanent, .. }
-                        if *permanent == stalwart
-                )
-            })
-            .expect("the Stalwart's mana ability is offered");
-        s2.step_action(i);
-        for _ in 0..4 {
-            let selectable: Vec<_> = s2
-                .action_space()
-                .actions
-                .iter()
-                .filter_map(|a| match a {
-                    managym::agent::action::Action::SelectCard { object, .. } => Some(*object),
-                    _ => None,
-                })
-                .collect();
-            assert!(
-                !selectable.contains(&own),
-                "Stalwart is not its own partner"
-            );
-            if selectable.is_empty() {
-                break;
-            }
-            s2.step_action(0);
+        crate::support::play::tap_for_mana(&mut s2, stalwart);
+        let selectable = offered_cards(&s2);
+        assert!(
+            !selectable.contains(&own),
+            "Stalwart is not its own partner"
+        );
+        if !selectable.is_empty() {
+            crate::support::play::select_card(&mut s2, crate::support::inspect::card_of(&s, sword));
         }
         assert!(tapped(&s2, sword), "{:?}", s2.action_space());
 
@@ -3995,12 +3945,9 @@ mod creatures_part_2 {
         clear_summoning_sickness(&mut s, wall);
         s.set_player_mana_pool(0, "2");
         s.game_mut().scenario_refresh_priority().unwrap();
-        let library = s.zone_size(0, ZoneType::Library);
         activate(&mut s, wall, 0);
-        crate::support::play::resolve_top(&mut s);
-        settle(&mut s);
+        crate::assert_surveil_one(&mut s);
         assert!(tapped(&s, wall));
-        assert!(s.zone_size(0, ZoneType::Library) >= library - 1);
     }
 
     #[test]
@@ -4025,7 +3972,7 @@ mod creatures_part_2 {
         activate_card(&mut s, card, 1);
         settle(&mut s);
         let courier = permanent_named(&s, "Combat Courier");
-        assert!(has(&s, courier, Keyword::Haste));
+        assert!(keywords(&s, courier).has(Keyword::Haste));
         s.set_player_mana_pool(0, "2");
         s.game_mut().scenario_refresh_priority().unwrap();
         let before = hand(&s, 0).len();
@@ -4046,8 +3993,14 @@ mod creatures_part_3 {
             clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand, move_card,
             plant_in_graveyard, put_onto_battlefield, Scenario,
         },
-        inspect::{counters, hand, now, offered_targets, permanent_named, permanent_of, zone_of},
-        play::{activate, cast_card, cast_profile, cast_profiles, choose_mode},
+        inspect::{
+            can_cast, counters, hand, keywords, now, offered_cards, offered_targets,
+            permanent_named, permanent_of, zone_of,
+        },
+        play::{
+            activate, cast_card, cast_profile, cast_profiles, choose_mode, pass_until, resolve_top,
+            select_card, settle,
+        },
     };
     use managym::{
         agent::action::ActionSpaceKind,
@@ -4060,19 +4013,15 @@ mod creatures_part_3 {
         },
     };
 
-    fn has(s: &Scenario, id: PermanentId, keyword: Keyword) -> bool {
-        s.game().characteristics(id).keywords.has(keyword)
-    }
-
     /// Cast `name` from hand with exactly `pool` (no lands), announcing `x`
-    /// when the spell asks, and return the card.
+    /// when the spell asks.
     fn cast_with(
         s: &mut Scenario,
         name: &str,
         profile: Option<SpellProfile>,
         pool: &str,
         x: usize,
-    ) -> ObjectId {
+    ) {
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         let card = force_new_card_in_hand(s, 0, name);
         s.set_player_mana_pool(0, pool);
@@ -4083,44 +4032,10 @@ mod creatures_part_3 {
         if s.action_space().kind == ActionSpaceKind::Modal {
             choose_mode(s, x);
         }
-        card
     }
 
-    fn settle_all(s: &mut Scenario) {
-        let mut chosen = Vec::new();
-        for _ in 0..100 {
-            match s.action_space().kind {
-                ActionSpaceKind::ChooseTarget => {
-                    let target = offered_targets(s).into_iter().find(|t| !chosen.contains(t));
-                    match target {
-                        Some(target) if s.choose_target(target) => chosen.push(target),
-                        _ => {
-                            let done = s.action_space().actions.iter().position(|a| {
-                                !matches!(a, managym::agent::action::Action::ChooseTarget { .. })
-                            });
-                            s.step_action(done.expect("a way to finish choosing"));
-                        }
-                    }
-                }
-                ActionSpaceKind::OrderTriggers | ActionSpaceKind::Discard => s.step_action(0),
-                ActionSpaceKind::Priority
-                    if s.game().state.stack_objects.is_empty()
-                        && s.game().state.pending_triggers.is_empty()
-                        && s.game().state.suspended_decision.is_none() =>
-                {
-                    return
-                }
-                ActionSpaceKind::Modal => s.step_action(0),
-                _ => s.pass_priority(),
-            }
-        }
-        panic!("did not settle");
-    }
-
-    fn setup(names: &[&str]) -> Scenario {
-        let mut names = names.to_vec();
-        names.push("Gray Ogre");
-        let mut s = five_color_unfunded_setup(&names);
+    fn serpent_setup() -> Scenario {
+        let mut s = five_color_unfunded_setup(&["Bladecoil Serpent", "Gray Ogre"]);
         for _ in 0..3 {
             force_new_card_in_hand(&mut s, 1, "Gray Ogre");
         }
@@ -4130,10 +4045,10 @@ mod creatures_part_3 {
     // Bladecoil Serpent ----------------------------------------------------
 
     fn enter_serpent(pool: &str, x: usize) -> (Scenario, usize, usize) {
-        let mut s = setup(&["Bladecoil Serpent", "Gray Ogre"]);
+        let mut s = serpent_setup();
         let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
         cast_with(&mut s, "Bladecoil Serpent", None, pool, x);
-        settle_all(&mut s);
+        settle(&mut s);
         (s, mine, theirs)
     }
 
@@ -4145,7 +4060,10 @@ mod creatures_part_3 {
         assert_eq!(hand(&s, 0).len(), mine + 1);
         assert_eq!(hand(&s, 1).len(), theirs - 1);
         assert_eq!(pt(&s, serpent), (6, 4));
-        assert!(has(&s, serpent, Keyword::Trample) && has(&s, serpent, Keyword::Haste));
+        assert!(
+            keywords(&s, serpent).has(Keyword::Trample)
+                && keywords(&s, serpent).has(Keyword::Haste)
+        );
 
         // Four red is two pairs; the odd leftovers round down.
         let (s, mine, theirs) = enter_serpent("RRRRUU", 0);
@@ -4161,7 +4079,10 @@ mod creatures_part_3 {
         let serpent = permanent_named(&s, "Bladecoil Serpent");
         assert_eq!((hand(&s, 0).len(), hand(&s, 1).len()), (mine, theirs));
         assert_eq!(pt(&s, serpent), (5, 4));
-        assert!(!has(&s, serpent, Keyword::Trample) && !has(&s, serpent, Keyword::Haste));
+        assert!(
+            !keywords(&s, serpent).has(Keyword::Trample)
+                && !keywords(&s, serpent).has(Keyword::Haste)
+        );
     }
 
     #[test]
@@ -4175,81 +4096,75 @@ mod creatures_part_3 {
 
     #[test]
     fn bladecoil_serpent_entering_without_a_cast_spent_nothing() {
-        let mut s = setup(&["Bladecoil Serpent"]);
+        let mut s = serpent_setup();
         let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
         let serpent = put_onto_battlefield(&mut s, 0, "Bladecoil Serpent");
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!((hand(&s, 0).len(), hand(&s, 1).len()), (mine, theirs));
         assert_eq!(pt(&s, serpent), (5, 4));
-        assert!(!has(&s, serpent, Keyword::Haste));
+        assert!(!keywords(&s, serpent).has(Keyword::Haste));
     }
 
     /// Cast `name` with `pool`, spending exactly the
-    /// listed colors (CR 601.2h) in order, then settle the entering triggers.
-    fn cast_spending(s: &mut Scenario, name: &str, pool: &str, spends: &[char]) {
+    /// listed colors (CR 601.2h) in order, then leave the spell on the stack.
+    fn cast_spending(s: &mut Scenario, name: &str, pool: &str, spends: &str) {
         let card = force_new_card_in_hand(s, 0, name);
         s.set_player_mana_pool(0, pool);
         cast_card(s, card);
         if s.action_space().kind == ActionSpaceKind::Modal {
             choose_mode(s, 0);
         }
-        for color in spends {
+        for color in spends.chars() {
             let prefix = format!("Spend {{{color}}}");
             crate::support::play::spend_named(s, |label| label.starts_with(&prefix));
         }
-        settle_all(s);
     }
 
     #[test]
     fn bladecoil_serpent_manual_payment_chooses_which_colors_are_spent() {
         // Eight mana in the pool, six owed: the spender, not the engine,
         // decides that the red pair is left floating.
-        let mut s = setup(&["Bladecoil Serpent", "Gray Ogre"]);
+        let mut s = serpent_setup();
         let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
-        cast_spending(
-            &mut s,
-            "Bladecoil Serpent",
-            "UUBBRRGG",
-            &['G', 'G', 'U', 'U', 'B', 'B'],
-        );
+        cast_spending(&mut s, "Bladecoil Serpent", "UUBBRRGG", "GGUUBB");
+        settle(&mut s);
         let serpent = permanent_named(&s, "Bladecoil Serpent");
         assert_eq!(
             (hand(&s, 0).len(), hand(&s, 1).len()),
             (mine + 1, theirs - 1)
         );
         assert_eq!(pt(&s, serpent), (5, 4), "no red pair: no bonus");
-        assert!(!has(&s, serpent, Keyword::Trample) && !has(&s, serpent, Keyword::Haste));
+        assert!(
+            !keywords(&s, serpent).has(Keyword::Trample)
+                && !keywords(&s, serpent).has(Keyword::Haste)
+        );
 
         // The same pool spent on red instead yields only the red pairs.
-        let mut s = setup(&["Bladecoil Serpent", "Gray Ogre"]);
+        let mut s = serpent_setup();
         let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
-        cast_spending(
-            &mut s,
-            "Bladecoil Serpent",
-            "UUBBRRGG",
-            &['R', 'R', 'G', 'G', 'U', 'B'],
-        );
+        cast_spending(&mut s, "Bladecoil Serpent", "UUBBRRGG", "RRGGUB");
+        settle(&mut s);
         let serpent = permanent_named(&s, "Bladecoil Serpent");
         assert_eq!((hand(&s, 0).len(), hand(&s, 1).len()), (mine, theirs));
         assert_eq!(pt(&s, serpent), (6, 4));
-        assert!(has(&s, serpent, Keyword::Trample) && has(&s, serpent, Keyword::Haste));
+        assert!(
+            keywords(&s, serpent).has(Keyword::Trample)
+                && keywords(&s, serpent).has(Keyword::Haste)
+        );
     }
 
     #[test]
     fn clay_champion_manual_payment_chooses_which_colors_are_spent() {
-        let mut s = five_color_unfunded_setup(&["Clay Champion", "Gray Ogre"]);
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        cast_spending(&mut s, "Clay Champion", "GGWWRR", &['G', 'G', 'R', 'R']);
-        let champion = permanent_named(&s, "Clay Champion");
-        assert_eq!(counters(&s, champion), 3, "one green pair");
-        assert_eq!(counters(&s, ogre), 0, "no white pair");
-
-        let mut s = five_color_unfunded_setup(&["Clay Champion", "Gray Ogre"]);
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        cast_spending(&mut s, "Clay Champion", "GGWWRR", &['W', 'W', 'R', 'R']);
-        let champion = permanent_named(&s, "Clay Champion");
-        assert_eq!(counters(&s, champion), 0, "no green pair");
-        assert_eq!(counters(&s, ogre), 1, "one white pair");
+        for (spends, own, other) in [("GGRR", 3, 0), ("WWRR", 0, 1)] {
+            let mut s = five_color_unfunded_setup(&["Clay Champion", "Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            cast_spending(&mut s, "Clay Champion", "GGWWRR", spends);
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            settle(&mut s);
+            assert_eq!(counters(&s, permanent_named(&s, "Clay Champion")), own);
+            assert_eq!(counters(&s, ogre), other);
+        }
     }
 
     // Clay Champion --------------------------------------------------------
@@ -4260,7 +4175,11 @@ mod creatures_part_3 {
             .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
             .collect();
         cast_with(&mut s, "Clay Champion", None, pool, x);
-        settle_all(&mut s);
+        for &ally in &allies {
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(ally)));
+        }
+        settle(&mut s);
         (s, allies)
     }
 
@@ -4297,39 +4216,14 @@ mod creatures_part_3 {
         let mut s = five_color_unfunded_setup(&["Clay Champion", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         cast_with(&mut s, "Clay Champion", None, "GGWW", 0);
-        let mut saw_targets = false;
-        for _ in 0..30 {
-            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
-                let offered = offered_targets(&s);
-                let me = permanent_named_opt(&s);
-                assert!(me.is_none_or(|me| !offered.contains(&Target::Permanent(me))));
-                assert!(offered.contains(&Target::Permanent(ogre)));
-                saw_targets = true;
-                // Stop choosing: the clause allows zero targets.
-                let done = s.action_space().actions.iter().position(|a| {
-                    !matches!(a, managym::agent::action::Action::ChooseTarget { .. })
-                });
-                match done {
-                    Some(index) => s.step_action(index),
-                    None => panic!("no way to finish choosing"),
-                }
-            } else if s.action_space().kind == ActionSpaceKind::OrderTriggers {
-                s.step_action(0);
-            } else if s.game().state.stack_objects.is_empty() {
-                break;
-            } else {
-                s.pass_priority();
-            }
-        }
-        assert!(saw_targets);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert_eq!(offered_targets(&s), [Target::Permanent(ogre)]);
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
+        settle(&mut s);
         assert_eq!(counters(&s, ogre), 0);
         assert_eq!(counters(&s, permanent_named(&s, "Clay Champion")), 3);
-    }
-
-    fn permanent_named_opt(s: &Scenario) -> Option<PermanentId> {
-        s.battlefield_permanents_named(0, "Clay Champion")
-            .first()
-            .copied()
     }
 
     #[test]
@@ -4337,7 +4231,7 @@ mod creatures_part_3 {
         let mut s = five_color_unfunded_setup(&["Clay Champion", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let champion = put_onto_battlefield(&mut s, 0, "Clay Champion");
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(counters(&s, champion), 0);
         assert_eq!(counters(&s, ogre), 0);
     }
@@ -4372,7 +4266,15 @@ mod creatures_part_3 {
                 Keyword::Vigilance,
             ),
         ] {
-            for prototype in [true, false] {
+            for (profile, pool, want_pt, colors) in [
+                (
+                    SpellProfile::Prototype,
+                    proto_pool,
+                    proto_pt,
+                    vec![proto_color],
+                ),
+                (SpellProfile::Front, "7", full_pt, vec![]),
+            ] {
                 let mut s = five_color_unfunded_setup(&[name]);
                 let card = force_new_card_in_hand(&mut s, 0, name);
                 s.game_mut().mana_payment[0] = ManaPayment::Auto;
@@ -4381,32 +4283,12 @@ mod creatures_part_3 {
                     Vec::<SpellProfile>::new(),
                     "{name} is unaffordable with an empty pool"
                 );
-                s.set_player_mana_pool(0, if prototype { proto_pool } else { "7" });
-                assert_eq!(
-                    cast_profiles(&mut s, card),
-                    [if prototype {
-                        SpellProfile::Prototype
-                    } else {
-                        SpellProfile::Front
-                    }]
-                );
-                cast_profile(
-                    &mut s,
-                    card,
-                    if prototype {
-                        SpellProfile::Prototype
-                    } else {
-                        SpellProfile::Front
-                    },
-                );
-                settle_all(&mut s);
+                s.set_player_mana_pool(0, pool);
+                assert_eq!(cast_profiles(&mut s, card), [profile]);
+                cast_profile(&mut s, card, profile);
+                settle(&mut s);
                 let id = permanent_named(&s, name);
-                let (want_pt, colors) = if prototype {
-                    (proto_pt, vec![proto_color])
-                } else {
-                    (full_pt, vec![])
-                };
-                assert_eq!(pt(&s, id), want_pt, "{name} prototype={prototype}");
+                assert_eq!(pt(&s, id), want_pt, "{name} {profile:?}");
                 assert_eq!(
                     s.game()
                         .characteristics(id)
@@ -4416,7 +4298,7 @@ mod creatures_part_3 {
                         .collect::<Vec<_>>(),
                     colors
                 );
-                assert!(has(&s, id, keyword));
+                assert!(keywords(&s, id).has(keyword));
             }
         }
     }
@@ -4431,7 +4313,7 @@ mod creatures_part_3 {
             "2R",
             0,
         );
-        settle_all(&mut s);
+        settle(&mut s);
         let card = crate::support::inspect::card_of(&s, permanent_named(&s, "Blitz Automaton"));
         let exiled = move_card(&mut s, card, ZoneType::Exile);
         let back = move_card(&mut s, exiled, ZoneType::Battlefield);
@@ -4443,10 +4325,10 @@ mod creatures_part_3 {
     #[test]
     fn combat_thresher_draws_on_either_profile() {
         for (profile, pool) in [(SpellProfile::Prototype, "2W"), (SpellProfile::Front, "7")] {
-            let mut s = setup(&["Combat Thresher"]);
+            let mut s = five_color_unfunded_setup(&["Combat Thresher"]);
             let before = hand(&s, 0).len();
             cast_with(&mut s, "Combat Thresher", Some(profile), pool, 0);
-            settle_all(&mut s);
+            settle(&mut s);
             assert_eq!(hand(&s, 0).len(), before + 1, "{profile:?}");
         }
     }
@@ -4459,7 +4341,7 @@ mod creatures_part_3 {
         ] {
             let mut s = five_color_unfunded_setup(&["Boulderbranch Golem"]);
             cast_with(&mut s, "Boulderbranch Golem", Some(profile), pool, 0);
-            settle_all(&mut s);
+            settle(&mut s);
             s.assert_life(0, 20 + life);
         }
         // Ruling 69de31b22e04: it left first, so its last power on the
@@ -4472,19 +4354,10 @@ mod creatures_part_3 {
             "3G",
             0,
         );
-        for _ in 0..20 {
-            if !s.game().state.pending_triggers.is_empty()
-                || s.battlefield_permanents_named(0, "Boulderbranch Golem")
-                    .len()
-                    == 1
-            {
-                break;
-            }
-            s.pass_priority();
-        }
+        resolve_top(&mut s);
         let card = crate::support::inspect::card_of(&s, permanent_named(&s, "Boulderbranch Golem"));
         move_card(&mut s, card, ZoneType::Exile);
-        settle_all(&mut s);
+        settle(&mut s);
         s.assert_life(0, 23);
     }
 
@@ -4511,7 +4384,7 @@ mod creatures_part_3 {
 
     // Arcane Proxy ---------------------------------------------------------
 
-    fn proxy_targets(profile: SpellProfile, pool: &str) -> (Scenario, Vec<ObjectId>) {
+    fn proxy_targets(profile: SpellProfile, pool: &str) -> (Scenario, ObjectId, ObjectId) {
         let mut s = five_color_unfunded_setup(&[
             "Arcane Proxy",
             "Lightning Bolt",
@@ -4523,78 +4396,42 @@ mod creatures_part_3 {
         let dear = plant_in_graveyard(&mut s, 0, "Ancestral Reminiscence");
         let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
         cast_with(&mut s, "Arcane Proxy", Some(profile), pool, 0);
-        for _ in 0..20 {
-            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
-                break;
-            }
-            s.pass_priority();
-        }
-        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
-        let offered: Vec<_> = offered_targets(&s)
-            .into_iter()
-            .filter_map(|t| match t {
-                Target::GraveyardCard(card) => Some(card),
-                _ => None,
-            })
-            .collect();
-        assert!(!offered.contains(&ogre), "only instants and sorceries");
-        assert_eq!(cheap, cheap);
-        (s, vec![cheap, dear])
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(
+            !offered_targets(&s).contains(&Target::GraveyardCard(ogre)),
+            "only instants and sorceries"
+        );
+        (s, cheap, dear)
     }
 
     #[test]
     fn arcane_proxy_reads_its_own_power_for_the_target_limit() {
-        let (s, cards) = proxy_targets(SpellProfile::Prototype, "1UU");
+        let (s, bolt, reminiscence) = proxy_targets(SpellProfile::Prototype, "1UU");
         let offered = offered_targets(&s);
-        assert!(offered.contains(&Target::GraveyardCard(cards[0])));
-        assert!(!offered.contains(&Target::GraveyardCard(cards[1])));
-        let (s, cards) = proxy_targets(SpellProfile::Front, "7");
+        assert!(offered.contains(&Target::GraveyardCard(bolt)));
+        assert!(!offered.contains(&Target::GraveyardCard(reminiscence)));
+        let (s, bolt, reminiscence) = proxy_targets(SpellProfile::Front, "7");
         let offered = offered_targets(&s);
-        assert!(offered.contains(&Target::GraveyardCard(cards[0])));
-        assert!(offered.contains(&Target::GraveyardCard(cards[1])));
+        assert!(offered.contains(&Target::GraveyardCard(bolt)));
+        assert!(offered.contains(&Target::GraveyardCard(reminiscence)));
     }
 
     #[test]
     fn arcane_proxy_exiles_the_card_and_casts_its_copy_for_free() {
-        let (mut s, cards) = proxy_targets(SpellProfile::Prototype, "1UU");
+        let (mut s, bolt, _) = proxy_targets(SpellProfile::Prototype, "1UU");
         let opponent = s.life(1);
-        assert!(s.choose_target(Target::GraveyardCard(cards[0])));
-        for _ in 0..20 {
-            match s.action_space().kind {
-                ActionSpaceKind::LookAndSelect => {
-                    let copy = s
-                        .action_space()
-                        .actions
-                        .iter()
-                        .find_map(|a| match a {
-                            managym::agent::action::Action::SelectCard { object, .. } => {
-                                Some(*object)
-                            }
-                            _ => None,
-                        })
-                        .expect("the copy is offered");
-                    crate::support::play::select_card(&mut s, copy);
-                }
-                ActionSpaceKind::ChooseTarget => {
-                    assert!(s.choose_target(Target::Player(PlayerId(1))));
-                }
-                _ if s.game().state.stack_objects.is_empty() => break,
-                _ => s.pass_priority(),
-            }
-            if s.life(1) != opponent {
-                break;
-            }
-        }
-        settle_all(&mut s);
+        assert!(s.choose_target(Target::GraveyardCard(bolt)));
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        proxy_cast_copy(&mut s, "", Some(Target::Player(PlayerId(1))));
         assert_eq!(s.life(1), opponent - 3, "Lightning Bolt's copy resolved");
-        assert_eq!(zone_of(&s, now(&s, cards[0])), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Exile));
     }
 
     #[test]
     fn arcane_proxy_target_becomes_illegal_when_its_power_shrinks_below_the_card() {
-        let (mut s, cards) = proxy_targets(SpellProfile::Front, "7");
+        let (mut s, _, reminiscence) = proxy_targets(SpellProfile::Front, "7");
         let proxy = permanent_named(&s, "Arcane Proxy");
-        assert!(s.choose_target(Target::GraveyardCard(cards[1])));
+        assert!(s.choose_target(Target::GraveyardCard(reminiscence)));
         let aura = s.force_permanent_on_battlefield(1, "Dead Weight");
         s.game_mut().state.permanents[aura]
             .as_mut()
@@ -4603,9 +4440,9 @@ mod creatures_part_3 {
             crate::support::inspect::permanent(&s, proxy).object,
         ));
         assert_eq!(pt(&s, proxy).0, 2);
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(
-            zone_of(&s, now(&s, cards[1])),
+            zone_of(&s, now(&s, reminiscence)),
             Some(ZoneType::Graveyard),
             "illegal target: not exiled, no copy"
         );
@@ -4626,64 +4463,36 @@ mod creatures_part_3 {
         }
         let card = plant_in_graveyard(&mut s, 0, spell);
         cast_with(&mut s, "Arcane Proxy", Some(SpellProfile::Front), "7", 0);
-        for _ in 0..20 {
-            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
-                break;
-            }
-            s.pass_priority();
-        }
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::GraveyardCard(card)));
-        for _ in 0..20 {
-            if s.action_space().kind == ActionSpaceKind::LookAndSelect {
-                return (s, card);
-            }
-            s.pass_priority();
-        }
-        panic!("no copy window: {:?}", s.action_space());
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        (s, card)
     }
 
-    /// Accept the copy, then answer every choice with its first option while
-    /// recording each offer label; returns once the stack is empty.
-    fn proxy_cast_copy(s: &mut Scenario) -> Vec<String> {
-        proxy_cast_copy_preferring(s, "", None)
-    }
-
-    /// Like `proxy_cast_copy`, but answers with the first offer whose label
-    /// contains `prefer` when there is one.
-    fn proxy_cast_copy_preferring(
-        s: &mut Scenario,
-        prefer: &str,
-        target: Option<Target>,
-    ) -> Vec<String> {
+    fn proxy_cast_copy(s: &mut Scenario, prefer: &str, target: Option<Target>) -> Vec<String> {
         use crate::support::inspect::offer_labels;
-        let copy = s
-            .action_space()
-            .actions
-            .iter()
-            .find_map(|a| match a {
-                managym::agent::action::Action::SelectCard { object, .. } => Some(*object),
-                _ => None,
-            })
-            .expect("the copy is offered");
-        crate::support::play::select_card(s, copy);
+        let [copy] = offered_cards(s)[..] else {
+            panic!("expected one copy")
+        };
+        select_card(s, copy);
         let mut seen = Vec::new();
         for _ in 0..60 {
             let labels = offer_labels(s);
-            let preferred = labels
-                .iter()
-                .position(|l| !prefer.is_empty() && l.contains(prefer));
+            let preferred = labels.iter().position(|l| l.contains(prefer));
             seen.extend(labels);
             if let (Some(target), ActionSpaceKind::ChooseTarget) = (target, s.action_space().kind) {
                 assert!(s.choose_target(target), "{target:?} is a legal target");
                 continue;
             }
             match s.action_space().kind {
-                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => break,
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => {
+                    return seen
+                }
                 ActionSpaceKind::Priority => s.pass_priority(),
                 _ => s.step_action(preferred.unwrap_or(0)),
             }
         }
-        seen
+        panic!("copy did not resolve: {seen:?}")
     }
 
     /// CR 118.9: "without paying its mana cost" bars alternative costs.
@@ -4692,7 +4501,7 @@ mod creatures_part_3 {
         let (mut s, _) = proxy_copy_window("Snuff Out", &[(0, "Swamp"), (1, "Gray Ogre")]);
         let ogre = s.battlefield_permanents_named(1, "Gray Ogre")[0];
         let life = s.life(0);
-        let seen = proxy_cast_copy_preferring(&mut s, "", Some(Target::Permanent(ogre)));
+        let seen = proxy_cast_copy(&mut s, "", Some(Target::Permanent(ogre)));
         assert!(
             !seen.iter().any(|l| l.to_lowercase().contains("life")),
             "{seen:?}"
@@ -4707,7 +4516,7 @@ mod creatures_part_3 {
     fn arcane_proxy_copy_may_still_pay_an_optional_additional_cost() {
         let (mut s, _) = proxy_copy_window("Burst Lightning", &[(1, "Gray Ogre")]);
         s.set_player_mana_pool(0, "4");
-        let seen = proxy_cast_copy(&mut s);
+        let seen = proxy_cast_copy(&mut s, "", None);
         assert!(
             seen.iter().any(|l| l == "DeclineChoice") && seen.iter().any(|l| l == "PayCost"),
             "an optional additional cost is offered: {seen:?}"
@@ -4720,8 +4529,7 @@ mod creatures_part_3 {
         let (mut s, _) =
             proxy_copy_window("Embrace Oblivion", &[(0, "Sol Ring"), (1, "Gray Ogre")]);
         let ogre = s.battlefield_permanents_named(1, "Gray Ogre")[0];
-        let seen =
-            proxy_cast_copy_preferring(&mut s, "Sacrifice Sol Ring", Some(Target::Permanent(ogre)));
+        let seen = proxy_cast_copy(&mut s, "Sacrifice Sol Ring", Some(Target::Permanent(ogre)));
         assert_eq!(
             s.battlefield_permanents_named(0, "Sol Ring").len(),
             0,
@@ -4740,7 +4548,7 @@ mod creatures_part_3 {
         let (mut s, _) = proxy_copy_window("Goblin Negotiation", &[(1, "Gray Ogre")]);
         // Fund an X>0 cast so it would be affordable if X were announced.
         s.set_player_mana_pool(0, "5RR");
-        let seen = proxy_cast_copy(&mut s);
+        let seen = proxy_cast_copy(&mut s, "", None);
         assert!(
             !seen.iter().any(|l| l.starts_with("X =")),
             "X is not announced: {seen:?}"
@@ -4756,17 +4564,11 @@ mod creatures_part_3 {
         crate::support::play::choose(&mut s, |a| {
             matches!(a, managym::agent::action::Action::Decline { .. })
         });
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(s.life(1), life);
         assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
         assert!(s.game().state.stack_objects.is_empty());
-        assert!(!can_cast_from_exile(&s, card));
-    }
-
-    fn can_cast_from_exile(s: &Scenario, card: ObjectId) -> bool {
-        s.action_space().actions.iter().any(|a| {
-            matches!(a, managym::agent::action::Action::CastSpell { object, .. } if *object == now(s, card))
-        })
+        assert!(!can_cast(&s, card));
     }
 
     #[test]
@@ -4774,7 +4576,7 @@ mod creatures_part_3 {
         let mut s = five_color_unfunded_setup(&["Arcane Proxy", "Lightning Bolt"]);
         let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
         put_onto_battlefield(&mut s, 0, "Arcane Proxy");
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
         assert!(s.game().state.stack_objects.is_empty());
     }
