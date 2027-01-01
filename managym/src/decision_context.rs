@@ -1207,6 +1207,14 @@ impl Game {
                     "tap_payment",
                     "Choose an untapped permanent to pay the ability's tap cost. Each selected tap is reserved until the mana ability pays its costs.",
                 ),
+                decision if decision.mana_forage_exiled() == Some(0) => (
+                    "additional_cost",
+                    "Forage to pay for this mana ability. Sacrifice a Food or exile three cards from your graveyard.",
+                ),
+                decision if decision.mana_forage_exiled().is_some() => (
+                    "additional_cost",
+                    "Choose another graveyard card. All three cards go to exile together.",
+                ),
                 decision if decision.mana_evidence_threshold().is_some() => (
                     "additional_cost",
                     "Choose cards to exile from your graveyard to collect evidence for this mana ability.",

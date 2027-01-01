@@ -2463,12 +2463,32 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
         vec![mana.clone()],
     );
     assert!(hand_and_tap.is_mana_ability() && hand_and_tap.pays_inline());
-    // Forage requires a choice the inline payment engine cannot make (CR 701.61a).
     let forage = with(
         vec![PaymentCost::source(How::Tapped), PaymentCost::Forage],
         vec![mana.clone()],
     );
-    assert!(forage.is_mana_ability() && !forage.pays_inline());
+    assert!(forage.is_mana_ability() && forage.pays_inline());
+    assert!(forage.mana_tap_needs_decision());
+    assert!(forage.mana_activation_has_side_effects());
+    for extra in [
+        PaymentCost::Forage,
+        PaymentCost::CollectEvidence(3),
+        PaymentCost::ExileFromGraveyard {
+            predicate: CardPredicate::default(),
+            count: 1,
+        },
+        PaymentCost::Sacrifice(SacrificeCost {
+            predicate: CardPredicate::default(),
+            count: 1,
+            another: false,
+            attached_to_source: false,
+            distinct_names: false,
+        }),
+    ] {
+        let mut mixed = forage.clone();
+        mixed.costs.push(extra);
+        assert!(!mixed.pays_inline());
+    }
     // Mana added by a nested instruction counts.
     let nested = with(
         tap(),
@@ -3094,28 +3114,35 @@ impl ActivatedAbilityDefinition {
     /// Output and later instructions of a mana activation supported by the
     /// payment engine. Each activation consumes a resource even if it adds
     /// no usable mana. A counter-only activation cannot replenish counters.
-    /// The payment engine pays one unrestricted "exile N cards from your
-    /// graveyard" cost or one fixed collect evidence cost, but not a
-    /// chosen tap together with a chosen departure, so those activations
-    /// go on the stack.
+    /// Inline graveyard costs are a single unrestricted exile count,
+    /// fixed evidence threshold or forage. Forage owns the choice of
+    /// which permanent (if any) to sacrifice.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
         let (output, suffix) = match &self.effects {
             Program::Effects(effects) => effects.split_first()?,
             _ => return None,
         };
-        if self.zone != ActivationZone::Battlefield
-            || !is_mana_output(output)
-            || self.waterbend
+        if self.zone != ActivationZone::Battlefield || !is_mana_output(output) {
+            return None;
+        }
+        // Inline payment supports one kind of chosen permanent cost.
+        let tap = self.tap_cost();
+        let sacrifice = self.sacrifice();
+        let exile = self.mana_exile();
+        let forage = self.has_forage_cost();
+        let choices = [tap.is_some(), sacrifice.is_some(), exile.is_some(), forage]
+            .into_iter()
+            .filter(|&present| present)
+            .count();
+        if self.waterbend
             || self.loyalty_cost().is_some()
-            || self.tap_cost().is_some()
-                && (self.sacrifice().is_some() || self.mana_exile().is_some())
-            || self.sacrifice().is_some() && self.mana_exile().is_some()
+            || choices > 1
+            || forage && self.sole_graveyard_cost().is_none()
             || self.has_collect_evidence_cost() && self.mana_collect_evidence().is_none()
             || self.has_graveyard_exile_cost() && self.mana_graveyard_exile().is_none()
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
             || self.discards_single_card()
-            || self.costs.contains(&PaymentCost::Forage)
             || self.has_grantor_cost()
             || self.tap_power().is_some()
             || self.stations()
@@ -3125,9 +3152,9 @@ impl ActivatedAbilityDefinition {
         let finite = self.source_departure().is_some()
             || self.taps_source()
             || self.is_use_limited()
-            || self.tap_cost().is_some_and(|cost| cost.count > 0)
-            || self.sacrifice().is_some_and(|cost| cost.count > 0)
-            || self.mana_exile().is_some()
+            || tap.is_some_and(|cost| cost.count > 0)
+            || sacrifice.is_some_and(|cost| cost.count > 0)
+            || exile.is_some()
             || self.remove_counters().is_some_and(|(_, count)| count > 0)
                 && self.add_counters().is_none();
         (finite && suffix.iter().all(is_mana_suffix_effect)).then_some((output, suffix))
@@ -3167,6 +3194,10 @@ impl ActivatedAbilityDefinition {
         })
     }
 
+    pub fn has_forage_cost(&self) -> bool {
+        self.costs.contains(&PaymentCost::Forage)
+    }
+
     fn sole_graveyard_cost(&self) -> Option<&PaymentCost> {
         let mut costs = self.costs.iter().filter(|cost| {
             matches!(
@@ -3175,6 +3206,7 @@ impl ActivatedAbilityDefinition {
                     | PaymentCost::ExileFromGraveyardSymbols { .. }
                     | PaymentCost::ExileFromGraveyardCardTypes { .. }
                     | PaymentCost::Craft { .. }
+                    | PaymentCost::Forage
                     | PaymentCost::CollectEvidence(_)
                     | PaymentCost::CollectEvidenceLinked(_)
                     | PaymentCost::CollectEvidenceValue(_)
@@ -3541,6 +3573,7 @@ impl ActivatedAbilityDefinition {
 
     fn mana_cost_has_side_effects(&self) -> bool {
         self.has_collect_evidence_cost()
+            || self.has_forage_cost()
             || self.life_cost() > 0
             || self.remove_counters().is_some()
             || self.add_counters().is_some()

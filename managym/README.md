@@ -1746,8 +1746,9 @@ each tap can pay the counted cost or produce mana. Taps like Molt Tender's
 share the graveyard cards left after reserved exiles. If a permanent can
 also tap for free and the exile abilities pay different sets of pips, the
 engine checks the competing uses by exact search.
-[Collect-evidence mana abilities](../docs/engine.md#collect-evidence-mana-abilities)
-also require exact search because each card can pay only one cost.
+[Collect-evidence](../docs/engine.md#collect-evidence-mana-abilities) and
+[forage mana abilities](../docs/engine.md#forage-mana-abilities) also require
+exact search because each Food or graveyard card can pay only one cost.
 Priority windows and exact search forks share each player's unreserved
 sources and their index.
 On a board where every mana ability requires tapping its source, the scan
@@ -2570,6 +2571,21 @@ counter on Cryptex and lets you produce one mana of any color.
 Two Cryptexes can fund a two-mana spell with graveyard mana values `[3, 2, 1]`.
 If you pick the 2 first, the game saves the 3 for the second activation.
 With `[2, 2, 2]`, each activation needs two cards, so only one can be paid.
+
+Thornvault Forager can tap for `{G}` or tap and forage for two mana in any
+combination of colors. Choose `Sacrifice <Name> (forage)` to spend a Food,
+or `Exile <Name> (forage)` to start choosing three graveyard cards. The first
+exile pick commits you to that payment. All three cards leave together.
+
+- At priority you choose from all 15 color pairs, including two of one color.
+- During manual payment you see only picks and color pairs that let you
+  finish paying the spell or ability.
+- During automatic payment the engine can activate the Forager and choose
+  the colors. You still choose what to forage with, subject to `skip_trivial`.
+
+With two Foragers, a nontoken Food, and two cards in your graveyard,
+sacrifice the Food to the first Forager. It becomes the third card the
+second Forager can exile. A Food token cannot supply that third card.
 
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat
