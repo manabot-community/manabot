@@ -2,140 +2,127 @@
 <p>
   <strong>Area:</strong> how <code>managym</code> turns damage dealt to a player into life loss (CR 120.3a, 120.4b–d), and how replacements of that loss are ordered (CR 616.1).
   <strong>Setup it serves:</strong> two-seat games stepped by training, search and Academy, replayed by digest on the <code>0.4.x</code> patch line.
-  <strong>Pass:</strong> plan review. No code exists on this branch yet, and PR #1355 (<code>ModifyLifeLoss</code>, <code>Game::damage_life_loss</code>) is still open, so excerpts show <code>main</code>.
+  <strong>Pass:</strong> built review of <code>0b37c95d0</code>, <code>1ca73d7c8</code> and <code>bcd2e332d</code> against <code>origin/main</code>. Read from the diff and the tests; nothing was built or run in this pass.
 </p>
 <p>
-  <strong>Verdict:</strong> the plan's target concept is right and matches the CR's three stages. It leaves one real split behind (two shapes of damage life loss, chosen by a speed bit) and spells the cause of a life change as two flags. The first is a legitimate patch-line hold; the second is fixed in <code>plan.md</code> now.
+  <strong>Verdict: advance.</strong> The code carries the concept the plan chose. Damage life loss is a proposed <code>LifeChange</code> whose cause is damage, the affected player orders its replacements, and <code>Game::damage_life_loss</code> and the inline floor clamp are gone. Nothing found blocks the outcome. Three held splits remain, each tied to the patch line, and each is pinned by a test or a comment.
 </p>
 
 <h2>Domain vs code concepts</h2>
 <table>
-  <thead><tr><th>Domain concept</th><th>Code today (<code>main</code> + #1355)</th><th>Plan</th><th>Aligned?</th></tr></thead>
+  <thead><tr><th>Domain concept</th><th>Code on this branch</th><th>Aligned?</th></tr></thead>
   <tbody>
     <tr>
-      <td>CR 120.4b: replace/prevent the damage event</td>
-      <td><code>prepare_event_members</code> on <code>ProposedEvent::Damage</code></td>
-      <td>unchanged</td>
+      <td>CR 120.4b: replace or prevent the damage event</td>
+      <td><code>prepare_event_members</code> on <code>ProposedEvent::Damage</code>, unchanged</td>
       <td>Yes</td>
     </tr>
     <tr>
       <td>CR 120.4c: damage becomes its results, and replacements of those results apply</td>
-      <td><code>damage_consequences</code> proposes counters and lifelink gains. Life loss is not proposed: it is subtracted inside <code>commit_damage</code>, with the floor and (#1355) <code>damage_life_loss</code> folded in printed order</td>
-      <td>life loss joins the other consequences as a <code>LifeChange</code> member</td>
-      <td>Yes, on routed boards only</td>
+      <td><code>damage_consequences</code> proposes one <code>LifeChange { cause: Damage }</code> per damaged player, before lifelink gains</td>
+      <td>Yes on routed boards; held split otherwise (finding 1)</td>
     </tr>
     <tr>
       <td>CR 616.1: the affected player orders competing replacements</td>
-      <td>no choice offered for damage life loss</td>
-      <td><code>OrderReplacement</code> over <code>ModifyLifeLoss</code> and the floor</td>
+      <td><code>collect_replacements</code> gathers <code>ModifyLifeLoss</code> and the floor into one <code>OrderReplacement</code>; CR 616.1e re-collection makes the floor appear after a doubler pushes the total under 1</td>
       <td>Yes</td>
     </tr>
     <tr>
-      <td>CR 114.4 / continuous sources of a life-loss replacement</td>
-      <td>#1355 early-returns on <code>may_have_printed_replacements()</code>, which is cleared for command-zone printings, and never reads player records</td>
-      <td><code>replacements_with_players</code> + a dedicated board bit</td>
+      <td>CR 114.4 and continuous sources</td>
+      <td><code>replacements_with_players</code> over <code>functioning_replacements(None)</code> plus player records; <code>Game::active_replacement</code> unwraps <code>ActiveIf</code> for printed and continuous sources alike</td>
+      <td>Yes, and one duplicate unwrapping closed</td>
+    </tr>
+    <tr>
+      <td>Why a life total changes</td>
+      <td><code>LifeChangeCause { Effect, Lifelink(ObjectId), Damage }</code></td>
       <td>Yes</td>
-    </tr>
-    <tr>
-      <td>One simultaneous damage event costs a player life once</td>
-      <td>one <code>LifeChanged</code> per damage member</td>
-      <td>one per player when routed, one per member otherwise</td>
-      <td><strong>No</strong> — finding 1</td>
-    </tr>
-    <tr>
-      <td>Why a life total changes (an effect, lifelink, or damage)</td>
-      <td><code>lifelink: Option&lt;ObjectId&gt;</code></td>
-      <td>adds <code>from_damage: bool</code> beside it</td>
-      <td><strong>No</strong> — finding 2, fixed in plan</td>
     </tr>
     <tr>
       <td>"Damage that would reduce your life total to less than 1 reduces it to 1 instead"</td>
-      <td><code>Modification::DamageLifeFloor</code>, read by an inline clamp</td>
-      <td>same data, projected as <code>CandidateEffect::DamageLifeFloor</code></td>
-      <td>Yes for <code>0.4.x</code> — finding 3</td>
+      <td><code>Modification::DamageLifeFloor</code> data, offered as <code>CandidateEffect::DamageLifeFloor</code> only when <code>cause == Damage</code>, <code>life &gt;= 1</code> and the loss would cross 1</td>
+      <td>Yes for <code>0.4.x</code> (finding 2)</td>
+    </tr>
+    <tr>
+      <td>The rules digest names a state</td>
+      <td><code>canonical_effects</code> hashes an end-of-turn floor record without its <code>source_object</code></td>
+      <td>Yes in effect; held projection (finding 3)</td>
     </tr>
   </tbody>
 </table>
 
 <h2>Review targets</h2>
-<p><code>plan.md</code> had no <code>## Review targets</code> section, so there is nothing to mark met or unmet. This pass adds none: before code exists, fixes go straight into the plan.</p>
+<p><code>plan.md</code> had no <code>## Review targets</code>. This pass adds none: no finding blocks the outcome, contradicts recorded direction, or proves the model wrong.</p>
+<p>The plan-review asks are met in code:</p>
+<ul>
+  <li><code>cause: LifeChangeCause</code> replaced <code>lifelink</code> and the planned <code>from_damage</code> flag. The serializer writes <code>from_damage</code> only for <code>Damage</code>.</li>
+  <li>The gate is pinned: <code>cr_616_damage_life_loss_simultaneous_attackers</code> asserts two <code>LifeChanged</code> with no Bloodletter, one with an inactive Bloodletter, and one with an active one.</li>
+  <li><code>LIFE_LOSS_REPLACEMENTS</code> sits at <code>BoardFeature::COUNT + 4</code> with a compile-time width assert.</li>
+</ul>
 
-<h2>Biggest mismatch: two shapes of damage life loss, picked by a speed bit</h2>
-<p>
-  The plan routes damage life loss through <code>LifeChange</code> only when <code>BoardFeatures::LIFE_LOSS_REPLACEMENTS</code> is set. Off that bit, life is still subtracted per damage member inside <code>commit_damage</code>:
-</p>
-<lf-file path="managym/src/flow/damage.rs" lines="216-236"></lf-file>
-<p>Each member emits its own <code>LifeChanged</code>, and "loses life" triggers count those events one by one:</p>
-<lf-file path="managym/src/flow/triggers.rs" lines="5923-5928"></lf-file>
-<p>
-  So two 2/2 attackers hitting a player fire a <code>LosesLife</code> trigger twice on <code>main</code>. Six shipped cards listen for it (<code>blb</code>, <code>dsk</code>, <code>fdn</code>, <code>fin</code>, <code>hob</code>). On a routed board the same attack produces one aggregated <code>LifeChange</code> and one trigger. Aggregation is not optional there: the floor has to see the total, since two separate 2-point proposals at 3 life each stay above 1 and would end at -1.
-</p>
-<p>
-  The result: an unrelated permanent changes how often another card triggers. A Bloodletter of Aclazotz on its controller's opponent's turn applies nothing (<code>ActiveIf: YourTurn</code> is false) yet still sets the bit, and the trigger count drops from two to one. The repository already takes the one-event side for the neighbouring "is dealt damage" trigger:
-</p>
-<lf-file path="managym/cards/tests/cards/dsk.rs" lines="7924-7927"></lf-file>
-<p>I did not find a cited ruling for the life-loss form in the repository; the per-player reading rests on CR 510.2 simultaneity and that Grievous Wound precedent. Cite one before treating the <code>main</code> count as a bug.</p>
+<h2>Biggest mismatch: the life step still lives in two places</h2>
+<p>The consequence is proposed only when the board bit is set:</p>
+<lf-file path="managym/src/flow/damage.rs" lines="64-75"></lf-file>
+<p>So the damage member keeps a life step of its own, switched off per seat by a flag derived from the batch:</p>
+<lf-file path="managym/src/flow/damage.rs" lines="255-265"></lf-file>
+<lf-file path="managym/src/flow/proposed_event.rs" lines="3664-3678"></lf-file>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Plan as written</h4>
+    <h4>This branch</h4>
     <ul>
-      <li>Fast path: N <code>LifeChanged</code>, inline subtraction, N triggers.</li>
-      <li>Routed path: one <code>LifeChange</code> per player, one trigger.</li>
-      <li>Which one runs depends on whether any life-loss replacement could exist anywhere on the board.</li>
-      <li><code>commit_damage</code> grows an <code>apply_life_loss: bool</code> to serve both.</li>
+      <li>Unrouted board: each damage member subtracts life and emits its own <code>LifeChanged</code>.</li>
+      <li>Routed board: one <code>LifeChange</code> per player; the damage member skips its life step.</li>
+      <li><code>commit_damage_member(.., loss_proposed: bool)</code> serves both, and <code>commit_proposed_event</code> carries <code>[bool; 2]</code> for every event kind.</li>
+      <li><code>commit_damage</code> survives only as a <code>#[cfg(test)]</code> wrapper for ten test callers.</li>
     </ul>
   </div>
   <div slot="after">
     <h4>Steady state (held for <code>0.5.0</code>)</h4>
     <ul>
       <li>Every player damage batch proposes one <code>LifeChange { cause: Damage }</code> per player.</li>
-      <li><code>commit_damage</code> never touches a life total.</li>
-      <li>The board bit shrinks to a pure skip of candidate collection, with no effect on the ledger.</li>
+      <li>The damage commit never touches a life total; the flag, the array and the test wrapper go.</li>
+      <li>The board bit only skips candidate collection and has no effect on the ledger.</li>
     </ul>
   </div>
 </lf-component>
 
 <p>
-  <strong>Recommendation: keep the gate in this Task, and own it as a hold.</strong> Dropping it rewrites the event ledger of every <code>0.4.x</code> replay with two simultaneous hits on a player, which is a replay-shape break the patch line holds for <code>0.5.0</code>. It is a one-line removal later. The plan now records the removal as owed, adds a test that pins the routed count, and stops describing the gate as neutral.
+  <strong>Recommendation: ship the gate as built.</strong> Removing it rewrites the event ledger of every <code>0.4.x</code> replay with two simultaneous hits on a player. That is a declared replay and engine-budget break, which a person decides at the <code>0.5.0</code> cut. <code>loss_proposed</code> is recomputed from the batch on each advance and stores nothing, so the hold adds no state to migrate later.
 </p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Gate makes trigger counts depend on an unrelated board bit" recommendation="File Task">
-  <p><em>Separate outcome, cost: one line plus a declared replay break.</em> Removing the gate (always propose the per-player <code>LifeChange</code>) closes the split and fixes the double <code>LosesLife</code> trigger on plain boards. It changes replay digests for multi-hit games and gives up the single-event fast path for every player hit, so it needs <code>scripts/pinned_pilot.py record</code> / <code>scripts/engine_budget.py record</code> — a person's call, at the <code>0.5.0</code> cut. <strong>This work</strong> keeps the gate and pins the routed behaviour with a test (inactive Bloodletter, two attackers, one <code>LifeChanged</code>).</p>
+<lf-component name="decision" id="b1" title="1. An unrelated permanent changes how often LosesLife triggers" recommendation="File Task">
+  <p><em>Separate outcome; cost: one line plus <code>scripts/pinned_pilot.py record</code> and <code>scripts/engine_budget.py record</code>.</em> An inactive Bloodletter sets the bit, so two attackers produce one <code>LifeChanged</code> instead of two. The test above pins both counts so the difference is visible and deliberate. Unchanged from the plan review.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. lifelink + from_damage are one concept: the cause" recommendation="Fix here">
-  <p><em>This work, applied to <code>plan.md</code>.</em> The policy-input projection already treats the field as a cause tag:</p>
-  <lf-file path="managym/src/policy_input/replacements.rs" lines="342-357"></lf-file>
-  <p>Adding <code>from_damage: bool</code> beside <code>lifelink: Option&lt;ObjectId&gt;</code> allows a state with both set, which no rule produces. Proposed (not existing) shape:</p>
-  <pre><code>enum LifeChangeCause { Effect, Lifelink(ObjectId), Damage }
-
-ProposedEvent::LifeChange { cause: LifeChangeCause, player, delta }</code></pre>
-  <p><code>Lifelink</code> keeps its <code>EventWord::Lifelink</code> term and focus object, <code>Damage</code> maps to the existing <code>EventWord::Damage</code> term, and the hand-written serializer writes a <code>from_damage</code> field only for <code>Damage</code>, so no other wire bytes move. <code>lifelink</code> is not serialized today. Reversible: the type is <code>pub(crate)</code>.</p>
+<lf-component name="decision" id="b2" title="2. DamageLifeFloor is a replacement stored outside ReplacementEffect" recommendation="Drop">
+  <p><em>Note; held for <code>0.5.0</code>.</em> The floor stays <code>Modification::DamageLifeFloor</code> in <code>tsp.json</code> and is projected the way <code>Dredge(u8)</code> is. Moving it is a card-JSON migration. The policy token <code>ReplacementEffect::DamageLifeFloor</code> ships now; vocabulary rows are sorted by kind and name, so adding it shifts no existing token.</p>
+  <lf-file path="managym/src/flow/proposed_event.rs" lines="6747-6775"></lf-file>
+  <p>The <code>record.source_object?</code> skip is unreachable for floors on this branch. Replay JSON re-executes its actions and never deserializes a record, so every floor record is created by <code>apply_continuous</code> with its source kept.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. DamageLifeFloor stays a Modification, projected like Dredge" recommendation="Drop">
-  <p><em>Note; no change.</em> A second spelling would be a new authorable <code>ReplacementEffect::DamageLifeFloor</code> next to the shipped <code>Modification::DamageLifeFloor</code> in <code>tsp.json</code>. The plan avoids that: <code>CandidateEffect</code> is the engine's internal projection, and <code>Dredge(u8)</code> already projects a <code>StaticAbility</code> the same way. <code>PlayerRule</code> carries <code>source</code> and <code>slot</code>, so static floors get a real <code>ReplacementId</code> and CR 614.5 spent-tracking works. The token name <code>ReplacementEffect::DamageLifeFloor</code> enters the policy vocabulary and cannot be renamed once shipped; it is the name a future real variant would take, so it is forward-compatible. Moving the data to <code>Modification::Replacement(..)</code> is a card-JSON migration for <code>0.5.0</code>.</p>
+<lf-component name="decision" id="b3" title="3. The digest hides a field the engine now reads" recommendation="Drop">
+  <p><em>Note; remove at the next hash version.</em> Offering the floor needs a <code>ReplacementId</code>, so the record keeps its source object. Hashing that field would change the digest of every <code>0.4.x</code> replay in which Angel's Grace resolved, so the v61 projection drops it:</p>
+  <lf-file path="managym/src/state/hash.rs" lines="45-64"></lf-file>
+  <p>The digest stays a faithful name for the state because the record's timestamp is unique. The <code>duration == EndOfTurn</code> condition is narrower than it needs to be: a floor record of any duration has no v61 shape with a source. No card produces one, so this is a tidy-up, not a bug.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Compatibility claim was too broad for Angel's Grace games" recommendation="Fix here">
-  <p><em>This work, applied to <code>plan.md</code>.</em> The plan promised unchanged digests for "boards with neither mechanic", which is true. It did not say that shipped <code>tsp.angels_grace</code> games do change: once Grace has resolved, a batch with several members emits <code>DamageDealt…</code> then one <code>LifeChanged</code>, where <code>main</code> interleaves them. That is the fix, but it is a ledger change on a <code>0.4.x</code> card. Pass 3 now runs <code>tests/model/test_pinned_pilot.py</code> as the gate and stops for a person if it fails; it never runs <code>record</code>.</p>
+<lf-component name="decision" id="b4" title="4. Suppressed damage no longer proposes counters or lifelink" recommendation="Fix here">
+  <p><em>This work, for <code>ship-review</code>; not gated by the board bit.</em> <code>damage_consequences</code> now skips members with <code>event.suppressed</code>. On <code>main</code> only <code>amount &lt;= 0</code> was skipped, so a suppressed member with a positive amount still proposed wither counters and a lifelink gain. The new behaviour is the correct one, but it applies on every board, so it sits outside the plan's claim that unaffected games keep their digests. I did not find a path that suppresses a damage member with a positive amount, and did not run one. The pinned-pilot gate in Pass 3 covers it; say so in the PR.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="5. Smaller shape fixes applied to the plan" recommendation="Fix here">
-  <ul>
-    <li><strong>Board bit:</strong> declare <code>LIFE_LOSS_REPLACEMENTS</code> at <code>BoardFeature::COUNT + 4</code> beside <code>MOVE_OBSERVER</code>, not a hand-picked "bit 31". <code>scan_board_features</code> already walks battlefield, command zone and continuous effects, so the gate sees a resolved Angel's Grace with no new plumbing.</li>
-    <li><strong><code>commit_damage</code>:</strong> keep its signature (ten direct test callers). Split the life subtraction into a private step that <code>advance_event_batch</code> skips for routed seats, instead of a public <code>apply_life_loss: bool</code>.</li>
-    <li><strong><code>.min(0)</code> clamp on <code>ModifyLifeLoss</code>:</strong> dropped. No card has a negative <code>additional</code>; a loss stays a loss under positive multipliers and additions.</li>
-    <li><strong>Command-zone static floor:</strong> test it only if the layer board already collects command-zone <code>PlayerHas</code>; do not add collection for a card that does not exist.</li>
-  </ul>
+<lf-component name="decision" id="b5" title="5. A floor offer focuses the player or the source, depending on where it came from" recommendation="Drop">
+  <p><em>Note.</em> A resolved Angel's Grace focuses the affected player, because its source object is a spell that has left the stack. A static floor focuses its permanent. Both labels read "… Reduce life total to 1 instead". No shipped card has a static floor.</p>
+</lf-component>
+
+<lf-component name="decision" id="b6" title="6. EventBatch.lifelink_proposed now gates three consequences" recommendation="Drop">
+  <p><em>Note, carried over.</em> A Rust-side rename with <code>#[serde(rename = "lifelink_proposed")]</code> costs nothing on the wire.</p>
 </lf-component>
 
 <h2>Open questions</h2>
 <ol>
-  <li><strong>Irreversible, not blocking:</strong> the policy token <code>ReplacementEffect::DamageLifeFloor</code> ships with this change (finding 3). Recorded in <code>questions.md</code>.</li>
-  <li><strong>For a person, at <code>0.5.0</code>:</strong> remove the gate and take the replay break (finding 1)?</li>
-  <li><strong>Note:</strong> <code>EventBatch.lifelink_proposed</code> already gates counters as well as lifelink and will now gate life loss. A Rust-side rename with <code>#[serde(rename = "lifelink_proposed")]</code> would cost nothing on the wire; left for <code>ship-review</code>.</li>
+  <li><strong>For a person, at <code>0.5.0</code>:</strong> remove the gate and take the replay break (finding 1)? Not blocking.</li>
+  <li><strong>Irreversible, already recorded:</strong> the policy token <code>ReplacementEffect::DamageLifeFloor</code> ships with this change.</li>
+  <li><strong>Deferred to Pass 3 and CI:</strong> benchmarks, clippy, fmt, the Python extension check and <code>tests/model/test_pinned_pilot.py</code> have not run.</li>
 </ol>
