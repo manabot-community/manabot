@@ -2752,6 +2752,26 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Candidates,
     });
 }
 
+fn equal_damage_additions(
+    event: &ProposedEvent,
+    candidates: &[ReplacementCandidate],
+    game: &Game,
+) -> bool {
+    let [first, rest @ ..] = candidates else {
+        return false;
+    };
+    if rest.is_empty() || !matches!(event, ProposedEvent::Damage { amount: 1.., .. }) {
+        return false;
+    }
+    let Some(key @ DuplicateFoldKey::AddFixed(1..)) = duplicate_fold_key(event, first, game) else {
+        return false;
+    };
+    !first.is_optional()
+        && rest.iter().all(|candidate| {
+            !candidate.is_optional() && duplicate_fold_key(event, candidate, game) == Some(key)
+        })
+}
+
 fn prevent_all_damage() -> ReplacementEffect {
     ReplacementEffect::ModifyDamage {
         source: DamageSource::any(),
@@ -3492,6 +3512,20 @@ impl Game {
                         CandidateEffect::Declared(ReplacementEffect::ModifyCounters { .. })
                     )
                 });
+            }
+            // CR 616.1: equal mandatory additions leave the same next choice.
+            // Increasing positive damage cannot enable an inactive AtLeast floor,
+            // the only amount-sensitive match. Audit still observes every round.
+            if !AUDIT && equal_damage_additions(&pending.event, &candidates, self) {
+                for candidate in &candidates {
+                    if !pending.applied.contains(&candidate.identity) {
+                        match self.apply_replacement(pending, candidate) {
+                            Rewrite::Replace => {}
+                            other => return other,
+                        }
+                    }
+                }
+                return Rewrite::Replace;
             }
             fold_duplicate_candidates(&pending.event, &mut candidates, self);
             candidates
@@ -6936,7 +6970,29 @@ impl Game {
                     {
                         ReplacementEffect::enters_tapped()
                     }
-                    ReplacementEffect::EntersTappedUnless(EntryUnless::Pay(_))
+                    ReplacementEffect::EntersTappedUnless(EntryUnless::PayOrCondition {
+                        condition,
+                        ..
+                    }) if self.entry_condition(
+                        Some(condition),
+                        object,
+                        entry,
+                        entering_controller,
+                        object,
+                    ) =>
+                    {
+                        return None;
+                    }
+                    // Nothing payable: the permanent simply enters tapped.
+                    ReplacementEffect::EntersTappedUnless(EntryUnless::PayOrCondition {
+                        cost,
+                        ..
+                    }) if !self.entry_cost_payable(entering_controller, object, cost) => {
+                        ReplacementEffect::enters_tapped()
+                    }
+                    ReplacementEffect::EntersTappedUnless(
+                        EntryUnless::Pay(_) | EntryUnless::PayOrCondition { .. },
+                    )
                     | ReplacementEffect::EnterOrZone { .. } => effect.clone(),
                     _ => return None,
                 };
@@ -7927,7 +7983,9 @@ impl Game {
             }
             (
                 ProposedEvent::ZoneMove { .. },
-                ReplacementEffect::EntersTappedUnless(EntryUnless::Pay(cost)),
+                ReplacementEffect::EntersTappedUnless(
+                    EntryUnless::Pay(cost) | EntryUnless::PayOrCondition { cost, .. },
+                ),
             ) => {
                 pending.extras.get_or_insert_default().entry_payment = Some(Box::new(cost.clone()));
             }
@@ -10340,6 +10398,45 @@ mod tests {
                 damage_outcomes(game, batch),
                 outcomes.iter().copied().collect()
             );
+        }
+    }
+
+    #[test]
+    fn fixed_adds_match_audited_rounds_for_players_and_permanents() {
+        for on_player in [true, false] {
+            let (mut game, mut batch) = damage_order_fixture(
+                (0..8).map(|_| (DamageTransform::add(1.into()), DamageRecipient::any())),
+            );
+            if !on_player {
+                let ProposedEvent::Damage { source, target, .. } = &mut batch.events[0].event
+                else {
+                    unreachable!()
+                };
+                *target = ProposedDamageTarget::Object(source.unwrap());
+            }
+            let mut audit = game.clone();
+            let mut reference = batch.clone();
+            let mut rounds = 0;
+            assert!(audit
+                .member_question::<true>(0, &mut reference, None, |_, _| {
+                    rounds += 1;
+                    true
+                })
+                .is_none());
+            assert_eq!(rounds, 9);
+            assert!(damage_choices(&mut game, &mut batch).is_empty());
+            assert_eq!(batch.events[0], reference.events[0]);
+            assert!(matches!(
+                batch.events[0].event,
+                ProposedEvent::Damage { amount: 11, .. }
+            ));
+            assert!(game.commit_single_event(&batch.events[0].event).committed);
+            assert!(
+                audit
+                    .commit_single_event(&reference.events[0].event)
+                    .committed
+            );
+            assert!(game.state.events.iter().eq(audit.state.events.iter()));
         }
     }
 

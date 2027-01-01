@@ -2382,7 +2382,7 @@ def test_an_ally_is_cast_from_the_visible_top_of_the_library() -> None:
     env = priority_root((), ("Hakoda, Selfless Commander",) + ("Plains",) * 4)
     decision = capture_text_decision(env)
     assert decision.actions[0].description == (
-        "Cast C1 (Hakoda, Selfless Commander). "
+        "Cast C1 (Hakoda, Selfless Commander), P1 (Hakoda, Selfless Commander). "
         "Native description: Cast Hakoda, Selfless Commander from library"
     )
     assert "; zone library; " in _card_line(decision.text, "C1")

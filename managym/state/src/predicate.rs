@@ -459,6 +459,7 @@ flags! {
     Adventure => has_adventure: ADVENTURE,
     NoAbilities => no_abilities: ABILITIES | KEYWORDS,
     Disguise => has_disguise: ABILITIES,
+    Unearth => has_unearth: ABILITIES,
     HasActivatedAbility => has_activated_ability: ABILITIES,
     EvenManaValue => even_mana_value: MANA_VALUE,
     NoName => no_name: NAME,
@@ -1262,6 +1263,7 @@ impl PredicateTarget for PrintedTarget<'_> {
                 .statics
                 .iter()
                 .any(|s| matches!(s, crate::card::StaticAbility::Disguise(_))),
+            Unearth => self.face.activated_abilities.iter().any(|a| a.unearth),
             _ => false,
         }
     }

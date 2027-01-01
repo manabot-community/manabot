@@ -3589,6 +3589,14 @@ impl PaymentModel<'_> {
         if owed_kinds.is_empty() || (owed_kinds.len() < 2 && pays < 2) {
             return true;
         }
+        let pool = search.usable_for(&demand.purposes, &state.pool);
+        // A partial matching can prove every subset bound at once. Assign
+        // at most one pip per tap, keeping all modes for the full check if
+        // a greedy choice strands a pip. This never selects a payment.
+        let mut unmatched = pips;
+        for (owed, available) in unmatched.iter_mut().zip(pool) {
+            *owed = owed.saturating_sub(available);
+        }
         // Each group is one exclusive choice: the supply of S is the pool
         // plus, per group, its best member counted inside S.
         let mut choices: Vec<[u64; KINDS]> = Vec::new();
@@ -3634,6 +3642,19 @@ impl PaymentModel<'_> {
             }
             let free = tap_group..choices.len();
             if !free.is_empty() {
+                if hybrid.is_empty() {
+                    for kind in owed_kinds.iter() {
+                        if unmatched[kind] > 0
+                            && choices[free.clone()].iter().any(|mode| mode[kind] > 0)
+                        {
+                            unmatched[kind] -= 1;
+                            break;
+                        }
+                    }
+                    if unmatched == [0; KINDS] {
+                        return true;
+                    }
+                }
                 groups.push(free.end);
             }
             for (uses, ability) in separate.drain(..) {
@@ -3672,7 +3693,6 @@ impl PaymentModel<'_> {
                 groups.push(choices.len());
             }
         }
-        let pool = search.usable_for(&demand.purposes, &state.pool);
         let within = |amounts: &[u64; KINDS], set: ManaTypeSet| -> u64 {
             set.iter()
                 .fold(0_u64, |sum, kind| sum.saturating_add(amounts[kind]))
@@ -5049,10 +5069,23 @@ impl Game {
         };
         let mut only_time_taps = !may_trigger && !restricted && multipliers.is_none();
         let mut sources = Vec::with_capacity(self.state.zones.battlefield_objects(player).len());
-        for permanent in self.iter_battlefield_permanents(player) {
-            let Some(raw) = board.get(permanent) else {
-                continue;
-            };
+        let permanents = || {
+            self.iter_battlefield_permanents(player)
+                .filter_map(|id| board.get(id).map(|raw| (id, raw)))
+        };
+        // The census compares layered abilities and rules references. Its slots
+        // follow the scan, including permanents retained only for other costs.
+        let damage_reps = LazyCell::new(|| {
+            if may_trigger
+                || self.possible_trigger_kinds() != super::triggers::EventMask::NONE
+                || self.state.effects.has_replacement()
+                || board.replacement_sources.iter().any(|ids| !ids.is_empty())
+            {
+                return None;
+            }
+            self.interchangeable_permanent_reps(permanents().map(|(id, _)| Some(id)))
+        });
+        for (permanent, raw) in permanents() {
             let source = self.state.permanents[permanent].as_ref().unwrap();
             let mut mana_source = ManaSource {
                 permanent,
@@ -5215,7 +5248,33 @@ impl Game {
                     && mana_source.fixed.is_none()
                     && mana_source.abilities.is_empty();
                 let life_cost = ability.life_cost();
-                let life_delta = self.mana_suffix_life_delta(player, source.object, suffix);
+                // Share only the prediction. Each actual activation still deals
+                // its own damage with its own source (CR 605.3b).
+                let predict = || self.mana_suffix_life_delta(player, source.object, suffix);
+                let shared = match suffix {
+                    [Effect::DealDamage {
+                        what: ObjectSelector::Players(PlayerSelector::You),
+                        amount: EffectValue::Fixed(_),
+                        by: None,
+                        ..
+                    }] if !sources.is_empty()
+                        && !characteristics.keywords.has(Keyword::Lifelink) =>
+                    {
+                        damage_reps.as_ref().and_then(|reps| {
+                            sources[reps[sources.len()]?].abilities.iter().find(|a| {
+                                a.kind == ManaActivationKind::Activated(index)
+                                    && !a.facts.unverified_suffix
+                            })
+                        })
+                    }
+                    _ => None,
+                };
+                let life_delta = if let Some(activation) = shared {
+                    debug_assert_eq!(predict(), Some(activation.life_delta));
+                    Some(activation.life_delta)
+                } else {
+                    predict()
+                };
                 let suffix_departure = suffix_sacrifices_source(suffix);
                 // Keep the counter cost for reservations. Once tapped, this
                 // source has no further mana use, even if it survives.

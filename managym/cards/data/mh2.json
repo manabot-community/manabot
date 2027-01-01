@@ -1522,6 +1522,7 @@
       },
       {
         "zone": "Graveyard",
+        "unearth": true,
         "mana_cost": "{3}{W}{B}",
         "restrictions": {"sorcery_timing": true},
         "effects": [

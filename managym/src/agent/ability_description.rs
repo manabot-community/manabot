@@ -2331,6 +2331,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         has_adventure,
         no_abilities,
         has_disguise,
+        has_unearth,
         has_activated_ability,
         play_keyword,
         cast_with,
@@ -2592,6 +2593,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *has_disguise {
         terms.push("with disguise".into());
+    }
+    if *has_unearth {
+        terms.push("with unearth".into());
     }
     if *has_activated_ability {
         terms.push("with an activated ability".into());
@@ -6027,6 +6031,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         zone,
         cycling,
         scavenge,
+        unearth,
         ninjutsu,
         craft,
         equip,
@@ -6057,6 +6062,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         (*boast, "Boast — "),
         (*equip, "Equip — "),
         (*cycling, "Cycling — "),
+        (*unearth, "Unearth — "),
         (*ninjutsu, "Ninjutsu — "),
         (*craft, "Craft — "),
         (*scavenge, "Scavenge — "),

@@ -468,6 +468,19 @@ impl Game {
                             ) if play.terms.cost == PlayCost::WithoutPayingManaCost => {
                                 "from hand without paying its mana cost".into()
                             }
+                            (PlayRoute::Static { source, .. }, PlayScope::AnyOf(_), _)
+                                if play.terms.cost == PlayCost::WithoutPayingManaCost =>
+                            {
+                                let zone = self
+                                    .state
+                                    .zones
+                                    .zone_of(*object)
+                                    .map_or("outside the game", zone_word);
+                                format!(
+                                    "from {zone} without paying its mana cost ({}, object {})",
+                                    self.state[source].name, self.state[source].id.0
+                                )
+                            }
                             (
                                 _,
                                 PlayScope::Zone {
