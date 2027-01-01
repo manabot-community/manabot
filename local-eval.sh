@@ -3,7 +3,7 @@ export ETUDE_EVAL_WORKERS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THR
 export MANABOT_EVAL_DEVICE=mlx
 case "$1" in
  smoke) export MANABOT_EVAL_DEVICE=cpu; study="$PWD/.runs/standard_warm_start-smoke";;
- *) study="$PWD/.runs/standard_warm_start";;
+ *) study="$PWD/.runs/standard_warm_start-review";;
 esac
 export ETUDE_TRACK_DIR="$study/track" ETUDE_OUTPUT_DIR="$study/out"
 preflight() {
