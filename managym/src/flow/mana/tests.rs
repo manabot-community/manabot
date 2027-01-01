@@ -2855,8 +2855,7 @@ fn payment_color_bound_matches_the_search_without_it() {
     assert!(payable > 1_000 && rejected > 1_000, "{payable} {rejected}");
 }
 
-#[test]
-fn registered_mana_activations_consume_finite_payment_resources() {
+pub(super) fn registered_mana_suffixes() -> Vec<String> {
     use crate::state::{
         card::{ActivatedAbilityDefinition, StaticAbility},
         effect::Modification,
@@ -2886,8 +2885,13 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             }
         }
     }
+    suffixes
+}
+
+#[test]
+fn registered_mana_activations_consume_finite_payment_resources() {
     assert_eq!(
-        suffixes,
+        registered_mana_suffixes(),
         [
             "Ancient Tomb",
             "Battlefield Forge",

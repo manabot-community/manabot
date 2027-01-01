@@ -695,3 +695,193 @@ fn cant_spend_mana_requires_both_convoke_and_delve() {
         );
     }
 }
+
+fn life_tap(delta: i32) -> ManaActivation {
+    let mut tap = tapping_ability(vec![Mana::parse("G")]);
+    tap.facts.life = true;
+    tap.life_delta = delta;
+    tap
+}
+
+#[test]
+fn life_suffix_modes_share_taps_and_preserve_painless_assignments() {
+    let pool = Mana::default();
+    for delta in [-1, 0, 1] {
+        let mut mixed = exile_tap(0, Some("C"), vec![Mana::parse("U")]);
+        let mut life = life_tap(delta);
+        life.kind = ManaActivationKind::Activated(1);
+        mixed.abilities.push(life);
+        let board = [
+            mixed,
+            exile_tap(1, None, vec![Mana::parse("U")]),
+            source(2, Some("C"), vec![life_tap(delta)]),
+            source(3, Some("G"), vec![]),
+        ];
+        let mut painless = board.clone();
+        for source in &mut painless {
+            source.abilities.retain(|a| !a.facts.life);
+        }
+        let index = SupplyIndex::all(&board);
+        for graveyard in 0..=2 {
+            let budget = CostBudget {
+                graveyard,
+                ..life_budget(0)
+            };
+            for price in ["G", "1G", "GG", "1GG", "GGG", "UGG", "UUGG", "UUGGG", "CGG"] {
+                let mana = ManaCost::parse(price);
+                let costs = [cost(price)];
+                let demand = Demand::new(budget, &costs, SourcePolicy::All, 0).unwrap();
+                for excluded in [None, Some(PermanentId(0)), Some(PermanentId(3))] {
+                    assert_eq!(
+                        index.payable(&pool, &demand, [excluded, None, None], None),
+                        Some(exhaustive(&board, excluded, &pool, &costs, graveyard)),
+                        "{price}, graveyard {graveyard}, excluded {excluded:?}"
+                    );
+                }
+                let plan = index.plan(&board, &pool, &demand).unwrap();
+                assert_eq!(
+                    plan.is_some(),
+                    exhaustive(&board, None, &pool, &costs, graveyard)
+                );
+                if let Some(path) = plan {
+                    let produced = produce_from_plan(&board, &pool, &path, graveyard);
+                    assert!(produced.can_pay(&mana));
+                    assert_eq!(produced.total(), u16::from(mana.mana_value));
+                    let life_modes = path
+                        .iter()
+                        .filter(|step| {
+                            matches!(
+                                step,
+                                PaymentStep::Activate(PermanentId(0), 1)
+                                    | PaymentStep::Activate(PermanentId(2), 0)
+                            )
+                        })
+                        .count();
+                    // The basic supplies one green. Neither C mode needs to hurt for generic.
+                    assert_eq!(life_modes, price.matches('G').count() - 1, "{price}");
+                    assert_eq!(
+                        life_modes == 0,
+                        exhaustive(&painless, None, &pool, &costs, graveyard)
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn life_suffix_payments_respect_life_after_the_pinned_tap() {
+    let pool = Mana::default();
+    for delta in [-1, 0, 1] {
+        let board = vec![source(0, Some("C"), vec![life_tap(delta)])];
+        let index = SupplyIndex::all(&board);
+        for life in 0..=2 {
+            let mut model = PaymentModel {
+                scan: None,
+                coupled: None,
+                life_colors: 0,
+                cache: None,
+                sources: Arc::new(board.clone()),
+                life: life_budget(life),
+            };
+            for (costs, colors) in [
+                (vec![cost("G"), Obligation::PayLife(2.into())], 0),
+                (vec![cost("G{B/P}")], 0),
+                (vec![cost("GB")], Color::Black.bit()),
+            ] {
+                model.life_colors = colors;
+                let demand = Demand::new(model.life, &costs, SourcePolicy::All, colors).unwrap();
+                assert_eq!(index.payable(&pool, &demand, [None; 3], None), None);
+                assert_eq!(index.plan(&board, &pool, &demand), None);
+                // Only the green mode can fund G. The other pip or explicit
+                // life payment then needs two life, including any gain.
+                let problem = model.problem(&pool, &costs);
+                assert_eq!(
+                    problem.is_feasible(),
+                    life + delta >= 2,
+                    "{costs:?}, {life}, {delta}"
+                );
+                assert_eq!(problem.activation_is_legal(0, 0), life + delta >= 2);
+            }
+        }
+    }
+}
+
+#[test]
+fn life_suffix_does_not_dominate_a_painless_filter() {
+    let mut filter = tapping_ability(vec![Mana::parse("G")]);
+    filter.cost = ManaCost::parse("1");
+    filter.kind = ManaActivationKind::Activated(1);
+    let costs = [cost("R")];
+    let demand = Demand::new(life_budget(20), &costs, SourcePolicy::All, 0).unwrap();
+    for delta in [-1, 0, 1] {
+        let board = [source(0, None, vec![life_tap(delta), filter.clone()])];
+        assert_eq!(
+            SupplyIndex::all(&board).payable(&Mana::parse("C"), &demand, [None; 3], None),
+            None
+        );
+    }
+}
+
+#[test]
+fn registered_single_unit_life_suffix_taps_have_indexed_witnesses() {
+    use crate::flow::mana::tests::registered_mana_suffixes;
+    use crate::state::player::PlayerConfig;
+
+    let player = PlayerId(0);
+    let mut checked = Vec::new();
+    for name in registered_mana_suffixes() {
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("payer", [(name.clone(), 40)].into()),
+                PlayerConfig::new("opponent", [("Forest".into(), 40)].into()),
+            ],
+            710,
+            false,
+        );
+        game.keep_opening_hands();
+        let id = game
+            .scenario_force_battlefield(player, &name, true)
+            .unwrap();
+        let model = PaymentModel::current(&game, player, None);
+        for source in model.sources.iter().filter(|s| s.permanent == id) {
+            for tap in &source.abilities {
+                if !tap.tap_source
+                    || !tap.facts.life
+                    || tap.facts.unverified_suffix
+                    || tap.life_cost != 0
+                    || tap.cost.mana_value != 0
+                    || tap.graveyard_exile != 0
+                    || tap.outputs.iter().any(|out| out.total() != 1)
+                {
+                    continue;
+                }
+                assert!(model.coupled.is_none(), "{name}");
+                let board = std::slice::from_ref(source);
+                let index = SupplyIndex::all(board);
+                let pool = Mana::default();
+                for output in tap.outputs.iter() {
+                    let unit = Unit::from_output(output).unwrap();
+                    let price = ManaCost::parse(Color::MANA_TYPES[unit.color].symbol());
+                    let costs = [Obligation::mana(price.clone())];
+                    let demand = Demand::new(model.life, &costs, SourcePolicy::All, 0).unwrap();
+                    assert_eq!(
+                        index.payable(&pool, &demand, [None; 3], None),
+                        Some(true),
+                        "{name}"
+                    );
+                    let path = index
+                        .plan(board, &pool, &demand)
+                        .flatten()
+                        .unwrap_or_else(|| panic!("{name} {price:?}"));
+                    assert!(
+                        produce_from_plan(board, &pool, &path, 0).can_pay(&price),
+                        "{name}"
+                    );
+                }
+                checked.push(name.clone());
+            }
+        }
+    }
+    assert!(checked.len() >= 16, "{checked:?}");
+}
