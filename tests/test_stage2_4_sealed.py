@@ -30,6 +30,7 @@ from manabot.training.sealed_pools import (
     EVAL_SETS,
     EXTENDED_EVAL_SETS,
     TRAIN_SETS,
+    SealedOracleConfig,
     deal_sealed_pool,
     deal_sealed_pools,
     run_sealed_stage_c_oracle,
@@ -68,7 +69,13 @@ def test_only_disjoint_sealed_sets_are_admitted() -> None:
             deal_sealed_pool(code, 1)
 
 
-def test_oracle_crosses_seats_halves_and_refines_legal_builds() -> None:
+@pytest.mark.parametrize(
+    "config", [SealedOracleConfig(), SealedOracleConfig(deals_per_edge=2)]
+)
+def test_oracle_crosses_seats_halves_and_refines_legal_builds(
+    config: SealedOracleConfig,
+) -> None:
+    assert SealedOracleConfig().deals_per_edge >= 4
     pool = deal_sealed_pool("FDN", 7)
     info = PoolBuildInfo.from_pool(pool)
     sizes = []
@@ -79,6 +86,11 @@ def test_oracle_crosses_seats_halves_and_refines_legal_builds() -> None:
     def play(games: Sequence[tuple[managym.Deck, managym.Deck, int]]) -> list[int]:
         sizes.append(len(games))
         finalists.append(games[0][1])
+        # Every deal crosses seats on the same edges, including the refinement cuts.
+        repeats = config.playoff_seeds if len(sizes) == 6 else config.deals_per_edge
+        assert len({seed for _, _, seed in games}) == repeats
+        edges = Counter((id(a), id(b)) for a, b, _ in games[::2])
+        assert set(edges.values()) == {repeats}
         for (a, b, seed), (x, y, other) in zip(games[::2], games[1::2], strict=True):
             assert seed == other and a is y and b is x
             assert sum(a.main.values()) == sum(b.main.values()) == 40
@@ -87,12 +99,13 @@ def test_oracle_crosses_seats_halves_and_refines_legal_builds() -> None:
         # Force the second finalist to win regardless of seat.
         return [-1, 1] * (len(games) // 2)
 
-    winner = run_sealed_stage_c_oracle(info, play, seed=11)
-    assert sizes[:3] == [24, 12, 6]
-    assert len(sizes) == 6 and sizes[-1] == 8
+    winner = run_sealed_stage_c_oracle(info, play, seed=11, config=config)
+    assert sizes[:3] == [2 * n * config.deals_per_edge for n in (12, 6, 3)]
+    assert len(sizes) == 6 and sizes[-1] == 2 * config.playoff_seeds
     assert winner.total_cards == 40
     assert deck_spec_to_deck(info, winner).main == finalists[-1].main
-    assert winner == run_sealed_stage_c_oracle(info, play, seed=11)
+    sizes.clear()
+    assert winner == run_sealed_stage_c_oracle(info, play, seed=11, config=config)
     assert not limited.issues(deck_spec_to_deck(info, winner), pool=raw)
     with pytest.raises(ValueError, match="finite score"):
         run_sealed_stage_c_oracle(info, lambda games: [np.nan] * len(games), seed=11)

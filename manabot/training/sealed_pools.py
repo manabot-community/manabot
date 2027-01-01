@@ -69,9 +69,14 @@ BatchPlayFn = Callable[
 class SealedOracleConfig:
     refinement_rounds: int = 2
     playoff_seeds: int = 4
+    deals_per_edge: int = 4
 
     def __post_init__(self) -> None:
-        if self.refinement_rounds < 0 or self.playoff_seeds < 1:
+        if (
+            self.refinement_rounds < 0
+            or self.playoff_seeds < 1
+            or self.deals_per_edge < 1
+        ):
             raise ValueError("invalid Sealed oracle round counts")
 
 
@@ -200,7 +205,7 @@ def run_sealed_stage_c_oracle(
         return deck_spec_to_deck(info, spec, verify=True)
 
     def paired_scores(
-        pairs: Sequence[tuple[DeckSpec, DeckSpec]], repeats: int = 1
+        pairs: Sequence[tuple[DeckSpec, DeckSpec]], repeats: int
     ) -> np.ndarray:
         games = []
         for _ in range(repeats):
@@ -218,7 +223,7 @@ def run_sealed_stage_c_oracle(
         # A shuffled ring gives everyone two opponents even at the 3 -> 2 cut.
         rng.shuffle(candidates)
         edges = list(zip(candidates, candidates[1:] + candidates[:1], strict=True))
-        wins = paired_scores(edges)
+        wins = paired_scores(edges, config.deals_per_edge)
         totals = wins - np.roll(wins, 1)
         order = np.argsort(-totals, kind="stable")
         candidates = [candidates[i] for i in order[: (len(candidates) + 1) // 2]]
@@ -226,7 +231,9 @@ def run_sealed_stage_c_oracle(
     a, b = candidates
     for _ in range(config.refinement_rounds):
         left, right = _neighbors(info, a, rng), _neighbors(info, b, rng)
-        scores = paired_scores([(s, b) for s in left] + [(s, a) for s in right])
+        scores = paired_scores(
+            [(s, b) for s in left] + [(s, a) for s in right], config.deals_per_edge
+        )
         a = left[int(scores[: len(left)].argmax())]
         b = right[int(scores[len(left) :].argmax())]
     return a if paired_scores([(a, b)], config.playoff_seeds)[0] >= 0 else b
