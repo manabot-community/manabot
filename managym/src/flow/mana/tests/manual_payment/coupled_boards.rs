@@ -7,6 +7,7 @@ use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::{
     agent::action::Action,
     flow::{
+        cast_permission::PlayGrant,
         decision::{Decision, Frame},
         game::Game,
         mana::{PaymentMask, PaymentModel},
@@ -29,6 +30,7 @@ use crate::{
         mana::{Color, Mana, ManaCost},
         payment::{How, Toward},
         permanent::CounterKind,
+        permission::{PlayCost, PlayDuration, PlayKeyword, PlayTerms},
         player::{ManaFloats, ManaPayment},
         predicate::CardPredicate,
         stack_object::StackObject,
@@ -204,6 +206,177 @@ fn cast_move_cannot_fund_rubble_rouser_with_the_flashback_spell() {
         game.state.stack_objects.first(),
         Some(StackObject::Spell(_))
     ));
+}
+
+#[test]
+fn cast_move_leaves_only_other_cards_for_mana_ability_costs() {
+    for (source, lands, graveyard_lands) in [
+        ("Molt Tender", 8, 0),
+        ("Thornvault Forager", 7, 2),
+        ("Cryptex", 8, 0),
+    ] {
+        let mut game = payment_game(
+            365,
+            [
+                ("Mountain", 37),
+                (source, 1),
+                ("Gray Ogre", 1),
+                ("Fire Nation Attacks", 1),
+            ],
+        );
+        game.keep_opening_hands();
+        let card = only_card_in_main(&mut game, PAYER, "Fire Nation Attacks");
+        let spell = game.move_object(card, ZoneType::Graveyard);
+        put(&mut game, source);
+        for _ in 0..lands {
+            put(&mut game, "Mountain");
+        }
+        for _ in 0..graveyard_lands {
+            put_in_graveyard(&mut game, "Mountain");
+        }
+        game.scenario_refresh_priority().unwrap();
+        assert!(cast_offer(&game, spell).is_none(), "{source}");
+
+        // One extra card completes forage, and its mana value covers evidence 3.
+        put_in_graveyard(&mut game, "Gray Ogre");
+        game.scenario_refresh_priority().unwrap();
+        assert!(cast_offer(&game, spell).is_some(), "{source}");
+    }
+}
+
+#[test]
+fn cast_move_from_hand_shrinks_maro_before_audience_taps() {
+    let mut game = payment_game(
+        365,
+        [
+            ("Forest", 37),
+            ("Maro", 1),
+            ("Raucous Audience", 1),
+            ("Runeclaw Bear", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let spell = only_card_in_main(&mut game, PAYER, "Runeclaw Bear");
+    for _ in 0..3 {
+        game.scenario_force_card_in_hand(PAYER, "Forest").unwrap();
+    }
+    let maro = put(&mut game, "Maro");
+    put(&mut game, "Raucous Audience");
+    game.scenario_refresh_priority().unwrap();
+    assert_eq!(game.characteristics(maro).power, 4);
+    assert!(cast_offer(&game, spell).is_none());
+
+    game.scenario_force_card_in_hand(PAYER, "Forest").unwrap();
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+    assert_eq!(game.characteristics(maro).power, 4);
+    finish_payment(&mut game);
+}
+
+#[test]
+fn cast_move_from_exile_or_library_changes_zone_count_before_tapping() {
+    for zone in [ZoneType::Exile, ZoneType::Library] {
+        let mut game = payment_game(
+            365,
+            [
+                ("Forest", 37),
+                ("Gray Ogre", 1),
+                ("Vizier of the Menagerie", 1),
+                ("Runeclaw Bear", 1),
+            ],
+        );
+        game.keep_opening_hands();
+        let card = only_card_in_main(&mut game, PAYER, "Runeclaw Bear");
+        if zone == ZoneType::Library {
+            put(&mut game, "Vizier of the Menagerie");
+        }
+        let spell = game.move_object(card, zone);
+        if zone == ZoneType::Exile {
+            game.state.cast_permissions.grant(PlayGrant::new(
+                spell,
+                PAYER,
+                PlayDuration::WhileInZone,
+                PlayTerms::default(),
+            ));
+        }
+        let reader = put(&mut game, "Gray Ogre");
+        let count = game.state.zones.size(zone, PAYER) as i32;
+        game.mana_floats[PAYER.0] = ManaFloats::All;
+        set_conditional_mana(
+            &mut game,
+            reader,
+            Condition::at_least(ObjectSelector::Zone(zone).count(), count),
+        );
+        game.scenario_refresh_priority().unwrap();
+        assert!(cast_offer(&game, spell).is_none(), "{zone:?}");
+
+        step_action(&mut game, activate(reader, 0)).unwrap();
+        choose_mana(&mut game, "GG");
+        game.step(cast_offer(&game, spell).unwrap()).unwrap();
+        finish_payment(&mut game);
+        assert_eq!(game.state.zones.size(zone, PAYER) as i32, count - 1);
+    }
+}
+
+fn grant_flashback(game: &mut Game, spell: ObjectId) {
+    let mut grant = PlayGrant::new(
+        spell,
+        PAYER,
+        PlayDuration::ThisTurn,
+        PlayTerms::flashback(PlayCost::OwnManaCost),
+    );
+    grant.keyword = Some(PlayKeyword::Flashback);
+    game.state.cast_permissions.grant(grant);
+}
+
+#[test]
+fn cast_move_prevents_regrowth_from_targeting_itself() {
+    let mut game = payment_game(365, [("Forest", 39), ("Regrowth", 1)]);
+    game.keep_opening_hands();
+    let card = only_card_in_main(&mut game, PAYER, "Regrowth");
+    let spell = game.move_object(card, ZoneType::Graveyard);
+    grant_flashback(&mut game, spell);
+    put(&mut game, "Forest");
+    put(&mut game, "Forest");
+    game.scenario_refresh_priority().unwrap();
+    assert!(cast_offer(&game, spell).is_none());
+
+    put_in_graveyard(&mut game, "Forest");
+    game.scenario_refresh_priority().unwrap();
+    assert!(cast_offer(&game, spell).is_some());
+}
+
+#[test]
+fn cast_move_removes_the_only_legal_flashback_mode_when_swarm_shrinks() {
+    let mut game = payment_game(
+        365,
+        [
+            ("Forest", 34),
+            ("Dragonfly Swarm", 1),
+            ("Opt", 4),
+            ("Sandbenders' Storm", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let card = only_card_in_main(&mut game, PAYER, "Sandbenders' Storm");
+    let spell = game.move_object(card, ZoneType::Graveyard);
+    grant_flashback(&mut game, spell);
+    // No land to earthbend, so the destroy mode needs a creature with power 4.
+    game.state
+        .mana_pool_mut(PAYER)
+        .add(&Mana::parse("CCCW"), None);
+    for _ in 0..3 {
+        put_in_graveyard(&mut game, "Opt");
+    }
+    let swarm = put(&mut game, "Dragonfly Swarm");
+    game.scenario_refresh_priority().unwrap();
+    assert_eq!(game.characteristics(swarm).power, 4);
+    assert!(cast_offer(&game, spell).is_none());
+
+    put_in_graveyard(&mut game, "Opt");
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+    assert_eq!(game.characteristics(swarm).power, 4);
 }
 
 #[test]
@@ -1989,21 +2162,23 @@ fn exile_arrival_updates_a_static_that_counts_exiled_cards() {
 
 fn put_graveyard_reader(game: &mut Game) -> PermanentId {
     let source = put(game, "Gray Ogre");
+    let count = ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count();
+    set_conditional_mana(game, source, Condition::at_least(count, 1));
+    source
+}
+
+fn set_conditional_mana(game: &mut Game, source: PermanentId, condition: Condition) {
     let object = game.permanent_object(source).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
-            condition: Box::new(Condition::at_least(
-                ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
-                1,
-            )),
+            condition: Box::new(condition),
             then: vec![Effect::add_mana(Mana::parse("GG"))],
             otherwise: vec![Effect::add_mana(Mana::parse("G"))],
         }]
         .into(),
         ..Default::default()
     }];
-    source
 }
 
 #[test]
