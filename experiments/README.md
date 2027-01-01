@@ -496,16 +496,22 @@ training  6 runs, up to 30 machine-hours, $14.70
   overflow occurs. Token errors stop the audit. See `admission.json` and
   `audit.json` under `--out` for admissions, replay counts and overflow rates.
   To play the zero-shot parent against `native-v4` on all three Standard splits,
-  run `etude eval` after checking available memory.
+  run `etude eval` after checking available memory. Give the baseline its own
+  local track so smoke checkpoints cannot select the one-update panel.
 
 ```sh
-ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
-    doppler run -p loopflow -c prd -- uv run --no-sync etude eval \
-    experiments/standard_warm_start.py --source r2://manabot/jobs
+(
+    export ETUDE_TRACK_DIR="$PWD/.runs/standard_warm_start/track"
+    export ETUDE_OUTPUT_DIR="$PWD/.runs/standard_warm_start/out"
+    mkdir -p "$ETUDE_TRACK_DIR" "$ETUDE_OUTPUT_DIR"
+    ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+        doppler run -p loopflow -c prd -- uv run --no-sync etude eval \
+        experiments/standard_warm_start.py --source "$ETUDE_TRACK_DIR"
+)
 ```
 
   Run local MLX evaluations sequentially (`ETUDE_EVAL_WORKERS=1`, single live
-  process, `>= 16 GiB` free host RAM).
+  process, no heavy builds, at least 16 GiB free after peak usage on 128 GiB).
 - **Evaluation panels and comparison clock:** Each arm is scored at the largest
   `u50` checkpoint all six runs reached (primary, matched learner decisions) and
   at its own `4.0h` endpoint (secondary) on 64 closed-deck deals per panel, each
@@ -524,14 +530,17 @@ ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
   `Resources(vram_gb=20, ram_gb=16, vcpus=4)` (`max_hours=5.0`,
   `max_usd=Decimal("2.45")`, `$14.70` total cap), packing 2/2 on `rp-l40s-p2`,
   1/1 on `vast-4090-s2`, and 4/4 on `rp-pro6000-s8`. Check the quote before
-  launching so each run stays under `$2.45` for `4.5h` without an `over_budget`
-  stop, preferring paired `rp-l40s-p2` hosts (different arms of one seed per
-  host):
+  launching so each run stays within `$2.45` for at least `4.5h`. Select each
+  job explicitly to pair its two seeds on an L40S. An unfiltered launch can
+  also rent a machine for the baseline. Use the template's delivery storage
+  (`r2://manabot/jobs`) and check all three quotes before committing funds.
 
 ```sh
-doppler run -p manabot -c prd -- uv run --no-sync etude launch \
-    experiments/standard_warm_start.py --revision COMMIT \
-    --rent rp-l40s-p2 --source r2://manabot/jobs --quote
+for arm in warm-standard-pure warm-standard-mix cold-standard; do
+    doppler run -p manabot -c prd -- uv run --no-sync etude launch \
+        experiments/standard_warm_start.py --revision "$(git rev-parse HEAD)" \
+        --rent rp-l40s-p2 --job "$arm" --quote
+done
 doppler run -p loopflow -c prd -- uv run --no-sync etude report \
     experiments/standard_warm_start.py --source r2://manabot/jobs --open
 ```
