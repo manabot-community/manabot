@@ -4643,10 +4643,10 @@ impl From<CounterKind> for EntryCounters {
 
 impl serde::Serialize for EntryCounters {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if self.count == EffectValue::Fixed(1) {
-            self.kind.serialize(serializer)
-        } else {
-            (&self.kind, &self.count).serialize(serializer)
+        match &self.if_entering {
+            Some(predicate) => (&self.kind, &self.count, predicate).serialize(serializer),
+            None if self.count == EffectValue::Fixed(1) => self.kind.serialize(serializer),
+            None => (&self.kind, &self.count).serialize(serializer),
         }
     }
 }
@@ -11576,6 +11576,25 @@ impl TriggerCondition {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn entry_counters_serialize_their_entry_predicate() {
+        use super::{CardPredicate, EntryCounters};
+        use crate::permanent::CounterKind;
+        let plain = EntryCounters::from(CounterKind::PlusOnePlusOne);
+        let conditional = EntryCounters {
+            if_entering: Some(Box::new(CardPredicate::default())),
+            ..plain.clone()
+        };
+        assert_eq!(
+            serde_json::to_string(&plain).unwrap(),
+            serde_json::to_string(&CounterKind::PlusOnePlusOne).unwrap()
+        );
+        assert_ne!(
+            serde_json::to_string(&plain).unwrap(),
+            serde_json::to_string(&conditional).unwrap()
+        );
+    }
+
     use super::TriggerCondition;
 
     #[test]

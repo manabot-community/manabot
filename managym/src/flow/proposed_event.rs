@@ -170,11 +170,6 @@ pub(crate) struct ZoneEntry {
     /// Battlefield or exile: enters with these counters ("exile it with a
     /// stash counter on it").
     pub counters: Counters,
-    /// Battlefield: counters that apply only if the permanent, as it would
-    /// exist on the battlefield, matches the predicate (CR 614.12). Shared
-    /// so forks clone it in O(1); empty for ordinary moves.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conditional_counters: Option<Arc<Vec<(CardPredicate, CounterKind, i32)>>>,
     /// A resolving permanent spell supplies its choices and payment. The
     /// stack and suspended frame already serialize these, except the entry's
     /// historical X projection.
@@ -271,6 +266,11 @@ pub(crate) struct EntryModifications {
     pub modifications: Vec<Modification>,
     pub source: Option<CardDefId>,
     pub controller: PlayerId,
+    /// CR 614.12: counters that apply only if the permanent, as it would exist
+    /// on the battlefield after copy effects and continuous effects, matches
+    /// the predicate. Cold with the modifications so `ZoneEntry` stays small.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub conditional_counters: Vec<(CardPredicate, CounterKind, i32)>,
 }
 
 impl EntryModifications {
@@ -2075,6 +2075,7 @@ impl EventBatch {
                 modifications: Vec::new(),
                 source: None,
                 controller,
+                conditional_counters: Vec::new(),
             })
         });
         Arc::make_mut(modifications)
@@ -7088,7 +7089,11 @@ impl Game {
             }
             // CR 614.12: counters that depend on what the permanent would be as
             // it enters are read on the prospective permanent, after copy effects.
-            if let Some(conditional) = entry.conditional_counters.as_deref() {
+            if let Some(conditional) = entry
+                .entry_modifications
+                .as_deref()
+                .map(|entry| entry.conditional_counters.as_slice())
+            {
                 for (index, (predicate, kind, count)) in conditional.iter().enumerate() {
                     if entering.matches(predicate, object) {
                         entries.push(ReplacementCandidate::rule(

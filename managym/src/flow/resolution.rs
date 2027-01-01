@@ -4634,14 +4634,15 @@ impl Game {
                         None => {
                             counters.change(entry.kind, count);
                         }
-                        Some(predicate) => {
+                        Some(predicate) if count > 0 => {
                             conditional.push(((**predicate).clone(), entry.kind, count));
                         }
+                        Some(_) => {}
                     }
                 }
-                let conditional_counters =
-                    (!conditional.is_empty()).then(|| std::sync::Arc::new(conditional));
-                let entry_modifications = (!entry_modifications.is_empty()).then(|| {
+                let entry_modifications = (!entry_modifications.is_empty()
+                    || !conditional.is_empty())
+                .then(|| {
                     std::sync::Arc::new(super::proposed_event::EntryModifications {
                         modifications: entry_modifications
                             .iter()
@@ -4649,6 +4650,7 @@ impl Game {
                             .collect(),
                         source: source.and_then(|source| self.observed_source_definition(source)),
                         controller: frame.actor,
+                        conditional_counters: conditional,
                     })
                 });
                 let library_top_departure = what.is_library_top();
@@ -4746,7 +4748,6 @@ impl Game {
                                 EntryFace::Front
                             },
                             counters: counters.clone(),
-                            conditional_counters: conditional_counters.clone(),
                             entry_modifications: entry_modifications.clone(),
                             controller,
                             attached_to,

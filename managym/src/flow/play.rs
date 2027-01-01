@@ -1972,6 +1972,7 @@ impl Game {
                             modifications,
                             source: None,
                             controller: player,
+                            conditional_counters: Vec::new(),
                         })
                     }),
                     ..Default::default()
