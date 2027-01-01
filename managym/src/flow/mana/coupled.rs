@@ -55,6 +55,7 @@ pub(super) enum PaymentCandidate {
     Chosen(PermanentId),
     ManaExile(ObjectId),
     EvidenceCard(ObjectId),
+    ForageObject(ObjectId),
     PayEvidence,
     HelpTap(PermanentId, TapPayment),
     DelveExile(ObjectId),
@@ -617,7 +618,7 @@ impl<'a> CoupledPayment<'a> {
         else {
             return false;
         };
-        if activation.collect_evidence.is_some()
+        if activation.chooses_graveyard()
             || activation.tap_source
             || activation.life.amount != 0
             || !activation.suffix.is_empty()
@@ -779,6 +780,7 @@ fn upfront_mutates(
         announces_x: activation.needs_x() || activation.announced_x.is_some(),
         chosen_exile: activation.exile.is_some(),
         collect_evidence: activation.collect_evidence.is_some(),
+        forage: activation.forage,
         // A chosen sacrifice may take any candidate's rules with it.
         rule_source: activation.sacrifice.is_some()
             || departs && game.supplies_payment_rules(source.object, &game.layer_view(*permanent)),
@@ -956,6 +958,7 @@ impl CoupledSearch<'_, '_> {
             let mut sacrifices_self = false;
             for ability in &source.abilities {
                 if ability.facts.unverified_suffix
+                    || ability.facts.forage
                     || ability
                         .chosen
                         .as_ref()
@@ -1013,6 +1016,10 @@ impl CoupledSearch<'_, '_> {
             PaymentCandidate::EvidenceCard(object) => game
                 .apply_mana_evidence(&Action::SelectCard { player, object })
                 .ok()?,
+            PaymentCandidate::ForageObject(object) => {
+                upfront_payable(&game, game.state.suspended_decision.as_ref()?)?;
+                game.apply_mana_forage(object).ok()?;
+            }
             PaymentCandidate::PayEvidence => {
                 upfront_payable(&game, game.state.suspended_decision.as_ref()?)?;
                 game.apply_mana_evidence(&Action::PayCost { player }).ok()?;
@@ -1486,6 +1493,9 @@ impl CoupledSearch<'_, '_> {
                         let (model, _) = self.reserved_model(game, obligations, help);
                         return self.choose_object(game, obligations, &model, &choice);
                     }
+                    if let Some(exiled) = suspended.decision.mana_forage_exiled() {
+                        return self.forage(game, obligations, exiled);
+                    }
                     if let Some(min) = suspended.decision.mana_evidence_threshold() {
                         return self.collect_evidence(game, obligations, activation, min);
                     }
@@ -1591,7 +1601,7 @@ impl CoupledSearch<'_, '_> {
             .any(|a| a.facts.sacrifices && a.facts.rule_source);
         // A source can produce mana before another ability sacrifices or
         // exiles it as a cost (CR 118.3, 602.2b). Keep that order on the fork.
-        let cost_consumed: FastHashSet<_> = model
+        let mut cost_consumed: FastHashSet<_> = model
             .sources
             .iter()
             .flat_map(|source| &source.abilities)
@@ -1603,11 +1613,14 @@ impl CoupledSearch<'_, '_> {
             })
             .flat_map(|cost| cost.candidates.iter().copied())
             .collect();
-        // A sacrifice may supply the only card for a later evidence activation,
-        // even when none of its mana can pay the outer cost.
-        let needs_evidence = model
+        if model.scan.is_some_and(|scan| scan.activation_facts.forage) {
+            cost_consumed.extend(game.forage_food_candidates(player, Asker::Rules));
+        }
+        // A sacrifice can supply cards for evidence or forage even when
+        // none of its mana can pay the outer cost.
+        let needs_graveyard = model
             .scan
-            .is_some_and(|scan| scan.activation_facts.collect_evidence);
+            .is_some_and(|scan| scan.activation_facts.chooses_graveyard());
         let roles: Vec<_> = model
             .sources
             .iter()
@@ -1635,7 +1648,7 @@ impl CoupledSearch<'_, '_> {
                             profile,
                             help,
                             loses_rules,
-                            self.payment.graveyard.is_some() || needs_evidence,
+                            self.payment.graveyard.is_some() || needs_graveyard,
                             a,
                         );
                         if awaiting_return && role == PaymentCoupling::Invariant {
@@ -1708,7 +1721,7 @@ impl CoupledSearch<'_, '_> {
                 }
                 _ => false,
             };
-        let inert_board = !needs_evidence
+        let inert_board = !needs_graveyard
             && !funding
             && profile.inert_for_unused_mana()
             && self.payment.graveyard.is_none()
@@ -2195,6 +2208,53 @@ impl CoupledSearch<'_, '_> {
                 )
                 .map(|path| prepend(PaymentStep::Choose(source.object), path))
             })
+    }
+
+    fn forage(
+        &mut self,
+        game: &Game,
+        obligations: &[Obligation],
+        exiled: u8,
+    ) -> Option<Vec<PaymentStep>> {
+        if self.prefix_taps.is_some() {
+            return None;
+        }
+        let player = self.payment.player;
+        let choose = |search: &mut Self, object| {
+            search
+                .after(
+                    fork_for_payment(game),
+                    obligations,
+                    PaymentCandidate::ForageObject(object),
+                )
+                .map(|path| prepend(PaymentStep::Choose(object), path))
+        };
+        if exiled == 0 {
+            let foods = game.available_forage_foods(player, &self.payment.reservations, None);
+            if let Some(path) = foods
+                .filter(|(_, rep)| rep.is_none())
+                .find_map(|(object, _)| choose(self, object))
+            {
+                return Some(path);
+            }
+        }
+        let mut cards = game.available_forage_cards(player, exiled, &self.reserved_graveyard);
+        if self.payment.evidence_by_value(game) {
+            let needs_evidence =
+                game.shared_payment_sources(player)
+                    .activation_facts
+                    .collect_evidence
+                    || self.payment.graveyard.as_ref().is_some_and(|cost| {
+                        matches!(cost.need, GraveyardExileNeed::Evidence { .. })
+                    });
+            if needs_evidence {
+                cards.sort_by_key(|&id| game.object_mana_value(id));
+                cards.dedup_by_key(|id| game.object_mana_value(*id));
+            } else {
+                cards.truncate(1);
+            }
+        }
+        cards.into_iter().find_map(|object| choose(self, object))
     }
 
     fn collect_evidence(
