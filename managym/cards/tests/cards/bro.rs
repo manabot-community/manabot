@@ -2847,6 +2847,37 @@ mod rulings_1 {
         assert!(s.game().characteristics(ogre).has_subtype("Dragon"));
     }
 
+    /// CR 603.10a: the Aura returns when the enchanted creature dies.
+    #[test]
+    fn draconic_destiny_returns_to_its_owners_hand_when_the_creature_dies() {
+        let mut s = five_color_setup(&["Draconic Destiny", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let aura = enchant_with(&mut s, "Draconic Destiny", "1RR", ogre);
+        let aura_object = object_of(&s, aura);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let ogre_object = object_of(&s, ogre);
+        move_and_settle(&mut s, ogre_object, ZoneType::Graveyard);
+        assert_eq!(zone_of(&s, now(&s, aura_object)), Some(ZoneType::Hand));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    /// Prison Sentence stops the enchanted creature's activated abilities,
+    /// including one granted by another Aura (Draconic Destiny's firebreathing).
+    #[test]
+    fn prison_sentence_stops_activated_abilities() {
+        let mut s = five_color_setup(&["Prison Sentence", "Draconic Destiny", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enchant_with(&mut s, "Draconic Destiny", "1RR", ogre);
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(crate::support::inspect::can_activate(&s, ogre));
+        enchant_with(&mut s, "Prison Sentence", "2W", ogre);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!crate::support::inspect::can_activate(&s, ogre));
+    }
+
     /// The end-step sacrifice tracks the object: an artifact that left and
     /// came back is a new object and is kept.
     #[test]
