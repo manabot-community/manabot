@@ -1807,6 +1807,7 @@ The transport bar sits where live play has your hand's input:
 |---|---|---|
 | **Previous** / **Next** | ← / → | One position back or on |
 | ⇤ / ⇥ | Shift+← / Shift+→ | The previous or next recorded choice |
+| Key moments | `[` / `]` | The previous or next key moment in game order, even when the review sheet is sorted by **Largest** |
 | **Play** / **Pause** | Space | Advance a position per beat, at 1×, 2×, 4× or 16× |
 | Scrubber | arrows when focused | Any position; turns are ticked and choices marked under it |
 | | Home / End | The first or last position |
@@ -1934,8 +1935,9 @@ Differs · 62% on its first choice, 8% on yours** or **Its expected score moved
 48 → 71 by your next decision**. A reading that barely moves, as an untrained
 policy's does, has none.
 
-**See its line**, at any decision the policy read (finished or unfinished),
-plays the policy's first choice there and carries on: the policy's first choice
+Select a **Differs** row in the review sheet and choose **See its line**
+below that moment. The same action is available in the rail at any decision
+the policy read (finished or unfinished). It plays the policy's first choice
 at each of your decisions and your opponent's own choice at theirs, to the end
 of the next turn, the end of the game, its length limit, or **until the board
 exceeded policy capacity** (keeping every move played up to that point). Decisions

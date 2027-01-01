@@ -25,7 +25,7 @@
   import ReviewSheet from '$lib/components/ReviewSheet.svelte';
   import Board from '$lib/board/Board.svelte';
   import Transport from '$lib/board/Transport.svelte';
-  import { buildDecisionComparison, buildReviewCurve, buildReviewMoments } from '$lib/review-sheet';
+  import { buildDecisionComparison, buildReviewCurve, buildReviewMoments, keyMomentShortcuts } from '$lib/review-sheet';
   import { buildHistory, hasTrackHistory, legacyMoveHistory, type CursorScope, type HistoryTurn } from '$lib/board/history';
   import { prefersReducedMotion } from '$lib/board/motion';
   import { gameResult } from '$lib/board/result';
@@ -65,7 +65,8 @@
   const retrySearch = $derived(!!index?.mirror_retry && (index.mirror_retry.code.startsWith('search_') || index.mirror_retry.code.startsWith('mirror_')));
   const atLiveEdge = $derived(replayStore.selected === positions.length - 1 && current?.key === selectedKey);
   // The analysing policy's line from one decision, drawn in place of the recording.
-  let line = $state.raw<{ line: AgentLine; base: ExperienceFrame; from: number } | null>(null);
+  type LineTrigger = 'see-line' | 'review-see-line' | 'ask-see-line';
+  let line = $state.raw<{ line: AgentLine; base: ExperienceFrame; trigger: LineTrigger } | null>(null);
   let lineAt = $state(0);
   let lineBusy = $state(false);
   const locked = $derived(!!line || lineBusy);
@@ -342,12 +343,13 @@
   // ———————————————— Key moments and its line
 
   const moments = $derived(analysis ? keyMoments(analysis, seatSwaps) : []);
-  const positionOf = (event: number): number => positions.findIndex(position => position.kind === 'choice' && position.event === event);
   const momentHere = $derived(current?.kind === 'choice' ? moments.find(moment => moment.event === current.event) ?? null : null);
-  const prevMoment = $derived(moments.map(moment => positionOf(moment.event)).findLast(at => at >= 0 && at < replayStore.selected) ?? null);
-  const nextMoment = $derived(moments.map(moment => positionOf(moment.event)).find(at => at > replayStore.selected) ?? null);
+  const canSeeLine = $derived(!line && analysedHere !== null && firstChoice(analysedHere) !== null);
   const canShowReviewSheet = $derived(Boolean(played && index && !index.watch && !index.pitfight && !hasArenaAsk));
   const reviewMoments = $derived(buildReviewMoments(moments, positions, analysed));
+  const momentKeys = $derived(keyMomentShortcuts(reviewMoments, replayStore.selected));
+  const prevMoment = $derived(momentKeys['[']);
+  const nextMoment = $derived(momentKeys[']']);
   const reviewCurve = $derived(analysis ? buildReviewCurve(marks, replayStore.selected, reviewMoments) : null);
   const decisionOptions = $derived(
     !branched && analysedHere && recorded
@@ -388,7 +390,7 @@
     && current.viewer === humanSeatAt(startingHeroSeat, seatSwaps, current.event)
     ? `/?played_from=${encodeURIComponent(index.id)}&event=${current.event}` : null);
 
-  async function seeLine(): Promise<void> {
+  async function seeLine(trigger: LineTrigger): Promise<void> {
     const id = index?.id;
     if (!id || !analysis || !analysedHere || firstChoice(analysedHere) === null || !recorded) return;
     const base = recorded;
@@ -397,7 +399,7 @@
     try {
       const read = await replayStore.api<AgentLine>(`/api/traces/${encodeURIComponent(id)}/analyses/${encodeURIComponent(analysis.id)}/line`, { event: analysedHere.event });
       if (replayStore.index?.id !== id || replayStore.selected !== from) return;
-      line = { line: read, base, from }; lineAt = 0; linesRead += 1;
+      line = { line: read, base, trigger }; lineAt = 0; linesRead += 1;
     } catch (reason) { analysisError = reason instanceof Error ? reason.message : String(reason); }
     finally { lineBusy = false; }
   }
@@ -413,14 +415,16 @@
         policy: askPolicy || null,
       });
       if (replayStore.index?.id !== id || replayStore.selected !== from) return;
-      line = { line: read, base, from }; lineAt = 0; linesRead += 1;
+      line = { line: read, base, trigger: 'ask-see-line' }; lineAt = 0; linesRead += 1;
     } catch (reason) { askError = reason instanceof Error ? reason.message : String(reason); }
     finally { lineBusy = false; }
   }
   async function returnFromLine(): Promise<void> {
+    const trigger = line?.trigger;
     line = null; lineAt = 0;
     await tick();
-    document.querySelector<HTMLButtonElement>('[data-testid="see-line"]')?.focus();
+    const button = document.querySelector<HTMLButtonElement>(`[data-testid="${trigger}"]`);
+    (button ?? document.querySelector<HTMLButtonElement>('[data-testid="see-line"]'))?.focus();
   }
 
   const ending = $derived(frame && !branched && frame.projection.game_over && index
@@ -803,6 +807,11 @@
       if (event.shiftKey) decision(direction);
       else if (direction < 0) seek(replayStore.selected - 1);
       else next();
+    } else if (!event.shiftKey && (event.key === '[' || event.key === ']')) {
+      const at = momentKeys[event.key];
+      if (at === null || replayStore.busy) return;
+      event.preventDefault();
+      seek(at);
     } else if (event.key === 'Home') { event.preventDefault(); seek(0); }
     else if (event.key === 'End') { event.preventDefault(); seek(positions.length - 1); }
     else if (event.key === ' ' && !control) { event.preventDefault(); togglePlaying(); }
@@ -1016,11 +1025,10 @@
         </ol>
       </section>
     {/if}
-    {@const canSeeLine = analysedHere !== null && firstChoice(analysedHere) !== null}
     {#if canSeeLine || playOnHref}
       <p class="analysis-actions">
         {#if canSeeLine}
-          <button class="btn btn-secondary btn-sm" data-testid="see-line" disabled={lineBusy || replayStore.busy} onclick={() => void seeLine()}>{lineBusy ? 'Playing its line…' : 'See its line'}</button>
+          <button class="btn btn-secondary btn-sm" data-testid="see-line" disabled={lineBusy || replayStore.busy} onclick={() => void seeLine('see-line')}>{lineBusy ? 'Playing its line…' : 'See its line'}</button>
         {/if}
         {#if playOnHref}
           <a class="btn btn-secondary btn-sm" data-testid="play-on" href={playOnHref}>Play on from here</a>
@@ -1159,6 +1167,8 @@
     opponentColumnLabel={seatColumnLabel(otherSeat(numbersFirstSeat), saidOf(otherSeat(numbersFirstSeat)), deckOf(otherSeat(numbersFirstSeat)), seatSwaps.length > 0)}
     disabled={locked || replayStore.busy}
     onselect={pos => seek(pos)}
+    onseeline={canSeeLine ? () => void seeLine('review-see-line') : undefined}
+    {lineBusy}
     onanalyse={analyseWith ? () => void analyse(analyseWith) : undefined}
     onclose={() => (reviewSheetOpen = false)}
     {shareUrl}

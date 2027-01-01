@@ -1536,6 +1536,7 @@
       ? [
           { key: '← →', does: 'Step back or forward' },
           { key: 'Shift ← →', does: 'Previous or next decision' },
+          { key: '[ ]', does: 'Previous or next key moment' },
           { key: 'Home End', does: 'Start or end of the game' },
           { key: 'Space', does: 'Play or pause' },
           { key: 'Tab', does: 'Next region: fields, hand, stack, choices, moves' },

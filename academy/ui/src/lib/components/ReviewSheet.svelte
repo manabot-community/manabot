@@ -27,6 +27,8 @@
     opponentColumnLabel: string;
     disabled?: boolean;
     onselect: (positionIndex: number) => void;
+    onseeline?: () => void;
+    lineBusy?: boolean;
     onanalyse?: () => void;
     onclose: () => void;
     shareUrl: string | null;
@@ -50,6 +52,8 @@
     opponentColumnLabel,
     disabled = false,
     onselect,
+    onseeline,
+    lineBusy = false,
     onanalyse,
     onclose,
     shareUrl,
@@ -213,6 +217,15 @@
                 {/if}
               </div>
             </button>
+            {#if active && item.kind === 'differs' && onseeline}
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                data-testid="review-see-line"
+                disabled={disabled || lineBusy}
+                onclick={onseeline}
+              >{lineBusy ? 'Playing its line…' : 'See its line'}</button>
+            {/if}
           </li>
         {/each}
       </ul>

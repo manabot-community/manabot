@@ -146,6 +146,14 @@ export function buildReviewMoments(
   return out;
 }
 
+/** Step in recording order, independent of how the sheet sorts its rows. */
+export function keyMomentShortcuts(moments: readonly ReviewMomentItem[], selected: number) {
+  return {
+    '[': moments.findLast(item => item.positionIndex < selected)?.positionIndex ?? null,
+    ']': moments.find(item => item.positionIndex > selected)?.positionIndex ?? null,
+  };
+}
+
 export function buildReviewCurve(
   marks: readonly StripMark[],
   selected: number,
