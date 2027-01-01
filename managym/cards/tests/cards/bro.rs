@@ -3347,6 +3347,29 @@ mod noncreature_permanents_2 {
     }
 
     #[test]
+    fn thran_power_suit_grants_ward_only_while_attached() {
+        use managym::state::card::StaticAbility;
+        let mut s = five_color_setup(&["Thran Power Suit", "Gray Ogre"]);
+        let suit = s.force_permanent_on_battlefield(0, "Thran Power Suit");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let wards = |s: &crate::support::game::Scenario| {
+            s.game()
+                .characteristics(ogre)
+                .static_abilities
+                .iter()
+                .filter(|a| matches!(a, StaticAbility::Ward(_)))
+                .count()
+        };
+        assert_eq!(wards(&s), 0);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, suit, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(wards(&s), 1);
+    }
+
+    #[test]
     fn take_flight_grants_flying_and_an_attack_draw() {
         let mut s = five_color_setup(&["Take Flight", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
