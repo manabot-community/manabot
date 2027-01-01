@@ -696,6 +696,10 @@ def test_hosted_deadline_keeps_only_completed_work(
         finally:
             release.set()
 
+        # A timed-out worker must finish without storing an exception traceback
+        # containing the cloned game and its rollout buffers on the Future.
+        assert pending.result(timeout=5) is None
+
 
 def test_hosted_sealed_deal_and_admission(
     hosted_env, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -779,10 +783,6 @@ def test_hosted_sealed_deal_and_admission(
         assert msg["opponent"]["sha256"] == registry.descriptor("manabot").id
         assert msg["setup"]["decklists"] == "open"
         assert msg["setup"]["villain_deck_pool"] == "pool:held-out"
-
-        # A timed-out worker must finish without storing an exception traceback
-        # containing the cloned game and its rollout buffers on the Future.
-        assert pending.result(timeout=5) is None
 
 
 def test_hosted_timeout_holds_the_only_inference_slot(hosted_env, monkeypatch) -> None:
