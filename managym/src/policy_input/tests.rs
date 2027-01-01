@@ -989,6 +989,75 @@ fn flameshape_projects_conditional_land_grants_only_for_the_controller() {
 }
 
 #[test]
+fn over_the_top_copy_choice_projects_only_revealed_cards_under_both_layouts() {
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&[
+        "Over the Top",
+        "Clone",
+        "Hill Giant",
+        "Gray Ogre",
+        "Gray Ogre",
+        "Goblin Firebomb",
+    ]);
+    for _ in 0..2 {
+        game.scenario_force_battlefield(owner, "Gray Ogre", true)
+            .unwrap();
+    }
+    let top: Vec<ObjectId> = ["Clone", "Hill Giant", "Goblin Firebomb"]
+        .iter()
+        .map(|name| {
+            game.state
+                .zones
+                .zone_objects(ZoneType::Library, owner)
+                .iter()
+                .copied()
+                .find(|id| game.state[*id].name == *name)
+                .unwrap()
+        })
+        .collect();
+    for object in top.iter().rev() {
+        let appearance = game.latest_appearance(*object).unwrap();
+        game.reposition_library_object(owner, appearance, usize::MAX);
+    }
+    hand_card(&mut game, owner, "Over the Top");
+    game.state
+        .mana_pool_mut(owner)
+        .add(&Mana::parse("5RR"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    for _ in 0..8 {
+        if matches!(
+            game.action_space().unwrap().actions.first(),
+            Some(Action::ChooseTarget { .. })
+        ) {
+            break;
+        }
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert!(matches!(
+        game.action_space().unwrap().actions.first(),
+        Some(Action::ChooseTarget { .. })
+    ));
+    // The reveal is public: every pinned card it exposed projects for both
+    // viewers under both layouts, and the seat's own view matches the opponent's.
+    let revealed: Vec<u32> = top.iter().map(|o| game.state[*o].definition_id.0).collect();
+    for card_frames in [false, true] {
+        let seen = |viewer| {
+            let input = project_for_player(&game, viewer, 64, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            revealed
+                .iter()
+                .map(|def| input.nodes.iter().any(|n| n.definition == Some(*def)))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(seen(owner), seen(PlayerId(1)), "frames={card_frames}");
+        assert!(seen(PlayerId(1)).iter().all(|&shown| shown));
+    }
+}
+
+#[test]
 fn input_offers_warp_exile_recast_only_on_a_later_turn() {
     use crate::state::permission::PlayKeyword;
 
