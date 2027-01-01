@@ -185,7 +185,7 @@ fn witness_protection_renames_a_creature_a_green_white_citizen() {
     settle(&mut s);
     let view = s.game().characteristics(drake);
     assert_eq!(&*view.name, "Legitimate Businessperson");
-    assert_eq!(view.subtypes, vec!["Citizen".to_string()]);
+    assert_eq!(view.subtypes.as_slice(), ["Citizen"]);
     assert_eq!(
         view.colors.iter().copied().collect::<Vec<_>>(),
         vec![Color::White, Color::Green]
@@ -240,7 +240,7 @@ fn clone_copies_the_drake_under_witness_protection_not_the_citizen() {
 fn witness_protection_removes_the_enchantment_trigger_it_would_cause() {
     use crate::support::game::inject_ability;
     use managym::state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         card::CardType,
         predicate::CardPredicate,
     };
@@ -251,7 +251,7 @@ fn witness_protection_removes_the_enchantment_trigger_it_would_cause() {
         inject_ability(
             &mut s,
             drake_card,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::you_control(CardPredicate::card_type(
                         CardType::Enchantment,

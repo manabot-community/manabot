@@ -620,6 +620,17 @@ impl Game {
                     attackers: position.declared_attackers(),
                 }
             }
+            DeclarationKind::Blockers
+                if position
+                    .state
+                    .combat
+                    .as_ref()
+                    .is_some_and(|combat| combat.block_tax_charged) =>
+            {
+                DecisionOutcome::DeclareBlockers {
+                    blocks: position.declared_blocks(),
+                }
+            }
             DeclarationKind::Attackers => DecisionOutcome::DeclareAttackers {
                 attackers: Vec::new(),
             },

@@ -85,5 +85,80 @@
       }
     ],
     "text_box": "Haste\nWhen Headliner Scarlett enters, creatures target player controls can't block this turn.\nAt the beginning of your upkeep, exile the top card of your library face down. You may look at and play that card this turn."
+  },
+  {
+    "key": "clu.unruly_krasis",
+    "scryfall_id": "a3b1b58d-b7f1-404f-aec6-b19cef4bebbd",
+    "name": "Unruly Krasis",
+    "mana_cost": "{1}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Shark", "Octopus", "Lizard"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "source_relation": "Other",
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "May",
+                  "effects": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": {"ClauseTarget": 0},
+                      "modification": {
+                        "SetBasePt": {
+                          "power": {"value": "Property", "of": "This", "property": "Power"},
+                          "toughness": {"value": "Property", "of": "This", "property": "Power"}
+                        }
+                      },
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{U}{G}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Property",
+                "of": "This",
+                "property": {"Counters": "plus_one_plus_one"}
+              },
+              "op": "Eq",
+              "right": 0
+            },
+            "then": [
+              {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 3}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Trample\nWhenever this creature attacks, you may have the base power and toughness of another target creature you control become X/X until end of turn, where X is this creature's power.\n{3}{G}{U}: Adapt 3. (If this creature has no +1/+1 counters on it, put three +1/+1 counters on it.)"
   }
 ]

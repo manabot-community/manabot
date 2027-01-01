@@ -3,7 +3,7 @@ extends: concept-review
 ---
 ## Card coverage
 
-Judge the batch against three outcomes: CR-faithful behavior tested against other engines' real edge cases, orthogonal shared primitives, and clean cross-consumer contracts. Update `## Review targets` in `.lf/scratch/plan.md` directly and return `advance|iterate|blocked`; even when the inherited concept pass skips, run the cross-consumer checks below and rewrite the page only if one fails.
+Judge the batch on CR-faithful behavior (tested against other engines' edge cases), orthogonal shared primitives, and cross-consumer contracts. Place `## Review targets` at the top of `.lf/scratch/plan.md` (above pass logs) and return `advance|iterate|blocked`; even when the concept pass skips, run the cross-consumer checks below and rewrite the page only if one fails.
 
 - **Other engines' tests:** Tests that only confirm the implementer's reading of a card are not enough. Check that each shared mechanism and batch card reproduces the scenarios Phase, Forge, and XMage test for it ([card-batch](card-batch.md) lists where); put any missing scenario (source and expected outcome) in `## Review targets`.
 - **Assigned identities.** For planned card slices, compare `.lf/scratch/batch.tsv` with the original assignment and run `uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv`. Return `iterate` for a missing file or assignment, a nonzero exit, or any blocker without a real open Task or missing mechanic. List blocked cards and dependencies in the PR. Skip for work without a planned card batch.

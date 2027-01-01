@@ -12,7 +12,7 @@ use crate::{
     },
     decision::Command,
     flow::{
-        decision::{Decision, EffectFrame, ResolutionTarget},
+        decision::{Decision, Frame, ResolutionTarget},
         game::Game,
         scenario::naming_fixture_vocabulary,
     },
@@ -37,14 +37,17 @@ fn naming_game() -> Game {
         false,
     );
     game.keep_opening_hands();
-    game.run_frame(EffectFrame {
-        targets: vec![ResolutionTarget {
-            division: 0,
-            target: Target::Player(PlayerId(1)),
-            requirement: 0,
-            legal: true,
-        }],
-        ..EffectFrame::new(
+    game.run_execution(Frame {
+        targets: crate::flow::decision::FrameTargets {
+            slots: vec![ResolutionTarget {
+                division: 0,
+                target: Target::Player(PlayerId(1)),
+                clause: managym_state::bound_program::ClauseId::new(0, 0),
+                legal: true,
+            }],
+            ..Default::default()
+        },
+        ..Frame::new(
             PlayerId(0),
             vec![Effect::NameAndExileFromTargetPlayer {
                 player: crate::state::ability::PlayerSelector::target(
@@ -54,7 +57,8 @@ fn naming_game() -> Game {
                 filter: Default::default(),
             }],
         )
-    });
+    })
+    .unwrap();
     game.scenario_naming_vocabulary().unwrap();
     game
 }

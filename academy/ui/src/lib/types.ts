@@ -163,7 +163,8 @@ export type PermanentRestriction =
   | 'cant_be_sacrificed'
   | 'cant_be_beamed_up'
   | 'cant_block_alone'
-  | 'cant_turn_face_up';
+  | 'cant_turn_face_up'
+  | 'cant_become_suspected';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
@@ -279,12 +280,18 @@ export interface PermanentState {
   damaged_permanents?: number[];
   /** The Vehicles it crewed this turn. */
   crewed_vehicles?: number[];
+  /** The Mounts it saddled this turn. */
+  saddled_mounts?: number[];
   /** The permanents it chose, for its linked abilities. */
   chosen_permanents?: number[];
   ability_resolutions?: [number, number][];
   activation_resolutions?: [number, number][];
   /** It was dealt damage this turn. */
   dealt_damage_this_turn?: boolean;
+  /** Total damage dealt to it this turn, when a card reads it. */
+  damage_received_this_turn?: number;
+  /** Creatures that crewed it this turn, departed ones included. */
+  crewers_this_turn?: number;
   entered_this_turn?: boolean;
   /** Continuous effects on it, in timestamp order. */
   effects?: ContinuousEffect[];
@@ -308,7 +315,9 @@ export interface SideboardCard {
 
 export interface PlayerTurnHistory {
   attacked?: boolean;
+  attacked_player_or_planeswalker?: boolean;
   permanents_sacrificed?: number;
+  artifacts_sacrificed?: number;
   land_entered?: boolean;
   cards_drawn?: number;
   /** Bending kinds done this turn: bits water 1, earth 2, fire 4, air 8. */
@@ -318,6 +327,16 @@ export interface PlayerTurnHistory {
   life_gains?: number;
   life_gained?: number;
   creatures_died?: number;
+  /** Face-down permanents that entered this turn (CR 708.2). */
+  face_down_permanents_entered?: number;
+  /** Permanents turned face up this turn (CR 701.40). */
+  permanents_turned_face_up?: number;
+  /** Artifacts put into a graveyard from the battlefield this turn (CR 700.4). */
+  artifacts_died?: number;
+  /** Creature cards put into a graveyard this turn (CR 108.2b). */
+  creature_cards_put_into_graveyard?: number;
+  crimes_committed?: number;
+  creatures_exiled?: number;
   nontoken_creatures_died?: number;
   permanents_left?: number;
   nonland_permanents_left?: number;
@@ -347,6 +366,7 @@ export interface PlayerTurnHistory {
   max_attack_batch_power?: number;
   combat_phases?: number;
   end_steps?: number;
+  postcombat_mains?: number;
 }
 
 export type ManaExpiry = 'step' | 'end_of_combat' | 'end_of_turn';
@@ -364,6 +384,7 @@ export interface PlayerState {
   combat_damage_sources?: [number | null, boolean][];
   /** Damage this player's sources dealt this turn: combat, source color bits, amount. */
   damage_dealt_this_turn?: [boolean, number, number][];
+  damage_sources_this_turn?: number;
   hand_only_until?: number;
   hexproof?: boolean;
   no_maximum_hand_size?: boolean;
@@ -407,6 +428,8 @@ export interface PlayerState {
   noncombat_damage_taken_last_turn?: number;
   /** Spells this player cast this turn. */
   spells_cast?: number;
+  /** Spells this player cast this turn from their hand; zero unless a card in the game reads it. */
+  spells_cast_from_hand?: number;
   /** Spells this player cast during the preceding turn. */
   spells_cast_last_turn?: number;
   /** Extra turns this player will take after this one. */

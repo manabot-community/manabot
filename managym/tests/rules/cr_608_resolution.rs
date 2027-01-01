@@ -34,7 +34,7 @@ fn queue_effects(s: &mut Scenario, source: ObjectId, effects: Vec<Effect>) {
             AbilitySource::new(source, source_ref),
             0,
         );
-        pending.inline = Some(Box::new(InlineTrigger::new(
+        pending.inline = Some(std::sync::Arc::new(InlineTrigger::new(
             TriggerCarrier::Delayed,
             effects,
         )));
@@ -366,10 +366,9 @@ fn each_selector_earthbends_every_selected_land() {
         source,
         vec![Effect::Earthbend {
             count: EffectValue::Fixed(2),
-            what: ObjectSelector::each_you_control(CardPredicate {
-                card_type: Some(managym::state::card::CardType::Land),
-                ..Default::default()
-            }),
+            what: ObjectSelector::each_you_control(CardPredicate::card_type(
+                managym::state::card::CardType::Land,
+            )),
         }],
     );
     s.pass_priority();
@@ -493,17 +492,13 @@ fn cr_608_2j_a_white_black_creature_is_black_and_not_nonblack() {
     let spell = move_to_hand(&mut s, "Day of Judgment");
     for (predicate, expected_zone) in [
         (
-            CardPredicate {
-                colors_any: vec![Color::Black],
-                ..CardPredicate::creature()
-            },
+            CardPredicate::creature().with(|fields| fields.colors_any = vec![Color::Black]),
             ZoneType::Graveyard,
         ),
         (
-            CardPredicate::creature().and_not(CardPredicate {
-                colors_any: vec![Color::Black],
-                ..Default::default()
-            }),
+            CardPredicate::creature().and_not(
+                CardPredicate::default().with(|fields| fields.colors_any = vec![Color::Black]),
+            ),
             ZoneType::Battlefield,
         ),
     ] {
@@ -525,7 +520,7 @@ fn cr_608_2h_entry_trigger_reads_current_or_last_known_toughness() {
         inspect::{card_of, permanent_of},
         play::{cast, resolve_top, settle},
     };
-    use managym::state::ability::{Ability, Aggregate, ObjectProperty, TriggerSubject};
+    use managym::state::ability::{Aggregate, ObjectProperty, TriggerSubject, TriggeredAbility};
 
     let mut s = response_priority_setup(&["Sol Ring", "Gray Ogre", "Giant Growth", "Unsummon"]);
     let source = s.force_permanent_on_battlefield(0, "Sol Ring");
@@ -533,7 +528,7 @@ fn cr_608_2h_entry_trigger_reads_current_or_last_known_toughness() {
     inject_ability(
         &mut s,
         source,
-        Ability::when_enters(
+        TriggeredAbility::when_enters(
             TriggerSubject::another_you_control(CardPredicate::creature()),
             vec![Effect::gain_life(
                 ObjectSelector::Triggering.property(ObjectProperty::Toughness, Aggregate::Sum),
@@ -595,6 +590,7 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
                 max: EffectValue::Fixed(1),
                 may: true,
                 distinct_names: false,
+                distinct_powers: false,
                 random: false,
                 effects: vec![Effect::move_to(
                     ObjectSelector::Selected,
@@ -616,7 +612,7 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
     });
     cast_card(&mut s, spell);
     choose_mode(&mut s, 1);
-    assert_eq!(top_spell(&s).chosen_modes, [1, 2]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [1, 2]);
     resolve_top(&mut s);
     assert_eq!(s.game().characteristics(creature).pt(), (2, 2));
     assert!(s.take_action_by_type(ActionType::DeclineChoice));

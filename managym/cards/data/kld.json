@@ -521,6 +521,26 @@
     "text_box": "Untap all nonland permanents you control."
   },
   {
+    "key": "kld.flame_lash",
+    "scryfall_id": "ac44e3cb-cc69-4222-87bc-ffa54b7ab34a",
+    "name": "Flame Lash",
+    "mana_cost": "{3}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "text_box": "Flame Lash deals 4 damage to any target."
+  },
+  {
     "key": "kld.fumigate",
     "scryfall_id": "f00f27a7-9e92-4fbf-baa8-f47a5eee48a6",
     "name": "Fumigate",

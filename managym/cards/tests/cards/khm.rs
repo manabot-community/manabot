@@ -490,7 +490,7 @@ fn koma_remains_on_stack_when_a_counterspell_draws_its_card() {
 fn koma_locks_mana_abilities_of_a_tapped_permanent_but_keeps_its_static_and_trigger() {
     use crate::support::{game::clear_summoning_sickness, inspect::permanent};
     use managym::state::{
-        ability::{Ability, Actor, Effect, TriggerCondition, TurnStep},
+        ability::{Actor, Effect, TriggerCondition, TriggeredAbility, TurnStep},
         card::ActivatedAbilityDefinition,
         mana::Mana,
     };
@@ -506,7 +506,7 @@ fn koma_locks_mana_abilities_of_a_tapped_permanent_but_keeps_its_static_and_trig
             effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
             ..Default::default()
         });
-    s.game_mut().state[object].abilities = vec![Ability::Triggered {
+    s.game_mut().state[object].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
         intervening_if: None,
         program: vec![Effect::gain_life(1)].into(),
@@ -657,7 +657,7 @@ fn varragoth_boasts_once_across_an_additional_combat() {
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with_group(&mut s, &[varragoth, aurelia]);
     settle(&mut s);
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
     s.set_player_mana_pool(0, "20BB");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate(&s, varragoth), "first combat boast");
@@ -2133,7 +2133,7 @@ fn valki_activated_in_response_to_itself_chooses_on_resolution() {
     );
     assert_eq!(s.action_space().actions.len(), 2);
     s.step_action(0);
-    let first = s.game().characteristics(valki_permanent).name.clone();
+    let first = s.game().characteristics(valki_permanent).name.to_string();
     assert!(
         ["Hill Giant", "Giant Spider"].contains(&first.as_str()),
         "{first}"
@@ -2149,7 +2149,7 @@ fn valki_activated_in_response_to_itself_chooses_on_resolution() {
         managym::agent::action::ActionSpaceKind::LookAndSelect
     );
     s.step_action(1);
-    let second = s.game().characteristics(valki_permanent).name.clone();
+    let second = s.game().characteristics(valki_permanent).name.to_string();
     assert!(
         ["Hill Giant", "Giant Spider"].contains(&second.as_str()),
         "{second}"

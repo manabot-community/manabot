@@ -1,0 +1,247 @@
+[
+  {
+    "id": "LostMineOfPhandelver",
+    "rooms": [
+      {"name": "Cave Entrance", "next": [1, 2], "effects": [{"effect": "Scry", "count": 1}]},
+      {
+        "name": "Goblin Lair",
+        "next": [3, 4],
+        "effects": [{"effect": "CreateToken", "token": "token.goblin_1_1_r", "count": 1}]
+      },
+      {
+        "name": "Mine Tunnels",
+        "next": [4, 5],
+        "effects": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+      },
+      {
+        "name": "Storeroom",
+        "next": [6],
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Dark Pool",
+        "next": [6],
+        "effects": [
+          {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+          {"effect": "GainLife", "amount": 1}
+        ]
+      },
+      {
+        "name": "Fungi Cavern",
+        "next": [6],
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": -4, "toughness": 0}},
+                "duration": "UntilYourNextTurn"
+              }
+            ]
+          }
+        ]
+      },
+      {"name": "Temple of Dumathoin", "effects": [{"effect": "DrawCards", "count": 1}]}
+    ]
+  },
+  {
+    "id": "DungeonOfTheMadMage",
+    "rooms": [
+      {"name": "Yawning Portal", "next": [1], "effects": [{"effect": "GainLife", "amount": 1}]},
+      {"name": "Dungeon Level", "next": [2, 3], "effects": [{"effect": "Scry", "count": 1}]},
+      {
+        "name": "Goblin Bazaar",
+        "next": [4],
+        "effects": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+      },
+      {
+        "name": "Twisted Caverns",
+        "next": [4],
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {
+                  "GrantStatic": {"static": "Restriction", "scope": "This", "kind": "CantAttack"}
+                },
+                "duration": "UntilYourNextTurn"
+              }
+            ]
+          }
+        ]
+      },
+      {"name": "Lost Level", "next": [5, 6], "effects": [{"effect": "Scry", "count": 2}]},
+      {
+        "name": "Runestone Caverns",
+        "next": [7],
+        "effects": [
+          {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+          {
+            "effect": "GrantPlay",
+            "what": "Moved",
+            "until": "WhileInZone",
+            "terms": {"play_lands": true}
+          }
+        ]
+      },
+      {
+        "name": "Muiral's Graveyard",
+        "next": [7],
+        "effects": [
+          {"effect": "CreateToken", "token": "token.skeleton_1_1_b", "count": 1},
+          {"effect": "CreateToken", "token": "token.skeleton_1_1_b", "count": 1}
+        ]
+      },
+      {"name": "Deep Mines", "next": [8], "effects": [{"effect": "Scry", "count": 3}]},
+      {
+        "name": "Mad Wizard's Lair",
+        "effects": [
+          {"effect": "DrawCards", "count": 3},
+          {"effect": "Reveal", "what": "Moved"},
+          {"effect": "MayCast", "from": {"Objects": "Moved"}, "cost": "WithoutPayingManaCost"}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "TombOfAnnihilation",
+    "rooms": [
+      {
+        "name": "Trapped Entry",
+        "next": [1, 2],
+        "effects": [{"effect": "LoseLife", "player": "EachPlayer", "amount": 1}]
+      },
+      {
+        "name": "Veils of Fear",
+        "next": [3],
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": "EachPlayer",
+            "effects": [
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "Compare",
+                  "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+                  "op": "Ge",
+                  "right": 1
+                },
+                "then": [
+                  {
+                    "effect": "ChooseOne",
+                    "options": [
+                      [{"effect": "Discard"}],
+                      [{"effect": "LoseLife", "player": "You", "amount": 2}]
+                    ]
+                  }
+                ],
+                "otherwise": [{"effect": "LoseLife", "player": "You", "amount": 2}]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Oubliette",
+        "next": [4],
+        "effects": [
+          {"effect": "Discard"},
+          {
+            "effect": "Sacrifice",
+            "what": {
+              "select": "Chosen",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            }
+          },
+          {
+            "effect": "Sacrifice",
+            "what": {
+              "select": "Chosen",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Artifact"
+              }
+            }
+          },
+          {
+            "effect": "Sacrifice",
+            "what": {
+              "select": "Chosen",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Land"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "Sandfall Cell",
+        "next": [4],
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": "EachPlayer",
+            "effects": [
+              {
+                "effect": "Sacrifice",
+                "what": {
+                  "select": "Chosen",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_types_any": ["Artifact", "Creature", "Land"]
+                  }
+                },
+                "optional": true
+              },
+              {
+                "effect": "If",
+                "condition": {"Not": "Moved"},
+                "then": [{"effect": "LoseLife", "player": "You", "amount": 2}]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Cradle of the Death God",
+        "effects": [{"effect": "CreateToken", "token": "token.the_atropal", "count": 1}]
+      }
+    ]
+  }
+]

@@ -382,5 +382,95 @@
       }
     ],
     "text_box": "{T}: Put a +1/+1 counter on each artifact creature you control."
+  },
+  {
+    "key": "m11.sun_titan",
+    "scryfall_id": "d8db2b8e-dce9-49b7-833f-381ee55288cb",
+    "name": "Sun Titan",
+    "mana_cost": "{4}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Giant"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ],
+                  "max_mana_value": 3
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "May",
+                  "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhenever this creature enters or attacks, you may return target permanent card with mana value 3 or less from your graveyard to the battlefield."
+  },
+  {
+    "key": "m11.sword_of_vengeance",
+    "scryfall_id": "96fc0138-46fc-493c-8a28-8630c4759193",
+    "name": "Sword of Vengeance",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 0}},
+          {"AddKeywords": ["haste", "vigilance", "trample", "first_strike"]}
+        ]
+      }
+    ],
+    "text_box": "Equipped creature gets +2/+0 and has first strike, vigilance, trample, and haste.\nEquip {3}"
   }
 ]

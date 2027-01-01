@@ -218,30 +218,38 @@ are in the [README](../README.md#contracts-the-code-enforces).
 
 1. **`src/agent/`**: RL-facing API (`Env`, action spaces, observations)
 2. **`src/flow/`**: Game progression (turns, priority, combat)
-3. **`state/`**: the `managym-state` crate — rules vocabulary, game-state
-   types (cards, zones, mana, effects) and `CardSets`, re-exported here as `managym::state`;
-   **`src/state/`** adds players, decks and the canonical match-state hash
+3. **`state/`**: the `managym-state` crate — rules vocabulary, interned symbols
+   (`symbol.rs`), compiled predicates (`predicate.rs`), game-state types (cards,
+   zones, mana, effects, dungeons) and `CardSets`, re-exported here as
+   `managym::state`; **`src/state/`** adds players, decks and the canonical
+   match-state hash
 4. **`cards/`** holds first-printing authoring JSON files in `data/<set>.json`,
-   plus `data/tokens.json`, `data/emblems.json`, and `data/meld_results.json`.
-   At build time, `cards/build.rs` validates every file and compiles a compact
-   binary catalog blob (`OUT_DIR/cards.bin`) embedded via `include_bytes!` and
-   decoded once into `OnceLock`. `managym-cards` exports the link-time
-   `managym_card_sets() -> CardSets` provider alongside `src/printings/` and
-   `src/collation/`. The engine's `ContentPack` reads the definitions and
-   printing indexes through that provider.
+   plus `data/tokens.json`, `data/emblems.json`, `data/meld_results.json`, and
+   `data/dungeons.json`. At build time, `cards/build.rs` validates every file
+   and compiles compact binary catalog blobs (`OUT_DIR/cards.bin`,
+   `tokens.bin`, `emblems.bin`, `meld_results.bin`, `dungeons.bin`) embedded via
+   `include_bytes!` and decoded once into `OnceLock`. `managym-cards` exports
+   the link-time `managym_card_sets() -> CardSets` provider alongside
+   `src/printings/` and `src/collation/`. The engine's `ContentPack` reads the
+   definitions and printing indexes through that provider.
    **`src/cards/`** also holds rules fixtures, authored setups, pool support and
    learning tokens
-5. **`src/format/`**: Format construction rules, card selection, and pack
+5. **`src/compiler/`**: Definition lowering (`lower.rs`) and dependency
+   analysis (`deps.rs`, `facts.rs`), run once per row by
+   `ContentPack::register` to normalize keyword triggers, reject
+   runtime-only ops, and precompute per-face `CompiledFace` bitmasks,
+   cast-completion predicates, and nonmodal spell and trigger clause counts
+6. **`src/format/`**: Format construction rules, card selection, and pack
    collation; `mod.rs` owns the card axis and shared rule, `limited.rs`
    provides `CardPool`, `Limited` and `LimitedBuild`, `constructed.rs` provides
    `Constructed`, and `collation.rs` provides `BoosterCollation`
-6. **`src/pitfight/`**: Isolated internal (`#[doc(hidden)]`) headless 1v1
+7. **`src/pitfight/`**: Isolated internal (`#[doc(hidden)]`) headless 1v1
    Pitfight setup and result reader over `Env`, defaulting to the pinned
    250-card Crucible pool and closed decklists with optional custom catalog
    pools and open build visibility (`examples/pitfight.rs`; see
    [the Pitfight guide](src/pitfight/README.md))
-7. **`src/infra/`**: Logging and profiler infrastructure
-8. **`src/extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
+8. **`src/infra/`**: Logging and profiler infrastructure
+9. **`src/extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
    `rlib`), binaries, examples and integration tests that re-export `managym-engine`
    and link `managym-cards`. The `python` feature builds the extension and
    private policy input in place from **`src/python/`** and **`src/policy_input/`**.
@@ -252,17 +260,94 @@ are in the [README](../README.md#contracts-the-code-enforces).
 Each card is a JSON object sorted by `key` in the file of its first printing's
 set under `cards/data/<set>.json`, compiled at build time into the engine's own
 `CardDefinition` (key, Scryfall id and `PrintedCharacteristics`) in its rules
-types (`Effect`, `Ability`, `ObjectClause`, `TargetSpec`, …). Tokens are not
+types (`Effect`, `TriggeredAbility`, `ObjectClause`, `TargetSpec`, …). Tokens are not
 cards: each is a `TokenDefinition` in `cards/data/tokens.json` with the same
 `PrintedCharacteristics`, keyed `token.*` and created by that key, with a
 Scryfall id unless it has no printing. Emblems live in `cards/data/emblems.json`
 (`emblem.*`), meld results live in `cards/data/meld_results.json` (supplied
-through `CardSets.meld_results`), and rules fixtures live in
+through `CardSets.meld_results`), dungeons live in `cards/data/dungeons.json`
+(supplied through `CardSets.dungeons`, validated at build time and kept outside
+`content_digest` on `0.4.x`), and rules fixtures live in
 `src/cards/fixtures.rs`.
 `ContentPack` registers every catalog row as an `ObjectDefinition` paired with
-its recorded `DefinitionKind` (`Card`, `BackFace`, `MeldResult`, `Token`,
-`Emblem`) and `fixture` flag. Read the row with `row(id)` or iterate `rows()`.
+its `DefinitionKind` (`Card`, `BackFace`, `TokenBackFace`, `MeldResult`, `Token`,
+`Emblem`), `CardLayout`, `fixture` flag, and precomputed `CompiledFace` metadata.
+A `Transforming` or `Modal` layout names its back row, which links back through
+`front_of_back`. `Single`, `Split` and `Adventure` use one row. Read a row with
+`row(id)` or iterate `rows()`.
 Pool admission, state edits and Python consumers use this classification.
+
+At registration, `compiler::lower` adds Ward, Vanishing and Fading triggers
+to `row.definition.printed`. Objects execute the same programs that serializers
+walk. Serde names serve as stable token IDs, so `TriggeredAbility` still
+serializes as `Ability::Triggered` on `0.4.x`. Programmatic registration
+panics on [runtime-only effects](../docs/engine.md#cards-as-programs).
+
+Use `pack.compiled(id, face)` for the exact registered printing, inset or
+left half of a split card. A back face has its own row. Copy exceptions and
+edits can keep the id while changing the face. When lookup returns `None`,
+compute the requested facts from the actual face.
+
+- `BoardFeature` uses the same bits for possible printed rules and
+  functioning rules on the layered board. A positive match on the printing
+  still needs a layer check.
+- Open matches use `ContentPack::transitive_history(id)` to include tokens,
+  emblems, meld results and back faces. Late registration clears the cache.
+  Closed matches use `HistoryMask::closed` to keep rosters private.
+  Payment receipt reads stay local to the source face.
+- `ValueNeeds` checks evaluator bindings. `ContextMask` records which facts a
+  program reads. Both `TimesKicked` and `TimesAdditionalCostPaid` read the
+  source's cast payment, but only the latter can run during spell pricing.
+  The compiler caches context reads for nonmodal spells and printed triggers
+  including their intervening conditions. Analyze chosen modes, splices and
+  grants from the instructions in play. Delayed programs retain only source
+  reads from the enclosing resolution.
+- `EvaluationTime` classifies reads by when their values become fixed.
+  `Announcement` keeps costs, X and chosen segments. `TriggerOccurrence`
+  keeps the event context. At `CastCompleted` (CR 601.2i), the engine evaluates
+  `CompiledFace.cast_completed` once and saves one bit on the bound spell.
+  Copies clear it (CR 707.10). `ResolutionStart` locks amounts such as
+  `Modification::SpellCost` (CR 608.2h). `Continuous` reads such as damage
+  floors use the live value at each event.
+- **Interned symbols (`state/src/symbol.rs`)**: `SubtypeId(u32)` indexes the
+  static CR `SUBTYPES` prefix (with a cold dynamic tail). Catalog decoding
+  interns subtypes on printed faces, modifications and predicates. Copies
+  keep the IDs on their own face. Layer 4 stores up to four subtypes inline.
+  `NameId(u32)` preserves the joined name and indexes its individual parts.
+  `ContentPack::default()` freezes the decoded names for lock-free reads.
+  `NameId::EMPTY` never matches a name predicate (CR 201.2a). `Supertypes`
+  keeps the ordered spellings for serialization and a one-byte mask for
+  case-insensitive membership. `CounterKind` stays its 1-byte enum
+  (`Symbol::Counter(CounterKind)`). Serialization always resolves symbols back
+  to strings, and interned IDs never decide ordering.
+- **Compiled predicates** in `state/src/predicate.rs` keep common tests in
+  `FastLeafMask` and share less common leaves and child predicates through
+  `Arc<PredicateExtra>`. Each `CardPredicate` fits in 64 bytes. Its
+  `PredicateDomain` includes reads from every alternative and exclusion.
+  `PredicateTarget` supplies live, last known, or printed facts on demand.
+  The `WirePredicate` adapter in `state/src/predicate/wire.rs` preserves
+  `0.4.x` JSON, catalog bytes and token field order, including
+  `"dealt_damage_this_turn"` for Rust's `was_dealt_damage_this_turn`.
+- **Object forms and intrinsic rules** live in `state/src/game_object.rs`
+  and `state/src/ability.rs`. Ordinary front faces need no `Object.form`.
+  A boxed `ObjectForm` holds printed or copied values, an optional face-down
+  mask and an optional choice. Face pairs own their orientation.
+  Pending and stacked rules triggers carry `TriggerCarrier::Intrinsic`
+  (`SiegeDefeat`, `Decayed`, `SpeedIncrease`, `MonarchDraw`, `MonarchCombatDamage`).
+  Descriptions and v61 serialization still use the corresponding condition.
+- **Hidden information** is recorded in [`KnowledgeState`](src/flow/knowledge.rs)
+  before moves or shuffles erase evidence. Borrow [`game.view(viewer)?`](src/flow/view.rs)
+  once per position to share visibility checks across observations, policy input,
+  descriptions and sampling. See [viewer roles](../docs/engine.md#observations).
+- [**Execution**](src/flow/decision.rs) keeps the active frame inline and
+  its callers in a vector. Child scopes inherit bindings and return selected
+  results. [Lexical blocks](src/flow/decision/program.rs) share both with
+  their enclosing scope.
+- [**Event batches**](src/flow/proposed_event.rs) keep stable event IDs
+  across replacements. A single proposal and its first replacement fit inline.
+- [**PaymentProblem**](src/flow/mana/problem.rs) checks a candidate against
+  the menu's shared supply and finds an ordered payment when needed.
+
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never
 a card, every zone change makes a new object with a new `ObjectId` while a
@@ -374,6 +459,19 @@ Spells, activated abilities, and triggered abilities all hold a `Program`
 (`Program::Effects` or `Program::Modes`), so a spell or ability's controller
 chooses CR 700.2 modes from `Program::Modes` before choosing targets during
 casting, activation, or trigger placement (CR 601.2b, 602.2b, 603.3c, 700.2b).
+A [`BoundProgram`](state/src/bound_program.rs) stores the instructions chosen
+for a spell or ability in announcement order. A single segment fits inline.
+Repeated modes and forks share immutable text through `ProgramRef`.
+[Spell binding](src/flow/spell_program.rs) adds splices only at simultaneous
+reveal (CR 702.47b).
+
+Target slots, relations, resolution frames and policy spans use
+`ClauseId { segment, local }`. The announcement cursor counts clauses in offer
+order, including declined ones. Saved answers and frames use `ClauseLayout`
+to recover ordered indices for `Effect::SelectTargetRequirement`, observations
+and version 61 replays. Only multi-segment layouts need a shared table of
+cumulative clause counts.
+
 A modal activated ability keeps one `AbilityKey` across all bullets, so
 `once_each_turn`, `once_only`, and per-ability `unchosen` /
 `unchosen_this_turn` history apply to the whole ability. The stack shows the
@@ -473,9 +571,9 @@ the remembered references, expiry and frequency. Relation row kind 9 carries
 frequency (column 28: 1 once, 2 each match); column 48 keeps its expiry meaning.
 Missing historical frequency is unknown.
 
-Public hand knowledge is a minimum multiset of `CardDefId` counts on `Player`,
-not a set of revealed physical cards. Exact library positions are retained
-per viewer in `Player.known_library`, and projected as `PlayerData.known_library`
+Public hand knowledge gives minimum counts by `CardDefId` without identifying
+physical cards. `View` projects the library positions known to each viewer
+from `GameState.knowledge` into `PlayerData.known_library`
 ([library knowledge](../docs/engine.md#remembered-library-positions)).
 A face-down permanent reveals its printing when it leaves the battlefield or
 the game ends, and a face-down spell when it leaves the stack without
@@ -1433,8 +1531,10 @@ use a single branch.
 Entwine, Optional, Bargain and Gift. Use `AdditionalCostPaid(Bargain)` or
 `AdditionalCostPaid(Squad)` to check a specific payment and
 `TimesAdditionalCostPaid(Squad)` to count it. Offspring and Gift keep
-`OffspringPaid` and `GiftPromised` through `0.4.x`. These conditions
-on individual costs read `AnnouncedCosts::paid_count(kind)`.
+`OffspringPaid` and `GiftPromised` in the `0.4.x` serialized vocabulary.
+`Condition::additional_cost_paid()` returns the same cost kind for each
+alias and its `AdditionalCostPaid` form. Evaluation tests
+`AnnouncedCosts::paid_count(kind) > 0`.
 Stack spells and triggers carrying a nonzero
 Multikicker or Squad count expose `StackObjectData.additional_cost_count`
 (omitted when zero). Keyword alternatives and marked `Pay` entries record
@@ -1527,10 +1627,22 @@ type when it cannot change in the relevant direction. For example, animating
 a land still lets a mass placement count printed creatures without rebuilding
 the layer board for each one.
 
-The cached raw layer board tracks discovered reads of mana pools and tapped
-state, including nested predicates and granted statics. Independent pool/tap
-writes retain the board and fixed activations; dynamic activation outputs and
-costs refresh separately. While the ability layer reads one unchanged board,
+Layers and payments share `compiler::facts`. Within a `FactMask`, characteristic
+reads order layer instructions, zone selectors track what can change during
+delve, and revision bits determine when to evict the board. A granted ability
+can invalidate a cached result without changing the order of the grant itself.
+Independent pool and tap writes retain the board and fixed activations.
+Dynamic activation outputs and costs refresh separately.
+
+The compiler records each printed face's payment dependencies. Entry choices
+that fix mana output, edited faces and changed abilities use the same analysis
+on their live characteristics. The board combines these dependencies before
+deciding which keyword grants matter for payment. For example, tapping a
+creature to give it indestructible matters if a mana ability counts
+indestructible creatures. The finished profile keeps the resulting reads and
+a `PaymentMask` of rules that can affect payment.
+
+While the ability layer reads one unchanged board,
 it remembers the last simple card-type threshold it checked. Copies of
 Hallowed Haunting reuse the seven-enchantment result until a different
 controller, card type or count replaces it.
@@ -1589,11 +1701,11 @@ the whole chosen clause, including retargeting. Named searches retain native
 permission to inspect the searched zones only during the instruction. Semantic
 capture uses that permission too.
 
-Mana offers and waterbend affordability ask whether payment can finish.
-Automatic production uses an executable witness from `flow/mana.rs`.
-A mana source is reserved while its printed
-upfront cost is pending; `Decision::ManaUpfront` retains the parent decision
-and frame. [Choose X](#manual-mana-sources) before paying an inline mana
+Mana offers and waterbend use the same [payment solver](src/flow/mana/problem.rs)
+as automatic payment. The action mask asks whether payment can finish after
+each choice. Automatic payment follows an ordered witness. `Decision::ManaUpfront`
+reserves the source and retains the parent decision and frame.
+[Choose X](#manual-mana-sources) before paying an inline mana
 ability's upfront cost. Once payment finishes, tap, life and sacrifice costs
 commit and the player chooses the output colors.
 Mana abilities do not create stack objects. A delayed mana trigger such as Molten Tide joins the
@@ -1633,8 +1745,12 @@ counted tap cost, eligible members of the same class share one check, and
 each tap can pay the counted cost or produce mana. Taps like Molt Tender's
 share the graveyard cards left after reserved exiles. If a permanent can
 also tap for free and the exile abilities pay different sets of pips, the
-engine checks the competing uses by exact search. Priority windows and
-exact search forks share each player's unreserved sources and their index.
+engine checks the competing uses by exact search.
+[Collect-evidence](../docs/engine.md#collect-evidence-mana-abilities) and
+[forage mana abilities](../docs/engine.md#forage-mana-abilities) also require
+exact search because each Food or graveyard card can pay only one cost.
+Priority windows and exact search forks share each player's unreserved
+sources and their index.
 On a board where every mana ability requires tapping its source, the scan
 also counts the most each permanent can contribute in mana or a waterbend
 tap. An independent payment that exceeds this total plus the ordinary mana
@@ -1741,11 +1857,12 @@ immutable entries, source lists, output alternatives and tap-candidate lists.
 Reservations detach source lists on writes. Debug builds recompute every hit.
 The cache stays outside hashes and observations.
 
-A cached board profile identifies when a payment step can change a later
-cost, what mana an ability produces, or whether it can activate. In those
-cases, `PaymentModel` tries activations, taps, delve reservations and choices on
-game forks. Once the player has chosen the objects for an activation, the
-fork tries to pay its fee from its own mana pool before scanning sources.
+A cached board profile (`PaymentMask` and `BoardArithmeticProfile`) identifies
+when a payment step can change a later cost, what mana an ability produces, or
+whether it can activate. For these interactions, coupled search tries activations,
+taps, delve reservations and choices on game forks. Once the player has chosen
+the objects for an activation, the fork tries to pay its fee from its own mana
+pool before scanning sources.
 The fork can finish with the pure solver once its remaining sources suffice.
 The search remembers failed payment states within the query. Its key includes the
 remaining obligations, board resources and continuation. Each branch tests
@@ -1930,17 +2047,12 @@ cards kept on top and keeps the chosen prefix private. The obligation codes
 are 27 for top order and 23 for bottom order. For top order, the mode gives
 the committed prefix length.
 
-`EffectFrame::completion` owns the return destination: the interrupted scope,
-a retained caller decision, a completed-operation event, root spell cleanup,
-or root priority. Completion events fire before the caller's suffix; Scry and
-Surveil wait for every partition and ordering choice. `continue_resolution` runs
-any pending batch before exposing the next decision. An `EventBatch` on the active
-frame retains every proposal, applied replacement identity, pre-departure facts
-and result until replacement choices and consequent linked returns finish. The
-affected player chooses each replacement; applicability is recomputed after every
-transformation. No member
-commits until the complete batch is ready. Native obligation code 29 names this
-choice, with source-specific labels and focus.
+During [resolution](../docs/engine.md#resolution-contracts), `run_execution`
+finishes the active frame's event batch before exposing the next decision.
+Scry and Surveil wait for every partition and ordering choice. Their completion
+events fire before the caller resumes. The affected player chooses replacement
+order (native obligation code 29). The engine rechecks applicability after
+each change and commits the batch together.
 
 Entry replacement filters apply continuous effects to the proposed permanent
 while battlefield counts still describe the position before the batch.
@@ -1956,20 +2068,21 @@ With four red devotion, Purphoros, God of the Forge likewise enters untapped
 under Authority (CR 614.12). Its own `{R}` brings devotion to five on arrival,
 so it triggers Authority and can enter attacking (CR 508.4).
 
-Mana activation sacrifice effects retain their output and parent payment there
-after upfront mana, tap and life costs commit. Returning from a linked-entry
-replacement restores the saved decision without paying costs again or opening
-priority. Combat, SBA departures, spell finalization, activated costs, token
-entry and Surveil movement use this owner. SBA progress distinguishes stable,
-changed and pending; a pending turn action cannot enter priority stabilization.
-Immediate fixture/arithmetic helpers require completion without a question and
-fail explicitly if used for a choice-bearing event. Sacrifice facts match their
-pre-move subjects after replacement choices and before any batch member leaves;
-trigger placement still waits for resolution. Policy inputs link visible
-results and proposals to the resolving program. Each frame that reads a departed
-object carries its last-known snapshot. Catalog-matched copies use a
-definition reference and ordered exceptions. Decision context and capture
-render text with the same projection.
+A mana ability that requires a sacrifice retains its output and parent payment
+through any linked entry choices. The caller resumes without paying twice or
+opening priority. A pending state-based action also waits for its decision
+before priority can pass.
+
+Without a caller, immediate batches decline optional replacements and return
+`AgentError` for mandatory choices. Turn draws propagate errors through
+`Game::step`. The fixture helper `Game::draw_cards` stops drawing on failure.
+
+Sacrifice facts match their pre-move subjects after replacement choices and
+before any batch member leaves. Trigger placement still waits for resolution.
+Policy inputs link visible results and proposals to the resolving program.
+Each frame that reads a departed object carries its last-known snapshot.
+Catalog-matched copies use a definition reference and ordered exceptions.
+Decision context and capture render text with the same projection.
 See [relations and facts](../docs/observation-and-model.md#relations-and-facts)
 for the distinction between current state and a lasting effect.
 
@@ -1982,6 +2095,9 @@ permanent tapped to crew this turn (CR 702.122a), recorded when the crew cost
 is paid, so a countered crew ability still counts (CR 702.122d). Either one
 leaving and returning breaks the relation (CR 400.7);
 `TriggerSubject::CrewedByThis` reads it.
+A permanent's `saddled_mounts` is the same relation for saddle costs (CR 702.171c),
+kept apart from crew; the `saddled_source_this_turn` predicate reads it against the
+asking Mount's exact appearance, so a blinked Mount or saddler starts over.
 For combat damage to a player, `combat_damage_to_players` lists the seats hit
 by that exact source this turn. An activated ability on the stack retains
 this information when its source leaves. Steel Hellkite checks those
@@ -2158,7 +2274,10 @@ Two objects in the same zone (or outside-game sideboard entries for
   that only copies the spell keeps its targets and choices and allows
   equivalent lands to share a payment offer.
 - **No layer-ordering timestamp or hidden identity.** Face-down objects never
-  fold in any zone. Battlefield permanents with any keyword counter, or with
+  fold in any zone, and battlefield permanents carrying an unrevealed
+  [secret choice](../docs/engine.md#secret-permanent-choices) never fold for
+  either seat (so multi-copy target offers never leak whether two copies chose
+  the same value). Battlefield permanents with any keyword counter, or with
   a layered static ability (printed or granted) that does more than grant
   their own triggered ability, never fold; equal ordinary counters (such as
   three tokens each carrying one `+1/+1` counter) still fold.
@@ -2267,7 +2386,8 @@ of a producer share an offer.
 - **When a manual payment skips.** A pending mana payment completes
   automatically when no non-simple mana ability, help action (convoke,
   improvise, delve, waterbend), life-payment offer (Phyrexian pip or
-  `PayLifeForMana`), life-to-mana action (Channel) or extra float tap is available,
+  `PayLifeForMana`), life-to-mana action (Channel), hand-exile mana ability
+  (such as Simian Spirit Guide) or extra float tap is available,
   automatic payment can fund the cost, no choice source floats unspent mana, spent-color
   counts cannot differ (converge spells keep the prompt when a source can
   contribute more than one color), useful modes on each source share one spend
@@ -2287,13 +2407,21 @@ of a producer share an offer.
   `power_up` abilities stay distinct when summoning sickness or turn of entry
   differs.
 - **What always stops.** Non-simple mana abilities (sacrifices such as
-  Treasure, life payments such as pain lands, mana fees such as filter lands,
-  counted taps, once-per-turn limits, non-mana side effects, or triggered mana
-  bonuses that open a color choice on either a choice ability or a fixed-output
-  tap), extra taps under
+  Treasure, hand-exile mana such as Simian Spirit Guide, life payments such as
+  pain lands, mana fees such as filter lands, counted taps, once-per-turn
+  limits, non-mana side effects, or triggered mana bonuses that open a color
+  choice on either a choice ability or a fixed-output tap), extra taps under
   `mana_floats="usable"` or `"all"`, costs needing help taps, and
   life-for-mana payment choices (Phyrexian pips and `PayLifeForMana`) keep the
-  payment open. Life-for-mana choices stop under `mana_payment="auto"` as well:
+  payment open.
+
+  For example, when paying `{R}` for Lightning Bolt, choose **Activate Simian
+  Spirit Guide** to exile it and leave your Mountain untapped. With the Guide
+  as your only source, `skip_trivial` takes that action for you. Automatic
+  payment tries the Mountain first. Optional taxes such as Mana Tithe and
+  ward still offer **Decline** before you spend the Guide.
+
+  Life-for-mana choices stop under `mana_payment="auto"` as well:
   casting K'rrik, Son of Yawgmoth (`{4}{B/P}{B/P}{B/P}`) with four Plains,
   three Swamps and 20 life under automatic payment offers:
 
@@ -2433,6 +2561,35 @@ Wizard's Rockets, finishes casting the spell, and puts the draw trigger on the
 stack above it. Deliberate priority activations still leave both `X` and color
 picks to the player under `mana_payment="auto"`.
 
+Cryptex asks you to choose graveyard cards with total mana value at least 3
+(`Exile <Name> to pay`). Exiling the chosen cards together puts an unlock
+counter on Cryptex and lets you produce one mana of any color.
+
+- With `mana_payment="manual"`, once you reach 3 you can choose
+  `Finish exiling cards` or select more eligible cards before choosing a color.
+- With `mana_payment="auto"`, the payer can activate Cryptex for a spell.
+  You choose the cards. The payer finishes at 3 or more and picks the needed
+  color. When you activate Cryptex at priority, you still choose the color.
+
+Two Cryptexes can fund a two-mana spell with graveyard mana values `[3, 2, 1]`.
+If you pick the 2 first, the game saves the 3 for the second activation.
+With `[2, 2, 2]`, each activation needs two cards, so only one can be paid.
+
+Thornvault Forager can tap for `{G}` or tap and forage for two mana in any
+combination of colors. Choose `Sacrifice <Name> (forage)` to spend a Food,
+or `Exile <Name> (forage)` to start choosing three graveyard cards. The first
+exile pick commits you to that payment. All three cards leave together.
+
+- At priority you choose from all 15 color pairs, including two of one color.
+- During manual payment you see only picks and color pairs that let you
+  finish paying the spell or ability.
+- During automatic payment the engine can activate the Forager and choose
+  the colors. You still choose what to forage with, subject to `skip_trivial`.
+
+With two Foragers, a nontoken Food, and two cards in your graveyard,
+sacrifice the Food to the first Forager. It becomes the third card the
+second Forager can exile. A Food token cannot supply that third card.
+
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat
 [asks for it](#mana-taps-at-priority-and-during-payment).
@@ -2457,6 +2614,12 @@ chooses counters. Announcing X turns `RemoveCountersX` into a fixed
 [counter-removal cost](../docs/engine.md#counter-removal-costs) on the source
 (The Astonishing Ant-Man) or player (Chthonian Nightmare). At X = 0, any
 other costs still apply.
+
+`RevealChosen` (A Killer Among Us) requires the activating player to be the
+player who secretly chose for that permanent. Paying it reveals the choice onto
+the permanent right before any co-occurring sacrifice commits so last known
+information carries it into resolution and both seats see the revealed creature
+type on the stack ([secret permanent choices](../docs/engine.md#secret-permanent-choices)).
 
 ### Mana taps at priority and during payment
 
@@ -2495,6 +2658,10 @@ or phase, as any floating mana does. There is no undo.
 [Priority-only mana abilities](../docs/engine.md#priority-only-mana-abilities)
 appear after `PassPriority` even with floats off. You cannot activate them
 while paying for a spell, an ability or a resolving effect.
+[Hand-exile mana abilities](../docs/engine.md#hand-exile-mana-abilities) such
+as Simian Spirit Guide follow `mana_floats` at priority (omitted under `"off"`,
+offered under `"usable"` or `"all"`), and remain available inline during
+payment windows under every float setting.
 
 Suppose you have only Lion's Eye Diamond on the battlefield, no mana and
 Think Twice in hand. Activating the Diamond discards your hand and sacrifices
@@ -2521,9 +2688,10 @@ for its `{2}{U}` flashback cost in the same step.
   from the start never opens its mana step.
 - **Automatic payments.** Once the player accepts a cost, the engine selects
   the sources, their outputs (including `X` and colors on inline `{X}` mana
-  abilities), any waterbend contributions and the units to spend. The player
-  still chooses X for spells, non-mana abilities and deliberate priority
-  activations, as well as optional costs and spell targets.
+  abilities), any waterbend contributions and the units to spend, trying
+  permanent sources before exiling a hand-exile mana card on mandatory costs.
+  The player still chooses X for spells, non-mana abilities and deliberate
+  priority activations, as well as optional costs and spell targets.
 - **Skipped decisions.** A priority window offering only a pass is skipped.
   With usable floats, a sacrifice or tap trigger can open the window even
   without a listed spend. `Env.skip_trivial_count()` includes forced passes,
@@ -3032,6 +3200,14 @@ turn, using their resources. If they skip that turn, control waits. Each
 resolved trigger gives them an extra turn afterward, even if another effect
 takes over their decisions. See [Player control](../docs/engine.md#player-control)
 for turn order and visibility.
+
+### Additional upkeep steps after combat
+
+When Obeka, Splitter of Seconds deals 2 combat damage to a player, you get
+two upkeeps after combat. You skip untap and draw in both. Phyrexian Arena
+triggers twice, while Mishra's Bauble and Paradox Haze do not repeat.
+See [Additional steps and upkeep-only phases](../docs/engine.md#additional-steps-and-upkeep-only-phases)
+for how extra combats affect the order.
 
 ## Licence
 

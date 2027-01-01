@@ -448,6 +448,22 @@ fn underworld_breach_grants_escape_for_mana_plus_three_other_cards() {
     cast_card(&mut s, bolt);
     crate::support::play::target_opponent(&mut s);
     assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Graveyard));
+
+    // CR 601.2g–i. Losing Breach during payment cannot change the chosen keyword.
+    let mut departed = s.clone();
+    crate::support::game::move_card(&mut departed, breach_card, ZoneType::Graveyard);
+    for viewer in [0, 1] {
+        let view = managym::agent::observation::Observation::for_player(
+            departed.game(),
+            managym::state::game_object::PlayerId(viewer),
+        );
+        assert_eq!(view.stack_objects[0].cast_with.as_deref(), Some("Escape"));
+    }
+    pay_rest(&mut departed);
+    assert!(top_spell(&departed)
+        .spent
+        .was_cast_with(managym::state::permission::PlayKeyword::Escape));
+
     for card in [ogre, wurm, giant] {
         select_card(&mut s, card);
     }
@@ -1038,6 +1054,77 @@ fn thassas_oracle_counts_a_blue_aura_you_control_on_an_opponents_permanent() {
     resolve_top(&mut s);
     settle(&mut s);
     assert!(s.game().is_game_over(), "devotion 3 reaches library size 3");
+}
+
+/// Aphemia exiles an enchantment card from its controller's graveyard at their
+/// end step to make a 2/2 Zombie, and makes nothing when declined.
+#[test]
+fn aphemia_the_cacophony_trades_graveyard_enchantments_for_zombies() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::{offered_cards, zone_of};
+    use crate::support::play::{choose, select_card, settle};
+    use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Aphemia, the Cacophony",
+        "Aphemia, the Cacophony",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Aphemia, the Cacophony");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let other = plant_in_graveyard(&mut s, 0, "Aphemia, the Cacophony");
+
+    s.advance_to_active_step(0, StepKind::End);
+    crate::support::play::resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Zombie Token").is_empty());
+    assert_eq!(zone_of(&s, other), Some(ZoneType::Graveyard));
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::End);
+    crate::support::play::resolve_top(&mut s);
+    assert!(
+        !offered_cards(&s).contains(&ogre),
+        "only enchantment cards qualify"
+    );
+    select_card(&mut s, other);
+    settle(&mut s);
+    let zombies = s.battlefield_permanents_named(0, "Zombie Token");
+    assert_eq!(zombies.len(), 1);
+    assert_eq!(s.game().characteristics(zombies[0]).pt(), (2, 2));
+    assert_eq!(zone_of(&s, other), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// Oracle rulings (2020-01-24): at most one enchantment card is exiled, and
+/// Aphemia dying in response may exile itself.
+#[test]
+fn aphemia_exiles_at_most_one_card_and_may_exile_itself_after_dying() {
+    use crate::support::game::{five_color_setup, move_card, plant_in_graveyard};
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{resolve_top, select_card, settle};
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Aphemia, the Cacophony"]);
+    s.force_permanent_on_battlefield(0, "Aphemia, the Cacophony");
+    let a = plant_in_graveyard(&mut s, 0, "Aphemia, the Cacophony");
+    let b = plant_in_graveyard(&mut s, 0, "Aphemia, the Cacophony");
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    select_card(&mut s, a);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
+    assert_eq!(zone_of(&s, b), Some(ZoneType::Graveyard));
+
+    let mut s = five_color_setup(&["Aphemia, the Cacophony"]);
+    let aphemia_perm = s.force_permanent_on_battlefield(0, "Aphemia, the Cacophony");
+    let card = card_of(&s, aphemia_perm);
+    s.advance_to_active_step(0, StepKind::End);
+    let dead = move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    select_card(&mut s, dead);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, dead), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
 }
 
 mod the_akroan_war {
@@ -2053,4 +2140,82 @@ fn akroan_war_forces_an_attack_then_kills_the_attacker_and_returns_the_stolen_cr
     assert_eq!(zone_of(&s, attacker), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, war), Some(ZoneType::Graveyard));
     assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
+}
+
+#[test]
+fn setessan_champion_triggers_on_enchantments_only() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Setessan Champion", "Honor of the Pure", "Sol Ring"]);
+    let champion = s.force_permanent_on_battlefield(0, "Setessan Champion");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Sol Ring");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, champion, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    cast(&mut s, "Honor of the Pure");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, champion, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Oracle ruling: the constellation draw still happens when Setessan Champion
+/// has left the battlefield before its trigger resolves.
+#[test]
+fn setessan_champion_still_draws_after_it_leaves_with_its_trigger_on_the_stack() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{bolt, cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Setessan Champion", "Honor of the Pure", "Lightning Bolt"]);
+    let champion = s.force_permanent_on_battlefield(0, "Setessan Champion");
+    cast(&mut s, "Honor of the Pure");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    bolt(&mut s, champion);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Setessan Champion")
+        .is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Oracle ruling: an Aura spell whose target is gone is put into the graveyard
+/// without entering, so constellation does not trigger.
+#[test]
+fn setessan_champion_ignores_an_aura_with_an_illegal_target() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{bolt, cast, pay_rest, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Setessan Champion",
+        "Pacifism",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let champion = s.force_permanent_on_battlefield(0, "Setessan Champion");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Pacifism").is_empty());
+    assert_eq!(counters_of(&s, champion, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }

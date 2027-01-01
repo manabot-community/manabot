@@ -1060,7 +1060,7 @@ fn lorien_revealed_islandcycling_searches_without_drawing() {
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let names: Vec<String> = offered_cards(&s)
         .iter()
-        .map(|c| s.game().state[*c].name.clone())
+        .map(|c| s.game().state[*c].name.to_string())
         .collect();
     assert!(names.iter().any(|n| n == "Watery Grave"), "{names:?}");
     assert!(

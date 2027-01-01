@@ -52,7 +52,7 @@ fn cr_303_4f_g_returned_aura_needs_a_legal_host() {
 
 #[test]
 fn cr_303_4i_an_aura_enters_only_if_it_can_enchant_the_specified_host() {
-    use managym::state::ability::Ability;
+    use managym::state::ability::TriggeredAbility;
 
     for (zone, aura_name) in [
         (ZoneType::Hand, "New Horizons"),
@@ -67,14 +67,15 @@ fn cr_303_4i_an_aura_enters_only_if_it_can_enchant_the_specified_host() {
         };
         *attach_to = Some(AttachHost::Permanent(Box::new(ObjectSelector::This)));
         let hunt = move_to_hand(&mut s, "Helpful Hunter");
-        s.game_mut().state[hunt].abilities = vec![Ability::enters(vec![Effect::select_cards(
-            ObjectSelector::Zone(zone),
-            CardPredicate::subtype("Aura"),
-            1,
-            1.into(),
-            vec![entry],
-            vec![],
-        )])];
+        s.game_mut().state[hunt].abilities =
+            vec![TriggeredAbility::enters(vec![Effect::select_cards(
+                ObjectSelector::Zone(zone),
+                CardPredicate::subtype("Aura"),
+                1,
+                1.into(),
+                vec![entry],
+                vec![],
+            )])];
 
         cast_card(&mut s, hunt);
         settle(&mut s);

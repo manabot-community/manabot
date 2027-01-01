@@ -25,6 +25,30 @@
     "text_box": "Draw three cards, then put two cards from your hand on top of your library in any order."
   },
   {
+    "key": "ice.brushland",
+    "scryfall_id": "170e5ccd-54bf-4c6d-86b4-0359ca8f36e8",
+    "name": "Brushland",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {G} or {W}. This land deals 1 damage to you."
+  },
+  {
     "key": "ice.demonic_consultation",
     "scryfall_id": "8d727b9b-6114-414d-9172-16b6e1db41cc",
     "name": "Demonic Consultation",
@@ -349,6 +373,41 @@
       }
     ],
     "text_box": "Pyroclasm deals 2 damage to each creature."
+  },
+  {
+    "key": "ice.tinder_wall",
+    "scryfall_id": "2a7c6489-21e9-4b86-a54a-b1e2f1fce318",
+    "name": "Tinder Wall",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Plant", "Wall"],
+    "power": 0,
+    "toughness": 3,
+    "keywords": ["defender"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{R}{R}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{R}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "source_relation": "BlockedBySource",
+              "card_types_any": ["Creature"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Defender (This creature can't attack.)\nSacrifice this creature: Add {R}{R}.\n{R}, Sacrifice this creature: It deals 2 damage to target creature it's blocking."
   },
   {
     "key": "ice.urzas_bauble",

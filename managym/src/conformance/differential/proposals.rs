@@ -8,7 +8,7 @@ use crate::{
         decision::Decision,
         game::Game,
         proposed_event::{
-            BatchProgress, CounterProvenance, EventBinding, EventCause, PendingEvent,
+            BatchProgress, CounterProvenance, EventBinding, EventCause, EventNode,
             ProposedDamageTarget, ProposedEvent, ReplacementCandidate, ReplacementId, TokenSource,
             ZoneEntry,
         },
@@ -47,14 +47,6 @@ fn damage(
         amount,
         combat,
         cant_be_prevented: false,
-    }
-}
-
-fn life_change(player: PlayerId, delta: i32) -> ProposedEvent {
-    ProposedEvent::LifeChange {
-        player,
-        delta,
-        lifelink: None,
     }
 }
 
@@ -102,9 +94,13 @@ fn settled_probe_clone(game: &Game) -> Game {
     branch
 }
 
-fn silent(game: &mut Game, name: &str, write: impl FnOnce(&mut Game)) -> Result<(), String> {
+fn silent(
+    game: &mut Game,
+    name: &str,
+    write: impl FnOnce(&mut Game) -> Result<(), crate::agent::action::AgentError>,
+) -> Result<(), String> {
     let before = checkpoint(game)?;
-    write(game);
+    write(game).map_err(|error| error.to_string())?;
     equal(name, &before, &checkpoint(game)?)
 }
 
@@ -122,7 +118,8 @@ fn check_noop_write_silence(game: &Game) -> Result<BTreeSet<&'static str>, Strin
 
     let player = game.active_player();
     check!("zero life change", |g| {
-        g.change_life(player, 0);
+        g.change_life(player, 0)?;
+        Ok(())
     });
     for (name, event) in [
         ("zero player counters", player_counters(player, 0)),
@@ -134,7 +131,8 @@ fn check_noop_write_silence(game: &Game) -> Result<BTreeSet<&'static str>, Strin
         ("zero mill", mill(player, 0)),
     ] {
         check!(name, |g| {
-            g.apply_immediate_event(event);
+            g.apply_immediate_event(event)?;
+            Ok(())
         });
     }
     if let Some((object, zone)) = [ZoneType::Battlefield, ZoneType::Hand, ZoneType::Library]
@@ -154,11 +152,15 @@ fn check_noop_write_silence(game: &Game) -> Result<BTreeSet<&'static str>, Strin
     {
         let event = game.zone_move_proposal(object, zone, ZoneEntry::default());
         check!("same-zone move", |g| {
-            g.apply_immediate_event(event);
+            g.apply_immediate_event(event)?;
+            Ok(())
         });
     }
     if let Some(day_night) = game.state.turn.day_night {
-        check!("same day/night", |g| g.set_day_night(day_night));
+        check!("same day/night", |g| {
+            g.set_day_night(day_night);
+            Ok(())
+        });
     }
 
     let permanent = live_permanents(&game).next();
@@ -167,12 +169,14 @@ fn check_noop_write_silence(game: &Game) -> Result<BTreeSet<&'static str>, Strin
         row.tapped = true;
         check!("tap already tapped", |g| {
             g.tap_permanent(id, false, None);
+            Ok(())
         });
 
         let row = game.state.permanents[id].as_mut().unwrap();
         row.tapped = false;
         check!("untap already untapped", |g| {
             g.untap_permanent(id);
+            Ok(())
         });
         game.state.permanents[id]
             .as_mut()
@@ -180,16 +184,19 @@ fn check_noop_write_silence(game: &Game) -> Result<BTreeSet<&'static str>, Strin
             .change_counters(CounterKind::Stun, 1);
         check!("untap untapped with stun", |g| {
             g.untap_permanent(id);
+            Ok(())
         });
 
         let kind = CounterKind::Time;
         let row = game.state.permanents[id].as_mut().unwrap();
         row.change_counters(kind, -row.counter_count(kind));
         check!("zero permanent counters", |g| {
-            g.change_counters(id, kind, 0);
+            g.change_counters(id, kind, 0)?;
+            Ok(())
         });
         check!("remove absent counters", |g| {
-            g.change_counters(id, kind, -1);
+            g.change_counters(id, kind, -1)?;
+            Ok(())
         });
     }
 
@@ -217,7 +224,7 @@ fn unique_ids(ids: impl IntoIterator<Item = ReplacementId>, kind: &str) -> Resul
     Ok(())
 }
 
-fn audit_round(pending: &PendingEvent, raw: &[ReplacementCandidate]) -> Result<(), String> {
+fn audit_round(pending: &EventNode, raw: &[ReplacementCandidate]) -> Result<(), String> {
     unique_ids(raw.iter().map(|c| c.identity), "candidate")?;
     unique_ids(pending.applied.iter().copied(), "applied")
 }
@@ -242,23 +249,16 @@ fn audit_proposal(
     // Inspect the real replacement loop, including singleton effects that
     // never produce a decision. Do not commit these exploratory proposals.
     loop {
-        let question = game.member_question::<true>(
-            0,
-            &mut batch.events[0],
-            &batch.binding,
-            None,
-            &[],
-            |pending, raw| {
-                rounds += 1;
-                checked.candidates += raw.len();
-                fault = if rounds > MAX_ROUNDS {
-                    Some(format!("exceeded {MAX_ROUNDS} replacement rounds"))
-                } else {
-                    audit_round(pending, raw).err()
-                };
-                fault.is_none()
-            },
-        );
+        let question = game.member_question::<true>(0, &mut batch, None, |pending, raw| {
+            rounds += 1;
+            checked.candidates += raw.len();
+            fault = if rounds > MAX_ROUNDS {
+                Some(format!("exceeded {MAX_ROUNDS} replacement rounds"))
+            } else {
+                audit_round(pending, raw).err()
+            };
+            fault.is_none()
+        });
         let pending = &batch.events[0];
         if let Some(error) = fault {
             return Err(format!("{name} at {:?}: {error}", pending.event));
@@ -304,7 +304,9 @@ fn audit_proposal(
 fn prohibited(game: &mut Game, name: &str, event: ProposedEvent) -> Result<(), String> {
     let before = checkpoint(game)?;
     let mut batch = game.event_batch(EventBinding::None, [event]);
-    let BatchProgress::Complete { results, followups } = game.advance_event_batch(&mut batch, None)
+    let BatchProgress::Complete { results, followups } = game
+        .advance_event_batch(&mut batch, None)
+        .map_err(|error| error.to_string())?
     else {
         return Err(format!("{name}: prohibited event asked a question"));
     };
@@ -338,7 +340,7 @@ fn check_replacements(game: &Game, seed: u64) -> Result<ReplacementChecks, Strin
             "Damage to player",
             damage(source, ProposedDamageTarget::Player(player), 2, rng.gen()),
         ),
-        ("LifeChange", life_change(player, 1)),
+        ("LifeChange", ProposedEvent::life_change(player, 1)),
         ("PlayerCounterChange", player_counters(player, 1)),
         ("CreateTokens", tokens(player, 1)),
         ("Mill", mill(player, 1)),
@@ -393,7 +395,7 @@ fn check_replacements(game: &Game, seed: u64) -> Result<ReplacementChecks, Strin
         EffectDuration::EndOfTurn,
     );
     for (name, delta) in [("prohibited life gain", 1), ("prohibited life loss", -1)] {
-        prohibited(&mut branch, name, life_change(player, delta))?;
+        prohibited(&mut branch, name, ProposedEvent::life_change(player, delta))?;
         checked.prohibitions.insert(name);
     }
     let indestructible = live_permanents(&branch).find(|(id, _)| {
@@ -497,7 +499,8 @@ mod tests {
         game: &mut Game,
         batch: &mut crate::flow::proposed_event::EventBatch,
     ) -> (PlayerId, Vec<ReplacementCandidate>) {
-        let BatchProgress::Decision(decision) = game.advance_event_batch(batch, None) else {
+        let BatchProgress::Decision(decision) = game.advance_event_batch(batch, None).unwrap()
+        else {
             panic!("expected competing replacement effects");
         };
         let Decision::OrderReplacement { player, candidates } = *decision else {
@@ -535,7 +538,9 @@ mod tests {
             ])
         );
         assert_eq!(before, checkpoint(&game).unwrap());
-        assert!(game.change_counters(permanent, CounterKind::Time, 1));
+        assert!(game
+            .change_counters(permanent, CounterKind::Time, 1)
+            .unwrap());
         assert_eq!(
             game.state.permanents[permanent]
                 .as_ref()
@@ -570,13 +575,17 @@ mod tests {
     fn silence_rejects_state_only_and_ledger_only_writes() {
         use crate::flow::event::GameEvent;
         let (mut game, _, _) = fixture();
-        let state_only = silent(&mut game, "test write", |g| g.state.players[0].life += 1);
+        let state_only = silent(&mut game, "test write", |g| {
+            g.state.players[0].life += 1;
+            Ok(())
+        });
         assert!(state_only.unwrap_err().starts_with("test write"));
         let ledger_only = silent(&mut game, "test write", |g| {
             g.state.events.push(GameEvent::DayNightChanged {
                 from: None,
                 to: DayNight::Day,
             });
+            Ok(())
         });
         assert!(ledger_only.unwrap_err().starts_with("test write"));
     }
@@ -596,7 +605,7 @@ mod tests {
                 additional: 2,
             });
         let mut unblocked = game.clone();
-        assert!(unblocked.change_life(player, 1));
+        assert!(unblocked.change_life(player, 1).unwrap());
         assert_eq!(
             unblocked.state.players[0].life,
             game.state.players[0].life + 3
@@ -609,10 +618,16 @@ mod tests {
             who: Actor::AnyPlayer,
             modification: Box::new(Modification::CantGainLife),
             condition: None,
+            enchanted: false,
         });
         game.state[object].keywords.insert(Keyword::Indestructible);
         game.process_game_events();
-        prohibited(&mut game, "prohibited life gain", life_change(player, 1)).unwrap();
+        prohibited(
+            &mut game,
+            "prohibited life gain",
+            ProposedEvent::life_change(player, 1),
+        )
+        .unwrap();
         assert!(game
             .characteristics(permanent)
             .keywords
@@ -646,13 +661,15 @@ mod tests {
         game.state[object]
             .replacement_effects
             .push(modify_counters());
-        assert!(game.change_counters(permanent, CounterKind::Shield, 1));
+        assert!(game
+            .change_counters(permanent, CounterKind::Shield, 1)
+            .unwrap());
         // Removing shield counters after a prevented destroy is a real write, but
         // even one applicable graveyard replacement must stay unapplied.
         let mut branch = game.clone();
         let mut batch = branch.event_batch(EventBinding::None, [ProposedEvent::destroy(object)]);
         assert!(matches!(
-            branch.advance_event_batch(&mut batch, None),
+            branch.advance_event_batch(&mut batch, None).unwrap(),
             BatchProgress::Complete { .. }
         ));
         // Only the shield counter itself replaced the destruction.
@@ -725,7 +742,7 @@ mod tests {
         audit_proposal(
             &game,
             "Life gain",
-            life_change(PlayerId(0), 1),
+            ProposedEvent::life_change(PlayerId(0), 1),
             &mut ChaCha8Rng::seed_from_u64(1),
             &mut checked,
         )
@@ -812,7 +829,10 @@ mod tests {
             }));
         let mut batch = game.event_batch(
             EventBinding::None,
-            [life_change(other, 1), life_change(active, 1)],
+            [
+                ProposedEvent::life_change(other, 1),
+                ProposedEvent::life_change(active, 1),
+            ],
         );
         for expected in [active, other] {
             let (player, candidates) = replacement_order(&mut game, &mut batch);
@@ -821,7 +841,7 @@ mod tests {
             game.choose_replacement(&mut batch, &candidates[0]);
         }
         assert!(matches!(
-            game.advance_event_batch(&mut batch, None),
+            game.advance_event_batch(&mut batch, None).unwrap(),
             BatchProgress::Complete { .. }
         ));
         assert!(batch
@@ -858,7 +878,8 @@ mod tests {
                 },
             );
             let mut batch = branch.event_batch(EventBinding::None, [event]);
-            let BatchProgress::Decision(decision) = branch.advance_event_batch(&mut batch, None)
+            let BatchProgress::Decision(decision) =
+                branch.advance_event_batch(&mut batch, None).unwrap()
             else {
                 panic!("the front-face copy replacement must be offered first");
             };
@@ -881,7 +902,7 @@ mod tests {
                 replacement_index,
                 copy.map(crate::state::game_object::Target::Permanent),
             );
-            let result = branch.complete_immediate_batch(batch).remove(0);
+            let result = branch.complete_immediate_batch(batch).unwrap().remove(0);
             let entrant = branch
                 .state
                 .permanent_of(result.arrivals().next().unwrap())
@@ -913,7 +934,8 @@ mod tests {
             Some(crate::state::game_object::Target::Permanent(model)),
             None,
         ] {
-            let BatchProgress::Decision(decision) = game.advance_event_batch(&mut batch, None)
+            let BatchProgress::Decision(decision) =
+                game.advance_event_batch(&mut batch, None).unwrap()
             else {
                 panic!("the new definition has an unused copy replacement");
             };
@@ -927,7 +949,7 @@ mod tests {
             game.choose_entry_copy(&mut batch, replacement_index, choice);
         }
         assert!(matches!(
-            game.advance_event_batch(&mut batch, None),
+            game.advance_event_batch(&mut batch, None).unwrap(),
             BatchProgress::Complete { .. }
         ));
         assert_eq!(batch.events[0].applied.len(), 2);
@@ -938,10 +960,7 @@ mod tests {
     fn finishes_creation_then_entry_then_counter_replacements() {
         let (mut game, _, object) = fixture();
         let player = PlayerId(0);
-        let goblin = CardPredicate {
-            subtype: Some("Goblin".into()),
-            ..Default::default()
-        };
+        let goblin = CardPredicate::subtype("Goblin");
         game.state[object].replacement_effects.extend([
             ReplacementEffect::ReplaceTokenCreation {
                 predicate: CardPredicate::default(),
@@ -958,6 +977,7 @@ mod tests {
                 kind: CounterKind::PlusOnePlusOne,
                 count: count.into(),
                 condition: None,
+                extra_counters: Vec::new(),
             }));
         let mut event = tokens(player, 1);
         let ProposedEvent::CreateTokens { entry, .. } = &mut event else {
@@ -975,7 +995,7 @@ mod tests {
             )
         )));
         game.choose_replacement(&mut batch, &candidates[0]);
-        let result = game.complete_immediate_batch(batch).remove(0);
+        let result = game.complete_immediate_batch(batch).unwrap().remove(0);
         let entrant = game
             .state
             .permanent_of(result.arrivals().next().unwrap())

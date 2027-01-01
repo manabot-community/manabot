@@ -398,7 +398,7 @@ fn cr_701_20d_bribery_retires_the_revealed_top_even_when_it_returns() {
         assert_eq!(s.game().state.object_of(physical), old);
         assert_eq!(s.game().state[old].id, old_viewer_id);
         assert_eq!(
-            s.game().state.players[owner.0].known_library.public.get(&0),
+            s.game().state.fixture_library(owner.0).public.get(&0),
             Some(&search.game().state[old].definition_id)
         );
         s.game_mut().execute_semantic_command(&spent).unwrap();
@@ -524,6 +524,7 @@ fn sacrifice_colossus_for_mana(
     s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Sacrificed)],
         effects: vec![Effect::AddOneColorManaValue {
+            expiry: Default::default(),
             spend_effect: None,
             amount: EffectValue::Fixed(1),
             chosen_color: false,
@@ -1202,4 +1203,29 @@ fn varolz_scavenge_printed_alone_requires_a_legal_target_through_resolution() {
     assert!(s.game().state.stack_objects.is_empty());
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
     assert_eq!(counters(&s, bogle), 0);
+}
+
+#[test]
+fn voice_of_resurgence_leaves_a_token_sized_by_your_creatures_when_it_dies() {
+    use crate::support::play::{cast, settle};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Voice of Resurgence", "Gray Ogre", "Lightning Bolt"]);
+    let voice = s.force_permanent_on_battlefield(0, "Voice of Resurgence");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(voice)));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Voice of Resurgence")
+            .len(),
+        0
+    );
+    let token = s.battlefield_permanents_named(0, "Elemental Token")[0];
+    let stats = s.game().characteristics(token);
+    assert_eq!(
+        (stats.power, stats.toughness),
+        (2, 2),
+        "Ogre plus the token itself"
+    );
 }

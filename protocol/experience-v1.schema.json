@@ -1323,9 +1323,21 @@
             "minimum": 0
           }
         },
+        "crewers_this_turn": {
+          "description": "Creatures that crewed it this turn (CR 702.122a), departed crewers\nincluded, when a card reads it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "damage": {
           "type": "integer",
           "format": "int32"
+        },
+        "damage_received_this_turn": {
+          "description": "Total damage dealt to it this turn (CR 120.3), when a card reads it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         },
         "damaged_permanents": {
           "type": "array",
@@ -1567,6 +1579,14 @@
             "$ref": "#/$defs/RestrictionView"
           }
         },
+        "saddled_mounts": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
         "summoning_sick": {
           "type": "boolean"
         },
@@ -1757,6 +1777,12 @@
               }
             ]
           }
+        },
+        "damage_sources_this_turn": {
+          "description": "Distinct sources that dealt damage this turn (CR 120.2, 608.2h);\npresent only while a card in the game reads it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         },
         "effects": {
           "description": "Continuous effects on this player, in timestamp order.",
@@ -1987,6 +2013,12 @@
         },
         "spells_cast": {
           "description": "Spells this player cast this turn.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "spells_cast_from_hand": {
+          "description": "Spells this player cast this turn from their hand (CR 601.2a); zero unless a\ncard in the game reads it.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -2288,7 +2320,8 @@
         "cant_be_sacrificed",
         "cant_be_beamed_up",
         "cant_block_alone",
-        "cant_turn_face_up"
+        "cant_turn_face_up",
+        "cant_become_suspected"
       ]
     },
     "PlayerControlView": {
@@ -2333,8 +2366,24 @@
       "description": "What one player has done this turn, for conditions that read turn history\n(\"if you attacked this turn\", \"your second card each turn\"). The owner of\nevery such fact: the turn reset, the state hash and the policy's player\nrow all read this struct.",
       "type": "object",
       "properties": {
+        "artifacts_died": {
+          "description": "Artifacts put into a graveyard from the battlefield under this\nplayer's control, tokens included (CR 700.4), by last known\ninformation (CR 608.2h).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "artifacts_sacrificed": {
+          "description": "Artifact permanents this player sacrificed (CR 701.21a), by last known\ninformation (CR 608.2h).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "attacked": {
           "description": "Declared one or more attackers (raid; CR 508.1). Creatures put onto\nthe battlefield attacking were never declared and do not count.",
+          "type": "boolean"
+        },
+        "attacked_player_or_planeswalker": {
+          "description": "Declared an attacker at a player or a planeswalker (CR 508.1a); an\nattack on a battle or a creature put onto the battlefield attacking\n(CR 508.4) does not count.",
           "type": "boolean"
         },
         "bent": {
@@ -2391,13 +2440,37 @@
           "format": "uint32",
           "minimum": 0
         },
+        "creature_cards_put_into_graveyard": {
+          "description": "Creature cards put into this player's graveyard from anywhere, tokens\nexcluded (CR 111.7, 400.7).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "creatures_died": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "creatures_exiled": {
+          "description": "Creatures that left the battlefield for exile under this player's\ncontrol (CR 406.1).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
         },
         "creatures_left": {
           "description": "Creatures that left the battlefield under this player's control, to\nany zone (CR 400.7).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "crimes_committed": {
+          "description": "Crimes this player committed (CR 700.13), one per qualifying spell or\nability however many targets qualify.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "descended": {
+          "description": "Permanent cards put into this player's graveyard from anywhere\n(CR 700.11).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -2426,9 +2499,21 @@
           "format": "uint32",
           "minimum": 0
         },
+        "face_down_permanents_entered": {
+          "description": "Permanents that entered face down under this player's control\n(CR 708.2).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "flipped_coin": {
           "description": "This player has flipped a coin this turn (CR 705), whether or not\ntheir flip was replaced.",
           "type": "boolean"
+        },
+        "foods_sacrificed": {
+          "description": "Food permanents this player sacrificed (CR 701.21a, 111.10b), by\nlast known information (CR 608.2h).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         },
         "land_entered": {
           "description": "A land entered the battlefield under this player's control.",
@@ -2503,6 +2588,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "permanents_turned_face_up": {
+          "description": "Permanents this player turned face up (CR 708.8).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "plays_outside_hand": {
           "description": "Lands played and spells cast this turn from anywhere other than\ntheir player's hand (CR 305.1, 601.2a).",
           "type": "integer",
@@ -2511,6 +2602,12 @@
         },
         "plus_one_counters_put_on_creatures": {
           "description": "+1/+1 counters this player put on creatures (CR 122.6), including\nthose a creature entered the battlefield with.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "postcombat_mains": {
+          "description": "Postcombat main phases begun during this player's turn (CR 500.8,\n500.11, 505.1a): the first is the turn's second main phase and later\nones are additional main phases, which are not \"your second main\nphase\".",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -3975,7 +4072,7 @@
           "minimum": 0
         },
         "additional_upkeep_steps": {
-          "description": "Additional upkeep steps to follow the current one (CR 500.9).",
+          "description": "Additional upkeep steps still to come this turn (CR 500.9–10).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

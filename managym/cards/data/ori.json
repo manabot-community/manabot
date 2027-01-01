@@ -1,5 +1,30 @@
 [
   {
+    "key": "ori.archangel_of_tithes",
+    "scryfall_id": "1af50bf1-c51e-4592-86bf-4197ec85a45d",
+    "name": "Archangel of Tithes",
+    "mana_cost": "{1}{W}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 3,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "AttackTax",
+        "cost": "{1}",
+        "condition": {"if": "SourceMatches", "untapped": true},
+        "include_planeswalkers": true
+      },
+      {
+        "static": "BlockTax",
+        "cost": "{1}",
+        "condition": {"if": "SourceMatches", "attacking": true}
+      }
+    ],
+    "text_box": "Flying\nAs long as this creature is untapped, creatures can't attack you or planeswalkers you control unless their controller pays {1} for each of those creatures.\nAs long as this creature is attacking, creatures can't block unless their controller pays {1} for each of those creatures."
+  },
+  {
     "key": "ori.boggart_brute",
     "scryfall_id": "9d735ebf-61a4-4507-9399-6d32c8903ded",
     "name": "Boggart Brute",
@@ -747,5 +772,38 @@
       }
     ],
     "text_box": "Whenever you draw a card, target opponent mills two cards. If two nonland cards that share a color were milled this way, repeat this process.\n{5}{U}: Draw a card, then discard a card."
+  },
+  {
+    "key": "ori.whirler_rogue",
+    "scryfall_id": "0feb66d2-c50f-4296-af2f-b374c57443b0",
+    "name": "Whirler Rogue",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue", "Artificer"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.thopter_1_1_c_flying", "count": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"card_type": "Artifact"}, "count": 2}, "Printed"]}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"Restriction": "CantBeBlocked"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, create two 1/1 colorless Thopter artifact creature tokens with flying.\nTap two untapped artifacts you control: Target creature can't be blocked this turn."
   }
 ]

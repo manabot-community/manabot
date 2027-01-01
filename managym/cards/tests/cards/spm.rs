@@ -3310,6 +3310,8 @@ fn grant_white_web_slinging(s: &mut Scenario, granter: PermanentId) {
             predicate: CardPredicate::default(),
             cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse("{W}"))),
             who: managym::state::ability::Actor::You,
+            origin: managym::state::cost_modification::CastOrigin::Any,
+            once_each_turn: false,
         });
 }
 
@@ -4198,7 +4200,7 @@ fn spider_man_no_more_keeps_artifact_type_and_grants_defender() {
     settle(&mut s);
     let c = s.game().characteristics(juggernaut);
     assert!(c.types.types.contains(&CardType::Artifact));
-    assert_eq!(c.subtypes, vec!["Citizen".to_string()]);
+    assert_eq!(c.subtypes.as_slice(), ["Citizen"]);
     assert_eq!(c.pt(), (1, 1));
     assert!(c.keywords.has(Keyword::Defender));
     assert!(c.static_abilities.is_empty());
@@ -4349,7 +4351,7 @@ fn secret_identity_conceal_and_reveal_rewrite_the_creature() {
         settle(&mut s);
         let c = s.game().characteristics(wurm);
         assert_eq!(c.pt(), pt);
-        assert_eq!(c.subtypes, vec![subtype.to_string()]);
+        assert_eq!(c.subtypes.as_slice(), [subtype]);
         assert!(c.keywords.has(keyword));
     }
 }
@@ -4564,7 +4566,7 @@ fn friendly_neighborhood_creates_three_citizens() {
         .permanents
         .iter()
         .flatten()
-        .map(|p| s.game().state[p.object].name.clone())
+        .map(|p| s.game().state[p.object].name.to_string())
         .collect();
     assert_eq!(
         names.iter().filter(|n| n.contains("Citizen")).count(),
@@ -5085,7 +5087,7 @@ fn lizard_connors_curse_turns_a_creature_into_a_vanilla_lizard() {
     let c = s.game().characteristics(peni);
     assert_eq!((c.power, c.toughness), (4, 4));
     assert!(c.types == CardTypes::new([CardType::Creature]));
-    assert_eq!(c.subtypes, vec!["Lizard".to_string()]);
+    assert_eq!(c.subtypes.as_slice(), ["Lizard"]);
     assert!(c.is_legendary);
     assert!(c.abilities_lost);
     assert!(c.colors == Colors::from_iter([Color::Green]));
@@ -7700,6 +7702,7 @@ fn maximum_carnage_does_not_force_creatures_that_cannot_attack_or_pay() {
         Modification::GrantStatic(Box::new(StaticAbility::AttackTax {
             cost: ManaCost::parse("{1}"),
             condition: None,
+            include_planeswalkers: false,
         })),
     );
     let life = s.game().state.players[0].life;
@@ -7754,6 +7757,7 @@ fn maximum_carnage_allows_a_planeswalker_attack_when_the_player_is_taxed() {
         Modification::GrantStatic(Box::new(StaticAbility::AttackTax {
             cost: ManaCost::parse("{1}"),
             condition: None,
+            include_planeswalkers: false,
         })),
     );
     s.advance_to_active_step(0, StepKind::DeclareAttackers);

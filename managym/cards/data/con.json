@@ -195,6 +195,7 @@
     "activated_abilities": [
       {
         "zone": "Graveyard",
+        "unearth": true,
         "mana_cost": "{1}{B}",
         "restrictions": {"sorcery_timing": true},
         "effects": [

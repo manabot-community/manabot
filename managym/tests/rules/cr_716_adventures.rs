@@ -140,7 +140,7 @@ mod battlefield_adventurer {
         play::cast_clone_as,
     };
     use managym::state::{
-        ability::{Ability, EffectValue},
+        ability::{EffectValue, TriggeredAbility},
         card::{
             CardType, CardTypes, PrintedCharacteristics, StaticAbility, StaticContinuous,
             StaticScope,
@@ -153,16 +153,15 @@ mod battlefield_adventurer {
 
     /// An enchantment giving +10/+10 to every battlefield permanent whose
     /// card has an Adventure.
-    fn adventure_lord(s: &mut crate::support::game::Scenario, extra: Vec<Ability>) {
+    fn adventure_lord(s: &mut crate::support::game::Scenario, extra: Vec<TriggeredAbility>) {
         let definition = PrintedCharacteristics {
             name: "Adventure lord".into(),
             types: CardTypes::new([CardType::Enchantment]),
             mana_cost: Some(ManaCost::parse("{1}")),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::all(CardPredicate {
-                    has_adventure: true,
-                    ..Default::default()
-                }),
+                scope: StaticScope::all(
+                    CardPredicate::default().with(|fields| fields.has_adventure = true),
+                ),
                 condition: None,
                 characteristic_defining: false,
                 in_zone: None,
@@ -254,11 +253,10 @@ mod battlefield_adventurer {
         inject_ability(
             &mut s,
             watcher,
-            Ability::Triggered {
-                condition: TriggerCondition::dies(TriggerSubject::any(CardPredicate {
-                    has_adventure: true,
-                    ..Default::default()
-                })),
+            TriggeredAbility {
+                condition: TriggerCondition::dies(TriggerSubject::any(
+                    CardPredicate::default().with(|fields| fields.has_adventure = true),
+                )),
                 intervening_if: None,
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             },

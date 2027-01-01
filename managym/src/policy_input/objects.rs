@@ -4,7 +4,7 @@ use super::{
     ObjectNode, PolicyInputError, Projection,
 };
 use crate::{
-    agent::{action::Action, observation::visit_visible_cards},
+    agent::action::Action,
     cards::content_pack::{accesses_outside_game, default_content_pack},
     flow::{
         decision::{Decision, SelectionOrigin},
@@ -22,8 +22,8 @@ use std::collections::{BTreeMap, HashSet};
 
 impl Projection<'_> {
     pub(super) fn zone_cards(&mut self, seats: [PlayerId; 2]) -> Result<(), PolicyInputError> {
-        let game = self.game;
-        let visible = game.visible_objects(self.viewer);
+        let game = self.view.game;
+        let visible = self.view;
         let mut concealed = seats.map(|seat| {
             [ZoneType::Hand, ZoneType::Exile, ZoneType::Command]
                 .map(|zone| game.state.zones.size(zone, seat))
@@ -33,13 +33,14 @@ impl Projection<'_> {
         let mut counters = Vec::new();
         let mut choices = Vec::new();
         let mut added_colors = Vec::new();
+        let mut added_subtypes = Vec::new();
         let global_colors = game.global_added_colors();
-        visit_visible_cards(game, &visible, |object, zone| {
+        visible.visit_visible_cards(|object, zone| {
             if matches!(zone, ZoneType::Battlefield | ZoneType::Stack) {
                 return;
             }
             let record = &game.state[object];
-            let other = usize::from(record.owner != self.viewer);
+            let other = usize::from(record.owner != self.view.viewer);
             match zone {
                 ZoneType::Hand => {
                     concealed[other][0] -= 1;
@@ -61,6 +62,13 @@ impl Projection<'_> {
             if let Some(colors) = super::effective_colors(game, object, global_colors) {
                 added_colors.push((node, colors));
             }
+            if let Some(subtypes) = self
+                .adds_types
+                .then(|| game.effective_off_battlefield_subtypes(object))
+                .flatten()
+            {
+                added_subtypes.push((node, subtypes));
+            }
             if zone == ZoneType::Graveyard {
                 runtime_facts::graveyard_card_programs(
                     &game.state.turn,
@@ -69,7 +77,7 @@ impl Projection<'_> {
                     &mut self.nodes[node].programs,
                 );
             }
-            if zone == ZoneType::Hand && game.drawn_this_turn(self.viewer, object) {
+            if zone == ZoneType::Hand && visible.drawn_this_turn(object) {
                 self.nodes[node]
                     .programs
                     .push(vec![super::TextTerm::DrawnThisTurn.word()]);
@@ -85,6 +93,12 @@ impl Projection<'_> {
             self.nodes[node].programs.push(super::fact(
                 super::TextTerm::EffectiveColors,
                 program(&colors)?,
+            ));
+        }
+        for (node, subtypes) in added_subtypes {
+            self.nodes[node].programs.push(super::fact(
+                super::TextTerm::EffectiveSubtypes,
+                program(&subtypes)?,
             ));
         }
         for (node, counters) in counters {
@@ -157,7 +171,7 @@ impl Projection<'_> {
         }
 
         for (seat, [mut hand, exile, command]) in seats.into_iter().zip(concealed) {
-            if self.reads.reads(super::HistoryReads::GRAVEYARD_ORDER) {
+            if self.reads.reads(super::HistoryMask::GRAVEYARD_ORDER) {
                 for (object, rank) in game.graveyard_ranks(seat) {
                     let node = self.card(object)?;
                     if let NodeData::Object(data) = &mut self.nodes[node].data {
@@ -167,7 +181,7 @@ impl Projection<'_> {
             }
             let mut ranked = HashSet::new();
             let mut library = game.library_from_top(seat).enumerate();
-            for (position, definition) in game.library_facts(seat, self.viewer) {
+            for (position, definition) in visible.library_facts(seat) {
                 let (_, object) = library
                     .find(|&(i, _)| i == position)
                     .expect("known library position");
@@ -186,7 +200,7 @@ impl Projection<'_> {
                 }
             }
             let mut pool = BTreeMap::<CardDefId, u32>::new();
-            if game.decklist_known(seat, self.viewer) {
+            if visible.decklist_known(seat) {
                 for object in visible.unseen_objects(seat) {
                     // Unseen battlefield entries are face-down permanents.
                     // Their public row exposes the occurrence, while their
@@ -199,8 +213,8 @@ impl Projection<'_> {
                     }
                 }
             }
-            if seat != self.viewer {
-                for (&definition, &known) in &game.state.players[seat.0].known_hand {
+            if seat != self.view.viewer {
+                for (&definition, &known) in visible.known_hand(seat) {
                     let count =
                         known.saturating_sub(shown_hand.get(&definition).copied().unwrap_or(0));
                     if count == 0 {
@@ -235,7 +249,7 @@ impl Projection<'_> {
         if let Some(&node) = self.cards.get(&object) {
             return node;
         }
-        let record = self.game.state.entry_object(object);
+        let record = self.view.game.state.entry_object(object);
         let command = zone == Some(ZoneType::Command);
         let mut data = if command && record.is_face_down() {
             self.printed_frame(record.retained_base().1, record.owner, || 0)
@@ -244,7 +258,7 @@ impl Projection<'_> {
         };
         data.is_token = matches!(record.kind(), ObjectKind::Token | ObjectKind::Copy).into();
         data.face_down = ((zone == Some(ZoneType::Exile)
-            && self.game.is_face_down_in_exile(object))
+            && self.view.game.is_face_down_in_exile(object))
             || (command && record.is_face_down()))
         .into();
         let node = self.zone_card(
@@ -270,7 +284,7 @@ impl Projection<'_> {
         if !self.card_frames {
             return ObjectNode::default();
         }
-        let game = self.game;
+        let game = self.view.game;
         ObjectNode::with_frame(
             game.object_pt(object),
             CardFrame {
@@ -299,7 +313,7 @@ impl Projection<'_> {
             return ObjectNode::default();
         }
         ObjectNode::with_frame(
-            self.game.printed_pt(face, player),
+            self.view.game.printed_pt(face, player),
             CardFrame::new(
                 &face.types,
                 face.is_legendary(),
@@ -341,7 +355,7 @@ impl Projection<'_> {
         mut data: ObjectNode,
     ) -> usize {
         data.zone = zone;
-        data.viewer_owns = (owner == self.viewer).into();
+        data.viewer_owns = (owner == self.view.viewer).into();
         if let Some(frame) = &mut data.frame {
             // Outside-game inventory uses zero because it has no game zone.
             frame.outside = (zone == 0).into();
@@ -350,7 +364,7 @@ impl Projection<'_> {
     }
 
     pub(super) fn sideboard(&mut self, seats: [PlayerId; 2], actions: &[Action]) {
-        let game = self.game;
+        let game = self.view.game;
         let in_game = self.nodes.len();
         for object in game.revealed_outside_game() {
             let node = self.live_card(object, None);
@@ -366,7 +380,7 @@ impl Projection<'_> {
             }
         }
         if game.state.opening().is_some_and(|opening| {
-            opening.step(self.viewer.0) == Some(crate::decision_view::OpeningStep::Companion)
+            opening.step(self.view.viewer.0) == Some(crate::decision_view::OpeningStep::Companion)
         }) {
             for action in actions {
                 if let Action::SelectCard { object, .. } = action {
@@ -388,7 +402,7 @@ impl Projection<'_> {
                     selected,
                     player,
                     ..
-                } if *player == self.viewer => {
+                } if *player == self.view.viewer => {
                     // A search of the library and outside the game offers
                     // both: library cards keep their zone.
                     for &object in selected {
@@ -411,7 +425,7 @@ impl Projection<'_> {
         });
         for seat in seats {
             let player = &game.state.players[seat.0];
-            if player.sideboard.is_empty() || !game.decklist_known(seat, self.viewer) {
+            if player.sideboard.is_empty() || !self.view.decklist_known(seat) {
                 continue;
             }
             let disclosed_access = || {

@@ -6829,8 +6829,18 @@ fn turtles_forever_search_under_opposition_agent_exiles_four_library_cards() {
             .iter()
             .all(|&object| zone_of(&s, object) == Some(ZoneType::Library)));
         let chosen = offers[0];
-        assert!(s.game().unseen_objects(owner, owner).contains(&chosen));
-        assert!(!s.game().unseen_objects(owner, chooser).contains(&chosen));
+        assert!(s
+            .game()
+            .view(owner)
+            .unwrap()
+            .unseen_objects(owner)
+            .contains(&chosen));
+        assert!(!s
+            .game()
+            .view(chooser)
+            .unwrap()
+            .unseen_objects(owner)
+            .contains(&chosen));
         select_card(&mut s, chosen);
         found.push(chosen);
     }

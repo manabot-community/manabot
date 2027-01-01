@@ -1415,7 +1415,10 @@ fn kayas_guile_modes_and_entwine_resolve_in_printed_order() {
         s.assert_exact_restore(|line| {
             if entwine {
                 choose(line, |action| matches!(action, Action::PayCost { .. }));
-                assert_eq!(top_spell(line).chosen_modes, [0, 1, 2, 3]);
+                assert_eq!(
+                    top_spell(line).bound.chosen_modes().as_slice(),
+                    [0, 1, 2, 3]
+                );
             } else {
                 choose(line, |action| matches!(action, Action::Decline { .. }));
                 choose_mode(line, 0);
@@ -1424,7 +1427,7 @@ fn kayas_guile_modes_and_entwine_resolve_in_printed_order() {
                     Action::ChooseMode { mode: 0, .. }
                 )));
                 choose_mode(line, 1);
-                assert_eq!(top_spell(line).chosen_modes, [0, 1]);
+                assert_eq!(top_spell(line).bound.chosen_modes().as_slice(), [0, 1]);
             }
             resolve_top(line);
             assert_eq!(zone_of(line, ogre), Some(ZoneType::Exile));
@@ -1467,7 +1470,7 @@ fn kayas_guile_adds_entwine_before_adjusting_the_free_cast_price() {
         choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
         let spell = top_spell(&s);
         assert_eq!(spell.spent.total(), price);
-        assert_eq!(spell.chosen_modes, [0, 1, 2, 3]);
+        assert_eq!(spell.bound.chosen_modes().as_slice(), [0, 1, 2, 3]);
         assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 3);
     }
 }
@@ -3341,6 +3344,62 @@ fn white_black_and_black_green_talismans_ping_only_for_colored_mana() {
     use crate::support::cards::talisman_pings_only_for_colored_mana;
     talisman_pings_only_for_colored_mana("Talisman of Hierarchy", ["W", "B"]);
     talisman_pings_only_for_colored_mana("Talisman of Resilience", ["B", "G"]);
+}
+
+/// Soulherder: a creature exiled from the battlefield grows it, and its
+/// end-step flicker (which exiles) therefore triggers itself.
+#[test]
+fn soulherder_flickers_another_creature_at_end_step_and_counts_the_exile() {
+    let mut s = five_color_setup(&["Soulherder", "Gray Ogre"]);
+    let herder = s.force_permanent_on_battlefield(0, "Soulherder");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = crate::support::inspect::card_of(&s, ogre);
+    s.advance_to_step(StepKind::End);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    crate::support::play::resolve_top(&mut s);
+    choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::counters(&s, herder), 1);
+    assert_eq!(
+        zone_of(&s, card),
+        Some(managym::state::zone::ZoneType::Battlefield)
+    );
+}
+
+/// Oracle ruling: targets for every end-step trigger are chosen as they go on
+/// the stack, so Soulherder can exile a creature that unearth would exile.
+#[test]
+fn soulherder_can_flicker_an_unearthed_creature_before_unearth_exiles_it() {
+    use crate::support::{game::plant_in_graveyard, play::activate_card};
+    let mut s = five_color_setup(&["Soulherder", "Scrapwork Mutt"]);
+    s.force_permanent_on_battlefield(0, "Soulherder");
+    let mutt = plant_in_graveyard(&mut s, 0, "Scrapwork Mutt");
+    s.set_player_mana_pool(0, "1R");
+    activate_card(&mut s, mutt, 0);
+    settle(&mut s);
+    s.advance_to_step(StepKind::End);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+            continue;
+        }
+        assert_eq!(
+            s.action_space().kind,
+            ActionSpaceKind::Priority,
+            "{:?}",
+            s.action_space().actions
+        );
+        s.pass_priority();
+    }
+    let offered = offered_targets(&s);
+    let target = s.battlefield_permanents_named(0, "Scrapwork Mutt")[0];
+    assert!(offered.contains(&Target::Permanent(target)), "{offered:?}");
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Scrapwork Mutt").len(), 1);
 }
 
 /// Magmatic Sinkhole: delve pays the generic part only.

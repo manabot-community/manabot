@@ -1,7 +1,7 @@
 use managym::{
     flow::{event::GameEvent, turn::StepKind},
     state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         game_object::PlayerId,
         predicate::CardPredicate,
         zone::ZoneType,
@@ -29,7 +29,7 @@ fn cr_101_4_each_player_chooses_before_either_sacrifice() {
         inject_ability(
             &mut s,
             chosen,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::dies(TriggerSubject::another(
                     CardPredicate::creature(),
                 )),
