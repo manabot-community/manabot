@@ -108,6 +108,17 @@ async function openSampleReview(page: Page) {
   return sheet;
 }
 
+test('Review identifies the recorded hosted opponent mode', async ({ page }) => {
+  await page.route('**/api/traces/*/recording*', async route => {
+    const response = await route.fetch();
+    const index = await response.json();
+    await route.fulfill({ response, json: { ...index, hosted_mode: 'neural_search', decklists: 'open' } });
+  });
+  const sheet = await openSampleReview(page);
+  await expect(page.getByTestId('deck-names')).toContainText('Manabot (Neural + Search)');
+  await expect(sheet).toContainText('Open decklists');
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`sample review follows a key moment and returns from its line in ${colorScheme} mode`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });

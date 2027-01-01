@@ -19,6 +19,7 @@ from pydantic import TypeAdapter
 
 import managym
 from managym.academy.append_json import encode_list, encode_value, splice
+from managym.academy.hosted import HostedMode
 from managym.academy.pitfight import PitfightConfig, PitfightSetup
 from managym.academy.step_boards import WireStepBoard
 from managym.bots import BotDecision
@@ -68,6 +69,7 @@ class GameConfig:
     watch_players: list[str] | None = None
     # One bot composition; Watch records each bot through its descriptor.
     mirror: SearchConfig | None = None
+    hosted_mode: HostedMode | None = None
     # "open": each player knows the other's main deck and sideboard;
     # "closed": neither. Traces that predate the option were open.
     decklists: DecklistDisclosure = "open"
@@ -113,6 +115,8 @@ class GameConfig:
         """Omit default-off mana offers, absent pool keys and closed hands from
         retained config."""
         config = asdict(self)
+        if self.hosted_mode is None:
+            del config["hosted_mode"]
         if self.mana_payment == "manual":
             del config["mana_payment"]
         if self.mana_floats == "off":
@@ -313,6 +317,9 @@ class Trace:
     # omitted from serialized JSON when empty so unswapped traces stay identical.
     seat_swaps: list[int] = field(default_factory=list)
     final_digest: str | None = None
+    hosted_fallbacks: dict[str, int] = field(
+        default_factory=lambda: {"neural": 0, "pass_or_first": 0}
+    )
     # The engine's terminal `FightResult` for a Pitfight battle (public facts only).
     pitfight_result: dict[str, Any] | None = None
 
@@ -325,6 +332,8 @@ class Trace:
         Callers must not mutate this record or retain it across a game step.
         """
         record = {item.name: getattr(self, item.name) for item in fields(self)}
+        if self.config.hosted_mode is None:
+            record.pop("hosted_fallbacks")
         if self.frame_identity is None:
             record.pop("frame_identity")
         if self.recording_import is None:

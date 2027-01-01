@@ -414,7 +414,7 @@ exact zero target weight (playing immediately without rollouts if only one
 clears the floor), and receipts retain the searched action set so Watch labels
 pruned actions as **not searched**. Larger budgets run in two stages (a probe
 stage followed by refinement): a deadline after the probe finishes returns the
-last completed stage, while a deadline before the first stage finishes retains
+last completed stage. In local Play and Watch, an earlier deadline retains
 the live decision for an explicit, match/revision-bound pilot retry. Budget
 checks bracket synchronous provider calls; an in-flight call returns before its
 overdue result is checked. The searched decision, a `BotDecision` subclass in
@@ -423,6 +423,17 @@ timing, hexadecimal seed and receipt digest; model outputs stay out of an
 opponent's live/viewer export. Completed Play games expose retained actor-view
 evidence through Replay's **Inspect bot search** link without loading a
 provider.
+
+Hosted Play accepts only `hosted_mode` values `neural` (default) and
+`neural_search`. The server pins the current policy and assigns the latter
+four worlds at depth one. Both use open decklists and a two-second clock
+per decision, including evaluator contention. Two workers can hold cloned
+games. A late forward can finish on its clone while the live game continues.
+Search reuses the Neural probabilities and value. If time expires, the
+already sampled Neural action plays. Without it, the bot passes priority
+or chooses the first legal action. The trace and recording index count
+committed fallbacks in `hosted_fallbacks.neural` and
+`hosted_fallbacks.pass_or_first`. Other errors retain the pending decision.
 
 Replacement admission must keep the old GameSession authority intact until the
 new environment resets successfully. Invalid native deck setup can raise

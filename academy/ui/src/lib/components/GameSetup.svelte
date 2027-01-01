@@ -5,7 +5,7 @@
   import { DECK_CHOICES, ELEMENTAL_DECK_CHOICES, isPoolDeckChoice, poolKeyWithColors, type DeckChoice, type DeckPoolSummary, type PoolDeckChoice } from '$lib/decks';
   import { isKeptDeckChoice, keptDeckChoice, loadKeptDecks, removeKeptDeck, type KeptDeck } from '$lib/kept-decks';
   import { friendlyBotHighlight, friendlyColorCode, hostedRecordSummary, summarizeDeckSource, type HostedGameEntry } from '$lib/hosted-games';
-  import { buildHostedSetupUrl, parseHostedSetup, WUBRG, type HostedSetup } from '$lib/setup-url';
+  import { buildHostedSetupUrl, parseHostedSetup, HOSTED_MODES, WUBRG, type HostedSetup } from '$lib/setup-url';
   import type { OpponentCatalog, TrainedOpponent } from '$lib/types';
   import PoolBuilder from './PoolBuilder.svelte';
   import PlayerPicker from './PlayerPicker.svelte';
@@ -231,6 +231,7 @@
 
   function applyHostedSetup(): void {
     const link = parseHostedSetup(window.location.search, poolsByCode);
+    setup.hostedMode = link.mode;
     if (!tabEdited) hostedTab = link.tab;
     if (!turnOrderEdited) setTurnOrder(link.order);
     if (defaultPool) {
@@ -261,6 +262,7 @@
     return buildHostedSetupUrl(window.location.origin, {
       set: selectedPool.set_code,
       defaultSet: defaultPool?.set_code ?? undefined,
+      mode: setup.hostedMode ?? 'neural',
       colors: selectedPips,
       opponent,
       order: setup.turnOrder,
@@ -308,6 +310,7 @@
     setup.pitfight = null;
     setup.dealMode = 'fresh';
     setup.openHands = false;
+    setup.hostedMode ??= 'neural';
     setup.setDecklists('open');
 
     const heroPoolWithColor = poolKeyWithColors(selectedPoolKey, selectedColor);
@@ -461,7 +464,8 @@
         ? keptDecks.some(d => d.id === selectedSavedVillainId)
         : true,
   );
-  const hostedCanStart = $derived(!disabled && hostedHeroReady && hostedVillainReady);
+  const searchUnavailable = $derived(setup.hostedMode === 'neural_search' && !hostedBot?.supports_search);
+  const hostedCanStart = $derived(!disabled && !searchUnavailable && hostedHeroReady && hostedVillainReady);
   const resumableGame = $derived(recentGames.find(game => game.status === 'active') ?? null);
   const record = $derived(hostedRecordSummary(recentGames));
   function formatResult(game: HostedGameEntry): string {
@@ -912,10 +916,24 @@
             {/if}
           </details>
 
-          {#if hostedBot}
+          {#if searchUnavailable}
+            <p class="type-caption text-ink-2" role="status">Search is unavailable. Choose Neural under Opponent.</p>
+          {/if}
+          {#if hostedBot || searchUnavailable}
             <details>
-              <summary class="type-caption cursor-pointer text-ink-3" data-testid="hosted-opponent">Opponent · Manabot ({hostedBot.name})</summary>
-              {#if hostedBot.summary}
+              <summary class="type-caption cursor-pointer text-ink-3" data-testid="hosted-opponent">Opponent · Manabot · {HOSTED_MODES[setup.hostedMode ?? 'neural']}</summary>
+              <label class="type-caption mt-2 flex items-center gap-2 text-ink-2">
+                Opponent mode
+                <select class="rounded border border-line bg-paper px-2 py-1 text-ink" {disabled} bind:value={setup.hostedMode}>
+                  <option value="neural">{HOSTED_MODES.neural}</option>
+                  <option value="neural_search" disabled={!hostedBot?.supports_search}>{HOSTED_MODES.neural_search}</option>
+                </select>
+              </label>
+              <p class="type-caption mt-1 max-w-2xl text-ink-2">
+                Both players see both decklists. Search looks one decision ahead across four possible deals.
+              </p>
+              {#if hostedBot}<p class="type-caption mt-1 text-ink-3">{hostedBot.name}</p>{/if}
+              {#if hostedBot?.summary}
                 <p class="type-caption mt-1 max-w-2xl text-ink-2">{hostedBot.summary}</p>
               {/if}
             </details>

@@ -1,6 +1,10 @@
 export const WUBRG = ['W', 'U', 'B', 'R', 'G'] as const;
 
+export const HOSTED_MODES = { neural: 'Neural', neural_search: 'Neural + Search' } as const;
+export type HostedMode = keyof typeof HOSTED_MODES;
+
 export interface HostedSetup {
+  mode: HostedMode;
   set?: string;
   colors: string[];
   opponent?: string;
@@ -9,7 +13,7 @@ export interface HostedSetup {
 }
 
 export function hasHostedSetupParams(params: URLSearchParams): boolean {
-  return ['set', 'colors', 'opponent', 'order', 'tab'].some(key => params.has(key));
+  return ['set', 'colors', 'opponent', 'order', 'tab', 'bot'].some(key => params.has(key));
 }
 
 function canonicalColors(colors: string): string[] {
@@ -29,6 +33,7 @@ export function parseHostedSetup(search: string, poolsByCode: ReadonlyMap<string
   const order = params.get('order');
   const tab = params.get('tab');
   return {
+    mode: params.get('bot') === 'search' ? 'neural_search' : 'neural',
     set: setCode(params.get('set')),
     colors: canonicalColors(params.get('colors') ?? ''),
     opponent: opponent === 'same_pool' || opponent === 'mirror' ? opponent : setCode(opponent),
@@ -48,5 +53,6 @@ export function buildHostedSetupUrl(origin: string, state: HostedSetup & { defau
   }
   if (state.order !== 'random') url.searchParams.set('order', state.order);
   if (state.tab !== 'limited') url.searchParams.set('tab', state.tab);
+  if (state.mode === 'neural_search') url.searchParams.set('bot', 'search');
   return url.href;
 }

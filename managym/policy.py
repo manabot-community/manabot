@@ -669,19 +669,25 @@ class PolicyRunner:
         )
 
     def __call__(self, env: managym.Env, obs: managym.Observation) -> int:
+        self.last_decision = None
+        self.last_decision = self._propose(env, obs, self.search)
+        return self.last_decision.action
+
+    def _propose(
+        self, env: managym.Env, obs: managym.Observation, search: SearchConfig | None
+    ) -> BotDecision:
         if self._closed:
             raise ValueError("Policy session is closed.")
-        self.last_decision = None
         self._started = True
         if int(obs.agent.player_index) != self.seat:
             raise ValueError("Policy received another chooser’s observation.")
-        if self.search is not None:
+        if search is not None:
             # Retry the same uncommitted decision with the same random streams.
             # Increment only once a complete searched proposal exists.
             seed = (self._search_seed * 1_000_003 + self._search_calls + 1) % 2**63
-            self.last_decision = search_decision(self, env, obs, self.search, seed=seed)
+            searched = search_decision(self, env, obs, search, seed=seed)
             self._search_calls += 1
-            return self.last_decision.action
+            return searched
 
         view = replace(
             self.view(obs), capture_json=env.capture_decision(self.seat, 0).to_json()
@@ -710,14 +716,13 @@ class PolicyRunner:
         ):
             raise ValueError("Policy value must name its viewer and be finite.")
         action = view.choices.index(decision.choice)
-        self.last_decision = BotDecision(
+        return BotDecision(
             action,
             list(probabilities or ()),
             value.value if value else None,
             value.semantic if value else None,
             unavailable=None if value else "This policy returned no value estimate.",
         )
-        return action
 
     def close(self) -> None:
         if not self._closed:

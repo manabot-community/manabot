@@ -496,7 +496,18 @@ just played selected and no confirmation dialog; the game you left stays
 unfinished in **History** with a **Resume** link. Until it is resumed, `/`
 opens setup rather than that game.
 
-In hosted play, open **Supported sets & cards** to search by card name
+On [hosted Play](https://play.manabot.gg), both players know both decklists.
+Click the opponent’s **Library** to see the list and remaining unseen copies.
+Their hand stays hidden by default.
+
+Open **Opponent** to switch from **Neural** to **Neural + Search**. Search
+looks one decision ahead across four possible deals of unseen cards. Each
+bot decision has about two seconds. If search runs out of time, Manabot
+plays its original Neural choice. If Neural is still pending, Manabot passes
+priority when possible or takes the first legal action. **Copy setup link**
+includes the selected mode, and Review names it next to Manabot.
+
+Open **Supported sets & cards** to search by card name
 or browse set counts. Choose a set marked **17Lands** to switch to
 **17Lands Limited** with all colors available.
 
@@ -2381,7 +2392,7 @@ When the budget exceeds 16 worlds, search completes a 16-world probe first and
 then refines with the remaining worlds. Replay shows the last completed
 stage's total rollouts, worlds, and how many native legal offers it searched.
 If the ceiling expires **after**
-the probe finishes, Academy uses the probe. If it expires **before** the first
+the probe finishes, Academy uses the probe. In local Play and Watch, if it expires **before** the first
 stage finishes, the pending decision remains on the board with **Retry search**.
 Only an explicit retry tries it again; reconnecting or changing
 priority stops does not. The retry checks the match and revision. Other search

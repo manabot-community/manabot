@@ -91,6 +91,8 @@ export interface RecordingIndex {
   ended_at?: string | null;
   status: 'active' | 'completed' | 'stopped';
   can_produce: boolean;
+  hosted_mode?: import('./setup-url').HostedMode | null;
+  decklists?: 'open' | 'closed';
   mirror?: (SearchConfig | null)[];
   mirror_retry?: PendingSearch | null;
   /** An unfinished played game: `/?game=<id>` takes it up again. */

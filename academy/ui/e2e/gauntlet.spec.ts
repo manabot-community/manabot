@@ -71,10 +71,19 @@ test('hosted imports and saved decks can play the selected Gauntlet list', async
   await page.getByTestId('hosted-start').click();
   await expect.poll(() => starts[0]).toMatchObject({
     decklists: 'open',
+    hosted_mode: 'neural',
     deck_import: {
       hero: { source: hero },
       villain: { name: `${deck.archetype} · ${deck.format}`, source: deck.lines.join('\n') + '\n' },
     },
   });
   await expect(page.getByTestId('action-option').first()).toBeEnabled({ timeout: 15_000 });
+  await page.getByTestId('plate-deck-toggle-opponent').click();
+  const tracker = page.getByTestId('deck-tracker-opponent');
+  await expect(tracker).toContainText('unseen');
+  const sideboard = deck.lines.indexOf('Sideboard');
+  await expect(tracker.getByTestId('tracker-row')).toHaveCount(sideboard);
+  await expect(tracker.getByTestId('tracker-hand')).toHaveCount(sideboard);
+  await expect(tracker.getByTestId('tracker-sideboard-row')).toHaveCount(deck.lines.length - sideboard - 1);
+  await expect(tracker).toContainText(deck.lines[0].replace(/^\d+ /, ''));
 });

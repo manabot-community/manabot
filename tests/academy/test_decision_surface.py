@@ -263,6 +263,7 @@ def test_trace_record_preserves_nested_policy_evidence() -> None:
     expected.pop("frame_identity")
     expected.pop("recording_import")
     expected.pop("played_from")
+    expected.pop("hosted_fallbacks")
     expected.pop("seat_swaps")
     for omitted in ("boards", "opponent_hand", "revision", "decision", "digest"):
         expected["events"][0].pop(omitted)
@@ -271,6 +272,7 @@ def test_trace_record_preserves_nested_policy_evidence() -> None:
     expected.pop("pitfight_result")
     expected["events"][0].pop("analysis_shown")
     expected["events"][0].pop("open_hands")
+    expected["config"].pop("hosted_mode")
     expected["config"].pop("open_hands")
     expected["config"].pop("pitfight")
     expected["config"].pop("mana_payment")

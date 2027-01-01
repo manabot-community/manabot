@@ -146,6 +146,7 @@ from .deck_sources import (
     supported_coverage_summary,
 )
 from .game_setup import continuation_config, setup_draft, shown_setup
+from .hosted import HOSTED_SEARCH, HostedOpponent
 from .numbers import game_numbers
 from .opponent import (
     Opponent,
@@ -859,6 +860,7 @@ def _parse_game_config(config: Any) -> GameConfig:
         opponent=opponent.identity(mirror) if opponent is not None else None,
         opponent_checkpoint=opponent.record(mirror) if opponent is not None else None,
         mirror=mirror,
+        hosted_mode=data.get("hosted_mode") if academy_mode() == "hosted" else None,
     )
     if opponent is not None:
         policy_registry().admit(opponent.descriptor.id, parsed.to_rust())
@@ -898,7 +900,7 @@ def observe_policies(
 ) -> None:
     """Show each registered policy its own seat's view of the current state."""
     for policy in policies:
-        if isinstance(policy, PolicyRunner):
+        if isinstance(policy, (PolicyRunner, HostedOpponent)):
             if int(obs.agent.player_index) == policy.seat:
                 view_obs = obs
             else:
@@ -909,7 +911,7 @@ def observe_policies(
 def close_policies(policies: Iterable[BotPolicy | None]) -> None:
     with ExitStack() as resources:
         for policy in policies:
-            if isinstance(policy, PolicyRunner):
+            if isinstance(policy, (PolicyRunner, HostedOpponent)):
                 resources.callback(policy.close)
 
 
@@ -1165,7 +1167,7 @@ class GameSession:
             ) from exc
 
         with ExitStack() as prepared:
-            if isinstance(policy, PolicyRunner):
+            if isinstance(policy, (PolicyRunner, HostedOpponent)):
                 prepared.callback(policy.close)
             try:
                 # Native skipping resolves sole legal actions, as in every runner;
@@ -1391,6 +1393,8 @@ class GameSession:
         # writes the stored prefix byte for byte and encodes only what follows.
         events = [trace_store.stored_event(record) for record in source["events"]]
         self.trace.events = events
+        if "hosted_fallbacks" in source:
+            self.trace.hosted_fallbacks = source["hosted_fallbacks"]
         self._encoded_events = [
             (event, encode_value(record))
             for event, record in zip(events, source["events"], strict=True)
@@ -1576,7 +1580,7 @@ class GameSession:
         assert self.env is not None and self.obs is not None and self.trace is not None
         new_policy = build_villain_policy(self.trace.config, seat=seat)
         with ExitStack() as prepared:
-            if isinstance(new_policy, PolicyRunner):
+            if isinstance(new_policy, (PolicyRunner, HostedOpponent)):
                 prepared.callback(new_policy.close)
             if (
                 isinstance(new_policy, PolicyRunner)
@@ -2190,6 +2194,12 @@ class GameSession:
                 digest=digest,
             )
         )
+        if self._bot_decision is not None and isinstance(
+            self.villain_policy, HostedOpponent
+        ):
+            fallback = self.villain_policy.fallback
+            if fallback:
+                self.trace.hosted_fallbacks[fallback] += 1
         if self._live_analysis is not None:
             self._live_analysis.advance(action_index)
         self.obs = next_obs
@@ -2229,7 +2239,7 @@ class GameSession:
         self.work.stage(
             "search"
             if isinstance(policy, FlatSearchPolicy)
-            or isinstance(policy, PolicyRunner)
+            or isinstance(policy, (PolicyRunner, HostedOpponent))
             and policy.search is not None
             else "choose",
             self.match_id,
@@ -3278,6 +3288,9 @@ def _apply_hosted_constraints(
             raise ValueError(
                 f"hosted_unsupported: {field_name} is disabled in hosted play."
             )
+    mode = config.get("hosted_mode", "neural")
+    if mode not in ("neural", "neural_search"):
+        raise ValueError("hosted_unsupported: Choose Neural or Neural + Search.")
     if config.get("played_from") is not None:
         # GameSession checks the source and applies these rules to its saved deal.
         return {"played_from": config["played_from"]}
@@ -3299,6 +3312,9 @@ def _apply_hosted_constraints(
     }
     sanitized.update(opponent_fields)
     sanitized["decklists"] = "open"
+    sanitized["hosted_mode"] = mode
+    if mode == "neural_search":
+        sanitized["mirror"] = HOSTED_SEARCH
 
     if not keep_deal:
         hero_choice = sanitized.get("hero_deck")
@@ -4198,6 +4214,8 @@ def get_recording_index(
         "resumable": bool(metadata.get("resumable")),
         "can_produce": available,
         "decklists": payload["config"].get("decklists", "open"),
+        "hosted_mode": payload["config"].get("hosted_mode"),
+        "hosted_fallbacks": payload.get("hosted_fallbacks"),
         "mirror": _recorded_mirrors(players),
         "mirror_retry": producer.game.mirror_retry if available and producer else None,
         "winner": payload.get("winner") if finished else None,

@@ -8,7 +8,9 @@ following the kata/loopflow deployment pattern:
   `etudefantasia.gg`, and all `www.` variants 301 onto it.
 - **academy-play** — hosted Academy at [play.manabot.gg](https://play.manabot.gg).
   Play a 40-card Limited deck from one of 14 sets, import a deck by URL or
-  pasted list, or choose a 60-card preset. After a game, inspect both
+  pasted list, or choose a 60-card preset. Games use open decklists. Under
+  **Opponent**, choose **Neural** (default) or **Neural + Search**.
+  After a game, inspect both
   decklists, review decisions with the neural policy, or select
   **Play on from here** to try another line.
 

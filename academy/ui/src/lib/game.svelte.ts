@@ -1,3 +1,4 @@
+import type { HostedMode } from './setup-url';
 import { parseSearchConfig, type SearchConfig, type PendingSearch } from './search';
 import {
   loadStoredDeckSelection,
@@ -145,6 +146,7 @@ export class GameStore {
     if (named) { this.setHeroDeck(named.hero); this.setVillainDeck(named.villain); }
     this.decklists = draft.decklists === 'closed' ? 'closed' : 'open';
     this.openHands = draft.open_hands === true;
+    this.hostedMode = draft.hosted_mode === 'neural' || draft.hosted_mode === 'neural_search' ? draft.hosted_mode : null;
     this.searchConfig = parseSearchConfig(draft.mirror ?? null);
     if (draft.villain_type === 'policy' && typeof draft.opponent_sha256 === 'string') this.opponentChoice = policyChoice(draft.opponent_sha256);
     else if (draft.villain_type === 'search') this.opponentChoice = `search-${draft.villain_sims ?? 64}` as PlayerChoice;
@@ -183,6 +185,7 @@ export class GameStore {
   winner = $state<number | null>(null);
   errorMessage = $state<string | null>(null);
   searchRetry = $state<PendingSearch | null>(null);
+  hostedMode = $state<HostedMode | null>(null);
   searchConfig = $state<SearchConfig | null>(null);
   activeSearchConfig = $state<SearchConfig | null>(null);
   connection = $state<ConnectionState>('disconnected');
@@ -363,7 +366,7 @@ export class GameStore {
       villain_deck: this.decks.villain,
       decklists: this.decklists,
       open_hands: this.openHands,
-      mirror: this.searchConfig,
+      ...(this.hostedMode ? { hosted_mode: this.hostedMode } : { mirror: this.searchConfig }),
     };
   }
 

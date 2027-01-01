@@ -16,6 +16,7 @@
    * this page only binds them to the board.
    */
   import { recordedDeckLabel } from '$lib/decks';
+  import { HOSTED_MODES } from '$lib/setup-url';
   import { friendlyDeckName } from '$lib/hosted-games';
   import { modeStore } from '$lib/mode.svelte';
   import { goto, replaceState } from '$app/navigation';
@@ -104,6 +105,7 @@
   const otherSeat = (seat: 0 | 1): 0 | 1 => (seat === 0 ? 1 : 0);
   const pilotAt = (seat: 0 | 1, hero: 0 | 1 = currentHero): 0 | 1 => pilotSeatAt(seat, heroSeat, hero);
   const saidAt = (seat: 0 | 1, hero: 0 | 1 = currentHero): string => saidOf(pilotAt(seat, hero));
+  const hostedOpponent = $derived(index?.hosted_mode ? `Manabot (${HOSTED_MODES[index.hosted_mode]})` : 'Manabot');
   const deckOf = (seat: number): string | null => {
     const player = index?.players.find(candidate => candidate.seat === seat);
     if (!player?.deck) return null;
@@ -377,6 +379,7 @@
     return [
       numbers ? `${numbers.turns} ${numbers.turns === 1 ? 'turn' : 'turns'}` : null,
       playOrDraw(heroSeat, startingHeroSeat),
+      hosted && index.decklists ? (index.decklists === 'open' ? 'Open decklists' : 'Closed decklists') : null,
       duration(index.started_at, index.ended_at),
     ].filter(Boolean).join(' · ');
   });
@@ -1211,7 +1214,7 @@
     yourHand="tucked"
     status={replayStore.busy || atLiveEdge ? status : ''}
     you={{ name: nameOf(pilotAt(viewerSeat)), deck: deckOf(viewerSeat) }}
-    opponent={{ name: hosted && index.opponent ? 'Manabot' : nameOf(pilotAt(otherSeat(viewerSeat))), deck: deckOf(otherSeat(viewerSeat)), description: identity(pilotAt(otherSeat(viewerSeat))).description }}
+    opponent={{ name: hosted && index.opponent ? hostedOpponent : nameOf(pilotAt(otherSeat(viewerSeat))), deck: deckOf(otherSeat(viewerSeat)), description: identity(pilotAt(otherSeat(viewerSeat))).description }}
     stops={frame.stops}
     canPassTurn={false}
     {presentation}

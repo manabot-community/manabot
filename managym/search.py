@@ -779,6 +779,32 @@ def search_decision_stages(
     threads: int = 8,
 ) -> Iterator[SearchDecision]:
     """Yield completed stages sharing one sample prefix and a decision deadline."""
+    yield from _search_decision_stages(
+        runner,
+        env,
+        obs,
+        spec,
+        seed=seed,
+        probe_worlds=probe_worlds,
+        threads=threads,
+        started=time.perf_counter(),
+        neural=None,
+    )
+
+
+def _search_decision_stages(
+    runner: PolicyRunner,
+    env: managym.Env,
+    obs: managym.Observation,
+    spec: SearchConfig,
+    *,
+    seed: int,
+    probe_worlds: int,
+    threads: int,
+    started: float,
+    neural: BotDecision | None,
+) -> Iterator[SearchDecision]:
+    """Hosted Play supplies the already sampled root and its original clock."""
     unavailable = search_unavailable(runner)
     if unavailable:
         raise SearchError("mirror_unavailable", unavailable)
@@ -791,7 +817,6 @@ def search_decision_stages(
         raise SearchError(
             "mirror_invalid_view", "Search requires the chooser's current view."
         )
-    started = time.perf_counter()
     deadline = started + spec.decision_seconds
 
     def check() -> None:
@@ -825,10 +850,23 @@ def search_decision_stages(
             )
         return logits, values
 
-    root_batch = layout.encode(env)
-    logits, estimates = evaluate(root_batch)
-    (base,) = policy_probabilities(logits, root_batch.action_counts)
-    root_value = float(estimates[0])
+    if neural is None:
+        root_batch = layout.encode(env)
+        logits, estimates = evaluate(root_batch)
+        (base,) = policy_probabilities(logits, root_batch.action_counts)
+        root_value = float(estimates[0])
+    else:
+        check()
+        if (
+            neural.value is None
+            or neural.value_semantic != "signed_outcome"
+            or abs(neural.value) > 1
+        ):
+            raise SearchError(
+                "mirror_invalid_evaluation", "Search requires a signed outcome value."
+            )
+        base = np.asarray(neural.probabilities, dtype=np.float64)
+        root_value = neural.value
     if len(frame.offers) != len(base):
         raise SearchError(
             "mirror_invalid_evaluation", "Policy rows differ from native offers."

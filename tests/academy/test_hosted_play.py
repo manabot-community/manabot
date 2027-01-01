@@ -207,6 +207,8 @@ def test_hosted_play_enforces_random_limited_decks_and_default_bot(hosted_env) -
         game_id = msg["game"]
         assert msg["opponent"]["sha256"] == best_id
         assert msg["setup"]["decklists"] == "open"
+        assert msg["setup"]["hosted_mode"] == "neural"
+        assert msg["mirror"] is None
         assert msg["setup"]["hero_deck_pool"] == "pool:held-out"
         assert msg["setup"]["villain_deck_pool"] == "pool:held-out"
 
@@ -274,11 +276,14 @@ def test_hosted_play_enforces_random_limited_decks_and_default_bot(hosted_env) -
         assert rematch["type"] in ("observation", "game_over")
         assert rematch["game"] != game_id
         assert rematch["opponent"]["sha256"] == best_id
+        assert rematch["setup"]["decklists"] == "open"
 
     # The player who knows their own game UUID can still open its Replay recording.
     # Unfinished games withhold analysis in hosted mode until completed.
     rec = client.get(f"/api/traces/{game_id}/recording")
     assert rec.status_code == 200
+    assert rec.json()["hosted_mode"] == "neural"
+    assert rec.json()["decklists"] == "open"
     pol = client.get(f"/api/traces/{game_id}/analyses/policies")
     assert pol.status_code == 200
     assert pol.json()["policies"] == []
@@ -313,7 +318,9 @@ def _start(ws, **config):
     return settled_message(ws)
 
 
-def test_hosted_tracker_shows_open_list_but_review_export_waits_for_game_over(hosted_env) -> None:
+def test_hosted_tracker_shows_open_list_but_review_export_waits_for_game_over(
+    hosted_env,
+) -> None:
     client, _ = hosted_env
     with client.websocket_connect("/ws/play") as ws:
         # A short library ends the game naturally with the person on the draw.
@@ -536,3 +543,111 @@ def test_hosted_policy_shares_cached_evaluator_across_sessions(
         s2.close()
     finally:
         clear_hosted_evaluator_cache()
+
+
+@pytest.mark.parametrize("bad", ["hard", "", None, True, {"worlds": 32}])
+def test_hosted_opponent_rejects_unknown_modes(hosted_env, bad) -> None:
+    client, _ = hosted_env
+    with client.websocket_connect("/ws/play") as ws:
+        reply = _start(ws, hosted_mode=bad)
+        assert reply["type"] == "error"
+        assert "hosted_unsupported" in reply["message"]
+        assert not server.LIVE_GAMES
+
+
+def test_hosted_search_records_preset_and_rematch_overrides(hosted_env) -> None:
+    from tests.academy.test_played_analysis import RecommendedFactory
+
+    client, _ = hosted_env
+    factory = RecommendedFactory()
+    registry = build_policy_registry(policies={"reader": factory}, discover=False)
+    set_policy_registry(registry)
+    with client.websocket_connect("/ws/play") as ws:
+        reply = _start(
+            ws,
+            hosted_mode="neural_search",
+            human_seat=1,
+            opponent_sha256="other",
+            villain_sims=2000,
+            decklists="closed",
+        )
+        assert reply["type"] == "observation", reply
+        assert not reply["mirror_retry"]
+        assert reply["setup"]["hosted_mode"] == "neural_search"
+        assert reply["opponent"]["base_sha256"] == registry.descriptor("reader").id
+        trace = trace_store.load_trace(reply["game"])
+        spec = trace["config"]["mirror"]
+        assert (spec["worlds"], spec["depth"], spec["decision_seconds"]) == (4, 1, 2)
+        first = trace["events"][0]["bot_decision"]
+        assert first["mirror"]["worlds"] == 4
+        assert first["mirror"]["prior"] == pytest.approx([1 / 3, 2 / 3])
+        assert factory.sessions[0].batch_sizes[0] == 8
+        index = client.get(f"/api/traces/{reply['game']}/recording").json()
+        assert index["decklists"] == "open"
+        assert index["hosted_mode"] == "neural_search"
+        assert index["hosted_fallbacks"] == {"neural": 0, "pass_or_first": 0}
+        for config, expected in [
+            ({}, "neural_search"),
+            ({"hosted_mode": "neural"}, "neural"),
+            ({"mirror": {"worlds": 100}}, None),
+        ]:
+            ws.send_json(
+                {
+                    "type": "rematch",
+                    "game": reply["game"],
+                    "intent": "rematch",
+                    "config": config,
+                }
+            )
+            result = settled_message(ws)
+            if expected is None:
+                assert result["type"] == "error"
+                assert "hosted_unsupported" in result["message"]
+            else:
+                assert result["setup"]["hosted_mode"] == expected
+                assert bool(result["mirror"]) == (expected == "neural_search")
+
+
+@pytest.mark.parametrize(
+    "late,expected", [("evaluate", "neural"), ("choose", "pass_or_first")]
+)
+def test_hosted_deadline_keeps_only_completed_work(
+    hosted_env, monkeypatch, late, expected
+) -> None:
+    from dataclasses import replace
+    from threading import Event
+
+    from managym.academy import hosted
+    from tests.academy.test_played_analysis import ReadingSession, RecommendedFactory
+
+    client, _ = hosted_env
+    factory = RecommendedFactory()
+    set_policy_registry(
+        build_policy_registry(policies={"reader": factory}, discover=False)
+    )
+    monkeypatch.setattr(
+        hosted, "HOSTED_SEARCH", replace(hosted.HOSTED_SEARCH, decision_seconds=0.5)
+    )
+    release = Event()
+    original = getattr(ReadingSession, late)
+
+    def stalled(session, arg):
+        assert release.wait(5), "the live decision waited for overdue work"
+        return original(session, arg)
+
+    monkeypatch.setattr(ReadingSession, late, stalled)
+    with client.websocket_connect("/ws/play") as ws:
+        try:
+            reply = _start(ws, hosted_mode="neural_search", human_seat=1)
+            assert reply["type"] == "observation", reply
+            assert not reply["mirror_retry"]
+            trace = trace_store.load_trace(reply["game"])
+            counts = {"neural": 0, "pass_or_first": 0}
+            counts[expected] = 1
+            assert trace["hosted_fallbacks"] == counts
+            decision = trace["events"][0]["bot_decision"]
+            assert decision["action"] == 0
+            assert decision["value"] == (0.25 if expected == "neural" else None)
+            assert factory.sessions[0].calls == (1 if expected == "neural" else 0)
+        finally:
+            release.set()

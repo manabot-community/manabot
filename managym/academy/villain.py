@@ -13,6 +13,7 @@ from managym.bots import (
     passive_policy,
 )
 
+from .hosted import HostedOpponent
 from .opponent import policy_registry
 
 if TYPE_CHECKING:
@@ -70,11 +71,14 @@ def build_villain_policy(config: "GameConfig", *, seat: int = 1) -> BotPolicy:
     if villain_type == "policy":
         if config.opponent is None:
             raise ValueError("Policy opponent requires a registered identity.")
-        return policy_registry().load(
+        runner = policy_registry().load(
             config.opponent.get("base_sha256", config.opponent["sha256"]),
             config.to_rust(),
             seat=seat,
             seed=seed,
             search=mirror,
         )
+        if config.hosted_mode is not None:
+            return HostedOpponent(runner, seed)
+        return runner
     raise ValueError(f"Unsupported villain_type: {villain_type}")

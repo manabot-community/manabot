@@ -36,6 +36,10 @@ def setup_draft(config: GameConfig) -> dict[str, Any]:
         "seed": str(config.seed) if config.seed_was_requested else None,
         "mirror": asdict(config.mirror) if config.mirror else None,
     }
+    if config.hosted_mode is not None:
+        # The hosted server owns the search budget on every admission.
+        draft.pop("mirror")
+        draft["hosted_mode"] = config.hosted_mode
     if config.pitfight is not None:
         # The person's own choice; the opponent's build stays on the server.
         draft["pitfight"] = {

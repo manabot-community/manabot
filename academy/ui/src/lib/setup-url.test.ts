@@ -9,7 +9,7 @@ describe('hosted matchup links', () => {
   it('normalizes a mirror match and leaves unrelated query parameters behind', () => {
     const setup = parse('?set=tdm&colors=ruR&opponent=mirror&utm_source=chat');
     expect(setup).toEqual({
-      set: 'TDM', colors: ['U', 'R'], opponent: 'mirror', order: 'random', tab: 'limited',
+      mode: 'neural', set: 'TDM', colors: ['U', 'R'], opponent: 'mirror', order: 'random', tab: 'limited',
     });
     expect(buildHostedSetupUrl(origin, setup)).toBe(origin + '/?set=TDM&colors=UR&opponent=mirror');
   });
@@ -35,13 +35,20 @@ describe('hosted matchup links', () => {
     });
   });
 
+  it('shares Search without a client budget and defaults to Neural', () => {
+    const setup = parse('?bot=search&worlds=500');
+    expect(setup.mode).toBe('neural_search');
+    expect(buildHostedSetupUrl(origin, setup)).toBe(origin + '/?bot=search');
+    expect(parse('?bot=anything')).toEqual(parse(''));
+  });
+
   it('shares the pips in WUBRG order regardless of click order', () => {
     expect(buildHostedSetupUrl(origin, { ...parse(''), colors: ['G', 'R', 'W', 'B', 'U'] }))
       .toBe(origin + '/?colors=WUBRG');
   });
 
   it('recognizes standalone setup parameters without treating tracking links as matchups', () => {
-    for (const query of ['set=TDM', 'colors=UR', 'opponent=mirror', 'order=play', 'tab=saved']) {
+    for (const query of ['set=TDM', 'colors=UR', 'opponent=mirror', 'order=play', 'tab=saved', 'bot=search']) {
       expect(hasHostedSetupParams(new URLSearchParams(query))).toBe(true);
     }
     expect(hasHostedSetupParams(new URLSearchParams('utm_source=chat'))).toBe(false);
