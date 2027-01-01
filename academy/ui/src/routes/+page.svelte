@@ -25,6 +25,7 @@
   import { policyChoice, gameStore, type PlayerChoice } from '$lib/game.svelte';
   import { friendlyDeckName, loadHostedGames, recordHostedGame, type HostedGameEntry } from '$lib/hosted-games';
   import { modeStore } from '$lib/mode.svelte';
+  import { hasHostedSetupParams } from '$lib/setup-url';
   import { presentationPlayer } from '$lib/presentation.svelte';
   import { sanitizeDeckSelection, deckChoiceLabel, matchupDeckLabel } from '$lib/decks';
   import { builtinOpponentName, shortName } from '$lib/opponent-name';
@@ -122,7 +123,8 @@
     const launch = params.get('launch');
     const watch = params.get('watch') === '1';
     const fight = params.get('pitfight');
-    const explicit = demoName !== null || playedFrom !== null || watch || launch !== null || decks !== null || opponent !== null || fight !== null;
+    const explicit = demoName !== null || playedFrom !== null || watch || launch !== null || decks !== null || opponent !== null || fight !== null
+      || (hosted && hasHostedSetupParams(params));
     addressed = explicit;
     if (askedGame) { resumeGame(askedGame); return; }
     if (!explicit) {
@@ -152,8 +154,10 @@
   $effect(() => {
     const search = page.url.search;
     if (search === routed) return;
+    const params = new URLSearchParams(search);
+    if (hasHostedSetupParams(params) && !modeStore.loaded) return;
     routed = search;
-    untrack(() => route(new URLSearchParams(search)));
+    untrack(() => route(params));
   });
 
   // The address names the game on the board, so a reload returns to it. A demo keeps its name beside the game.
@@ -760,7 +764,7 @@
           {:else}<p class="type-caption" data-testid="demo-origin">Precision demo · custom stress decks · automated checked setup. Start game repeats setup.</p>{/if}
           <button class="btn btn-primary" disabled={gameStore.newGamePending} onclick={startGame}>{gameStore.newGamePending ? 'Preparing game…' : 'Start game'}</button>
         </div>
-      {:else}
+      {:else if modeStore.loaded}
         {#if lastMatchup && !hosted}
           <div class="last-strip">
             <div>

@@ -4,6 +4,7 @@
   import { DECK_CHOICES, ELEMENTAL_DECK_CHOICES, isPoolDeckChoice, poolKeyWithColors, type DeckChoice, type DeckPoolSummary, type PoolDeckChoice } from '$lib/decks';
   import { isKeptDeckChoice, keptDeckChoice, loadKeptDecks, removeKeptDeck, type KeptDeck } from '$lib/kept-decks';
   import { friendlyBotHighlight, friendlyColorCode, type HostedGameEntry } from '$lib/hosted-games';
+  import { buildHostedSetupUrl, parseHostedSetup, WUBRG, type HostedSetup } from '$lib/setup-url';
   import type { OpponentCatalog, TrainedOpponent } from '$lib/types';
   import PlayerPicker from './PlayerPicker.svelte';
   import DeckSelector from './DeckSelector.svelte';
@@ -44,6 +45,7 @@
   let deckEdited = false;
   let decklistsEdited = false;
   let turnOrderEdited = false;
+  let tabEdited = false;
   // What Start sends as `deck_import`, so the policy check admits kept decks too.
   const resolvedImport = $derived(setup.resolveDeckImport());
   const pickerSetup = (humanSeat: 0 | 1): Record<string, unknown> => ({
@@ -91,14 +93,20 @@
     const poolFetch = fetch('/api/deck-pools').then(async response => {
       if (!response.ok) return [] as DeckPoolSummary[];
       const data = await response.json() as { pools?: DeckPoolSummary[] };
-      const pools = data.pools ?? [];
-      if (active) deckPools = pools;
-      return pools;
-    }).catch(() => [] as DeckPoolSummary[]);
+      return data.pools ?? [];
+    }).catch(() => [] as DeckPoolSummary[]).then(pools => {
+      if (!active) return;
+      deckPools = pools;
+      if (hosted) applyHostedSetup();
+    });
 
-    void Promise.all([oppFetch, poolFetch]).then(([catalog, pools]) => {
+    void Promise.all([oppFetch, poolFetch]).then(([catalog]) => {
       if (!active) return;
       const preferred = resolveCatalogChoice(catalog?.default_opponent, catalog?.opponents ?? []);
+      if (hosted) {
+        if (preferred) setup.setOpponentChoice(preferred);
+        return;
+      }
       const heuristic = resolveCatalogChoice('heuristic', catalog?.opponents ?? []);
       if (!opponentEdited && preferred && (applySmartDefaults || setup.opponentChoice === 'random')) {
         setup.setOpponentChoice(preferred);
@@ -107,25 +115,11 @@
         const watchSeat1 = heuristic ?? preferred;
         if (watchSeat1) setup.watchPlayerChoice = watchSeat1;
       }
-      if (applySmartDefaults && !deckEdited) {
-        const hasHeldOut = pools.some(pool => pool.key === 'pool:held-out');
-        if (hasHeldOut) {
-          setup.setHeroDeck('pool:held-out');
-          setup.setVillainDeck('pool:held-out');
-          const chosen = setup.opponentChoice;
-          if (!decklistsEdited && !chosen.startsWith('search-')) setup.setDecklists('closed');
-        }
-      }
-      if (hosted) {
-        if (!turnOrderEdited) setup.turnOrder = 'random';
-        const defaultPool = pools.find(pool => pool.key === 'pool:held-out') ?? pools[0] ?? null;
-        if (defaultPool && !deckEdited) {
-          selectedPoolKey = defaultPool.key;
-          opponentPoolKey = defaultPool.key;
-        }
-        if (keptDecks[0] && !selectedSavedHeroId) selectedSavedHeroId = keptDecks[0].id;
-        if (preferred) setup.setOpponentChoice(preferred);
-        syncHostedSetup();
+      if (applySmartDefaults && !deckEdited && hasTrophyPool) {
+        setup.setHeroDeck('pool:held-out');
+        setup.setVillainDeck('pool:held-out');
+        const chosen = setup.opponentChoice;
+        if (!decklistsEdited && !chosen.startsWith('search-')) setup.setDecklists('closed');
       }
     });
 
@@ -186,10 +180,9 @@
     return DECK_CHOICES.find(deck => deck.key === choice)?.label ?? null;
   }
 
-  type HostedTab = 'limited' | 'import' | 'saved';
+  type HostedTab = HostedSetup['tab'];
   type HostedOpponentMode = 'same_pool' | 'mirror' | 'other_pool' | 'saved' | 'import';
 
-  const WUBRG = ['W', 'U', 'B', 'R', 'G'] as const;
   const PIP_META: Record<(typeof WUBRG)[number], { name: string; bg: string }> = {
     W: { name: 'White', bg: 'var(--pip-w)' },
     U: { name: 'Blue', bg: 'var(--pip-u)' },
@@ -215,6 +208,75 @@
   let importedHero = $state<DeckFilePayload | null>(null);
   let importedHeroInspection = $state<DeckInspection | null>(null);
   let importedVillain = $state<DeckFilePayload | null>(null);
+
+  const defaultPool = $derived(deckPools.find(pool => pool.key === 'pool:held-out') ?? deckPools[0]);
+
+  function setTurnOrder(order: HostedSetup['order']): void {
+    setup.turnOrder = order;
+    if (order !== 'random') setup.humanSeat = order === 'draw' ? 1 : 0;
+  }
+
+  function applyHostedSetup(): void {
+    const link = parseHostedSetup(window.location.search, poolsByCode);
+    if (!tabEdited) hostedTab = link.tab;
+    if (!turnOrderEdited) setTurnOrder(link.order);
+    if (defaultPool) {
+      selectedPoolKey = (link.set && poolsByCode.get(link.set)?.key) || defaultPool.key;
+      opponentPoolKey = defaultPool.key;
+    }
+    if (!deckEdited) selectedPips = link.colors;
+    if (!opponentModeEdited && link.opponent) {
+      opponentModeEdited = true;
+      if (link.opponent === 'same_pool' || link.opponent === 'mirror') {
+        opponentMode = link.opponent;
+      } else if (deckPools.length > 1) {
+        opponentMode = 'other_pool';
+        opponentPoolKey = poolsByCode.get(link.opponent)!.key;
+      }
+    }
+    if (keptDecks[0] && !selectedSavedHeroId) selectedSavedHeroId = keptDecks[0].id;
+    syncHostedSetup();
+  }
+
+  const setupUrl = $derived.by(() => {
+    if (!hosted || hostedTab !== 'limited' || !selectedPool?.set_code) return null;
+    if (opponentMode === 'saved' || opponentMode === 'import') return null;
+    const opponent = opponentMode === 'other_pool'
+      ? deckPools.find(pool => pool.key === opponentPoolKey)?.set_code
+      : opponentMode;
+    if (!opponent) return null;
+    return buildHostedSetupUrl(window.location.origin, {
+      set: selectedPool.set_code,
+      defaultSet: defaultPool?.set_code ?? undefined,
+      colors: selectedPips,
+      opponent,
+      order: setup.turnOrder,
+      tab: hostedTab,
+    });
+  });
+
+  let copyResult = $state<{ url: string; copied: boolean } | null>(null);
+  async function copySetupLink(): Promise<void> {
+    const url = setupUrl;
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      copyResult = { url, copied: true };
+    } catch {
+      copyResult = { url, copied: false };
+    }
+  }
+
+  $effect(() => {
+    if (!copyResult) return;
+    if (copyResult.url !== setupUrl) {
+      copyResult = null;
+      return;
+    }
+    if (!copyResult.copied) return;
+    const timer = setTimeout(() => { copyResult = null; }, 2000);
+    return () => clearTimeout(timer);
+  });
 
   let coverageOpen = $state(false);
   let formatPills = $state<HTMLDivElement>();
@@ -278,6 +340,7 @@
   }
 
   function selectHostedTab(next: HostedTab): void {
+    tabEdited = true;
     hostedTab = next;
     if (next === 'limited' && !opponentModeEdited) {
       opponentMode = 'same_pool';
@@ -309,6 +372,7 @@
   }
 
   function togglePip(color: string): void {
+    deckEdited = true;
     selectedPips = selectedPips.includes(color)
       ? selectedPips.filter(c => c !== color)
       : [...selectedPips, color];
@@ -316,6 +380,7 @@
   }
 
   function clearPips(): void {
+    deckEdited = true;
     selectedPips = [];
     syncHostedSetup();
   }
@@ -702,9 +767,7 @@
                     aria-pressed={setup.turnOrder === value} {disabled}
                     onclick={() => {
                       turnOrderEdited = true;
-                      setup.turnOrder = value as 'play' | 'random' | 'draw';
-                      if (value === 'play') setup.humanSeat = 0;
-                      if (value === 'draw') setup.humanSeat = 1;
+                      setTurnOrder(value as HostedSetup['order']);
                     }}>{text}</button>
                 {/each}
               </div>
@@ -744,6 +807,15 @@
         {/if}
 
         <div class="flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-3">
+          {#if setupUrl}
+            <button type="button" class="-my-2 cursor-pointer self-start text-ink-2 hover:text-ink hover:underline"
+              aria-live="polite" onclick={copySetupLink}>
+              <span class="type-caption block">{copyResult?.copied ? 'Copied link' : 'Copy setup link'}</span>
+            </button>
+            {#if copyResult && !copyResult.copied}
+              <span role="status" class="type-caption text-ink-2">Clipboard unavailable. Copy this <a class="underline" href={setupUrl}>setup link</a>.</span>
+            {/if}
+          {/if}
           {#if sampleTrace}
             <a class="type-caption text-ink-2 hover:text-ink hover:underline" href={`/replay?trace=${encodeURIComponent(sampleTrace)}&review=1`}>Explore a sample game review →</a>
           {/if}
@@ -864,9 +936,7 @@
                 class={`px-2.5 py-1 text-sm ${setup.turnOrder === value ? 'bg-action text-on-action font-medium' : 'text-ink-2 hover:text-ink'} ${value !== 'play' ? 'border-l border-line' : ''}`}
                 aria-pressed={setup.turnOrder === value} {disabled}
                 onclick={() => {
-                  setup.turnOrder = value as 'play' | 'random' | 'draw';
-                  if (value === 'play') setup.humanSeat = 0;
-                  if (value === 'draw') setup.humanSeat = 1;
+                  setTurnOrder(value as HostedSetup['order']);
                 }}>{text}</button>
             {/each}
           </div>
