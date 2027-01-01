@@ -2217,6 +2217,27 @@ mod noncreature_permanents_1 {
     }
 
     #[test]
+    fn levitating_statue_counts_only_noncreature_casts() {
+        use crate::support::inspect::counters_of;
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Levitating Statue", "Lightning Bolt", "Gray Ogre"]);
+        let statue = s.force_permanent_on_battlefield(0, "Levitating Statue");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.set_player_mana_pool(0, "2R");
+        crate::support::play::cast(&mut s, "Gray Ogre");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, statue, CounterKind::PlusOnePlusOne), 0);
+        s.set_player_mana_pool(0, "R");
+        crate::support::play::cast(&mut s, "Lightning Bolt");
+        crate::support::play::target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, statue, CounterKind::PlusOnePlusOne), 1);
+        crate::support::play::animate_land(&mut s, statue, 0, "2");
+        assert_eq!(pt(&s, statue), (2, 2));
+    }
+
+    #[test]
     fn arms_race_puts_an_artifact_in_with_haste_and_sacrifices_it_at_end() {
         use crate::support::game::force_new_card_in_hand;
         use crate::support::inspect::{now, zone_of};
