@@ -4852,6 +4852,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         std::mem::swap(&mut view.power, &mut view.toughness);
                     }
                 }
+                // CR 614.1a: read from its record when the object would leave.
+                Modification::GrantReplacement(_) => {}
                 Modification::Control => unreachable!("control handled above"),
                 _ => unreachable!("non-layer modification in layer instruction"),
             },

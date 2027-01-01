@@ -2891,3 +2891,41 @@ mod corrupted_conviction {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 2);
     }
 }
+
+/// CR 613.1f, 614.1a: the stolen land has a granted "exile it instead"
+/// replacement ability. Destroying it exiles it; a later ability-removing
+/// effect takes the ability away, so it goes to its owner's graveyard.
+#[test]
+fn realmbreaker_the_invasion_tree_exiles_the_stolen_land_unless_it_loses_abilities() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, put_onto_battlefield, until_end_of_turn},
+        inspect::{permanent, permanent_named, zone_of},
+        play::{activate, move_and_settle, select_card, settle, target_opponent},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{effect::Modification, zone::ZoneType},
+    };
+    for strip in [false, true] {
+        let mut s = five_color_setup(&["Realmbreaker, the Invasion Tree", "Forest"]);
+        let realm = put_onto_battlefield(&mut s, 0, "Realmbreaker, the Invasion Tree");
+        let forest = plant_in_graveyard(&mut s, 1, "Forest");
+        activate(&mut s, realm, 0);
+        target_opponent(&mut s);
+        settle(&mut s);
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            select_card(&mut s, forest);
+            settle(&mut s);
+        }
+        let land = permanent_named(&s, "Forest");
+        assert_eq!(permanent(&s, land).controller.0, 0);
+        assert!(permanent(&s, land).tapped);
+        let object = permanent(&s, land).object;
+        if strip {
+            until_end_of_turn(&mut s, land, Modification::LoseAllAbilities);
+        }
+        let after = move_and_settle(&mut s, object, ZoneType::Graveyard);
+        let expected = if strip { ZoneType::Graveyard } else { ZoneType::Exile };
+        assert_eq!(zone_of(&s, after), Some(expected), "strip={strip}");
+    }
+}
