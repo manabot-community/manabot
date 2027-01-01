@@ -636,6 +636,8 @@ impl TurnHistory {
                 postcombat_mains: actual.postcombat_mains,
                 flipped_coin: actual.flipped_coin,
                 plays_outside_hand: actual.plays_outside_hand,
+                // Land plays carry no origin zone in the ledger.
+                plays_from_exile: 0,
                 cards_left_graveyard: actual.cards_left_graveyard,
                 cards_put_into_exile: actual.cards_put_into_exile,
                 tokens_created: actual.tokens_created,

@@ -2838,6 +2838,8 @@ pub enum TurnCount {
     /// Lands played and spells cast from anywhere other than the player's
     /// hand (CR 305.1, 601.2a).
     PlaysOutsideHand,
+    /// Lands played and spells cast from exile (CR 305.1, 601.2a, 406.1).
+    PlaysFromExile,
     /// Cards that left the player's graveyard. Tokens and copies are not cards
     /// (CR 108.2b).
     CardsLeftGraveyard,

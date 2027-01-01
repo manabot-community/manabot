@@ -3631,6 +3631,69 @@ mod the_temporal_anchor {
     }
 }
 
+mod visions_of_phyrexia {
+    //! CR 603.4: the end-step trigger checks, on trigger and on resolution,
+    //! that its controller played no land or spell from exile this turn.
+    use crate::support::{
+        game::{five_color_setup, pin_top, Scenario},
+        inspect::{can_play_land, now, zone_of},
+        play::{choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{game_object::ObjectId, zone::ZoneType},
+    };
+
+    fn at_upkeep() -> (Scenario, ObjectId) {
+        let mut s = five_color_setup(&["Visions of Phyrexia", "Island"]);
+        s.force_permanent_on_battlefield(0, "Visions of Phyrexia");
+        let top = pin_top(&mut s, &["Island"])[0];
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        let top = now(&s, top);
+        (s, top)
+    }
+
+    #[test]
+    fn upkeep_exiles_the_top_card_and_lets_you_play_it_this_turn() {
+        let (mut s, exiled) = at_upkeep();
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(can_play_land(&s, exiled));
+    }
+
+    #[test]
+    fn playing_the_exiled_card_suppresses_the_powerstone() {
+        let (mut s, exiled) = at_upkeep();
+        s.advance_to_active_step(0, StepKind::Main);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled),
+        );
+        let before = s.battlefield_permanents_named(0, "Powerstone Token").len();
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Powerstone Token").len(),
+            before
+        );
+    }
+
+    #[test]
+    fn not_playing_the_exiled_card_creates_one_tapped_powerstone() {
+        let (mut s, _) = at_upkeep();
+        let before = s.battlefield_permanents_named(0, "Powerstone Token");
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        let stones = s.battlefield_permanents_named(0, "Powerstone Token");
+        assert_eq!(stones.len(), before.len() + 1);
+        let fresh = stones.iter().find(|id| !before.contains(id)).unwrap();
+        assert!(crate::support::inspect::permanent(&s, *fresh).tapped);
+    }
+}
+
 mod urzas_sylex {
     //! CR 101.4: each player chooses in APNAP order; CR 701.8a: destroy the
     //! rest together. Exiling the Sylex as a cost puts its leaves-the-battlefield

@@ -1572,6 +1572,10 @@ fn turn_history_at_least_text(
                 "lands or spells from anywhere other than a hand"
             )
         ),
+        TurnCount::PlaysFromExile => format!(
+            "{subject} played {}",
+            amount("a land or cast a spell from exile", "lands or spells from exile")
+        ),
         TurnCount::TokensCreated => format!("{subject} created {}", amount("a token", "tokens")),
         TurnCount::DilemmasFaced => {
             format!("{subject} faced {}", amount("a dilemma", "dilemmas"))
@@ -3944,6 +3948,7 @@ fn turn_history_description(
         TurnCount::PlaysOutsideHand => {
             by_player("lands played and spells cast from anywhere other than a hand")
         }
+        TurnCount::PlaysFromExile => by_player("lands played and spells cast from exile"),
         TurnCount::TokensCreated => by_player("the number of tokens created"),
         TurnCount::DilemmasFaced => by_player("the number of dilemmas faced"),
         TurnCount::CreaturesLeft => by_player("the number of creatures that left the battlefield"),

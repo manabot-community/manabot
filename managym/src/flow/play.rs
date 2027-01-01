@@ -1945,6 +1945,15 @@ impl Game {
                 1,
             );
         }
+        if from == Some(ZoneType::Exile) {
+            super::turn::saturating_bump(
+                &mut self
+                    .state
+                    .record_player(player, PlayerHistoryFact::PlaysFromExile)
+                    .plays_from_exile,
+                1,
+            );
+        }
         if crate::cards::content_pack::spell_face(&self.state[object], profile)
             .is_some_and(|face| face.types.is_creature())
         {
@@ -5497,6 +5506,15 @@ impl Game {
                     .state
                     .record_player(player, PlayerHistoryFact::PlaysOutsideHand)
                     .plays_outside_hand,
+                1,
+            );
+        }
+        if self.announced_spell(object)?.cast_from == Some(ZoneType::Exile) {
+            super::turn::saturating_bump(
+                &mut self
+                    .state
+                    .record_player(player, PlayerHistoryFact::PlaysFromExile)
+                    .plays_from_exile,
                 1,
             );
         }

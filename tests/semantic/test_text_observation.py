@@ -2612,6 +2612,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "proliferated": "proliferated",
         "flipped_coin": "flipped a coin",
         "plays_outside_hand": "from outside their hand",
+        "plays_from_exile": "from exile",
         "cards_left_graveyard": "had N cards leave their graveyard",
         "cards_put_into_exile": "had N cards put into exile",
         "tokens_created": "created N tokens",

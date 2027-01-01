@@ -2831,6 +2831,44 @@
     "text_box": "Equipped creature gets +2/+0.\nEquip Soldier {W}\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
+    "key": "bro.visions_of_phyrexia",
+    "scryfall_id": "c493e826-121f-4445-94db-5c75e5d16f75",
+    "name": "Visions of Phyrexia",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThisTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "PlaysFromExile"},
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.powerstone", "count": 1, "tapped": true}
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, exile the top card of your library. You may play that card this turn.\nAt the beginning of your end step, if you didn't play a card from exile this turn, create a tapped Powerstone token. (It's an artifact with \"{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.\")"
+  },
+  {
     "key": "bro.weakstones_subjugation",
     "scryfall_id": "ef93ac79-8575-40f8-a222-63c2ffb30f60",
     "name": "Weakstone's Subjugation",

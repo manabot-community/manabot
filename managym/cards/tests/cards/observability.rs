@@ -793,6 +793,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         proliferated: _,
         flipped_coin: _,
         plays_outside_hand: _,
+        plays_from_exile: _,
         cards_left_graveyard: _,
         cards_put_into_exile: _,
         tokens_created: _,
@@ -854,6 +855,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.postcombat_mains", Seen::Via("player turn state")),
         ("history.flipped_coin", Seen::Via("player turn state")),
         ("history.plays_outside_hand", Seen::Via("player turn state")),
+        ("history.plays_from_exile", Seen::Via("player turn state")),
         ("history.cards_left_graveyard", Seen::Via("PlayerData.turn_history")),
         ("history.cards_put_into_exile", Seen::Via("PlayerData.turn_history")),
         (
