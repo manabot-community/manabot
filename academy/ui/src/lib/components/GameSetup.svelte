@@ -15,12 +15,14 @@
     onStart: () => void;
     disabled?: boolean;
     applySmartDefaults?: boolean;
+    hosted?: boolean;
   }
   let {
     setup,
     onStart,
     disabled = false,
     applySmartDefaults = false,
+    hosted = false,
   }: Props = $props();
 
   let trained = $state<TrainedOpponent[]>([]);
@@ -95,6 +97,19 @@
           if (!decklistsEdited && !chosen.startsWith('search-')) setup.setDecklists('closed');
         }
       }
+      if (hosted) {
+        setup.watchMode = false;
+        setup.pitfight = null;
+        setup.deckImport = null;
+        setup.dealMode = 'fresh';
+        setup.openHands = false;
+        setup.setDecklists('closed');
+        if (pools.some(pool => pool.key === 'pool:held-out')) {
+          setup.setHeroDeck('pool:held-out');
+          setup.setVillainDeck('pool:held-out');
+        }
+        if (preferred) setup.setOpponentChoice(preferred);
+      }
     });
 
     return () => { active = false; };
@@ -154,6 +169,8 @@
     return DECK_CHOICES.find(deck => deck.key === choice)?.label ?? null;
   }
 
+  const hostedBot = $derived(trained[0] ?? null);
+  const hostedPool = $derived(deckPools.find(pool => pool.key === 'pool:held-out') ?? deckPools[0] ?? null);
   const hasTrophyPool = $derived(deckPools.some(pool => pool.key === 'pool:held-out'));
   const isPoolSelected = $derived(isPoolDeckChoice(setup.decks.hero) || isPoolDeckChoice(setup.decks.villain));
   const startLabel = $derived(
@@ -161,7 +178,7 @@
       ? 'Preparing game…'
       : setup.watchMode
         ? (isPoolSelected ? 'Deal & Watch' : 'Start watching')
-        : (isPoolSelected ? 'Deal & Play' : 'Start game'),
+        : (hosted || isPoolSelected ? 'Deal & Play' : 'Start game'),
   );
 </script>
 
@@ -197,6 +214,54 @@
 {/snippet}
 
 <section aria-label="Game setup" class="my-1 min-w-0 space-y-2.5">
+  {#if hosted}
+    <div class="space-y-3 rounded border border-line bg-field p-4" data-testid="hosted-setup">
+      <div class="space-y-1">
+        <p class="type-label text-ink-3">Play against Manabot</p>
+        <h2 class="type-title text-2xl text-display">Random Limited Match</h2>
+        <p class="text-sm text-ink-2">
+          Both players receive a random 40-card Limited deck from our held-out 17Lands trophy pool{hostedPool ? ` (${hostedPool.count} decks)` : ''}, with closed decklists.
+        </p>
+      </div>
+
+      {#if hostedBot}
+        <div class="rounded border border-line bg-panel px-3 py-2 text-sm" data-testid="hosted-opponent">
+          <p class="font-medium text-ink">{hostedBot.name}</p>
+          {#if hostedBot.summary}
+            <p class="type-caption mt-0.5 text-ink-2">{hostedBot.summary}</p>
+          {/if}
+        </div>
+      {:else if catalogError}
+        <p role="alert" class="type-caption text-ink-2">{catalogError}</p>
+      {/if}
+
+      <div class="flex flex-wrap items-end gap-3 pt-1">
+        <div class="flex flex-col gap-1">
+          <span class="type-label text-ink-2">Your turn order</span>
+          <div class="inline-flex overflow-hidden rounded border border-line bg-panel" role="group" aria-label="Your turn order">
+            {#each [['play', 'Play first'], ['random', 'Random'], ['draw', 'Draw']] as [value, text]}
+              <button type="button"
+                class={`px-2.5 py-1 text-sm ${setup.turnOrder === value ? 'bg-action text-on-action font-medium' : 'text-ink-2 hover:text-ink'} ${value !== 'play' ? 'border-l border-line' : ''}`}
+                aria-pressed={setup.turnOrder === value} {disabled}
+                onclick={() => {
+                  setup.turnOrder = value as 'play' | 'random' | 'draw';
+                  if (value === 'play') setup.humanSeat = 0;
+                  if (value === 'draw') setup.humanSeat = 1;
+                }}>{text}</button>
+            {/each}
+          </div>
+        </div>
+        <label class="flex flex-col gap-1">
+          <span class="type-label text-ink-2">Mana payment</span>
+          <select bind:value={setup.manaPayment} {disabled} class="rounded border border-line bg-panel px-2.5 py-1.5 text-sm">
+            <option value="manual">Manual</option>
+            <option value="auto">Automatic</option>
+          </select>
+        </label>
+        <button class="btn btn-primary ml-auto" data-testid="hosted-start" {disabled} onclick={onStart}>{startLabel}</button>
+      </div>
+    </div>
+  {:else}
   <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="inline-flex overflow-hidden rounded border border-line bg-field" role="group" aria-label="Match mode">
         {#each [['play', 'Play vs Bot'], ['watch', 'Watch Bot vs Bot'], ['pitfight', 'Pitfight']] as [value, text], index}
@@ -309,5 +374,6 @@
     {/if}
     <DeckImport {setup} heroLabel={setup.watchMode ? 'Seat 1 deck' : 'Your deck'} villainLabel={setup.watchMode ? 'Seat 2 deck' : 'Opponent deck'}
       onKeptChange={decks => { keptDecks = decks; }} />
+  {/if}
   {/if}
 </section>

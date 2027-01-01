@@ -1,4 +1,5 @@
 .git/
+.lf/
 __pycache__/
 *.pyc
 
@@ -8,6 +9,7 @@ __pycache__/
 **/node_modules
 **/.pytest_cache
 managym/target
+managym/_managym*.so
 # Locally fetched Scryfall art stays out of the context: the play image
 # fetches it in a layer keyed on script+manifest, so builds are
 # deterministic regardless of which machine deploys.

@@ -28,6 +28,7 @@ def test_homepage_serves(client: TestClient) -> None:
     assert "/static/media/academy-selfplay.mp4" in r.text
     assert "/static/media/academy-selfplay-poster.jpg" in r.text
     assert "https://manabot.gg/static/og-card.png" in r.text
+    assert "https://play.manabot.gg/" in r.text
     assert "https://lab.manabot.gg/" in r.text
     assert "/discord" in r.text
     assert "/blog/lol-cube-kickoff" in r.text

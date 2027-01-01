@@ -6,13 +6,18 @@ following the kata/loopflow deployment pattern:
 - **fantasia-website** — the manabot.gg site (`website/`), a FastHTML app serving the blog.
   Serves `manabot.gg` (canonical); `etudefantasia.com`,
   `etudefantasia.gg`, and all `www.` variants 301 onto it.
-
-Academy runs locally (`./scripts/play`, `managym academy`) and has no hosted deployment.
+- **academy-play** — hosted online play at `play.manabot.gg`:
+  the Academy experience server (`managym/academy/server.py` + `managym` + `manabot` CPU runtime)
+  serving the built Svelte SPA in `ACADEMY_MODE=hosted` (`deploy/play/`). Players get random
+  40-card Limited decks from our held-out 17Lands trophy pool against our default hosted bot.
+  Single machine (`--ha=false`), `shared-cpu-2x` / `2gb` RAM, sharing one cached policy evaluator
+  across concurrent games.
 
 ```bash
-deploy/academy-fly.sh deploy   # manabot.gg site
-deploy/academy-fly.sh dns      # sync Cloudflare records
-deploy/academy-fly.sh health   # check every domain
+deploy/academy-fly.sh deploy                                # manabot.gg site
+ACADEMY_FLY_APP=academy-play deploy/academy-fly.sh deploy   # play.manabot.gg
+deploy/academy-fly.sh dns                                   # sync Cloudflare records
+deploy/academy-fly.sh health                                # check every domain
 ```
 
 The Fly app belongs to the `personal` organization. `fantasia-website`

@@ -23,6 +23,7 @@
   import WorkStatus from '$lib/components/WorkStatus.svelte';
   import StopsPanel from '$lib/components/StopsPanel.svelte';
   import { policyChoice, gameStore, type PlayerChoice } from '$lib/game.svelte';
+  import { modeStore } from '$lib/mode.svelte';
   import { presentationPlayer } from '$lib/presentation.svelte';
   import { sanitizeDeckSelection, deckChoiceLabel, matchupDeckLabel } from '$lib/decks';
   import { builtinOpponentName, shortName } from '$lib/opponent-name';
@@ -470,7 +471,8 @@
     if (!name || !liveAnalysis.policy) return null;
     return `${shortName(liveAnalysis.policy.name)}'s ${name.toLowerCase()} (%) from your seat · ${read.length} ${read.length === 1 ? 'decision' : 'decisions'} read`;
   });
-  const analysisOffered = $derived(inGame && !demoName && !gameStore.gameOver);
+  const hosted = $derived(modeStore.mode === 'hosted');
+  const analysisOffered = $derived(!hosted && inGame && !demoName && !gameStore.gameOver);
   // Open hands: the bot's hand beside the frame it belongs to. A hand from
   // another revision is not drawn; the ribbon keeps its backs until they agree.
   const openHandsOn = $derived(gameStore.openHand !== null);
@@ -526,7 +528,7 @@
     </section>
   {:else if refused}
     <section role="alert" aria-atomic="true" class="notice error" data-testid="resume-refused">
-      {refused.message} The game is still in History.
+      {refused.message}{#if !hosted}{' '}The game is still in History.{/if}
       <a class="underline" href={`/replay?trace=${encodeURIComponent(refused.game)}`}>Open its Replay</a>
     </section>
   {/if}
@@ -719,7 +721,7 @@
           <button class="btn btn-primary" disabled={gameStore.newGamePending} onclick={startGame}>{gameStore.newGamePending ? 'Preparing game…' : 'Start game'}</button>
         </div>
       {:else}
-        {#if lastMatchup}
+        {#if lastMatchup && !hosted}
           <div class="last-strip">
             <div>
               <p class="type-label text-ink-3">Your last matchup</p>
@@ -732,7 +734,7 @@
               onclick={playAgain}>{gameStore.newGamePending ? 'Preparing the game…' : 'Play again'}</button>
           </div>
         {/if}
-        <GameSetup setup={gameStore} onStart={startGame} disabled={gameStore.newGamePending} applySmartDefaults={!lastMatchup && !addressed} />
+        <GameSetup setup={gameStore} onStart={startGame} disabled={gameStore.newGamePending} applySmartDefaults={!lastMatchup && !addressed} {hosted} />
         <div class="setup-extras">
           <details>
             <summary class="type-caption cursor-pointer text-ink-2">Priority stops</summary>

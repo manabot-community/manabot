@@ -25,6 +25,7 @@ from typing import Any, Callable, Literal, TypedDict
 from urllib.parse import urlparse
 
 from fastapi import (
+    Depends,
     FastAPI,
     HTTPException,
     Query,
@@ -32,7 +33,7 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -138,6 +139,7 @@ from .numbers import game_numbers
 from .opponent import (
     Opponent,
     catalog_opponent,
+    default_opponent_id,
     opponent_catalog,
     opponent_kind,
     policy_registry,
@@ -298,6 +300,8 @@ SESSION_EXPIRED_END_REASON = "session_expired"
 # Played games kept in memory with no connection, so a script that starts
 # many does not hold every one's Env and opponent until its time is up.
 IDLE_GAMES_KEPT = 8
+HOSTED_POOL_KEY = "pool:held-out"
+DEFAULT_HOSTED_MAX_GAMES = 64
 
 
 def _now_utc() -> datetime:
@@ -3169,11 +3173,70 @@ def _request_error(request: object, message: str) -> dict[str, Any]:
     return error
 
 
+def _hosted_max_games() -> int:
+    raw = os.environ.get("ACADEMY_HOSTED_MAX_GAMES")
+    if not raw:
+        return DEFAULT_HOSTED_MAX_GAMES
+    try:
+        value = int(raw)
+    except ValueError:
+        return DEFAULT_HOSTED_MAX_GAMES
+    return max(1, value)
+
+
+def _hosted_default_opponent_fields() -> dict[str, Any]:
+    """Resolve the single best-bot opponent for hosted public play."""
+    registry = policy_registry()
+    default_id = default_opponent_id(registry)
+    if default_id in ("random", "passive"):
+        return {"villain_type": default_id}
+    key = default_id.removeprefix("policy:")
+    descriptor = registry.descriptor(key)
+    return {"villain_type": "policy", "opponent_sha256": descriptor.id}
+
+
+def _apply_hosted_constraints(
+    config: dict[str, Any], *, is_rematch: bool
+) -> dict[str, Any]:
+    """Enforce hosted public-play rules: random limited decks against the default bot."""
+    forbidden = ("pitfight", "mirror", "played_from", "demo", "launch")
+    if not is_rematch:
+        forbidden = (*forbidden, "deck_import")
+    for field_name in forbidden:
+        if config.get(field_name) is not None:
+            raise ValueError(
+                f"hosted_unsupported: {field_name} is disabled in hosted play."
+            )
+    if not deck_pools():
+        defaults = ensure_default_deck_pools()
+        if defaults:
+            set_deck_pools(defaults)
+    if resolve_deck_pool(HOSTED_POOL_KEY) is None:
+        raise ValueError(
+            "hosted_pool_unavailable: Hosted limited deck pool is unavailable."
+        )
+    opponent_fields = _hosted_default_opponent_fields()
+    sanitized = {
+        key: value
+        for key, value in config.items()
+        if key not in ("opponent_sha256", "villain_sims", "mirror")
+    }
+    sanitized.update(opponent_fields)
+    sanitized["decklists"] = "closed"
+    if not is_rematch:
+        sanitized["hero_deck"] = HOSTED_POOL_KEY
+        sanitized["villain_deck"] = HOSTED_POOL_KEY
+        sanitized["seed"] = None
+    return sanitized
+
+
 def _start_config(request: NewGameMessage | RematchMessage) -> dict[str, Any]:
     """The setup a start request asks for. A rematch reads the setup its game
     was played with, as recorded (stops changed during play included)."""
     if isinstance(request, NewGameMessage):
         config = dict(request.config)
+        if academy_mode() == "hosted":
+            return _apply_hosted_constraints(config, is_rematch=False)
         launch_id = config.pop("launch", None)
         if launch_id is None:
             return config
@@ -3199,7 +3262,10 @@ def _start_config(request: NewGameMessage | RematchMessage) -> dict[str, Any]:
         played = GameConfig(**source["config"])
     if played.watch_players is not None:
         raise ValueError("rematch_unavailable: A watched game has no seat of yours.")
-    return continuation_config(setup_draft(played), request.config, request.intent)
+    merged = continuation_config(setup_draft(played), request.config, request.intent)
+    if academy_mode() == "hosted":
+        return _apply_hosted_constraints(merged, is_rematch=True)
+    return merged
 
 
 def _observation_message(recovery: dict[str, Any]) -> dict[str, Any]:
@@ -3299,6 +3365,24 @@ async def _start_game(
             )
         return live
 
+    if academy_mode() == "hosted":
+        _cleanup_expired_games()
+        max_games = _hosted_max_games()
+        if len(LIVE_GAMES) >= max_games:
+            # Reclaim the oldest disconnected game before refusing a new player.
+            idle_candidates = sorted(
+                (live.expires_at, gid)
+                for gid, live in LIVE_GAMES.items()
+                if live.websocket is None and not live.lock.locked()
+            )
+            while len(LIVE_GAMES) >= max_games and idle_candidates:
+                _, victim = idle_candidates.pop(0)
+                evict_game(victim, SESSION_EXPIRED_END_REASON)
+        if len(LIVE_GAMES) >= max_games:
+            raise ValueError(
+                "server_busy: All tables are currently in use; please try again shortly."
+            )
+
     game = _new_game_session()
     live = LiveGame(game, websocket)
     game.work.publish = _work_publisher(live, asyncio.get_running_loop())
@@ -3340,15 +3424,40 @@ def _is_allowed_ws_origin(websocket: WebSocket) -> bool:
     return bool(request_host) and origin_host == request_host
 
 
-def academy_mode() -> Literal["ask", "full"]:
-    """Deployment mode: 'ask' disables live Play so Academy cannot be used to play Magic."""
+def academy_mode() -> Literal["ask", "hosted", "full"]:
+    """Deployment mode:
+    - 'full': local Academy with all play, watch, pitfight, ask, and history tools.
+    - 'hosted': public online play against the default bot with random limited decks.
+    - 'ask': replay-analysis mode disabling live Play.
+    """
     raw = os.environ.get("ACADEMY_MODE", "full").strip().lower()
-    return "ask" if raw == "ask" else "full"
+    if raw == "ask":
+        return "ask"
+    if raw == "hosted":
+        return "hosted"
+    return "full"
 
 
 def _require_full_mode() -> None:
-    if academy_mode() == "ask":
+    mode = academy_mode()
+    if mode == "ask":
         raise HTTPException(403, "play_disabled_in_ask_mode")
+    if mode == "hosted":
+        raise HTTPException(403, "disabled_in_hosted_mode")
+
+
+def _require_not_hosted(code: str = "disabled_in_hosted_mode") -> None:
+    if academy_mode() == "hosted":
+        raise HTTPException(403, code)
+
+
+def _forbid_hosted() -> None:
+    _require_not_hosted()
+
+
+@app.get("/healthz")
+def healthz() -> PlainTextResponse:
+    return PlainTextResponse("ok")
 
 
 @app.get("/api/mode")
@@ -3442,14 +3551,20 @@ async def play_socket(websocket: WebSocket) -> None:
                 if live.websocket is not websocket:
                     await _attach_websocket(live, websocket)
                 game = live.game
-                if isinstance(parsed, ShowAnalysisMessage) and game.trace is not None:
-                    # The first admission of a game's setups takes seconds;
-                    # make it here, off the game lock, so play goes on while it
-                    # runs and `show_analysis` then reads the cached answer.
-                    with suppress(ImportError, OSError, ValueError):
-                        await asyncio.to_thread(
-                            policy_admissions().admitted, game.trace.config.to_rust()
+                if isinstance(parsed, ShowAnalysisMessage):
+                    if academy_mode() == "hosted":
+                        raise ValueError(
+                            "analysis_disabled_in_hosted_mode: Live analysis is disabled in hosted play."
                         )
+                    if game.trace is not None:
+                        # The first admission of a game's setups takes seconds;
+                        # make it here, off the game lock, so play goes on while it
+                        # runs and `show_analysis` then reads the cached answer.
+                        with suppress(ImportError, OSError, ValueError):
+                            await asyncio.to_thread(
+                                policy_admissions().admitted,
+                                game.trace.config.to_rust(),
+                            )
                 running = attached
                 async with live.lock:
                     loop = asyncio.get_running_loop()
@@ -3602,7 +3717,29 @@ def card_image(
 
 @app.get("/api/opponents")
 async def get_opponents() -> dict[str, Any]:
-    return await asyncio.to_thread(opponent_catalog)
+    catalog = await asyncio.to_thread(opponent_catalog)
+    if academy_mode() == "hosted":
+        default_id = catalog.get("default_opponent")
+        opponents = [
+            entry
+            for entry in catalog.get("opponents", [])
+            if entry.get("available")
+            and (
+                entry.get("recommended")
+                or entry.get("sha256") == default_id
+                or f"policy:{entry.get('sha256')}" == default_id
+                or default_id in (entry.get("aliases") or ())
+            )
+        ]
+        if opponents:
+            opponents = [opponents[0]]
+        return {
+            **catalog,
+            "opponents": opponents,
+            "builtins": [] if opponents else catalog.get("builtins", []),
+            "watch_players": [],
+        }
+    return catalog
 
 
 @app.get("/api/deck-pools")
@@ -3611,7 +3748,10 @@ async def get_deck_pools() -> dict[str, Any]:
         defaults = await asyncio.to_thread(ensure_default_deck_pools)
         if defaults and not deck_pools():
             set_deck_pools(defaults)
-    return {"pools": deck_pool_catalog()}
+    pools = deck_pool_catalog()
+    if academy_mode() == "hosted":
+        pools = [pool for pool in pools if pool.get("key") == HOSTED_POOL_KEY]
+    return {"pools": pools}
 
 
 @app.get("/api/launch/{launch_id}")
@@ -3660,6 +3800,7 @@ async def list_traces(
     limit: int = Query(default=50, ge=1, le=100),
 ) -> list[dict[str, Any]]:
     """Every game in the traces directory, newest first."""
+    _require_not_hosted("history_disabled_in_hosted_mode")
     store = AttemptStore(trace_store.TRACES_DIR / "play.sqlite")
     try:
         # One extra row tells the client whether another page exists.
@@ -3972,12 +4113,14 @@ def _analysed_attempt(trace_id: str) -> tuple[AttemptStore, RetainedAttempt]:
 @app.get("/api/pitfight/catalog")
 def get_pitfight_catalog() -> dict[str, Any]:
     """The Pitfight pool, basics and preset sides a person may take."""
+    _require_not_hosted()
     return pitfight_catalog()
 
 
 @app.post("/api/pitfight/validate")
 def post_pitfight_validate(draft: dict[str, Any]) -> dict[str, Any]:
     """Check the person's own build; the opponent's build is never read."""
+    _require_not_hosted()
     return validate_pitfight_draft(draft)
 
 
@@ -3995,6 +4138,13 @@ def get_analyses(trace_id: str) -> dict[str, Any]:
 def get_analysis_policies(trace_id: str) -> dict[str, Any]:
     """Who may analyse this game, read once when Review opens: it re-executes
     the game and admits every registered policy."""
+    if academy_mode() == "hosted":
+        return {
+            "policies": [],
+            "default": None,
+            "unavailable": "Analysis is disabled in hosted play.",
+            "events": [],
+        }
     _, attempt = _analysed_attempt(trace_id)
     try:
         choices = analysis_choices(attempt, policy_admissions())
@@ -4013,7 +4163,7 @@ class AnalysisRequest(BaseModel):
     policy: str
 
 
-@app.post("/api/traces/{trace_id}/analyses")
+@app.post("/api/traces/{trace_id}/analyses", dependencies=[Depends(_forbid_hosted)])
 def start_analysis(trace_id: str, request: AnalysisRequest) -> dict[str, Any]:
     """Analyse the human's deliberate decisions of a played game, finished or
     not: the steps stored when asked."""
@@ -4079,7 +4229,10 @@ class LineRequest(BaseModel):
     event: int
 
 
-@app.post("/api/traces/{trace_id}/analyses/{analysis_id}/line")
+@app.post(
+    "/api/traces/{trace_id}/analyses/{analysis_id}/line",
+    dependencies=[Depends(_forbid_hosted)],
+)
 def see_line(trace_id: str, analysis_id: str, request: LineRequest) -> dict[str, Any]:
     """The analysing policy's line from one of its decisions (`agent_line`):
     its first choice played, then the policy and the game's opponent on to the
@@ -4170,6 +4323,7 @@ def watch_work(trace_id: str) -> dict[str, Any]:
 
 @app.post("/api/watch/import")
 def import_game_watch(payload: dict[str, Any]) -> dict[str, Any]:
+    _require_not_hosted()
     from .watch import import_game
 
     try:
@@ -4194,7 +4348,7 @@ class ImportedArenaLog(TypedDict):
     id: str
 
 
-@app.post("/api/watch/import/arena-log")
+@app.post("/api/watch/import/arena-log", dependencies=[Depends(_forbid_hosted)])
 def import_arena_log_watch(payload: ArenaLogImport) -> ArenaLogGames | ImportedArenaLog:
     from managym.arena_card_table import read_card_table
     from managym.arena_log_reader import read_arena_games
@@ -4247,7 +4401,7 @@ def get_ask_policies() -> dict[str, Any]:
     return ask_policies()
 
 
-@app.post("/api/ask/17lands")
+@app.post("/api/ask/17lands", dependencies=[Depends(_forbid_hosted)])
 def import_seventeenlands(payload: AskSeventeenLandsRequest) -> dict[str, Any]:
     from urllib.error import HTTPError, URLError
 
@@ -4364,7 +4518,7 @@ def import_seventeenlands(payload: AskSeventeenLandsRequest) -> dict[str, Any]:
     }
 
 
-@app.post("/api/traces/{trace_id}/ask")
+@app.post("/api/traces/{trace_id}/ask", dependencies=[Depends(_forbid_hosted)])
 def ask_trace_position(trace_id: str, request: AskPositionRequest) -> dict[str, Any]:
     from .ask import ask_position
 
@@ -4382,7 +4536,7 @@ def ask_trace_position(trace_id: str, request: AskPositionRequest) -> dict[str, 
         raise HTTPException(409, str(exc)) from exc
 
 
-@app.post("/api/traces/{trace_id}/ask/line")
+@app.post("/api/traces/{trace_id}/ask/line", dependencies=[Depends(_forbid_hosted)])
 def ask_trace_line(trace_id: str, request: AskPositionRequest) -> dict[str, Any]:
     from .ask import ask_line
 
@@ -4395,7 +4549,7 @@ def ask_trace_line(trace_id: str, request: AskPositionRequest) -> dict[str, Any]
         raise HTTPException(409, str(exc)) from exc
 
 
-@app.post("/api/decklists/validate")
+@app.post("/api/decklists/validate", dependencies=[Depends(_forbid_hosted)])
 def validate_decklists(payload: DeckImportInput) -> dict[str, Any]:
     try:
         payload.admit()

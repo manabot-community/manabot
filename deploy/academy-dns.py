@@ -27,12 +27,17 @@ ZONES = {
 }
 
 # hostname -> (fly app, DNS alias prefix printed by `flyctl certs setup`).
-# Every zone's apex and www point at the website.
+# Every zone's apex and www point at the website; play.manabot.gg points at
+# academy-play.
 WEBSITE = ("fantasia-website", "z30p6om")
+PLAY = ("academy-play", "pzz5q3l")
 HOSTS = {
-    host: WEBSITE
-    for zone in ZONES
-    for host in (zone, f"www.{zone}")
+    **{
+        host: WEBSITE
+        for zone in ZONES
+        for host in (zone, f"www.{zone}")
+    },
+    "play.manabot.gg": PLAY,
 }
 
 
