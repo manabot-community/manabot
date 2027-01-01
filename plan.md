@@ -314,3 +314,7 @@ To be executed and recorded with tested commit SHA on `slice-5` (wrapping every 
   - `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q`
   - `uv run --extra dev pytest tests/model/test_input_readings.py -q`
   - Both `card_frames` policy layouts, legal offers & order, visibility, sampled worlds, forks, and replay verified.
+
+
+## Pass log
+- Pass 1 (commit: slice-1 authored): all 15 slice-1 cards + `token.knight_2_2_wu_vigilance` + `emblem.teferi_akosa_of_zhalfir` in data; catalog parses. Targeted `max_mana_value: "X"` lives on the TargetRequirement (not spec). Only 9 smoke tests exist in `mom.rs::mom_permanents`; city_on_fire test is a placeholder. Still TODO for slice-1: real witnesses (Teferi +1/-2/-3 via defeated/cast Siege, Flywheel Racer crew-gated mana, Beatstick/Battle-Fan, Blighted Burgeoning extra mana, Deluge/Aetherwing/Pyre, Invasion of New Phyrexia X), then slices 2-5, printings refresh, rulings fixtures. Cards `mom.json` name field = front face only (matches existing Sieges).
