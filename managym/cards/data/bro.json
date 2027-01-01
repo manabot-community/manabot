@@ -1319,6 +1319,94 @@
     "text_box": "If a creature an opponent controls would die, exile it instead.\n{1}: This creature gets +1/+1 until end of turn."
   },
   {
+    "key": "bro.mishras_command",
+    "scryfall_id": "f4d2e518-30c6-480c-aaf4-b7596c9479e4",
+    "name": "Mishra's Command",
+    "mana_cost": "{X}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {
+                      "effect": "SelectCards",
+                      "from": {"Zone": "Hand"},
+                      "max": "X",
+                      "effects": [
+                        {"effect": "DiscardCards", "what": "Selected"},
+                        {
+                          "effect": "DrawCards",
+                          "count": {"value": "Objects", "of": "CardsThisWay"}
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": "X", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Planeswalker"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": "X", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": "X", "toughness": 0}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Choose target player. They may discard up to X cards. Then they draw a card for each card discarded this way.\n• This spell deals X damage to target creature.\n• This spell deals X damage to target planeswalker.\n• Target creature gets +X/+0 and gains haste until end of turn."
+  },
+  {
     "key": "bro.mishras_domination",
     "scryfall_id": "87c71fb1-a30b-4e0e-a6d6-4656cfff2da1",
     "name": "Mishra's Domination",
@@ -2163,6 +2251,49 @@
     "text_box": "When this creature enters, put two +1/+1 counters on target creature you control.\nUnearth {2}{G}{G} ({2}{G}{G}: Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)"
   },
   {
+    "key": "bro.soul_partition",
+    "scryfall_id": "28bb8ec0-9729-4aa1-8ce4-a3a5598b0d70",
+    "name": "Soul Partition",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Exile"},
+          {
+            "effect": "If",
+            "condition": {"if": "TargetMatches", "whose": {"owned_by": "Opponent"}},
+            "then": [
+              {
+                "effect": "GrantPlay",
+                "what": "Moved",
+                "until": "WhileInZone",
+                "terms": {"play_lands": true, "cost_increase": "{2}"},
+                "to_owner": true
+              }
+            ],
+            "otherwise": [
+              {
+                "effect": "GrantPlay",
+                "what": "Moved",
+                "until": "WhileInZone",
+                "terms": {"play_lands": true},
+                "to_owner": true
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Exile target nonland permanent. For as long as that card remains exiled, its owner may play it. A spell cast by an opponent this way costs {2} more to cast."
+  },
+  {
     "key": "bro.steel_seraph",
     "scryfall_id": "1b6ef5f5-4058-4f89-a573-9e2da87a9f2e",
     "name": "Steel Seraph",
@@ -2428,6 +2559,68 @@
     "text_box": "Whenever you cast a noncreature spell, create a 1/1 colorless Soldier artifact creature token."
   },
   {
+    "key": "bro.titanias_command",
+    "scryfall_id": "753567c7-c484-4c0d-8128-7710e23c428f",
+    "name": "Titania's Command",
+    "mana_cost": "{4}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {"select": "ZoneOf", "player": "Target", "zone": "Graveyard"},
+                  "to": "Exile"
+                },
+                {
+                  "effect": "GainLife",
+                  "amount": {"value": "Objects", "of": "Moved", "in_zone": "Exile"}
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"card_type": "Land"},
+              "max": 2,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ],
+          [{"effect": "CreateToken", "token": "token.bear_2_2_g", "count": 2}],
+          [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 2
+            }
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Exile target player's graveyard. You gain 1 life for each card exiled this way.\n• Search your library for up to two land cards, put them onto the battlefield tapped, then shuffle.\n• Create two 2/2 green Bear creature tokens.\n• Put two +1/+1 counters on each creature you control."
+  },
+  {
     "key": "bro.union_of_the_third_path",
     "scryfall_id": "486a0745-7360-4cc9-9cc2-30c0eda6e00c",
     "name": "Union of the Third Path",
@@ -2470,6 +2663,47 @@
     "text_box": "Unleash Shell deals 5 damage to target creature or planeswalker and 2 damage to that permanent's controller."
   },
   {
+    "key": "bro.urzas_command",
+    "scryfall_id": "b9b4a02c-e57f-4287-943e-6bc859ac149e",
+    "name": "Urza's Command",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": -2, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [{"effect": "CreateToken", "token": "token.powerstone", "count": 1, "tapped": true}],
+          [
+            {
+              "effect": "CreateToken",
+              "token": "token.construct_0_0_artifacts",
+              "count": 1,
+              "tapped": true
+            }
+          ],
+          [{"effect": "Scry", "count": 1}, {"effect": "DrawCards", "count": 1}]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Creatures you don't control get -2/-0 until end of turn.\n• Create a tapped Powerstone token.\n• Create a tapped 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\"\n• Scry 1, then draw a card."
+  },
+  {
     "key": "bro.urzas_rebuff",
     "scryfall_id": "8a6f90b3-450c-490a-b6d0-2393c4646c85",
     "name": "Urza's Rebuff",
@@ -2493,6 +2727,33 @@
       }
     },
     "text_box": "Choose one —\n• Counter target spell.\n• Tap up to two target creatures."
+  },
+  {
+    "key": "bro.wasteful_harvest",
+    "scryfall_id": "00a0c819-36d1-442b-bec5-e6df58a122c0",
+    "name": "Wasteful Harvest",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "MillCards", "count": 5},
+      {
+        "effect": "SelectCards",
+        "from": "CardsThisWay",
+        "predicate": {
+          "card_types_any": [
+            "Artifact",
+            "Battle",
+            "Creature",
+            "Enchantment",
+            "Land",
+            "Planeswalker"
+          ]
+        },
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+      }
+    ],
+    "text_box": "Mill five cards. You may put a permanent card from among the cards milled this way into your hand. (To mill a card, put the top card of your library into your graveyard.)"
   },
   {
     "key": "bro.whirling_strike",

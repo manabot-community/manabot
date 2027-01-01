@@ -3169,9 +3169,11 @@ mod compositions {
     use super::*;
     use crate::support::{
         game::{clear_summoning_sickness, planeswalker_with_loyalty},
-        inspect::{counters, keywords, pt_modifications},
-        play::settle as settle_all,
+        inspect::{counters, counters_of, keywords, pt_modifications},
+        play::{castable, choose, next_precombat_main_of, pass_until, settle as settle_all},
     };
+    use managym::agent::action::Action;
+    use managym::state::permanent::CounterKind;
     use managym::state::card::Keyword as K;
 
     /// Fund exactly `mana`, cast `name`, aim it at `target`, and resolve.
@@ -3514,5 +3516,209 @@ mod compositions {
         assert_eq!(pt_modifications(&s, ogre), (2, 0));
         assert!(keywords(&s, ogre).has(K::FirstStrike));
         assert!(keywords(&s, ogre).has(K::Trample));
+    }
+
+    fn settle_until_offer(s: &mut Scenario) {
+        for _ in 0..6 {
+            if !offered_cards(s).is_empty() {
+                return;
+            }
+            s.pass_priority();
+        }
+    }
+
+    /// Cast `name`, choosing `modes`, then answer each target prompt in order.
+    fn cast_modes(s: &mut Scenario, name: &str, mana: &str, modes: &[usize], targets: &[Target]) {
+        cast_modes_with_x(s, name, mana, None, modes, targets);
+    }
+
+    /// As `cast_modes`, first announcing `x` (CR 601.2b) when the spell has {X}.
+    fn cast_modes_with_x(
+        s: &mut Scenario,
+        name: &str,
+        mana: &str,
+        x: Option<usize>,
+        modes: &[usize],
+        targets: &[Target],
+    ) {
+        s.set_player_mana_pool(0, mana);
+        cast(s, name);
+        if let Some(x) = x {
+            choose_mode(s, x);
+        }
+        for &mode in modes {
+            choose_mode(s, mode);
+        }
+        for &target in targets {
+            assert!(s.choose_target(target), "{target:?} is a legal target");
+        }
+        settle_all(s);
+    }
+
+    /// 2022-10-14 ruling: the cards milled this way are the only choices, and
+    /// declining takes none.
+    #[test]
+    fn wasteful_harvest_mills_five_and_offers_a_milled_permanent() {
+        let mut s = five_color_setup(&["Wasteful Harvest", "Gray Ogre"]);
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "2G");
+        cast(&mut s, "Wasteful Harvest");
+        settle_until_offer(&mut s);
+        let offered = offered_cards(&s);
+        assert!(!offered.is_empty(), "a milled permanent is offered");
+        select_card(&mut s, offered[0]);
+        settle_all(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 5);
+    }
+
+    #[test]
+    fn urzas_command_makes_powerstone_and_construct_as_a_two_two() {
+        let mut s = five_color_setup(&["Urza's Command"]);
+        cast_modes(&mut s, "Urza's Command", "2UU", &[1, 2], &[]);
+        assert_eq!(permanent_count(&s, 0, "Powerstone Token"), 1);
+        let construct = s.battlefield_permanents_named(0, "Construct Token")[0];
+        assert!(permanent(&s, construct).tapped);
+        assert_eq!(
+            s.game().characteristics(construct).pt(),
+            (2, 2),
+            "Powerstone and the Construct itself are artifacts"
+        );
+    }
+
+    #[test]
+    fn urzas_command_shrinks_only_opposing_creatures_and_scries_then_draws() {
+        let mut s = five_color_setup(&["Urza's Command", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "2UU");
+        cast(&mut s, "Urza's Command");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 3);
+        pass_until(&mut s, ActionSpaceKind::Scry);
+        choose(&mut s, |a| matches!(a, Action::ScryCard { to_bottom: true, .. }));
+        settle_all(&mut s);
+        assert_eq!(pt_modifications(&s, mine), (0, 0));
+        assert_eq!(pt_modifications(&s, foe), (-2, 0));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    /// CR 608.2c: modes run in printed order, so the Bears exist for the counters.
+    #[test]
+    fn titanias_command_counters_land_on_the_bears_it_just_made() {
+        let mut s = five_color_setup(&["Titania's Command"]);
+        cast_modes(&mut s, "Titania's Command", "4GG", &[2, 3], &[]);
+        let bears = s.battlefield_permanents_named(0, "Bear Token");
+        assert_eq!(bears.len(), 2);
+        for bear in bears {
+            assert_eq!(counters_of(&s, bear, CounterKind::PlusOnePlusOne), 2);
+        }
+    }
+
+    #[test]
+    fn titanias_command_exiles_a_graveyard_and_gains_life_per_card() {
+        let mut s = five_color_setup(&["Titania's Command", "Gray Ogre"]);
+        plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let life = s.life(0);
+        cast_modes(
+            &mut s,
+            "Titania's Command",
+            "4GG",
+            &[0, 2],
+            &[Target::Player(PlayerId(1))],
+        );
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+        assert_eq!(s.life(0), life + 2);
+        assert_eq!(permanent_count(&s, 0, "Bear Token"), 2);
+    }
+
+    /// 2022-10-14 ruling: the land search puts up to two lands in tapped.
+    #[test]
+    fn titanias_command_puts_up_to_two_lands_onto_the_battlefield_tapped() {
+        let mut s = five_color_setup(&["Titania's Command"]);
+        let lands = s.zone_size(0, ZoneType::Battlefield);
+        s.set_player_mana_pool(0, "4GG");
+        cast(&mut s, "Titania's Command");
+        choose_mode(&mut s, 1);
+        choose_mode(&mut s, 2);
+        settle_until_offer(&mut s);
+        for _ in 0..2 {
+            let offered = offered_cards(&s);
+            select_card(&mut s, offered[0]);
+        }
+        settle_all(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Battlefield), lands + 2 + 2);
+    }
+
+    /// Owner-taxed exile play: the opponent owns it, so it costs {2} more.
+    #[test]
+    fn soul_partition_taxes_the_opponent_casting_their_own_exiled_permanent() {
+        let mut s = five_color_setup(&["Soul Partition", "Gray Ogre"]);
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = s.game().state.permanents[foe].as_ref().unwrap().object;
+        cast_at(&mut s, "Soul Partition", "1W", Some(Target::Permanent(foe)));
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        next_precombat_main_of(&mut s, 1);
+        s.set_player_mana_pool(1, "3R");
+        assert!(!castable(&mut s, card), "short by the {{2}} tax");
+        s.set_player_mana_pool(1, "4R");
+        assert!(castable(&mut s, card));
+    }
+
+    #[test]
+    fn soul_partition_on_your_own_permanent_has_no_tax() {
+        let mut s = five_color_setup(&["Soul Partition", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = s.game().state.permanents[mine].as_ref().unwrap().object;
+        cast_at(&mut s, "Soul Partition", "1W", Some(Target::Permanent(mine)));
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        s.set_player_mana_pool(0, "2R");
+        assert!(castable(&mut s, card));
+    }
+
+    /// CR 107.3: X is announced once and read by every mode that names it.
+    #[test]
+    fn mishras_command_deals_x_damage_and_pumps_x_with_haste() {
+        let mut s = five_color_setup(&["Mishra's Command", "Gray Ogre", "Craw Wurm"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast_modes_with_x(
+            &mut s,
+            "Mishra's Command",
+            "2R",
+            Some(2),
+            &[1, 3],
+            &[Target::Permanent(foe), Target::Permanent(mine)],
+        );
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert_eq!(pt_modifications(&s, mine), (2, 0));
+        assert!(keywords(&s, mine).has(K::Haste));
+    }
+
+    /// The targeted player chooses their own discards, up to X, and draws that many.
+    #[test]
+    fn mishras_command_lets_the_target_discard_up_to_x_then_draw_that_many() {
+        let mut s = five_color_setup(&["Mishra's Command", "Gray Ogre", "Hill Giant"]);
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Mishra's Command");
+        choose_mode(&mut s, 1);
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle_until_offer(&mut s);
+        let offered = offered_cards(&s);
+        select_card(&mut s, offered[0]);
+        settle_all(&mut s);
+        // One discard, one draw: the hand keeps its size (the spell itself left it).
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
     }
 }
