@@ -3472,6 +3472,40 @@ mod noncreature_permanents_2 {
     }
 
     #[test]
+    fn tocasias_welcome_draws_once_when_two_small_creatures_enter_together() {
+        use crate::support::inspect::library_card;
+
+        let mut s = five_color_setup(&["Tocasia's Welcome", "Gray Ogre", "Llanowar Elves"]);
+        enter_and_settle(&mut s, "Tocasia's Welcome");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let ogre = library_card(&mut s, 0, "Gray Ogre");
+        let elves = library_card(&mut s, 0, "Llanowar Elves");
+        s.game_mut().move_object(ogre, ZoneType::Battlefield);
+        s.game_mut().move_object(elves, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !s.game().state.pending_triggers.is_empty() {
+            s.pass_priority();
+        }
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    #[test]
+    fn thran_vigil_ignores_a_card_leaving_your_graveyard_on_the_opponents_turn() {
+        let mut s = five_color_setup(&["Thran Vigil", "Gray Ogre", "Sol Ring"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_and_settle(&mut s, "Thran Vigil");
+        let card = crate::support::game::plant_in_graveyard(&mut s, 0, "Sol Ring");
+        let object = crate::support::inspect::now(&s, card);
+        s.game_mut().state.turn.active_player = super::PlayerId(1);
+        move_and_settle(&mut s, object, ZoneType::Hand);
+        for _ in 0..4 {
+            settle(&mut s);
+        }
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    #[test]
     fn tocasias_welcome_ignores_a_creature_with_mana_value_four() {
         let mut s = five_color_setup(&["Tocasia's Welcome", "Hill Giant", "Gray Ogre"]);
         enter_and_settle(&mut s, "Tocasia's Welcome");
