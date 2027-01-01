@@ -63,7 +63,7 @@ export function costSymbols(cost: string): string[] {
   return [...cost.matchAll(/\{([^}]+)\}/g)].map(match => match[1]);
 }
 
-const BASIC_COLORS: Record<string, string> = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
+export const BASIC_COLORS: Record<string, string> = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
 
 /**
  * The colours a card's frame is drawn in, in printed order: its printed

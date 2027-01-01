@@ -5,7 +5,7 @@ export interface HostedSetup {
   colors: string[];
   opponent?: string;
   order: 'play' | 'random' | 'draw';
-  tab: 'limited' | 'import' | 'saved';
+  tab: 'limited' | 'builder' | 'import' | 'saved';
 }
 
 export function hasHostedSetupParams(params: URLSearchParams): boolean {
@@ -33,7 +33,7 @@ export function parseHostedSetup(search: string, poolsByCode: ReadonlyMap<string
     colors: canonicalColors(params.get('colors') ?? ''),
     opponent: opponent === 'same_pool' || opponent === 'mirror' ? opponent : setCode(opponent),
     order: order === 'play' || order === 'draw' ? order : 'random',
-    tab: tab === 'import' || tab === 'saved' ? tab : 'limited',
+    tab: tab === 'builder' || tab === 'import' || tab === 'saved' ? tab : 'limited',
   };
 }
 

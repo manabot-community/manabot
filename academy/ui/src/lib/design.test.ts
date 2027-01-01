@@ -222,6 +222,7 @@ describe('the design lint', () => {
     const files = [
       join(ui, 'src', 'app.css'),
       join(ui, 'src', 'lib', 'components', 'GameSetup.svelte'),
+      join(ui, 'src', 'lib', 'components', 'PoolBuilder.svelte'),
       join(ui, 'src', 'lib', 'components', 'CoverageExplorer.svelte'),
       join(ui, 'src', 'lib', 'components', 'DeckImportPanel.svelte'),
       join(ui, 'src', 'lib', 'components', 'ReviewSheet.svelte'),
