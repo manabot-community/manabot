@@ -1610,6 +1610,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | CostComponent::GetCounters(..)
             | CostComponent::DiscardAtRandom
             | CostComponent::DiscardHand
+            | CostComponent::RevealChosen
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileTotalManaValue { .. }

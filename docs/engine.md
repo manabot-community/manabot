@@ -3439,6 +3439,7 @@ attacking creature token:
     }
   }],
   "activated_abilities": [{
+    "mana_cost": "{0}",
     "costs": [
       {"cost": "Object", "what": "This", "how": "Sacrificed"},
       "RevealChosen"

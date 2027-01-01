@@ -1238,6 +1238,9 @@ impl Projection<'_> {
             StackObject::ActivatedAbility(a) => {
                 self.object_edge(node, a.source_object, (EdgeKind::Source, None));
                 self.cost_objects(node, &a.paid)?;
+                if let Some(name) = a.paid.creature_type() {
+                    self.entry_answer(node, &ValueChoice::CreatureType(name.to_owned()))?;
+                }
                 if let Some(defender) = a
                     .paid
                     .returned_attack_target()

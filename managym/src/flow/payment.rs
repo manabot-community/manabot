@@ -196,6 +196,7 @@ pub enum CostComponent {
     DiscardAtRandom,
     /// "Discard your hand" (`PaymentCost::DiscardHand`).
     DiscardHand,
+    RevealChosen,
     AnyOf(Vec<Vec<CostComponent>>),
     Exile {
         what: ObjectSelector,
@@ -470,6 +471,7 @@ impl CostComponent {
                 crate::agent::ability_description::predicate_description(predicate, "a card")
             ),
             Self::DiscardAtRandom => "Discard a card at random".into(),
+            Self::RevealChosen => "Reveal the creature type you chose".into(),
             Self::DiscardHand => "Discard your hand".into(),
             Self::Life(life) => format!("Pay {life} life"),
             Self::OpponentGainsLife(life) => format!("An opponent gains {life} life"),
@@ -649,6 +651,7 @@ impl CostComponent {
             PaymentCost::GetCounters { kind, count } => vec![Self::GetCounters(*kind, *count)],
             PaymentCost::Discard => vec![Self::Discard],
             PaymentCost::DiscardAtRandom => vec![Self::DiscardAtRandom],
+            PaymentCost::RevealChosen => vec![Self::RevealChosen],
             PaymentCost::DiscardHand => vec![Self::DiscardHand],
             PaymentCost::DiscardMatching(predicate) => {
                 vec![Self::DiscardMatching(predicate.clone())]
@@ -2553,6 +2556,9 @@ impl Game {
                 cost,
                 CostPermissionContext::from_help(*help),
             ),
+            CostComponent::RevealChosen => source
+                .and_then(|object| self.state.knowledge.secret_choice(object))
+                .is_some_and(|choice| choice.chooser == player),
             CostComponent::Life(life) => self.can_pay_life(player, *life),
             CostComponent::OpponentGainsLife(life) => {
                 *life == 0 || self.can_gain_life(PlayerId(1 - player.0))
@@ -4109,9 +4115,9 @@ impl Game {
                 {
                     match component {
                         CostComponent::Mana { cost: extra, .. } => cost = cost.plus(&extra),
-                        CostComponent::RemovePlayerCounters(..) | CostComponent::DiscardHand => {
-                            after_mana.push(component)
-                        }
+                        CostComponent::RemovePlayerCounters(..)
+                        | CostComponent::RevealChosen
+                        | CostComponent::DiscardHand => after_mana.push(component),
                         component if component.chosen_after_mana() => after_mana.push(component),
                         // CR 601.2f, 702.6a: an alternative that pays mana is
                         // priced like the ability's own mana cost.
@@ -4927,6 +4933,7 @@ impl Game {
             | CostComponent::GetCounters(..)
             | CostComponent::DiscardAtRandom
             | CostComponent::DiscardHand
+            | CostComponent::RevealChosen
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Grantor(..) => {
@@ -5453,6 +5460,28 @@ impl Game {
                 ability.copiable_ability = copiable_ability;
                 ability.answers = answers;
                 let source_object = ability.source_object;
+                // Publish before building the sacrifice batch so source LKI
+                // carries the choice even for copies of the ability.
+                if payment.owed.contains(&CostComponent::RevealChosen) {
+                    let ActivationSource::Permanent(permanent) = source else {
+                        return Err(AgentError("reveal requires a permanent".into()));
+                    };
+                    let choice = self
+                        .state
+                        .knowledge
+                        .secret_choice(source_object)
+                        .filter(|choice| choice.chooser == player)
+                        .ok_or_else(|| AgentError("cannot reveal chosen value".into()))?;
+                    if let crate::state::permanent::ValueChoice::CreatureType(name) =
+                        choice.value.as_ref()
+                    {
+                        payment.receipt.choose_creature_type(name);
+                    }
+                    let value = choice.value.clone();
+                    self.state.take_secret_choice(source_object);
+                    self.state
+                        .edit_permanent(permanent, |p| p.chosen = Some(value));
+                }
                 // The source's own sacrifice is on the receipt.
                 let mut source_costs = Vec::new();
                 for component in &payment.owed {

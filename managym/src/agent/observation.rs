@@ -3241,6 +3241,7 @@ impl Observation {
             flashback: matches!(stack_object, StackObject::Spell(spell)
                 if spell.leave_stack == LeaveStack::Exile && !harmonizing),
             chosen_creature_type: match stack_object {
+                StackObject::ActivatedAbility(a) => a.paid.creature_type().map(str::to_owned),
                 StackObject::Spell(spell) => spell.spent.creature_type().map(str::to_owned),
                 _ => None,
             },

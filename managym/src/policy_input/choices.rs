@@ -116,6 +116,7 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
         }
         CostComponent::Discard => Ok(PaymentCost::Discard),
         CostComponent::DiscardAtRandom => Ok(PaymentCost::DiscardAtRandom),
+        CostComponent::RevealChosen => Ok(PaymentCost::RevealChosen),
         CostComponent::DiscardHand => Ok(PaymentCost::DiscardHand),
         CostComponent::DiscardMatching(predicate) => {
             Ok(PaymentCost::DiscardMatching(predicate.clone()))
@@ -2811,6 +2812,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::GetCounters(..)
                     | CostComponent::DiscardAtRandom
                     | CostComponent::DiscardHand
+                    | CostComponent::RevealChosen
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
                     | CostComponent::Grantor(..) => {
