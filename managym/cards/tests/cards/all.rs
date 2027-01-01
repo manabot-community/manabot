@@ -1,4 +1,56 @@
 #[test]
+fn elvish_spirit_guide_pays_for_giant_growth_without_lands() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::zone_of,
+        play::{cast_card, choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, player::ManaPayment, zone::ZoneType},
+    };
+
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut s =
+            five_color_unfunded_setup(&["Elvish Spirit Guide", "Giant Growth", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = mode;
+        s.game_mut().skip_trivial = false;
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let guide = move_to_hand(&mut s, "Elvish Spirit Guide");
+        let growth = move_to_hand(&mut s, "Giant Growth");
+        cast_card(&mut s, growth);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        if mode == ManaPayment::Manual {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == guide),
+            );
+        }
+        assert_eq!(zone_of(&s, guide), Some(ZoneType::Exile));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+    }
+}
+
+#[test]
+fn elvish_spirit_guide_cannot_exile_itself_to_pay_for_its_own_cast() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::castable_with_pool,
+    };
+    use managym::state::player::ManaPayment;
+
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut s = five_color_unfunded_setup(&["Elvish Spirit Guide"]);
+        s.game_mut().mana_payment[0] = mode;
+        let guide = move_to_hand(&mut s, "Elvish Spirit Guide");
+        assert!(!castable_with_pool(&mut s, guide, "2"));
+        assert!(castable_with_pool(&mut s, guide, "2G"));
+    }
+}
+
+#[test]
 fn cr_713_8c_false_demise_returns_both_meld_cards_under_its_control() {
     use crate::support::{
         cards::meld_chittering_host,
