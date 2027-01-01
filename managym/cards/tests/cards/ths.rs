@@ -837,3 +837,22 @@ fn chained_to_the_rocks_leaving_before_its_trigger_resolves_exiles_nothing() {
     let _ = aura;
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
 }
+
+#[test]
+fn anger_of_the_gods_exiles_each_creature_it_damaged_if_it_would_die_this_turn() {
+    use crate::support::{game::*, inspect::*, play::*};
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Anger of the Gods", "Gray Ogre", "Wall of Stone", "Lightning Strike"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let wall = s.force_permanent_on_battlefield(1, "Wall of Stone");
+    let (ogre_obj, wall_obj) = (card_of(&s, ogre), card_of(&s, wall));
+    cast(&mut s, "Anger of the Gods");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_obj), Some(ZoneType::Exile), "lethal damage exiles");
+    assert_eq!(permanent(&s, wall).damage, 3);
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(wall)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, wall).damage, 6);
+    let _ = wall_obj;
+}

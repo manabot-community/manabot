@@ -522,6 +522,30 @@
     "text_box": "This land enters tapped.\n{T}: Add {C}.\nWhenever this land or another land you control enters, if you control seven or more lands with different names, create a 2/2 black Zombie creature token."
   },
   {
+    "key": "m20.fry",
+    "scryfall_id": "070d7766-a662-443c-93c5-811dbdac2480",
+    "name": "Fry",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "colors_any": ["White", "Blue"],
+            "card_types_any": ["Creature", "Planeswalker"]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "DealDamage", "amount": 5, "what": "Target"}]
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nFry deals 5 damage to target creature or planeswalker that's white or blue."
+  },
+  {
     "key": "m20.gnarlback_rhino",
     "scryfall_id": "68a69558-aca0-413d-9762-2fa115b44abd",
     "name": "Gnarlback Rhino",

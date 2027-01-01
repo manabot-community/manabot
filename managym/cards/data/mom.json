@@ -736,6 +736,33 @@
     }
   },
   {
+    "key": "mom.lithomantic_barrage",
+    "scryfall_id": "c45a5f4a-2174-4885-aa5a-c4c24cc732f0",
+    "name": "Lithomantic Barrage",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "TargetMatches", "predicate": {"colors_any": ["White", "Blue"]}},
+            "then": [{"effect": "DealDamage", "amount": 5, "what": "Target"}],
+            "otherwise": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+          }
+        ]
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nLithomantic Barrage deals 1 damage to target creature or planeswalker. It deals 5 damage instead if that target is white and/or blue."
+  },
+  {
     "key": "mom.ozolith_the_shattered_spire",
     "scryfall_id": "c9eee658-29e8-4ab5-8a0e-31f2f28a9a92",
     "name": "Ozolith, the Shattered Spire",

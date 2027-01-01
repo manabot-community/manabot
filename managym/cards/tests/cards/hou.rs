@@ -623,3 +623,19 @@ fn earthshaker_khenra_target_still_cannot_block_after_it_grows() {
     });
     assert!(!can_block);
 }
+
+#[test]
+fn chandras_defeat_hits_only_red_creatures_and_planeswalkers() {
+    use crate::support::{game::*, inspect::*, play::*};
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Chandra's Defeat", "Gray Ogre", "Wall of Stone"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let wall = s.force_permanent_on_battlefield(1, "Wall of Stone");
+    cast(&mut s, "Chandra's Defeat");
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(ogre)));
+    assert!(!targets.contains(&Target::Permanent(wall)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+}

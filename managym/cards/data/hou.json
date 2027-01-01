@@ -31,6 +31,51 @@
     "text_box": "Choose one —\n• Abrade deals 3 damage to target creature.\n• Destroy target artifact."
   },
   {
+    "key": "hou.chandras_defeat",
+    "scryfall_id": "f38c6613-b1f7-4b38-b956-7860d041e593",
+    "name": "Chandra's Defeat",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "colors_any": ["Red"],
+            "card_types_any": ["Creature", "Planeswalker"]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "DealDamage", "amount": 5, "what": "Target"},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "TargetMatches",
+              "predicate": {"card_type": "Planeswalker", "subtype": "Chandra"}
+            },
+            "then": [
+              {
+                "effect": "May",
+                "effects": [
+                  {"effect": "Discard"},
+                  {
+                    "effect": "If",
+                    "condition": {"if": "CardsThisWayMatch"},
+                    "then": [{"effect": "DrawCards", "count": 1}]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Chandra's Defeat deals 5 damage to target red creature or red planeswalker. If that permanent is a Chandra planeswalker, you may discard a card. If you do, draw a card."
+  },
+  {
     "key": "hou.claim_fame",
     "scryfall_id": "15b0f214-8668-4921-88ba-7ccf38c9f770",
     "name": "Claim // Fame",

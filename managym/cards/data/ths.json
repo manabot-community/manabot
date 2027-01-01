@@ -1,5 +1,32 @@
 [
   {
+    "key": "ths.anger_of_the_gods",
+    "scryfall_id": "90795891-5e67-47c0-8d52-a5e5c5a9ef81",
+    "name": "Anger of the Gods",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Matching",
+          "of": "DamagedThisWay",
+          "predicate": {"card_type": "Creature"}
+        },
+        "modification": {
+          "Replacement": {"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Anger of the Gods deals 3 damage to each creature. If a creature dealt damage this way would die this turn, exile it instead."
+  },
+  {
     "key": "ths.burnished_hart",
     "scryfall_id": "772cbcba-9efa-4894-9b57-e73fd296333d",
     "name": "Burnished Hart",

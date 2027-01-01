@@ -2702,3 +2702,20 @@ mod archangel_of_tithes {
         assert!(block_offers(&s).contains(&Some(ogre)));
     }
 }
+
+#[test]
+fn fiery_impulse_deals_three_with_two_instants_or_sorceries_in_graveyard() {
+    use crate::support::{game::*, inspect::*, play::*};
+    use managym::state::{game_object::Target, zone::ZoneType};
+    for (filled, damage) in [(0, 2), (1, 2), (2, 3)] {
+        let mut s = five_color_setup(&["Fiery Impulse", "Wall of Stone", "Lightning Strike"]);
+        let wall = s.force_permanent_on_battlefield(1, "Wall of Stone");
+        for _ in 0..filled {
+            plant_in_graveyard(&mut s, 0, "Lightning Strike");
+        }
+        cast(&mut s, "Fiery Impulse");
+        assert!(s.choose_target(Target::Permanent(wall)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, wall).damage, damage, "{filled} in graveyard");
+    }
+}

@@ -3543,3 +3543,17 @@ fn vanishing_verse_rejects_colorless_and_multicolored_permanents() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }
+
+#[test]
+fn go_blank_discards_two_then_exiles_the_whole_graveyard() {
+    use crate::support::{game::*, inspect::*, play::*};
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Go Blank", "Gray Ogre", "Wall of Stone", "Serra Angel"]);
+    s.force_card_in_hand(1, "Gray Ogre");
+    s.force_card_in_hand(1, "Wall of Stone");
+    let old = plant_in_graveyard(&mut s, 1, "Serra Angel");
+    cast(&mut s, "Go Blank");
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, old), Some(ZoneType::Exile));
+}

@@ -678,6 +678,28 @@
     "text_box": "Trample\nWhen this creature enters, learn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
   },
   {
+    "key": "stx.go_blank",
+    "scryfall_id": "846e8657-7435-44c6-a997-b8b156d0cd2c",
+    "name": "Go Blank",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ForPlayer",
+        "player": {"Target": {"players": "AnyPlayer"}},
+        "effects": [
+          {"effect": "Discard", "count": 2},
+          {
+            "effect": "Move",
+            "what": {"select": "ZoneOf", "player": "Target", "zone": "Graveyard"},
+            "to": "Exile"
+          }
+        ]
+      }
+    ],
+    "text_box": "Target player discards two cards. Then exile that player's graveyard."
+  },
+  {
     "key": "stx.igneous_inspiration",
     "scryfall_id": "5781ad7b-dc1b-4cc1-9e72-6e714b9ba1de",
     "name": "Igneous Inspiration",

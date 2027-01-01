@@ -2684,3 +2684,19 @@ fn voracious_hydra_fight_does_nothing_when_its_target_is_gone() {
     assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 3);
     assert_eq!(s.game().state.permanents[hydra].as_ref().unwrap().damage, 0);
 }
+
+#[test]
+fn fry_deals_five_to_white_or_blue_creatures_only() {
+    use crate::support::{game::*, inspect::*, play::*};
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Fry", "Serra Angel", "Gray Ogre"]);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Fry");
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(angel)));
+    assert!(!targets.contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[angel].is_none());
+}

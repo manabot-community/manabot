@@ -1766,3 +1766,23 @@ fn hall_of_storm_giants_animated_twice_triggers_ward_twice() {
         );
     }
 }
+
+#[test]
+fn ray_of_enfeeblement_is_minus_four_toughness_only_for_white_creatures() {
+    use crate::support::{game::*, inspect::*, play::*};
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Ray of Enfeeblement", "Serra Angel", "Gray Ogre"]);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Ray of Enfeeblement");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_some(), "-4/-1 leaves a 2/2");
+    let mut s = five_color_setup(&["Ray of Enfeeblement", "Serra Angel"]);
+    let angel2 = s.force_permanent_on_battlefield(1, "Serra Angel");
+    cast(&mut s, "Ray of Enfeeblement");
+    assert!(s.choose_target(Target::Permanent(angel2)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[angel2].is_none(), "-4/-4 kills a 4/4");
+    let _ = angel;
+}

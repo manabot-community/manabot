@@ -2891,3 +2891,23 @@ mod corrupted_conviction {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 2);
     }
 }
+
+#[test]
+fn lithomantic_barrage_deals_five_to_white_or_blue_and_one_otherwise() {
+    use crate::support::{game::*, inspect::*, play::*};
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Lithomantic Barrage", "Serra Angel", "Wall of Stone"]);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    let wall = s.force_permanent_on_battlefield(1, "Wall of Stone");
+    cast(&mut s, "Lithomantic Barrage");
+    assert!(s.choose_target(Target::Permanent(wall)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, wall).damage, 1);
+    assert!(s.game().state.permanents[angel].is_some());
+    let mut s = five_color_setup(&["Lithomantic Barrage", "Serra Angel"]);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    cast(&mut s, "Lithomantic Barrage");
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[angel].is_none());
+}
