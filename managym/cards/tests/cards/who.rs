@@ -9,7 +9,7 @@ use managym::{
     agent::action::Action,
     flow::turn::StepKind,
     state::{
-        ability::{Ability, Actor, Effect, ObjectSelector, TriggerCondition, TurnStep},
+        ability::{Actor, Effect, ObjectSelector, TriggerCondition, TriggeredAbility, TurnStep},
         card::StaticAbility,
         effect::{Affected, EffectDuration, Modification},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
@@ -91,7 +91,7 @@ fn flesh_duplicate_is_sacrificed_when_another_effect_removes_its_last_counters()
     inject_ability(
         &mut s,
         object,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             program: vec![Effect::RemoveAllCounters {

@@ -120,6 +120,12 @@ pub enum Action {
         object: ObjectId,
         door: crate::state::permanent::RoomDoor,
     },
+    /// CR 709.5e: lock an unlocked door, offered while resolving an effect.
+    LockDoor {
+        player: PlayerId,
+        object: ObjectId,
+        door: crate::state::permanent::RoomDoor,
+    },
     PassPriority {
         player: PlayerId,
     },
@@ -193,11 +199,16 @@ pub enum Action {
     PayLifeToAddMana {
         player: PlayerId,
     },
-    /// Plot this card from hand as a special action (CR 116.2k, 702.170a).
+    /// Plot this card as a special action (CR 116.2k, 702.170a): from hand
+    /// for its printed plot cost, or from the top of its owner's library when
+    /// `granted` (CR 702.170f), for its mana cost. A top card with a printed
+    /// plot cost can be plotted either way.
     Plot {
         player: PlayerId,
         #[serde(rename = "card", serialize_with = "crate::state::game_object::exact")]
         object: ObjectId,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        granted: bool,
     },
 }
 
@@ -230,6 +241,7 @@ impl Action {
             | Action::ActivateCardAbility { player, .. }
             | Action::TurnFaceUp { player, .. }
             | Action::UnlockDoor { player, .. }
+            | Action::LockDoor { player, .. }
             | Action::TakeCompanion { player, .. }
             | Action::Foretell { player, .. }
             | Action::Plot { player, .. }
@@ -269,6 +281,7 @@ impl Action {
             | Action::Suspend { .. }
             | Action::TurnFaceUp { .. }
             | Action::UnlockDoor { .. }
+            | Action::LockDoor { .. }
             | Action::TakeCompanion { .. }
             | Action::Foretell { .. }
             | Action::Plot { .. } => ActionType::PriorityActivateAbility,

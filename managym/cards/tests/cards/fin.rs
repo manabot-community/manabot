@@ -511,7 +511,7 @@ fn form_ragnarok(cards: &[&str]) -> Scenario {
 #[test]
 fn vanille_exiles_the_chosen_fang_but_a_namesake_cannot_meld() {
     use crate::support::game::{controlled_permanents_named, inject_ability};
-    use managym::state::ability::{Ability, Actor, TriggerCondition, TurnStep};
+    use managym::state::ability::{Actor, TriggerCondition, TriggeredAbility, TurnStep};
 
     let mut s = five_color_setup(&[
         VANILLE,
@@ -548,7 +548,7 @@ fn vanille_exiles_the_chosen_fang_but_a_namesake_cannot_meld() {
     inject_ability(
         &mut s,
         rats,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
             program: vec![Effect::BecomeCopy {
@@ -1560,7 +1560,7 @@ fn genji_glove_untaps_and_adds_one_combat_only_in_the_first_combat() {
         !permanent(&s, ogre).tapped,
         "the attack trigger untapped it"
     );
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     assert_eq!(s.life(1), 16, "first-strike and regular damage");
     s.pass_priority();
@@ -1579,7 +1579,7 @@ fn genji_glove_untaps_and_adds_one_combat_only_in_the_first_combat() {
         permanent(&s, ogre).tapped,
         "no trigger in the second combat"
     );
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(s.life(1), 12);
 }
@@ -1707,7 +1707,7 @@ fn balthier_and_fran_grants_vehicles_and_pays_once_per_vehicle_it_crewed() {
         2,
         "one trigger per Vehicle Balthier and Fran crewed, none for the Ogre's"
     );
-    assert_eq!(s.game().state.turn.additional_combats.len(), 2);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 2);
     assert!(
         !permanent(&s, first).tapped,
         "Vehicles you control have vigilance"
@@ -1748,7 +1748,7 @@ fn balthier_and_fran_forgets_its_crew_after_it_changes_zones() {
         0,
         "the returned Balthier and Fran is a new object (CR 400.7)"
     );
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
 }
 
 #[test]
@@ -1773,7 +1773,7 @@ fn balthier_and_fran_cannot_use_crew_history_from_a_returned_vehicle() {
     attack_with(&mut s, returned);
     s.set_player_mana_pool(0, "1RG");
     assert_eq!(answer_payments(&mut s, true), 0);
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
 }
 
 #[test]
@@ -1785,7 +1785,7 @@ fn balthier_and_fran_declined_payment_adds_no_combat() {
     attack_with(&mut s, ship);
     s.set_player_mana_pool(0, "1RG");
     assert_eq!(answer_payments(&mut s, false), 1);
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
 }
 
 /// Tap a mana source with floats on and return the restriction on the mana
@@ -3117,7 +3117,7 @@ fn choco_private_look_survives_only_the_choosers_sampled_worlds() {
                 .to_vec();
             library[library.len() - count..]
                 .iter()
-                .map(|object| game.state[*object].name.clone())
+                .map(|object| game.state[*object].name.to_string())
                 .collect()
         };
         let looked = library(s.game());
@@ -5720,6 +5720,40 @@ fn gogo_copies_an_activated_ability_x_times_with_new_targets() {
     assert_eq!((s.life(0), s.life(1)), (19, 18));
 }
 
+/// CR 608.2h. The copy resolves before the Bolt, the original afterwards.
+#[test]
+fn gogo_copies_rowan_scion_of_war_with_independent_discounts() {
+    use managym::state::ability::EffectValue;
+    let mut s = five_color_setup(&[
+        "Gogo, Master of Mimicry",
+        "Rowan, Scion of War",
+        "Lightning Bolt",
+    ]);
+    let gogo = ready_gogo(&mut s);
+    let rowan = s.force_permanent_on_battlefield(0, "Rowan, Scion of War");
+    clear_summoning_sickness(&mut s, rowan);
+    activate(&mut s, rowan, 0);
+    let original = top_ability(&s);
+    mimic(&mut s, gogo, 1, original);
+    resolve_top(&mut s);
+    assert_eq!(top_ability(&s), original);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.assert_life(0, 17);
+    let amounts: Vec<_> = s
+        .game()
+        .state
+        .effects
+        .iter()
+        .filter_map(|record| match &record.modification {
+            Modification::SpellCost(modifier) => modifier.amount(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(amounts, [&EffectValue::Fixed(0), &EffectValue::Fixed(3)]);
+}
+
 #[test]
 fn gogo_copies_abilities_without_repeating_activation_or_triggers() {
     gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power();
@@ -5729,7 +5763,8 @@ fn gogo_copies_abilities_without_repeating_activation_or_triggers() {
 fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
     use managym::state::{
         ability::{
-            Ability, Actor, Aggregate, EffectValue, ObjectProperty, PaymentCost, TriggerCondition,
+            Actor, Aggregate, EffectValue, ObjectProperty, PaymentCost, TriggerCondition,
+            TriggeredAbility,
         },
         card::ActivatedAbilityDefinition,
         mana::ManaCost,
@@ -5781,12 +5816,14 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
         let gogo_card = card_of(&s, gogo);
         s.game_mut().state[gogo_card]
             .abilities
-            .push(Ability::Triggered {
+            .push(TriggeredAbility {
                 condition: TriggerCondition::ActivatesAbility {
                     who: Actor::You,
                     source: CardPredicate::subtype("Ogre"),
                     exhaust_only: false,
                     nonmana_only: false,
+                    targets: managym_state::ability::SpellTargetFilter::Any,
+                    any_zone: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(1.into())].into(),
@@ -5875,7 +5912,7 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
 
 fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
     use managym::state::{
-        ability::{Ability, Modes, PaymentCost, Program, TriggerSubject},
+        ability::{Modes, PaymentCost, Program, TriggerSubject, TriggeredAbility},
         mana::ManaCost,
     };
 
@@ -5907,7 +5944,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
         let ori_card = card_of(&s, ori);
         s.game_mut().state[ori_card]
             .abilities
-            .push(Ability::when_enters(
+            .push(TriggeredAbility::when_enters(
                 TriggerSubject::you_control(CardPredicate::creature()),
                 Program::from(Modes {
                     min: 1,
@@ -5918,6 +5955,8 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                     when_kicked: None,
                     costs: Vec::new(),
                     escalate: None,
+                    pawprint_budget: None,
+                    pawprints: Vec::new(),
                     modes: [1, 2]
                         .map(|count| {
                             vec![Effect::TargetClause {
@@ -5927,6 +5966,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                                 effects: vec![Effect::OptionalPayment {
                                     cost: Box::new(PaymentCost::Mana(ManaCost::parse("{1}"))),
                                     repeat: false,
+                                    max_times: None,
                                     if_paid: vec![Effect::put_counters(
                                         ObjectSelector::target(TargetSpec::creature()),
                                         plus_one,
@@ -5961,7 +6001,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
         else {
             panic!("expected the two real triggers and just one copy");
         };
-        assert_eq!(copy.chosen_modes, [1]);
+        assert_eq!(copy.bound.chosen_modes().as_slice(), [1]);
         assert_eq!(stacked.answers.chosen, [Target::Permanent(ori)]);
         assert_eq!(copy.answers.chosen, [Target::Permanent(other)]);
 
@@ -9733,7 +9773,7 @@ fn balthier_and_fran_extra_combat_follows_the_end_of_combat_directly() {
     attack_with(&mut s, ship);
     s.set_player_mana_pool(0, "1RG");
     assert_eq!(answer_payments(&mut s, true), 1);
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.pass_priority();
     s.pass_priority();
@@ -10339,7 +10379,7 @@ fn ardyn_replaces_types_color_and_base_pt_in_copiable_values() {
         let face = s.game().characteristics(copy);
         assert_eq!(face.name, "PuPu UFO");
         assert_eq!(face.types.types, [CardType::Creature].into());
-        assert_eq!(face.subtypes, ["Demon"]);
+        assert_eq!(face.subtypes.as_slice(), ["Demon"]);
         assert_eq!(face.colors, Colors::from_iter([Color::Black]));
         assert_eq!(face.pt(), (5, 5));
         assert!(face.keywords.has(Keyword::Flying));
@@ -10417,7 +10457,7 @@ fn resolve_fin_copy(s: &mut Scenario, source: &str, donor: PermanentId) {
 fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state() {
     use crate::support::{game::until_end_of_turn, play::choose_entry_value};
     use managym::state::{
-        ability::Ability,
+        ability::TriggeredAbility,
         card::{CardType, CardTypes, EntryScope, ReplacementEffect, ValueChoiceKind},
         game_object::AttachmentTarget,
         permanent::ValueChoice,
@@ -10478,8 +10518,9 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
                 kind: CounterKind::Charge,
                 count: 2.into(),
                 condition: None,
+                extra_counters: Vec::new(),
             });
-        fixture.abilities = vec![Ability::enters(vec![Effect::draw_cards(1.into())])];
+        fixture.abilities = vec![TriggeredAbility::enters(vec![Effect::draw_cards(1.into())])];
         s.set_player_mana_pool(0, "4G");
         cast_card(&mut s, donor_card);
         choose_mode(&mut s, 4);
@@ -10613,7 +10654,7 @@ fn fin_permanent_copies_use_a_tokens_created_characteristics() {
         let values = s.game().characteristics(copy);
         assert_eq!(values.name, bird_name, "{source}");
         assert_eq!(values.types.types, [CardType::Creature].into(), "{source}");
-        assert_eq!(values.subtypes, ["Bird"], "{source}");
+        assert_eq!(values.subtypes.as_slice(), ["Bird"], "{source}");
         assert_eq!(values.colors, [Color::Green].into(), "{source}");
         assert_eq!(values.pt(), (2, 2), "{source}");
         assert_eq!(
@@ -10773,7 +10814,12 @@ fn fin_double_faced_cards_use_the_shown_face_and_front_mana_value() {
                 });
                 assert_eq!(view.name, face.name);
                 assert_eq!(view.types, face.types, "{}", face.name);
-                assert_eq!(view.subtypes, face.subtypes, "{}", face.name);
+                assert_eq!(
+                    view.subtypes.as_slice(),
+                    face.subtypes.as_slice(),
+                    "{}",
+                    face.name
+                );
                 assert_eq!(view.colors, colors, "{}", face.name);
             }
         };
@@ -10907,10 +10953,9 @@ fn ragnarok_enters_as_a_new_object_with_only_the_combined_face() {
         entry.game_mut().state[source]
             .replacement_effects
             .push(ReplacementEffect::EntersTapped {
-                on: EntryScope::all(CardPredicate {
-                    named: Some(name.into()),
-                    ..Default::default()
-                }),
+                on: EntryScope::all(
+                    CardPredicate::default().with(|fields| fields.named = Some(name.into())),
+                ),
             });
         pay_for_meld(&mut entry);
         assert_eq!(
@@ -11938,10 +11983,8 @@ fn cloud_discount_with_a_false_condition_prices_every_host_untargeted() {
             CostModification::reduce(CostSubject::equip(), 2)
                 .if_targets(CostTarget::This)
                 .when(Condition::SourceMatches(
-                    managym::state::predicate::CardPredicate {
-                        equipped: true,
-                        ..Default::default()
-                    },
+                    managym::state::predicate::CardPredicate::default()
+                        .with(|fields| fields.equipped = true),
                 )),
         )];
         s.set_player_mana_pool(0, pool);
@@ -13960,7 +14003,7 @@ fn cloud_midgar_mercenary_etb_tutors_equipment_and_allows_decline() {
 /// Auras attached to Cloud. While unequipped, Cloud's triggers fire once.
 #[test]
 fn cloud_midgar_mercenary_while_equipped_doubles_cloud_and_attached_equipment_only() {
-    use managym::state::ability::{Ability, Effect, TriggerCondition, TriggerSubject};
+    use managym::state::ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility};
 
     // 1) Unequipped Cloud does not double its own trigger.
     let mut s = five_color_setup(&["Cloud, Midgar Mercenary", "Goldvein Pick", "Gray Ogre"]);
@@ -13968,7 +14011,7 @@ fn cloud_midgar_mercenary_while_equipped_doubles_cloud_and_attached_equipment_on
     let cloud_obj = card_of(&s, cloud);
     s.game_mut().state[cloud_obj]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::attacks(
                 TriggerSubject::This,
                 managym::state::ability::Per::Object,
@@ -14049,8 +14092,8 @@ fn cloud_midgar_mercenary_while_equipped_doubles_cloud_and_attached_equipment_on
 #[test]
 fn cloud_midgar_mercenary_delayed_trigger_created_by_equipped_cloud_fires_once() {
     use managym::state::ability::{
-        Ability, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, Per, TriggerCondition,
-        TriggerSubject, TurnStep,
+        DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, Per, TriggerCondition,
+        TriggerSubject, TriggeredAbility, TurnStep,
     };
 
     let mut s = five_color_setup(&["Cloud, Midgar Mercenary", "Goldvein Pick"]);
@@ -14059,7 +14102,7 @@ fn cloud_midgar_mercenary_delayed_trigger_created_by_equipped_cloud_fires_once()
     let cloud_obj = card_of(&s, cloud);
     s.game_mut().state[cloud_obj]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
             intervening_if: None,
             program: vec![Effect::CreateDelayedTrigger {
@@ -14099,14 +14142,14 @@ fn cloud_midgar_mercenary_delayed_trigger_created_by_equipped_cloud_fires_once()
 /// rather than copying it, so each instance chooses its own target.
 #[test]
 fn cloud_midgar_mercenary_doubled_targeted_trigger_chooses_targets_independently() {
-    use managym::state::ability::{Ability, Effect, TriggerCondition, TriggerSubject};
+    use managym::state::ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility};
 
     let mut s = five_color_setup(&["Cloud, Midgar Mercenary", "Goldvein Pick", "Gray Ogre"]);
     let cloud = ready(&mut s, 0, "Cloud, Midgar Mercenary");
     let cloud_obj = card_of(&s, cloud);
     s.game_mut().state[cloud_obj]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::attacks(
                 TriggerSubject::This,
                 managym::state::ability::Per::Object,
@@ -14146,7 +14189,7 @@ fn cloud_midgar_mercenary_doubled_targeted_trigger_chooses_targets_independently
 /// while an attached Aura's dies trigger fires only once.
 #[test]
 fn cloud_midgar_mercenary_dying_while_equipped_doubles_dies_triggers_via_lki() {
-    use managym::state::ability::{Ability, Effect, TriggerCondition, TriggerSubject};
+    use managym::state::ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility};
 
     let mut s = five_color_setup(&[
         "Cloud, Midgar Mercenary",
@@ -14174,7 +14217,7 @@ fn cloud_midgar_mercenary_dying_while_equipped_doubles_dies_triggers_via_lki() {
     let cloud_obj = card_of(&s, cloud);
     s.game_mut().state[cloud_obj]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             program: vec![Effect::gain_life(2)].into(),
@@ -14182,13 +14225,13 @@ fn cloud_midgar_mercenary_dying_while_equipped_doubles_dies_triggers_via_lki() {
     let pick_obj = card_of(&s, pick);
     s.game_mut().state[pick_obj]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::dies(TriggerSubject::Attached),
             intervening_if: None,
             program: vec![Effect::gain_life(3)].into(),
         });
     let aura_obj = card_of(&s, aura);
-    s.game_mut().state[aura_obj].abilities = vec![Ability::Triggered {
+    s.game_mut().state[aura_obj].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::dies(TriggerSubject::Attached),
         intervening_if: None,
         program: vec![Effect::gain_life(5)].into(),
@@ -14211,7 +14254,8 @@ fn cloud_midgar_mercenary_dying_while_equipped_doubles_dies_triggers_via_lki() {
 fn cloud_midgar_mercenary_linked_equipment_triggers_share_exiled_set() {
     use managym::state::{
         ability::{
-            Ability, Aggregate, Effect, LinkedExile, ObjectProperty, ObjectSelector, TriggerSubject,
+            Aggregate, Effect, LinkedExile, ObjectProperty, ObjectSelector, TriggerSubject,
+            TriggeredAbility,
         },
         card::ActivatedAbilityDefinition,
         predicate::CardPredicate,
@@ -14234,7 +14278,7 @@ fn cloud_midgar_mercenary_linked_equipment_triggers_share_exiled_set() {
     // Give the attached Equipment a linked exile trigger + summing activated ability.
     let pick_obj = card_of(&s, pick);
     let equip = &mut s.game_mut().state[pick_obj];
-    equip.abilities.push(Ability::when_enters(
+    equip.abilities.push(TriggeredAbility::when_enters(
         TriggerSubject::you_control(CardPredicate::creature()),
         vec![Effect::exile_linked(
             ObjectSelector::LibraryTop(Box::new(1.into())),
@@ -14328,7 +14372,7 @@ fn bartz_and_boko_affinity_and_each_other_bird_deals_own_power_as_separate_sourc
 /// becomes illegal.
 #[test]
 fn self_destruct_deals_simultaneous_power_damage_and_respects_partial_legality() {
-    use managym::state::ability::{Ability, Effect, TriggerCondition};
+    use managym::state::ability::{Effect, TriggerCondition, TriggeredAbility};
 
     // 1) Distinct targets + simultaneous lifelink batch (one life-gain trigger).
     let mut s = five_color_setup(&["Self-Destruct", "Healer's Hawk", "Hill Giant"]);
@@ -14339,7 +14383,7 @@ fn self_destruct_deals_simultaneous_power_damage_and_respects_partial_legality()
     let hawk_obj = card_of(&s, hawk);
     s.game_mut().state[hawk_obj]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::GainsLife {
                 who: managym::state::ability::Actor::You,
                 nth: None,
@@ -20421,7 +20465,7 @@ fn traveling_chocobo_doubles_one_trigger_for_two_birds() {
 
 #[test]
 fn cloud_midgar_mercenary_only_doubles_the_equipment_on_the_dying_cloud() {
-    use managym::state::ability::{Ability, TriggerCondition, TriggerSubject};
+    use managym::state::ability::{TriggerCondition, TriggerSubject, TriggeredAbility};
     for cloud_dies in [false, true] {
         let mut s = five_color_setup(&[
             "Cloud, Midgar Mercenary",
@@ -20439,7 +20483,7 @@ fn cloud_midgar_mercenary_only_doubles_the_equipment_on_the_dying_cloud() {
             assert!(s.choose_target(Target::Permanent(host)));
             settle(&mut s);
             let card = card_of(&s, pick);
-            s.game_mut().state[card].abilities.push(Ability::Triggered {
+            s.game_mut().state[card].abilities.push(TriggeredAbility {
                 condition: TriggerCondition::dies(TriggerSubject::Attached),
                 intervening_if: None,
                 program: vec![Effect::draw_cards(2.into())].into(),
@@ -20481,9 +20525,17 @@ fn modal_activated_copy_keeps_repeated_bullets_without_reannouncement() {
     choose_mode(&mut s, 0);
     choose_mode(&mut s, 0);
     let original = top_ability(&s);
+    let bound = top_activation(&s).bound.clone();
     mimic(&mut s, gogo, 1, original);
     assert_ne!(top_ability(&s), original);
-    assert_eq!(top_activation(&s).chosen_modes, [0, 0]);
+    let copy = &top_activation(&s).bound;
+    assert_eq!(copy.chosen_modes().as_slice(), [0, 0]);
+    for segment in copy.segments() {
+        assert!(std::ptr::eq(
+            segment.effects(),
+            bound.segments()[0].effects()
+        ));
+    }
     settle(&mut s);
     assert_eq!(s.life(0), life + 4);
 }

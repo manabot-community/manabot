@@ -634,7 +634,7 @@ fn garruks_horde_casts_a_creature_for_its_full_kicked_cost() {
 fn sundial_can_respond_to_upkeep_and_skips_end_step_until_next_turn() {
     use crate::support::inspect::{card_of, counters_of};
     use managym::state::{
-        ability::{Ability, Actor, Effect, TriggerCondition, TurnStep},
+        ability::{Actor, Effect, TriggerCondition, TriggeredAbility, TurnStep},
         permanent::CounterKind,
     };
 
@@ -643,12 +643,12 @@ fn sundial_can_respond_to_upkeep_and_skips_end_step_until_next_turn() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let object = card_of(&s, ogre);
     s.game_mut().state[object].abilities = vec![
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
             program: vec![Effect::gain_life(1)].into(),
         },
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
             intervening_if: None,
             program: vec![Effect::put_counters(

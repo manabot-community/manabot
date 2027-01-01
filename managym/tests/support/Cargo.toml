@@ -8,7 +8,7 @@ license.workspace = true
 path = "mod.rs"
 
 [features]
-fixtures = ["managym-engine/fixtures"]
+fixtures = []
 
 [dependencies]
-managym-engine = { path = "../../src", default-features = false }
+managym-engine = { path = "../../src", default-features = false, features = ["fixtures"] }

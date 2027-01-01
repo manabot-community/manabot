@@ -1,60 +1,78 @@
 //! Derived characteristics and rules questions. `layers::evaluate_board` owns
 //! CR 613 evaluation; this module caches its immutable board and exposes the one
 //! public view. Activation prices and dynamic mana outputs are finalized afterwards.
-use crate::state::stack_object::AdditionalCostKind;
 mod board_features;
 use super::effects::ActivationLock;
-pub(super) use board_features::{BoardFeature, BoardFeatures};
+pub(crate) use board_features::BoardFeatures;
+pub(super) use board_features::{BoardFeature, StaticMask};
 
-use crate::state::ability::AbilityKey;
+use crate::state::ability::is_prime;
 #[cfg(test)]
 use crate::state::ability::EffectValue;
+use crate::state::ability::{AbilityKey, AbilitySet, AbilitySlot};
 use crate::state::card::CardDefId;
 #[cfg(test)]
 use crate::state::permission::{PlayDuration, PlayTerms};
 
-use super::{cast_permission::StaticPlaySource, cost_modification::CostModifierSource};
+use super::{
+    cast_permission::StaticPlaySource,
+    cost_modification::{CostModifierSource, UnlockCosts},
+};
 use crate::{
+    compiler::{FactMask, StateReads},
     flow::{
         combat::AttackTarget,
         combat_actions::AttackObligation,
-        decision::EffectFrame,
+        decision::Frame,
         game::{Game, Revisions, TrackedState},
-        history_reads::HistoryReads,
+        history_reads::HistoryMask,
         layers::{
             evaluate_board, fixed_activation, matches_view, EnteringPermanent, EntryLayers,
-            EntryMoment, GraveyardReads, SourceSeed, StateReads,
+            EntryMoment, SourceSeed,
         },
-        mana::BoardArithmeticProfile,
+        mana::{BoardArithmeticProfile, PaymentProfileBuilder},
         triggers::TriggerIndex,
         turn::RecordedCast,
     },
     state::{
         ability::{
-            Ability, AbilityOrigin, Actor, Condition, EffectiveTrigger, HistoryTurn,
-            LinkedAbilitySource, PaymentCost, TargetSpec, ValueNeeds, Whose,
+            AbilityOrigin, Actor, Condition, EffectiveTrigger, HistoryTurn, LinkedAbilitySource,
+            PaymentCost, TargetSpec, TriggeredAbility, ValueNeeds, Whose,
         },
         card::{
-            CardTypes, CreatureRule, EffectiveActivation, Keyword, Keywords,
+            AlternativeCost, CardTypes, CreatureRule, EffectiveActivation, Keyword, Keywords,
             PrintedCharacteristics, ReplacementEffect, Restriction, SpellProfile, StaticAbility,
             StaticRestriction, StaticScope,
         },
-        cost_modification::{CostChange, CostSubject},
+        cost_modification::{CastOrigin, CostChange, CostSubject, CostTarget},
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         permanent::{ActivationLimits, Permanent, ValueChoice},
-        predicate::{CardPredicate, GraveyardArrival, PredicateSource},
+        predicate::{
+            CardPredicate, GraveyardArrival, PredicateDomain, PredicateSource, PrintedTarget,
+        },
         subtype::{is_creature_type, CreatureTypes},
+        symbol::{NameId, SubtypeId},
         zone::ZoneType,
     },
 };
 use std::{
-    cell::OnceCell,
+    borrow::Cow,
+    cell::{Cell, OnceCell},
     collections::{BTreeMap, BTreeSet},
     ops::Deref,
     sync::{Arc, OnceLock},
 };
+
+/// Lazy lookups for a single controller and immutable target list.
+#[derive(Default)]
+pub(crate) struct TargetNames {
+    tokens: OnceCell<Vec<u32>>,
+    probed: Cell<bool>,
+    // CR 201.2b: each name of a Room counts separately. None means multiple objects.
+    sole_owner: OnceCell<Vec<(u32, Option<ObjectId>)>>,
+}
 
 /// The ability or rules operation asking whether a candidate matches.
 #[derive(Clone, Copy)]
@@ -64,14 +82,14 @@ pub(crate) enum Asker<'a> {
     /// The exact object and set that own a linked ability.
     Linked(LinkedAbilitySource),
     /// One linked source and immutable board for a single target enumeration.
-    TargetList(&'a LinkedAbilitySource, &'a OnceCell<BTreeSet<String>>),
+    TargetList(&'a LinkedAbilitySource, &'a TargetNames),
     /// An ability of an entering object with its prospective entry choice.
     Entering(ObjectId, &'a ValueChoice),
     /// A spell copy choosing targets before it has an appearance.
     /// A chosen-type check fails until that choice exists on the copy.
     PendingSpell(&'a PrintedCharacteristics),
     /// A resolving frame. A frame made by the rules can have no source.
-    Frame(&'a EffectFrame),
+    Frame(&'a Frame),
     /// An ability predicate evaluated without a retained source.
     /// The catalog audit rejects source relations in this authored slot.
     SourceNotKept,
@@ -108,10 +126,7 @@ impl Asker<'_> {
 }
 
 /// Count nonempty effective names, stopping early for threshold conditions.
-pub(super) fn count_distinct_names<'a>(
-    names: impl Iterator<Item = &'a str>,
-    limit: usize,
-) -> usize {
+pub(super) fn count_distinct_names(names: impl Iterator<Item = NameId>, limit: usize) -> usize {
     let mut seen = BTreeSet::new();
     names
         .filter(|n| !n.is_empty() && seen.insert(*n))
@@ -119,28 +134,8 @@ pub(super) fn count_distinct_names<'a>(
         .count()
 }
 
-// Multiple target clauses can select the same object (CR 201.2).
-fn shares_name<'a, 'b>(
-    owners: &mut BTreeMap<std::borrow::Cow<'a, str>, ObjectId>,
-    object: ObjectId,
-    name: &'b str,
-    key: impl Fn(&'b str) -> std::borrow::Cow<'a, str>,
-) -> bool {
-    let mut shared = |half: &'b str| {
-        !half.is_empty()
-            && owners
-                .insert(key(half), object)
-                .is_some_and(|other| other != object)
-    };
-    if name.as_bytes().contains(&b'/') {
-        name.split(" // ").any(shared)
-    } else {
-        shared(name)
-    }
-}
-
 /// The largest number of the nonempty `names` that are equal.
-pub(super) fn most_shared_name<'a>(names: impl Iterator<Item = &'a str>) -> usize {
+pub(super) fn most_shared_name(names: impl Iterator<Item = NameId>) -> usize {
     let mut counts = std::collections::BTreeMap::new();
     for name in names.filter(|n| !n.is_empty()) {
         *counts.entry(name).or_insert(0usize) += 1;
@@ -161,12 +156,12 @@ pub struct CharacteristicDetails {
     pub static_abilities: Vec<StaticAbility>,
     pub triggered_abilities: Vec<crate::state::ability::EffectiveTrigger>,
     /// Set by a characteristic-setting Aura, or printed (CR 201.2).
-    pub name: String,
+    pub name: NameId,
     /// Every subtype it has: printed or set, then added by records.
-    pub subtypes: Vec<String>,
+    pub subtypes: smallvec::SmallVec<[SubtypeId; 4]>,
     /// Subtypes added on top of its printed or set ones (layer 4), in record
     /// order; creature types a record replaced are in `creature_types`.
-    pub added_subtypes: Vec<String>,
+    pub added_subtypes: smallvec::SmallVec<[SubtypeId; 2]>,
     /// Its creature types (CR 205.3m); none unless it is a creature.
     pub creature_types: CreatureTypes,
     /// Its printed ward cost (layer 6), unless it has lost its abilities.
@@ -222,7 +217,7 @@ pub struct Characteristics {
     /// (CR 208.4, 613.4).
     pub base_power: i32,
     pub toughness: i32,
-    pub(crate) source_history_reads: HistoryReads,
+    pub(crate) source_history_reads: HistoryMask,
     pub(super) details: Arc<CharacteristicDetails>,
 }
 
@@ -253,7 +248,7 @@ impl Default for Characteristics {
             power: 0,
             base_power: 0,
             toughness: 0,
-            source_history_reads: HistoryReads::default(),
+            source_history_reads: HistoryMask::default(),
             details: empty_details(),
         }
     }
@@ -297,12 +292,7 @@ impl Characteristics {
     /// Dynamic outputs and reductions can change without changing source plans.
     pub(super) fn has_dynamic_activations(&self) -> bool {
         self.activated_abilities.iter().any(|ability| {
-            ability.restrictions.power_up
-                || ability
-                    .cost_modifications
-                    .iter()
-                    .any(|modifier| modifier.target.is_none())
-                || ability.has_dynamic_mana_output()
+            super::mana::activation_cost_is_dynamic(ability) || ability.has_dynamic_mana_output()
         })
     }
 
@@ -324,7 +314,10 @@ impl Characteristics {
 
     /// The printed triggered abilities it still has: none once it has lost
     /// all abilities.
-    pub(super) fn printed_triggers<'a>(&self, face: &'a PrintedCharacteristics) -> &'a [Ability] {
+    pub(super) fn printed_triggers<'a>(
+        &self,
+        face: &'a PrintedCharacteristics,
+    ) -> &'a [TriggeredAbility] {
         if self.abilities_lost {
             &[]
         } else {
@@ -344,7 +337,7 @@ impl Characteristics {
         }
     }
 
-    fn keeps_printed_abilities(&self) -> bool {
+    pub(super) fn keeps_printed_abilities(&self) -> bool {
         !self.abilities_lost
     }
 
@@ -373,14 +366,24 @@ impl Characteristics {
         }
         self.triggered_abilities
             .iter()
-            .filter_map(|ability| match &ability.ability {
-                crate::state::ability::Ability::Triggered {
-                    condition: crate::state::ability::TriggerCondition::Chapter { chapter },
-                    ..
-                } => Some(*chapter),
+            .filter_map(|trigger| match trigger.ability.condition {
+                crate::state::ability::TriggerCondition::Chapter { chapter } => Some(chapter),
                 _ => None,
             })
             .max()
+    }
+
+    /// Disguise (CR 702.168a) among the abilities it has now (CR 613.1f).
+    pub(super) fn has_disguise(&self) -> bool {
+        self.details
+            .static_abilities
+            .iter()
+            .any(|s| matches!(s, StaticAbility::Disguise(_)))
+    }
+
+    /// Unearth (CR 702.84a) among the abilities it has now (CR 613.1f).
+    pub(super) fn has_unearth(&self) -> bool {
+        self.details.activated_abilities.iter().any(|a| a.unearth)
     }
 
     pub(super) fn has_abilities(
@@ -542,21 +545,38 @@ pub(crate) enum LibraryTopAccess {
     Public,
 }
 
+/// Adjacent grants can share a match. Keep intervening costs in order even
+/// when the first once-per-turn source has already been spent (CR 118.9).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct AlternativeGrant {
+    pub source: ObjectId,
+    pub origin: CastOrigin,
+    pub predicate: Option<Box<CardPredicate>>,
+    pub cost: AlternativeCost,
+    pub unlimited: bool,
+    pub once_keys: Vec<AbilityKey>,
+}
+
 /// Static rules affecting this player’s plays and activations on the evaluated board.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PlayerPlayRules {
     pub library_top: LibraryTopAccess,
+    /// CR 702.170f: nonland cards on top of the library have plot.
+    pub plot_library_top: bool,
     pub cast_prohibitions: Vec<CastProhibition>,
     /// Creatures that pay {T} costs as though they had haste, per source.
     activation_haste: Vec<(CardPredicate, ObjectId)>,
     station_rules: Vec<(CardPredicate, ObjectId)>,
     pub play_permissions: Vec<StaticPlaySource>,
+    pub alternatives: Vec<AlternativeGrant>,
     pub scavenge_grants: usize,
     pub spell_cost_modifiers: Vec<CostModifierSource>,
+    /// Additional life for targeting the source itself, keyed by its current appearance.
+    pub target_life_costs: BTreeMap<ObjectId, Vec<CostModifierSource>>,
     pub activation_cost_modifiers: Vec<CostModifierSource>,
-    /// Plotting is a special action, not an activated ability (CR 116.2k), so
-    /// activation reducers never touch it.
+    /// Each special action has its own modifiers (CR 116.2, 709.5e, 702.170a).
     pub plot_cost_modifiers: Vec<CostModifierSource>,
+    pub unlock_costs: UnlockCosts,
     /// "Cast [predicate] spells as though they had flash" from each source,
     /// with the condition that source asks as the spell is announced.
     pub flash_spells: Vec<FlashPermission>,
@@ -656,78 +676,6 @@ impl StaticSources {
     }
 }
 
-/// Which rarely present static kinds function somewhere on the board, so a
-/// reader that scans every functioning static for one skips the scan when
-/// none exists. Conditions are still read when one does.
-#[derive(Debug, Default, PartialEq)]
-pub(super) struct StaticKinds {
-    /// A creature rule scoped to its own source ("this creature ..."), so a
-    /// reader checks only the creature in question.
-    pub(super) self_creature_rules: bool,
-    /// A creature rule that may reach other permanents.
-    pub(super) shared_creature_rules: bool,
-    /// Makes attacking its controller cost mana (CR 508.1d).
-    pub(super) attack_tax: bool,
-    /// Lets its controller's spells and abilities target hexproof permanents.
-    pub(super) ignore_hexproof: bool,
-    /// Stops ward abilities from triggering (CR 702.21a).
-    pub(super) suppress_ward_triggers: bool,
-    pub(super) entry_trigger_suppression: bool,
-    /// Grants keywords to its controller's spells.
-    pub(super) spell_keyword_grant: bool,
-    /// Grants triggered abilities to its controller's spells.
-    pub(super) spell_trigger_grant: bool,
-    pub(super) spells_have_assist: bool,
-    pub(super) spells_have_conspire: bool,
-    pub(super) spells_have_alternative: bool,
-    pub(super) spells_have_casualty: bool,
-    pub(super) cards_in_hand_have_miracle: bool,
-    /// Makes triggered abilities trigger an additional time (CR 603.2d).
-    pub(super) trigger_doubler: bool,
-    /// Some permanent may be left tapped in its untap step (CR 502.3).
-    pub(super) may_not_untap: bool,
-    /// Some permanent limits how many permanents untap (CR 502.3, 101.2).
-    pub(super) untap_limit: bool,
-    /// Some creature may be exerted as it attacks (CR 701.43a).
-    pub(super) may_exert_as_attacks: bool,
-}
-
-impl StaticKinds {
-    fn note(&mut self, ability: &StaticAbility) {
-        match ability {
-            StaticAbility::CreatureRule {
-                scope: StaticScope::This,
-                ..
-            } => self.self_creature_rules = true,
-            StaticAbility::CreatureRule { .. } => self.shared_creature_rules = true,
-            StaticAbility::AttackTax { .. } => self.attack_tax = true,
-            StaticAbility::IgnoreHexproof(_) => self.ignore_hexproof = true,
-            StaticAbility::SuppressWardTriggers(_) => self.suppress_ward_triggers = true,
-            StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
-            StaticAbility::SpellsHaveAssist { .. } => self.spells_have_assist = true,
-            StaticAbility::SpellsHaveCasualty { .. } => self.spells_have_casualty = true,
-            StaticAbility::SpellsHaveConspire { .. } => self.spells_have_conspire = true,
-            StaticAbility::SpellsHaveAlternative { .. } => self.spells_have_alternative = true,
-            StaticAbility::CardsInHandHaveMiracle { .. } => self.cards_in_hand_have_miracle = true,
-            StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
-            StaticAbility::MayNotUntap => self.may_not_untap = true,
-            StaticAbility::UntapLimit { .. } => self.untap_limit = true,
-            StaticAbility::MayExertAsAttacks { .. } => self.may_exert_as_attacks = true,
-            StaticAbility::KeywordGrant(grant)
-                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
-            {
-                self.spell_keyword_grant = true
-            }
-            StaticAbility::TriggeredGrant(grant)
-                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
-            {
-                self.spell_trigger_grant = true
-            }
-            _ => {}
-        }
-    }
-}
-
 #[derive(Debug, PartialEq)]
 pub(super) struct ScopedBlockRestriction {
     pub source: ObjectId,
@@ -745,6 +693,7 @@ pub(super) struct LayerBoard {
     has_hand_reveal_effect: bool,
     control_changes: Vec<(PermanentId, PlayerId)>,
     objects: Vec<Option<Arc<Characteristics>>>,
+    land_counts: [OnceLock<u32>; 2],
     /// Static play rules indexed by the player they affect.
     pub play_rules: [PlayerPlayRules; 2],
     pub(super) scoped_block_restrictions: Vec<ScopedBlockRestriction>,
@@ -755,12 +704,15 @@ pub(super) struct LayerBoard {
     pub(super) static_sources: StaticSources,
     /// See [`EvaluatedBoard::removes_abilities`](super::layers::EvaluatedBoard).
     pub(super) removes_abilities: bool,
+    pub(super) only_creature_ability_loss: bool,
     /// See [`EvaluatedBoard::global_added_colors`](super::layers::EvaluatedBoard).
     pub(super) global_added_colors: u8,
+    /// See [`EvaluatedBoard::off_battlefield_creature_types`](super::layers::EvaluatedBoard).
+    pub(super) off_battlefield_creature_types: [Vec<SubtypeId>; 2],
     global_color_sources: Vec<(AbilityOrigin, u8)>,
     has_layer_effects: bool,
     pub(super) has_layers_before_power: bool,
-    pub(super) static_kinds: StaticKinds,
+    static_kinds: StaticMask,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
     reads: StateReads,
@@ -828,10 +780,10 @@ impl LayerBoard {
     pub(super) fn sba_reads_turn_or_stack(&self) -> bool {
         self.has_auras
             || !self.final_chapters.is_empty()
-            || self.reads.mana
-            || self.reads.tapped
-            || self.reads.step
-            || self.reads.stack
+            || self
+                .reads
+                .facts
+                .has(FactMask::MANA | FactMask::TAPPED | FactMask::STEP | FactMask::STACK)
             || !self.reads.history.is_empty()
             || self
                 .player_modifications
@@ -880,7 +832,28 @@ impl LayerBoard {
     ) -> usize {
         most_shared_name(
             self.matching_permanents(game, controller, predicate, asker)
-                .map(|(_, view)| view.name.as_str()),
+                .map(|(_, view)| view.name),
+        )
+    }
+
+    /// Distinct names, counting each of a Room's unlocked-door names when
+    /// `split_names` (CR 201.2b, 709.5c).
+    pub(super) fn distinct_object_names(
+        &self,
+        game: &Game,
+        controller: PlayerId,
+        predicate: &CardPredicate,
+        asker: Asker<'_>,
+        limit: usize,
+        split_names: bool,
+    ) -> usize {
+        if !split_names {
+            return self.distinct_permanent_names(game, controller, predicate, asker, limit);
+        }
+        count_distinct_names(
+            self.matching_permanents(game, controller, predicate, asker)
+                .flat_map(|(_, view)| view.name.parts()),
+            limit,
         )
     }
 
@@ -894,7 +867,7 @@ impl LayerBoard {
     ) -> usize {
         count_distinct_names(
             self.matching_permanents(game, controller, predicate, asker)
-                .map(|(_, view)| view.name.as_str()),
+                .map(|(_, view)| view.name),
             limit,
         )
     }
@@ -982,29 +955,39 @@ impl DerivedCache {
     fn invalidate(&mut self, state: &TrackedState, stack_changed: bool) {
         let revisions = state.revisions();
         let history = if self.revisions.history == revisions.history {
-            HistoryReads::EMPTY
+            HistoryMask::EMPTY
         } else {
             state
                 .history_writes_since(self.revisions.history)
-                .unwrap_or(HistoryReads::ALL)
+                .unwrap_or(HistoryMask::ALL)
         };
-        let state_changed = StateReads {
-            hand: self.revisions.hand != revisions.hand,
-            mana: self.revisions.mana_pools != revisions.mana_pools,
-            tapped: self.revisions.tapped_and_combat != revisions.tapped_and_combat,
-            life: self.revisions.life != revisions.life,
-            combat: self.revisions.tapped_and_combat != revisions.tapped_and_combat,
-            speed: self.revisions.speed_and_step != revisions.speed_and_step,
-            counters: self.revisions.counters != revisions.counters,
-            step: self.revisions.speed_and_step != revisions.speed_and_step,
-            stack: stack_changed,
-            history,
-            graveyard: GraveyardReads::changed(
-                self.revisions.graveyard_and_exile != revisions.graveyard_and_exile,
-            ),
-        };
+        let mut facts = FactMask::default();
+        facts.include_if(FactMask::HAND, self.revisions.hand != revisions.hand);
+        facts.include_if(
+            FactMask::MANA,
+            self.revisions.mana_pools != revisions.mana_pools,
+        );
+        facts.include_if(
+            FactMask::TAPPED | FactMask::COMBAT,
+            self.revisions.tapped_and_combat != revisions.tapped_and_combat,
+        );
+        facts.include_if(FactMask::LIFE, self.revisions.life != revisions.life);
+        facts.include_if(
+            FactMask::SPEED | FactMask::STEP,
+            self.revisions.speed_and_step != revisions.speed_and_step,
+        );
+        facts.include_if(
+            FactMask::COUNTERS,
+            self.revisions.counters != revisions.counters,
+        );
+        facts.include_if(FactMask::STACK, stack_changed);
+        facts.include_if(
+            FactMask::GRAVEYARD,
+            self.revisions.graveyard_and_exile != revisions.graveyard_and_exile,
+        );
+        let state_changed = StateReads { facts, history };
         #[cfg(feature = "benchmark")]
-        if state_changed.mana {
+        if state_changed.facts.has(FactMask::MANA) {
             crate::benchmark_layers::record(|m| m.mana_invalidations += 1);
         }
         let board_changed = self.revisions.characteristics != revisions.characteristics
@@ -1093,9 +1076,10 @@ impl Game {
             let mut control_changes = Vec::new();
             let mut player_modifications: [Vec<PlayerRule>; 2] = Default::default();
             let mut play_rules: [PlayerPlayRules; 2] = Default::default();
+            let mut unlock_modifiers: [Vec<CostModifierSource>; 2] = Default::default();
             let mut dynamic_activations = false;
-            let mut static_kinds = StaticKinds::default();
-            let mut arithmetic = BoardArithmeticProfile::default();
+            let mut static_kinds = StaticMask::default();
+            let mut arithmetic = PaymentProfileBuilder::default();
             // Player-scoped granted play statics ("until end of turn, you may
             // play cards from the top of your library") fold into the same
             // rules a permanent's static would, keyed to the granting source.
@@ -1104,7 +1088,9 @@ impl Game {
             for effect in self.state.effects.as_slice() {
                 has_hand_reveal_effect |= matches!(
                     effect.modification,
-                    Modification::HandRevealed | Modification::SeesOpponentsHands
+                    Modification::HandRevealed
+                        | Modification::SeesOpponentsHands
+                        | Modification::LookAtOpponentFaceDownCreatures
                 );
                 arithmetic.add_effect(&effect.modification);
                 if let (
@@ -1148,9 +1134,15 @@ impl Game {
                         who,
                         modification,
                         condition,
+                        enchanted,
                     } => {
+                        let enchanted_player = enchanted.then(|| self.enchanted_player(object_id));
                         for (seat, rules) in play_rules.iter_mut().enumerate() {
-                            if !who.includes(controller, PlayerId(seat)) {
+                            let applies = match enchanted_player {
+                                Some(player) => player == Some(PlayerId(seat)),
+                                None => who.includes(controller, PlayerId(seat)),
+                            };
+                            if !applies {
                                 continue;
                             }
                             match modification.cast_prohibition() {
@@ -1165,8 +1157,16 @@ impl Game {
                                             .map(|condition| (condition, controller)),
                                     });
                                 }
+                                // `maximum_hand_size` reads its own amount in
+                                // timestamp order (CR 613.11).
+                                None if matches!(**modification, Modification::MaxHandSize(_)) => {}
                                 None => player_modifications[seat].push(PlayerRule {
-                                    modification: modification.as_ref().clone(),
+                                    modification: modification.map_amount(|value| match value {
+                                        crate::state::ability::EffectValue::Fixed(amount) => {
+                                            *amount
+                                        }
+                                        _ => 0,
+                                    }),
                                     source: object_id,
                                     slot,
                                     controller,
@@ -1195,6 +1195,9 @@ impl Game {
                         permissions.library_top =
                             permissions.library_top.max(LibraryTopAccess::Controller)
                     }
+                    StaticAbility::PlotLibraryTop => {
+                        play_rules[controller.0].plot_library_top = true;
+                    }
                     StaticAbility::RevealLibraryTop => {
                         permissions.library_top = LibraryTopAccess::Public;
                     }
@@ -1202,13 +1205,25 @@ impl Game {
                         for (seat, rules) in play_rules.iter_mut().enumerate() {
                             if modifier.who.includes(controller, PlayerId(seat)) {
                                 let modifiers = match modifier.subject {
+                                    CostSubject::Spells { .. }
+                                        if matches!(
+                                            modifier.change,
+                                            CostChange::IncreaseLife(_)
+                                        ) && matches!(
+                                            modifier.target,
+                                            Some(CostTarget::This)
+                                        ) =>
+                                    {
+                                        rules.target_life_costs.entry(object_id).or_default()
+                                    }
                                     CostSubject::Spells { .. } => &mut rules.spell_cost_modifiers,
                                     CostSubject::Activated { .. }
                                     | CostSubject::ThisActivated { .. } => {
                                         &mut rules.activation_cost_modifiers
                                     }
                                     CostSubject::Plot => &mut rules.plot_cost_modifiers,
-                                    CostSubject::This => continue,
+                                    CostSubject::Unlock => &mut unlock_modifiers[seat],
+                                    CostSubject::This | CostSubject::ThisDisguise => continue,
                                 };
                                 modifiers.push(CostModifierSource {
                                     object: object_id,
@@ -1247,11 +1262,17 @@ impl Game {
                     _ => {}
                 }
             };
+            // Slots count down from 255, which never names a printed static. Each
+            // grant by one source to one player keeps its own slot, so two
+            // activations' once-each-turn permissions are spent independently.
+            let mut grants_per_source = BTreeMap::new();
             for (ability, player, source) in granted_play_statics {
                 // Keep the granting appearance's public ID across departure (CR 611.2a).
                 if let Some(reference) = self.object_event_ref(source) {
-                    // Slot 255 never names a printed static.
-                    apply_static_rule(ability, player, source, reference.entity, 255);
+                    let granted = grants_per_source.entry((player, source)).or_insert(0);
+                    let slot = 255usize.saturating_sub(*granted);
+                    *granted += 1;
+                    apply_static_rule(ability, player, source, reference.entity, slot);
                 }
             }
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
@@ -1277,28 +1298,31 @@ impl Game {
                 if entry.controller != permanent.controller && !self.is_phased_out(id) {
                     control_changes.push((id, entry.controller));
                 }
-                if use_seed_summaries && entry.shares_seed_details {
+                let profile = if use_seed_summaries && entry.shares_seed_details {
                     if entry.seed.has_shared_activations {
                         shared_activations.push(id);
                     }
                     has_auras |= entry.seed.is_aura;
-                    dynamic_activations |= entry.seed.has_dynamic_activations;
-                    arithmetic.merge(entry.seed.arithmetic);
+                    entry.seed.arithmetic
                 } else {
                     if entry.view.has_shared_activations() {
                         shared_activations.push(id);
                     }
                     has_auras = has_auras || entry.view.has_subtype("Aura");
-                    dynamic_activations =
-                        dynamic_activations || entry.view.has_dynamic_activations();
-                    arithmetic.merge(BoardArithmeticProfile::of(
-                        &entry.view,
-                        &self.copiable_printed(permanent.object).replacement_effects,
-                    ));
                     // A payment step may restore abilities suppressed by a
                     // layer. Keep their dependencies in the search.
                     arithmetic.keep_suppressed(entry.seed.arithmetic);
-                }
+                    PaymentProfileBuilder::of(
+                        &entry.view,
+                        &self.copiable_printed(permanent.object).replacement_effects,
+                    )
+                };
+                debug_assert_eq!(
+                    profile.has_dynamic_activations(),
+                    entry.view.has_dynamic_activations()
+                );
+                dynamic_activations |= profile.has_dynamic_activations();
+                arithmetic.merge(profile);
                 if !entry.view.static_abilities.is_empty() {
                     let controller = entry.controller;
                     let mut has_static = false;
@@ -1424,22 +1448,31 @@ impl Game {
                     }
                 }
             }
-            arithmetic.finish(evaluated.reads, evaluated.keyword_reads);
+            let arithmetic = arithmetic.finish(evaluated.reads, evaluated.keyword_reads);
             let mut reads = evaluated.reads;
-            reads.merge(evaluated.keyword_reads);
+            reads.merge_state(evaluated.keyword_reads);
+            for (rules, sources) in play_rules.iter_mut().zip(unlock_modifiers) {
+                if !sources.is_empty() {
+                    rules.unlock_costs = UnlockCosts::from_sources(sources);
+                }
+            }
             let activation_modifiers = std::array::from_fn(|seat| {
                 play_rules[seat].has_activation_price_modifiers()
                     || player_modifications[seat].iter().any(|rule| {
                         matches!(rule.modification, Modification::SpendAnyColorToActivate(_))
                     })
             });
-            LayerBoard {
+            let mut board = LayerBoard {
+                land_counts: Default::default(),
                 activation_modifiers,
                 player_modifications,
                 has_hand_reveal_effect,
                 control_changes,
                 reads,
-                stack_revision: reads.stack.then_some(self.state.stack_revision),
+                stack_revision: reads
+                    .facts
+                    .has(FactMask::STACK)
+                    .then_some(self.state.stack_revision),
                 dynamic_activations,
                 shared_activations,
                 arithmetic,
@@ -1451,7 +1484,9 @@ impl Game {
                 restriction_bits,
                 static_sources,
                 removes_abilities: evaluated.removes_abilities,
+                only_creature_ability_loss: evaluated.only_creature_ability_loss,
                 global_added_colors: evaluated.global_added_colors,
+                off_battlefield_creature_types: evaluated.off_battlefield_creature_types,
                 global_color_sources: evaluated.global_color_sources,
                 has_layers_before_power: evaluated.has_layers_before_power,
                 has_layer_effects: evaluated.has_layer_effects,
@@ -1466,13 +1501,69 @@ impl Game {
                 has_auras,
                 has_battles,
                 final_chapters,
+            };
+            if board.has_feature(BoardFeature::SpellsHaveAlternative) {
+                let grants = self.alternative_grants(&board);
+                for (rules, alternatives) in board.play_rules.iter_mut().zip(grants) {
+                    rules.alternatives = alternatives;
+                }
             }
+            board
         })
     }
 
-    pub(super) fn reveals_opponent_hand(&self, viewer: PlayerId) -> bool {
-        self.player_has(viewer, &Modification::SeesOpponentsHands)
-            || self.player_has(self.next_player(viewer), &Modification::HandRevealed)
+    fn alternative_grants(&self, board: &LayerBoard) -> [Vec<AlternativeGrant>; 2] {
+        use std::ops::ControlFlow;
+        let mut grants: [Vec<AlternativeGrant>; 2] = Default::default();
+        let _ = self.try_for_each_functioning_static_on_board(board, None, |source, ability| {
+            let StaticAbility::SpellsHaveAlternative {
+                who,
+                predicate,
+                origin,
+                once_each_turn,
+                cost,
+            } = ability
+            else {
+                return ControlFlow::Continue(());
+            };
+            let filter = (!predicate.is_default()).then_some(predicate);
+            for (seat, entries) in grants.iter_mut().enumerate() {
+                if !who.includes(source.controller, PlayerId(seat)) {
+                    continue;
+                }
+                let group = entries.last_mut().filter(|prev| {
+                    prev.origin == *origin
+                        && prev.cost == **cost
+                        && prev.predicate.as_deref() == filter
+                        && !predicate.reads(PredicateDomain::SOURCE)
+                });
+                let grant = match group {
+                    Some(grant) => grant,
+                    None => {
+                        entries.push(AlternativeGrant {
+                            source: source.object,
+                            origin: *origin,
+                            predicate: filter.cloned().map(Box::new),
+                            cost: (**cost).clone(),
+                            unlimited: false,
+                            once_keys: Vec::new(),
+                        });
+                        entries.last_mut().unwrap()
+                    }
+                };
+                if *once_each_turn {
+                    grant.once_keys.push(AbilityKey {
+                        source: source.object,
+                        set: AbilitySet::Printed(self.state[source.object].definition_id),
+                        slot: AbilitySlot::Static(source.index),
+                    });
+                } else {
+                    grant.unlimited = true;
+                }
+            }
+            ControlFlow::Continue(())
+        });
+        grants
     }
 
     pub(crate) fn library_top_access(&self) -> [LibraryTopAccess; 2] {
@@ -1490,6 +1581,7 @@ impl Game {
     ) -> LibraryTopAccess {
         if self
             .state
+            .knowledge
             .library_top_announcement
             .as_ref()
             .is_some_and(|announcement| {
@@ -1504,6 +1596,9 @@ impl Game {
 
     #[inline]
     pub(super) fn library_top_access_for(&self, owner: PlayerId) -> LibraryTopAccess {
+        if !self.may_have_board_feature(BoardFeature::Visibility) {
+            return LibraryTopAccess::Hidden;
+        }
         self.visible_library_top_access(
             owner,
             self.with_layer_board(|board| board.play_rules[owner.0].library_top),
@@ -1512,14 +1607,6 @@ impl Game {
 
     pub(crate) fn looks_at_library_top(&self, owner: PlayerId) -> bool {
         self.library_top_access_for(owner) != LibraryTopAccess::Hidden
-    }
-
-    pub(crate) fn sees_library_top(&self, viewer: PlayerId, owner: PlayerId) -> bool {
-        match self.library_top_access_for(owner) {
-            LibraryTopAccess::Public => true,
-            LibraryTopAccess::Controller => self.shares_information(viewer, owner),
-            LibraryTopAccess::Hidden => false,
-        }
     }
 
     /// Debug check that the board and trigger index cached at the current
@@ -1552,7 +1639,14 @@ impl Game {
             (derived.board.clone(), derived.trigger_index.clone())
         };
         if let Some(board) = board {
-            assert_eq!(*board, self.compute_board(None), "stale layer context");
+            let fresh = self.compute_board(None);
+            // Recompute only the aggregates populated on the cached board.
+            for (seat, count) in board.land_counts.iter().enumerate() {
+                if count.get().is_some() {
+                    self.land_count_on(&fresh, PlayerId(seat));
+                }
+            }
+            assert_eq!(*board, fresh, "stale layer context");
         }
         // Building the index reads the board validated just above.
         self.derived.borrow_mut().validated = Some(writes);
@@ -1601,6 +1695,70 @@ impl Game {
             return 0;
         }
         self.with_layer_board(|board| board.global_added_colors)
+    }
+
+    #[inline]
+    pub(crate) fn has_off_battlefield_creature_types(&self) -> bool {
+        self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes)
+            || (self.state.effects.has_added_subtypes()
+                && !self.state.stack_objects.is_empty()
+                && self.stack_spell_has_added_subtypes())
+    }
+
+    /// A spell cast under a permission that adds creature types (The Tomb of
+    /// Aclazotz) is that type on the stack too (CR 400.7a, 613.1d).
+    fn stack_spell_has_added_subtypes(&self) -> bool {
+        self.state.stack_objects.iter().any(|stacked| {
+            matches!(stacked, crate::state::stack_object::StackObject::Spell(spell)
+                if self.object_added_subtypes(spell.object).next().is_some())
+        })
+    }
+
+    fn object_added_subtypes(&self, object: ObjectId) -> impl Iterator<Item = &SubtypeId> {
+        let effects = &self.state.effects;
+        effects
+            .has_added_subtypes()
+            .then(|| effects.on(object))
+            .into_iter()
+            .flatten()
+            .filter_map(|effect| match &effect.modification {
+                Modification::AddSubtypes(types) => Some(types),
+                _ => None,
+            })
+            .flatten()
+    }
+
+    /// Subtypes a creature card outside the battlefield (or a creature spell)
+    /// has once a global creature type addition applies, when that changes
+    /// its printed ones (CR 613.1d). `None` when nothing is added.
+    pub(crate) fn effective_off_battlefield_subtypes(
+        &self,
+        object: ObjectId,
+    ) -> Option<Vec<SubtypeId>> {
+        let added = self.live_added_subtypes(object);
+        (!added.is_empty()).then(|| {
+            let mut all = self.state[object].subtypes.clone();
+            all.extend(added);
+            all
+        })
+    }
+
+    fn live_added_subtypes(&self, object: ObjectId) -> Vec<SubtypeId> {
+        let card = &self.state[object];
+        if self.is_face_down_in_exile(object) || !card.types.is_creature() {
+            return Vec::new();
+        }
+        let mut added = self.added_spell_types(object, None);
+        added.retain(|t| !card.has_subtype(t));
+        added
+    }
+
+    /// Both players' [`Self::off_battlefield_creature_types`], read together.
+    pub(crate) fn all_off_battlefield_creature_types(&self) -> [Vec<SubtypeId>; 2] {
+        if !self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes) {
+            return Default::default();
+        }
+        self.with_layer_board(|board| board.off_battlefield_creature_types.clone())
     }
 
     pub(crate) fn global_color_sources(&self, id: ObjectId) -> Vec<String> {
@@ -1752,10 +1910,8 @@ impl Game {
         }
         let present = scan();
         // Extra restrictions can read live status or the asking source.
-        let exact = CardPredicate {
-            named: predicate.named.clone(),
-            ..CardPredicate::card_type(crate::state::card::CardType::Artifact)
-        };
+        let exact = CardPredicate::card_type(crate::state::card::CardType::Artifact)
+            .with(|fields| fields.named = predicate.fast().named);
         if *predicate == exact {
             let mut derived = self.derived.borrow_mut();
             let slot = &mut derived.totals_mut().named_artifact;
@@ -1783,7 +1939,7 @@ impl Game {
             let count = self.count_battlefield_matching(controller, predicate, asker);
             u8::try_from(count).unwrap_or(u8::MAX)
         };
-        if predicate.reads_source() {
+        if predicate.reads(PredicateDomain::SOURCE) {
             return scan();
         }
         let cached = self
@@ -1973,7 +2129,7 @@ impl Game {
                 && ability.has_dynamic_mana_output()
                 && ability.mana_exile().is_none()
             {
-                let mut frame = EffectFrame::new(permanent.controller, Vec::new());
+                let mut frame = Frame::new(permanent.controller, Vec::new());
                 frame.bind_source(Some(permanent.object), Some(permanent.object));
                 ability.mana_parts().and_then(|(output, _)| {
                     self.current_mana_output(output, &frame, permanent.chosen.as_deref())
@@ -2054,6 +2210,7 @@ impl Game {
         debug_assert!(!matches!(
             condition,
             Condition::Compare { .. }
+                | Condition::IsPrime(_)
                 | Condition::ControlsDistinctNamesAtLeast { .. }
                 | Condition::AllOf(_)
                 | Condition::AnyOf(_)
@@ -2101,13 +2258,23 @@ impl Game {
             return self.permanent_matches_predicate(id, predicate, asker);
         }
         self.with_predicate_source(asker, predicate, |source| {
-            let added_colors = if predicate.reads_colors() {
+            let added_colors = if predicate.reads(PredicateDomain::COLORS) {
                 self.global_added_colors()
             } else {
                 0
             };
-            let matches = self
-                .off_battlefield_matcher(predicate, source, added_colors, |id| self.object_pt(id));
+            let creature_types = if predicate.reads(PredicateDomain::SUBTYPES) {
+                self.all_off_battlefield_creature_types()
+            } else {
+                Default::default()
+            };
+            let matches = self.off_battlefield_matcher(
+                predicate,
+                source,
+                added_colors,
+                &creature_types,
+                |id| self.object_pt(id),
+            );
             matches(object)
         })
     }
@@ -2120,34 +2287,37 @@ impl Game {
         predicate: &CardPredicate,
         view: impl FnOnce(PermanentId) -> Option<&'a Characteristics>,
     ) -> Option<PredicateSource<'a>> {
-        if !predicate.reads_source() {
+        if !predicate.reads(PredicateDomain::SOURCE) {
             return None;
         }
         if let Asker::PendingSpell(face) = asker {
             return Some(PredicateSource {
-                name: &face.name,
+                name: face.name,
                 chosen: None,
                 exiled_name: None,
                 exiled_card_types: None,
                 legendary_name_you_control: None,
+                other_permanent_named: None,
+                lands_you_control: None,
                 token_name_you_control: None,
+                room_name_you_control: None,
+                combat: Some(self),
                 power: None,
                 controller: None,
                 object: None,
                 mana_spent: None,
                 colors: face.color_bits() | self.global_added_colors(),
+                attached: None,
+                grantor: None,
             });
         }
         let object = asker.object()?;
         let permanent = self.state.permanent_of(object);
         let view = permanent.and_then(view);
         let name = view
-            .map(|view| view.name.as_str())
-            .or_else(|| {
-                self.object_lki(object)
-                    .map(|lki| lki.battlefield.name.as_str())
-            })
-            .unwrap_or_else(|| self.state.source_base(object).1.name.as_str());
+            .map(|view| view.name)
+            .or_else(|| self.object_lki(object).map(|lki| lki.battlefield.name))
+            .unwrap_or_else(|| self.state.source_base(object).1.name);
         let entry_choice = || match permanent {
             Some(id) => self.live_permanent(id).chosen.as_deref(),
             None => self
@@ -2162,7 +2332,7 @@ impl Game {
         };
         let chosen = match asker {
             Asker::Entering(_, chosen) => Some(chosen),
-            Asker::Frame(frame) => frame.chosen_value.as_deref().or_else(entry_choice),
+            Asker::Frame(frame) => frame.scope().chosen_value.as_deref().or_else(entry_choice),
             _ => entry_choice(),
         };
         Some(PredicateSource {
@@ -2171,30 +2341,26 @@ impl Game {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            other_permanent_named: None,
+            lands_you_control: None,
             token_name_you_control: None,
-            power: matches!(
-                predicate.source_relation,
-                Some(
-                    crate::state::predicate::SourceRelation::ManaValueAtMostSourcePower
-                        | crate::state::predicate::SourceRelation::ManaValueEqualsSourcePower
-                        | crate::state::predicate::SourceRelation::PowerGreaterThanSource
-                        | crate::state::predicate::SourceRelation::PowerLessThanSource
-                        | crate::state::predicate::SourceRelation::PowerAtMostSource
-                )
-            )
-            .then(|| {
-                view.map(|view| view.power)
-                    .or_else(|| self.object_lki(object).map(|lki| lki.power))
-            })
-            .flatten(),
+            room_name_you_control: None,
+            combat: Some(self),
+            power: predicate
+                .reads(PredicateDomain::SOURCE_POWER)
+                .then(|| {
+                    view.map(|view| view.power)
+                        .or_else(|| self.object_lki(object).map(|lki| lki.power))
+                })
+                .flatten(),
             controller: match asker {
-                Asker::Frame(frame) => Some(frame.controller),
+                Asker::Frame(frame) => Some(frame.actor),
                 _ => permanent
                     .map(|id| self.live_permanent(id).controller)
                     .or_else(|| self.object_lki(object).map(|lki| lki.controller)),
             },
             object: Some(object),
-            colors: if predicate.reads_colors() {
+            colors: if predicate.reads(PredicateDomain::COLORS) {
                 match view {
                     Some(view) => crate::state::mana::Color::bits(&view.colors),
                     // A departed object reads its last known colors (CR 608.2h).
@@ -2221,16 +2387,33 @@ impl Game {
             } else {
                 0
             },
-            mana_spent: (predicate.source_relation
-                == Some(crate::state::predicate::SourceRelation::ManaValueAtMostManaSpentToCast))
-            .then(|| match asker {
-                // An entering spell's payment rides its frame (CR 601.2h).
-                Asker::Frame(frame) => i32::from(frame.spent.total()),
-                _ => self.source_spent_to_cast(
-                    object,
-                    &crate::state::ability::EffectValue::ManaSpentToCast { color: None },
-                ),
-            }),
+            mana_spent: predicate
+                .reads(PredicateDomain::MANA_SPENT)
+                .then(|| match asker {
+                    // An entering spell's payment rides its frame (CR 601.2h).
+                    Asker::Frame(frame) => i32::from(frame.env.spent.total()),
+                    _ => self.source_spent_to_cast(
+                        object,
+                        &crate::state::ability::EffectValue::ManaSpentToCast {
+                            color: None,
+                            from: None,
+                        },
+                    ),
+                }),
+            grantor: match asker {
+                Asker::Frame(frame) => frame.env.grantor,
+                _ => None,
+            },
+            attached: if predicate.reads(PredicateDomain::ATTACHMENT) {
+                match permanent {
+                    Some(id) => self.live_permanent(id).attached_object(),
+                    None => self
+                        .object_lki(object)
+                        .and_then(|lki| lki.attached_to?.object()),
+                }
+            } else {
+                None
+            },
         })
     }
 
@@ -2269,7 +2452,7 @@ impl Game {
         let Some(linked) = linked else {
             return matches(Some(source));
         };
-        let exiled_name = |name: &str| {
+        let exiled_name = |name: NameId| {
             self.linked_exiled_cards(linked)
                 .any(|card| card.name == name)
         };
@@ -2299,11 +2482,6 @@ impl Game {
         )
     }
 
-    pub(crate) fn drawn_this_turn(&self, viewer: PlayerId, object: ObjectId) -> bool {
-        self.state.turn.drawn_this_turn.contains(&object)
-            && self.shares_information(viewer, self.state[object].owner)
-    }
-
     pub(crate) fn graveyard_arrival(
         &self,
         object: ObjectId,
@@ -2324,36 +2502,103 @@ impl Game {
         predicate: &'a CardPredicate,
         source: Option<PredicateSource<'a>>,
         added_colors: u8,
+        creature_types: &'a [Vec<SubtypeId>; 2],
         pt: impl Fn(ObjectId) -> (i32, i32) + 'a,
     ) -> impl Fn(ObjectId) -> bool + 'a {
-        let reads_mana_value = predicate.reads_mana_value();
-        let reads_pt = predicate.reads_pt();
-        let reads_arrival = predicate.reads_graveyard_arrival();
-        let reads_warped = predicate.reads_warped();
+        let reads_mana_value = predicate.reads(PredicateDomain::MANA_VALUE);
+        let reads_pt = predicate.reads(PredicateDomain::PT);
+        let reads_arrival = predicate.reads(PredicateDomain::GRAVEYARD_ARRIVAL);
+        let reads_warped = predicate.reads(PredicateDomain::WARPED);
+        let reads_subtypes = predicate.reads(PredicateDomain::SUBTYPES);
+        let global_types = reads_subtypes && creature_types.iter().any(|types| !types.is_empty());
+        let check_types =
+            reads_subtypes && (global_types || self.state.effects.has_added_subtypes());
         move |id| {
             let object = &self.state[id];
-            predicate.matches_printing_with_source(
-                Some(id),
-                |kind| {
-                    self.state
-                        .object_counters
-                        .get(&id)
-                        .is_some_and(|counters| counters.get(kind) > 0)
-                },
-                object,
-                object.kind(),
-                if reads_mana_value {
-                    self.object_mana_value(id)
+            let hidden = self.is_face_down_in_exile(id);
+            let added_subtypes = if check_types && !hidden {
+                let global = if global_types {
+                    let player = self.spell_controller(id).unwrap_or(object.owner);
+                    creature_types[player.0].as_slice()
                 } else {
-                    0
+                    &[]
+                };
+                self.added_creature_types(id, global)
+            } else {
+                Cow::Borrowed(&[][..])
+            };
+            predicate.matches(
+                &PrintedTarget {
+                    face: object,
+                    kind: object.kind(),
+                    candidate: Some(id),
+                    has_counter: &|kind| {
+                        self.state
+                            .object_counters
+                            .get(&id)
+                            .is_some_and(|counters| counters.get(kind) > 0)
+                    },
+                    mana_value: if reads_mana_value {
+                        self.object_mana_value(id)
+                    } else {
+                        0
+                    },
+                    pt: if reads_pt { pt(id) } else { (0, 0) },
+                    arrival: self.graveyard_arrival(id, reads_arrival),
+                    warped: reads_warped && self.is_warped(id),
+                    face_down: object.is_face_down() || hidden,
+                    added_colors,
+                    added_subtypes: &added_subtypes,
                 },
-                if reads_pt { pt(id) } else { (0, 0) },
-                self.graveyard_arrival(id, reads_arrival),
-                reads_warped && self.is_warped(id),
                 source.as_ref(),
-                added_colors,
             )
         }
+    }
+
+    /// Combine global and spell-specific grants without copying the common case.
+    fn added_creature_types<'t>(
+        &self,
+        object: ObjectId,
+        global: &'t [SubtypeId],
+    ) -> Cow<'t, [SubtypeId]> {
+        let mut types = Cow::Borrowed(global);
+        for added in self.object_added_subtypes(object) {
+            if !types.contains(added) {
+                types.to_mut().push(*added);
+            }
+        }
+        types
+    }
+
+    /// Creature types a creature spell's controller's statics give it. A spell
+    /// not yet on the stack is controlled by `caster` (CR 601.2a); without one,
+    /// a departed spell without LKI keeps its owner from provenance (CR 400.7).
+    #[inline]
+    pub(crate) fn spell_creature_types(
+        &self,
+        object: ObjectId,
+        caster: Option<PlayerId>,
+    ) -> Vec<SubtypeId> {
+        if !self.has_off_battlefield_creature_types() {
+            return Vec::new();
+        }
+        self.added_spell_types(object, caster)
+    }
+
+    fn added_spell_types(&self, object: ObjectId, caster: Option<PlayerId>) -> Vec<SubtypeId> {
+        if !self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes) {
+            return self.added_creature_types(object, &[]).into_owned();
+        }
+        let controller = self.spell_controller(object).or(caster).unwrap_or_else(|| {
+            self.state
+                .objects
+                .provenance(object)
+                .map_or_else(|| self.state[object].owner, |(_, owner, _)| owner)
+        });
+        self.with_layer_board(|board| {
+            self.added_creature_types(object, &board.off_battlefield_creature_types[controller.0])
+                .into_owned()
+        })
     }
 
     pub(super) fn exhaust_reuse_available(&self, player: PlayerId) -> bool {
@@ -2483,21 +2728,29 @@ impl Game {
 
     pub(super) fn card_this_way_matches(
         &self,
-        frame: &EffectFrame,
+        frame: &Frame,
         object: ObjectId,
         predicate: &CardPredicate,
         asker: Asker<'_>,
     ) -> bool {
         // An unrevealed discard to a hidden zone has no known characteristics (CR 701.9c).
-        if frame.hidden_this_way.contains(&object) {
+        if frame.results().hidden_this_way.contains(&object) {
             return *predicate == CardPredicate::default();
+        }
+        // "Revealed this way" reads the printed card, not the face-down mask.
+        if self
+            .state
+            .object(object)
+            .is_ok_and(|card| card.is_face_down())
+        {
+            return self.printing_matches_predicate(object, predicate, asker);
         }
         self.recorded_object_matches_predicate(object, predicate, asker)
     }
 
     /// A recorded event can still ask what its departed card was. Read the
     /// retained base and LKI independently of the object's later appearances.
-    pub(super) fn recorded_object_matches_predicate(
+    pub(crate) fn recorded_object_matches_predicate(
         &self,
         object: ObjectId,
         predicate: &CardPredicate,
@@ -2528,26 +2781,20 @@ impl Game {
             .objects
             .provenance(object)
             .expect("recorded provenance");
-        let pt = if predicate.reads_pt() {
+        let pt = if predicate.reads(PredicateDomain::PT) {
             self.printed_pt(printing, owner)
         } else {
             (0, 0)
         };
         self.with_predicate_source(asker, predicate, |source| {
-            predicate.matches_printing_with_source(
-                Some(object),
-                |_| false,
-                printing,
-                kind,
-                printing
-                    .mana_cost
-                    .as_ref()
-                    .map_or(0, |cost| cost.mana_value),
-                pt,
-                None,
-                false,
+            predicate.matches(
+                &PrintedTarget {
+                    candidate: Some(object),
+                    pt,
+                    added_colors: self.recorded_predicate_colors(object, predicate),
+                    ..PrintedTarget::new(printing, kind)
+                },
                 source.as_ref(),
-                self.recorded_predicate_colors(object, predicate),
             )
         })
     }
@@ -2560,12 +2807,79 @@ impl Game {
         predicate: &CardPredicate,
         asker: Asker<'_>,
     ) -> bool {
+        // Exclude only the spell that became this permanent. Blinking or
+        // recasting creates a new object (CR 400.7).
+        if predicate.source_relation() == Some(crate::state::predicate::SourceRelation::Other)
+            && asker
+                .object()
+                .and_then(|source| self.state.spell_entry(source))
+                .is_some_and(|entry| entry.cast_spell == Some(cast.object))
+        {
+            return false;
+        }
         self.recorded_spell_matches_predicate(cast.object, cast.profile, predicate, asker)
+    }
+
+    /// Unidentified and recorded casts for one seat (CR 601.2i). A referee's
+    /// unidentified casts satisfy only an unrestricted spell predicate.
+    fn matching_casts_this_turn<'a>(
+        &'a self,
+        seat: PlayerId,
+        predicate: &'a CardPredicate,
+        excluded: Option<ObjectId>,
+        asker: Asker<'a>,
+    ) -> (usize, impl Iterator<Item = &'a RecordedCast> + 'a) {
+        let casts = &self.state.turn.casts;
+        let unrestricted = predicate.is_default();
+        let unidentified = if unrestricted {
+            casts.unidentified[seat.0] as usize
+        } else {
+            0
+        };
+        let recorded = casts.this_turn[seat.0].iter().filter(move |&&cast| {
+            Some(cast.object) != excluded
+                && (unrestricted || self.recorded_cast_matches_predicate(cast, predicate, asker))
+        });
+        (unidentified, recorded)
+    }
+
+    pub(super) fn spells_cast_this_turn(
+        &self,
+        seat: PlayerId,
+        predicate: &CardPredicate,
+        excluded: Option<ObjectId>,
+        asker: Asker<'_>,
+    ) -> usize {
+        let (unidentified, recorded) =
+            self.matching_casts_this_turn(seat, predicate, excluded, asker);
+        let count = if excluded.is_none() && predicate.is_default() {
+            self.state.turn.casts.this_turn[seat.0].len()
+        } else {
+            recorded.count()
+        };
+        unidentified + count
+    }
+
+    /// Creature types a global addition gives a spell or card (CR 613.1d);
+    /// a departed spell keeps its controller's.
+    fn recorded_predicate_subtypes(
+        &self,
+        object: ObjectId,
+        predicate: &CardPredicate,
+    ) -> Vec<SubtypeId> {
+        if !predicate.reads(PredicateDomain::SUBTYPES) || !self.has_off_battlefield_creature_types()
+        {
+            Vec::new()
+        } else if self.state.live(object).is_some() {
+            self.live_added_subtypes(object)
+        } else {
+            self.added_spell_types(object, None)
+        }
     }
 
     /// Departed spells keep their stack colors (CR 608.2h).
     fn recorded_predicate_colors(&self, object: ObjectId, predicate: &CardPredicate) -> u8 {
-        if !predicate.reads_colors() {
+        if !predicate.reads(PredicateDomain::COLORS) {
             return 0;
         }
         self.state.spell_lki.get(&object).map_or_else(
@@ -2629,6 +2943,7 @@ impl Game {
                 kind,
                 source.as_ref(),
                 self.recorded_predicate_colors(object, predicate),
+                &self.recorded_predicate_subtypes(object, predicate),
             )
         })
     }
@@ -3209,21 +3524,12 @@ impl Game {
         object: ObjectId,
         cast: &crate::flow::game::CastChoices,
     ) -> bool {
-        self.has_instant_timing_with_rules(player, object, cast, None)
-    }
-
-    pub(super) fn has_instant_timing_with_rules(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: &crate::flow::game::CastChoices,
-        rules: Option<&PlayerPlayRules>,
-    ) -> bool {
-        let granted_flash = cast.route.is_some()
-            && self
-                .cast_play_permission(object, cast)
-                .is_some_and(|permission| permission.terms().flash);
-        self.has_instant_timing_with_flash(player, object, cast, granted_flash, rules)
+        let granted_flash = self.granted_flash(
+            object,
+            cast,
+            self.cast_play_permission(object, cast).as_ref(),
+        );
+        self.has_instant_timing_with_flash(player, object, cast, granted_flash, None)
     }
 
     pub(super) fn has_instant_timing_with_flash(
@@ -3254,10 +3560,6 @@ impl Game {
         };
         let instant = cast.announced_costs.has_flash_surcharge()
             || granted_flash
-            || ((cast.route.is_some()
-                || cast.alternative.is_some()
-                || cast.window_keyword.is_some())
-                && self.cast_sneaks(object, cast))
             || spell.is_instant_speed()
             || (!spell.types.is_land()
                 && rules.map_or_else(
@@ -3328,17 +3630,30 @@ impl Game {
         announced_x: Option<i32>,
         remembered: &[crate::state::binding::ObjectBinding],
     ) -> bool {
+        let has_frame = !remembered.is_empty() || matches!(triggering, Some(Target::StackSpell(_)));
         debug_assert!(
-            condition.needs().fits(ValueNeeds {
-                announced_x: announced_x.is_some(),
-                remembered: !remembered.is_empty(),
-                ..ValueNeeds::SOURCE.union(ValueNeeds::TRIGGERING)
-            }),
+            condition.needs().fits(
+                ValueNeeds::SOURCE
+                    .union(ValueNeeds::TRIGGERING)
+                    .union(ValueNeeds::FRAME.when(has_frame))
+                    .union(ValueNeeds::ANNOUNCED_X.when(announced_x.is_some()))
+                    .union(ValueNeeds::REMEMBERED.when(!remembered.is_empty()))
+            ),
             "intervening-if condition needs more than its source and event: {condition:?}"
         );
-        // CR 603.4: the batch members are "those creatures" the condition reads.
-        let frame =
-            (!remembered.is_empty()).then(|| EffectFrame::for_remembered(controller, remembered));
+        // CR 603.4: the batch members are "those creatures" the condition reads,
+        // and the triggering spell is the object a cast-history count is
+        // measured against (CR 601.2i).
+        let frame = has_frame.then(|| {
+            Frame::for_remembered(
+                super::decision::FrameEnv {
+                    context: triggering,
+                    source_identity: Some(crate::state::game_object::AbilitySource::exact(source)),
+                    ..super::decision::FrameEnv::new(controller)
+                },
+                remembered,
+            )
+        });
         self.condition_holds(
             condition,
             controller,
@@ -3357,7 +3672,7 @@ impl Game {
         &self,
         condition: &Condition,
         controller: PlayerId,
-        frame: Option<&EffectFrame>,
+        frame: Option<&Frame>,
     ) -> bool {
         self.condition_holds(
             condition,
@@ -3365,8 +3680,8 @@ impl Game {
             frame,
             frame.and_then(|frame| frame.source_ref()),
             frame.map(|frame| super::value::TriggeringContext {
-                target: frame.context,
-                announced_x: Some(frame.x),
+                target: frame.env.context,
+                announced_x: Some(frame.env.x),
             }),
         )
     }
@@ -3378,7 +3693,7 @@ impl Game {
         &self,
         condition: &Condition,
         controller: PlayerId,
-        frame: Option<&EffectFrame>,
+        frame: Option<&Frame>,
         source: Option<ObjectId>,
         triggering: Option<super::value::TriggeringContext>,
     ) -> bool {
@@ -3391,7 +3706,7 @@ impl Game {
         &self,
         condition: &Condition,
         controller: PlayerId,
-        frame: Option<&EffectFrame>,
+        frame: Option<&Frame>,
         source: Option<ObjectId>,
         triggering: Option<super::value::TriggeringContext>,
         announced: Option<&crate::state::stack_object::AnnouncedCosts>,
@@ -3401,7 +3716,7 @@ impl Game {
         let source_permanent = || source_id().and_then(|id| self.state.permanents[id].as_ref());
         let announced_costs = || match frame {
             _ if announced.is_some() => announced,
-            Some(frame) => Some(&frame.announced_costs),
+            Some(frame) => Some(&frame.env.announced_costs),
             None => source.and_then(|object| {
                 self.spell_on_stack(object)
                     .map(|spell| &spell.announced_costs)
@@ -3412,7 +3727,6 @@ impl Game {
                     })
             }),
         };
-        let paid = |kind| announced_costs().is_some_and(|costs| costs.paid_count(kind) > 0);
         let asker = frame
             .filter(|frame| frame.source().is_some())
             .map_or_else(|| Asker::if_present(source), Asker::Frame);
@@ -3425,6 +3739,13 @@ impl Game {
                     .next()
                     .is_some()
             }),
+            Condition::IsPrime(value) => {
+                let read = match frame {
+                    Some(frame) => self.effect_value(value, frame),
+                    None => self.bound_value(value, controller, source, triggering),
+                };
+                is_prime(read)
+            }
             Condition::Compare { left, op, right } => {
                 if condition.is_default_attacked_this_turn() {
                     return self.state.turn.history[controller.0].attacked;
@@ -3443,6 +3764,9 @@ impl Game {
                 self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
             }
             Condition::BeforeCombatDamage => self.state.turn.before_combat_damage_step(),
+            Condition::DuringUntapStep => {
+                self.state.turn.current_step_kind() == crate::flow::turn::StepKind::Untap
+            }
             Condition::DuringEndStep => {
                 self.state.turn.current_step_kind() == crate::flow::turn::StepKind::End
             }
@@ -3480,25 +3804,42 @@ impl Game {
             Condition::AnyGraveyardAtLeast { count } => [PlayerId(0), PlayerId(1)]
                 .into_iter()
                 .any(|player| self.state.zones.size(ZoneType::Graveyard, player) >= *count),
-            Condition::ControlsDistinctNamesAtLeast { count, predicate } => {
-                if *count == 1 && predicate.named.as_deref().is_some_and(|name| !name.is_empty())
-                    && predicate.card_type == Some(crate::state::card::CardType::Artifact)
+            Condition::ControlsDistinctNamesAtLeast {
+                count,
+                predicate,
+                split_names,
+            } => {
+                if *count == 1 && predicate.fast().named.is_some_and(|name| !name.is_empty())
+                    && predicate.fast().card_type == Some(crate::state::card::CardType::Artifact)
                 {
                     return self.controls_named_artifact(controller, predicate, asker);
                 }
                 self.with_layer_board(|board| {
-                    board.distinct_permanent_names(self, controller, predicate, asker, *count)
-                        == *count
+                    board.distinct_object_names(
+                        self,
+                        controller,
+                        predicate,
+                        asker,
+                        *count,
+                        *split_names,
+                    ) == *count
                 })
             }
             Condition::UnspentManaAtLeast { count } => {
                 u32::from(self.pooled_mana(controller).total()) >= *count
             }
-            Condition::CastThisTurn { who, spell } => [PlayerId(0), PlayerId(1)]
+            Condition::CastThisTurn {
+                who,
+                spell,
+                from_hand,
+            } => [PlayerId(0), PlayerId(1)]
                 .into_iter()
                 .filter(|&player| who.includes(controller, player))
                 .flat_map(|player| &self.state.turn.casts.this_turn[player.0])
-                .any(|&cast| self.recorded_cast_matches_predicate(cast, spell, asker)),
+                .any(|&cast| {
+                    (!from_hand || !cast.outside_hand)
+                        && self.recorded_cast_matches_predicate(cast, spell, asker)
+                }),
             Condition::FirstSpellOfGame => {
                 let casts = &self.state.turn.casts;
                 !casts.cast_in_earlier_turn[controller.0]
@@ -3519,11 +3860,11 @@ impl Game {
                 });
                 casts.times_cast_named(controller, name) > u8::from(own)
             }
-            Condition::CastAnotherThisTurn(predicate) => self.state.turn.casts.this_turn
-                [controller.0]
-                .iter()
-                .filter(|cast| Some(cast.object) != source)
-                .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
+            Condition::CastAnotherThisTurn(predicate) => {
+                let (unidentified, mut recorded) =
+                    self.matching_casts_this_turn(controller, predicate, source, asker);
+                unidentified > 0 || recorded.next().is_some()
+            }
             Condition::AttackedThisCombat { count, predicate } => {
                 self.state.turn.active_player == controller
                     && self.state.combat.as_ref().is_some_and(|combat| {
@@ -3547,14 +3888,9 @@ impl Game {
                 })
             }
             Condition::RememberedAttackersAtYou(at_least) => frame.is_none_or(|frame| {
-                let at_you = |target| match target {
-                    AttackTarget::Player(player) => player == controller,
-                    AttackTarget::Permanent(object) => {
-                        self.source_controller(object) == Some(controller)
-                    }
-                };
+                let at_you = |target| self.attack_target_is_player_or_planeswalker(target, controller);
                 let count = frame
-                    .remembered
+                    .scope().remembered
                     .iter()
                     .map(|binding| binding.object)
                     .filter(|&object| match self.state.permanent_of(object) {
@@ -3567,6 +3903,7 @@ impl Game {
                                 .any(|&(row, target)| row == id && target.is_some_and(at_you))
                         }),
                     })
+                    .take(usize::from(*at_least))
                     .count();
                 count >= usize::from(*at_least)
             }),
@@ -3637,18 +3974,20 @@ impl Game {
                             )
                     }
                     None => frame
-                        .and_then(|frame| frame.spent.cast_origin())
+                        .and_then(|frame| frame.env.spent.cast_origin())
                         .or_else(|| self.state.spell_entry(object).and_then(|entry| entry.cast_origin()))
                         .is_some_and(|from| {
                             self.cast_from_matches(object, controller, from, *zone, *owner)
                         }),
                 })
             }
-            Condition::AsCast(_) => frame.is_some_and(|frame| frame.cast_condition_met),
+            Condition::AsCast(_) => frame.is_some_and(|frame| frame.env.cast_conditions.met()),
             Condition::Kicked => announced_costs().is_some_and(|costs| costs.has_optional_additional_cost()),
-            Condition::GiftPromised => paid(AdditionalCostKind::Gift),
-            Condition::OffspringPaid => paid(AdditionalCostKind::Offspring),
-            Condition::AdditionalCostPaid(kind) => paid(*kind),
+            Condition::GiftPromised | Condition::OffspringPaid | Condition::AdditionalCostPaid(_) => {
+                condition.additional_cost_paid().is_some_and(|kind| {
+                    announced_costs().is_some_and(|costs| costs.paid_count(kind) > 0)
+                })
+            }
             Condition::PaidToward(toward) => frame.map_or_else(
                 || {
                     source.is_some_and(|object| match self.spell_on_stack(object) {
@@ -3660,7 +3999,7 @@ impl Game {
                             .is_some_and(|paid| paid.paid_toward(*toward)),
                     })
                 },
-                |frame| frame.spent.paid_toward(*toward),
+                |frame| frame.env.spent.paid_toward(*toward),
             ),
             Condition::CastWithKeyword(keyword) => frame.map_or_else(
                 || {
@@ -3672,17 +4011,17 @@ impl Game {
                             .is_some_and(|entry| entry.was_cast_with(*keyword)),
                     })
                 },
-                |frame| frame.spent.was_cast_with(*keyword),
+                |frame| frame.env.spent.was_cast_with(*keyword),
             ),
             Condition::AllTargetsLegal => frame.is_some_and(|frame| {
-                !frame.targets.is_empty() && frame.targets.iter().all(|slot| slot.legal)
+                !frame.targets.slots.is_empty() && frame.targets.slots.iter().all(|slot| slot.legal)
             }),
             Condition::TargetMatches {
                 whose,
                 another,
                 predicate,
             } => frame
-                .and_then(EffectFrame::primary_target)
+                .and_then(Frame::primary_target)
                 .is_some_and(|target| match target {
                     Target::Permanent(id) => {
                         let allows = |object, target_controller, owner| {
@@ -3753,6 +4092,12 @@ impl Game {
             Condition::SourceAttacking => {
                 source_permanent().is_some_and(|permanent| permanent.attacking)
             }
+            Condition::SourceAttackedThisCombat => source.is_some_and(|object| {
+                self.state
+                    .combat
+                    .as_ref()
+                    .is_some_and(|combat| combat.attacked.contains(&object))
+            }),
             Condition::SourceOnBattlefield => source_permanent().is_some(),
             Condition::SourceSuspended => source.is_some_and(|object| self.is_suspended(object)),
             Condition::SourceTapped => source_permanent()
@@ -3798,22 +4143,28 @@ impl Game {
                     |lki| self.lki_matches_predicate(lki, predicate, asker),
                 ).unwrap_or(false))
             }
-            Condition::Moved => frame.is_some_and(|frame| !frame.moved.is_empty()),
-            Condition::MovedMatching { whose, predicate } => frame.is_some_and(|frame| {
+            Condition::Moved => frame.is_some_and(|frame| !frame.results().moved.is_empty()),
+            Condition::MovedMatching {
+                whose,
+                another,
+                predicate,
+            } => frame.is_some_and(|frame| {
                 frame
-                    .moved_from
+                    .results().moved_from
                     .iter()
+                    .filter(|departure| !(*another && Some(departure.object) == source))
                     .filter_map(|departure| self.object_lki(departure.object))
                     .any(|lki| {
                         whose.matches(controller, lki.controller, || Some(lki.owner))
                             && self.lki_matches_predicate(lki, predicate, asker)
                     })
             }),
-            Condition::WonFlip => frame.is_some_and(|frame| frame.heads > 0),
-            Condition::CountersPut => frame.is_some_and(|frame| frame.counters_put),
+            Condition::WonFlip => frame.is_some_and(|frame| frame.results().heads > 0),
+            Condition::Suspected => frame.is_some_and(|frame| frame.results().suspected),
+            Condition::CountersPut => frame.is_some_and(|frame| frame.results().counters_put),
             Condition::CardsThisWayMatch(predicate) => frame.is_some_and(|frame| {
                 frame
-                    .this_way
+                    .results().this_way
                     .iter()
                     .any(|object| self.card_this_way_matches(frame,*object,predicate,asker))
             }),
@@ -3859,29 +4210,44 @@ impl Game {
             Condition::ObjectsShareName { of } => frame.is_some_and(|frame| {
                 let mut owners = BTreeMap::new();
                 self.select(of, frame).into_iter().any(|object| {
-                    let view = self.state.permanent_of(object).map(|id| self.layer_view(id));
-                    // Layer views are local to this scan. Printed names live on the game.
-                    match view {
-                        Some(view) => shares_name(&mut owners, object, &view.name, |s| s.to_owned().into()),
-                        None => shares_name(&mut owners, object, &self.state[object].name, std::borrow::Cow::Borrowed),
-                    }
+                    let name = self.state.permanent_of(object).map_or_else(
+                        || self.state[object].name,
+                        |id| self.layer_view(id).name,
+                    );
+                    // Multiple target clauses can select the same object (CR 201.2).
+                    name.parts().any(|part| owners.insert(part, object).is_some_and(|other| other != object))
                 })
             }),
-            Condition::ObjectsShareCardType { of } => frame.is_some_and(|frame| {
+            Condition::ObjectsShareCardType { of, any_pair } => frame.is_some_and(|frame| {
                 let mut common = u16::MAX;
+                let mut seen = 0u16;
+                let mut distinct = Vec::new();
                 for object in self.select(of, frame) {
                     let types = self.state.permanent_of(object).map_or_else(
                         || self.state[object].types.types.clone(),
                         |permanent| self.layer_view(permanent).types.types.clone(),
                     );
-                    common &= types
+                    let mask = types
                         .iter()
                         .fold(0u16, |mask, &card_type| mask | 1u16 << (card_type as u8));
+                    if *any_pair {
+                        // Multiple target clauses can name the same object.
+                        if distinct.contains(&object) {
+                            continue;
+                        }
+                        distinct.push(object);
+                        if seen & mask != 0 {
+                            return true;
+                        }
+                        seen |= mask;
+                    } else {
+                        common &= mask;
+                    }
                 }
-                common != 0
+                !*any_pair && common != 0
             }),
             Condition::SpellManaFrom(predicate) => frame
-                .is_some_and(|frame| self.payment_mana_from(&frame.spent, predicate, asker)),
+                .is_some_and(|frame| self.payment_mana_from(&frame.env.spent, predicate, asker)),
             Condition::TriggeringSpellManaFrom(predicate) => {
                 let Some(Target::StackSpell(spell)) = triggering_target else {
                     return false;
@@ -3896,7 +4262,7 @@ impl Game {
             ),
             Condition::TargetCardExiled(predicate) => {
                 let Some(Target::GraveyardCard(object)) =
-                    frame.and_then(EffectFrame::primary_target)
+                    frame.and_then(Frame::primary_target)
                 else {
                     return false;
                 };
@@ -3954,19 +4320,27 @@ impl Game {
         })
     }
 
+    fn land_count_on(&self, board: &LayerBoard, controller: PlayerId) -> u32 {
+        *board.land_counts[controller.0].get_or_init(|| {
+            self.iter_battlefield_permanents(controller)
+                .filter(|&id| board.view(id).is_land())
+                .count() as u32
+        })
+    }
+
     /// Use the asking source's controller even after it leaves (CR 608.2b).
     /// During layer evaluation, read names from the supplied partial board.
     fn with_namesakes(
         &self,
         board: Option<&LayerBoard>,
-        token_names: Option<&OnceCell<BTreeSet<String>>>,
+        target_names: Option<&TargetNames>,
         source: Option<PredicateSource<'_>>,
         matches: impl FnOnce(Option<PredicateSource<'_>>) -> bool,
     ) -> bool {
         let Some(controller) = source.and_then(|s| s.controller) else {
             return matches(source);
         };
-        let token_name = |name: &str| {
+        let token_name = |name: NameId| {
             let lookup = |board: &LayerBoard| {
                 let mut names = self
                     .iter_battlefield_permanents(controller)
@@ -3974,18 +4348,26 @@ impl Game {
                         self.state[self.live_permanent(id).object].kind()
                             == crate::state::game_object::ObjectKind::Token
                     })
-                    .map(|id| board.view(id).name.as_str())
+                    .map(|id| board.view(id).name)
                     .filter(|name| !name.is_empty());
-                if let Some(set) = token_names {
-                    set.get_or_init(|| names.map(str::to_owned).collect())
-                        .contains(name)
+                if let Some(index) = target_names {
+                    index
+                        .tokens
+                        .get_or_init(|| {
+                            let mut keys: Vec<_> = names.map(NameId::raw).collect();
+                            keys.sort_unstable();
+                            keys.dedup();
+                            keys
+                        })
+                        .binary_search(&name.raw())
+                        .is_ok()
                 } else {
                     names.any(|candidate| candidate == name)
                 }
             };
             board.map_or_else(|| self.with_layer_board(lookup), lookup)
         };
-        let legendary_name = |name: &str| {
+        let legendary_name = |name: NameId| {
             let lookup = |board: &LayerBoard| {
                 self.iter_battlefield_permanents(controller).any(|id| {
                     let view = board.view(id);
@@ -3994,9 +4376,69 @@ impl Game {
             };
             board.map_or_else(|| self.with_layer_board(lookup), lookup)
         };
+        let lands_you_control = || {
+            let count = |board: &LayerBoard| self.land_count_on(board, controller);
+            board.map_or_else(|| self.with_layer_board(count), count)
+        };
+        let room_name = |name: NameId| {
+            let lookup = |board: &LayerBoard| {
+                self.iter_battlefield_permanents(controller).any(|id| {
+                    let view = board.view(id);
+                    view.has_subtype("Room")
+                        && view.name.parts().any(|x| name.parts().any(|y| x == y))
+                })
+            };
+            board.map_or_else(|| self.with_layer_board(lookup), lookup)
+        };
+        let other_named = |candidate, name: NameId| {
+            let lookup = |board: &LayerBoard| {
+                // Availability checks often stop after one candidate.
+                if let Some(index) = target_names.filter(|index| index.probed.replace(true)) {
+                    let owners = index.sole_owner.get_or_init(|| {
+                        let mut owners = Vec::new();
+                        for id in self.iter_battlefield_permanents(controller) {
+                            let object = self.live_permanent(id).object;
+                            for part in board.view(id).name.parts() {
+                                owners.push((part.raw(), Some(object)));
+                            }
+                        }
+                        owners.sort_unstable_by_key(|&(key, _)| key);
+                        owners.dedup_by(|next, kept| {
+                            if next.0 != kept.0 {
+                                return false;
+                            }
+                            if next.1 != kept.1 {
+                                kept.1 = None;
+                            }
+                            true
+                        });
+                        owners
+                    });
+                    return name.parts().any(|part| {
+                        owners
+                            .binary_search_by_key(&part.raw(), |&(key, _)| key)
+                            .is_ok_and(|i| owners[i].1.is_none() || owners[i].1 != candidate)
+                    });
+                }
+                let parts: smallvec::SmallVec<[NameId; 2]> = name.parts().collect();
+                self.iter_battlefield_permanents(controller).any(|id| {
+                    Some(self.live_permanent(id).object) != candidate
+                        && board
+                            .view(id)
+                            .name
+                            .parts()
+                            .any(|part| parts.contains(&part))
+                })
+            };
+            board.map_or_else(|| self.with_layer_board(lookup), lookup)
+        };
         matches(source.map(|source| PredicateSource {
+            other_permanent_named: Some(&other_named),
+            lands_you_control: Some(&lands_you_control),
             token_name_you_control: Some(&token_name),
             legendary_name_you_control: Some(&legendary_name),
+            room_name_you_control: Some(&room_name),
+            combat: Some(self),
             ..source
         }))
     }
@@ -4011,28 +4453,37 @@ impl Game {
         // A battlefield candidate reads the asking ability's linked exiles
         // too (a played land "shares a card type with the exiled card").
         let source = self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
-        let token_names = match asker {
+        let target_names = match asker {
             Asker::TargetList(_, names) => Some(names),
             _ => None,
         };
-        self.with_namesakes(Some(board), token_names, source, |source| {
+        self.with_namesakes(Some(board), target_names, source, |source| {
             self.with_linked_predicate_source(asker, source, |source| {
                 matches_view(self, id, predicate, board.view(id), source)
             })
         })
     }
 
-    /// Whether an ability's "tap [its grantor]" cost can be paid: the
-    /// granting permanent is untapped. Summoning sickness doesn't matter
-    /// (CR 302.6). True for an ability without that cost.
-    pub(crate) fn can_tap_grantor(&self, ability: &EffectiveActivation) -> bool {
-        !ability.taps_grantor()
-            || ability
+    /// Tapping a grantor ignores summoning sickness (CR 302.6). Only its
+    /// controller can sacrifice it (CR 701.21a, 101.2).
+    pub(crate) fn can_pay_grantor(&self, player: PlayerId, ability: &EffectiveActivation) -> bool {
+        use crate::state::payment::How;
+        ability.grantor_costs().all(|how| {
+            let Some(id) = ability
                 .acquired
                 .and_then(|grant| grant.attachment)
                 .and_then(|grant| self.state.permanent_of(grant.grantor))
-                .and_then(|id| self.state.permanents[id].as_ref())
-                .is_some_and(|grantor| !grantor.tapped)
+            else {
+                return false;
+            };
+            let grantor = self.live_permanent(id);
+            match how {
+                How::Tapped => !grantor.tapped,
+                How::Sacrificed => grantor.controller == player && self.can_be_sacrificed(id),
+                How::Exiled => true,
+                _ => false,
+            }
+        })
     }
 
     /// Whether a static grants `id` payment of {T} costs as though it had
@@ -4153,10 +4604,9 @@ mod cache_tests {
         grant_pt_static(
             &mut game,
             first,
-            StaticScope::you_control(CardPredicate {
-                designation: Some(RingBearer),
-                ..Default::default()
-            }),
+            StaticScope::you_control(
+                CardPredicate::default().with(|fields| fields.designation = Some(RingBearer)),
+            ),
             None,
             1,
         );
@@ -4176,7 +4626,6 @@ mod cache_tests {
 
     mod speed_and_life_reads {
         use super::*;
-        use crate::flow::layers::ReadSet;
         use crate::state::ability::{PlayerQuantity, PlayerSelector};
 
         /// A game with a cached board that reads only `reads`.
@@ -4199,11 +4648,11 @@ mod cache_tests {
         #[test]
         fn speed_and_life_revisions_are_independent() {
             let life = StateReads {
-                life: true,
+                facts: FactMask::LIFE,
                 ..StateReads::default()
             };
             let speed = StateReads {
-                speed: true,
+                facts: FactMask::SPEED,
                 ..StateReads::default()
             };
 
@@ -4222,34 +4671,34 @@ mod cache_tests {
 
         #[test]
         fn speed_reads_come_from_speed_conditions_and_quantities() {
-            let mut reads = ReadSet::default();
+            let mut reads = StateReads::default();
             reads.condition(&Condition::HasMaxSpeed);
-            assert!(reads.state.speed && !reads.state.life);
+            assert!(reads.facts.has(FactMask::SPEED) && !reads.facts.has(FactMask::LIFE));
 
-            let mut reads = ReadSet::default();
+            let mut reads = StateReads::default();
             reads.value(&EffectValue::Player {
                 who: PlayerSelector::You,
                 quantity: PlayerQuantity::Speed,
                 aggregate: Default::default(),
             });
-            assert!(reads.state.speed && !reads.state.life);
+            assert!(reads.facts.has(FactMask::SPEED) && !reads.facts.has(FactMask::LIFE));
 
-            let mut reads = ReadSet::default();
+            let mut reads = StateReads::default();
             reads.value(&EffectValue::Player {
                 who: PlayerSelector::You,
                 quantity: PlayerQuantity::LifeTotal,
                 aggregate: Default::default(),
             });
-            assert!(reads.state.life && !reads.state.speed);
+            assert!(reads.facts.has(FactMask::LIFE) && !reads.facts.has(FactMask::SPEED));
         }
     }
 
     mod history_writes {
         use super::*;
-        use crate::flow::history_reads::HistoryReads;
+        use crate::flow::history_reads::HistoryMask;
 
         /// A game with a cached board that watches only `reads`.
-        fn watching(reads: HistoryReads) -> (Game, Arc<LayerBoard>) {
+        fn watching(reads: HistoryMask) -> (Game, Arc<LayerBoard>) {
             let players =
                 ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
             let mut game = Game::new(Vec::from(players), 91, true);
@@ -4275,8 +4724,9 @@ mod cache_tests {
             let condition = Condition::CastThisTurn {
                 who: crate::state::ability::Actor::You,
                 spell: CardPredicate::noncreature(),
+                from_hand: false,
             };
-            let reads = HistoryReads::program(&condition);
+            let reads = crate::compiler::history(&condition);
             assert!(!reads.is_empty());
             let cast = |game: &mut Game| {
                 let object = game
@@ -4297,7 +4747,7 @@ mod cache_tests {
             let (mut game, _) = watching(reads);
             cast(&mut game);
             assert!(cached(&game).is_none());
-            let (mut game, board) = watching(HistoryReads::ENTRY);
+            let (mut game, board) = watching(HistoryMask::ENTRY);
             cast(&mut game);
             assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
         }
@@ -4359,7 +4809,7 @@ mod cache_tests {
 
         #[test]
         fn unwatched_write_keeps_the_board() {
-            let (mut game, board) = watching(HistoryReads::ENTRY);
+            let (mut game, board) = watching(HistoryMask::ENTRY);
             lose_life(&mut game);
             game.state.record_draw(PlayerId(0));
             assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
@@ -4367,7 +4817,7 @@ mod cache_tests {
 
         #[test]
         fn watched_write_evicts_the_board() {
-            let (mut game, _) = watching(HistoryReads::ENTRY);
+            let (mut game, _) = watching(HistoryMask::ENTRY);
             let object = game
                 .state
                 .zones
@@ -4379,19 +4829,19 @@ mod cache_tests {
 
         #[test]
         fn untyped_write_evicts_a_history_reader() {
-            let (mut game, _) = watching(HistoryReads::ENTRY);
+            let (mut game, _) = watching(HistoryMask::ENTRY);
             game.state.turn.active_drew_this_step = true;
             assert!(cached(&game).is_none());
         }
 
         #[test]
         fn overflowing_the_log_evicts_the_board() {
-            let (mut game, board) = watching(HistoryReads::ENTRY);
+            let (mut game, board) = watching(HistoryMask::ENTRY);
             for _ in 0..16 {
                 lose_life(&mut game);
             }
             assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
-            let (mut game, _) = watching(HistoryReads::ENTRY);
+            let (mut game, _) = watching(HistoryMask::ENTRY);
             for _ in 0..17 {
                 lose_life(&mut game);
             }
@@ -4400,7 +4850,7 @@ mod cache_tests {
 
         #[test]
         fn forks_carry_the_log() {
-            let (mut game, board) = watching(HistoryReads::ENTRY);
+            let (mut game, board) = watching(HistoryMask::ENTRY);
             let mut fork = game.clone();
             lose_life(&mut fork);
             assert!(Arc::ptr_eq(&board, &cached(&fork).unwrap()));
@@ -4421,7 +4871,7 @@ mod cache_tests {
     #[cfg(debug_assertions)]
     fn with_stale_board(game: &Game) {
         let mut board = game.compute_board(None);
-        board.reads.mana = !board.reads.mana;
+        board.reads.facts.include(FactMask::MANA);
         game.derived.borrow_mut().at(&game.state).board = Some(Arc::new(board));
     }
 
@@ -4435,6 +4885,46 @@ mod cache_tests {
         let mut game = opening_game();
         game.play().unwrap();
         game
+    }
+
+    #[test]
+    fn unidentified_casts_count_only_for_unrestricted_spell_queries() {
+        let players = ["a", "b"].map(|name| PlayerConfig::new(name, [("Shock".into(), 40)].into()));
+        let mut game = Game::new(Vec::from(players), 244, true);
+        let seat = PlayerId(0);
+        let object = game.state.zones.top(ZoneType::Library, seat).unwrap();
+        game.state.record_cast(
+            seat,
+            RecordedCast {
+                object,
+                profile: SpellProfile::Front,
+                outside_hand: false,
+                ordinal: 0,
+            },
+        );
+        game.state.turn.casts_mut().unidentified = [2, 0];
+        for (seat, predicate, excluded, expected) in [
+            (seat, CardPredicate::default(), None, 3),
+            (seat, CardPredicate::default(), Some(object), 2),
+            (PlayerId(1), CardPredicate::default(), None, 0),
+            (seat, CardPredicate::instant_or_sorcery(), None, 1),
+            (seat, CardPredicate::instant_or_sorcery(), Some(object), 0),
+        ] {
+            assert_eq!(
+                game.spells_cast_this_turn(seat, &predicate, excluded, Asker::Rules),
+                expected
+            );
+            assert_eq!(
+                game.condition_holds(
+                    &Condition::CastAnotherThisTurn(predicate),
+                    seat,
+                    None,
+                    excluded,
+                    None,
+                ),
+                expected > 0
+            );
+        }
     }
 
     #[test]
@@ -4576,6 +5066,47 @@ mod cache_tests {
     }
 
     #[test]
+    fn while_affected_tapped_never_starts_untapped_and_ends_on_untap() {
+        let mut game = opening_game();
+        let player = game.active_player();
+        let target = game.create_token("token.soldier", player).unwrap();
+        let object = game.permanent_object(target).unwrap();
+        let lock = |game: &mut Game| {
+            let affected = game.affected_permanent(target).unwrap();
+            game.record_continuous(
+                None,
+                None,
+                player,
+                [affected],
+                Modification::Restriction(Restriction::CantActivateAbilities),
+                EffectDuration::WhileAffectedTapped,
+            );
+            game.state
+                .effects
+                .iter()
+                .filter(|effect| effect.duration == EffectDuration::WhileAffectedTapped)
+                .count()
+        };
+        // CR 611.2b: an untapped permanent is never locked.
+        assert_eq!(lock(&mut game), 0);
+        game.tap_permanent(target, false, None);
+        assert_eq!(lock(&mut game), 1);
+        game.untap_permanent(target);
+        assert!(!game
+            .state
+            .effects
+            .iter()
+            .any(|effect| effect.affects_object(object)));
+        // Tapping it again does not bring the lock back.
+        game.tap_permanent(target, false, None);
+        assert!(!game
+            .state
+            .effects
+            .iter()
+            .any(|effect| effect.duration == EffectDuration::WhileAffectedTapped));
+    }
+
+    #[test]
     fn may_not_untap_resumes_without_repeating_the_start_of_untap() {
         let mut game = opening_game();
         let player = game.active_player();
@@ -4665,6 +5196,62 @@ mod cache_tests {
     }
 
     #[test]
+    fn tomb_spell_subtypes_stack_with_the_casters_global_types() {
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Gray Ogre".into(), 20)].into()));
+        let mut game = Game::new(Vec::from(players), 708, false);
+        game.keep_opening_hands();
+        let caster = PlayerId(0);
+        let [other, tomb] = [PlayerId(1), caster].map(|owner| {
+            let hand = game.state.zones.top(ZoneType::Hand, owner).unwrap();
+            game.announce_spell_on_stack(caster, hand, Default::default())
+                .unwrap()
+                .0
+        });
+        let has = |game: &Game, spell, subtype: &str| {
+            game.object_matches_predicate(spell, &CardPredicate::subtype(subtype), Asker::Rules)
+        };
+        game.push_object_effect(other, caster, Modification::AddColors([Color::Blue].into()));
+        assert!(!game.has_off_battlefield_creature_types());
+        assert!(has(&game, tomb, "Ogre"));
+        // The Tomb of Aclazotz binds its grant to this spell (CR 400.7a).
+        game.push_object_effect(
+            tomb,
+            caster,
+            Modification::AddSubtypes(vec!["Vampire".into()]),
+        );
+        assert!(game.has_off_battlefield_creature_types());
+        assert!(has(&game, tomb, "Vampire"));
+        assert!(!has(&game, other, "Vampire"));
+
+        let holder = game.create_token("token.soldier", caster).unwrap();
+        let source = game.permanent_object(holder).unwrap();
+        game.state[source].statics = vec![StaticAbility::continuous(
+            StaticScope::YourCreaturesAndCreatureCards,
+            None,
+            vec![Modification::AddSubtypes(vec!["Ally".into()])],
+        )];
+        assert!(has(&game, other, "Ally"));
+        assert!(!has(&game, other, "Vampire"));
+        for subtype in ["Ogre", "Ally", "Vampire"] {
+            assert!(has(&game, tomb, subtype));
+        }
+        game.push_object_effect(tomb, caster, Modification::AddSubtypes(vec!["Ally".into()]));
+        assert_eq!(
+            game.effective_off_battlefield_subtypes(tomb).unwrap(),
+            ["Ogre", "Ally", "Vampire"]
+        );
+
+        game.phase_out([holder]);
+        assert!(game.has_off_battlefield_creature_types());
+        game.move_object(tomb, ZoneType::Graveyard);
+        assert!(!game.state.effects.is_empty());
+        assert!(!game.state.effects.has_added_subtypes());
+        assert!(!game.has_off_battlefield_creature_types());
+        assert!(!has(&game, other, "Vampire"));
+    }
+
+    #[test]
     fn only_a_functioning_all_objects_static_adds_global_colors() {
         let mut game = scan_fixture();
         let holder = game.create_token("token.soldier", PlayerId(0)).unwrap();
@@ -4687,8 +5274,8 @@ mod cache_tests {
     #[test]
     fn trigger_filter_tracks_conditions_inside_static_grants() {
         use crate::{
-            flow::{event::EventKind, triggers::EventKinds},
-            state::{ability::Ability, card::StaticTriggeredGrant},
+            flow::{event::EventKind, triggers::EventMask},
+            state::{ability::TriggeredAbility, card::StaticTriggeredGrant},
         };
 
         let mut game = scan_fixture();
@@ -4698,17 +5285,17 @@ mod cache_tests {
             StaticScope::This,
             None,
             vec![Modification::GrantTriggered(Box::new(
-                Ability::firebending(2),
+                TriggeredAbility::firebending(2),
             ))],
         )];
-        let attacks = EventKinds::of(EventKind::AttackersDeclared);
+        let attacks = EventMask::of(EventKind::AttackersDeclared);
         assert_eq!(game.possible_trigger_kinds(), attacks);
 
         game.state[object]
             .statics
             .push(StaticAbility::TriggeredGrant(StaticTriggeredGrant {
                 scope: StaticScope::This,
-                ability: Box::new(Ability::on_second_draw(vec![])),
+                ability: Box::new(TriggeredAbility::on_second_draw(vec![])),
             }));
         let affected = game.affected_permanent(holder).unwrap();
         game.apply_continuous(
@@ -4718,12 +5305,12 @@ mod cache_tests {
             Modification::GrantStatic(Box::new(StaticAbility::Vanishing(1))),
             EffectDuration::EndOfTurn,
         );
-        let printed = attacks | EventKinds::of(EventKind::CardDrawn);
+        let printed = attacks | EventMask::of(EventKind::CardDrawn);
         assert_eq!(
             game.possible_trigger_kinds(),
             printed
-                | EventKinds::of(EventKind::StepStarted)
-                | EventKinds::of(EventKind::LastCounterRemoved)
+                | EventMask::of(EventKind::StepStarted)
+                | EventMask::of(EventKind::LastCounterRemoved)
         );
         game.end_turn_effects();
         assert_eq!(game.possible_trigger_kinds(), printed);
@@ -4783,7 +5370,7 @@ mod cache_tests {
         let object = game.permanent_object(holder).unwrap();
         let blocked_life_gain = |game: &Game, player| !game.can_gain_life(player);
         type PlayerCheck = fn(&Game, PlayerId) -> bool;
-        let rules: [(Modification, PlayerCheck); 9] = [
+        let rules: [(Modification, PlayerCheck); 10] = [
             (Modification::CantGainLife, blocked_life_gain),
             (Modification::CantPlayFromHand, Game::cant_play_from_hand),
             (Modification::CastOnlyFromHand, Game::casts_only_from_hand),
@@ -4795,10 +5382,9 @@ mod cache_tests {
                 Modification::CantLoseAndOpponentsCantWin,
                 Game::protected_from_loss,
             ),
-            (
-                Modification::SeesOpponentsHands,
-                Game::reveals_opponent_hand,
-            ),
+            (Modification::SeesOpponentsHands, |game, player| {
+                game.view_for_seat(player).reveals_opponent_hand()
+            }),
             (
                 Modification::CantCastOrActivate,
                 Game::nonmana_priority_locked,
@@ -4811,15 +5397,23 @@ mod cache_tests {
                 },
             ),
             (Modification::HandRevealed, |game, player| {
-                game.reveals_opponent_hand(game.next_player(player))
+                game.view_for_seat(game.next_player(player))
+                    .reveals_opponent_hand()
             }),
+            (
+                Modification::LookAtOpponentFaceDownCreatures,
+                |game, player| {
+                    game.player_has(player, &Modification::LookAtOpponentFaceDownCreatures)
+                },
+            ),
         ];
         for (modification, restricted) in rules {
             assert!(!restricted(&game, opponent), "{modification:?} absent");
             game.state[object].statics = vec![StaticAbility::PlayerHas {
                 who: Actor::Opponent,
-                modification: Box::new(modification.clone()),
+                modification: Box::new(modification.map_amount(|&amount| amount.into())),
                 condition: Some(Condition::YourTurn),
+                enchanted: false,
             }];
             assert!(restricted(&game, opponent), "{modification:?} static");
             assert!(
@@ -4907,14 +5501,8 @@ mod cache_tests {
             )
             .unwrap();
         for predicate in [
-            CardPredicate {
-                put_into_graveyard_this_turn: true,
-                ..Default::default()
-            },
-            CardPredicate {
-                discarded_this_turn: true,
-                ..Default::default()
-            },
+            CardPredicate::default().with(|fields| fields.put_into_graveyard_this_turn = true),
+            CardPredicate::default().with(|fields| fields.discarded_this_turn = true),
         ] {
             let mut fork = game.fork_unobserved();
             let count = ObjectSelector::graveyard(Actor::You, predicate).count();
@@ -4995,10 +5583,9 @@ mod cache_tests {
 
     #[test]
     fn graveyard_power_follows_a_cda_counting_attackers() {
-        let attackers = ObjectSelector::each_you_control(CardPredicate {
-            attacking: true,
-            ..Default::default()
-        })
+        let attackers = ObjectSelector::each_you_control(
+            CardPredicate::default().with(|fields| fields.attacking = true),
+        )
         .count();
         let (mut game, soldier) = power_from_cda(ZoneType::Graveyard, attackers);
         game.state.clear_summoning_sickness(soldier);
@@ -5011,7 +5598,7 @@ mod cache_tests {
 
     #[test]
     fn graveyard_moves_refresh_only_listeners_and_graveyard_readers() {
-        use crate::state::ability::{Ability, TriggerCondition};
+        use crate::state::ability::{TriggerCondition, TriggeredAbility};
 
         let mut game = opening_game();
         game.keep_opening_hands();
@@ -5038,7 +5625,7 @@ mod cache_tests {
         assert!(Arc::ptr_eq(&board, &game.layer_board()));
         assert!(Arc::ptr_eq(&index, &game.trigger_index()));
         let card = game.move_object(card, ZoneType::Exile);
-        game.state[card].abilities = vec![Ability::Triggered {
+        game.state[card].abilities = vec![TriggeredAbility {
             condition: TriggerCondition::InGraveyard {
                 condition: Box::new(TriggerCondition::Draws {
                     except_first_in_draw_step: false,
@@ -5200,10 +5787,7 @@ mod cache_tests {
         grant_pt_static(
             &mut game,
             attacker,
-            StaticScope::all(CardPredicate {
-                in_combat: true,
-                ..Default::default()
-            }),
+            StaticScope::all(CardPredicate::default().with(|fields| fields.in_combat = true)),
             None,
             1,
         );
@@ -5348,7 +5932,9 @@ mod cache_tests {
             game.scenario_force_battlefield(PlayerId(player), "Eerie Gravestone", true)
                 .unwrap()
         });
-        assert!(game.change_counters(stones[2], CounterKind::PlusOnePlusOne, 1));
+        assert!(game
+            .change_counters(stones[2], CounterKind::PlusOnePlusOne, 1)
+            .unwrap());
         let [opponent, first, second] = stones.map(|id| game.characteristics(id));
         assert_eq!(
             opponent.activated_abilities[0].mana_cost.cost,
@@ -5438,10 +6024,11 @@ mod cache_tests {
             game.scenario_force_battlefield(player, "Sol Ring", true)
                 .unwrap()
         });
-        let mut frame = EffectFrame::new(player, vec![]);
+        let mut frame = Frame::new(player, vec![]);
         frame.remember_exact(game.permanent_object(first).unwrap());
-        frame.remembered.push(frame.remembered[0].clone());
-        let shares = |game: &Game, frame: &EffectFrame| {
+        let remembered = &mut frame.scope_mut().remembered;
+        remembered.push(remembered[0].clone());
+        let shares = |game: &Game, frame: &Frame| {
             game.condition_holds(
                 &Condition::ObjectsShareName {
                     of: Box::new(ObjectSelector::Remembered),
@@ -5453,7 +6040,7 @@ mod cache_tests {
             )
         };
         assert!(!shares(&game, &frame));
-        frame.remembered.edit()[1].object = game.permanent_object(second).unwrap();
+        frame.scope_mut().remembered.edit()[1].object = game.permanent_object(second).unwrap();
         assert!(shares(&game, &frame));
         for (id, name, expected) in [
             (first, "", false),
@@ -5486,11 +6073,11 @@ mod cache_tests {
             .unwrap();
         let condition = |tapped| Condition::ControlsDistinctNamesAtLeast {
             count: 1,
-            predicate: CardPredicate {
-                named: Some("Sol Ring".into()),
-                tapped,
-                ..CardPredicate::card_type(CardType::Artifact)
-            },
+            split_names: false,
+            predicate: CardPredicate::card_type(CardType::Artifact).with(|fields| {
+                fields.named = Some("Sol Ring".into());
+                fields.tapped = tapped;
+            }),
         };
         let answers = |game: &Game| {
             [first, second].map(|p| game.check_static_condition(&condition(false), p))
@@ -5534,10 +6121,7 @@ mod cache_tests {
             .scenario_force_battlefield(first, "Gray Ogre", true)
             .unwrap();
         let any = CardPredicate::default();
-        let tapped = CardPredicate {
-            tapped: true,
-            ..Default::default()
-        };
+        let tapped = CardPredicate::default().with(|fields| fields.tapped = true);
         let red = Color::Red.bit();
         assert_eq!(game.colors_among_permanents(first, &any, Asker::Rules), red);
         assert_eq!(game.colors_among_permanents(second, &any, Asker::Rules), 0);
@@ -5584,11 +6168,11 @@ mod cache_tests {
 
     fn assert_cast_reuses_board(game: &mut Game) {
         let board = game.layer_board();
-        game.snapshot_trigger_sources();
+        game.snapshot_trigger_sources(|_| true);
         let triggers = game.derived.borrow().trigger_index.clone().unwrap();
         announce_from_hand(game);
         assert!(Arc::ptr_eq(&board, &game.layer_board()));
-        game.snapshot_trigger_sources();
+        game.snapshot_trigger_sources(|_| true);
         assert!(Arc::ptr_eq(
             &triggers,
             game.derived.borrow().trigger_index.as_ref().unwrap()
@@ -5617,7 +6201,9 @@ mod cache_tests {
             .unwrap();
         assert_cast_reuses_board(&mut game);
 
-        assert!(game.change_counters(land, CounterKind::PlusOnePlusOne, 1));
+        assert!(game
+            .change_counters(land, CounterKind::PlusOnePlusOne, 1)
+            .unwrap());
         assert_cast_reuses_board(&mut game);
 
         game.animate_permanent(land, None, opponent);
@@ -5772,10 +6358,8 @@ mod cache_tests {
             Condition::at_least(
                 ObjectSelector::graveyard(
                     Actor::You,
-                    CardPredicate {
-                        min_power: Some(hand_size),
-                        ..CardPredicate::subtype("Elemental")
-                    },
+                    CardPredicate::subtype("Elemental")
+                        .with(|fields| fields.min_power = Some(hand_size)),
                 )
                 .count(),
                 1,
@@ -5802,10 +6386,8 @@ mod cache_tests {
 
         // Count graveyard creatures excluding those whose power is at the
         // threshold. Casting makes Maro cross it without changing graveyards.
-        let predicate = CardPredicate::creature().and_not(CardPredicate {
-            min_power: Some(hand_size),
-            ..CardPredicate::creature()
-        });
+        let predicate = CardPredicate::creature()
+            .and_not(CardPredicate::creature().with(|fields| fields.min_power = Some(hand_size)));
         let object = game.live_permanent(ogre).object;
         game.state[object]
             .statics
@@ -5876,7 +6458,7 @@ mod cache_tests {
                 draw_step: true,
             }],
         );
-        let results = game.complete_immediate_batch(batch);
+        let results = game.complete_immediate_batch(batch).unwrap();
         let drawn = &results[0];
         assert!(drawn.committed);
         assert_eq!(drawn.departed().unwrap().id(), top);
@@ -6034,10 +6616,9 @@ mod cache_tests {
             Modification::GrantStatic(Box::new(StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::This,
                 condition: Some(Condition::compare(
-                    ObjectSelector::each_you_control(CardPredicate {
-                        tapped: true,
-                        ..CardPredicate::creature()
-                    })
+                    ObjectSelector::each_you_control(
+                        CardPredicate::creature().with(|fields| fields.tapped = true),
+                    )
                     .property(ObjectProperty::Power, Aggregate::Sum),
                     CompareOp::Ge,
                     2,
@@ -6104,10 +6685,9 @@ mod cache_tests {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::If {
                     condition: Box::new(Condition::at_least(
-                        ObjectSelector::each_you_control(CardPredicate {
-                            tapped: true,
-                            ..Default::default()
-                        })
+                        ObjectSelector::each_you_control(
+                            CardPredicate::default().with(|fields| fields.tapped = true),
+                        )
                         .count(),
                         1,
                     )),
@@ -6137,13 +6717,9 @@ mod cache_tests {
         // invalidate, even when the granting node itself reads neither.
         for in_scope in [true, false] {
             let mut branch = game.clone();
-            let tapped = CardPredicate {
-                any_of: vec![CardPredicate {
-                    tapped: true,
-                    ..Default::default()
-                }],
-                ..Default::default()
-            };
+            let tapped = CardPredicate::default().with(|fields| {
+                fields.any_of = vec![CardPredicate::default().with(|fields| fields.tapped = true)]
+            });
             let affected = branch.affected_permanent(id).unwrap();
             branch.apply_continuous(
                 None,
@@ -6193,10 +6769,11 @@ mod cache_tests {
         grant_pt_static(
             &mut game,
             id,
-            StaticScope::you_control(CardPredicate {
-                counters: crate::state::predicate::CounterPresence::Absent,
-                ..Default::default()
-            }),
+            StaticScope::you_control(
+                CardPredicate::default().with(|fields| {
+                    fields.counters = crate::state::predicate::CounterPresence::Absent
+                }),
+            ),
             None,
             2,
         );
@@ -6331,7 +6908,7 @@ mod cache_tests {
             .keywords
             .has(Keyword::Trample));
 
-        // Counter-reading statics set reads.counters and evict on non-P/T counter writes.
+        // Counter-reading statics evict on non-P/T counter writes.
         let mut quest_branch = game.clone();
         grant_pt_static(
             &mut quest_branch,
@@ -6681,9 +7258,10 @@ mod cache_tests {
             crate::state::card::SpellProfile::Front,
             &board.play_rules[player.0],
             game.cant_play_from_hand_on(&board, player),
+            game.issued_grants(object),
         );
         assert!(matches!(
-            casts.next().and_then(|cast| cast.route),
+            casts.next().and_then(|(cast, _)| cast.route),
             Some(PlayRoute::Grant(_))
         ));
     }
@@ -6777,6 +7355,25 @@ mod cache_tests {
         let ask = |condition: &Condition, announced: &AnnouncedCosts| {
             game.check_source_condition_announced(condition, seat, source, Some(announced))
         };
+        for (alias, kind, cost) in [
+            (
+                Condition::GiftPromised,
+                AdditionalCostKind::Gift,
+                AdditionalCost::Gift(crate::state::card::GiftKind::Card),
+            ),
+            (
+                Condition::OffspringPaid,
+                AdditionalCostKind::Offspring,
+                AdditionalCost::Offspring(PaymentCost::Life(1)),
+            ),
+        ] {
+            let mut announced = AnnouncedCosts::NONE;
+            announced.record_additional(0, &cost, 1);
+            for condition in [alias, Condition::AdditionalCostPaid(kind)] {
+                assert!(ask(&condition, &announced));
+                assert!(!ask(&condition, &bargained));
+            }
+        }
         let all = Condition::AllOf(vec![paid.clone(), Condition::Always]);
         let any = Condition::AnyOf(vec![
             Condition::Not(Box::new(Condition::Always)),

@@ -103,7 +103,7 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
                     returns: ExileReturn::Never,
                 });
                 if hidden {
-                    g.state.cast_permissions.face_down.push(FaceDownExile {
+                    g.state.fixture_face_down_exile_mut().push(FaceDownExile {
                         object,
                         viewer: None,
                         ends_this_turn: false,

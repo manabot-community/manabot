@@ -39,10 +39,7 @@ fn caradora_search_reveals_a_vehicle_and_declining_does_not_shuffle() {
             assert!(s.game().state.events.iter().any(|event| matches!(event,
                 GameEvent::CardRevealed { owner: PlayerId(0), definition: shown } if *shown == definition
             )));
-            assert_eq!(
-                s.game().state.players[0].known_hand.get(&definition),
-                Some(&1)
-            );
+            assert_eq!(s.game().state.fixture_hand(0).get(&definition), Some(&1));
         } else {
             settle(&mut s);
             // The entry helper can take Caradora out of the library; every
@@ -2856,12 +2853,7 @@ fn howlsquad_heavy_forced_attack_expires_after_that_combat() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(AdditionalCombat::default());
     for _ in 0..40 {
         if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
             break;
@@ -7163,10 +7155,7 @@ mod mimeoplasm {
             &mut s,
             0,
             vec![Effect::destroy(ObjectSelector::each_you_control(
-                CardPredicate {
-                    named: Some(CHAMPION.into()),
-                    ..Default::default()
-                },
+                CardPredicate::default().with(|fields| fields.named = Some(CHAMPION.into())),
             ))],
         );
         assert!(s.battlefield_permanents_named(0, CHAMPION).is_empty());
@@ -7571,10 +7560,7 @@ fn ketramose_ignores_tokens_other_zones_and_the_opponents_turn() {
         &mut s,
         0,
         vec![Effect::exile(ObjectSelector::each_you_control(
-            CardPredicate {
-                named: Some("Elephant".into()),
-                ..Default::default()
-            },
+            CardPredicate::default().with(|fields| fields.named = Some("Elephant".into())),
         ))],
     );
     assert_eq!(s.life(0), 20);
@@ -7585,10 +7571,7 @@ fn ketramose_ignores_tokens_other_zones_and_the_opponents_turn() {
         &mut s,
         1,
         vec![Effect::exile(ObjectSelector::each_you_control(
-            CardPredicate {
-                named: Some(OGRE.into()),
-                ..Default::default()
-            },
+            CardPredicate::default().with(|fields| fields.named = Some(OGRE.into())),
         ))],
     );
     assert_eq!(s.life(0), 20);
@@ -7740,7 +7723,7 @@ fn full_throttle_counts_the_resolving_phase_and_the_turn_owner() {
     let ogre = put_onto_battlefield(&mut s, 0, OGRE);
     s.advance_to_step(StepKind::Upkeep);
     resolve_effects(&mut s, 0, effects.clone());
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
     assert_eq!(s.game().state.delayed_triggers.len(), 1);
 
     s.advance_to_active_step(1, StepKind::Main);
@@ -7821,10 +7804,9 @@ fn the_aetherspark_attached_mid_combat_stays_attacked() {
         &mut s,
         0,
         vec![Effect::Attach {
-            attachment: ObjectSelector::each_you_control(CardPredicate {
-                named: Some(SPARK.into()),
-                ..Default::default()
-            }),
+            attachment: ObjectSelector::each_you_control(
+                CardPredicate::default().with(|fields| fields.named = Some(SPARK.into())),
+            ),
             what: ObjectSelector::each_you_control(CardPredicate::creature()),
             optional: false,
             to_player: None,
@@ -8286,7 +8268,7 @@ fn oildeep_gearhulk_looks_at_a_hand_and_remembers_it() {
             choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         }
         settle(&mut s);
-        let known = |s: &Scenario, player: usize| s.game().state.players[player].known_hand.clone();
+        let known = |s: &Scenario, player: usize| s.game().state.fixture_hand(player).clone();
         if target == 1 {
             let held = u32::from(!take);
             assert_eq!(known(&s, 1).get(&definition).copied().unwrap_or(0), held);
@@ -8910,7 +8892,7 @@ fn stock_up_keeps_two_unrevealed_cards_of_five() {
     select_card(&mut s, top[3]);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
-    assert!(s.game().state.players[0].known_hand.is_empty());
+    assert!(s.game().state.fixture_hand(0).is_empty());
     for card in [top[0], top[3]] {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
     }

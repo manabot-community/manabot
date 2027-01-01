@@ -221,6 +221,36 @@ def test_summoning_sickness_is_visible_before_combat_offers() -> None:
         assert not any(label.startswith("Attack ") for label in choices(branch))
 
 
+def test_obeka_previews_each_upkeep_and_the_return_to_main() -> None:
+    env = priority_root((), ("Obeka, Splitter of Seconds",))
+    resolve(env)  # First main
+    resolve(env)  # Beginning of combat
+    choose(env, "Attack with ")
+    for _ in range(4):  # Attackers, blockers, Obeka's trigger, then combat damage
+        resolve(env)
+
+    step = managym.StepEnum
+    upkeep = word("field", "additional_upkeep_steps")
+    for current, following, count in (
+        (step.COMBAT_END, step.BEGINNING_UPKEEP, 2),
+        (step.BEGINNING_UPKEEP, step.BEGINNING_UPKEEP, 1),
+        (step.BEGINNING_UPKEEP, step.POSTCOMBAT_MAIN_STEP, 0),
+    ):
+        graph = observe(env)
+        turn = columns(graph, graph.turn)
+        assert turn["step"] == int(current) + 1
+        assert turn["step_after_passes"] == int(following) + 1
+        pending = [
+            program
+            for node in graph.nodes
+            for program in node.programs
+            if program[:1] == [upkeep]
+        ]
+        assert pending == ([[upkeep, (TOKEN_KINDS["integer"], count)]] if count else [])
+        resolve(env)
+    assert env.decision_observation().turn.step == step.POSTCOMBAT_MAIN_STEP
+
+
 def test_power_up_programs_keep_the_entrance_and_activation_count() -> None:
     quicksilver = "Quicksilver, Brash Blur"
     env = priority_root(

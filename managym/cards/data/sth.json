@@ -338,6 +338,26 @@
     "text_box": "{B}, Discard a creature card: Return target creature card from your graveyard to your hand."
   },
   {
+    "key": "sth.wall_of_blossoms",
+    "scryfall_id": "7eb4a1a3-efcf-4c9a-ad1f-0a3f8f2b456f",
+    "name": "Wall of Blossoms",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Plant", "Wall"],
+    "power": 0,
+    "toughness": 4,
+    "keywords": ["defender"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Defender\nWhen this creature enters, draw a card."
+  },
+  {
     "key": "sth.wall_of_tears",
     "scryfall_id": "4638d815-fb86-490c-84d6-777a1c6131d6",
     "name": "Wall of Tears",

@@ -12,7 +12,7 @@ use crate::state::permission::{PlayFace, PlayLimit, PlayScope, PlayTerms, Static
 
 /// "Islandwalk" for a bare land subtype, else "<predicate> landwalk" (CR 702.14a).
 pub(crate) fn landwalk_description(predicate: &CardPredicate) -> String {
-    if let Some(subtype) = &predicate.subtype {
+    if let Some(subtype) = &predicate.fast().subtype {
         if *predicate == CardPredicate::subtype(subtype) {
             return format!("{subtype}walk");
         }
@@ -38,7 +38,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             "This is a {power}/{toughness} {} card in every zone but the battlefield",
             subtypes
                 .iter()
-                .cloned()
+                .map(ToString::to_string)
                 .chain(types.iter().map(|ty| format!("{ty:?}")))
                 .collect::<Vec<_>>()
                 .join(" ")
@@ -127,15 +127,17 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             who,
             modification,
             condition,
+            enchanted,
         } => {
             let player = match who {
+                _ if *enchanted => PlayerSelector::EnchantedPlayer,
                 Actor::You => PlayerSelector::You,
                 Actor::Opponent => PlayerSelector::EachOpponent,
                 Actor::AnyPlayer => PlayerSelector::EachPlayer,
             };
             let sentence = continuous_description(
                 &ObjectSelector::Players(player),
-                &modification.map_amount(|n| (*n).into()),
+                modification,
                 EffectDuration::Indefinite,
             );
             while_condition(condition.as_ref(), sentence)
@@ -209,18 +211,33 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             source,
             predicate,
             scope,
+            once_each_turn,
         } => {
             let cards = predicate_description(predicate, "cards");
-            let source = match source {
-                InheritedAbilitySource::ExiledWithSource => "exiled with it",
-                InheritedAbilitySource::Graveyard(Actor::You) => "in your graveyard",
-                InheritedAbilitySource::Graveyard(Actor::Opponent) => {
-                    "in your opponents' graveyards"
-                }
-                InheritedAbilitySource::Graveyard(Actor::AnyPlayer) => "in all graveyards",
-            };
             let subject = capitalized(scope_subject(scope).0);
-            format!("{subject} has all activated abilities of all {cards} {source}")
+            let mut text = format!("{subject} has all activated abilities of all {cards}");
+            match source {
+                InheritedAbilitySource::ExiledWithSource => text.push_str(" exiled with it"),
+                InheritedAbilitySource::Graveyard(who) => text.push_str(match who {
+                    Actor::You => " in your graveyard",
+                    Actor::Opponent => " in your opponents' graveyards",
+                    Actor::AnyPlayer => " in all graveyards",
+                }),
+                InheritedAbilitySource::Battlefield { who, different_name } => {
+                    text.push_str(match who {
+                        Actor::You => " you control",
+                        Actor::Opponent => " your opponents control",
+                        Actor::AnyPlayer => "",
+                    });
+                    if *different_name {
+                        text.push_str(" that don't have the same name as it");
+                    }
+                }
+            }
+            if *once_each_turn {
+                text.push_str(". You may activate each of those abilities only once each turn");
+            }
+            text
         }
         StaticAbility::BlockRestriction(rule) => {
             let (subject, affected) = scope_subject(&rule.scope);
@@ -247,6 +264,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::Foretell(cost) => format!("Foretell {}", cost_description(cost)),
         StaticAbility::Companion(_) => "Companion".into(),
         StaticAbility::Morph(cost) => format!("Morph {}", cost_description(cost)),
+        StaticAbility::Disguise(cost) => format!("Disguise {}", cost_description(cost)),
         StaticAbility::Suspend { time, cost } => {
             format!("Suspend {time}—{}", cost_description(cost))
         }
@@ -259,6 +277,9 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::Vanishing(counters) => format!("Vanishing {counters}"),
         StaticAbility::LookAtLibraryTop => {
             "You may look at the top card of your library any time".into()
+        }
+        StaticAbility::PlotLibraryTop => {
+            "Each nonland card in your library has plot. Its plot cost is equal to its mana cost while it is on top".into()
         }
         StaticAbility::RevealLibraryTop => "Play with the top card of your library revealed".into(),
         StaticAbility::AttachedHas(ability) => format!(
@@ -330,7 +351,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             let added = types
                 .iter()
                 .map(|t| card_type(*t))
-                .chain(subtypes.iter().map(String::as_str))
+                .chain(subtypes.iter().map(|id| id.as_str()))
                 .collect::<Vec<_>>()
                 .join(" ");
             while_condition(
@@ -354,10 +375,26 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 creature_rule_description(*rule, true)
             ),
         ),
-        StaticAbility::AttackTax { cost, condition } => while_condition(
+        StaticAbility::AttackTax {
+            cost,
+            condition,
+            include_planeswalkers,
+        } => while_condition(
             condition.as_ref(),
             format!(
-                "Creatures can't attack you unless their controller pays {} for each of those creatures",
+                "Creatures can't attack you{} unless their controller pays {} for each of those creatures",
+                if *include_planeswalkers {
+                    " or planeswalkers you control"
+                } else {
+                    ""
+                },
+                cost_description(cost)
+            ),
+        ),
+        StaticAbility::BlockTax { cost, condition } => while_condition(
+            condition.as_ref(),
+            format!(
+                "Creatures can't block unless their controller pays {} for each of those creatures",
                 cost_description(cost)
             ),
         ),
@@ -450,6 +487,10 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::UntapsDuringOtherUntapSteps => {
             "Untap this during each other player's untap step".into()
         }
+        StaticAbility::UntapsPermanentsDuringOtherUntapSteps(scope) => format!(
+            "Untap {} during each other player's untap step",
+            scope_subject(scope).0
+        ),
         StaticAbility::SpellsHaveCasualty { predicate, power } => format!(
             "{} you cast have casualty {power}",
             capitalized(predicate_description(predicate, "spells"))
@@ -474,12 +515,16 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::SpellsHaveAlternative {
             who,
             predicate,
+            origin,
+            once_each_turn,
             cost,
         } => format!(
-            "{} {} {} {}",
+            "{}{} {} {}{} {}",
+            if *once_each_turn { "Once each turn: " } else { "" },
             capitalized(predicate_description(predicate, "spells")),
             actor_noun(*who),
             agree(*who, "cast", "casts"),
+            cast_origin_text(*origin, "their"),
             match cost.as_ref() {
                 AlternativeCost::Pay { cost, condition, .. } => {
                     let condition = condition.as_ref().map_or_else(String::new, |condition| {
@@ -597,6 +642,9 @@ fn scope_subject_with_noun(scope: &StaticScope, noun: &str) -> (String, ObjectSe
         StaticScope::AllObjects => {
             "each card that isn't on the battlefield, each spell, and each permanent".into()
         }
+        StaticScope::YourCreaturesAndCreatureCards => {
+            "each creature you control, each creature spell you control, and each creature card you own that isn't on the battlefield".into()
+        }
         StaticScope::AttackingEnchantedPlayer => "each creature attacking enchanted player".into(),
     };
     (subject, ObjectSelector::Affected)
@@ -661,6 +709,16 @@ fn static_cost_description(modifier: &CostModification) -> String {
             "costs",
             "plotted",
         ),
+        CostSubject::Unlock => (
+            format!("unlocking doors of {} Rooms", actor_possessive(*who)),
+            "costs",
+            "unlocked",
+        ),
+        CostSubject::ThisDisguise => (
+            "turning this permanent face up for its disguise cost".into(),
+            "costs",
+            "turned up",
+        ),
         CostSubject::ThisActivated { ability } => (
             format!("this permanent's {}abilities", activated(ability)),
             "cost",
@@ -670,6 +728,7 @@ fn static_cost_description(modifier: &CostModification) -> String {
     let target = match target {
         None => String::new(),
         Some(CostTarget::This) => " that target this".into(),
+        Some(CostTarget::BeyondFirst) => " for each target beyond the first".into(),
         Some(CostTarget::Matching {
             predicate,
             whose,
@@ -844,6 +903,9 @@ fn push_play_costs(text: &mut String, terms: &PlayTerms) {
             " by paying {} counters equal to its mana value",
             super::counter_description(*kind)
         )),
+        PlayCost::Discard => {
+            text.push_str(" by discarding a card rather than paying its mana cost");
+        }
         PlayCost::PayLifeManaValue => {
             text.push_str(" by paying life equal to its mana value rather than its mana cost");
         }
@@ -903,6 +965,11 @@ fn push_play_riders(text: &mut String, terms: &PlayTerms) {
         }
         LeaveStack::ExileInsteadOfGraveyard => {
             text.push_str(". If it would be put into a graveyard from the stack, exile it instead");
+        }
+        LeaveStack::BottomOfLibraryInsteadOfGraveyard => {
+            text.push_str(
+                ". If it would be put into a graveyard from the stack, put it on the bottom of its owner's library instead",
+            );
         }
     }
     if let Some(counter) = enters_with {
@@ -1028,10 +1095,7 @@ mod tests {
     fn flash_permission_describes_owned_cards_and_eligible_spells() {
         for (owned, subject) in [(true, "creature cards you own"), (false, "creature spells")] {
             let ability = StaticAbility::CastSpellsAsThoughFlash {
-                predicate: CardPredicate {
-                    card_type: Some(CardType::Creature),
-                    ..Default::default()
-                },
+                predicate: CardPredicate::card_type(CardType::Creature),
                 owned,
                 condition: None,
             };

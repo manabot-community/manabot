@@ -437,6 +437,8 @@ def _turn_history(player: managym.Player) -> str:
     parts = []
     if history.attacked:
         parts.append("attacked")
+    if history.attacked_player_or_planeswalker:
+        parts.append("attacked a player or planeswalker")
     if count := history.permanents_sacrificed:
         parts.append(f"sacrificed {count} permanent{'' if count == 1 else 's'}")
     if history.land_entered:
@@ -480,6 +482,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"attacked with up to {power} total power at once")
     if count := history.combat_phases:
         parts.append(f"began {count} combat phase{'' if count == 1 else 's'}")
+    if count := history.postcombat_mains:
+        parts.append(
+            f"began {count} postcombat main phase{'' if count == 1 else 's'}"
+        )
     if count := history.end_steps:
         parts.append(f"began {count} end step{'' if count == 1 else 's'}")
     if count := history.loyalty_abilities_activated:
@@ -518,6 +524,30 @@ def _turn_history(player: managym.Player) -> str:
         )
     if count := history.creatures_left:
         parts.append(f"had {count} creature{'' if count == 1 else 's'} leave the battlefield")
+    if count := history.creatures_exiled:
+        parts.append(f"had {count} creature{'' if count == 1 else 's'} exiled from the battlefield")
+    if count := history.foods_sacrificed:
+        parts.append(f"sacrificed {count} Food{'' if count == 1 else 's'}")
+    if count := history.artifacts_sacrificed:
+        parts.append(f"sacrificed {count} artifact{'' if count == 1 else 's'}")
+    if count := history.descended:
+        parts.append(f"descended {count} time{'' if count == 1 else 's'}")
+    if count := history.face_down_permanents_entered:
+        parts.append(
+            f"had {count} permanent{'' if count == 1 else 's'} enter the battlefield face down"
+        )
+    if count := history.permanents_turned_face_up:
+        parts.append(f"turned {count} permanent{'' if count == 1 else 's'} face up")
+    if count := history.artifacts_died:
+        parts.append(
+            f"had {count} artifact{'' if count == 1 else 's'} put into their graveyard from the battlefield"
+        )
+    if count := history.creature_cards_put_into_graveyard:
+        parts.append(
+            f"had {count} creature card{'' if count == 1 else 's'} put into their graveyard"
+        )
+    if count := history.crimes_committed:
+        parts.append(f"committed {count} crime{'' if count == 1 else 's'}")
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
@@ -536,6 +566,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"spent {amount} mana casting spells")
     if count := player.spells_cast:
         parts.append(f"cast {count} spell{'' if count == 1 else 's'}")
+        if from_hand := player.spells_cast_from_hand:
+            parts[-1] += f" ({from_hand} from hand)"
     return "; ".join(parts)
 
 
@@ -684,6 +716,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "Suspected": "suspected (menace, can't block)",
         "NothingCanBeCountered": "spells and abilities can't be countered",
         "AttackRequirement": "attacks the chosen player if able",
+        "BlockRequirement": "blocks the chosen attacker if able",
         "EachCreatureAttacksAndAvoidsController": (
             "each creature attacks a player other than the effect's controller if able"
         ),
@@ -729,6 +762,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "SetLoyalty": f"has starting loyalty {effect.amount}",
         "ExtraBoastActivation": "may activate each boast ability one more time during their turn",
         "SeesOpponentsHands": "sees their opponents' hands",
+        "LookAtOpponentFaceDownCreatures": "may look at their opponents' face-down creatures",
         "ControlledWhileSearchingLibrary": "is controlled by the source's controller while searching their library",
         "SearchedCardsExiled": "exiles each card they find while searching their library",
         "PayLifeForMana": f"may pay 2 life for each {(effect.color or '').lower()} mana",
@@ -751,6 +785,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "ProtectionFromOpponents": "protection from opponents",
         "DoubleDamageReceived": "damage it would be dealt is doubled",
         "CantAttackYou": "can't attack the effect's controller",
+        "CantBecomeSuspected": "can't become suspected",
         "CantAttackYouOrPlaneswalkers": "can't attack the effect's controller or planeswalkers they control",
         "CantBlockYourCreatures": (
             "can't block creatures the effect's controller controls"
@@ -1134,6 +1169,8 @@ class _Renderer:
                 if relation.this_turn
                 else "waiting ends at your next turn"
                 if getattr(relation, "until_next_turn", False)
+                else "waiting ends at the end of your next turn"
+                if getattr(relation, "until_end_of_next_turn", False)
                 else "no stated expiry"
             )
         if relation.cost is not None:
@@ -1345,6 +1382,12 @@ class _Renderer:
                 lines.append(
                     f"Sources dealt {amount} {'combat' if combat else 'noncombat'}"
                     f" damage this turn ({' '.join(names) or 'colorless'} then)."
+                )
+            if player.damage_sources_this_turn:
+                lines.append(
+                    f"{player.damage_sources_this_turn} source"
+                    f"{'' if player.damage_sources_this_turn == 1 else 's'}"
+                    " dealt damage this turn."
                 )
             if player.hand_only_until is not None:
                 lines.append(
@@ -1766,10 +1809,18 @@ class _Renderer:
             parts.append(f"dealt damage to {self.name(target)} this turn")
         for vehicle in permanent.crewed_vehicles:
             parts.append(f"crewed {self.name(vehicle)} this turn")
+        for mount in permanent.saddled_mounts:
+            parts.append(f"saddled {self.name(mount)} this turn")
         for chosen in permanent.chosen_permanents:
             parts.append(f"chose {self.name(chosen)}")
         if permanent.dealt_damage_this_turn:
             parts.append("dealt damage this turn")
+        if permanent.damage_received_this_turn:
+            parts.append(f"was dealt {permanent.damage_received_this_turn} damage this turn")
+        if count := permanent.crewers_this_turn:
+            parts.append(
+                f"was crewed by {count} creature{'' if count == 1 else 's'} this turn"
+            )
         if permanent.has_dealt_damage:
             parts.append("has dealt damage")
         if permanent.has_dealt_damage_this_turn:
@@ -1841,8 +1892,11 @@ class _Renderer:
             "ControllersNextTurn": "during its controller's next turn: ",
             "YourNextUntapStep": "through its record controller's next untap step: ",
             "WhileSourceTapped": "while its source remains tapped: ",
+            "WhileAffectedTapped": "while it remains tapped: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
+            "WhileSuspected": "for as long as it's suspected: ",
             "EndOfCombat": "until end of combat: ",
+            "UntilNextEndStep": "until the next end step: ",
             "WhileYouControlAffected": "until its record controller loses control of it: ",
         }.get(effect.duration, "")
         if match := re.fullmatch(r"WhileAffectedHasCounter\((\w+)\)", effect.duration):
@@ -1853,6 +1907,9 @@ class _Renderer:
             }.get(kind, re.sub(r"(?<!^)([A-Z])", r" \1", kind).lower())
             article = "an" if counter[0] in "aeiou" else "a"
             until = f"while it has {article} {counter} counter: "
+        if match := re.fullmatch(r"WhileAffectedHasDesignation\((\w+)\)", effect.duration):
+            designation = re.sub(r"(?<!^)([A-Z])", r" \1", match[1]).lower()
+            until = f"while it is {designation}: "
         source = (
             f" (from {self.definition(effect.source_registry_key)})"
             if effect.source_registry_key is not None

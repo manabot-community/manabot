@@ -89,7 +89,9 @@ fn cr_508_2a_recoloring_an_attacker_does_not_retroactively_trigger() {
         play::{attack_with, resolve_top},
     };
     use managym::state::{
-        ability::{Ability, Actor, Effect, ObjectSelector, Per, TriggerCondition, TriggerSubject},
+        ability::{
+            Actor, Effect, ObjectSelector, Per, TriggerCondition, TriggerSubject, TriggeredAbility,
+        },
         effect::Modification,
         mana::Color,
         predicate::CardPredicate,
@@ -103,14 +105,11 @@ fn cr_508_2a_recoloring_an_attacker_does_not_retroactively_trigger() {
     inject_ability(
         &mut s,
         source_card,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::attacks(
                 TriggerSubject::matching(
                     Actor::AnyPlayer,
-                    CardPredicate {
-                        colors_any: vec![Color::Green],
-                        ..CardPredicate::creature()
-                    },
+                    CardPredicate::creature().with(|fields| fields.colors_any = vec![Color::Green]),
                     false,
                 ),
                 Per::Object,
@@ -187,12 +186,7 @@ fn cr_508_8_phased_out_attacker_counts_only_in_its_combat() {
     s.game_mut()
         .state
         .turn
-        .additional_combats
-        .push(AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(AdditionalCombat::default());
     s.advance_to_step(DeclareAttackers);
     s.declare_attack();
     s.set_player_mana_pool(0, "2W");

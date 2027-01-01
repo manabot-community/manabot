@@ -624,11 +624,12 @@ fn painters_servant_colors_cards_in_hand_for_cast_prohibitions() {
     let warden_card = card_of(&s, warden);
     s.game_mut().state[warden_card].statics = vec![StaticAbility::PlayerHas {
         who: Actor::Opponent,
-        modification: Box::new(Modification::CantCast(Box::new(CardPredicate {
-            colors_any: [Color::Blue].into_iter().collect(),
-            ..Default::default()
-        }))),
+        modification: Box::new(Modification::CantCast(Box::new(
+            CardPredicate::default()
+                .with(|fields| fields.colors_any = [Color::Blue].into_iter().collect()),
+        ))),
         condition: None,
+        enchanted: false,
     }];
     let thunder = move_to_hand(&mut s, "Rolling Thunder");
     assert!(castable_with_pool(&mut s, "1RR", thunder));
@@ -1056,14 +1057,14 @@ fn crucible_kitchen_finks_persists_when_destroyed_as_an_enchantment() {
 fn crucible_duplicate_persist_triggers_only_return_kitchen_finks_once() {
     use crate::support::game::{five_color_setup, until_end_of_turn};
     use crate::support::play::{cast, pay_rest, resolve_top, settle};
-    use managym::state::{ability::Ability, effect::Modification};
+    use managym::state::{ability::TriggeredAbility, effect::Modification};
 
     let mut s = five_color_setup(&["Kitchen Finks", "Pyroclasm"]);
     let finks = s.force_permanent_on_battlefield(0, "Kitchen Finks");
     until_end_of_turn(
         &mut s,
         finks,
-        Modification::GrantTriggered(Box::new(Ability::persist())),
+        Modification::GrantTriggered(Box::new(TriggeredAbility::persist())),
     );
     cast(&mut s, "Pyroclasm");
     pay_rest(&mut s);

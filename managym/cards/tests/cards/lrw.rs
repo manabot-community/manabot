@@ -972,7 +972,7 @@ fn ponder_orders_before_optional_shuffle_and_draw() {
     choose_mode(&mut shuffled, 0);
     settle(&mut shuffled);
     assert_eq!(hand(&shuffled, 0).len(), 1);
-    assert!(shuffled.game().state.players[0].known_library.is_empty());
+    assert!(shuffled.game().state.fixture_library(0).is_empty());
 }
 
 #[test]
@@ -992,10 +992,10 @@ fn ponder_looks_at_one_card_in_a_short_library_before_offering_shuffle() {
     cast_card(&mut s, ponder);
     resolve_top(&mut s);
     assert_eq!(
-        s.game().state.players[0].known_library.own.get(&0),
+        s.game().state.fixture_library(0).own.get(&0),
         Some(&definition)
     );
-    assert!(s.game().state.players[0].known_library.public.is_empty());
+    assert!(s.game().state.fixture_library(0).public.is_empty());
     settle(&mut s);
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), 1);
 }
@@ -1422,7 +1422,7 @@ mod pestermite {
 #[test]
 fn garruk_wildspeaker_loyalty_abilities() {
     use crate::support::{
-        game::{clear_summoning_sickness, enter_battlefield, five_color_setup, set_counters},
+        game::{enter_battlefield, five_color_setup, set_counters},
         inspect::keywords,
         play::{activate, settle},
     };

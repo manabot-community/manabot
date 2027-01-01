@@ -456,7 +456,7 @@ fn consign_to_memory_counters_another_consigns_replicate_trigger() {
 fn necrodominance_exiled_creatures_do_not_die() {
     use crate::support::game::inject_ability;
     use managym::state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         predicate::CardPredicate,
     };
 
@@ -465,7 +465,7 @@ fn necrodominance_exiled_creatures_do_not_die() {
     inject_ability(
         &mut s,
         necro,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::dies(TriggerSubject::another(CardPredicate::creature())),
             intervening_if: None,
             program: vec![Effect::gain_life(1)].into(),
@@ -655,7 +655,7 @@ fn harbinger_of_the_seas_makes_nonbasic_lands_islands() {
             .characteristics(id)
             .subtypes
             .iter()
-            .cloned()
+            .map(ToString::to_string)
             .collect()
     };
     assert_eq!(subtypes(&s, depths), ["Island"]);
@@ -686,10 +686,7 @@ fn harbinger_of_the_seas_keeps_making_islands_after_losing_its_abilities() {
     let depths = s.force_permanent_on_battlefield(1, "Dark Depths");
     crate::support::game::until_end_of_turn(&mut s, harbinger, Modification::LoseAllAbilities);
     let characteristics = s.game().characteristics(depths);
-    assert_eq!(
-        characteristics.subtypes.iter().cloned().collect::<Vec<_>>(),
-        ["Island"]
-    );
+    assert_eq!(characteristics.subtypes.as_slice(), ["Island"]);
 }
 
 #[test]
@@ -801,14 +798,13 @@ fn marionette_apprentice_sees_other_permanents_in_its_own_destruction_batch() {
     // XMage's Akroma's Vengeance scenario uses one destruction batch.
     let wrath = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[wrath].spell_effects = vec![Effect::destroy(ObjectSelector::each(
-        ObjectClause::permanent(CardPredicate {
-            card_types_any: vec![
+        ObjectClause::permanent(CardPredicate::default().with(|fields| {
+            fields.card_types_any = vec![
                 CardType::Artifact,
                 CardType::Creature,
                 CardType::Enchantment,
-            ],
-            ..Default::default()
-        }),
+            ]
+        })),
     ))]
     .into();
     cast_card(&mut s, wrath);
@@ -5140,7 +5136,7 @@ fn sorin_ravenous_neonate_minus_six_steals_and_grants_lifelink_with_a_white_perm
             .game()
             .characteristics(ogre)
             .subtypes
-            .contains(&"Vampire".to_string()));
+            .contains(&"Vampire".into()));
         assert_eq!(
             counters_of(&s, ogre, CounterKind::Lifelink),
             lifelink,
@@ -6232,6 +6228,109 @@ fn chthonian_nightmare_zero_includes_printed_x_and_reserves_animated_source() {
         settle(&mut s);
         assert_eq!(zone_of(&s, chosen), Some(ZoneType::Battlefield));
     }
+}
+
+/// Glyph Elemental bestowed: the Aura pumps its host by its own +1/+1
+/// counters, landfall grows it, and it is a creature again once the host dies.
+#[test]
+fn glyph_elemental_bestowed_pumps_by_its_counters_and_returns_as_a_creature() {
+    use crate::support::play::enter_and_settle as enter_battlefield;
+
+    let mut s = five_color_unfunded_setup(&["Glyph Elemental", "Bear Cub", "Forest", "Forest"]);
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let glyph = force_new_card_in_hand(&mut s, 0, "Glyph Elemental");
+    s.set_player_mana_pool(0, "1W");
+    cast_profile(&mut s, glyph, SpellProfile::Swapped(TextSwap::Bestow));
+    assert!(s.choose_target(Target::Permanent(cub)));
+    settle(&mut s);
+    let aura = permanent_named(&s, "Glyph Elemental");
+    assert!(!s.game().characteristics(aura).is_creature());
+    let host = s.game().characteristics(cub);
+    assert_eq!((host.power, host.toughness), (2, 2));
+    enter_battlefield(&mut s, "Forest");
+    settle(&mut s);
+    assert_eq!(counters_of(&s, aura, CounterKind::PlusOnePlusOne), 1);
+    let host = s.game().characteristics(cub);
+    assert_eq!((host.power, host.toughness), (3, 3));
+    let cub_card = card_of(&s, cub);
+    move_card(&mut s, cub_card, ZoneType::Graveyard);
+    settle(&mut s);
+    let view = s.game().characteristics(aura);
+    assert!(view.is_creature());
+    assert_eq!((view.power, view.toughness), (3, 3));
+}
+
+/// Cast normally, Glyph Elemental is a 2/2 creature that grows on landfall.
+#[test]
+fn glyph_elemental_cast_normally_grows_on_landfall() {
+    use crate::support::play::enter_and_settle as enter_battlefield;
+
+    let mut s = five_color_setup(&["Glyph Elemental", "Forest"]);
+    let glyph = s.force_permanent_on_battlefield(0, "Glyph Elemental");
+    enter_battlefield(&mut s, "Forest");
+    settle(&mut s);
+    assert_eq!(counters_of(&s, glyph, CounterKind::PlusOnePlusOne), 1);
+    let view = s.game().characteristics(glyph);
+    assert!(view.is_creature());
+    assert_eq!((view.power, view.toughness), (3, 3));
+}
+
+/// Static Prison exiles an opponent's nonland permanent until it leaves and
+/// gives two energy; each first main phase costs one energy or the Prison.
+#[test]
+fn static_prison_exiles_then_costs_energy_each_turn() {
+    use crate::support::play::enter_until_target;
+
+    let mut s = five_color_setup(&["Static Prison", "Gray Ogre", "Forest"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    enter_until_target(&mut s, "Static Prison");
+    assert!(
+        !s.choose_target(Target::Permanent(forest)),
+        "lands are not targets"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    assert_eq!(energy_of(&s, 0), 2);
+
+    // Two main phases of upkeep: pay {E} each time, then none is left.
+    for left in [1, 0] {
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        assert_eq!(energy_of(&s, 0), left);
+        assert_eq!(s.battlefield_permanents_named(0, "Static Prison").len(), 1);
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Static Prison")
+        .is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// Oracle ruling (2024-06-07): if Static Prison leaves before its enters
+/// trigger resolves, the target is not exiled.
+#[test]
+fn static_prison_leaving_before_its_trigger_resolves_exiles_nothing() {
+    use crate::support::{game::move_card, play::enter_until_target};
+
+    let mut s = five_color_setup(&["Static Prison", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let prison = enter_until_target(&mut s, "Static Prison");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let prison = crate::support::inspect::now(&s, prison);
+    move_card(&mut s, prison, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    assert_eq!(energy_of(&s, 0), 2, "the controller still gains two energy");
 }
 
 /// Thraben Charm: damage equal to twice the creatures you control, destroy an
@@ -7579,6 +7678,42 @@ fn flare_of_denial_counters_for_mana_or_by_sacrificing_a_nontoken_blue_creature(
     settle(&mut s);
     assert_eq!(zone_of(&s, drake), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn skittering_precursor_is_colorless_and_makes_spawn_for_nontoken_sacrifices_only() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named},
+        play::{cast, resolve_everything, select_card, spend_colorless},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Skittering Precursor", "Fling", "Gray Ogre"]);
+    let precursor = s.force_permanent_on_battlefield(0, "Skittering Precursor");
+    assert!(s.game().characteristics(precursor).colors.is_empty());
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let fodder = card_of(&s, ogre);
+    cast(&mut s, "Fling");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    select_card(&mut s, fodder);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Eldrazi Spawn Token")
+            .len(),
+        1
+    );
+
+    let spawn = card_of(&s, permanent_named(&s, "Eldrazi Spawn Token"));
+    cast(&mut s, "Fling");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    select_card(&mut s, spawn);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Eldrazi Spawn Token")
+        .is_empty());
 }
 
 /// Fell the Profane destroys a creature; its Fell Mire back face offers the
