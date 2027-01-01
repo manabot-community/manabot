@@ -245,6 +245,7 @@ def _card_metadata_index() -> dict[str, dict[str, Any]]:
                 types_obj.get("types") if isinstance(types_obj, dict) else ()
             ) or ()
             is_land = "Land" in card_types
+            is_creature = "Creature" in card_types
             mana_cost = item.get("mana_cost")
             mana_value = 0
             colors: list[str] = []
@@ -263,6 +264,7 @@ def _card_metadata_index() -> dict[str, dict[str, Any]]:
                 "mana_value": mana_value,
                 "colors": tuple(colors),
                 "is_land": is_land,
+                "is_creature": is_creature,
             }
             index[low] = meta
             if " // " in low:
@@ -301,6 +303,7 @@ def inspect_decklist_source(
                 {"cmc": label, "count": 0}
                 for label in ("0", "1", "2", "3", "4", "5", "6+")
             ],
+            "groups": {"creatures": [], "spells": [], "lands": [], "sideboard": []},
             "issues": [
                 {
                     "line": None,
@@ -323,6 +326,18 @@ def inspect_decklist_source(
     unsupported_seen: dict[str, None] = {}
     color_set: set[str] = set()
     curve: Counter[str] = Counter()
+    group_creatures: dict[str, dict[str, Any]] = {}
+    group_spells: dict[str, dict[str, Any]] = {}
+    group_lands: dict[str, dict[str, Any]] = {}
+    group_sideboard: dict[str, dict[str, Any]] = {}
+
+    def add_group(bucket: dict[str, dict[str, Any]], card_name: str, qty: int, supported: bool) -> None:
+        key = card_name.lower()
+        existing = bucket.get(key)
+        if existing is None:
+            bucket[key] = {"count": qty, "name": card_name, "supported": supported}
+        else:
+            existing["count"] += qty
 
     for line in source.splitlines():
         low = line.strip().lower()
@@ -348,12 +363,23 @@ def inspect_decklist_source(
         if meta is not None:
             supported_copies += count
             color_set.update(meta["colors"])
-            if section == "main" and not meta["is_land"]:
+            display = str(meta["name"])
+            if section == "sideboard":
+                add_group(group_sideboard, display, count, True)
+            elif meta["is_land"]:
+                add_group(group_lands, display, count, True)
+            else:
                 mv = int(meta["mana_value"])
                 bucket = "6+" if mv >= 6 else str(max(0, mv))
                 curve[bucket] += count
+                if meta["is_creature"]:
+                    add_group(group_creatures, display, count, True)
+                else:
+                    add_group(group_spells, display, count, True)
         else:
             unsupported_seen.setdefault(card, None)
+            target = group_sideboard if section == "sideboard" else group_spells
+            add_group(target, card, count, False)
 
     admitted = False
     issues: list[dict[str, Any]] = []
@@ -397,6 +423,12 @@ def inspect_decklist_source(
             {"cmc": label, "count": curve.get(label, 0)}
             for label in ("0", "1", "2", "3", "4", "5", "6+")
         ],
+        "groups": {
+            "creatures": list(group_creatures.values()),
+            "spells": list(group_spells.values()),
+            "lands": list(group_lands.values()),
+            "sideboard": list(group_sideboard.values()),
+        },
         "issues": issues,
         "notes": list(normalized.notes),
     }

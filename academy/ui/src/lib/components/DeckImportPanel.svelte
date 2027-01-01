@@ -3,6 +3,12 @@
   import type { DeckFilePayload } from '$lib/game.svelte';
   import { saveKeptDeck, type KeptDeck } from '$lib/kept-decks';
 
+  export interface DeckGroupCard {
+    count: number;
+    name: string;
+    supported: boolean;
+  }
+
   export interface DeckInspection {
     admitted: boolean;
     normalized_source: string;
@@ -14,6 +20,12 @@
     unsupported_cards: string[];
     colors: string[];
     mana_curve: { cmc: string; count: number }[];
+    groups?: {
+      creatures: DeckGroupCard[];
+      spells: DeckGroupCard[];
+      lands: DeckGroupCard[];
+      sideboard: DeckGroupCard[];
+    };
     issues: { line: number | null; section: string | null; card_name: string | null; code: string; message: string }[];
     notes: string[];
   }
@@ -230,92 +242,126 @@
     {/if}
   </div>
 
-  <div class="space-y-1.5">
-    <div class="flex flex-wrap items-baseline justify-between gap-2">
-      <label class="type-label text-ink-2" for={`text-${label}`}>Or paste decklist (Moxfield, MTG Arena, MTGGoldfish, Archidekt)</label>
-      <label class="type-caption cursor-pointer text-ink-2 underline">
-        Load .txt / .dek
-        <input type="file" accept=".txt,.dek,text/plain" class="sr-only" {disabled} onchange={onFileUpload} />
-      </label>
-    </div>
-    <div class="flex flex-wrap gap-2">
-      <input
-        type="text"
-        aria-label={`${label} name`}
-        class="w-full max-w-xs rounded border border-line bg-field px-2.5 py-1 text-sm text-ink"
-        placeholder="Deck name (optional)"
-        bind:value={deckName}
-        {disabled}
-        oninput={onNameInput}
-      />
-    </div>
-    <textarea
-      id={`text-${label}`}
-      class="w-full rounded border border-line bg-field p-2.5 font-mono text-sm text-ink"
-      rows="7"
-      placeholder={"4 Opt (DOM) 60\n4 Lightning Bolt\n20 Island\n12 Mountain\n\nSideboard\n2 Negate"}
-      bind:value={rawSource}
-      {disabled}
-      oninput={() => scheduleInspect(rawSource)}
-    ></textarea>
-  </div>
-
-  {#if inspecting}
-    <p role="status" class="type-caption text-ink-3">Checking cards against Managym…</p>
-  {:else if inspectError}
-    <p role="alert" class="type-caption text-error-text">{inspectError}</p>
-  {:else if inspection}
-    <div class="space-y-2 border-t border-line pt-2.5" data-testid="deck-inspection">
+  <div class="grid gap-5 md:grid-cols-[1.15fr_1fr] md:items-start">
+    <div class="space-y-1.5">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <p class="text-sm text-ink">
-          <span class="font-medium">{inspection.main_count} main</span>{#if inspection.sideboard_count > 0}<span class="text-ink-2"> · {inspection.sideboard_count} side</span>{/if}
-          {#if inspection.colors.length > 0}<span class="text-ink-2"> · {inspection.colors.join('')}</span>{/if}
-          <span class={inspection.admitted ? 'text-success-text' : 'text-warning-text'}>
-            {' · '}{inspection.admitted ? 'Ready to play' : `${inspection.supported_copies} of ${inspection.total_copies} cards supported`}
-          </span>
-        </p>
-        {#if inspection.admitted}
-          <button type="button" class="btn btn-ghost btn-sm" {disabled} onclick={saveDeck}>Save to My decks</button>
-        {/if}
+        <label class="type-label text-ink-2" for={`text-${label}`}>Or paste decklist (Moxfield, MTG Arena, MTGGoldfish, Archidekt)</label>
+        <label class="type-caption cursor-pointer text-ink-2 underline">
+          Load .txt / .dek
+          <input type="file" accept=".txt,.dek,text/plain" class="sr-only" {disabled} onchange={onFileUpload} />
+        </label>
       </div>
+      <div class="flex flex-wrap gap-2">
+        <input
+          type="text"
+          aria-label={`${label} name`}
+          class="w-full max-w-xs rounded border border-line bg-field px-2.5 py-1 text-sm text-ink"
+          placeholder="Deck name (optional)"
+          bind:value={deckName}
+          {disabled}
+          oninput={onNameInput}
+        />
+      </div>
+      <textarea
+        id={`text-${label}`}
+        class="w-full rounded border border-line bg-field p-2.5 font-mono text-sm text-ink"
+        rows="9"
+        placeholder={"4 Opt (DOM) 60\n4 Lightning Bolt\n20 Island\n12 Mountain\n\nSideboard\n2 Negate"}
+        bind:value={rawSource}
+        {disabled}
+        oninput={() => scheduleInspect(rawSource)}
+      ></textarea>
+    </div>
 
-      {#if inspection.mana_curve.some(bucket => bucket.count > 0)}
-        <div class="flex items-end gap-2 pt-1" aria-label="Mana curve">
-          {#each inspection.mana_curve as bucket (bucket.cmc)}
-            <div class="flex w-7 flex-col items-center gap-0.5">
-              <span class="type-caption text-ink-3">{bucket.count || ''}</span>
-              <div class="flex h-7 w-full items-end bg-panel-muted">
-                <div class="w-full bg-action" style:height={`${Math.round((bucket.count / curveMax) * 100)}%`}></div>
-              </div>
-              <span class="type-caption text-ink-2">{bucket.cmc}</span>
+    <div class="min-w-0 space-y-3 md:border-l md:border-line md:pl-5">
+      {#if inspecting}
+        <p role="status" class="type-caption text-ink-3">Checking cards against Managym…</p>
+      {:else if inspectError}
+        <p role="alert" class="type-caption text-error-text">{inspectError}</p>
+      {:else if inspection}
+        <div class="space-y-3" data-testid="deck-inspection">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <p class="text-sm text-ink">
+              <span class="font-medium">{inspection.main_count} main</span>{#if inspection.sideboard_count > 0}<span class="text-ink-2"> · {inspection.sideboard_count} side</span>{/if}
+              {#if inspection.colors.length > 0}<span class="text-ink-2"> · {inspection.colors.join('')}</span>{/if}
+              <span class={inspection.admitted ? 'text-success-text' : 'text-warning-text'}>
+                {' · '}{inspection.admitted ? 'Ready to play' : `${inspection.supported_copies} of ${inspection.total_copies} supported`}
+              </span>
+            </p>
+            {#if inspection.admitted}
+              <button type="button" class="btn btn-ghost btn-sm" {disabled} onclick={saveDeck}>Save to My decks</button>
+            {/if}
+          </div>
+
+          {#if inspection.unsupported_cards.length > 0}
+            <div class="space-y-1.5 rounded border border-line-strong bg-field p-2.5">
+              <p class="type-caption text-ink-2">
+                Not yet supported in Managym: <span class="font-medium text-error-text">{inspection.unsupported_cards.join(', ')}</span>
+              </p>
+              <button type="button" class="btn btn-secondary btn-sm" {disabled} onclick={removeUnsupportedLines}>
+                Remove unsupported lines
+              </button>
             </div>
-          {/each}
-        </div>
-      {/if}
+          {:else if !inspection.admitted && inspection.issues.length > 0}
+            <ul class="space-y-0.5">
+              {#each inspection.issues.slice(0, 6) as issue}
+                <li class="type-caption text-error-text">{issue.line ? `Line ${issue.line}: ` : ''}{issue.message}</li>
+              {/each}
+            </ul>
+          {/if}
 
-      {#if inspection.unsupported_cards.length > 0}
-        <div class="space-y-1">
-          <p class="type-caption text-ink-2">
-            Not yet supported in Managym: <span class="text-ink">{inspection.unsupported_cards.join(', ')}</span>
-          </p>
-          <button type="button" class="btn btn-secondary btn-sm" {disabled} onclick={removeUnsupportedLines}>
-            Remove unsupported lines
-          </button>
-        </div>
-      {:else if !inspection.admitted && inspection.issues.length > 0}
-        <ul class="space-y-0.5">
-          {#each inspection.issues.slice(0, 6) as issue}
-            <li class="type-caption text-error-text">{issue.line ? `Line ${issue.line}: ` : ''}{issue.message}</li>
-          {/each}
-        </ul>
-      {/if}
+          {#if inspection.mana_curve.some(bucket => bucket.count > 0)}
+            <div class="flex items-end gap-2" aria-label="Mana curve">
+              {#each inspection.mana_curve as bucket (bucket.cmc)}
+                <div class="flex w-7 flex-col items-center gap-0.5">
+                  <span class="type-caption text-ink-3">{bucket.count || ''}</span>
+                  <div class="flex h-7 w-full items-end bg-panel-muted">
+                    <div class="w-full bg-action" style:height={`${Math.round((bucket.count / curveMax) * 100)}%`}></div>
+                  </div>
+                  <span class="type-caption text-ink-2">{bucket.cmc}</span>
+                </div>
+              {/each}
+            </div>
+          {/if}
 
-      {#if inspection.notes.length > 0}
-        <p class="type-caption text-ink-3">{inspection.notes.join(' · ')}</p>
-      {/if}
-      {#if savedMessage}
-        <p role="status" class="type-caption text-ink-2">{savedMessage}</p>
+          {#if inspection.groups}
+            {@const groupEntries = [
+              ['Creatures', inspection.groups.creatures],
+              ['Spells', inspection.groups.spells],
+              ['Lands', inspection.groups.lands],
+              ['Sideboard', inspection.groups.sideboard],
+            ].filter(([, list]) => list.length > 0) as [string, DeckGroupCard[]][]}
+            {#if groupEntries.length > 0}
+              <div class="max-h-56 space-y-2.5 overflow-y-auto border-t border-line pt-2.5" data-testid="deck-groups">
+                {#each groupEntries as [groupTitle, items] (groupTitle)}
+                  {@const totalQty = items.reduce((sum, item) => sum + item.count, 0)}
+                  <div class="space-y-0.5">
+                    <p class="type-label text-ink-3">{groupTitle} ({totalQty})</p>
+                    <ul class="space-y-0.5 text-sm">
+                      {#each items as item (item.name)}
+                        <li class={item.supported ? 'text-ink' : 'text-error-text'}>
+                          <span class="text-ink-3">{item.count}</span> {item.name}{#if !item.supported}<span class="type-caption"> · unsupported</span>{/if}
+                        </li>
+                      {/each}
+                    </ul>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          {/if}
+
+          {#if inspection.notes.length > 0}
+            <p class="type-caption text-ink-3">{inspection.notes.join(' · ')}</p>
+          {/if}
+          {#if savedMessage}
+            <p role="status" class="type-caption text-ink-2">{savedMessage}</p>
+          {/if}
+        </div>
+      {:else}
+        <p class="type-caption text-ink-3">
+          Paste a decklist or fetch a link on the left to see its mana curve, grouped card list, and Managym coverage before starting.
+        </p>
       {/if}
     </div>
-  {/if}
+  </div>
 </div>

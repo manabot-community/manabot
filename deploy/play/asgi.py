@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+from pathlib import Path
 import threading
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -22,6 +23,11 @@ from managym.academy.site import SpaStaticFiles, frontend_directory
 
 _LOGGER = logging.getLogger(__name__)
 BUILD_DIR = frontend_directory()
+
+for _env_var in ("ACADEMY_TRACES_DIR", "ACADEMY_CARD_ART_DIR", "MANABOT_CACHE_DIR"):
+    _dir = os.environ.get(_env_var)
+    if _dir:
+        Path(_dir).mkdir(parents=True, exist_ok=True)
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):

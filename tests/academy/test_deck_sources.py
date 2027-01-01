@@ -58,6 +58,14 @@ def test_inspect_decklist_curve_colors_and_partial_coverage() -> None:
     assert ok["colors"] == ["W", "U"]
     curve = {row["cmc"]: row["count"] for row in ok["mana_curve"]}
     assert curve["1"] == 8
+    assert {c["name"]: c["count"] for c in ok["groups"]["lands"]} == {
+        "Plains": 20,
+        "Island": 20,
+    }
+    assert {c["name"]: c["count"] for c in ok["groups"]["spells"]} == {
+        "Opt": 4,
+        "Swords to Plowshares": 4,
+    }
 
     partial_list = "20 Mountain\n4 Lightning Bolt\n2 Totally Invented Card Name\n"
     partial = deck_sources.inspect_decklist_source(partial_list)

@@ -177,9 +177,24 @@
   type HostedTab = 'limited' | 'import' | 'saved';
   type HostedOpponentMode = 'same_pool' | 'mirror' | 'other_pool' | 'saved' | 'import';
 
+  const WUBRG = ['W', 'U', 'B', 'R', 'G'] as const;
+  const PIP_META: Record<(typeof WUBRG)[number], { name: string; bg: string }> = {
+    W: { name: 'White', bg: 'var(--pip-w)' },
+    U: { name: 'Blue', bg: 'var(--pip-u)' },
+    B: { name: 'Black', bg: 'var(--pip-b)' },
+    R: { name: 'Red', bg: 'var(--pip-r)' },
+    G: { name: 'Green', bg: 'var(--pip-g)' },
+  };
+  const FEATURED_SET_ORDER = ['TLA', 'TDM', 'FIN', 'FDN', 'EOE', 'DFT', 'VOW', 'SPM'];
+
   let hostedTab = $state<HostedTab>('limited');
   let selectedPoolKey = $state<PoolDeckChoice>('pool:held-out');
-  let selectedColor = $state<string>('any');
+  let selectedPips = $state<string[]>([]);
+  const selectedColor = $derived(
+    selectedPips.length === 0
+      ? 'any'
+      : WUBRG.filter(c => selectedPips.includes(c)).join(''),
+  );
   let opponentMode = $state<HostedOpponentMode>('same_pool');
   let opponentModeEdited = false;
   let opponentPoolKey = $state<PoolDeckChoice>('pool:held-out');
@@ -289,6 +304,24 @@
     syncHostedSetup();
   }
 
+  function togglePip(color: string): void {
+    selectedPips = selectedPips.includes(color)
+      ? selectedPips.filter(c => c !== color)
+      : [...selectedPips, color];
+    syncHostedSetup();
+  }
+
+  function clearPips(): void {
+    selectedPips = [];
+    syncHostedSetup();
+  }
+
+  function selectPool(key: PoolDeckChoice): void {
+    selectedPoolKey = key;
+    selectedPips = [];
+    syncHostedSetup();
+  }
+
   function poolOptionLabel(pool: DeckPoolSummary): string {
     const base = pool.set_name && pool.set_code ? `${pool.set_name} (${pool.set_code})` : pool.label;
     const fit = pool.policy_fit === 'trained' ? ' · Trained' : '';
@@ -296,10 +329,29 @@
   }
   const hostedBot = $derived(trained[0] ?? null);
   const selectedPool = $derived(deckPools.find(pool => pool.key === selectedPoolKey) ?? deckPools[0] ?? null);
-  const availableColors = $derived(Object.entries(selectedPool?.colors ?? {}));
+  const featuredPools = $derived.by(() => {
+    const byCode = new Map(deckPools.map(p => [p.set_code ?? '', p]));
+    const picked: DeckPoolSummary[] = [];
+    for (const code of FEATURED_SET_ORDER) {
+      const hit = byCode.get(code);
+      if (hit) picked.push(hit);
+    }
+    return picked.length > 0 ? picked : deckPools.slice(0, 8);
+  });
+  const extraPools = $derived.by(() => {
+    const featuredKeys = new Set(featuredPools.map(p => p.key));
+    return deckPools.filter(p => !featuredKeys.has(p.key));
+  });
+  const matchingTrophyCount = $derived(
+    selectedPool
+      ? selectedColor === 'any'
+        ? selectedPool.count
+        : (selectedPool.colors?.[selectedColor] ?? 0)
+      : 0,
+  );
   const hostedHeroReady = $derived(
     hostedTab === 'limited'
-      ? deckPools.length > 0
+      ? deckPools.length > 0 && matchingTrophyCount > 0
       : hostedTab === 'import'
         ? importedHero !== null
         : keptDecks.some(d => d.id === selectedSavedHeroId),
@@ -414,46 +466,103 @@
 
         {#if hostedTab === 'limited'}
           <div class="space-y-4" data-testid="hosted-limited-panel">
-            <div class="grid gap-4 sm:grid-cols-2">
-              <label class="flex flex-col gap-1">
-                <span class="type-label text-ink-2">17Lands format</span>
-                <select
-                  aria-label="17Lands format"
-                  data-testid="hosted-format-select"
-                  class="rounded border border-line bg-field px-2.5 py-1.5 text-sm text-ink"
-                  value={selectedPoolKey}
-                  {disabled}
-                  onchange={e => {
-                    selectedPoolKey = e.currentTarget.value as PoolDeckChoice;
-                    selectedColor = 'any';
-                    syncHostedSetup();
-                  }}
-                >
-                  {#each deckPools as pool (pool.key)}
-                    <option value={pool.key}>{poolOptionLabel(pool)}</option>
-                  {/each}
-                </select>
-              </label>
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <span class="type-label text-ink-2">17Lands format · {deckPools.length} sets</span>
+                {#if extraPools.length > 0}
+                  <label class="inline-flex items-center gap-1.5">
+                    <span class="type-caption text-ink-3">More sets</span>
+                    <select
+                      aria-label="More 17Lands sets"
+                      data-testid="hosted-extra-sets"
+                      class="rounded border border-line bg-field px-2 py-1 text-xs text-ink"
+                      value={extraPools.some(p => p.key === selectedPoolKey) ? selectedPoolKey : ''}
+                      {disabled}
+                      onchange={e => {
+                        const val = e.currentTarget.value;
+                        if (val) selectPool(val as PoolDeckChoice);
+                      }}
+                    >
+                      <option value="">Choose ({extraPools.length})…</option>
+                      {#each extraPools as pool (pool.key)}
+                        <option value={pool.key}>{poolOptionLabel(pool)}</option>
+                      {/each}
+                    </select>
+                  </label>
+                {/if}
+              </div>
 
-              <label class="flex flex-col gap-1">
-                <span class="type-label text-ink-2">Your deck colors</span>
-                <select
-                  aria-label="Your deck colors"
-                  data-testid="hosted-color-select"
-                  class="rounded border border-line bg-field px-2.5 py-1.5 text-sm text-ink"
-                  value={selectedColor}
-                  disabled={disabled || availableColors.length === 0}
-                  onchange={e => {
-                    selectedColor = e.currentTarget.value;
-                    syncHostedSetup();
-                  }}
-                >
-                  <option value="any">Any colors ({selectedPool?.count ?? 0} trophies)</option>
-                  {#each availableColors as [code, count] (code)}
-                    <option value={code}>{friendlyColorCode(code)} · {count}</option>
-                  {/each}
-                </select>
-              </label>
+              <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="17Lands format" data-testid="hosted-format-pills">
+                {#each featuredPools as pool (pool.key)}
+                  {@const active = pool.key === selectedPoolKey}
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    data-testid={`hosted-set-${pool.set_code ?? pool.id}`}
+                    class={`inline-flex items-baseline gap-1.5 rounded border px-2.5 py-1.5 text-sm transition-colors ${active ? 'border-action bg-action text-on-action' : 'border-line bg-field text-ink hover:border-line-strong'}`}
+                    {disabled}
+                    onclick={() => selectPool(pool.key)}
+                  >
+                    <span class="font-medium">{pool.set_code ?? pool.id}</span>
+                    <span>{pool.set_name ?? pool.label}</span>
+                    <span class={`type-caption ${active ? 'text-on-action opacity-80' : 'text-ink-3'}`}>
+                      {pool.policy_fit === 'trained' ? 'Trained' : pool.count}
+                    </span>
+                  </button>
+                {/each}
+                {#if selectedPool && !featuredPools.some(p => p.key === selectedPool.key)}
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={true}
+                    class="inline-flex items-baseline gap-1.5 rounded border border-action bg-action px-2.5 py-1.5 text-sm text-on-action"
+                    {disabled}
+                  >
+                    <span class="font-medium">{selectedPool.set_code ?? selectedPool.id}</span>
+                    <span>{selectedPool.set_name ?? selectedPool.label}</span>
+                    <span class="type-caption text-on-action opacity-80">{selectedPool.count}</span>
+                  </button>
+                {/if}
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <span class="type-label block text-ink-2">Filter your deck by colors (click mana pips, or leave empty for any)</span>
+              <div class="flex flex-wrap items-center gap-2" data-testid="hosted-color-pips">
+                {#each WUBRG as code (code)}
+                  {@const on = selectedPips.includes(code)}
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={PIP_META[code].name}
+                    title={PIP_META[code].name}
+                    data-testid={`pip-${code}`}
+                    style:background={PIP_META[code].bg}
+                    style:color="var(--pip-ink)"
+                    class={`inline-flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-semibold transition-transform ${on ? 'border-action -translate-y-0.5 opacity-100' : 'border-transparent opacity-60 hover:opacity-90'}`}
+                    {disabled}
+                    onclick={() => togglePip(code)}
+                  >{code}</button>
+                {/each}
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  disabled={disabled || selectedPips.length === 0}
+                  onclick={clearPips}
+                >Any colors</button>
+                {#if selectedPool}
+                  <span class={`type-caption ${matchingTrophyCount === 0 ? 'text-warning-text' : 'text-ink-2'}`} data-testid="hosted-color-summary">
+                    {#if selectedColor === 'any'}
+                      All {selectedPool.count} {selectedPool.set_code ?? ''} trophies
+                    {:else if matchingTrophyCount > 0}
+                      {friendlyColorCode(selectedColor)} · {matchingTrophyCount} matching {matchingTrophyCount === 1 ? 'trophy' : 'trophies'}
+                    {:else}
+                      {friendlyColorCode(selectedColor)} · no trophies in {selectedPool.set_code ?? selectedPool.label} — clear a color or pick Any colors
+                    {/if}
+                  </span>
+                {/if}
+              </div>
             </div>
 
             {#if selectedPool}

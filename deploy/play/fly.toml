@@ -29,3 +29,7 @@ primary_region = "sjc"
 [[vm]]
   size = "shared-cpu-2x"
   memory = "4gb"
+
+[[mounts]]
+  source = "academy_data"
+  destination = "/data"
