@@ -1,0 +1,19 @@
+Debug bench_steps, 512 games, no caps, 119452 steps. Digest 143573614047661880 matches managym/perf/baseline.json. Temporary instrumentation counted 331057 castable_mana_value calls after source checks and 0 changed spell IDs in its announced_cast callback, excluding warmup. These decks have no relevant hand or stack dependency. The debug-only cross-check still forks. Elapsed 31.987s includes logging. Leave the release comparison with bench_search to CI.
+       32.88 real        30.94 user         0.80 sys
+           101761024  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                6767  page reclaims
+                   4  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  11  voluntary context switches
+                4408  involuntary context switches
+        484324392840  instructions retired
+        123857952553  cycles elapsed
+            83329480  peak memory footprint

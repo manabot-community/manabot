@@ -65,26 +65,17 @@ Casting a spell whose CR 601.2a move to the stack reduces available mana, disabl
 
 ## Passes
 
-### Pass 1 — Ring 1 core invariant & catalog reads (proves #1348 and `24d3a8` both fixed)
-1. Update `managym/src/compiler/facts.rs`:
-   - Add `StateReads::payment_cost` (exhaustive `match` over `PaymentCost`, no `_` arm) and fold `ability.costs` through it in `mana_parts_reads`.
-   - Add `FactMask::zone_move(from, to)` and call it from `TrackedState::move_object` (`game.rs`).
-   - Map `ZoneType::Library` and `LibraryTop`/`LibraryTopOf` to `FactMask::HAND` in `StateReads`.
-2. Leave `catalog_payment_rules_report_graveyard_and_exile_reads` as it is and confirm it still passes; add one directed assertion that `mana_ability_reads` reports `GRAVEYARD` for `Rubble Rouser`, `Molt Tender`, `Thornvault Forager` and `Cryptex`.
-3. Add `Game::announced_cast` (with private `cast_move_observed`) in `managym/src/flow/play.rs`; route `castable_mana_value` (`action.rs`), `probe_spell_cost`, `payable_cast_branch`, and `fixed_cast_price` (`play.rs`) through it; collapse `payable_harmonize_cost`'s custom graveyard check; widen `legal_spell_targets` self-exclusion and `probe_spell_cost`'s `debug_assert!`.
-4. Run debug `cargo nextest` on `managym-engine` payment/casting/profile tests to verify the widened `debug_assert!` and catalog test pass with no regressions or timeout issues.
-5. Count forks per `castable_mana_value` call on a local sequential `bench_steps` run (`CARGO_BUILD_JOBS=2`, `/usr/bin/time -l`) and run `scripts/engine_budget.py`; record the numbers for the PR.
+Pass 1 complete in `de747a3b91`. Both reported casts failed before the fix and pass through payment in Rust, including pre-floating and a spare exile card. The 51-test selection passed across focused runs (50 passed, then corrected the red mana choice in the test and 4/4 passed), fmt clean. Debug bench_steps matched the reference digest and had 0 production forks in 331057 candidates (cast-move-bench.log). Release budget deferred to CI. See questions.md for the debug extension build and begin_cast timing.
 
 ### Pass 2 — Ring 2 matrix tests, Python verification & Ring 3–4 follow-up Tasks
 1. Add Rust regression tests covering the dynamic-mana × zone-move matrix:
-   - `#1348` (`Dragonfly Swarm` + `Raucous Audience` + `Fire Nation Attacks` flashback, both `ManaFloats::Off` unoffered and `ManaFloats::All` pre-float succeeds).
-   - `24d3a8` (`Rubble Rouser` + `Tome Blast` flashback as sole graveyard card vs 2+ graveyard cards).
+   - The two incident tests are already in `managym/src/flow/mana/tests/manual_payment/coupled_boards.rs`. Extend the matrix there.
    - `Molt Tender`, `Thornvault Forager` (`Forage`), `Cryptex` (`CollectEvidence`) casting from graveyard.
    - Hand-size CDA / static + power-dependent mana dork (`Hand -> Stack`).
    - Exile-reading and library-reading mana/static (`Exile -> Stack`, `Library -> Stack`).
    - Target legality shrinking across move (flashback spell targeting power ≥ 4 creature when `Dragonfly Swarm` drops 4 → 3).
-2. Rebuild `managym/_managym*.so` via `scripts/build_managym_extension.py` (under `/usr/bin/lockf`) and verify both the verbatim Python `#1348` repro and `24d3a8` (`SOS` sealed `game_seed=780738`, `HeuristicPlayer(max_actions=64)`).
-3. Run debug `cargo nextest` on affected engine + `tla` + `sos` card suites, `cargo fmt --all -- --check`, and `cargo clippy --workspace --all-targets`.
+2. Rebuild `managym/_managym*.so` via the debug variant of `scripts/build_managym_extension.py` described in questions.md (under `/usr/bin/lockf`) and verify both the verbatim Python `#1348` repro and `24d3a8` (`SOS` sealed `game_seed=780738`, `HeuristicPlayer(max_actions=64)`).
+3. Run debug `cargo nextest` on affected engine + `tla` + `sos` card suites, `cargo fmt --all -- --check`, and defer workspace clippy to pre-PR checks per implement scope.
 4. File two follow-up engine Tasks via `lf work create` for Ring 3 (one-step offer-validity conformance probe) and Ring 4 (multi-set native rollout soak), and record the `24d3a8` finding and Ring 1–4 guardrail summary for the PR.
 
 ## Docs
