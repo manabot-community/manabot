@@ -3625,3 +3625,385 @@ fn as_cast_conditions_are_only_in_spell_effects() {
         );
     }
 }
+
+/// A face's `text_box` is its Oracle text (`conformance_tests` pins it to
+/// Scryfall), so these lints compare that one field with the same face's AST.
+mod oracle_lints {
+    use super::*;
+    use managym::state::ability::TargetSpec;
+
+    /// What one face's own AST says, excluding its inset spell.
+    #[derive(Default)]
+    pub struct Facts {
+        /// `applies_when_unpreventable` of every `ModifyDamage`.
+        unpreventable: Vec<bool>,
+        replacement: bool,
+        targets: bool,
+        self_exclusion: bool,
+        batch: bool,
+    }
+
+    impl Visitor for Facts {
+        fn node(&mut self, node: &dyn Any) {
+            if let Some(replacement) = node.downcast_ref::<ReplacementEffect>() {
+                self.replacement = true;
+                if let ReplacementEffect::ModifyDamage { transform, .. } = replacement {
+                    self.unpreventable
+                        .push(transform.applies_when_unpreventable());
+                }
+            }
+            self.targets |= node.is::<TargetSpec>();
+        }
+        fn variant(&mut self, ty: &'static str, name: &'static str) {
+            match (ty, name) {
+                ("BoundController", "TargetPlayer") => self.targets = true,
+                ("Modification", "ExileLibraryInsteadOfPayLife") => self.replacement = true,
+                ("Except", "This")
+                | ("SourceRelation", "Other")
+                | ("EntryScope", "Matching")
+                | (
+                    "TargetRelation",
+                    "DistinctFromEarlier" | "OtherThanHost" | "OtherThanTriggering",
+                ) => self.self_exclusion = true,
+                ("Per", "Batch") => self.batch = true,
+                _ => {}
+            }
+        }
+        fn field(&mut self, _owner: &'static str, field: &'static str, value: &dyn Any) {
+            self.self_exclusion |= field == "another" && value.downcast_ref() == Some(&true);
+        }
+    }
+
+    pub fn facts(face: &PrintedCharacteristics) -> Facts {
+        let mut own = face.clone();
+        own.inset = None;
+        let mut facts = Facts::default();
+        own.walk(&mut facts);
+        facts
+    }
+
+    /// Lowercase text lines without reminder text or quoted granted abilities.
+    fn lines(text: &str) -> Vec<String> {
+        let mut out = String::new();
+        let (mut parens, mut quoted) = (0usize, false);
+        for ch in text.replace(['’', '‘'], "'").chars() {
+            match ch {
+                '(' if !quoted => parens += 1,
+                ')' if !quoted => parens = parens.saturating_sub(1),
+                '"' | '“' | '”' => quoted = !quoted,
+                _ if parens == 0 && !quoted => out.extend(ch.to_lowercase()),
+                _ => {}
+            }
+        }
+        out.lines()
+            .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|line| !line.is_empty())
+            .collect()
+    }
+
+    fn has_any(text: &str, needles: &[&str]) -> bool {
+        needles.iter().any(|needle| text.contains(needle))
+    }
+
+    const NON_TARGETING: &[&str] = &[
+        "becomes the target",
+        "become the target",
+        "becomes a target",
+        "can't be the target",
+        "cannot be the target",
+        "that targets",
+        "that target",
+        "change the target",
+        "change a target",
+        "new targets",
+        "new target",
+        "only target",
+        "same target",
+        "targets only",
+        "target only",
+        "single target",
+        "legal target",
+        "could target",
+        "target of",
+        "targeting",
+        "was targeted",
+        "is targeted",
+        "are targeted",
+        "targets a",
+        "targets an",
+        "targets you",
+        "targets one",
+        "target opponent's",
+    ];
+
+    const INHERENT_TARGETING: &[&str] = &[
+        "enchant ",
+        "equip",
+        "bestow",
+        "reconfigure",
+        "modular",
+        "backup",
+        "mentor",
+        "earthbend",
+        "airbend",
+        "support",
+        "mutate",
+        "fortify",
+        "soulbond",
+        "haunt",
+        "reinforce",
+        "scavenge",
+        "outlast",
+        "bolster",
+        "partner with",
+        "boast",
+        "cleave",
+        "overload",
+    ];
+
+    /// CR 615.12: replacement clauses about damage, and whether each applies
+    /// when damage can't be prevented.
+    fn expected_unpreventable(lines: &[String]) -> Vec<bool> {
+        let mut expected = Vec::new();
+        for line in lines.iter().filter(|line| line.contains("damage")) {
+            if let Some(at) = line.find("prevent that damage") {
+                let rest = &line[at + "prevent that damage".len()..];
+                let sentence = rest.split('.').next().unwrap_or("");
+                if sentence.contains("prevented this way") {
+                    expected.push(false);
+                } else if sentence.contains(" and ") {
+                    expected.push(true);
+                } else {
+                    expected.push(false);
+                }
+            } else if line.contains("prevented this way") {
+                expected.push(false);
+            } else if line.contains("prevent") {
+                expected.push(false);
+            } else if has_any(line, &["would deal", "would be dealt", "double all damage"])
+                && has_any(line, &["instead", "double all damage"])
+            {
+                expected.push(true);
+            }
+        }
+        expected
+    }
+
+    fn trigger_phrase(line: &str) -> Option<&str> {
+        let starts = ["when ", "whenever ", "at the beginning"];
+        starts
+            .iter()
+            .any(|start| line.starts_with(start))
+            .then(|| line.split(',').next().unwrap_or(line))
+    }
+
+    const BATCH_VERBS: &[&str] = &[
+        " enter",
+        " die",
+        " leave",
+        " sacrifice",
+        " attack",
+        " discard",
+        " become tapped",
+        " becomes tapped",
+        " become untapped",
+        " becomes untapped",
+        " put into a graveyard",
+        " are put into",
+        " deal",
+        " dealt",
+    ];
+
+    const NOT_BATCHED: &[&str] = &[
+        "counter",
+        "color",
+        "with one or more",
+        "targets one or more",
+        "exile",
+        "library",
+    ];
+
+    pub fn check(face: &PrintedCharacteristics) -> Vec<String> {
+        check_text(&face.text_box, &facts(face))
+    }
+
+    pub fn check_text(text_box: &str, facts: &Facts) -> Vec<String> {
+        let lines = lines(text_box);
+        let mut failures = Vec::new();
+
+        // Rule 1 (CR 615.12): `applies_when_unpreventable` follows the text.
+        let expected = expected_unpreventable(&lines);
+        if !expected.is_empty() {
+            for actual in &facts.unpreventable {
+                if !expected.contains(actual) {
+                    failures.push(format!(
+                        "damage text expects applies_when_unpreventable in {expected:?}, AST has {actual}"
+                    ));
+                }
+            }
+        }
+
+        // Rule 2: "if ... would ... instead" is a replacement, not a trigger.
+        if lines.iter().any(|line| {
+            line.contains(" would ")
+                && line.contains("instead")
+                && line.starts_with("if ")
+                && !line.contains("prevent")
+                && !line.contains("damage")
+        }) && !facts.replacement
+        {
+            failures.push("\"if ... would ... instead\" has no replacement in the AST".into());
+        }
+
+        // Rule 3: "target" is a `TargetSpec` and nothing else is.
+        let joined = lines.join("\n");
+        let mut mentions = joined.clone();
+        for idiom in NON_TARGETING {
+            mentions = mentions.replace(idiom, "");
+        }
+        let says_target = mentions.contains("target");
+        if says_target && !facts.targets {
+            failures.push("text says \"target\" but the AST has no target".into());
+        }
+        if !joined.contains("target") && !has_any(&joined, INHERENT_TARGETING) && facts.targets {
+            failures.push("AST targets but the text never says \"target\"".into());
+        }
+
+        // Rule 4: "another"/"other" excludes the source; "one or more" batches.
+        let excludes = lines.iter().any(|line| {
+            trigger_phrase(line).is_some_and(|phrase| phrase.contains("another"))
+                || line.starts_with("other ")
+                || has_any(
+                    line,
+                    &[
+                        "another target",
+                        "other target",
+                        "sacrifice another",
+                        "tap another",
+                        "exile another",
+                    ],
+                )
+        });
+        if excludes && !facts.self_exclusion {
+            failures.push("\"another\"/\"other\" has no self-exclusion in the AST".into());
+        }
+        let batches = lines.iter().any(|line| {
+            line.starts_with("whenever ")
+                && trigger_phrase(line).is_some_and(|phrase| {
+                    phrase.contains("one or more")
+                        && has_any(phrase, BATCH_VERBS)
+                        && !has_any(phrase, NOT_BATCHED)
+                })
+        });
+        if batches && !facts.batch {
+            failures.push("\"one or more\" trigger is not `Per::Batch`".into());
+        }
+        failures
+    }
+}
+
+#[test]
+fn oracle_text_phrasing_matches_the_ast() {
+    let mut seen = 0;
+    let mut failures = Vec::new();
+    for face in authored_definitions() {
+        if face.text_box.trim().is_empty() {
+            continue;
+        }
+        seen += 1;
+        for failure in oracle_lints::check(face) {
+            failures.push(format!("{}: {failure}", face.name));
+        }
+    }
+    assert!(seen > 5000, "linted only {seen} faces");
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn oracle_lints_reject_text_that_disagrees_with_the_ast() {
+    use oracle_lints::{check_text, Facts};
+
+    let none = Facts::default;
+    let targets = || Facts {
+        targets: true,
+        ..Facts::default()
+    };
+    let unpreventable = |flag| Facts {
+        unpreventable: vec![flag],
+        ..Facts::default()
+    };
+
+    // Rule 1.
+    let prevent = "If a source would deal damage to you, prevent that damage. You gain 1 life.";
+    assert!(check_text(prevent, &unpreventable(true)).is_empty());
+    assert_eq!(check_text(prevent, &unpreventable(false)).len(), 1);
+    let this_way = "Prevent that damage. You gain life equal to the damage prevented this way.";
+    assert!(check_text(this_way, &unpreventable(false)).is_empty());
+    assert_eq!(check_text(this_way, &unpreventable(true)).len(), 1);
+    let double = "If a source would deal damage to a player, it deals double that damage instead.";
+    assert_eq!(check_text(double, &unpreventable(false)).len(), 1);
+
+    // Rule 2.
+    let instead = "If you would draw a card, exile the top card of your library instead.";
+    assert_eq!(check_text(instead, &none()).len(), 1);
+    assert!(check_text(
+        instead,
+        &Facts {
+            replacement: true,
+            ..none()
+        }
+    )
+    .is_empty());
+
+    // Rule 3, including a granted ability that names a target and keywords
+    // that target without saying so.
+    assert_eq!(check_text("Destroy target creature.", &none()).len(), 1);
+    assert!(check_text("Destroy target creature.", &targets()).is_empty());
+    assert_eq!(
+        check_text("Choose a creature. Destroy it.", &targets()).len(),
+        1
+    );
+    assert!(check_text("Equip {2}", &targets()).is_empty());
+    assert!(check_text(
+        "Creatures you control have \"{T}: Tap target creature.\"",
+        &none()
+    )
+    .is_empty());
+    assert!(check_text(
+        "Whenever a creature becomes the target of a spell, draw a card.",
+        &none()
+    )
+    .is_empty());
+
+    // Rule 4.
+    let another = "Whenever another creature you control dies, draw a card.";
+    assert_eq!(check_text(another, &none()).len(), 1);
+    assert!(check_text(
+        another,
+        &Facts {
+            self_exclusion: true,
+            ..none()
+        }
+    )
+    .is_empty());
+    let batch = "Whenever one or more creatures you control die, draw a card.";
+    assert_eq!(check_text(batch, &none()).len(), 1);
+    assert!(check_text(
+        batch,
+        &Facts {
+            batch: true,
+            ..none()
+        }
+    )
+    .is_empty());
+    assert!(check_text(
+        "Whenever you put one or more +1/+1 counters on a creature, draw a card.",
+        &none()
+    )
+    .is_empty());
+}
