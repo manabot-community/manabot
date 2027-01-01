@@ -1,6 +1,6 @@
 # Stage 2.4: True 84-Card 6-Pack Sealed Circular MDLM Ladder (Zero-Human ExIt + Multi-Mode `latent-z`)
 
-Can a deckbuilder keep several viable builds in mind and choose the strongest one? On six Sealed pools, a four-mode latent plan assigned disjoint two-color builds to different modes in 6 of 6 pools for one seed and 5 of 6 for the other. That supports trying the plan on search winners. Playing strength remains unknown. No GPU training or full dual-referee evaluation has run, and spending is $0.00.
+Can a deckbuilder keep several viable builds in mind and choose the strongest one? With the frozen geo-fast encoder, the four-mode plan assigned disjoint two-color builds to different modes on all six test pools. All four modes received targets. On a separate pool after one CPU search cycle, the four modes produced only three distinct decks. I recommend running the two-seed comparison to see whether search supplies enough alternatives and whether the critic picks stronger decks. The local checks passed at $0. Playing strength remains unknown.
 
 ## Question & pre-run commitment
 
@@ -41,19 +41,22 @@ Keep repulsion at 0.50 with a margin of 1.0 for the Sealed arm. Without it, seed
 
 This small distillation check uses six SPM deals (99–104), each with a target from its deepest two-color core and another from a disjoint pair. Both settings use the log-space responsibility loss with balance weight 0.50. The width-64 builder and syntax branch trained for 160 updates with a frozen random width-32 program encoder. No search games were played. Whether modes yield stronger decks under ExIt remains open.
 
-## Reading the local checks
+## Exploratory local checks
 
-The offline smoke uses a random width-32 CPU pilot, one ExIt cycle per arm, one TLA game pool, a shortened search and five FDN core builds for the probe. The MPS gate replays the six paired SPM targets above with the actual frozen geo-fast program encoder. It updates the syntax branch and full builder for 160 steps on the latent arm and four steps per control. It measures posterior assignments once at the final weights and decodes four candidates per pool. This tests whether the model can separate known alternatives. Search may yield less distinct targets.
+The offline smoke used a random width-32 CPU pilot. All three arms finished one ExIt cycle and reopened their checkpoints. On one TLA pool, profile and no-plan each produced four distinct decks. Latent produced three, with mean pairwise nonbasic Jaccard distance 0.296. The critic chose a different deck slot from greedy in every arm. The five FDN core builds exercised the latent probe. This panel is too small to rank the arms.
+
+On M4 Max, the full latent builder and syntax branch trained on two disjoint targets per SPM pool with the frozen geo-fast program encoder. At update 160, posterior means assigned **4, 2, 4 and 2** targets to modes 0–3. The least used mode received 16.7% (minimum 10%). The two targets landed in different modes in **6/6 pools** (minimum 60%). This establishes that the model can separate known alternatives. Search may supply fewer or more similar targets.
+
+Assignments and decoded decks answer different questions. The first CPU probe assigned all 12 targets to one mode despite marginal entropy of 1.273. Track both assignment counts and distinct decks during training. Treat entropy as diagnostic only.
+
+## Planned scoring
 
 `eval-sealed` reads the latest registered builder per arm and seed from Etude. `summary.json` records checkpoint digests and clocks, diversity, five-fold probes on held-out Stage C decks, and per-set and pooled intervals. Extra EOE and TDM rows stay outside the 96-pool primary estimate. Panels below 32 pools per primary set or checkpoints short of four hours are preliminary. Each referee, seed and set has a separate JSON file with candidate values, mode IDs, selected slots and pool scores. Treat Stage C as a search baseline wherever its interval against the rank-0 core includes 50% or falls below it.
 
-## Planned readouts & pre-launch gates
+The 96-pool reporting test used synthetic scores. Hosted training and dual-referee MLX scoring remain pending.
 
-Results tables will be populated after the local verification gates (`smoke`, `mps-sanity`), GPU training runs, and local `$0` dual-referee MLX evaluations complete:
-
-1. **Pre-launch local gates (`$0`):** Offline test suite, `etude check`, full CPU `smoke`, and M4 Max `mps-sanity` (`stop@40 = 100%`, finite losses, and on `sealed-circular-latent-z-multimode`, at least 10% of posterior-mean assignments in each mode and different modes for the two targets in at least 60% of pools with two distinct distilled targets). Both entropy measures are diagnostic only. The first CPU probe assigned all 12 targets to one mode despite a marginal entropy of 1.273.
-2. **Dual-referee win rates vs. Stage C v1 oracle & all-pairs H2H (`96` unseen pools × `2` seeds):** Paired pool-bootstrap 95% CIs across `greedy`, `best-of-4 (V_deck)`, and `oracle-of-4` under `geo-fast-u2500` and `tla-pure-rl-s91002` (reporting each referee explicitly alongside any disagreement).
-3. **Mode quality, diversity, and latent `R²` probes:** Per-mode Gen 0 win rates (`exit/mode_score_{k}`), `exit/nonargmax_mode_win_share`, pairwise nonbasic Jaccard distance, unique-deck ratio, WUBRG TV spread, distinct primary color pairs, per-arm `greedy - search winner` gap, and held-out ridge `R²` on `z_deck` for WUBRG share, land count, MV curve, card types, and creature share (`r2_creatures`).
+1. **Playing strength.** Report paired pool-bootstrap 95% intervals against Stage C and between arms for all three readouts. Show both seeds and both referees separately, including any disagreement.
+2. **Mode quality and diversity.** Compare Gen 0 win rates (`exit/mode_score_{k}`), `exit/nonargmax_mode_win_share`, pairwise nonbasic Jaccard distance, unique-deck ratio, WUBRG TV spread, distinct primary color pairs and each arm’s greedy minus search-winner gap. Report held-out ridge `R²` on `z_deck` for WUBRG share, land count, MV curve, card types and creature share (`r2_creatures`).
 
 ## Strongest confounds
 
@@ -71,7 +74,47 @@ Results tables will be populated after the local verification gates (`smoke`, `m
 
 ---
 
-## Appendix: Pre-Launch & Scoring Commands
+## Appendix — Local verification on 2026-12-31
+
+At `3bcdeb98ac`, 214 tests passed across the five files below. The public API matched its snapshot and Ruff passed on the Sealed experiment and tests. `etude check` declared six runs at $2.50 each. The only training input was the frozen geo-fast pilot. No rental or hosted job was started. Local spend was $0.
+
+### Offline CPU smoke
+
+Seed 96001 completed one ExIt cycle per arm. Each arm finished 54 games with zero caps or errors and 100% stop@40. The latent arm and no-plan each found one qualifying runner-up. Profile found none.
+
+| Arm | Decisions | Search (s) | Learn (s) | Distillation loss | Critic MSE | JEPA loss |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Profile | 12,518 | 20.79 | 0.55 | 25.125 | 0.0228 | 1.520 |
+| Latent | 13,929 | 23.05 | 0.54 | 27.338 | 0.1292 | 1.651 |
+| No plan | 11,524 | 18.94 | 0.55 | 14.826 | 0.1286 | 1.420 |
+
+The shortened Stage C search took 64 games (75.33 s). The smoke reopened all three registered builders and played 96 selection and scoring games (55.89 s) on one TLA pool. It produced all 19 comparisons across the three readouts, including Stage C against the top core. The latent probe returned finite results on five FDN builds. The Etude report step passed. Total wall time was 210.01 s with 5.04 GiB peak RSS.
+
+<details>
+<summary>SHA-256 of the CPU pilot and cycle-one builders</summary>
+
+| Checkpoint | SHA-256 |
+| --- | --- |
+| Random pilot | `7eb872d7a7d1ea77e0406351714c89e5ae3370fef1c719da99e335488bf04be6` |
+| Profile | `6d9898abf6a19bc0c0e1e5ee8a65dbbbc9de778032ee15596eafc3543cc6ed23` |
+| Latent | `eacd5de9dcd6204e9fd384d8528c4c88710b36be5cf4797861c1d6034250476d` |
+| No plan | `effb7cfed70f8c149cc5b77aec35a173ab6fdc1fa8c517930506698fcb4bc54d` |
+
+</details>
+
+### M4 Max sanity check
+
+Seed 96001 ran with one worker and the host guard enabled. The Mac had 61 GiB available out of 128 GiB, leaving 49 GiB after the 12 GiB allowance against a 16 GiB reserve. No competing neural job was detected. The check took 19.61 s and recorded 1.58 GiB process peak RSS. The frozen geo-fast u2500 checkpoint matched SHA-256 `d108602d94f5f6b9b2a5a1763571e0a9b9e3a51d80c555762d178e8cdcfda9ca`.
+
+| Arm | Updates | Seconds | Final distillation loss | Decks at 40 |
+| --- | ---: | ---: | ---: | ---: |
+| Profile | 4 | 2.96 | 20.653 | 24/24 |
+| Latent | 160 | 12.38 | 9.576 | 24/24 |
+| No plan | 4 | 1.05 | 11.551 | 24/24 |
+
+All losses stayed finite. The unequal update counts make the losses unsuitable for comparing arms. Final latent balance loss was 0.098, repulsion was zero and minimum prior separation was 1.104 against a margin of 1.0. Per-pool entropy averaged 0.843 and marginal entropy was 1.347.
+
+## Appendix — Pre-launch and scoring commands
 
 <details>
 <summary>Exact verification, launch, oracle-build, and local MLX scoring commands</summary>
