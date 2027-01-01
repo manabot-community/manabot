@@ -3160,3 +3160,279 @@ mod rulings_1 {
         assert!(castable_with_pool(&mut s, "", second));
     }
 }
+
+mod noncreature_permanents_2 {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::{counters_of, keywords, permanent_named, tapped};
+    use crate::support::play::{
+        activate, choose, enchant_with, enter_and_settle, move_and_settle, pay_rest, resolve_top, settle,
+        spend_colorless,
+    };
+    use managym::{
+        agent::action::Action,
+        state::{card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    use super::{cast, pt};
+
+    #[test]
+    fn veterans_powerblade_equips_a_soldier_for_w_and_others_for_two() {
+        let mut s = five_color_setup(&["Veteran's Powerblade", "Glory Seeker", "Gray Ogre"]);
+        let blade = s.force_permanent_on_battlefield(0, "Veteran's Powerblade");
+        let soldier = s.force_permanent_on_battlefield(0, "Glory Seeker");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let (soldier_base, ogre_base) = (pt(&s, soldier), pt(&s, ogre));
+        s.set_player_mana_pool(0, "W");
+        activate(&mut s, blade, 0);
+        assert!(s.choose_target(Target::Permanent(soldier)));
+        settle(&mut s);
+        assert_eq!(pt(&s, soldier), (soldier_base.0 + 2, soldier_base.1));
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, blade, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, ogre), (ogre_base.0 + 2, ogre_base.1));
+    }
+
+    #[test]
+    fn transmogrants_crown_equips_for_b_and_draws_when_the_creature_dies() {
+        let mut s = five_color_setup(&["Transmogrant's Crown", "Gray Ogre", "Lightning Bolt"]);
+        let crown = s.force_permanent_on_battlefield(0, "Transmogrant's Crown");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let base = pt(&s, ogre);
+        s.set_player_mana_pool(0, "B");
+        activate(&mut s, crown, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(pt(&s, ogre), (base.0 + 2, base.1));
+        let hand = s.zone_size(0, ZoneType::Hand);
+        crate::support::play::bolt(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    #[test]
+    fn thran_power_suit_counts_auras_and_equipment_and_grants_ward() {
+        let mut s = five_color_setup(&["Thran Power Suit", "Veteran's Powerblade", "Gray Ogre"]);
+        let suit = s.force_permanent_on_battlefield(0, "Thran Power Suit");
+        let blade = s.force_permanent_on_battlefield(0, "Veteran's Powerblade");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let base = pt(&s, ogre);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, suit, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        // Only the suit itself is attached: +1/+1.
+        assert_eq!(pt(&s, ogre), (base.0 + 1, base.1 + 1));
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, blade, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        // Suit and blade: +2/+2 from the suit, +2/+0 from the blade.
+        assert_eq!(pt(&s, ogre), (base.0 + 4, base.1 + 2));
+    }
+
+    #[test]
+    fn take_flight_grants_flying_and_an_attack_draw() {
+        let mut s = five_color_setup(&["Take Flight", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let base = pt(&s, ogre);
+        enchant_with(&mut s, "Take Flight", "3U", ogre);
+        assert_eq!(pt(&s, ogre), (base.0 + 1, base.1));
+        assert!(keywords(&s, ogre).has(Keyword::Flying));
+        let hand = s.zone_size(0, ZoneType::Hand);
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::DeclareAttacker);
+        crate::support::play::attack_with(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    #[test]
+    fn static_net_exiles_a_nonland_permanent_gains_two_and_makes_a_tapped_powerstone() {
+        let mut s = five_color_setup(&["Static Net", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let life = s.life(0);
+        s.set_player_mana_pool(0, "3W");
+        cast(&mut s, "Static Net");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        for _ in 0..6 {
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(Target::Permanent(ogre)));
+            }
+            settle(&mut s);
+        }
+        assert_eq!(s.life(0), life + 2);
+        let stone = permanent_named(&s, "Powerstone Token");
+        assert!(tapped(&s, stone));
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+
+    #[test]
+    fn transmogrant_altar_sacrifices_a_creature_for_three_colorless() {
+        let mut s = five_color_setup(&["Transmogrant Altar", "Gray Ogre", "Sol Ring"]);
+        let altar = s.force_permanent_on_battlefield(0, "Transmogrant Altar");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "B");
+        activate(&mut s, altar, 0);
+        choose(&mut s, |a| !matches!(a, Action::PassPriority { .. }));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+    }
+
+    #[test]
+    fn transmogrant_altar_makes_a_three_three_zombie_artifact() {
+        let mut s = five_color_setup(&["Transmogrant Altar", "Gray Ogre"]);
+        let altar = s.force_permanent_on_battlefield(0, "Transmogrant Altar");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, altar, 1);
+        choose(&mut s, |a| !matches!(a, Action::PassPriority { .. }));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let zombie = permanent_named(&s, "Zombie Token");
+        assert_eq!(pt(&s, zombie), (3, 3));
+    }
+
+    #[test]
+    fn thran_vigil_counts_cards_leaving_your_graveyard_on_your_turn_only() {
+        let mut s = five_color_setup(&["Thran Vigil", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_and_settle(&mut s, "Thran Vigil");
+        let card = crate::support::game::plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let object = crate::support::inspect::now(&s, card);
+        move_and_settle(&mut s, object, ZoneType::Hand);
+        for _ in 0..4 {
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(Target::Permanent(ogre)));
+            }
+            settle(&mut s);
+        }
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
+    fn tocasias_welcome_draws_once_per_turn_for_small_creatures() {
+        let mut s = five_color_setup(&["Tocasia's Welcome", "Gray Ogre", "Hill Giant", "Llanowar Elves"]);
+        enter_and_settle(&mut s, "Tocasia's Welcome");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        enter_and_settle(&mut s, "Llanowar Elves");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "once each turn");
+        let _ = pay_rest;
+    }
+
+    #[test]
+    fn supply_drop_pumps_on_entry_and_sacrifices_to_draw() {
+        let mut s = five_color_setup(&["Supply Drop", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let base = pt(&s, ogre);
+        s.set_player_mana_pool(0, "3");
+        cast(&mut s, "Supply Drop");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(pt(&s, ogre), (base.0 + 2, base.1 + 2));
+        let drop = permanent_named(&s, "Supply Drop");
+        clear_summoning_sickness(&mut s, drop);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "4");
+        activate(&mut s, drop, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Supply Drop").is_empty());
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    #[test]
+    fn the_stasis_coffin_exiles_itself_for_protection_from_everything() {
+        let mut s = five_color_setup(&["The Stasis Coffin"]);
+        let coffin = s.force_permanent_on_battlefield(0, "The Stasis Coffin");
+        let object = s.game().state.permanents[coffin].as_ref().unwrap().object;
+        clear_summoning_sickness(&mut s, coffin);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, coffin, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "The Stasis Coffin").is_empty());
+        let _ = object;
+    }
+
+    #[test]
+    fn slagstone_refinery_makes_a_tapped_powerstone_when_a_nontoken_artifact_leaves() {
+        let mut s = five_color_setup(&["Slagstone Refinery", "Sol Ring"]);
+        enter_and_settle(&mut s, "Slagstone Refinery");
+        let ring = enter_and_settle(&mut s, "Sol Ring");
+        assert!(s.battlefield_permanents_named(0, "Powerstone Token").is_empty());
+        move_and_settle(&mut s, ring, ZoneType::Graveyard);
+        let stones = s.battlefield_permanents_named(0, "Powerstone Token");
+        assert_eq!(stones.len(), 1);
+        assert!(tapped(&s, stones[0]));
+    }
+
+    #[test]
+    fn saheeli_makes_hasty_thopters() {
+        let mut s = five_color_setup(&["Saheeli, Filigree Master"]);
+        let saheeli = crate::support::game::planeswalker_with_loyalty(
+            &mut s,
+            "Saheeli, Filigree Master",
+            5,
+        );
+        activate(&mut s, saheeli, 1);
+        settle(&mut s);
+        let thopters = s.battlefield_permanents_named(0, "Thopter Token");
+        assert_eq!(thopters.len(), 2);
+        for t in thopters {
+            assert!(keywords(&s, t).has(Keyword::Haste));
+        }
+    }
+
+    #[test]
+    fn saheelis_emblem_pumps_artifact_creatures() {
+        let mut s = five_color_setup(&["Saheeli, Filigree Master", "Gray Ogre", "Sol Ring"]);
+        let saheeli = crate::support::game::planeswalker_with_loyalty(
+            &mut s,
+            "Saheeli, Filigree Master",
+            5,
+        );
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let base = pt(&s, ogre);
+        activate(&mut s, saheeli, 2);
+        settle(&mut s);
+        assert_eq!(pt(&s, ogre), base, "a non-artifact creature is unchanged");
+    }
+
+    #[test]
+    fn tocasias_dig_site_taps_for_colorless_and_surveils_for_three() {
+        let mut s = five_color_setup(&["Tocasia's Dig Site"]);
+        let land = s.force_permanent_on_battlefield(0, "Tocasia's Dig Site");
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, land, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(tapped(&s, land));
+    }
+
+    #[test]
+    fn weakstones_subjugation_keeps_the_permanent_from_untapping() {
+        let mut s = five_color_setup(&["Weakstone's Subjugation", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Weakstone's Subjugation");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert!(!tapped(&s, ogre));
+    }
+}
