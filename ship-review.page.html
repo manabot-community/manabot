@@ -1,0 +1,230 @@
+<h1>Ship review: Standard Constructed RL warm transfer (PR #1354)</h1>
+
+<p><strong>What ships now:</strong> PR #1354 delivers a frozen 88-finish MTGTop8 Standard corpus (<strong>87/88 admitted</strong>), a <strong>$0 M4 Max zero-shot baseline and strict replay safety audit</strong> of the 9-set Limited champion (<code>geo-fast-u2500</code>), opt-in <code>AdamW</code> support on <code>DampedPolicyLearning</code>, and the launch-ready 3-arm × 2-seed experiment (<code data-path="experiments/standard_warm_start.py">experiments/standard_warm_start.py</code>). <strong>No GPU training runs have started.</strong> Launch stays held for a fitting quote and three pre-launch choices below.</p>
+
+<section data-region="what-changes">
+  <h2>What changes</h2>
+
+  <p>Before this branch, Manabot had no frozen Standard deck corpus, no leakage-free holdout split across near-duplicate tournament lists, and no zero-shot measurement of whether a Limited policy can even play 60-card Constructed cleanly. Now:</p>
+
+  <ul>
+    <li><strong>Zero-shot baseline (768 Etude-verified games vs <code>native-v4</code>):</strong> The frozen 9-set Limited champion (<code>geo-fast-u2500</code>, exponential moving average / <em>EMA</em> weights) already beats the native heuristic on all three Standard splits without any Standard training.</li>
+    <li><strong>64-action safety audit:</strong> Replaying every baseline game under a strict 512-action limit found only <strong>4 clipped decisions in 72,984 (0.0055%)</strong> — all combat damage assignments (peak 97) — and <strong>0</strong> runtime token or <code>NameScope</code> errors across all 23 admitted archetypes.</li>
+    <li><strong>Launch-ready 3-arm experiment:</strong> Compares <code>warm-standard-pure</code>, <code>warm-standard-mix</code> (80% Standard + 20% Limited anchor sets <code>FDN/TLA/FIN/VOW</code>), and <code>cold-standard</code> at 4.0h active GPU time per run (2 seeds each), scored on <em>matched updates</em> (largest multiple of 50 updates reached by all six runs; 16,384 learner decisions/update) plus 4.0h endpoints across three Standard splits and three Limited retention sets (<code>TLA/FDN/DFT</code>; <code>MSH</code> excluded).</li>
+  </ul>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Standard split (parent pilots)</th>
+        <th>Wins / games</th>
+        <th>Win rate (95% deal bootstrap)</th>
+        <th>Aggro</th>
+        <th>Midrange &amp; combo</th>
+        <th>Control</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Training field (22 clusters)</td>
+        <td>188 / 256</td>
+        <td><strong>73.4%</strong> (69.1–77.7%)</td>
+        <td>80.5% (132/164)</td>
+        <td>54.3% (25/46)</td>
+        <td>67.4% (31/46)</td>
+      </tr>
+      <tr>
+        <td>Unseen archetypes (7 clusters, ≥36 swaps)</td>
+        <td>113 / 170</td>
+        <td><strong>66.5%</strong> (59.6–73.3%)</td>
+        <td>59.4% (57/96)</td>
+        <td>81.2% (39/48)</td>
+        <td>65.4% (17/26)</td>
+      </tr>
+      <tr>
+        <td>Late-event lists (22 clusters, ≥5 swaps)</td>
+        <td>167 / 256</td>
+        <td><strong>65.2%</strong> (58.6–71.5%)</td>
+        <td>74.3% (110/148)</td>
+        <td>52.1% (25/48)</td>
+        <td>53.3% (32/60)</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong>Try it locally ($0):</strong></p>
+  <pre>uv run --no-sync etude check experiments/standard_warm_start.py \
+  &amp;&amp; MANABOT_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+     uv run --no-sync python -m experiments.standard_warm_start audit --deals 32 --out .runs/standard_warm_start</pre>
+</section>
+
+<section data-region="architecture">
+  <h2>How it works</h2>
+  <p>Select any block in the map to inspect the code, schema, and diff hunks that future Standard work builds on.</p>
+
+  <div class="lf-split">
+    <div class="lf-sticky">
+      <lf-map>
+        <lf-node key="corpus" title="Standard Corpus" kicker="88 lists · 52 clusters" delta="new internal module" diff="added">manabot/recipes/standard_corpus.py</lf-node>
+        <lf-node key="optimizer" title="Opt-in AdamW" kicker="default None = Adam" delta="+1 field · digest-safe" diff="changed">learning.py · learner.py · policy_sources.py</lf-node>
+        <lf-node key="experiment" title="Warm-Start Experiment" kicker="3 arms × 2 seeds · 6 panels" delta="new Etude recipe + audit" diff="added">experiments/standard_warm_start.py</lf-node>
+        <lf-node key="report" title="Report &amp; Receipts" kicker="768 games · 4 manifest files" delta="baseline + docs + ledger" diff="added">standard_warm_start.md · docs</lf-node>
+
+        <lf-tier label="Building blocks">corpus optimizer</lf-tier>
+        <lf-tier label="Experiment">experiment</lf-tier>
+        <lf-tier label="Evidence &amp; docs">report</lf-tier>
+
+        <lf-edge from="corpus" to="experiment" diff="added"/>
+        <lf-edge from="optimizer" to="experiment" diff="changed"/>
+        <lf-edge from="experiment" to="report" diff="added"/>
+      </lf-map>
+    </div>
+
+    <div class="lf-pane">
+      <section data-panel="node:corpus">
+        <h3>Standard corpus &amp; leakage-free splits</h3>
+        <p><code data-path="manabot/recipes/standard_corpus.py">manabot/recipes/standard_corpus.py</code> (internal, off <code>PUBLIC_MODULES</code>) pins 88 MTGTop8 finishes in <code>experiments/data/standard/corpus-v1/corpus.json</code> (SHA-256 <code data-no-check>6ab4464e6450</code>). Clustering runs on 60-card maindecks <em>before</em> engine card admission so rejected bridge lists cannot split a transitive ≤4-<em>swap-distance</em> (copies changed between two 60-card maindecks) component across train and holdout.</p>
+
+        <table>
+          <thead>
+            <tr><th>Split</th><th>Admitted lists</th><th>Clusters</th><th>Event weight</th><th>Min swaps to train</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>train</code></td><td>45</td><td>22</td><td>113</td><td>—</td></tr>
+            <tr><td><code>held_out_archetype</code> (Dimir Aggro, Orzhov Amalia, UW Control)</td><td>14</td><td>7</td><td>28</td><td>36</td></tr>
+            <tr><td><code>held_out_late</code> (events 95253, 95255, 95486)</td><td>28</td><td>22</td><td>33</td><td>5</td></tr>
+            <tr><td>Rejected at <code data-no-check>ede25189fd78</code></td><td>1 (Boros Dwarves)</td><td>1</td><td>2</td><td>Missing <code>Kili the Resourceful</code></td></tr>
+          </tbody>
+        </table>
+
+        <lf-diff path="manabot/recipes/standard_corpus.py" lines="110-156">
+          <lf-note line="123">Transitive ≤4-swap clustering runs before card admission, so newly admitted cards later never shift split membership.</lf-note>
+          <lf-note line="133">A cluster enters held_out_late only when every finish in that component came from the late events.</lf-note>
+        </lf-diff>
+
+        <lf-diff path="manabot/recipes/standard_corpus.py" lines="203-257">
+          <lf-note line="215">Admission runs live against the installed managym engine; newly implemented cards admit without editing corpus-v1.</lf-note>
+          <lf-note line="239">Training repeats each admitted train list by event weight (113 entries, closed decklists). Mixed mode adds 4 Limited anchor sets with same_group_prob=1.0 so seats never pair across formats.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:optimizer">
+        <h3>Opt-in AdamW on DampedPolicyLearning</h3>
+        <p>The standing learner creates <code>torch.optim.Adam</code>. To support the experiment's decoupled weight decay without disturbing existing recipes or saved checkpoints, <code>DampedPolicyLearning.adamw_weight_decay</code> defaults to <code>None</code> (plain Adam). Both <code>learner_digest</code> and <code>resume_learning</code> treat absent keys as <code>None</code> so earlier Adam runs keep identical digests and remain resumable.</p>
+
+        <lf-diff path="manabot/backends/torch/learner.py">
+          <lf-note line="229">None selects standing torch.optim.Adam; any non-None float selects AdamW with decoupled weight_decay while keeping eps=1e-5 and fused kernels.</lf-note>
+        </lf-diff>
+
+        <lf-diff path="manabot/training/state/policy_sources.py">
+          <lf-note line="128">Omitted from the canonical learner digest when None so standing Adam experiments keep unchanged run identity.</lf-note>
+        </lf-diff>
+
+        <lf-diff path="manabot/training/loops/self_play.py">
+          <lf-note line="654">Defaults legacy saved configs to None while still rejecting mismatched resume into AdamW.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:experiment">
+        <h3>Warm-start arms, dual clocks, and evaluation panels</h3>
+        <p><code data-path="experiments/standard_warm_start.py">experiments/standard_warm_start.py</code> binds the parent's EMA weights (<code>GEO_FAST_U2500</code>, 7,748 shared words mapped and 4,105 new Standard words zero-initialized) with empty optimizer moments, a 25-update linear warmup into a flat <em>WSD</em> (Warmup-Stable-Decay) plateau at <code>1e-4</code>, and warm-arm policy damping <em>tau</em> (KL regularization weight toward the anchor policy) held at the parent's 4,000-update schedule value (<code>0.00726433</code>).</p>
+
+        <table>
+          <thead>
+            <tr><th>Arm (2 seeds: 40901, 40902)</th><th>Init</th><th>Deck mix</th><th>Warmup / LR / tau</th><th>Budget cap</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>warm-standard-pure</code></td><td><code>GEO_FAST_U2500</code> EMA</td><td>100% Standard (113 weighted entries)</td><td>25u → <code>1e-4</code>, hold <code>tau=0.00726433</code></td><td>4.0h active · $2.50/run</td></tr>
+            <tr><td><code>warm-standard-mix</code></td><td><code>GEO_FAST_U2500</code> EMA</td><td>80% Standard + 5% each <code>FDN/TLA/FIN/VOW</code></td><td>25u → <code>1e-4</code>, hold <code>tau=0.00726433</code></td><td>4.0h active · $2.50/run</td></tr>
+            <tr><td><code>cold-standard</code></td><td>Random (<code>u0</code>)</td><td>100% Standard (113 weighted entries)</td><td>25u → <code>1e-4</code>, fresh <code>tau=0.1 → decay</code></td><td>4.0h active · $2.50/run</td></tr>
+          </tbody>
+        </table>
+
+        <lf-diff path="experiments/standard_warm_start.py" lines="80-154">
+          <lf-note line="84">Derived from the parent's saved 4,000-update IterationSchedule at ab5398067400 (2,500 of 3,999 intervals elapsed = 0.00726433).</lf-note>
+          <lf-note line="136">Open pre-launch choice #1: currently 0.01 on all three arms; flipping to None returns all arms to plain Adam.</lf-note>
+          <lf-note line="139">Open pre-launch choice #2: warm arms hold PARENT_TAU instead of jumping ~14× back to 0.1 on the zeroed transition clock.</lf-note>
+        </lf-diff>
+
+        <lf-diff path="experiments/standard_warm_start.py" lines="364-426">
+          <lf-note line="366">Deduplicates matches when a run's 4.0h endpoint lands on the shared u50 grid.</lf-note>
+          <lf-note line="408">Plays direct arm-vs-arm head-to-head on both matched-update and endpoint clocks within each seed (64 closed-deck deals per clock).</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:report">
+        <h3>Report, receipts, and docs</h3>
+        <ul>
+          <li><code data-path="experiments/reports/standard_warm_start.md">experiments/reports/standard_warm_start.md</code> — reader-first zero-shot baseline, macro &amp; per-archetype win table, 4-clip combat-damage trace analysis, and the `$1.09/h` L40S quote rejection record.</li>
+          <li><code data-path="experiments/data.manifest.json">experiments/data.manifest.json</code> — pins <code>corpus-v1/corpus.json</code> plus the three audit/baseline receipts (<code>admission.json</code>, <code>audit.json</code>, <code>baseline.json</code>) in R2.</li>
+          <li><code data-path="docs/deck-building.md">docs/deck-building.md</code> &amp; <code data-path="experiments/README.md">experiments/README.md</code> — corpus build/publish instructions, local MLX audit &amp; baseline commands, and per-arm `--quote` launch commands.</li>
+          <li><code data-path="experiments/ledger.tsv">experiments/ledger.tsv</code> — logs <code>standard-parent-action-limit</code> (<code>kept</code>: 64-action cap holds with 0.0055% clipping, recheck post-training).</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section data-region="tradeoffs">
+  <h2>Trade-offs &amp; security</h2>
+
+  <h3>Settled defaults</h3>
+  <ul>
+    <li><strong>Homogeneous 2-seat self-play over 1-seat PFSP / opponent snapshot pool:</strong> <code>SelfPlay</code> on <code>main</code> has no opponent-policy PFSP loop, and prior <code>archetype_league</code> evidence on this same <code>W384L12_P6</code> checkpoint showed 1-seat PFSP costs 2.3× more per learner transition, risks VRAM OOM on 22–48 GiB GPUs, and trailed homogeneous 2-seat self-play (-2.15 pp at u300).</li>
+    <li><strong>Keep <code>max_actions=64, action_overflow="first-legal"</code>:</strong> <code>runtime.create_policy</code> rejects pretrained weights if <code>PolicySpace</code> differs. Across 72,984 baseline parent decisions, only 4 clipped (all combat damage assignments: three 65-choice Mossborn Hydra attacks and one 97-choice Icetill Explorer attack). Excluding all 4 affected deals shifts every split by &lt;0.6 pp.</li>
+    <li><strong>Matched-update headline clock (<code>u50</code> grid), 4.0h endpoint secondary:</strong> Six 20 GiB jobs cannot share one GPU host (<code>rp-pro6000-s8</code> fits 4; <code>rp-l40s-p2</code> fits 2), so wall-clock speed varies with co-tenancy. Exact quota ensures every update is 16,384 learner decisions on any machine.</li>
+    <li><strong>Tier-weighted <code>UniformDecks</code> (113 entries) + 80/20 game mix:</strong> Repeating the 45 training lists by event weight preserves cluster weights and flex-slot variety without adding a new deck-source type; evaluation scores strictly 1 representative per cluster. Note that 80% of <em>games</em> in <code>warm-standard-mix</code> is &gt;80% of learner decisions because Limited games are shorter.</li>
+    <li><strong><code>checkpoint_learner=False</code> (EMA weights only on milestones):</strong> Cuts per-checkpoint R2 artifacts from ~650 MiB to ~160 MiB. <code>etude continue</code> still resumes from rolling saves; future forks from milestone checkpoints are weights-only.</li>
+    <li><strong>Baseline replay determinism note:</strong> Replaying the 768 baseline games on the revised scoring digest reproduced all three tournament IDs (<code data-no-check>standard-train-1dc8410d7b47</code>, <code data-no-check>standard-held_out_archetype-e728f487b0a8</code>, <code data-no-check>standard-held_out_late-a378e49fffba</code>), all 768 winners, and all 4 clips, but 7 games took different action paths (72,980 vs 72,984 decisions) despite identical policy seeds. Traces omit action probabilities, so the bf16 tie-break cause is unresolved; report tables keep the original 72,984 receipt.</li>
+  </ul>
+
+  <h3>Security &amp; review scope</h3>
+  <p>Purely additive internal recipe, opt-in optimizer field, and experiment files. <code>PUBLIC_MODULES</code>, <code>managym/</code>, auth, and runtime trust boundaries are untouched. The optional MTGTop8 fetcher (<code data-path="scripts/standard_corpus.py">scripts/standard_corpus.py</code>) is developer-invoked only with a 5-second crawl delay and SHA-256 receipts. Neither <code>lf security-review</code> nor <code>lf tech-review</code> is needed.</p>
+</section>
+
+<section data-region="findings">
+  <h2>Pre-launch choices &amp; outside findings</h2>
+
+  <p><strong>None of these block merging PR #1354</strong> (no training runs are started by merge), but choices 1–3 must be settled before running <code>etude launch</code>. Option numbers match the chat summary.</p>
+
+  <div data-choice="q1" data-label="1. Optimizer for training arms">
+    <h3>1. Optimizer for all three training arms: plain Adam vs AdamW (0.01)</h3>
+    <p><code>build_settings</code> currently sets <code>adamw_weight_decay=0.01</code> on every arm, while the parent trained with plain <code>Adam</code>. Decoupled weight decay shrinks every parameter by <code>1e-6</code> per optimizer step even with zero gradient (~2–4% shrink on Limited-only word rows over 1,500–2,700 updates), which lands in Limited-retention panels as apparent forgetting and leaves no arm on the standing Adam recipe. <em>Cost/effect:</em> 1-line edit in <code>experiments/standard_warm_start.py</code> before launch; ~$15 full rerun after launch.</p>
+    <button data-value="1a">1a. Plain Adam (adamw_weight_decay=None) (Recommended)</button>
+    <button data-value="1b">1b. Keep AdamW (0.01) on all three arms as built</button>
+  </div>
+
+  <div data-choice="q2" data-label="2. Warm-arm policy damping (tau)">
+    <h3>2. Warm-arm policy damping (<code>tau</code>): hold parent vs reset</h3>
+    <p>Warm arms currently hold <code>PARENT_TAU = 0.00726433</code> (<code>tau_power=0.0</code>) because resetting <code>learner_transitions=0</code> would jump <code>tau</code> ~14× back to <code>0.1</code>, where prior Stage 1R continuation on this checkpoint lost -5.25 ± 3.87 pp with extra chump-blocking. Resetting <code>tau</code> could instead give higher early entropy to explore the 4,105 zero-initialized Standard word rows. <em>Cost/effect:</em> 1-line edit before launch; ~$10 rerun of the 4 warm runs after launch.</p>
+    <button data-value="2a">2a. Hold PARENT_TAU = 0.00726433 on warm arms (Recommended)</button>
+    <button data-value="2b">2b. Reset warm arms to fresh tau (0.1 → decay) matching cold-standard</button>
+  </div>
+
+  <div data-choice="q3" data-label="3. Launch budget vs $1.09/h L40S quote">
+    <h3>3. Launch budget against the $1.09/h L40S quote ($2.86/run vs $2.50 cap)</h3>
+    <p>All three paired <code>rp-l40s-p2</code> quotes returned $1.09/machine-hour. Etude prices 5.25h per new rental (5.0h timeout + 900s startup), or <strong>$2.86125/run ($17.17 total)</strong> against the current <code>max_usd=2.50</code> ($15.00 total) cap. At <code>max_hours=5.0</code>, a fresh L40S pair fits only at ≤$0.95/h.</p>
+    <button data-value="3a">3a. Raise per-run cap to $3.00 ($18.00 total, under $25 repo ceiling) to launch on L40S now (Recommended)</button>
+    <button data-value="3b">3b. Keep $2.50/run ($15.00 total) and wait for ≤$0.95/h L40S or Vast 4090 capacity</button>
+    <button data-value="3c">3c. Trim active time to 3.5h (max_hours=4.25 → $2.4525/run at $1.09/h, ~12% fewer updates)</button>
+  </div>
+
+  <lf-component name="decision" id="f1" title="4. Bundle post-run follow-ups (warm 5e-5 LR / fresh-tau trigger &amp; VRAM resources)" recommendation="File Task">
+    <p>After the 6 primary runs complete, bundle three post-run follow-ups into one <code>ml-research</code> Task rather than expanding this PR:</p>
+    <ul>
+      <li><strong>Conservative warm LR / fresh-<code>tau</code> rerun trigger:</strong> if warm arms regress early on Limited retention or trail <code>cold-standard</code> on new-card-heavy archetypes at the matched update, run a 2-seed <code>peak_lr=5e-5</code> (~$5) or fresh-<code>tau</code> warm arm.</li>
+      <li><strong>Promote observed VRAM peak into <code>tla_trophy.training_resources</code>:</strong> this experiment reserves <code>vram_gb=20</code> based on the parent's 17.19 GiB peak at ~52,700 decisions/update; if exact quota (16,384 decisions/update) stays under 16 GiB, six runs share one PRO 6000 and wall-clock seconds become directly comparable.</li>
+      <li><strong>Post-training clipping check:</strong> re-verify <code>&gt;64</code> combat-damage clip counts at trained endpoints.</li>
+    </ul>
+    <p><button data-lf='{"kind":"work.create","title":"Standard warm-start post-run follow-ups: LR/tau trigger, VRAM resources, and endpoint clipping check"}'>File bundled follow-up Task</button></p>
+  </lf-component>
+
+  <h3>Dropped (no follow-up needed)</h3>
+  <ul>
+    <li><strong><code>checkpoint_learner=False</code> weights-only milestones:</strong> intentional 4× R2 savings (~160 vs ~650 MiB); <code>etude continue</code> still resumes from rolling saves.</li>
+    <li><strong><code>corpus-v1</code> R2 immutability:</strong> changing holdout membership simply publishes <code>corpus-v2</code> (already documented in <code data-path="docs/deck-building.md">docs/deck-building.md</code>).</li>
+    <li><strong><code>archetype_league.md</code> only in Task <code>732aa6</code>'s checkout:</strong> not referenced in any file shipped by this PR.</li>
+    <li><strong>4/72,984 combat-damage clips (0.0055%):</strong> &lt;0.6 pp panel shift; keeping 64 preserves direct parent admission.</li>
+    <li><strong>7/768 baseline MLX replay path differences (72,980 vs 72,984 decisions):</strong> all 768 winners and 4 clips matched identically; adding per-step action probabilities to trace files is not worth the overhead for a frozen baseline.</li>
+  </ul>
+</section>
