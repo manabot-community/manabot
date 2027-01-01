@@ -576,99 +576,61 @@ ranking and that its human build uses only its pool's cards plus basics.
 
 ## Standard constructed corpus
 
-The internal `manabot.recipes.standard_corpus` module loads the frozen MTGTop8
-Standard tournament corpus (`experiments/data/standard/corpus-v1/corpus.json`),
-verifies its digest and split separation, admits decks against the installed
-engine, and builds closed-decklist training rosters. Restore the corpus from the
-artifact store:
+The [Standard transfer experiment](../experiments/README.md#standard-constructed-warm-start-experiment)
+uses 88 MTGTop8 finishes, representing 77 distinct maindecks in 52 clusters.
+Restore the frozen sample with
 
 ```sh
 doppler run -p manabot -c prd -- uv run --extra artifacts \
     python -m manabot.data fetch experiments/data/standard/corpus-v1/corpus.json
 ```
 
-Load the corpus, check maindeck admission against the installed engine, and
-build the tier-weighted Standard roster or the 80/20 Standard + Limited mix:
+`load_standard_corpus()` checks the manifest digest and reconstructs the split
+before admitting any cards. A cluster connects 60-card maindecks within four
+swaps, including transitive links through rejected lists. Its ID is the lowest
+numeric deck ID. Sideboards do not affect clustering.
+
+- Dimir Aggro, Orzhov Amalia and UW Control form `held_out_archetype`.
+- Of the remaining clusters, only those drawn entirely from events 95253,
+  95255 and 95486 enter `held_out_late`. All others stay in `train`.
+
+Admission uses the installed engine. Pass `include_sideboard=True` to
+`admit_standard_corpus` for a separate check of the combined lists.
+`admission.rejected` maps failing deck IDs to Managym issues.
 
 ```python
+from collections import Counter
 from manabot.recipes.standard_corpus import (
     admit_standard_corpus,
     build_standard_training_roster,
     load_standard_corpus,
-    playable_standard_decks,
 )
 
-corpus = load_standard_corpus()
-admission = admit_standard_corpus(corpus)
-train = playable_standard_decks(corpus, split="train")
-unseen = playable_standard_decks(corpus, split="held_out_archetype")
-late = playable_standard_decks(corpus, split="held_out_late")
-roster, schedule = build_standard_training_roster(corpus)
-
-print(
-    f"admitted={len(admission.admitted)}/{len(corpus.decks)} "
-    f"train={len(train)} unseen={len(unseen)} late={len(late)} "
-    f"roster_entries={len(roster.decks)}"
-)
+admission = admit_standard_corpus(load_standard_corpus())
+print(Counter(d.split for d in admission.admitted))
+roster, schedule = build_standard_training_roster(admission)
 ```
 
-```text
-admitted=87/88 train=45 unseen=14 late=28 roster_entries=113
-```
+At the [recorded baseline](../experiments/reports/standard_warm_start.md#which-decks-count),
+45 training lists, 14 unseen lists and 28 late lists passed both checks.
+Training repeats each list by event weight for 113 entries. Independent draws
+allow mirrors. Evaluation uses the lowest admitted deck ID in each cluster.
 
-Every `StandardDeck` records provenance, resolved archetype, macro bucket,
-cluster identity, and split:
-
-| Field | Meaning |
-| --- | --- |
-| `deck_id` | Stable MTGTop8 deck identifier |
-| `event_id`, `event_label` | Tournament identifier and event tier/label |
-| `weight` | Positive integer event-tier weight used when building the training roster |
-| `source_label` | Raw MTGTop8 label, including `"→"` parent-archetype arrows |
-| `archetype` | Canonical resolved archetype name |
-| `macro` | `"aggro"`, `"midrange_combo"`, or `"control"` |
-| `cluster_id` | Lowest numeric deck ID in the connected component of lists linked by at most four swaps |
-| `split` | `"train"`, `"held_out_archetype"`, or `"held_out_late"` |
-| `main`, `sideboard` | Card name → copy count mappings |
-
-`load_standard_corpus()` verifies the manifest SHA-256 digest and checks every
-split invariant on load: no `<=4`-swap cluster spans multiple splits, and every
-deck in `held_out_archetype` (`Dimir Aggro`, `Orzhov Amalia`, `UW Control`) or
-`held_out_late` sits strictly more than 4 maindeck card swaps from every `train`
-list (minimum distance 36 for `held_out_archetype` and 5 for `held_out_late` in
-`corpus-v1`). Unseen archetypes take precedence over date. Of the remaining
-clusters, only those drawn entirely from events 95253, 95255 and 95486 enter
-`held_out_late`. Earlier lists and their near-duplicates stay in training.
-Missing local bytes raise `FileNotFoundError` with the `manabot.data fetch`
-command. A digest mismatch raises `ValueError`.
-
-Playability is never baked into the frozen JSON. `admit_standard_corpus()` and
-`playable_standard_decks()` call `managym.admit_decklists` against the installed
-engine (pass `include_sideboard=True` to check sideboards alongside maindecks),
-so newly authored cards admit automatically without changing the corpus file. In
-`corpus-v1`, 87 of 88 lists admit cleanly (tier weight 174/176); the single
-rejection is `Boros Dwarves` (`e=93995 d=913720`, weight 2) on `Kili the
-Resourceful`.
-
-`build_standard_training_roster(corpus)` repeats each admitted `train` list
-`weight` times inside one closed-decklist `UniformDecks` (`113` entries across
-22 clusters, `sampling="uniform-independent-v1"`, `decklists="closed"`),
-preserving cluster tier weights and flex-slot variety while keeping evaluation
-strictly on one canonical representative per cluster. Independent draws allow
-mirrors. Pass the returned pair to `tla_trophy.settings` as `deck_source` and
-`deck_schedule`. The schedule is `None` for pure Standard. Pass
-`limited_anchor_sets=("FDN", "TLA", "FIN", "VOW")` (never `MSH`) to build a
-mixed roster and a `DeckSchedule(same_group_prob=1.0)` with weights
-`(0.80, 0.05, 0.05, 0.05, 0.05)` so Standard decks never pair against Limited
-decks. `standard_corpus_input()` returns the manifest-pinned `etude.spec.Input`
-for remote Etude runs.
+Pass `roster` and `schedule` to `tla_trophy.settings` as `deck_source` and
+`deck_schedule`. Pure Standard has no schedule. Use `mixed=True` for 80% Standard
+games and 5% each of FDN, TLA, FIN and VOW. Both seats draw from the same group.
 
 ### Building and publishing a Standard corpus
 
-`scripts/standard_corpus.py` builds a new corpus directory from a frozen census
-JSON using `import-sample`. The corpus records the SHA-256 of the original
-census alongside its 88 appearances (77 distinct maindecks in 52 clusters
-before admission). These commands freeze and publish a new corpus.
+`capture-mtgtop8 --event ID --label LABEL --weight N --out DIR` on
+`scripts/standard_corpus.py` caches up to 16 lists per event, five seconds
+apart, with raw responses, `receipts.json` and `sample_census.json`.
+Review arrow labels, archetypes, macro buckets and late events in
+`manabot/recipes/standard_corpus.py`. The corpus keeps the original labels,
+event metadata and census SHA-256 alongside the resolved classifications.
+
+Use a new directory when lists or splits change. Commit the updated
+`experiments/data.manifest.json` and point `STANDARD_CORPUS` at the new file.
 
 ```sh
 uv run --no-sync python scripts/standard_corpus.py import-sample \
@@ -677,13 +639,3 @@ uv run --no-sync python scripts/standard_corpus.py import-sample \
 doppler run -p manabot -c prd -- uv run --extra artifacts \
     python -m manabot.data publish experiments/data/standard/corpus-v2
 ```
-
-Choose a new versioned directory (`corpus-v2`, …) whenever split membership or
-source lists change; never overwrite `corpus-v1` in place. Commit the updated
-`experiments/data.manifest.json` alongside the change.
-
-For new samples, `capture-mtgtop8 --event ID --label LABEL --weight N --out DIR`
-downloads up to 16 lists for one Standard event with five seconds between
-requests. It saves the raw responses, `receipts.json` and `sample_census.json`.
-Review arrow labels, new archetypes and the late-event selection in
-`manabot/recipes/standard_corpus.py` before freezing another corpus.

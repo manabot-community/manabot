@@ -445,13 +445,16 @@ explains teacher settings, label metrics, and clocks.
 
 ### Standard Constructed warm-start experiment
 
-`experiments/standard_warm_start.py` tests weights-only transfer from the
-9-set Limited champion (`big_scene_9set_jace_r2/jace-geometric-fast@40902`
-`u2500-ema`, `W384L12_P6`) onto 60-card Standard tournament decks
-([Standard constructed corpus](../docs/deck-building.md#standard-constructed-corpus)).
-Fetch the corpora and cache the pinned parent once. Etude verifies all inputs
-before the smoke config takes effect, even when the CPU run skips loading the
-weights. Run the checks and the $0 MLX safety audit before renting GPUs.
+[Standard transfer](standard_warm_start.py) compares the 9-set Limited u2500 EMA
+on pure Standard and an [80/20 Standard and Limited mix](../docs/deck-building.md#standard-constructed-corpus)
+against a cold Standard start. Each arm runs two seeds with fresh AdamW and
+a 25-update warmup. The [study report](reports/standard_warm_start.md#how-to-read-the-training-comparison)
+explains the damping choice, evaluation panels and matched checkpoints.
+
+Fetch the corpora and cache the parent once. Etude verifies all inputs even
+when CPU smoke skips loading the weights. Run MLX checks sequentially on a
+high-memory Mac with no heavy builds or other evaluations. Leave at least
+16 GiB free after peak usage on a 128 GiB host.
 
 ```sh
 doppler run -p manabot -c prd -- uv run --no-sync python -m manabot.data fetch \
@@ -467,38 +470,15 @@ ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
     --deals 32 --out .runs/standard_warm_start
 ```
 
-```text
-experiments/standard_warm_start.py: ok, as a first launch sees it (no stored runs)
-training  6 runs, up to 30 machine-hours, $15.00
-  standard_warm_start/warm-standard-pure@40901  max_hours 5  max_usd 2.50
-  ...
-```
+`audit` writes `admission.json` and `audit.json` under `--out`. It checks
+maindecks and sideboards, then plays both seats of 32 deals. Token errors
+stop the audit. Strict 512-action replay counts offers beyond the parent's
+64-action limit by acting archetype.
 
-- **Three matched-compute arms (2 seeds: `40901`, `40902`; `4.0h` active GPU
-  time each):** `warm-standard-pure` (100% Standard `train` roster, 113
-  tier-weighted closed-decklist entries across 22 clusters),
-  `warm-standard-mix` (80% Standard + 20% Limited across `FDN`, `TLA`, `FIN`,
-  `VOW` at 5% each via `DeckSchedule(same_group_prob=1.0)`; `MSH` excluded), and
-  `cold-standard` (random init on the same 100% Standard roster). All three use
-  `W384L12_P6`, `DecisionSettings(max_actions=64, action_overflow="first-legal")`,
-  `batch_closure="exact-quota"`, `checkpoint_weights="ema"`,
-  `checkpoint_learner=False`, and a fresh AdamW optimizer (0.01 decoupled
-  weight decay) with a fresh WSD warmup/plateau LR schedule (`peak_lr=1e-4`,
-  `final_lr=1e-5`, 25-update warmup). Warm arms hold the parent's
-  `tau` after 2,500 updates of its 4,000-update iteration schedule
-  (about `0.00726433`, `tau_power=0.0`).
-  `cold-standard` keeps the fresh `tau` schedule (`tau_scale=0.1`,
-  `tau_power=0.3`).
-- **Local `$0` safety audit and zero-shot baseline:** `audit` runs
-  `managym.admit_decklists` on all 88 maindecks and sideboards and plays
-  64 neural `geo-fast-u2500` MLX self-play games across all 23 admitted
-  archetypes at 32 deals. A strict 512-action replay counts every offer
-  beyond the 64-action limit. The policy sees its first 64 actions when an
-  overflow occurs. Token errors stop the audit. See `admission.json` and
-  `audit.json` under `--out` for admissions, replay counts and overflow rates.
-  To play the zero-shot parent against `native-v4` on all three Standard splits,
-  run `etude eval` after checking available memory. Give the baseline its own
-  local track so smoke checkpoints cannot select the one-update panel.
+Use a separate local track for the zero-shot baseline against `native-v4`
+so smoke checkpoints cannot select the one-update panel. Seating tags
+describe both decks. Filter `plays` by `split`, `macro` or `archetype` for the
+deck each participant piloted.
 
 ```sh
 (
@@ -511,32 +491,10 @@ training  6 runs, up to 30 machine-hours, $15.00
 )
 ```
 
-  Run local MLX evaluations sequentially (`ETUDE_EVAL_WORKERS=1`, single live
-  process, no heavy builds, at least 16 GiB free after peak usage on 128 GiB).
-- **Evaluation panels and comparison clock:** Each arm is scored at the largest
-  `u50` checkpoint all six runs reached (primary, matched learner decisions) and
-  at its own `4.0h` endpoint (secondary) on 64 closed-deck deals per panel, each
-  crossed over both decks and seats. The panels cover
-  in-meta Standard (`train` clusters), held-out unseen archetypes (`Dimir
-  Aggro`, `Orzhov Amalia`, `UW Control`, `>= 36` swaps from `train`), held-out
-  late-event Standard (`>= 5` swaps from `train`), and Limited retention (`TLA`,
-  `FDN`, `DFT`; `MSH` excluded), against `geo-fast-u2500` and `native-v4`.
-  In-meta head-to-heads pair all three arms within each seed at both the
-  common update and the four-hour endpoints. Standard seatings
-  carry `arch:<slug>` and `macro:<bucket>` tags for both decks. The `plays`
-  table labels each participant by the deck it piloted. Read results at
-  macro-bucket resolution
-  (`aggro`, `midrange_combo`, `control`) while per-archetype rows are
-  descriptive.
-- **Quoting, launching, and reporting:** Each training job requests
-  `Resources(vram_gb=20, ram_gb=16, vcpus=4)` (`max_hours=5.0`,
-  `max_usd=Decimal("2.50")`, `$15.00` total cap), packing 2/2 on `rp-l40s-p2`,
-  1/1 on `vast-4090-s2`, and 4/4 on `rp-pro6000-s8`. Check that the quote covers
-  the full timeout and startup within `$2.50` per run (5.25 hours for a fresh
-  L40S pair at the recorded 900-second startup reserve). Select each
-  job explicitly to pair its two seeds on an L40S. An unfiltered launch can
-  also rent a machine for the baseline. Use the template's delivery storage
-  (`r2://manabot/jobs`) and check all three quotes before committing funds.
+Quote each arm separately to keep the two seeds together and avoid renting
+a machine for the local baseline. Check all three quotes including startup
+against $2.50 per run ($15 total). See the [launch decision](reports/standard_warm_start.md#launch-decision)
+before submitting. Read the training report from the template's delivery storage.
 
 ```sh
 for arm in warm-standard-pure warm-standard-mix cold-standard; do
@@ -548,7 +506,7 @@ doppler run -p loopflow -c prd -- uv run --no-sync etude report \
     experiments/standard_warm_start.py --source r2://manabot/jobs --open
 ```
 
-  [Study report](reports/standard_warm_start.md) · [Standard constructed corpus](../docs/deck-building.md#standard-constructed-corpus)
+### Historical experiments
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck

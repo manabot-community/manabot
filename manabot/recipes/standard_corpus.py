@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cache
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -101,6 +102,15 @@ def swap_distance(left: TournamentList, right: TournamentList) -> int:
     return sum(max(0, n - right.main.get(card, 0)) for card, n in left.main.items())
 
 
+def _archetype(entry: TournamentList) -> str:
+    name = entry.source_label.strip()
+    if name == "→":
+        name = _ARROWS.get(entry.deck_id, name)
+    if name not in _MACROS:
+        raise ValueError(f"{entry.deck_id}: unclassified {entry.source_label!r}")
+    return name
+
+
 def _partition(entries: Sequence[TournamentList]) -> tuple[StandardDeck, ...]:
     remaining = {entry.deck_id: entry for entry in entries}
     if len(remaining) != len(entries):
@@ -109,34 +119,23 @@ def _partition(entries: Sequence[TournamentList]) -> tuple[StandardDeck, ...]:
     for root in sorted(remaining, key=int):
         if root not in remaining:
             continue
-        # Breadth-first traversal includes transitive neighbors more than four
-        # swaps from the root. The lowest ID names the component.
+        # Grow through every neighbor, including bridges the engine may reject.
         component = [remaining.pop(root)]
         for member in component:
             for candidate in list(remaining.values()):
                 if swap_distance(member, candidate) <= 4:
                     component.append(remaining.pop(candidate.deck_id))
 
-        names = [
-            _ARROWS.get(entry.deck_id)
-            if entry.source_label == "→"
-            else entry.source_label.strip()
-            for entry in component
-        ]
+        names = [_archetype(entry) for entry in component]
+        unseen = [name in _UNSEEN for name in names]
         split: StandardSplit = "train"
-        if any(name in _UNSEEN for name in names):
-            if not all(name in _UNSEEN for name in names):
-                raise ValueError(
-                    f"cluster {root} crosses the unseen archetype boundary"
-                )
+        if all(unseen):
             split = "held_out_archetype"
+        elif any(unseen):
+            raise ValueError(f"cluster {root} crosses the unseen archetype boundary")
         elif all(entry.event_id in _LATE for entry in component):
             split = "held_out_late"
         for entry, name in zip(component, names, strict=True):
-            if name is None or name not in _MACROS:
-                raise ValueError(
-                    f"{entry.deck_id}: unclassified {entry.source_label!r}"
-                )
             decks.append(
                 StandardDeck(
                     **entry.model_dump(include=set(TournamentList.model_fields)),
@@ -168,6 +167,7 @@ class StandardCorpus(StrictModel):
         return self
 
 
+@cache
 def standard_corpus_input() -> Input:
     entry = load_manifest().files[STANDARD_CORPUS]
     return Input(
@@ -203,36 +203,25 @@ class StandardAdmission:
 def admit_standard_corpus(
     corpus: StandardCorpus, *, include_sideboard: bool = False
 ) -> StandardAdmission:
-    admitted = []
-    rejected = {}
+    lists = []
     for deck in corpus.decks:
         lines = [f"{n} {card}" for card, n in deck.main.items()]
         if include_sideboard:
             lines.append("Sideboard")
             lines.extend(f"{n} {card}" for card, n in deck.sideboard.items())
-        try:
-            managym.admit_decklists(
-                [(deck.deck_id, managym.Decklist("\n".join(lines)))]
-            )
-        except managym.DeckImportError as error:
-            rejected[deck.deck_id] = tuple(error.decklists[deck.deck_id].issues)
-        else:
-            admitted.append(deck)
-    return StandardAdmission(tuple(admitted), rejected)
-
-
-def playable_standard_decks(
-    corpus: StandardCorpus,
-    split: StandardSplit | None = None,
-    *,
-    include_sideboard: bool = False,
-) -> tuple[StandardDeck, ...]:
-    decks = admit_standard_corpus(corpus, include_sideboard=include_sideboard).admitted
-    return tuple(deck for deck in decks if split is None or deck.split == split)
+        lists.append((deck.deck_id, managym.Decklist("\n".join(lines))))
+    try:
+        managym.admit_decklists(lists)
+    except managym.DeckImportError as error:
+        # Batch admission reports every failing label, including sideboard issues.
+        rejected = {key: tuple(deck.issues) for key, deck in error.decklists.items()}
+        admitted = tuple(d for d in corpus.decks if d.deck_id not in rejected)
+        return StandardAdmission(admitted, rejected)
+    return StandardAdmission(corpus.decks, {})
 
 
 def build_standard_training_roster(
-    corpus: StandardCorpus, *, limited_anchor_sets: tuple[Population, ...] = ()
+    admission: StandardAdmission, *, mixed: bool = False
 ) -> tuple[UniformDecks, DeckSchedule | None]:
     """Build the closed deck source and its aligned self-play schedule."""
     from manabot.training.deck_schedule import DeckSchedule, DeckStage
@@ -240,26 +229,21 @@ def build_standard_training_roster(
 
     decks = []
     ids = []
-    for entry in playable_standard_decks(corpus, "train"):
+    for entry in admission.admitted:
+        if entry.split != "train":
+            continue
         deck = managym.Deck(entry.main)
         decks.extend([deck] * entry.weight)
         ids.extend(f"standard:{entry.deck_id}:{i}" for i in range(entry.weight))
     sizes = [len(decks)]
     schedule = None
-    if limited_anchor_sets:
-        if not set(limited_anchor_sets).issubset(ANCHOR_SETS):
-            raise ValueError(f"Limited anchors must come from {ANCHOR_SETS}")
-        per_set = 0.2 / len(limited_anchor_sets)
+    if mixed:
         schedule = DeckSchedule(
-            groups=("standard", *limited_anchor_sets),
-            stages=(
-                DeckStage(
-                    name="mixed", weights=(0.8,) + (per_set,) * len(limited_anchor_sets)
-                ),
-            ),
+            groups=("standard", *ANCHOR_SETS),
+            stages=(DeckStage(name="mixed", weights=(0.8, 0.05, 0.05, 0.05, 0.05)),),
             same_group_prob=1.0,
         )
-        for population in limited_anchor_sets:
+        for population in ANCHOR_SETS:
             pools = limited_pools.playable_population_pools(population, "train")
             sizes.append(len(pools))
             decks.extend(limited_pools.deck(pool) for pool in pools)

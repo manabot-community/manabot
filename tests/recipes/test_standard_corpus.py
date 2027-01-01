@@ -11,14 +11,12 @@ import pytest
 from manabot.pools import Pool
 from manabot.recipes import limited_pools
 from manabot.recipes.standard_corpus import (
-    ANCHOR_SETS,
     STANDARD_CORPUS,
     StandardCorpus,
     TournamentList,
     admit_standard_corpus,
     build_standard_training_roster,
     load_standard_corpus,
-    playable_standard_decks,
     standard_corpus_input,
     swap_distance,
 )
@@ -26,9 +24,7 @@ import managym
 from scripts.standard_corpus import capture_event, import_sample
 
 
-def test_connected_chain_stays_in_train_even_when_last_list_is_eight_swaps_away() -> (
-    None
-):
+def test_rejected_bridge_keeps_transitive_neighbors_together() -> None:
     entries = [
         TournamentList(
             deck_id=str(i),
@@ -37,7 +33,7 @@ def test_connected_chain_stays_in_train_even_when_last_list_is_eight_swaps_away(
             weight=1,
             source_label="Dimir Control",
             main={"Island": 60 - n, "Swamp": n},
-            sideboard={},
+            sideboard={"Unknown test card": 1} if i in (2, 4) else {},
         )
         for i, n in [(3, 12), (1, 4), (2, 8), (4, 17)]
     ]
@@ -48,6 +44,13 @@ def test_connected_chain_stays_in_train_even_when_last_list_is_eight_swaps_away(
         ("1", "train"),
         ("4", "held_out_late"),
     ]
+    full = admit_standard_corpus(corpus, include_sideboard=True)
+    assert set(full.rejected) == {"2", "4"}
+    assert [(d.deck_id, d.cluster_id) for d in full.admitted] == [
+        ("1", "1"),
+        ("3", "1"),
+    ]
+
     forged = corpus.model_dump()
     forged["decks"][2].update(cluster_id="3", split="held_out_late")
     with pytest.raises(ValueError, match="partition"):
@@ -68,7 +71,7 @@ def test_cached_capture_preserves_source_and_admits_sideboards_separately(
     sample = tmp_path / "sample_census.json"
     corpus = import_sample(sample)
     assert corpus.source_sha256 == sha256(sample.read_bytes()).hexdigest()
-    (deck,) = playable_standard_decks(corpus)
+    (deck,) = admit_standard_corpus(corpus).admitted
     assert (deck.source_label, deck.archetype, deck.weight) == (
         "→",
         "Selesnya Aggro",
@@ -95,25 +98,25 @@ def test_frozen_metagame_admission_and_split_distances() -> None:
     corpus = load_standard_corpus()
     assert len(corpus.decks) == 88
     assert sum(d.weight for d in corpus.decks) == 176
-    for sideboards in (False, True):
-        admission = admit_standard_corpus(corpus, include_sideboard=sideboards)
+    main = admit_standard_corpus(corpus)
+    for admission in (main, admit_standard_corpus(corpus, include_sideboard=True)):
         assert len(admission.admitted) == 87
         assert sum(d.weight for d in admission.admitted) == 174
         assert set(admission.rejected) == {"913720"}
         (issue,) = admission.rejected["913720"]
         assert (issue.code, issue.card_name) == ("unknown", "Kili the Resourceful")
 
-    train = playable_standard_decks(corpus, "train")
-    unseen = playable_standard_decks(corpus, "held_out_archetype")
-    late = playable_standard_decks(corpus, "held_out_late")
+    train = [d for d in main.admitted if d.split == "train"]
+    unseen = [d for d in main.admitted if d.split == "held_out_archetype"]
+    late = [d for d in main.admitted if d.split == "held_out_late"]
     assert [len(group) for group in (train, unseen, late)] == [45, 14, 28]
     assert [len({d.cluster_id for d in group}) for group in (train, unseen, late)] == [
         22,
         7,
         22,
     ]
-    assert len({d.cluster_id for d in admission.admitted}) == 51
-    assert len({d.archetype for d in admission.admitted}) == 23
+    assert len({d.cluster_id for d in main.admitted}) == 51
+    assert len({d.archetype for d in main.admitted}) == 23
     assert {d.archetype for d in unseen} == {
         "Dimir Aggro",
         "Orzhov Amalia",
@@ -124,7 +127,7 @@ def test_frozen_metagame_admission_and_split_distances() -> None:
     assert min(swap_distance(a, b) for a in train for b in unseen) == 36
     assert min(swap_distance(a, b) for a in train for b in late) == 5
 
-    pure, schedule = build_standard_training_roster(corpus)
+    pure, schedule = build_standard_training_roster(main)
     assert schedule is None
     assert pure.decklists == "closed"
     assert pure.entry_ids and len(pure.decks) == len(set(pure.entry_ids)) == 113
@@ -154,7 +157,7 @@ def test_native_mixed_draws_keep_both_seats_in_one_group(
 
     monkeypatch.setattr(limited_pools, "playable_population_pools", pools)
     source, schedule = build_standard_training_roster(
-        corpus, limited_anchor_sets=ANCHOR_SETS
+        admit_standard_corpus(corpus), mixed=True
     )
     assert schedule is not None
     assert schedule.groups == ("standard", "FDN", "TLA", "FIN", "VOW")

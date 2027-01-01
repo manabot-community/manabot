@@ -53,9 +53,9 @@ from manabot.recipes.standard_corpus import (
     ANCHOR_SETS,
     StandardDeck,
     StandardSplit,
+    admit_standard_corpus,
     build_standard_training_roster,
     load_standard_corpus,
-    playable_standard_decks,
     standard_corpus_input,
 )
 from manabot.recipes.tla_trophy_cohort import LARGE
@@ -75,13 +75,14 @@ SEEDS = (40901, 40902)
 ACTIVE_SECONDS = 14_400.0
 GRID = 50
 DEALS = 64
+REPLAY_ACTIONS = 512
 DECISIONS_PER_UPDATE = tla_trophy.Config().decisions_per_update
 PARENT_RUN = "big_scene_9set_jace_r2/jace-geometric-fast@40902"
 PARENT_UPDATE = 2500
 # ab5398067400 IterationSchedule sampled before each update. After u2500,
 # 2500 of the 3999 intervals from iteration 1 to iteration 4000 have elapsed.
 PARENT_TAU = 0.1 / (1 + PARENT_UPDATE / (4000 - 1) * (10_000 - 1)) ** 0.3
-PARENT_FILE = "out/policies/00002500-ema.safetensors"
+PARENT_FILE = f"out/policies/{PARENT_UPDATE:08d}-ema.safetensors"
 PARENT_SHA256 = "d108602d94f5f6b9b2a5a1763571e0a9b9e3a51d80c555762d178e8cdcfda9ca"
 PARENT_BYTES = 168_156_896
 GEO_FAST_U2500 = CheckpointRef(
@@ -109,20 +110,19 @@ class Config(tla_trophy.Config):
     max_training_seconds: float = Field(default=ACTIVE_SECONDS, gt=0)
 
     @property
-    def anchors(self) -> tuple[limited_pools.Population, ...]:
-        return ANCHOR_SETS if self.arm == "warm-standard-mix" else ()
+    def mixed(self) -> bool:
+        return self.arm == "warm-standard-mix"
 
     @property
-    def warm(self) -> bool:
+    def load_parent(self) -> bool:
         return self.arm != "cold-standard" and self.use_pretrained
 
 
 def build_settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
-    if config.warm != (pretrained is not None):
+    if config.load_parent != (pretrained is not None):
         raise ValueError("only warm starts require the parent EMA")
-    source, schedule = build_standard_training_roster(
-        load_standard_corpus(), limited_anchor_sets=config.anchors
-    )
+    admission = admit_standard_corpus(load_standard_corpus())
+    source, schedule = build_standard_training_roster(admission, mixed=config.mixed)
     base = tla_trophy.settings(
         config,
         policy=tla_trophy.W384L12_P6,
@@ -130,13 +130,14 @@ def build_settings(config: Config, *, pretrained: Path | None = None) -> SelfPla
         deck_source=source,
         deck_schedule=schedule,
     )
+    warm = config.arm != "cold-standard"
     learning = base.learning.model_copy(
         update={
             "adamw_weight_decay": 0.01,
             "warmup_transitions": 25 * DECISIONS_PER_UPDATE,
             "wsd_schedule": WsdSchedule(peak_lr=1e-4, final_lr=1e-5),
-            "tau_scale": PARENT_TAU if config.arm != "cold-standard" else 0.1,
-            "tau_power": 0.0 if config.arm != "cold-standard" else 0.3,
+            "tau_scale": PARENT_TAU if warm else 0.1,
+            "tau_power": 0.0 if warm else 0.3,
         }
     )
     return base.model_copy(
@@ -155,7 +156,7 @@ def train(config: Config) -> None:
     admit_execution(config.device)
     with track(clocks=CLOCKS, config=config) as run:
         settings = build_settings(
-            config, pretrained=run.input("pretrained") if config.warm else None
+            config, pretrained=run.input("pretrained") if config.load_parent else None
         )
         self_play(
             settings,
@@ -169,9 +170,10 @@ def training_jobs(revision: str | None = None) -> list[TrainingJob[Config]]:
     jobs = []
     for arm in ARMS:
         config = Config(arm=arm, use_pretrained=arm != "cold-standard")
-        inputs = [_standard_input()]
-        inputs.extend(limited_pools.corpus_input(pop) for pop in config.anchors)
-        if config.warm:
+        inputs = [standard_corpus_input()]
+        if config.mixed:
+            inputs.extend(limited_pools.corpus_input(pop) for pop in ANCHOR_SETS)
+        if config.load_parent:
             # Hosted workers use run/key. Local smoke verifies inputs even when
             # the one-update config skips loading these weights.
             inputs.append(
@@ -223,17 +225,12 @@ class UnseenLimitedDeal(trophies.Deal):
 Deal = StandardDeal | UnseenLimitedDeal
 
 
-# A worker resolves a single frozen corpus. Avoid decoding the multi-MiB
-# artifact manifest for each match.
-_standard_input = cache(standard_corpus_input)
-
-
 @cache
 def _field() -> dict[str, StandardDeck]:
     # The frozen corpus is ordered by numeric deck ID. Only the first
     # playable appearance of a component counts in a scored panel.
     representatives: dict[str, StandardDeck] = {}
-    for deck in playable_standard_decks(load_standard_corpus()):
+    for deck in admit_standard_corpus(load_standard_corpus()).admitted:
         representatives.setdefault(deck.cluster_id, deck)
     return {deck.deck_id: deck for deck in representatives.values()}
 
@@ -258,10 +255,8 @@ def standard_deals(split: StandardSplit) -> tuple[StandardDeal, ...]:
     if split == "held_out_archetype":
         # All unseen pairs first, then cycle each side against the training field.
         train = [d for d in field if d.split == "train"]
-        pairs.extend(
-            (group[i % len(group)], train[i % len(train)])
-            for i in range(DEALS - len(pairs))
-        )
+        cross = zip(cycle(group), cycle(train), strict=False)
+        pairs.extend(islice(cross, DEALS - len(pairs)))
     if len(pairs) != DEALS:
         raise ValueError(f"too few playable {split} pairs")
     return tuple(
@@ -310,7 +305,7 @@ def pairing_spec(match: Match[Deal]) -> PairingSpec:
     a, b = field[deal.first], field[deal.second]
     return PairingSpec(
         matchup=DeckMatchup(
-            population_sha256=_standard_input().sha256,
+            population_sha256=standard_corpus_input().sha256,
             entries=(a.deck_id, b.deck_id),
             lists=(managym.Deck(a.main), managym.Deck(b.main)),
             decklists="closed",
@@ -368,6 +363,15 @@ class Comparison:
     panels: tuple[StandardSplit | Retention, ...] = (*SPLITS, *RETENTION)
 
 
+def _readings[T](matched: T, endpoint: T) -> Iterator[tuple[T, tuple[str, ...]]]:
+    """Play a checkpoint or pair once when both clocks select it."""
+    if matched == endpoint:
+        yield matched, ("matched", "endpoint")
+    else:
+        yield matched, ("matched",)
+        yield endpoint, ("endpoint",)
+
+
 def _comparisons(state: ExperimentState) -> Iterator[Comparison]:
     native = trophies.trophy_heuristic("native-v4")
     parent = CheckpointPlayer(name="geo-fast-u2500", checkpoint=GEO_FAST_U2500)
@@ -384,16 +388,14 @@ def _comparisons(state: ExperimentState) -> Iterator[Comparison]:
     yield Comparison("zero-shot", (parent, native), ("baseline",), SPLITS)
     if len(runs) != len(ARMS) * len(SEEDS) or not all(runs.values()):
         return
-    endpoints = {key: line[max(line)] for key, line in runs.items()}
-    if any(c.at["training_seconds"] < ACTIVE_SECONDS for c in endpoints.values()):
-        return
+    endpoints = {key: max(line) for key, line in runs.items()}
+    for key, last in endpoints.items():
+        if runs[key][last].at["training_seconds"] < ACTIVE_SECONDS:
+            return
     common = set.intersection(*(set(line) for line in runs.values()))
     update = max(u for u in common if u > 0 and u % GRID == 0)
     for (arm, seed), line in runs.items():
-        # A time stop on a grid boundary contributes to both readings once.
-        clocks = {update: ["matched"]}
-        clocks.setdefault(max(line), []).append("endpoint")
-        for u, labels in clocks.items():
+        for u, labels in _readings(update, endpoints[arm, seed]):
             for name, opponent in (("parent", parent), ("native", native)):
                 yield Comparison(
                     f"{arm}-{seed}-u{u}-{name}",
@@ -403,15 +405,38 @@ def _comparisons(state: ExperimentState) -> Iterator[Comparison]:
     for a, b in combinations(ARMS, 2):
         for seed in SEEDS:
             left, right = runs[a, seed], runs[b, seed]
-            pairs = {(update, update): ["matched"]}
-            pairs.setdefault((max(left), max(right)), []).append("endpoint")
-            for (u, v), labels in pairs.items():
+            final = endpoints[a, seed], endpoints[b, seed]
+            for (u, v), labels in _readings((update, update), final):
                 yield Comparison(
                     f"{a}-{b}-{seed}-u{u}-u{v}",
                     (checkpoint_player(left[u]), checkpoint_player(right[v])),
                     tuple(f"{clock}-h2h-{a}-{b}" for clock in labels),
                     ("train",),
                 )
+
+
+def _seatings(
+    panel: StandardSplit | Retention,
+    deals: Sequence[Deal],
+    comparisons: Sequence[Comparison],
+) -> Iterator[Seating]:
+    for i, deal in enumerate(deals):
+        tags = set()
+        if isinstance(deal, StandardDeal):
+            for entry in (deal.first, deal.second):
+                deck = _field()[entry]
+                tags.add("arch:" + re.sub(r"[^a-z0-9]+", "-", deck.archetype.lower()))
+                tags.add("macro:" + deck.macro)
+        deck_tags = sorted(tags)
+        for comparison in comparisons:
+            yield Seating(
+                name=f"{panel}-{comparison.name}-deal-{i}",
+                players=comparison.players,
+                config=deal,
+                games=1,
+                seeds="one",
+                tags=(*deck_tags, *(f"{panel}-{tag}" for tag in comparison.tags)),
+            )
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
@@ -431,47 +456,24 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             continue
         deals: Sequence[Deal]
         if panel in SPLITS:
-            source = _standard_input()
+            source = standard_corpus_input()
             deals = standard_deals(panel)
             if smoke:
                 deals = (deals[0].model_copy(update={"precision": "float32"}),)
         else:
             source = limited_pools.corpus_input(panel)
             deals = retention_deals(panel)
-        seatings = []
-        for i, deal in enumerate(deals):
-            tags = set()
-            if isinstance(deal, StandardDeal):
-                for entry in (deal.first, deal.second):
-                    deck = _field()[entry]
-                    tags.add(
-                        "arch:" + re.sub(r"[^a-z0-9]+", "-", deck.archetype.lower())
-                    )
-                    tags.add("macro:" + deck.macro)
-            for comparison in selected:
-                seatings.append(
-                    Seating(
-                        name=f"{panel}-{comparison.name}-deal-{i}",
-                        players=comparison.players,
-                        config=deal,
-                        games=1,
-                        seeds="one",
-                        tags=(
-                            *sorted(tags),
-                            *(f"{panel}-{tag}" for tag in comparison.tags),
-                        ),
-                    )
-                )
+        name = f"standard-{panel}"
         jobs.append(
             EvalJob(
                 play_batch=play_batch,
                 workers=1,
                 inputs=(source,),
                 tournament=Benchmark(
-                    name=f"standard-{panel}",
-                    seatings=tuple(seatings),
+                    name=name,
+                    seatings=tuple(_seatings(panel, deals, selected)),
                     environment=Environment(
-                        name=f"standard-{panel}",
+                        name=name,
                         files=files,
                         config={
                             "corpus": source.sha256,
@@ -578,7 +580,9 @@ class AuditGame:
         """Check the same choices with wide, strict offers, including clipped tails."""
         replay = self.start()
         decisions = []
-        wide = PolicySpace(DecisionSettings(max_actions=512, action_overflow="error"))
+        wide = PolicySpace(
+            DecisionSettings(max_actions=REPLAY_ACTIONS, action_overflow="error")
+        )
         for action, offered in self.actions:
             row = wide.encode(replay).inputs[0]
             if row.action_count != offered:
@@ -595,14 +599,14 @@ class AuditGame:
 
 def _audit_games(deals: int, decks: Sequence[StandardDeck]) -> Iterator[AuditGame]:
     # Cover each admitted label before spending extra deals on high-branching shells.
-    labels = sorted({d.archetype for d in decks})
-    if deals * 2 < len(labels):
+    groups: dict[str, list[StandardDeck]] = {}
+    for deck in decks:
+        groups.setdefault(deck.archetype, []).append(deck)
+    if deals * 2 < len(groups):
         raise ValueError(
-            f"need at least {(len(labels) + 1) // 2} deals for all archetypes"
+            f"need at least {(len(groups) + 1) // 2} deals for all archetypes"
         )
-    by_label = {
-        label: cycle([d for d in decks if d.archetype == label]) for label in labels
-    }
+    by_label = {label: cycle(group) for label, group in groups.items()}
     stress = (
         "Jund Sacrifice",
         "4/5C Control",
@@ -610,9 +614,10 @@ def _audit_games(deals: int, decks: Sequence[StandardDeck]) -> Iterator[AuditGam
         "Dimir Control",
         "UW Control",
     )
-    order = chain(labels, cycle(name for name in stress if name in by_label))
+    order = chain(sorted(groups), cycle(name for name in stress if name in groups))
+    draws = (next(by_label[name]) for name in order)
     for i in range(deals):
-        a, b = next(by_label[next(order)]), next(by_label[next(order)])
+        a, b = next(draws), next(draws)
         yield AuditGame(99000 + i, (a, b))
         yield AuditGame(99000 + i, (b, a))
 
@@ -626,18 +631,10 @@ def cached_parent() -> Path:
     )
 
 
-def audit(deals: int, out: Path) -> None:
-    from manabot.eval.agents import (
-        checked_logits,
-        local_checkpoint_ref,
-        policy_cache,
-        sample_action,
-    )
-
-    out.mkdir(parents=True, exist_ok=True)
+def _audit_admission(out: Path) -> tuple[StandardDeck, ...]:
     corpus = load_standard_corpus()
-    main = standard_corpus.admit_standard_corpus(corpus)
-    full = standard_corpus.admit_standard_corpus(corpus, include_sideboard=True)
+    main = admit_standard_corpus(corpus)
+    full = admit_standard_corpus(corpus, include_sideboard=True)
     weights = Counter()
     for deck in main.admitted:
         weights[deck.archetype] += deck.weight
@@ -645,7 +642,7 @@ def audit(deals: int, out: Path) -> None:
         out / "admission.json",
         {
             "card_digest": managym.world_identity()["card_digest"],
-            "corpus_sha256": _standard_input().sha256,
+            "corpus_sha256": standard_corpus_input().sha256,
             "admitted_weights": dict(weights),
             "decks": [
                 {
@@ -666,6 +663,18 @@ def audit(deals: int, out: Path) -> None:
     print(
         f"Of {len(corpus.decks)} decks, {len(main.admitted)} main and {len(full.admitted)} with sideboards admitted."
     )
+    return main.admitted
+
+
+def audit(deals: int, out: Path) -> None:
+    from manabot.eval.agents import (
+        checked_logits,
+        local_checkpoint_ref,
+        policy_cache,
+        sample_action,
+    )
+
+    decks = _audit_admission(out)
     device = select_device()
     precision = recommended_eval_precision(device, tla_trophy.W384L12_P6)
     parent = policy_cache(device, capacity=1).forward(
@@ -675,10 +684,10 @@ def audit(deals: int, out: Path) -> None:
     strict = replace(
         space, settings=space.settings.model_copy(update={"action_overflow": "error"})
     )
-    counts = {name: Counter() for name in weights}
+    counts = {name: Counter() for name in {d.archetype for d in decks}}
     receipts = []
     started = perf_counter()
-    for batch in batched(_audit_games(deals, main.admitted), 32):
+    for batch in batched(_audit_games(deals, decks), 32):
         active = list(batch)
         while active:
             rows = []
@@ -718,7 +727,7 @@ def audit(deals: int, out: Path) -> None:
             "precision": precision,
             "seconds": perf_counter() - started,
             "max_actions": space.settings.max_actions,
-            "replay_max_actions": 512,
+            "replay_max_actions": REPLAY_ACTIONS,
             "replayed_games": len(receipts),
             "games": receipts,
             "archetypes": {

@@ -123,15 +123,10 @@ The audit deliberately oversampled five control and synergy decks. The baseline 
 
 The rejection returned the hourly rate only. Etude's scheduler prices **5.25 hours** for a new rental, combining the five-hour job timeout with the template's 900-second startup reserve. With two equal seeds, that implies **$2.86125 per run**, above the $2.50 cap. The earlier $2.4525 estimate assumed 4.5 hours. Keep the four-hour active target and $15.00 total cap. At this timeout a fresh paired rental fits at $0.95 per machine-hour or less.
 
-Use the [local evaluation instructions](../README.md#standard-constructed-warm-start-experiment) for scoring. For training, quote each arm separately so Etude only considers its two seeds. An unfiltered launch can also queue paid evaluation. The L40S fits both seeds, a 4090 fits one run and a PRO 6000 fits four. Repeat the quotes with the corresponding template if placement changes. Only after approval and a fitting quote for all six runs, remove `--quote` to submit.
-
-```sh
-for arm in warm-standard-pure warm-standard-mix cold-standard; do
-    doppler run -p manabot -c prd -- uv run --no-sync etude launch \
-        experiments/standard_warm_start.py --revision "$(git rev-parse HEAD)" \
-        --rent rp-l40s-p2 --job "$arm" --quote
-done
-```
+Use the [local evaluation and quote commands](../README.md#standard-constructed-warm-start-experiment).
+The L40S fits both seeds, a 4090 fits one run and a PRO 6000 fits four.
+An unfiltered launch can also queue paid evaluation. Keep `--job` and remove
+`--quote` only after approval and a fitting quote for all six runs.
 
 ## Reproduction notes
 
