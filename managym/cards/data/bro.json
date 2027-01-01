@@ -664,6 +664,49 @@
     "text_box": "Excavation Explosion deals 3 damage to any target. Create a tapped Powerstone token. (It's an artifact with \"{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.\")"
   },
   {
+    "key": "bro.fade_from_history",
+    "scryfall_id": "71f13f67-e852-4a6a-8f32-b16195e53ec3",
+    "name": "Fade from History",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ForPlayer",
+        "player": "EachPlayer",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_types_any": ["Artifact", "Enchantment"]
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "CreateToken", "token": "token.bear_2_2_g", "count": 1}]
+          }
+        ]
+      },
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]}
+        }
+      }
+    ],
+    "text_box": "Each player who controls an artifact or enchantment creates a 2/2 green Bear creature token. Then destroy all artifacts and enchantments."
+  },
+  {
     "key": "bro.fallaji_archaeologist",
     "scryfall_id": "b0eab397-25a6-4377-8e12-e8acef9675cf",
     "name": "Fallaji Archaeologist",
@@ -730,6 +773,61 @@
       {"effect": "Discard", "count": 2}
     ],
     "text_box": "Draw a card for each Island you control, then discard two cards."
+  },
+  {
+    "key": "bro.fog_of_war",
+    "scryfall_id": "37096c19-32c9-448a-94e9-f5fe2d74e3a3",
+    "name": "Fog of War",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "GainLife",
+        "amount": {
+          "value": "Objects",
+          "of": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "EachPlayer"},
+        "modification": {
+          "Replacement": {
+            "replace": "ModifyDamage",
+            "source": {"Matching": {"predicate": {"card_type": "Creature", "max_power": 3}}},
+            "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+            "kind": "Combat",
+            "transform": "PreventAll"
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "You gain 1 life for each creature on the battlefield. Prevent all combat damage that would be dealt this turn by creatures with power 3 or less."
+  },
+  {
+    "key": "bro.forging_the_anchor",
+    "scryfall_id": "057f6add-1f1d-4cce-9c9d-5e59fb74d78e",
+    "name": "Forging the Anchor",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 5},
+        "predicate": {"card_type": "Artifact"},
+        "max": 5,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ],
+        "if_declined": [
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ]
+      }
+    ],
+    "text_box": "Look at the top five cards of your library. You may reveal any number of artifact cards from among them and put the revealed cards into your hand. Put the rest on the bottom of your library in a random order."
   },
   {
     "key": "bro.fortified_beachhead",
@@ -1165,6 +1263,50 @@
       }
     ],
     "text_box": "Creatures you control get +1/+1.\n{5}{W}: Exile target nonland permanent you don't control until this enchantment leaves the battlefield. Activate only as a sorcery and only once."
+  },
+  {
+    "key": "bro.involuntary_cooldown",
+    "scryfall_id": "d4fcaf6d-6491-4459-98b0-b3c7d43df59e",
+    "name": "Involuntary Cooldown",
+    "mana_cost": "{3}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]},
+          "max": 2
+        },
+        "effects": [
+          {"effect": "Tap", "what": "Targets"},
+          {"effect": "PutCounters", "on": "Targets", "kind": "stun", "amount": 2}
+        ]
+      }
+    ],
+    "text_box": "Tap up to two target artifacts and/or creatures. Put two stun counters on each of them. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
+  },
+  {
+    "key": "bro.kaylas_reconstruction",
+    "scryfall_id": "2bb84e72-0231-461a-a230-d8afa6e54289",
+    "name": "Kayla's Reconstruction",
+    "mana_cost": "{X}{W}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 7},
+        "predicate": {"card_types_any": ["Artifact", "Creature"], "max_mana_value": 3},
+        "max": "X",
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ],
+        "if_declined": [
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ]
+      }
+    ],
+    "text_box": "Look at the top seven cards of your library. Put up to X artifact and/or creature cards with mana value 3 or less from among them onto the battlefield. Put the rest on the bottom of your library in a random order."
   },
   {
     "key": "bro.levitating_statue",

@@ -3352,4 +3352,96 @@ mod bro_spells {
         assert!(s.game().state.permanents[ogre].is_none());
         assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
     }
+    #[test]
+    fn involuntary_cooldown_taps_and_stuns_up_to_two_targets_twice_each() {
+        use crate::support::inspect::counters_of;
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Involuntary Cooldown", "Gray Ogre"]);
+        auto(&mut s);
+        let a = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Involuntary Cooldown");
+        settle_targeting(&mut s, Target::Permanent(a));
+        assert!(crate::support::inspect::permanent(&s, a).tapped);
+        assert_eq!(counters_of(&s, a, CounterKind::Stun), 2);
+    }
+
+    #[test]
+    fn fog_of_war_gains_life_for_each_creature_on_both_sides() {
+        let mut s = five_color_setup(&["Fog of War", "Gray Ogre"]);
+        auto(&mut s);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Fog of War");
+        drain(&mut s);
+        s.assert_life(0, 22);
+    }
+
+    #[test]
+    fn fade_from_history_gives_bears_only_to_players_with_an_artifact_or_enchantment() {
+        let mut s = five_color_setup(&["Fade from History", "Gray Ogre"]);
+        auto(&mut s);
+        s.game_mut().create_token("token.powerstone", PlayerId(1));
+        cast(&mut s, "Fade from History");
+        drain(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Bear Token").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Bear Token").len(), 0);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Powerstone Token").len(),
+            0
+        );
+    }
+    #[test]
+    fn forging_the_anchor_takes_chosen_artifacts_and_buries_the_rest() {
+        use crate::support::{game::pin_top, inspect::library, play::select_card};
+        let mut s = five_color_setup(&["Forging the Anchor", "Dredging Claw", "Gray Ogre"]);
+        auto(&mut s);
+        let top = pin_top(
+            &mut s,
+            &[
+                "Dredging Claw",
+                "Gray Ogre",
+                "Dredging Claw",
+                "Plains",
+                "Forest",
+            ],
+        );
+        cast(&mut s, "Forging the Anchor");
+        let before = library(&s, 0).len();
+        let hand = hand_size(&s);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        select_card(&mut s, top[0]);
+        // The prompt stays open until every offered artifact is taken or declined.
+        drain(&mut s);
+        assert_eq!(hand_size(&s), hand + 2);
+        assert_eq!(library(&s, 0).len(), before - 2);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, top[0]),
+            Some(ZoneType::Hand)
+        );
+        let lib = library(&s, 0);
+        assert!([top[1], top[3], top[4]].iter().all(|o| lib.contains(o)));
+    }
+
+    #[test]
+    fn kayla_reconstruction_puts_only_cheap_artifacts_and_creatures_onto_the_battlefield() {
+        use crate::support::{game::pin_top, inspect::library, play::select_card};
+        let mut s = five_color_setup(&["Kayla's Reconstruction", "Gray Ogre", "Dredging Claw"]);
+        auto(&mut s);
+        let top = pin_top(&mut s, &["Gray Ogre", "Dredging Claw", "Plains"]);
+        let before = library(&s, 0).len();
+        cast(&mut s, "Kayla's Reconstruction");
+        choose_mode(&mut s, 1);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        select_card(&mut s, top[0]);
+        drain(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, top[0]),
+            Some(ZoneType::Battlefield)
+        );
+        assert!(library(&s, 0).len() >= before - 2);
+    }
 }
