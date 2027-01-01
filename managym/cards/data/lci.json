@@ -2536,21 +2536,7 @@
           }
         ]
       },
-      {
-        "effect": "ExileUntil",
-        "player": "You",
-        "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 4}},
-        "effects": [
-          {
-            "effect": "MayCast",
-            "from": {"Objects": "Selected"},
-            "mana_value": {"TotalAtMost": 4},
-            "cost": "WithoutPayingManaCost",
-            "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-          },
-          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
-        ]
-      }
+      {"effect": "Discover", "value": 4}
     ],
     "text_box": "Up to three target creatures can't block this turn.\nDiscover 4. (Exile cards from the top of your library until you exile a nonland card with mana value 4 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
   },
@@ -2953,28 +2939,7 @@
             {
               "effect": "OptionalPayment",
               "cost": {"Mana": "{4}"},
-              "if_paid": [
-                {
-                  "effect": "ExileUntil",
-                  "player": "You",
-                  "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 4}},
-                  "effects": [
-                    {
-                      "effect": "MayCast",
-                      "from": {"Objects": "Selected"},
-                      "mana_value": {"TotalAtMost": 4},
-                      "cost": "WithoutPayingManaCost",
-                      "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-                    },
-                    {
-                      "effect": "Move",
-                      "library_end": "BottomRandom",
-                      "what": "Unselected",
-                      "to": "Library"
-                    }
-                  ]
-                }
-              ]
+              "if_paid": [{"effect": "Discover", "value": 4}]
             }
           ]
         }
@@ -4057,28 +4022,7 @@
             "when": "WasCast",
             "condition": {"when": "EntersTheBattlefield", "subject": "This"}
           },
-          "program": [
-            {
-              "effect": "ExileUntil",
-              "player": "You",
-              "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 3}},
-              "effects": [
-                {
-                  "effect": "MayCast",
-                  "from": {"Objects": "Selected"},
-                  "mana_value": {"TotalAtMost": 3},
-                  "cost": "WithoutPayingManaCost",
-                  "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-                },
-                {
-                  "effect": "Move",
-                  "library_end": "BottomRandom",
-                  "what": "Unselected",
-                  "to": "Library"
-                }
-              ]
-            }
-          ]
+          "program": [{"effect": "Discover", "value": 3}]
         }
       }
     ],
@@ -4622,63 +4566,35 @@
     "mana_cost": "{4}{R}{R}{R}",
     "types": ["Sorcery"],
     "spell_effects": [
+      {"effect": "Discover", "value": 10},
       {
-        "effect": "ExileUntil",
-        "player": "You",
-        "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 10}},
-        "effects": [
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Objects", "of": "CardsThisWay"},
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [
           {
             "effect": "If",
             "condition": {
               "if": "Compare",
-              "left": {"value": "Objects", "of": "Selected"},
-              "op": "Ge",
-              "right": 1
+              "left": {"value": "Property", "of": "CardsThisWay", "property": "ManaValue"},
+              "op": "Lt",
+              "right": 10
             },
             "then": [
-              {"effect": "Remember", "what": "Selected"},
               {
-                "effect": "MayCast",
-                "from": {"Objects": "Selected"},
-                "mana_value": {"TotalAtMost": 10},
-                "cost": "WithoutPayingManaCost",
-                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-              },
-              {
-                "effect": "Move",
-                "library_end": "BottomRandom",
-                "what": "Unselected",
-                "to": "Library"
-              },
-              {
-                "effect": "If",
-                "condition": {
-                  "if": "Compare",
-                  "left": {"value": "Property", "of": "Remembered", "property": "ManaValue"},
-                  "op": "Lt",
-                  "right": 10
+                "effect": "CreateToken",
+                "token": "token.treasure",
+                "count": {
+                  "value": "Arithmetic",
+                  "op": "Sub",
+                  "left": 10,
+                  "right": {"value": "Property", "of": "CardsThisWay", "property": "ManaValue"}
                 },
-                "then": [
-                  {
-                    "effect": "CreateToken",
-                    "token": "token.treasure",
-                    "count": {
-                      "value": "Arithmetic",
-                      "op": "Sub",
-                      "left": 10,
-                      "right": {"value": "Property", "of": "Remembered", "property": "ManaValue"}
-                    },
-                    "tapped": true
-                  }
-                ]
-              }
-            ],
-            "otherwise": [
-              {
-                "effect": "Move",
-                "library_end": "BottomRandom",
-                "what": "Unselected",
-                "to": "Library"
+                "tapped": true
               }
             ]
           }
@@ -5024,22 +4940,8 @@
         }
       },
       {
-        "effect": "ExileUntil",
-        "player": "You",
-        "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
-        "max_mana_value": {"value": "Property", "of": "Target", "property": "ManaValue"},
-        "effects": [
-          {
-            "effect": "MayCast",
-            "from": {"Objects": "Selected"},
-            "mana_value": {
-              "TotalAtMost": {"value": "Property", "of": "Target", "property": "ManaValue"}
-            },
-            "cost": "WithoutPayingManaCost",
-            "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-          },
-          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
-        ]
+        "effect": "Discover",
+        "value": {"value": "Property", "of": "Target", "property": "ManaValue"}
       }
     ],
     "text_box": "Counter target artifact or creature spell. Discover X, where X is that spell's mana value. (Exile cards from the top of your library until you exile a nonland card with that mana value or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
@@ -8102,28 +8004,7 @@
       {
         "Triggered": {
           "condition": {"when": "Dies", "subject": "This"},
-          "program": [
-            {
-              "effect": "ExileUntil",
-              "player": "You",
-              "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 3}},
-              "effects": [
-                {
-                  "effect": "MayCast",
-                  "from": {"Objects": "Selected"},
-                  "mana_value": {"TotalAtMost": 3},
-                  "cost": "WithoutPayingManaCost",
-                  "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-                },
-                {
-                  "effect": "Move",
-                  "library_end": "BottomRandom",
-                  "what": "Unselected",
-                  "to": "Library"
-                }
-              ]
-            }
-          ]
+          "program": [{"effect": "Discover", "value": 3}]
         }
       }
     ],
@@ -12476,21 +12357,7 @@
         },
         "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
       },
-      {
-        "effect": "ExileUntil",
-        "player": "You",
-        "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 4}},
-        "effects": [
-          {
-            "effect": "MayCast",
-            "from": {"Objects": "Selected"},
-            "mana_value": {"TotalAtMost": 4},
-            "cost": "WithoutPayingManaCost",
-            "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-          },
-          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
-        ]
-      }
+      {"effect": "Discover", "value": 4}
     ],
     "text_box": "Return up to one target permanent card from your graveyard to your hand. Discover 4. (Exile cards from the top of your library until you exile a nonland card with mana value 4 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
   },
@@ -12811,27 +12678,8 @@
         "player": "TargetOwner",
         "effects": [
           {
-            "effect": "ExileUntil",
-            "player": "You",
-            "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
-            "max_mana_value": {"value": "Property", "of": "Target", "property": "ManaValue"},
-            "effects": [
-              {
-                "effect": "MayCast",
-                "from": {"Objects": "Selected"},
-                "mana_value": {
-                  "TotalAtMost": {"value": "Property", "of": "Target", "property": "ManaValue"}
-                },
-                "cost": "WithoutPayingManaCost",
-                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-              },
-              {
-                "effect": "Move",
-                "library_end": "BottomRandom",
-                "what": "Unselected",
-                "to": "Library"
-              }
-            ]
+            "effect": "Discover",
+            "value": {"value": "Property", "of": "Target", "property": "ManaValue"}
           }
         ]
       }

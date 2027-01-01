@@ -1036,6 +1036,15 @@ impl ValueEnv for GameValueEnv<'_> {
                         .or_else(|| game.departed_card_property(binding.object, property))
                 }),
             )),
+            // "the discovered card's mana value": a card that moved on from
+            // the way it was found is read where it last was (CR 608.2h).
+            ObjectSelector::CardsThisWay => Some(aggregate.properties(
+                self.frame?.results().this_way.iter().filter_map(|&object| {
+                    live_or_lki(object)
+                        .or_else(|| property_of(object))
+                        .or_else(|| game.departed_card_property(object, property))
+                }),
+            )),
             _ => aggregate.read(|add| {
                 self.for_each_object(of, |object, view| {
                     let value = if let Some((id, view)) = view {
@@ -6270,10 +6279,6 @@ impl Game {
                 // follows the cast-or-hand and bottom placement (CR 701.57b).
                 let value = self.effect_value(value, frame).max(0);
                 let player = frame.actor;
-                frame.complete_with_event(GameEvent::Discovered {
-                    player,
-                    value: value as u32,
-                });
                 let nonland = CardPredicate::nonland();
                 let (cards, hit) = self.exile_until(player, |game, top| {
                     i64::from(game.object_mana_value(top)) <= i64::from(value)
@@ -6281,6 +6286,13 @@ impl Game {
                 });
                 let before_hit = cards.len() - usize::from(hit.is_some());
                 let passed = cards[..before_hit].to_vec();
+                // "The discovered card" (Hit the Mother Lode) reads what was exiled.
+                let hit: Vec<_> = hit.into_iter().collect();
+                frame.results_mut().this_way.clone_from(&hit);
+                frame.complete_with_event(GameEvent::Discovered {
+                    player,
+                    value: value as u32,
+                });
                 let mut cast = CastWindow::new(CastFrom::Objects(ObjectSelector::Selected)).free();
                 cast.mana_value = Some(CastManaValue::TotalAtMost(EffectValue::Fixed(value)));
                 cast.if_none_cast = vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)];
@@ -6289,7 +6301,7 @@ impl Game {
                     *library_end = Some(LibraryEnd::BottomRandom);
                 }
                 frame.select_scope(
-                    hit.into_iter().collect(),
+                    hit,
                     passed,
                     None,
                     vec![Effect::MayCast(Box::new(cast)), to_bottom],

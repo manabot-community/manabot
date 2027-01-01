@@ -11912,6 +11912,27 @@ mod instants_and_sorceries_two {
         assert!(treasures(&s).is_empty());
     }
 
+    /// CR 701.57a: an instant-or-sorcery discover is still "you discover", so
+    /// Curator of Sun's Creation repeats it (Hit the Mother Lode reads the card
+    /// from the first discover only).
+    #[test]
+    fn curator_repeats_a_discover_from_a_spell() {
+        use crate::support::game::enter_battlefield;
+        let mut s = five_color_setup(&[
+            "Hit the Mother Lode",
+            "Curator of Sun's Creation",
+            "Gray Ogre",
+        ]);
+        enter_battlefield(&mut s, "Curator of Sun's Creation");
+        pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+        cast(&mut s, "Hit the Mother Lode");
+        spend_colorless(&mut s);
+        decline_discovered_spell(&mut s);
+        // Both pinned cards reached the hand: the spell's discover, then Curator's.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
+        assert_eq!(treasures(&s).len(), 7, "10 - mana value 3, once");
+    }
+
     /// Ruling 2023-11-10: "up to three target creatures" with none chosen
     /// still discovers.
     #[test]
@@ -14407,6 +14428,31 @@ fn two_bloodletters_of_aclazotz_quadruple_life_loss() {
     assert_eq!(s.life(1), 8);
 }
 
+/// Two Bloodletters fold into one ×4 on non-damage life loss too (Acolyte's
+/// drain), with no order prompt; the drain's gain is not doubled.
+#[test]
+fn two_bloodletters_of_aclazotz_quadruple_a_drain() {
+    let mut s = five_color_setup(&[
+        "Bloodletter of Aclazotz",
+        "Acolyte of Aclazotz",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Bloodletter of Aclazotz");
+    s.force_permanent_on_battlefield(0, "Bloodletter of Aclazotz");
+    let a = s.force_permanent_on_battlefield(0, "Acolyte of Aclazotz");
+    clear_summoning_sickness(&mut s, a);
+    let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.allow_priority_floats();
+    activate(&mut s, a, 0);
+    let card = card_of(&s, fodder);
+    select_card(&mut s, card);
+    settle(&mut s);
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        s.step_action(0);
+    }
+    assert_eq!((s.life(0), s.life(1)), (21, 16));
+}
+
 /// CR 119.7/119.8: a life total that can't change is untouched, so Bloodletter's
 /// doubling has nothing to double.
 #[test]
@@ -15109,7 +15155,24 @@ mod review_fixes {
         enter_battlefield(&mut s, "Curator of Sun's Creation");
         let hand = s.zone_size(0, ZoneType::Hand);
         enter_battlefield(&mut s, "Trumpeting Carnosaur");
-        drain_to_priority(&mut s);
+        // Carnosaur's own trigger and Curator's are two distinct stack objects.
+        let mut triggers = std::collections::HashSet::new();
+        for _ in 0..30 {
+            for object in &s.game().state.stack_objects {
+                if let managym::state::stack_object::StackObject::TriggeredAbility(t) = object {
+                    triggers.insert(t.id);
+                }
+            }
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+                && !triggers.is_empty()
+            {
+                break;
+            }
+            s.step_action(0);
+        }
+        settle(&mut s);
+        assert_eq!(triggers.len(), 2, "Carnosaur's trigger and Curator's");
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         assert!(s.game().state.stack_objects.is_empty());
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand);

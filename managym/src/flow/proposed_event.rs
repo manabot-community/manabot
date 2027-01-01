@@ -10372,6 +10372,51 @@ mod tests {
         }
     }
 
+    fn life_loss_fixture(effects: &[(i32, i32)], lost: i32) -> (Game, EventBatch) {
+        let (mut game, ogre) = game_with_ogre();
+        let object = game.permanent_object(ogre).unwrap();
+        game.state[object].replacement_effects = effects
+            .iter()
+            .map(
+                |&(multiplier, additional)| ReplacementEffect::ModifyLifeLoss {
+                    who: Actor::AnyPlayer,
+                    multiplier,
+                    additional,
+                },
+            )
+            .collect();
+        let batch = game.event_batch(
+            EventBinding::None,
+            [ProposedEvent::LifeChange {
+                lifelink: None,
+                player: PlayerId(0),
+                delta: -lost,
+            }],
+        );
+        (game, batch)
+    }
+
+    /// CR 616.1: doubling then adding one and adding one then doubling differ
+    /// (7 vs 8 for a loss of 3), so the affected player orders them; identical
+    /// modifiers fold without a prompt (CR 614.5-style duplicates).
+    #[test]
+    fn life_loss_folds_equal_modifiers_and_offers_non_commutative_orders() {
+        let read = |_: &Game, event: &ProposedEvent| match event {
+            ProposedEvent::LifeChange { delta, .. } => -*delta,
+            _ => panic!("expected life change"),
+        };
+        for (effects, offered, outcomes) in [
+            (&[(2, 0), (2, 0)][..], 0, &[12][..]),
+            (&[(2, 0), (1, 1)], 2, &[7, 8]),
+            (&[(1, 1), (1, 1)], 0, &[5]),
+        ] {
+            let (game, batch) = life_loss_fixture(effects, 3);
+            let (found, first) = explored_outcomes(&game, &batch, &read);
+            assert_eq!(first, offered, "{effects:?}");
+            assert_eq!(found, outcomes.iter().copied().collect(), "{effects:?}");
+        }
+    }
+
     fn mill_fixture(
         effects: &[(i32, i32)],
         players: &[PlayerId],
