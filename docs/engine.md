@@ -1367,6 +1367,15 @@ a strict JSON serialization of `managym-state`'s types:
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
     costs or effects) and inline payment support (`pays_inline`).
+  - Every authored face's `text_box` (front faces, back faces, split halves,
+    Adventure/Omen/Prepare insets, tokens, emblems, and meld results) must
+    agree with that face's own AST on CR 615.12 damage prevention
+    (`ModifyDamage`), non-prevention `"if ... would ... instead"` replacements,
+    `"target"` vs non-targeting `"choose"` (`TargetSpec` /
+    `BoundController::TargetPlayer`), and `"another"`/`"other"` self-exclusion
+    plus `"one or more"` batch cardinality (`"per": "Batch"`, including
+    `OnceEachTurn` triggers).
+    [Oracle-text phrasing lints](../managym/cards/tests/cards/README.md#oracle-text-phrasing-lints)
 
 | Tag key | Rust enum | Source |
 | --- | --- | --- |

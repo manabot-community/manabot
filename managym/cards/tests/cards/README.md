@@ -30,7 +30,7 @@ Each set's behavior tests mount in one Cargo integration test target under
 |---|---|
 | `fdn`, `fin`, `fra`, `hob`, `sos`, `tdm`, `tla`, `tle`, `vow` | That set's test file (`<set>.rs`) |
 | `a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z` | Sets in the matching alphabetical bucket; `a_c` also mounts digit-leading sets (`40k`, `5dn`) as `mod _<set>` |
-| `catalog` | `definitions.rs` (including canonical JSON format check) and `scryfall.rs` |
+| `catalog` | `definitions.rs` (AST invariants, Oracle-text phrasing lints, and canonical JSON format check) and `scryfall.rs` |
 | `observability` | `observability.rs` (exhaustive effect witness) |
 
 To run all tests for one set, pass its test root. For a shared root, also
@@ -453,6 +453,80 @@ uv run python managym/cards/tests/cards/check_scryfall.py \
 
 The command reports the definition, face, field and values for mismatches.
 Any problem, including an unknown filter or missing printing, gives exit status 1.
+
+## Oracle-text phrasing lints
+
+`conformance_tests` verifies that every printed face's `text_box` matches
+Scryfall `oracle_text` (modulo reminder text and whitespace). Building on that
+guarantee, `definitions.rs` cross-checks every authored face's own `text_box`
+against that face's own AST across four high-signal phrasing rules. Run the
+phrasing lints from `managym/`:
+
+```sh
+CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
+  -p managym-cards --test catalog -E 'test(/^definitions::oracle_/)'
+```
+
+```text
+PASS managym-cards::catalog definitions::oracle_lints::oracle_another_and_one_or_more_match_ast_scope
+PASS managym-cards::catalog definitions::oracle_lints::oracle_damage_prevention_matches_modify_damage
+PASS managym-cards::catalog definitions::oracle_lints::oracle_instead_clauses_use_replacements_not_triggers
+PASS managym-cards::catalog definitions::oracle_lints::oracle_targeting_matches_target_specs
+```
+
+Each lint inspects one text box against the AST it describes: front faces, back
+faces, split halves, Adventure/Omen/Prepare insets, tokens, emblems, and meld
+results. A host face is neither credited nor blamed for nodes under its `inset`
+or `back_face`. Unprinted tokens and emblems are linted on their authored
+`text_box`.
+
+- **CR 615.12 damage prevention (`oracle_damage_prevention_matches_modify_damage`).**
+  Matches `ReplacementEffect::ModifyDamage` transforms against stripped
+  `text_box`: `"prevent that damage"` plus a side effect without
+  `"prevented this way"` requires `applies_when_unpreventable() == true`;
+  `"prevented this way"` and pure prevention require
+  `applies_when_unpreventable() == false`; non-prevention damage replacements
+  (`"instead"` or `"double all damage"`, without `"prevent"`) require
+  `applies_when_unpreventable() == true`.
+- **Replacement vs trigger (`oracle_instead_clauses_use_replacements_not_triggers`).**
+  A non-prevention `"if ... would ... instead"` clause (outside reminder text
+  and quoted granted abilities) requires a replacement construct on that face
+  (`ReplacementEffect`, a non-`None` `LeaveStackReplacement` on
+  `CastWindow`/`PlayTerms`, or `Modification::ExileLibraryInsteadOfPayLife`)
+  rather than only a `TriggeredAbility`.
+- **Targeting vs non-targeting (`oracle_targeting_matches_target_specs`).**
+  Unquoted `"target"` text outside non-targeting idioms (such as
+  `"becomes the target"`, `"can't be the target"`, `"that targets"`, and
+  `"new targets"`) requires a `TargetSpec` or `BoundController::TargetPlayer`
+  (catching, for example, a `"When you do, put target ..."` reflexive trigger
+  authored with non-targeting `SelectObjects`). A face with no `"target"` word
+  and no inherently targeting subtype or keyword (`Aura`, `Equipment`, `Equip`,
+  `Bestow`, `Modular`, `Backup`, `Mentor`, `Earthbend`, etc.) — including
+  non-targeting `"choose"` cards — must carry neither.
+- **Scope and batch cardinality (`oracle_another_and_one_or_more_match_ast_scope`).**
+  Per-trigger `"when/whenever ... another"`, static/entry
+  `"Other <permanents>"`, `"another/other target"`, and
+  `"Sacrifice/Tap/Exile another"` clauses require AST self-exclusion or target
+  distinctness (`another: true`, `Except::This`, `SourceRelation::Other`,
+  `EntryScope::Matching`, or
+  `TargetRelation::{DistinctFromEarlier, OtherThanHost, OtherThanTriggering}`).
+  `"Whenever ... one or more ..."` triggers over batchable events
+  (`EntersTheBattlefield`, `Dies`, `LeavesTheBattlefield`, `Sacrificed`,
+  `Attacks`, `AttacksUnblocked`, `Discards`, `BecomesTapped`,
+  `BecomesUntapped`, `PutIntoGraveyard`, `LeavesGraveyard`,
+  `DealsCombatDamage`, `DealsDamage`, `IsDealtDamage`) require
+  `"per": "Batch"` — including `"triggers only once each turn"` triggers, so
+  `"one or more"` has one canonical spelling. Counter-count phrases on
+  `PutsCountersOn`, property phrases (`"one or more colors"`,
+  `"with one or more"`, `"targets one or more"`), and inherently-batch
+  `PutIntoExile`/`PutIntoLibrary` triggers are excluded.
+
+When a lint fails, fix the face's AST (or an unprinted token/emblem's
+`text_box`) rather than bypassing the check. If a newly added keyword targets
+without writing `"target"` in `text_box` or introduces a new non-targeting
+idiom, update the corresponding table in `definitions.rs`. See
+[Cards as programs](../../../../docs/engine.md#cards-as-programs) for the full
+catalog invariant list.
 
 ## Booster collation
 
