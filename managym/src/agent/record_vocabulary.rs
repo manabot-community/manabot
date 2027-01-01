@@ -744,7 +744,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         OnlyTargetPermanent(Box::new(TriggerSubject::This)),
     );
     witnesses!(out, PreventionCounterRecipient; DamagedPermanent, PreventionSource);
-    witnesses!(out, PreventionCounterAmount; PreventedDamage, Fixed(1));
+    witnesses!(out, PreventionCounterAmount; ThatMany, Fixed(1));
     witnesses!(out, DamageTransform;
         Double,
         Triple,
@@ -758,7 +758,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         PreventAndAddCounters {
             kind: counter,
             recipient: PreventionCounterRecipient::DamagedPermanent,
-            amount: PreventionCounterAmount::PreventedDamage,
+            amount: PreventionCounterAmount::ThatMany,
         },
         RedirectToAttached,
         PreventNext { then: vec![] },
