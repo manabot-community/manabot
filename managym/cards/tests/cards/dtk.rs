@@ -1094,3 +1094,40 @@ fn epic_confrontation_pumps_then_fights() {
     assert!(s.game().state.permanents[mine].is_some());
     let _ = permanent_of;
 }
+
+#[test]
+fn epic_confrontation_needs_both_a_mine_and_a_theirs_target_to_be_cast() {
+    use crate::support::{game::five_color_setup, inspect::find_owned_card};
+    let mut s = five_color_setup(&["Epic Confrontation", "Gray Ogre"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = find_owned_card(&s, 0, "Epic Confrontation");
+    assert!(!crate::support::play::castable(&mut s, spell));
+}
+
+/// If either target is illegal on resolution, neither creature fights; the
+/// pump applies only while the creature you control is still a legal target.
+#[test]
+fn epic_confrontation_with_an_illegal_target_never_fights() {
+    use crate::support::{game::five_color_setup, inspect::pt_modifications};
+    use managym::state::{game_object::Target, zone::ZoneType};
+    for lose_mine in [true, false] {
+        let mut s = five_color_setup(&["Epic Confrontation", "Gray Ogre", "Bear Cub"]);
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Bear Cub");
+        cast(&mut s, "Epic Confrontation");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        let gone = if lose_mine { mine } else { theirs };
+        let object = s.game().state.permanents[gone].as_ref().unwrap().object;
+        crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+        settle(&mut s);
+        if lose_mine {
+            assert!(s.game().state.permanents[theirs].is_some());
+        } else {
+            assert!(s.game().state.permanents[mine].is_some());
+            assert_eq!(pt_modifications(&s, mine), (1, 2));
+        }
+    }
+}

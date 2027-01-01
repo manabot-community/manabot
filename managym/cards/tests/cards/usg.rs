@@ -1544,3 +1544,34 @@ fn corrupt_to_a_player_drains_the_swamp_count() {
     s.assert_life(1, 18);
     s.assert_life(0, 22);
 }
+
+/// Corrupt counts Swamps on resolution (CR 608.2h), including any land with the
+/// subtype Swamp regardless of its name.
+#[test]
+fn corrupt_counts_swamp_subtype_lands_when_it_resolves() {
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+    };
+    let mut s = five_color_setup(&["Corrupt", "Swamp", "Underground Sea"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Swamp");
+    }
+    let dual = s.force_permanent_on_battlefield(0, "Underground Sea");
+    let swamp = s.force_permanent_on_battlefield(0, "Swamp");
+    crate::support::play::cast(&mut s, "Corrupt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let object = s.game().state.permanents[swamp].as_ref().unwrap().object;
+    crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
+    let _ = dual;
+    for _ in 0..10 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    // 3 Swamps + Underground Sea remain on resolution.
+    s.assert_life(1, 16);
+    s.assert_life(0, 24);
+}

@@ -4817,6 +4817,43 @@ mod bro_spells {
     }
 
     #[test]
+    fn emergency_weld_needs_a_graveyard_target_to_be_cast() {
+        let mut s = five_color_setup(&["Emergency Weld"]);
+        auto(&mut s);
+        let spell = find_owned_card(&s, 0, "Emergency Weld");
+        assert!(!crate::support::play::castable(&mut s, spell));
+    }
+
+    #[test]
+    fn emergency_weld_does_nothing_when_its_target_leaves_the_graveyard() {
+        let mut s = five_color_setup(&["Emergency Weld", "Gray Ogre"]);
+        auto(&mut s);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let before = hand_size(&s);
+        cast(&mut s, "Emergency Weld");
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        crate::support::game::move_card(&mut s, ogre, ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(hand_size(&s), before);
+        assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 0);
+    }
+
+    #[test]
+    fn fateful_handoff_counts_a_prototyped_permanent_at_its_prototype_mana_value() {
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_setup(&["Fateful Handoff", "Blitz Automaton"]);
+        auto(&mut s);
+        let id = crate::support::game::force_new_card_in_hand(&mut s, 0, "Blitz Automaton");
+        crate::support::play::cast_profile(&mut s, id, SpellProfile::Prototype);
+        settle(&mut s);
+        let automaton = s.battlefield_permanents_named(0, "Blitz Automaton")[0];
+        cast(&mut s, "Fateful Handoff");
+        let hand = hand_size(&s);
+        settle_targeting(&mut s, Target::Permanent(automaton));
+        assert_eq!(hand_size(&s), hand + 3);
+    }
+
+    #[test]
     fn fateful_handoff_draws_for_the_mana_value_and_gives_the_permanent_away() {
         let mut s = five_color_setup(&["Fateful Handoff", "Gray Ogre"]);
         auto(&mut s);
@@ -5070,6 +5107,24 @@ mod bro_spells {
             Some(ZoneType::Battlefield)
         );
         assert!(library(&s, 0).len() >= before - 2);
+    }
+
+    #[test]
+    fn kayla_reconstruction_limits_each_card_not_their_total_mana_value() {
+        use crate::support::{game::pin_top, inspect::zone_of, play::select_card};
+        let mut s = five_color_setup(&["Kayla's Reconstruction", "Gray Ogre", "Dredging Claw"]);
+        auto(&mut s);
+        let top = pin_top(&mut s, &["Gray Ogre", "Dredging Claw", "Plains"]);
+        cast(&mut s, "Kayla's Reconstruction");
+        choose_mode(&mut s, 2);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        select_card(&mut s, top[0]);
+        select_card(&mut s, top[1]);
+        drain(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Battlefield));
     }
 
     #[test]
