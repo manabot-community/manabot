@@ -353,3 +353,6 @@ Boards from this batch that can grow copies, triggers, or choices (for `card-per
    - **Cards:** `Ashiok, Dream Render` + multiple `Field of Ruin` / fetchlands / `Opposition Agent` + large libraries/graveyards.
    - **Step:** Main phase resolution of search effects and Ashiok `-1` graveyard exile batch.
    - **Growth axis:** Library/graveyard sizes (confirm muzzled searches skip candidate filtering and library inspection in `O(1)` without scanning the library).
+
+## Pass log
+- Pass 1 (slice-1-lands): 12 land defs appended (unformatted, unsorted) to `managym/cards/data/{khm,znr,apc,ice,m10,eld,hou,afr}.json` with tests in `tests/cards/*.rs` and `pathway_offers_both_faces` in `tests/support/cards.rs`. NOT yet built or run: `/tmp/manabot-local-native.lock` was held ~1h by other workspaces' cargo jobs (queue of 5), so no compile was possible. Next: run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog` (sorts/formats data), then the slice-1 test command; fix failures (Hive attack test, Castle activate index, Ramunap ability indexes are guesses). Then slice-2. Rulings witnesses/printings still to do.
