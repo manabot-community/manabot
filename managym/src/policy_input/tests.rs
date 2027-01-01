@@ -4803,10 +4803,15 @@ fn secret_permanent_choice_is_private_and_sampled_from_its_domain() {
     };
     let chooser = PlayerId(0);
     let other = PlayerId(1);
-    let mut root = priority_fixture_with_decklists(&["Gray Ogre"], DecklistMode::Open);
+    let mut root = priority_fixture_with_decklists(
+        &["Gray Ogre", "Forest", "Mountain", "Plains", "Swamp"],
+        DecklistMode::Open,
+    );
     let ogre = root
         .scenario_force_battlefield(chooser, "Gray Ogre", true)
         .unwrap();
+    root.draw_cards(chooser, 3);
+    let without_secret = root.clone();
     let source = root.permanent_object(ogre);
     let mut frame = Frame::new(
         chooser,
@@ -4855,24 +4860,42 @@ fn secret_permanent_choice_is_private_and_sampled_from_its_domain() {
         assert_ne!(input(&human), input(&goblin));
     }
     check_sampled_views(&human, chooser);
+    let deal = |game: &Game| {
+        [ZoneType::Hand, ZoneType::Library]
+            .into_iter()
+            .flat_map(|zone| {
+                [chooser, other].into_iter().flat_map(move |player| {
+                    game.state
+                        .zones
+                        .zone_objects(zone, player)
+                        .iter()
+                        .map(|&id| game.state[id].definition_id)
+                })
+            })
+            .collect::<Vec<_>>()
+    };
     let mut seen = std::collections::BTreeSet::new();
     for seed in 0..24 {
         let sample = |game: &Game| {
             let mut branch = game.clone();
             branch.determinize(other, seed).unwrap();
-            answer(&branch)
+            (answer(&branch), deal(&branch))
         };
         let world = |game: &Game| {
-            answer(
-                &PossibleWorldSpace::for_viewer(game, other)
-                    .materialize_index(game, 0, seed, MaterializeMode::PreserveViewerRoot)
-                    .unwrap(),
-            )
+            let branch = PossibleWorldSpace::for_viewer(game, other)
+                .materialize_index(game, 0, seed, MaterializeMode::PreserveViewerRoot)
+                .unwrap();
+            (answer(&branch), deal(&branch))
         };
-        let chosen = sample(&human);
-        assert_eq!(chosen, sample(&goblin));
-        assert_eq!(chosen, world(&human));
-        assert_eq!(chosen, world(&goblin));
+        let (_, baseline_deal) = sample(&without_secret);
+        let (chosen, human_deal) = sample(&human);
+        let (goblin_chosen, goblin_deal) = sample(&goblin);
+        assert_eq!(human_deal, baseline_deal);
+        assert_eq!(goblin_deal, baseline_deal);
+        assert_eq!(chosen, goblin_chosen);
+        let (_, baseline_world_deal) = world(&without_secret);
+        assert_eq!(world(&human), (chosen.clone(), baseline_world_deal.clone()));
+        assert_eq!(world(&goblin), (chosen.clone(), baseline_world_deal));
         let Some(ValueChoice::CreatureType(name)) = chosen else {
             panic!("missing type")
         };
