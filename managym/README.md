@@ -2486,6 +2486,19 @@ of a producer share an offer.
 
 Cast, activation and resolution payments use the same feasibility check.
 Each offered payment step leaves a way to finish.
+
+With [Squandered Resources](../docs/engine.md#mana-from-a-sacrificed-land)
+and one untapped Forest, you can cast Leaf-Crowned Visionary for `{G}{G}`.
+Tap the Forest for `{G}`, then sacrifice it for the second `{G}`. Automatic
+payment can do both. Manual payment offers only land and mana choices that
+let you finish the spell.
+
+Now try the same spell with two tapped lands, a Forest and a Reflecting
+Pool, and no other mana. You must sacrifice the Pool first to get `{G}`
+while it can still see the Forest. Sacrificing the Forest first would
+leave the Pool unable to produce mana, so manual payment omits that choice.
+With two tapped Forests, either can go first.
+
 An activation that requires a sacrifice accounts for waterbend when offering
 the ability and each sacrifice or mana alternative.
 Fiend Artisan offers an X only if the player can pay the mana and still
