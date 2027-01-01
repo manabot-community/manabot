@@ -14306,7 +14306,13 @@ fn bloodletter_of_aclazotz_leaves_a_locked_life_total_alone() {
     );
     cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
-    settle(&mut s);
+    s.drain_events();
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.drain_events().iter().any(|event| matches!(
+        event,
+        managym::flow::event::GameEvent::DamageDealt { amount: 3, .. }
+    )));
     assert_eq!(s.life(1), 20);
 }
 
@@ -14547,15 +14553,24 @@ mod creature_rulings {
     /// Bloodletter doubles only the opponent's loss; lifelink gains stay put.
     #[test]
     fn bloodletter_of_aclazotz_does_not_double_lifelink_gain() {
-        let mut s = five_color_setup(&["Bloodletter of Aclazotz", "Aclazotz, Deepest Betrayal"]);
-        s.force_permanent_on_battlefield(0, "Bloodletter of Aclazotz");
-        let a = s.force_permanent_on_battlefield(0, "Aclazotz, Deepest Betrayal");
-        clear_summoning_sickness(&mut s, a);
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        attack_with(&mut s, a);
-        settle(&mut s);
-        s.advance_to_active_step(0, StepKind::End);
-        assert_eq!((s.life(0), s.life(1)), (24, 12));
+        for (tyrant, totals) in [(false, (24, 12)), (true, (28, 4))] {
+            let mut s = five_color_setup(&[
+                "Bloodletter of Aclazotz",
+                "Aclazotz, Deepest Betrayal",
+                "Twinflame Tyrant",
+            ]);
+            s.force_permanent_on_battlefield(0, "Bloodletter of Aclazotz");
+            if tyrant {
+                s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+            }
+            let a = s.force_permanent_on_battlefield(0, "Aclazotz, Deepest Betrayal");
+            clear_summoning_sickness(&mut s, a);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, a);
+            settle(&mut s);
+            s.advance_to_active_step(0, StepKind::End);
+            assert_eq!((s.life(0), s.life(1)), totals);
+        }
     }
 
     /// Only artifacts with mana value exactly X are destroyed.

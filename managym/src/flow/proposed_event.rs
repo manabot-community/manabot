@@ -10442,6 +10442,29 @@ mod tests {
     }
 
     #[test]
+    fn bloodletter_doubles_life_paid_and_lost_to_a_lower_total() {
+        use crate::{
+            flow::decision::Frame,
+            state::ability::{Effect, PlayerSelector},
+        };
+        let mut game = damage_test_game(&["Bloodletter of Aclazotz"]);
+        game.keep_opening_hands();
+        game.scenario_force_battlefield(PlayerId(0), "Bloodletter of Aclazotz", true)
+            .unwrap();
+        game.pay_life(PlayerId(1), 2).unwrap();
+        assert_eq!(game.state.players[1].life, 16);
+        game.run_execution(Frame::new(
+            PlayerId(0),
+            vec![Effect::SetLifeTotal {
+                who: PlayerSelector::EachOpponent,
+                amount: 13.into(),
+            }],
+        ))
+        .unwrap();
+        assert_eq!(game.state.players[1].life, 10);
+    }
+
+    #[test]
     fn cr_616_damage_life_loss_orders_modifiers() {
         let (mut game, ogre) = game_with_ogre();
         let source = game.permanent_object(ogre).unwrap();
