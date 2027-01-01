@@ -128,17 +128,14 @@ Built review of `1398ce1586` (2026-12-31): all six met by reading the code; none
 
 For `ship-review`; none blocks this Task.
 
-- **`history.upkeeps` at `0.5.0`** (separate outcome, small: one counter, one hash bump). `FirstOfTurn::Upkeep` reads a bool while `CombatPhase` and `EndStep` read begun-counters. Counting upkeeps in `on_step_start` deletes `in_additional_upkeep` and makes "regular upkeep skipped, then Obeka, then Paradox Haze" correct under CR 500.11. It changes every turn's digest, so it waits for the minor cut. Until then that one interaction (needs an upkeep-skip card the catalog lacks) treats the first upkeep-only phase as not-first.
-- **Full additional beginning phases** (separate outcome). Sphinx of the Second Sun, Shadow of the Second Sun and Temple of Atropos add a beginning phase with all three steps after the postcombat main. They would be a third `AdditionalPhase` variant on the same stack and the same detour; nothing is built for them here.
-- **`ScheduleView` drops interleave order** (note). Experience and Academy show combats and the upkeep count separately; only `PolicyInput` keeps the LIFO order between them. Fine while one card makes these phases.
-- **"After this phase" during the ending phase** (note, unreachable). `start_cleanup()` clears the stack before the phase ends, so such an effect adds nothing.
-- **Two lock names** (challenge to a recorded constraint). The Task brief and `managym/AGENTS.md` disagree; this plan holds both. One of them should go.
-- **Ships once:** `{"upkeep_only": n}` inside `additional_combats` becomes the digest shape for states holding an upkeep-only phase. Changing it later needs a hash version bump.
-- **Policy fact order** (note, built review). `runtime_facts.rs` emits the CR 500.9 `AdditionalUpkeepSteps` fact before `AdditionalCombat`; `main` emitted combats first. A state with both a queued combat and a pending same-phase upkeep repeat changes token order, so "bit-for-bit identical when no upkeep-only phase exists" is not exact. No catalog card makes that state; the new order is execution order. CI pinned pilot receipts decide.
-- **Engine guard for `End` with `after_phase`** (separate outcome, small). `TrackedState::add_additional_steps` notes a turn write and drops the effect. Generalising `UpkeepOnly` to a phase with only a named step (CR 500.10 as written) removes the guard; no card needs it.
-- **Wire key rename at `0.5.0`** (separate outcome, with `history.upkeeps`). `additional_phases` serializes as `additional_combats`; rename and tag the variants at the hash bump.
-- **Current combat during a detour** (note). `DecisionView.scheduled_combats()` still reports an owed-main or restricted combat as current while `ScheduleView.current_combat` is `None`.
-- **Cleanup correction** (note). A phase queued in the ending phase is ignored by the `Cleanup` guard in `next_step_position` and cleared at untap, not by `start_cleanup()`.
+- **`history.upkeeps` + wire key rename at `0.5.0`** (separate outcome, bundled: one counter, wire rename `additional_combats` → `additional_phases` with tagged variants, one `MATCH_STATE_HASH_VERSION` bump). `FirstOfTurn::Upkeep` reads `in_additional_upkeep: bool` while `CombatPhase` and `EndStep` read begun-counters. Counting upkeeps in `on_step_start` deletes `in_additional_upkeep` and makes "regular upkeep skipped, then Obeka, then Paradox Haze" correct under CR 500.11. Until `0.5.0`, that interaction (needs an upkeep-skip card the catalog lacks) treats the first upkeep-only phase as not-first, and `additional_phases` serializes under `additional_combats` with `{"upkeep_only": n}`.
+- **Two build lock names** (challenge to a recorded constraint). The Task brief uses `/tmp/manabot-local-native.lock`; `managym/AGENTS.md` uses `/tmp/manabot-native-build.lock`. Holding them in opposite orders across sibling checkouts deadlocked during pass 1. One lock name should survive.
+- **Full additional beginning phases** (drop — separate future outcome). Sphinx of the Second Sun, Shadow of the Second Sun and Temple of Atropos add a beginning phase with all three steps after postcombat main; defer until authored.
+- **`ScheduleView` drops interleave order** (drop — note). Experience and Academy show combats and the upkeep count separately; only `PolicyInput` keeps the LIFO order between them. Fine while one card makes these phases.
+- **Current combat during a detour** (drop — note). `DecisionView.scheduled_combats()` still reports an owed-main or restricted combat as current while `ScheduleView.current_combat` is `None`.
+- **"After this phase" during the ending phase** (drop — unreachable). Ignored by the `Cleanup` guard in `next_step_position` and cleared at untap, not by `start_cleanup()`.
+
+*(Resolved in `013bbe280f`: `AdditionalStep::UpkeepAfterPhase` eliminated the `End` + `after_phase` invalid state and engine guard; `runtime_facts.rs` restored legacy combat-before-repeat policy fact order outside CR 500.10.)*
 
 ---
 

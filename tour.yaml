@@ -1,15 +1,44 @@
-at: a68c1673353870b710df8089f55b327c139e27bf
+at: 760da43107333c00ad0ac6b568c2bf3b00b19219
 first:
   - path: docs/engine.md
     why: CR 500.10 design and rules
   - path: managym/state/src/ability.rs
     why: AdditionalStep effect shape
+  - path: managym/cards/data/otj.json
+    why: Obeka card definition
   - path: managym/src/flow/turn.rs
-    why: upkeep-only phase scheduling
+    why: upkeep-only phase scheduling and exit logic
+  - path: managym/src/flow/tick.rs
+    why: skip-aware step_after_passes preview
+  - path: managym/src/state/hash.rs
+    why: backward-compatible canonical turn serialization
   - path: managym/src/policy_input/runtime_facts.rs
-    why: policy facts for extra upkeeps
+    why: execution-order policy facts for extra phases
   - path: managym/cards/tests/cards/otj.rs
-    why: Obeka card tests
+    why: Obeka card, ruling, and interaction tests
+  - path: tests/model/test_policy_board_facts.py
+    why: live PolicyInput upkeep countdown test
 hide:
+  - path: managym/cards/src/printings/
+    why: regenerated printing table
   - path: managym/tests/fixtures/
-    why: regenerated fixtures
+    why: regenerated offline fixtures and ruling ledgers
+  - path: managym/cards/tests/cards/chk.rs
+    why: additional_combats helper rename fallout
+  - path: managym/cards/tests/cards/csp.rs
+  - path: managym/cards/tests/cards/dft.rs
+  - path: managym/cards/tests/cards/dst.rs
+  - path: managym/cards/tests/cards/eve.rs
+  - path: managym/cards/tests/cards/fdn.rs
+  - path: managym/cards/tests/cards/fin.rs
+  - path: managym/cards/tests/cards/gtc.rs
+  - path: managym/cards/tests/cards/hob.rs
+  - path: managym/cards/tests/cards/khm.rs
+  - path: managym/cards/tests/cards/mkm.rs
+  - path: managym/cards/tests/cards/msh.rs
+  - path: managym/cards/tests/cards/ody.rs
+  - path: managym/cards/tests/cards/roe.rs
+  - path: managym/cards/tests/cards/tla.rs
+  - path: managym/cards/tests/cards/vis.rs
+  - path: managym/tests/rules/cr_508_attackers.rs
+  - path: managym/examples/bench_states/otj_instants.rs
