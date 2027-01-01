@@ -3464,6 +3464,22 @@ mod noncreature_permanents_2 {
     }
 
     #[test]
+    fn saheeli_enters_with_three_loyalty() {
+        let mut s = five_color_setup(&["Saheeli, Filigree Master"]);
+        let id = crate::support::play::enter_and_settle(&mut s, "Saheeli, Filigree Master");
+        let walker = s.battlefield_permanents_named(0, "Saheeli, Filigree Master")[0];
+        let _ = id;
+        assert_eq!(
+            crate::support::inspect::counters_of(
+                &s,
+                walker,
+                managym::state::permanent::CounterKind::Loyalty
+            ),
+            3
+        );
+    }
+
+    #[test]
     fn saheeli_makes_hasty_thopters() {
         let mut s = five_color_setup(&["Saheeli, Filigree Master"]);
         let saheeli =
@@ -3892,6 +3908,41 @@ mod the_temporal_anchor {
         assert!(can_play_land(&s, scried));
         s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
         assert!(!can_play_land(&s, scried), "not during the opponent's turn");
+    }
+
+    /// Scry 2 with both cards bottomed exiles the two cards now on the bottom.
+    #[test]
+    fn scrying_two_to_the_bottom_exiles_two_cards_from_the_bottom() {
+        let mut s = five_color_setup(&["The Temporal Anchor", "Preordain", "Island"]);
+        s.force_permanent_on_battlefield(0, "The Temporal Anchor");
+        pin_top(&mut s, &["Island", "Island", "Island"]);
+        let before = library(&s, 0).len();
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Preordain");
+        pass_until(&mut s, ActionSpaceKind::Scry);
+        for _ in 0..2 {
+            choose(&mut s, |a| matches!(a, Action::ScryCard { to_bottom: true, .. }));
+        }
+        settle(&mut s);
+        // Preordain leaves the library to be cast, two bottom cards are exiled, and it draws one.
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 2);
+        assert_eq!(library(&s, 0).len(), before - 2 - 1 - 1);
+    }
+
+    /// CR 400.7: a new Anchor has no link to cards an earlier object exiled.
+    #[test]
+    fn a_reentered_anchor_does_not_see_the_previous_exiles() {
+        let (mut s, scried) = opt_scry(true);
+        let scried = now(&s, scried);
+        assert!(can_play_land(&s, scried));
+        let anchor = crate::support::inspect::permanent_named(&s, "The Temporal Anchor");
+        let object = crate::support::inspect::permanent(&s, anchor).object;
+        crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+        assert!(s.battlefield_permanents_named(0, "The Temporal Anchor").is_empty());
+        s.force_permanent_on_battlefield(0, "The Temporal Anchor");
+        assert_eq!(s.battlefield_permanents_named(0, "The Temporal Anchor").len(), 1);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, scried));
     }
 
     #[test]
