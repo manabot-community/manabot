@@ -2610,3 +2610,133 @@ mod beachhead_1 {
         assert_eq!(pt_modifications(&s, theirs), (0, 0));
     }
 }
+
+mod one_with_the_multiverse {
+    use crate::support::game::{five_color_unfunded_setup, move_to_hand, pin_library_top, pin_top};
+    use crate::support::inspect::{can_cast, library_top, offer_labels, zone_of};
+    use crate::support::play::{cast_card, castable, settle};
+    use managym::agent::action::Action;
+    use managym::agent::observation::Observation;
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    const ENGINE: &str = "One with the Multiverse";
+
+    fn setup(names: &[&str]) -> crate::support::game::Scenario {
+        let mut all = vec![ENGINE];
+        all.extend_from_slice(names);
+        five_color_unfunded_setup(&all)
+    }
+
+    /// The owner alone sees the top card; the opponent never does.
+    #[test]
+    fn only_the_controller_looks_at_the_top_of_the_library() {
+        let mut s = setup(&["Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, ENGINE);
+        let [top] = pin_top(&mut s, &["Gray Ogre"])[..] else {
+            panic!("one pinned card")
+        };
+        let looks = |s: &crate::support::game::Scenario, viewer| {
+            let obs = Observation::for_player(s.game(), PlayerId(viewer));
+            obs.agent_cards
+                .iter()
+                .chain(&obs.opponent_cards)
+                .any(|o| o.zone == ZoneType::Library && o.id == s.game().state[top].id.0 as i32)
+        };
+        assert!(looks(&s, 0));
+        assert!(!looks(&s, 1));
+    }
+
+    /// CR 601.2: a free cast from hand uses up the turn's one free cast, the
+    /// library top included.
+    #[test]
+    fn one_free_cast_each_turn_across_hand_and_library_top() {
+        for from_hand_first in [true, false] {
+            let mut s = setup(&["Gray Ogre", "Bear Cub"]);
+            s.force_permanent_on_battlefield(0, ENGINE);
+            let hand = move_to_hand(&mut s, "Gray Ogre");
+            let [top] = pin_top(&mut s, &["Bear Cub"])[..] else {
+                panic!("one pinned card")
+            };
+            assert!(castable(&mut s, hand) && can_cast(&s, top));
+            let (first, second) = if from_hand_first {
+                (hand, top)
+            } else {
+                (top, hand)
+            };
+            cast_card(&mut s, first);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, first), Some(ZoneType::Battlefield));
+            assert!(!castable(&mut s, second), "hand first: {from_hand_first}");
+        }
+    }
+
+    /// Two copies give two free casts a turn, and the offers name their source.
+    #[test]
+    fn each_copy_grants_its_own_free_cast() {
+        let mut s = setup(&["Gray Ogre", "Bear Cub", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, ENGINE);
+        s.force_permanent_on_battlefield(0, ENGINE);
+        let ids = [
+            move_to_hand(&mut s, "Gray Ogre"),
+            move_to_hand(&mut s, "Bear Cub"),
+            move_to_hand(&mut s, "Gray Ogre"),
+        ];
+        assert!(castable(&mut s, ids[0]));
+        let labels = offer_labels(&s);
+        assert!(
+            labels
+                .iter()
+                .any(|l| l.contains("without paying its mana cost") && l.contains(ENGINE)),
+            "{labels:?}"
+        );
+        for id in &ids[..2] {
+            assert!(castable(&mut s, *id));
+            cast_card(&mut s, *id);
+            settle(&mut s);
+        }
+        assert!(!castable(&mut s, ids[2]));
+    }
+
+    /// "Each of your turns": on the opponent's turn the hand stays uncastable.
+    #[test]
+    fn free_cast_only_on_your_own_turn() {
+        let mut s = setup(&["Lightning Bolt"]);
+        s.force_permanent_on_battlefield(1, ENGINE);
+        let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert!(!can_cast(&s, bolt));
+    }
+
+    /// A free cast of a prototyped card still offers the prototype face.
+    #[test]
+    fn free_cast_offers_the_prototype_face() {
+        let mut s = setup(&["Phyrexian Fleshgorger"]);
+        s.force_permanent_on_battlefield(0, ENGINE);
+        let id = move_to_hand(&mut s, "Phyrexian Fleshgorger");
+        assert!(castable(&mut s, id));
+        let casts = s
+            .action_space()
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::CastSpell { object, .. } if *object == id))
+            .count();
+        assert!(
+            casts >= 2,
+            "expected normal and prototype casts, got {casts}"
+        );
+    }
+
+    #[test]
+    fn library_top_lands_and_spells_are_playable() {
+        let mut s = setup(&["Forest"]);
+        s.force_permanent_on_battlefield(0, ENGINE);
+        let [top] = pin_library_top(&mut s, 0, &["Forest"])[..] else {
+            panic!("one pinned card")
+        };
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(library_top(&s, 0), top);
+        assert!(crate::support::inspect::can_play_land(&s, top));
+    }
+}

@@ -1502,7 +1502,12 @@
       },
       {
         "static": "PlayPermission",
-        "from": {"AnyOf": [{"scope": "Zone", "zone": "Hand", "owner": "You"}, {"scope": "LibraryTop", "owner": "You"}]},
+        "from": {
+          "AnyOf": [
+            {"scope": "Zone", "zone": "Hand", "owner": "You"},
+            {"scope": "LibraryTop", "owner": "You"}
+          ]
+        },
         "who": "You",
         "limit": "OnceEachTurn",
         "terms": {"own_turn_only": true, "cost": "WithoutPayingManaCost"}
