@@ -3265,6 +3265,37 @@ mod noncreature_permanents_2 {
     }
 
     #[test]
+    fn teferi_ultimate_returns_a_lone_land_and_shuffles_nothing() {
+        use managym::agent::action::ActionSpaceKind;
+
+        let mut s = five_color_setup(&["Teferi, Temporal Pilgrim", "Forest"]);
+        let teferi =
+            crate::support::game::planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 12);
+        s.force_permanent_on_battlefield(1, "Forest");
+        let hand = s.zone_size(1, ZoneType::Hand);
+        let library = s.zone_size(1, ZoneType::Library);
+        activate(&mut s, teferi, 2);
+        for _ in 0..40 {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Player(super::PlayerId(1))));
+                }
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break;
+                }
+                ActionSpaceKind::Priority => s.pass_priority(),
+                _ => s.step_action(0),
+            }
+        }
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand + 1);
+        assert_eq!(s.zone_size(1, ZoneType::Library), library);
+        assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
+    }
+
+    #[test]
     fn teferi_zero_draws_a_card_and_the_draw_adds_loyalty() {
         let mut s = five_color_setup(&["Teferi, Temporal Pilgrim", "Gray Ogre"]);
         let teferi =
