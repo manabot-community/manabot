@@ -4443,6 +4443,38 @@ mod compositions {
         s.set_player_mana_pool(0, "2R");
         assert!(!castable(&mut s, card), "creature timing still applies");
     }
+
+    /// The {2} rides on the spell cast this way (CR 601.2f), not on playing a
+    /// land: the owner plays the land back face free but pays the tax to cast
+    /// the creature front face.
+    #[test]
+    fn soul_partition_taxes_the_front_face_but_not_the_land_back_face() {
+        use managym::{agent::action::Action, state::card::SpellProfile};
+        let mut s = five_color_setup(&["Soul Partition", "Glasspool Mimic"]);
+        let foe = s.force_permanent_on_battlefield(1, "Glasspool Mimic");
+        crate::support::game::set_counters(
+            &mut s,
+            foe,
+            managym::state::permanent::CounterKind::PlusOnePlusOne,
+            1,
+        );
+        let card = s.game().state.permanents[foe].as_ref().unwrap().object;
+        cast_at(&mut s, "Soul Partition", "1W", Some(Target::Permanent(foe)));
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        next_precombat_main_of(&mut s, 1);
+        let plays_land_back_face = |s: &mut crate::support::game::Scenario| {
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::PlayLand { profile: SpellProfile::BackFace, .. })
+            })
+        };
+        s.set_player_mana_pool(1, "3U");
+        assert!(!castable(&mut s, card), "front face is short by the {{2}} tax");
+        s.set_player_mana_pool(1, "");
+        assert!(plays_land_back_face(&mut s), "back-face land needs no mana");
+        s.set_player_mana_pool(1, "4U");
+        assert!(castable(&mut s, card), "front face with the tax paid");
+    }
 }
 
 mod creatures_part_1 {
