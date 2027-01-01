@@ -497,6 +497,7 @@ fn inset_word(profile: SpellProfile) -> Option<Word> {
         SpellProfile::Omen => "omen",
         SpellProfile::SplitLeft => "split_left",
         SpellProfile::SplitRight => "split_right",
+        SpellProfile::SplitFused => "split_fused",
         SpellProfile::Prototype => "prototype",
         SpellProfile::Swapped(keyword) => keyword.word(),
         SpellProfile::Front | SpellProfile::BackFace | SpellProfile::FaceDown => return None,
@@ -606,7 +607,7 @@ impl Projection<'_> {
             else {
                 continue;
             };
-            let Some(face) = game.grant_display_face(grant) else {
+            let Some(face) = game.grant_display_face(grant, caster) else {
                 continue;
             };
             let span = self.program_span(card, self.permission_program(grant, caster, face)?);

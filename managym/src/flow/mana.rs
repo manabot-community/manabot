@@ -4257,6 +4257,16 @@ impl Game {
         frame: &Frame,
         chosen: Option<&ValueChoice>,
     ) -> Option<Effect> {
+        self.mana_output_with(effect, frame, chosen, &mut |of| self.mana_types(of, frame))
+    }
+
+    fn mana_output_with(
+        &self,
+        effect: &Effect,
+        frame: &Frame,
+        chosen: Option<&ValueChoice>,
+        types: &mut impl FnMut(&ManaTypeSource) -> ManaTypeSet,
+    ) -> Option<Effect> {
         match effect {
             Effect::If {
                 condition,
@@ -4269,7 +4279,7 @@ impl Game {
                 };
                 let branch = if holds { then } else { otherwise };
                 Some(
-                    self.current_mana_output(&branch[0], frame, chosen)
+                    self.mana_output_with(&branch[0], frame, chosen, types)
                         .unwrap_or_else(|| branch[0].clone()),
                 )
             }
@@ -4280,7 +4290,7 @@ impl Game {
                     let [effect] = option.as_mut_slice() else {
                         return None;
                     };
-                    if let Some(output) = self.current_mana_output(effect, frame, chosen) {
+                    if let Some(output) = self.mana_output_with(effect, frame, chosen, types) {
                         *effect = output;
                     }
                 }
@@ -4323,7 +4333,7 @@ impl Game {
             Effect::AddManaPerColor { predicate, of } => {
                 let mut output = Mana::default();
                 if let Some(of) = of {
-                    for index in self.mana_types(of, frame).iter() {
+                    for index in types(of).iter() {
                         output.mana[index] = 1;
                     }
                 } else {
@@ -4336,8 +4346,7 @@ impl Game {
                 Some(Effect::add_mana(output))
             }
             Effect::AddManaOfType { of } => {
-                let outputs: Vec<Mana> = self
-                    .mana_types(of, frame)
+                let outputs: Vec<Mana> = types(of)
                     .iter()
                     .map(|index| {
                         let mut mana = Mana::default();
@@ -4392,67 +4401,79 @@ impl Game {
                 }
             }
             ManaTypeSource::CouldProduce(predicate) => {
-                let sources: Vec<_> = self.with_layer_board(|board| {
-                    board
-                        .matching_permanents(self, frame.actor, predicate, Asker::Frame(frame))
-                        .map(|(id, _)| (id, board.view_arc(id)))
-                        .collect()
-                });
-                for (id, view) in sources {
-                    let Some(permanent) = self.state.permanents[id].as_ref() else {
-                        continue;
-                    };
-                    let mut source = Frame::new(permanent.controller, Vec::new());
-                    source.bind_source(Some(permanent.object), Some(permanent.object));
-                    // Printed fixed outputs, basic lands' among them.
-                    for ability in &view.mana_abilities {
-                        types.insert(mana_types_of(&ability.mana));
-                    }
-                    for ability in &view.activated_abilities {
-                        if ability.zone != ActivationZone::Battlefield {
-                            continue;
-                        }
-                        source.env_mut().x = i32::from(ability.mana_cost.x > 0);
-                        for effect in ability.effects.all_effects() {
-                            self.add_producible_types(
-                                effect,
-                                &source,
-                                permanent.chosen.as_deref(),
-                                &mut types,
-                            );
-                        }
-                    }
-                }
+                let board = self.layer_board();
+                let sources = board
+                    .matching_permanents(self, frame.actor, predicate, Asker::Frame(frame))
+                    .map(|(id, _)| id);
+                types = self.permanent_producible_mana_types_on(&board, sources);
             }
         }
         types
     }
 
-    /// CR 106.7: the types `effect` would produce if it resolved now, costs and
-    /// activation restrictions aside. Another "could produce" ability adds
-    /// nothing of its own: every source it reads is already being read.
-    fn add_producible_types(
+    /// CR 106.7: union the outputs reachable from these permanents, ignoring
+    /// activation costs and restrictions. A cycle contributes only the types
+    /// its members can obtain independently, so visit each source once.
+    pub(super) fn permanent_producible_mana_types_on(
         &self,
-        effect: &Effect,
-        frame: &Frame,
-        chosen: Option<&ValueChoice>,
-        types: &mut ManaTypeSet,
-    ) {
-        if matches!(
-            effect,
-            Effect::AddManaOfType {
-                of: ManaTypeSource::CouldProduce(_)
+        board: &LayerBoard,
+        sources: impl IntoIterator<Item = PermanentId>,
+    ) -> ManaTypeSet {
+        let mut sources: SmallVec<[PermanentId; 4]> = sources.into_iter().collect();
+        let mut types = ManaTypeSet::EMPTY;
+        let mut next = 0;
+        while next < sources.len() && types != ManaTypeSet::ANY {
+            let id = sources[next];
+            next += 1;
+            let permanent = self.live_permanent(id);
+            let view = board.view(id);
+            for ability in &view.mana_abilities {
+                types.insert(mana_types_of(&ability.mana));
             }
-        ) {
-            return;
+            if view.activated_abilities.is_empty() {
+                continue;
+            }
+            let mut source = Frame::new(permanent.controller, Vec::new());
+            source.bind_source(Some(permanent.object), Some(permanent.object));
+            for ability in &view.activated_abilities {
+                if ability.zone != ActivationZone::Battlefield {
+                    continue;
+                }
+                source.env_mut().x = i32::from(ability.mana_cost.x > 0);
+                let mut resolve_types = |of: &ManaTypeSource| {
+                    let ManaTypeSource::CouldProduce(predicate) = of else {
+                        return self.mana_types(of, &source);
+                    };
+                    // Queue indirect sources instead of recursing into the same cycle.
+                    for (other, _) in board.matching_permanents(
+                        self,
+                        source.actor,
+                        predicate,
+                        Asker::Frame(&source),
+                    ) {
+                        if !sources.contains(&other) {
+                            sources.push(other);
+                        }
+                    }
+                    ManaTypeSet::EMPTY
+                };
+                for effect in ability.effects.all_effects() {
+                    let current = self.mana_output_with(
+                        effect,
+                        &source,
+                        permanent.chosen.as_deref(),
+                        &mut resolve_types,
+                    );
+                    for mana in mana_output_choices(current.as_ref().unwrap_or(effect))
+                        .iter()
+                        .flatten()
+                    {
+                        types.insert(mana_types_of(mana));
+                    }
+                }
+            }
         }
-        let current = self.current_mana_output(effect, frame, chosen);
-        for mana in mana_output_choices(current.as_ref().unwrap_or(effect))
-            .iter()
-            .flatten()
-        {
-            types.insert(mana_types_of(mana));
-        }
+        types
     }
 
     /// Resolve the announced text against the board at this point in payment.

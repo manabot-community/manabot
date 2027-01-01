@@ -2193,6 +2193,29 @@ the source this turn. Cards in graveyards and exile have no controller and
 cannot match that restriction.
 [Catalog zone checks](../managym/cards/tests/cards/definitions.rs)
 
+[Obsidian Charmaw](../managym/cards/data/mh2.json) counts opposing lands
+that could produce colorless mana. Its cost reduction uses this `Each` selector
+inside `EffectValue::Objects`.
+
+```json
+{
+  "select": "Each",
+  "clause": {
+    "zones": ["Battlefield"],
+    "whose": {"controlled_by": "Opponent"},
+    "card_type": "Land"
+  },
+  "could_produce": "Colorless"
+}
+```
+
+`could_produce` accepts `White`, `Blue`, `Black`, `Red`, `Green`, or `Colorless`.
+It matches only permanents on the completed layer board. Like
+[Reflecting Pool](../managym/cards/data/tmp.json), it follows current mana
+abilities, ignoring activation costs and restrictions (CR 106.7). A tapped
+Battlefield Forge and two Reflecting Pools all count. Without the Forge,
+the two Pools alone supply no mana types.
+
 ### Player selectors in object slots
 
 Use `ObjectSelector::Players(who)` for non-targeted players in
@@ -3891,8 +3914,8 @@ plays. Cycling and suspend still require a card in hand.
   source leaves (CR 702.75a, 406.3).
   [Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 - **Faces and costs.** `FrontOnly` excludes Adventures, Omens, back faces and
-  cleaved, overloaded, or bestowed casts. It admits either split half, subject to that
-  half's casting restrictions. `TransformedBack` admits the back face of a transforming
+  cleaved, overloaded, or bestowed casts. It admits either split half or a
+  legal fused cast. `TransformedBack` admits the back face of a transforming
   card, `AdventureOnly` admits only an Adventure face, and `BestowOnly` admits only
   a card's bestowed Aura profile (`SpellProfile::Swapped(TextSwap::Bestow)`).
   Only `PlayCost::Normal` allows another alternative cost, including
@@ -3900,13 +3923,26 @@ plays. Cycling and suspend still require a card in hand.
   A hand-only casting restriction still permits non-hand land plays.
 - **Split cards and aftermath.** Author two spell faces as
   `inset: {"Split": {"left": ..., "right": ...}}`. The catalog compiles the
-  card's combined characteristics for zones outside the stack. Cast offers
-  select one half and the spell shows only that half on the stack (CR 709).
+  card's combined characteristics for zones outside the stack. Casting a
+  single half shows only that half on the stack (CR 709).
   A named search can find the card by either half's name (CR 201.2, 709.4a).
   An aftermath half has the `aftermath` keyword and a graveyard play permission
   for its profile. The keyword restricts casting to a graveyard and exiles
   the spell whenever it leaves the stack, regardless of the permission used
   to cast it (CR 702.127a).
+- **Fuse (CR 702.102).** Put `"keywords": ["fuse"]` on both split halves.
+  Only the caster's own hand allows the third offer, even with a separate
+  casting permission. For [Wear // Tear](../managym/cards/data/dgm.json),
+  `Cast Wear // Tear (fused)` costs `{1}{R}{W}` and puts one red and white spell
+  with mana value 3 on the stack. Its `SplitFused` profile has observation
+  code `9` and policy word `split_fused`.
+
+  `combine_split_halves()` joins two nonmodal programs on the combined face
+  in resolution order, left then right. Each half's lone inferred target
+  becomes its own `TargetClause`. Use explicit clauses for multiple targets
+  within a half. Both halves can target the same permanent. The spell resolves
+  if at least one target remains legal (CR 608.2b). Copies keep both halves,
+  and spliced instructions follow both.
 - **Flash and land timing.** After Scout's Warning resolves, you can play
   Dryad Arbor whenever you have priority on your turn and a land play left,
   including in the end step or with a spell on the stack. At any timing, this

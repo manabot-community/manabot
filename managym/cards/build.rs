@@ -53,7 +53,9 @@ fn main() {
                 key.starts_with(&prefix),
                 "{file}: {key}: key must start with \"{prefix}\""
             );
-            card.printed.combine_split_halves();
+            card.printed
+                .combine_split_halves()
+                .unwrap_or_else(|error| panic!("{file}: {key}: {error}"));
             names.claim(file, key, &card.printed);
             assert!(
                 cards.insert(key, card).is_none(),

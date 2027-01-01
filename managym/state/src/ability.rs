@@ -4914,6 +4914,9 @@ pub struct EachSelector {
     /// (CR 608.2h), checked against effective power (CR 613.1g).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_power: Option<Box<EffectValue>>,
+    /// CR 106.7, evaluated on the permanent's current abilities.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub could_produce: Option<Color>,
 }
 
 impl EachSelector {
@@ -4926,6 +4929,7 @@ impl EachSelector {
             exact_mana_value: None,
             max_toughness: None,
             min_power: None,
+            could_produce: None,
         }
     }
 }
@@ -5078,6 +5082,7 @@ impl ObjectSelector {
                     exact_mana_value: None,
                     max_toughness: None,
                     min_power: None,
+                    could_produce: None,
                 } if except.as_ref() == expected => Some(clause),
                 _ => None,
             },
@@ -8074,6 +8079,7 @@ impl ObjectSelector {
                     max_mana_value,
                     max_toughness,
                     min_power,
+                    could_produce: _,
                 } = &**each;
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
@@ -8168,6 +8174,7 @@ impl ObjectSelector {
                     max_mana_value,
                     max_toughness,
                     min_power,
+                    could_produce: _,
                 } = &**each;
                 controller.map_or(ContextMask::NONE, |controller| controller.context_reads())
                     | except
@@ -11118,6 +11125,20 @@ pub fn segment_clauses<'a>(segments: impl IntoIterator<Item = &'a [Effect]>) -> 
         }
     }
     clauses
+}
+
+/// Keep a lone inferred target local to its text when joining split halves
+/// or displaying spliced instructions alongside the main spell.
+pub(crate) fn scoped_effects(effects: &[Effect]) -> Cow<'_, [Effect]> {
+    if let [clause] = effect_target_clauses(effects).as_slice() {
+        if clause.explicit().is_none() {
+            return Cow::Owned(vec![Effect::TargetClause {
+                requirement: Box::new(clause.to_requirement()),
+                effects: effects.to_vec(),
+            }]);
+        }
+    }
+    Cow::Borrowed(effects)
 }
 
 /// Explicit clauses preserve independent targets, including repeated specs.

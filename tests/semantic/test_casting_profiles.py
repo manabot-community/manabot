@@ -184,3 +184,20 @@ def test_printed_profiles_have_distinct_commands_and_policy_rows(
             ]
             assert columns(graph, stack)["mana_value"] == mana_value
             assert columns(graph, stack)["is_creature"] == creature
+
+
+def test_a_fused_split_spell_announces_both_halves() -> None:
+    env = priority_root(
+        ("Wear // Tear",),
+        ("Mountain", "Mountain", "Plains", "Plains"),
+        opponent=("Soul-Guide Lantern", "Goblin Bombardment"),
+    )
+    actor = env.current_agent_index()
+    assert actor is not None
+    opponent = 1 - actor
+    env.scenario_clear_hand(opponent)
+    env.scenario_force_battlefield(opponent, "Soul-Guide Lantern")
+    env.scenario_force_battlefield(opponent, "Goblin Bombardment")
+    env.scenario_refresh()
+    choose(env, "(fused)")
+    assert "casting its fused halves" in capture_text_decision(env).text
