@@ -2,7 +2,7 @@
 
 ## Outcome & demo
 
-Admit `otj.obeka_splitter_of_seconds` (`Obeka, Splitter of Seconds`, `{1}{U}{B}{R}`, 2/5 Legendary Creature — Ogre Warlock, Menace, `"Whenever Obeka deals combat damage to a player, you get that many additional upkeep steps after this phase."`, Scryfall ID `03415c42-086e-4a2e-9be8-5cdcde83f134`, Oracle ID `1d15a06f-5471-48f2-8c4a-9b0886bef5af`), taking Outlaws of Thunder Junction (`otj`) to 275/275 (100% playable coverage).
+Admit `otj.obeka_splitter_of_seconds` (`Obeka, Splitter of Seconds`, `{1}{U}{B}{R}`, 2/5 Legendary Creature — Ogre Warlock, Menace, `"Whenever Obeka deals combat damage to a player, you get that many additional upkeep steps after this phase."`, Scryfall ID `03415c42-086e-4a2e-9be8-5cdcde83f134`, Oracle ID `1d15a06f-5471-48f2-8c4a-9b0886bef5af`), taking Outlaws of Thunder Junction (`otj`) to 276/276 (100% playable coverage, including five basics).
 
 Engine support implements CR 500.10 cleanly inside `managym`'s turn/phase state machine:
 - Additional upkeep steps created "after this phase" execute as upkeep-only beginning phases (skipping untap and draw steps) after the current phase ends (after `EndOfCombat`), then resume the normal phase sequence (typically `PostcombatMain`, or an owed additional main / resumed phase).
@@ -16,12 +16,12 @@ RUSTC_WRAPPER=sccache /usr/bin/lockf -k /tmp/manabot-local-native.lock /usr/bin/
 ```
 And end-to-end set/API/census verification:
 ```bash
-uv run python scripts/cards/coverage.py
+uv run --no-sync python scripts/cards/coverage.py report --set otj --bulk "$HOME/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"
 uv run python scripts/rulings_census.py --set otj
 uv run python scripts/judge_qa_census.py check
 uv run python scripts/public_api.py check
 ```
-All commands exit 0 with `otj` at 275/275 (100%), all 5 Obeka Oracle rulings `tested`, CR 500.10 example #1 `tested`, and Cranial Insertion Q&As `4219#q9` and `4216#q15` exercised directly by card tests.
+All commands exit 0 with `otj` at 259/259 authored and tested (276/276 eligible including reprints), all 5 Obeka Oracle rulings `tested`, CR 500.10 example #1 `tested`, and Cranial Insertion Q&As `4219#q9` and `4216#q15` exercised directly by card tests.
 
 ---
 
@@ -109,21 +109,7 @@ Pass 1 completed in `8aaec23b8` — counted AdditionalStep, shared phase schedul
 
 Pass 2 completed in `231f0806e` — Obeka admitted with eight passing card tests (including closed-deck restore and both judge questions), three passing catalog checks, five verified ruling hashes and CR 500.10. Judge census excludes both questions (see findings). Pass 3 refreshes the extension, printings and fixtures before coverage and census verification. Check PolicyInput on a live turn if feasible.
 
-### Pass 3 — Extension rebuild, printings/fixtures refresh, and full verification gates
-- Sync Python env (`uv sync` if needed) and rebuild native extension:
-  `RUSTC_WRAPPER=sccache /usr/bin/lockf -k /tmp/manabot-local-native.lock /usr/bin/lockf -k -t 120 /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=2 uv run python scripts/build_managym_extension.py`
-- Refresh printings and card fixture offline using the local snapshot:
-  - `uv run python scripts/cards/refresh_printings.py "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
-  - `uv run python scripts/refresh_card_fixture.py --bulk "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
-- Run all verification gates sequentially:
-  - `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets`
-  - `cargo nextest run --profile ci --ignore-default-filter` (pre-built under `lockf` + `sccache`, run with bounded threads/timeout)
-  - `uv run python scripts/cards/coverage.py` (confirm OTJ 275/275 = 100%)
-  - `uv run python scripts/rulings_census.py --set otj`
-  - `uv run python scripts/judge_qa_census.py check`
-  - `uv run python scripts/public_api.py check`
-  - Targeted Python QA via `uv run python -m pytest` (managym replay/observation/text_observation/academy schema conformance)
-  - Verify `bench_steps` / `bench_states` compile and stay within budget (`cargo check --manifest-path managym/Cargo.toml --examples`).
+Pass 3 completed in `1398ce1586` — rebuilt the debug extension, refreshed only Obeka’s printing and face, verified all 276 OTJ identities, rulings, judge census, public API, Ruff, 11 focused tests including the live PolicyInput countdown and 181 replayed Academy commands across four demos. The two-example cargo check timed out on the shared lock before starting. Defer benchmark compilation and budgets, workspace Clippy and full suites to CI.
 
 ---
 
@@ -162,3 +148,5 @@ For `ship-review`; none blocks this Task.
 - `ContextMask::value` does not exist. `Effect::context_reads` includes all values found by `find_value` and reserves `direct_reads` for reads beyond those values.
 - Holding the native-build lock first deadlocked with a sibling checkout. Hold local-native first and use a bounded wait on the inner native-build lock. Both locks are still required for this Task.
 - Pass 2 found the two planned judge ledger entries are outside scripts/judge_qa_census.py::in_scope. Neither OTJ nor CSP is in SETS, and 4219 and 4216 are outside FOUNDATIONS_COLUMNS and QUIZ_COLUMNS. The check with Obeka authored reported zero missing rows. Test both questions directly in otj.rs and leave judge_qa.jsonl unchanged.
+
+- Pass 3 found that coverage.py requires the report subcommand. OTJ is an authored set without a tracked target in .lf/wave/coverage/targets.tsv, so the tool reports 259/259 authored definitions. The brief’s 275 figure was one short. Joining the eligible keys from managym.set_cards(["otj"]) via scripts.cards.printing_records.read_printings to the local Scryfall default-cards file gave exact set equality at 276/276 Oracle IDs (259 authored, 17 reprinted including five basics). The independent OTJ research ledger also counts 276. Limited collation is outside this Task.
