@@ -2,7 +2,7 @@
 
 ## Outcome & demo
 
-Add inline `Forage` mana-ability cost and payment-solver support (a `forage` flag on `ManaUpfrontActivation` inside `Decision::ManaUpfront`, progress read from its receipt) and admit `blb.thornvault_forager` (`7b18cfad-a1cf-46c2-bcdd-7762c13d50e5`, Bloomburrow #197, `8c2d6b02-a453-40f9-992a-5c5542987cfb`), taking Bloomburrow to 277/277 (100% playable coverage). `Thornvault Forager`'s `{T}, Forage: Add two mana in any combination of colors` resolves inline off the stack during priority and spell/ability payment (CR 605.1a, 605.3b, 701.61a), supporting both upfront branches (sacrifice a Food OR exile three graveyard cards), emitting `GameEvent::Foraged`, and coordinating cleanly with Delve, Collect Evidence, Food-creature mana/rule sources, self-sacrifice under Ygra, and auto/manual mana payment without regressing 0.4.x compatibility or engine budgets.
+Add inline `Forage` mana-ability cost and payment-solver support (a `forage` flag on `ManaUpfrontActivation` inside `Decision::ManaUpfront`, progress read from its receipt) and admit `blb.thornvault_forager` (`7b18cfad-a1cf-46c2-bcdd-7762c13d50e5`, Bloomburrow #197, `8c2d6b02-a453-40f9-992a-5c5542987cfb`), taking Bloomburrow to 276/277 on this base (Heirloom Epic, a separate card, is the last one; see the pass 2 correction). `Thornvault Forager`'s `{T}, Forage: Add two mana in any combination of colors` resolves inline off the stack during priority and spell/ability payment (CR 605.1a, 605.3b, 701.61a), supporting both upfront branches (sacrifice a Food OR exile three graveyard cards), emitting `GameEvent::Foraged`, and coordinating cleanly with Delve, Collect Evidence, Food-creature mana/rule sources, self-sacrifice under Ygra, and auto/manual mana payment without regressing 0.4.x compatibility or engine budgets.
 
 **Headless acceptance demo:**
 ```bash
@@ -101,12 +101,7 @@ Pass 2 complete in `b6b9477aaa` — admitted Thornvault Forager, printing, snaps
 
 ## Review targets
 
-Plan review, before code. The next `implement` pass is held to these:
-
-- `ManaUpfrontActivation` gains one `forage: bool` and no progress field; a test reads `mana_forage_exiled()` as 0, 1, 2 across three graveyard picks from the receipt alone.
-- One `ManaActivation` per Forage ability: a Thornvault Forager board with a Food *and* three graveyard cards offers exactly one `Action::ActivateAbility` for the ability with no dedupe code, and `can_activate_mana_ability` keeps its `.position(...)` lookup.
-- Food-only, graveyard-only and neither boards: the ability is offered, offered, and absent. (This is the case a flat screen would get wrong if it read the Forage activation as free.)
-- A Food that can't be sacrificed is not offered to forage with on the inline path, matching the stack path.
+Built review, pass 1 (2026-12-31): all four plan-review targets met, nothing new at this bar. Evidence: `forage_mana_requires_a_legal_branch_and_offers_each_activation_once` (one activation, Food-only / graveyard-only / neither, can't-be-sacrificed Food) and `forage_mana_keeps_the_branch_choice_during_automatic_and_manual_casts` (progress 0, 1, 2 from the receipt); `cargo test -p managym-engine --lib -- --test-threads 2 forage_mana` ran 8 passed.
 
 ## Deferred findings
 
@@ -115,6 +110,11 @@ For `ship-review`.
 - **Challenged constraint — "scan_sources emitting both activations".** The Task brief lists this as verified design context from an earlier prototype; that prototype's reasoning is not recoverable here (no Work or commit answers to `7124f909`). This plan takes one activation instead, on the evidence in the noun inventory. If a flat-model screen turns out to need a per-branch obligation, say which screen in `.lf/scratch/questions.md` before restoring the second entry.
 - **Note — two ways a mana ability picks graveyard cards.** Count-based `graveyard_exile` picks at completion through an `Effect::select_cards` frame; evidence (and now forage) pick upfront into the receipt. Forage follows evidence because the Food/graveyard choice must precede the fee's effects. Unifying the count-based path onto the receipt is a separate outcome (touches `complete_mana_upfront`, `Obligation::Exile`, `PaymentCandidate::ManaExile`; roughly a day plus a replay check), untouched by this Task.
 - **Note — `ManaActivation.collect_evidence` and `ActivationFacts::collect_evidence` say the same thing twice.** Forage adds only the fact. Folding the evidence threshold's flat-screen uses onto the fact is a separate small cleanup.
+
+- **Separate outcome — Heirloom Epic closes BLB.** `origin/main` (`3dc4f8fc0c`) lacks it, so this Task ends at 276/277. The PR title and body must not claim 100% BLB. Needs its own Task (definition, printing row, fixtures, tests).
+- **Note — `ActivationFacts::chooses_graveyard()` is also true for a Food-only forage.** It means "upfront object choice the flat model can't price"; rename only if a third cost joins.
+- **Note — the solver memo does not hash the receipt.** `coupled/memo.rs` hashes `forage_exiles()` directly (the noun inventory's "receipt it already hashes" was wrong). Evidence picks in the same receipt stay unhashed; pre-existing, untouched here.
+- **Deferred check — `thornvault_forager` card tests rerun.** Passed in pass 2; the concept-review rerun was queued behind another Task's build on the shared native lock. Rerun in Pass 3 or leave to CI.
 
 ## Docs updated
 

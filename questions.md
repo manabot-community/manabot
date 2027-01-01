@@ -12,3 +12,9 @@
 ## Pass 2
 - The catalog tests are under `--test catalog` and BLB under `--test a_c`, as listed in the card testing guide. The planned `--test cards` and `--test definitions` do not exist.
 - No native extension is installed here. Both full refresh commands require a rebuilt release extension, excluded from this step. Use the local snapshot to add the single printing and fixture now and defer native refresh verification.
+
+## Built concept review (2026-12-31)
+- Assumed the Task's outcome is Forage mana support plus the Thornvault Forager admission, with "closes 100% BLB" depending on Heirloom Epic as a separate Task. Advanced on that reading; the PR must say 276/277.
+
+## Compress
+- Used the admitted Thornvault Forager for policy input and solver fixtures. Kept the printed scenarios in the BLB tests and custom costs, reservations and restrictions in the engine tests. The receipt still stores progress under the original contribution tags.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: inline Forage mana abilities</title>
+<title>Concept review: inline Forage mana abilities (built)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1164,193 +1164,261 @@ button.lf-mark-number {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: inline Forage mana abilities</h1>
-<p><strong>Area:</strong> how a mana ability pays a Forage cost off the stack — <code>Decision::ManaUpfront</code>, the payment scan, and the coupled solver — for the one card that needs it, Thornvault Forager, played on one MacBook through the native engine and Academy. <strong>Plan review: no code exists yet.</strong> The plan was corrected in place; nothing in production was touched.</p>
-<p><strong>Verdict:</strong> the outcome and the placement (forage inside <code>ManaUpfront</code>, no new decision kind, no new action) are right. Two of the plan's new nouns restated things the engine already holds, and both are now collapsed in <code>.lf/scratch/plan.md</code>.</p>
+<h1>Concept review: inline Forage mana abilities (built)</h1>
+<p><strong>Area:</strong> how a mana ability pays a Forage cost off the stack — <code>Decision::ManaUpfront</code>, the payment scan, and the coupled solver — for the one card that needs it, Thornvault Forager, played on one MacBook through the native engine and Academy. <strong>Built review</strong> of <code>ddec6df2df</code> and <code>b6b9477aaa</code> against base <code>3dc4f8fc0c</code>.</p>
+<p><strong>Verdict: advance.</strong> The code holds each Comprehensive Rules concept once, under the name the stack path already uses. All four review targets are met and the eight engine tests that prove them ran green in this pass. One claim in the Task title does not hold on this base — Bloomburrow lands at 276/277, not 277/277 — and that is another card's work, not a flaw in this one.</p>
 
 <h2>Domain vs code concepts</h2>
 <table>
-<thead><tr><th>Domain concept (CR)</th><th>Where the code holds it today</th><th>What the plan proposed</th><th>Alignment</th></tr></thead>
+<thead><tr><th>Domain concept (CR)</th><th>Where the code holds it</th><th>Alignment</th></tr></thead>
 <tbody>
-<tr><td>Forage in progress (701.61a): a Food, or three cards, some chosen so far</td><td><code>CostComponent::Forage { exiled }</code> plus receipt entries <code>Toward::Forage</code></td><td>A second enum, <code>ForageUpfront { Pending { exiled } | Paid }</code></td><td><strong>Mismatch</strong> — second spelling; collapsed</td></tr>
-<tr><td>One activated ability is one thing to activate (602.2)</td><td><code>(permanent, ManaActivationKind::Activated(index))</code></td><td>Two <code>ManaActivation</code> entries with the same kind, one per branch</td><td><strong>Mismatch</strong> — collapsed to one entry</td></tr>
-<tr><td>What a forage may use</td><td><code>forage_food_cost()</code>, <code>component_candidates</code>, <code>graveyard_choices</code> in <code>flow/payment.rs</code></td><td>New <code>available_forage_foods</code> / <code>available_forage_cards</code>, predicates unnamed</td><td><strong>Gap</strong> — plan now names the shared predicates</td></tr>
-<tr><td>Mana ability resolves with no priority (605.3b)</td><td><code>complete_mana_upfront</code> commits costs then output</td><td>Same, with <code>emit_foraged</code> and the exile batch</td><td>Matches</td></tr>
-<tr><td>Cards reserved until payment completes (601.2h)</td><td><code>reserved_exiles</code> already lists <code>Toward::Forage</code></td><td>Reuses it</td><td>Matches</td></tr>
-<tr><td>Stack-only combinations (double or mixed graveyard costs)</td><td><code>sole_graveyard_cost()</code> gates <code>mana_parts()</code></td><td>"Reuses" it — but Forage is not in that match today</td><td>Matches once Forage is added to the match; plan now says so</td></tr>
+<tr><td>Forage in progress (701.61a): a Food, or three cards, some chosen so far</td><td><code>ManaUpfrontActivation.forage: bool</code> plus receipt entries <code>Toward::Forage</code>; <code>forage_exiles()</code> and <code>mana_forage_exiled()</code> only count the receipt</td><td><strong>Matches.</strong> No <code>ForageUpfront</code> enum, no stored counter</td></tr>
+<tr><td>One activated ability is one thing to activate (602.2)</td><td>One <code>ManaActivation</code>, marked only by <code>facts.forage</code>; the Food-or-cards branch is <code>PaymentCandidate::ForageObject</code> inside the decision</td><td><strong>Matches.</strong> No dedupe code anywhere</td></tr>
+<tr><td>What a forage may use</td><td><code>forage_food_candidates</code> wraps <code>forage_food_cost()</code> through <code>component_candidates(.., Toward::Forage, ..)</code>; the stack path's <code>unspent_forage_foods</code> now calls the same function; cards through <code>graveyard_choices</code></td><td><strong>Matches</strong>, and the stack and inline paths share one predicate</td></tr>
+<tr><td>Costs paid together, then mana, no priority (605.3b)</td><td><code>complete_mana_upfront</code> adds the three exile proposals to the same batch as the sacrifice and calls <code>emit_foraged</code> where the stack path does (before the batch commits)</td><td><strong>Matches</strong></td></tr>
+<tr><td>A card or Food owed elsewhere is not spent twice (601.2h)</td><td><code>available_forage_foods</code> skips permanents an outer caller holds in place; <code>available_forage_cards</code> skips reserved exiles and every suspended activation's forage and evidence picks</td><td><strong>Matches</strong></td></tr>
+<tr><td>Stack-only combinations (two Forages, Forage plus another graveyard or chosen-departure cost)</td><td><code>PaymentCost::Forage</code> joined <code>sole_graveyard_cost()</code>; <code>mana_forage()</code> also refuses a chosen tap, sacrifice or exile</td><td><strong>Matches</strong>; the unit test in <code>card.rs</code> walks four mixed costs</td></tr>
+<tr><td>"This activation picks from the graveyard, so the flat model can't see its cost"</td><td><code>ActivationFacts::chooses_graveyard()</code> = evidence or forage, read by the five flat screens</td><td><strong>Matches</strong>; small naming wrinkle, see findings</td></tr>
 </tbody>
 </table>
 
 <h2>Review targets</h2>
-<p>The plan had none coming in. Four were written for the next <code>implement</code> pass; all are <strong>unmet</strong> because no code exists:</p>
-<ul>
-<li>One <code>forage: bool</code> on <code>ManaUpfrontActivation</code>, no progress field; progress read as 0, 1, 2 from the receipt.</li>
-<li>One <code>ManaActivation</code> per Forage ability; exactly one activate action on a Food-plus-graveyard board with no dedupe code.</li>
-<li>Food-only, graveyard-only and neither boards offer, offer, and withhold the ability.</li>
-<li>A Food that can't be sacrificed is not offered on the inline path either.</li>
-</ul>
+<table>
+<thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>One <code>forage: bool</code>, no progress field; progress read 0, 1, 2 from the receipt</td><td><strong>Met</strong></td><td><code>forage_mana_keeps_the_branch_choice_during_automatic_and_manual_casts</code> asserts <code>mana_forage_exiled() == Some(i)</code> across three picks, in both payment modes</td></tr>
+<tr><td>One <code>ManaActivation</code>; exactly one activate action on a Food-plus-graveyard board</td><td><strong>Met</strong></td><td><code>forage_mana_requires_a_legal_branch_and_offers_each_activation_once</code> counts exactly 1; <code>can_activate_mana_ability</code> is untouched by the diff</td></tr>
+<tr><td>Food-only, graveyard-only, neither: offered, offered, absent</td><td><strong>Met</strong></td><td>Same test: two cards and no Food is absent, three cards is offered, two cards plus a Food is offered</td></tr>
+<tr><td>A Food that can't be sacrificed is not offered inline</td><td><strong>Met</strong></td><td>Same test records <code>Restriction::CantBeSacrificed</code> on the Food; the pick disappears and the two-card board loses the ability</td></tr>
+</tbody>
+</table>
+<p>Ran here: <code>cargo test -p managym-engine --lib -- --test-threads 2 forage_mana</code> — 8 passed, 0 failed. The seven <code>thornvault_forager</code> card tests passed in pass 2; the rerun in this pass was still queued behind another Task's build on the shared native lock when the page was written, so it is reported as deferred rather than re-proven.</p>
 
-<h2>Biggest mismatch: forage progress was about to be stored three times</h2>
-<p>The suspended activation already carries a receipt, and evidence already shows the pattern: keep only what the cost asks for, read progress off the receipt.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:89-96</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="89"><td class="lf-ln lf-ln-single">89</td><td>    /// Cards of the controller&#39;s graveyard exiled with the other costs.</td></tr>
-<tr class="lf-code-row" data-line="90"><td class="lf-ln lf-ln-single">90</td><td>    #[serde(skip_serializing_if = &quot;crate::state::is_zero&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="91"><td class="lf-ln lf-ln-single">91</td><td>    pub(crate) graveyard_exile: u8,</td></tr>
-<tr class="lf-code-row" data-line="92"><td class="lf-ln lf-ln-single">92</td><td>    #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="93"><td class="lf-ln lf-ln-single">93</td><td>    pub(crate) collect_evidence: Option&lt;u16&gt;,</td></tr>
-<tr class="lf-code-row" data-line="94"><td class="lf-ln lf-ln-single">94</td><td>    /// Objects chosen for costs, owed until completion.</td></tr>
-<tr class="lf-code-row" data-line="95"><td class="lf-ln lf-ln-single">95</td><td>    #[serde(skip_serializing_if = &quot;PaymentReceipt::is_empty&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="96"><td class="lf-ln lf-ln-single">96</td><td>    pub(crate) chosen: PaymentReceipt,</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:129-131</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>    pub(crate) fn evidence_cards(&amp;self) -&gt; impl Iterator&lt;Item = ObjectId&gt; + &#39;_ {</td></tr>
-<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>        self.chosen.contributed(How::Exiled, Toward::GraveyardExile)</td></tr>
-<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>    }</td></tr>
-</tbody></table></div></div>
-<p>And the stack-paid side already has the CR's name for an unfinished forage:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/payment.rs</span><span class="lf-codeblock-range">:247-254</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td>    /// Forage (CR 701.61a): sacrifice a Food, or exile</td></tr>
-<tr class="lf-code-row" data-line="248"><td class="lf-ln lf-ln-single">248</td><td>    /// three cards from the payer&#39;s graveyard, `exiled` of them chosen so</td></tr>
-<tr class="lf-code-row" data-line="249"><td class="lf-ln lf-ln-single">249</td><td>    /// far. The first card chosen commits to that branch; the chosen cards</td></tr>
-<tr class="lf-code-row" data-line="250"><td class="lf-ln lf-ln-single">250</td><td>    /// are reserved on the receipt and exiled with the other chosen costs</td></tr>
-<tr class="lf-code-row" data-line="251"><td class="lf-ln lf-ln-single">251</td><td>    /// (`CostStage`).</td></tr>
-<tr class="lf-code-row" data-line="252"><td class="lf-ln lf-ln-single">252</td><td>    Forage {</td></tr>
-<tr class="lf-code-row" data-line="253"><td class="lf-ln lf-ln-single">253</td><td>        exiled: u8,</td></tr>
-<tr class="lf-code-row" data-line="254"><td class="lf-ln lf-ln-single">254</td><td>    },</td></tr>
-</tbody></table></div></div>
+<h2>Biggest mismatch, now closed: forage progress is stored once</h2>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Plan as written</strong></p>
+<p><strong>Brief and first plan</strong></p>
 <pre><code>forage: Option&lt;ForageUpfront&gt;
 enum ForageUpfront { Pending { exiled: u8 }, Paid }
-// plus chosen: PaymentReceipt holding the same picks
-// plus CostComponent::Forage { exiled } on the stack path</code></pre>
-<p><code>Paid</code> is set in the same step that takes the decision and completes it, so nothing can ever read it. <code>exiled</code> can disagree with the receipt. The enum would serialize into suspended-decision JSON on the 0.4.x line.</p>
+// plus the receipt holding the same picks
+// plus two ManaActivation entries sharing one ability index</code></pre>
+<p>Three records of one fact, and a <code>Paid</code> state nothing could ever read.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Plan now</strong></p>
-<pre><code>forage: bool            // omitted when false
-fn forage_exiles(&amp;self) // chosen.contributed(Exiled, Toward::Forage)
-fn mana_forage_exiled() // gate like mana_evidence_threshold, count the receipt</code></pre>
-<p>One record of progress. Serializes as <code>"forage": true</code>. The solver memo hashes the flag; the receipt it already hashes carries the count.</p>
+<p><strong>What shipped in the branch</strong></p>
+<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:91-96</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -91,6 +91,8 @@ pub struct ManaUpfrontActivation {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="91" data-line="91"><td class="lf-ln lf-ln-old">91</td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign"> </td><td>    pub(crate) graveyard_exile: u8,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="92" data-line="92"><td class="lf-ln lf-ln-old">92</td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign"> </td><td>    #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="93" data-line="93"><td class="lf-ln lf-ln-old">93</td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign"> </td><td>    pub(crate) collect_evidence: Option&lt;u16&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="94"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign">+</td><td>    #[serde(skip_serializing_if = &quot;std::ops::Not::not&quot;)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td>    pub(crate) forage: bool,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="94" data-line="96"><td class="lf-ln lf-ln-old">94</td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign"> </td><td>    /// Objects chosen for costs, owed until completion.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="95" data-line="97"><td class="lf-ln lf-ln-old">95</td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign"> </td><td>    #[serde(skip_serializing_if = &quot;PaymentReceipt::is_empty&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="96" data-line="98"><td class="lf-ln lf-ln-old">96</td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign"> </td><td>    pub(crate) chosen: PaymentReceipt,</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:2089-2110</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -2079,20 +2086,29 @@ fn order_next(cards: &amp;mut [ObjectId], next: &amp;mut usize, object: ObjectId) -&gt; boo</td></tr>
+<tr class="lf-add lf-code-row" data-line="2089"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2089</td><td class="lf-sign">+</td><td>    fn funded_activation(&amp;self) -&gt; Option&lt;&amp;ManaUpfrontActivation&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2083" data-line="2090"><td class="lf-ln lf-ln-old">2083</td><td class="lf-ln lf-ln-new">2090</td><td class="lf-sign"> </td><td>        match self {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2084" data-line="2091"><td class="lf-ln lf-ln-old">2084</td><td class="lf-ln lf-ln-new">2091</td><td class="lf-sign"> </td><td>            Self::ManaUpfront {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2085" data-line="2092"><td class="lf-ln lf-ln-old">2085</td><td class="lf-ln lf-ln-new">2092</td><td class="lf-sign"> </td><td>                activation,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2086" data-line="2093"><td class="lf-ln lf-ln-old">2086</td><td class="lf-ln lf-ln-new">2093</td><td class="lf-sign"> </td><td>                tap_remaining: 0,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2087" data-line="2094"><td class="lf-ln lf-ln-old">2087</td><td class="lf-ln lf-ln-new">2094</td><td class="lf-sign"> </td><td>                departure_remaining: 0,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2088" data-line="2095"><td class="lf-ln lf-ln-old">2088</td><td class="lf-ln lf-ln-new">2095</td><td class="lf-sign"> </td><td>                ..</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2089"><td class="lf-ln lf-ln-old">2089</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            } if !activation.needs_x() &amp;&amp; activation.mana_cost.mana_value == 0 =&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2090"><td class="lf-ln lf-ln-old">2090</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                activation.collect_evidence</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2091"><td class="lf-ln lf-ln-old">2091</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="2096"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2096</td><td class="lf-sign">+</td><td>            } if !activation.needs_x() &amp;&amp; activation.mana_cost.mana_value == 0 =&gt; Some(activation),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2092" data-line="2097"><td class="lf-ln lf-ln-old">2092</td><td class="lf-ln lf-ln-new">2097</td><td class="lf-sign"> </td><td>            _ =&gt; None,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2093" data-line="2098"><td class="lf-ln lf-ln-old">2093</td><td class="lf-ln lf-ln-new">2098</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2094" data-line="2099"><td class="lf-ln lf-ln-old">2094</td><td class="lf-ln lf-ln-new">2099</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2095" data-line="2100"><td class="lf-ln lf-ln-old">2095</td><td class="lf-ln lf-ln-new">2100</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="2101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2101</td><td class="lf-sign">+</td><td>    pub(crate) fn mana_evidence_threshold(&amp;self) -&gt; Option&lt;u16&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2102</td><td class="lf-sign">+</td><td>        self.funded_activation()?.collect_evidence</td></tr>
+<tr class="lf-add lf-code-row" data-line="2103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2103</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="2104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2104</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="2105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2105</td><td class="lf-sign">+</td><td>    pub(crate) fn mana_forage_exiled(&amp;self) -&gt; Option&lt;u8&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2106</td><td class="lf-sign">+</td><td>        let activation = self.funded_activation()?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="2107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2107</td><td class="lf-sign">+</td><td>        activation</td></tr>
+<tr class="lf-add lf-code-row" data-line="2108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2108</td><td class="lf-sign">+</td><td>            .forage</td></tr>
+<tr class="lf-add lf-code-row" data-line="2109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2109</td><td class="lf-sign">+</td><td>            .then(|| activation.forage_exiles().count() as u8)</td></tr>
+<tr class="lf-add lf-code-row" data-line="2110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2110</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2096" data-line="2112"><td class="lf-ln lf-ln-old">2096</td><td class="lf-ln lf-ln-new">2112</td><td class="lf-sign"> </td><td>    pub(super) fn select_one(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2097" data-line="2113"><td class="lf-ln lf-ln-old">2097</td><td class="lf-ln lf-ln-new">2113</td><td class="lf-sign"> </td><td>        player: PlayerId,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2098" data-line="2114"><td class="lf-ln lf-ln-old">2098</td><td class="lf-ln lf-ln-new">2114</td><td class="lf-sign"> </td><td>        candidates: Vec&lt;ObjectId&gt;,</td></tr>
+</tbody></table></div></div>
 
   </div>
 </div>
 
-
-<h2>Second mismatch: one ability, two solver entries</h2>
-<p>The plan emitted a graveyard branch and a Food branch, both tagged <code>Activated(index)</code>, then added three fixes to undo the duplication (an <code>.any</code> in <code>can_activate_mana_ability</code>, action dedupe, search-loop dedupe). The solver names an activation by permanent and kind, and under coupling — which the plan's own <code>facts.forage</code> forces — legality never looks at the entry:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/mana/problem.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana/problem.rs</span><span class="lf-codeblock-range">:380-386</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="380"><td class="lf-ln lf-ln-single">380</td><td>    pub(super) fn activation_is_legal(&amp;self, index: usize, ability: usize) -&gt; bool {</td></tr>
-<tr class="lf-code-row" data-line="381"><td class="lf-ln lf-ln-single">381</td><td>        let source = &amp;self.model.sources[index];</td></tr>
-<tr class="lf-code-row" data-line="382"><td class="lf-ln lf-ln-single">382</td><td>        let ability = &amp;source.abilities[ability];</td></tr>
-<tr class="lf-code-row" data-line="383"><td class="lf-ln lf-ln-single">383</td><td>        if self.model.coupled.is_some() {</td></tr>
-<tr class="lf-code-row" data-line="384"><td class="lf-ln lf-ln-single">384</td><td>            return self.step_is_legal(PaymentCandidate::Produce(source.permanent, ability.kind));</td></tr>
-<tr class="lf-code-row" data-line="385"><td class="lf-ln lf-ln-single">385</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="386"><td class="lf-ln lf-ln-single">386</td><td>        // At priority a fee-free activation doesn&#39;t need to fund a caller.</td></tr>
+<p>The step that takes a pick writes the receipt and nothing else; a Food or the third card completes the activation in the same step.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana.rs</span><span class="lf-codeblock-range">:9304-9326</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -9154,6 +9184,147 @@ impl Game {</td></tr>
+<tr class="lf-add lf-code-row" data-line="9304"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9304</td><td class="lf-sign">+</td><td>    pub(super) fn apply_mana_forage(&amp;mut self, object: ObjectId) -&gt; Result&lt;(), AgentError&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="9305"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9305</td><td class="lf-sign">+</td><td>        let food = self.state.permanent_of(object).is_some();</td></tr>
+<tr class="lf-add lf-code-row" data-line="9306"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9306</td><td class="lf-sign">+</td><td>        let slot = self.state.suspended_decision_mut();</td></tr>
+<tr class="lf-add lf-code-row" data-line="9307"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9307</td><td class="lf-sign">+</td><td>        let Some(SuspendedResolution {</td></tr>
+<tr class="lf-add lf-code-row" data-line="9308"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9308</td><td class="lf-sign">+</td><td>            decision: Decision::ManaUpfront { activation, .. },</td></tr>
+<tr class="lf-add lf-code-row" data-line="9309"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9309</td><td class="lf-sign">+</td><td>            ..</td></tr>
+<tr class="lf-add lf-code-row" data-line="9310"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9310</td><td class="lf-sign">+</td><td>        }) = slot</td></tr>
+<tr class="lf-add lf-code-row" data-line="9311"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9311</td><td class="lf-sign">+</td><td>        else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="9312"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9312</td><td class="lf-sign">+</td><td>            return Err(AgentError(&quot;expected mana forage&quot;.into()));</td></tr>
+<tr class="lf-add lf-code-row" data-line="9313"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9313</td><td class="lf-sign">+</td><td>        };</td></tr>
+<tr class="lf-add lf-code-row" data-line="9314"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9314</td><td class="lf-sign">+</td><td>        activation.chosen.contribute(</td></tr>
+<tr class="lf-add lf-code-row" data-line="9315"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9315</td><td class="lf-sign">+</td><td>            object,</td></tr>
+<tr class="lf-add lf-code-row" data-line="9316"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9316</td><td class="lf-sign">+</td><td>            if food { How::Sacrificed } else { How::Exiled },</td></tr>
+<tr class="lf-add lf-code-row" data-line="9317"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9317</td><td class="lf-sign">+</td><td>            Toward::Forage,</td></tr>
+<tr class="lf-add lf-code-row" data-line="9318"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9318</td><td class="lf-sign">+</td><td>        );</td></tr>
+<tr class="lf-add lf-code-row" data-line="9319"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9319</td><td class="lf-sign">+</td><td>        if !food &amp;&amp; activation.forage_exiles().count() &lt; usize::from(FORAGE_CARDS) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="9320"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9320</td><td class="lf-sign">+</td><td>            return Ok(());</td></tr>
+<tr class="lf-add lf-code-row" data-line="9321"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9321</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="9322"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9322</td><td class="lf-sign">+</td><td>        let caller = slot</td></tr>
+<tr class="lf-add lf-code-row" data-line="9323"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9323</td><td class="lf-sign">+</td><td>            .take()</td></tr>
+<tr class="lf-add lf-code-row" data-line="9324"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9324</td><td class="lf-sign">+</td><td>            .ok_or_else(|| AgentError(&quot;expected mana forage&quot;.into()))?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="9325"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9325</td><td class="lf-sign">+</td><td>        self.complete_mana_upfront(caller)</td></tr>
+<tr class="lf-add lf-code-row" data-line="9326"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9326</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -9311,6 +9482,12 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="9311" data-line="9482"><td class="lf-ln lf-ln-old">9311</td><td class="lf-ln lf-ln-new">9482</td><td class="lf-sign"> </td><td>                    .map(|card| self.discard_proposal(card, DiscardCause::Cost(player))),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="9312" data-line="9483"><td class="lf-ln lf-ln-old">9312</td><td class="lf-ln lf-ln-new">9483</td><td class="lf-sign"> </td><td>            );</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="9313" data-line="9484"><td class="lf-ln lf-ln-old">9313</td><td class="lf-ln lf-ln-new">9484</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="9314" data-line="9491"><td class="lf-ln lf-ln-old">9314</td><td class="lf-ln lf-ln-new">9491</td><td class="lf-sign"> </td><td>        if activation.collect_evidence.is_some() {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="9315" data-line="9492"><td class="lf-ln lf-ln-old">9315</td><td class="lf-ln lf-ln-new">9492</td><td class="lf-sign"> </td><td>            self.commit_evidence(player, &amp;[activation.evidence_cards().collect()])?;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="9316" data-line="9493"><td class="lf-ln lf-ln-old">9316</td><td class="lf-ln lf-ln-new">9493</td><td class="lf-sign"> </td><td>        }</td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/mana/coupled.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana/coupled.rs</span><span class="lf-codeblock-range">:1003-1005</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1003"><td class="lf-ln lf-ln-single">1003</td><td>            PaymentCandidate::Produce(permanent, ManaActivationKind::Activated(ability)) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="1004"><td class="lf-ln lf-ln-single">1004</td><td>                game.begin_mana_activation(player, permanent, ability);</td></tr>
-<tr class="lf-code-row" data-line="1005"><td class="lf-ln lf-ln-single">1005</td><td>            }</td></tr>
+<p>The scan emits one activation and only raises facts; the branch lives in the solver's own transition.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana.rs</span><span class="lf-codeblock-range">:5253-5259</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -5232,7 +5251,10 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5234" data-line="5253"><td class="lf-ln lf-ln-old">5234</td><td class="lf-ln lf-ln-new">5253</td><td class="lf-sign"> </td><td>                let collect_evidence = ability.mana_collect_evidence();</td></tr>
+<tr class="lf-add lf-code-row" data-line="5254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5254</td><td class="lf-sign">+</td><td>                let forage = ability.mana_forage();</td></tr>
+<tr class="lf-add lf-code-row" data-line="5255"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5255</td><td class="lf-sign">+</td><td>                let sacrifices_food = forage &amp;&amp; foods.0;</td></tr>
+<tr class="lf-add lf-code-row" data-line="5256"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5256</td><td class="lf-sign">+</td><td>                rule_source |= forage &amp;&amp; foods.1;</td></tr>
+<tr class="lf-add lf-code-row" data-line="5257"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5257</td><td class="lf-sign">+</td><td>                if collect_evidence.is_some() || forage {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5236" data-line="5258"><td class="lf-ln lf-ln-old">5236</td><td class="lf-ln lf-ln-new">5258</td><td class="lf-sign"> </td><td>                    reads = None;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5237" data-line="5259"><td class="lf-ln lf-ln-old">5237</td><td class="lf-ln lf-ln-new">5259</td><td class="lf-sign"> </td><td>                }</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -5255,6 +5277,7 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5255" data-line="5277"><td class="lf-ln lf-ln-old">5255</td><td class="lf-ln lf-ln-new">5277</td><td class="lf-sign"> </td><td>                    graveyard_exile: ability.mana_graveyard_exile().map_or(0, u32::from),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5256" data-line="5278"><td class="lf-ln lf-ln-old">5256</td><td class="lf-ln lf-ln-new">5278</td><td class="lf-sign"> </td><td>                    facts: ActivationFacts {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5257" data-line="5279"><td class="lf-ln lf-ln-old">5257</td><td class="lf-ln lf-ln-new">5279</td><td class="lf-sign"> </td><td>                        collect_evidence: collect_evidence.is_some(),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5258" data-line="5281"><td class="lf-ln lf-ln-old">5258</td><td class="lf-ln lf-ln-new">5281</td><td class="lf-sign"> </td><td>                        funded_tap_cost: ability.tap_cost().is_some()</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5259" data-line="5282"><td class="lf-ln lf-ln-old">5259</td><td class="lf-ln lf-ln-new">5282</td><td class="lf-sign"> </td><td>                            &amp;&amp; ability.mana_cost.mana_value &gt; 0,</td></tr>
 </tbody></table></div></div>
-<p>Both entries would ask the identical question. The branch choice belongs inside the decision, where the plan already puts it (<code>PaymentCandidate::ForageObject</code>), the same way evidence uses one entry and <code>EvidenceCard</code>:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana.rs</span><span class="lf-codeblock-range">:5234-5241</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="5234"><td class="lf-ln lf-ln-single">5234</td><td>                let collect_evidence = ability.mana_collect_evidence();</td></tr>
-<tr class="lf-code-row" data-line="5235"><td class="lf-ln lf-ln-single">5235</td><td>                if collect_evidence.is_some() {</td></tr>
-<tr class="lf-code-row" data-line="5236"><td class="lf-ln lf-ln-single">5236</td><td>                    reads = None;</td></tr>
-<tr class="lf-code-row" data-line="5237"><td class="lf-ln lf-ln-single">5237</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="5238"><td class="lf-ln lf-ln-single">5238</td><td>                mana_source.abilities.push(ManaActivation {</td></tr>
-<tr class="lf-code-row" data-line="5239"><td class="lf-ln lf-ln-single">5239</td><td>                    collect_evidence,</td></tr>
-<tr class="lf-code-row" data-line="5240"><td class="lf-ln lf-ln-single">5240</td><td>                    kind: ManaActivationKind::Activated(index),</td></tr>
-<tr class="lf-code-row" data-line="5241"><td class="lf-ln lf-ln-single">5241</td><td>                    automatic,</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/mana/coupled.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana/coupled.rs</span><span class="lf-codeblock-range">:2214-2240</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -2197,6 +2211,59 @@ impl CoupledSearch&lt;&#39;_, &#39;_&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2214</td><td class="lf-sign">+</td><td>    fn forage(</td></tr>
+<tr class="lf-add lf-code-row" data-line="2215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2215</td><td class="lf-sign">+</td><td>        &amp;mut self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="2216"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2216</td><td class="lf-sign">+</td><td>        game: &amp;Game,</td></tr>
+<tr class="lf-add lf-code-row" data-line="2217"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2217</td><td class="lf-sign">+</td><td>        obligations: &amp;[Obligation],</td></tr>
+<tr class="lf-add lf-code-row" data-line="2218"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2218</td><td class="lf-sign">+</td><td>        exiled: u8,</td></tr>
+<tr class="lf-add lf-code-row" data-line="2219"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2219</td><td class="lf-sign">+</td><td>    ) -&gt; Option&lt;Vec&lt;PaymentStep&gt;&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2220"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2220</td><td class="lf-sign">+</td><td>        if self.prefix_taps.is_some() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2221"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2221</td><td class="lf-sign">+</td><td>            return None;</td></tr>
+<tr class="lf-add lf-code-row" data-line="2222"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2222</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="2223"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2223</td><td class="lf-sign">+</td><td>        let player = self.payment.player;</td></tr>
+<tr class="lf-add lf-code-row" data-line="2224"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2224</td><td class="lf-sign">+</td><td>        if exiled == 0 {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2225"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2225</td><td class="lf-sign">+</td><td>            let foods = game.available_forage_foods(player, &amp;self.payment.reservations);</td></tr>
+<tr class="lf-add lf-code-row" data-line="2226"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2226</td><td class="lf-sign">+</td><td>            let reps = game.interchangeable_permanent_reps(foods.iter().copied().map(Some));</td></tr>
+<tr class="lf-add lf-code-row" data-line="2227"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2227</td><td class="lf-sign">+</td><td>            for (i, food) in foods.into_iter().enumerate() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2228"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2228</td><td class="lf-sign">+</td><td>                if reps.as_ref().is_some_and(|r| r[i].is_some()) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2229"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2229</td><td class="lf-sign">+</td><td>                    continue;</td></tr>
+<tr class="lf-add lf-code-row" data-line="2230"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2230</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="2231"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2231</td><td class="lf-sign">+</td><td>                let object = game.live_permanent(food).object;</td></tr>
+<tr class="lf-add lf-code-row" data-line="2232"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2232</td><td class="lf-sign">+</td><td>                if let Some(path) = self.after(</td></tr>
+<tr class="lf-add lf-code-row" data-line="2233"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2233</td><td class="lf-sign">+</td><td>                    fork_for_payment(game),</td></tr>
+<tr class="lf-add lf-code-row" data-line="2234"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2234</td><td class="lf-sign">+</td><td>                    obligations,</td></tr>
+<tr class="lf-add lf-code-row" data-line="2235"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2235</td><td class="lf-sign">+</td><td>                    PaymentCandidate::ForageObject(object),</td></tr>
+<tr class="lf-add lf-code-row" data-line="2236"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2236</td><td class="lf-sign">+</td><td>                ) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2237"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2237</td><td class="lf-sign">+</td><td>                    return Some(prepend(PaymentStep::Choose(object), path));</td></tr>
+<tr class="lf-add lf-code-row" data-line="2238"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2238</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="2239"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2239</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="2240"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2240</td><td class="lf-sign">+</td><td>        }</td></tr>
 </tbody></table></div></div>
-<p>The price of one entry: its cost is invisible to the flat model, so the five screens that already say "not evidence" must also say "not forage". The plan lists them.</p>
 
 <h2>Findings and open questions</h2>
-<div class="lf-decision" data-decision-id="f1">
+<div class="lf-decision" data-decision-id="b1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Collapse ForageUpfront into a flag plus the receipt</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">Bloomburrow is 276/277 on this base, not 277/277</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> Applied to the plan. <strong>The one sticky choice:</strong> the serialized shape of the field ships on 0.4.x; a bool now avoids migrating an enum later. The brief's title names <code>ForageUpfront</code>; read here as "forage inside ManaUpfront".</p>
+<p><em>Separate outcome.</em> <code>origin/main</code> is still <code>3dc4f8fc0c</code> and has no Heirloom Epic (BLB #246). Thornvault Forager is admitted and complete; the "closes 100% BLB" half of the title waits on that card, which needs its own definition, printing row, fixtures and tests (a prototype exists on <code data-no-check>origin/jack-heart/7124f9-cube-blb-100</code> but carries unrelated changes and should not be merged). The plan's outcome line now says 276/277, and the PR must not claim the closure. Nothing in docs or README claims it.</p>
 </div>
-  <div data-choice="f1" data-label="Collapse ForageUpfront into a flag plus the receipt">
+  <div data-choice="b1" data-label="Bloomburrow is 276/277 on this base, not 277/277">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 
-<div class="lf-decision" data-decision-id="f2">
+<div class="lf-decision" data-decision-id="b2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">One ManaActivation per Forage ability</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">chooses_graveyard() is also true for a Food-only forage</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> Applied to the plan. <strong>Challenges recorded direction:</strong> the brief says "scan_sources emitting both activations", verified in a prototype whose reasoning could not be read (<code data-no-check>7124f909</code> resolves to no Work or commit here). Fallback is written down: restore the second entry only with a named flat-model screen that needs it.</p>
+<p><em>Note.</em> The helper means "has an upfront object choice the flat model can't price". Forage may take a permanent instead of graveyard cards, so the name is narrower than the behavior. Every caller wants the wider meaning, so behavior is right; rename only if a third cost joins.</p>
 </div>
-  <div data-choice="f2" data-label="One ManaActivation per Forage ability">
+  <div data-choice="b2" data-label="chooses_graveyard() is also true for a Food-only forage">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 
-<div class="lf-decision" data-decision-id="f3">
+<div class="lf-decision" data-decision-id="b3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Inline forage candidates reuse the stack path&#39;s predicates</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">The solver memo hashes forage picks itself</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> Applied to the plan: Foods through <code>forage_food_cost()</code> and <code>component_candidates(.., Toward::Forage, ..)</code>, cards through <code>graveyard_choices</code>. Otherwise "can't be sacrificed" would hold on one path and not the other.</p>
+<p><em>Note.</em> The plan assumed the memo already hashed the receipt. It does not, so <code>coupled/memo.rs</code> hashes <code>forage_exiles()</code> directly. Correct for forage (a Food pick never rests in the decision). Evidence picks sit in the same receipt unhashed; whether that is safe for evidence is a pre-existing question on a mechanism this Task left alone.</p>
 </div>
-  <div data-choice="f3" data-label="Inline forage candidates reuse the stack path&#39;s predicates">
+  <div data-choice="b3" data-label="The solver memo hashes forage picks itself">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 
-<div class="lf-decision" data-decision-id="f4">
+<div class="lf-decision" data-decision-id="b4">
   <div class="lf-decision-head">
     <span class="lf-decision-title">Two ways a mana ability picks graveyard cards</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Separate outcome, note only.</em> Count-based <code>graveyard_exile</code> picks at completion through a select frame; evidence and forage pick upfront into the receipt. Unifying is roughly a day plus a replay check and touches a mechanism this Task leaves alone.</p>
+<p><em>Separate outcome, carried from plan review.</em> Count-based <code>graveyard_exile</code> picks at completion through a select frame; evidence and forage pick upfront into the receipt. Unifying is roughly a day plus a replay check.</p>
 </div>
-  <div data-choice="f4" data-label="Two ways a mana ability picks graveyard cards">
+  <div data-choice="b4" data-label="Two ways a mana ability picks graveyard cards">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 
-<div class="lf-decision" data-decision-id="f5">
+<div class="lf-decision" data-decision-id="b5">
   <div class="lf-decision-head">
     <span class="lf-decision-title">Evidence is marked twice on a ManaActivation</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note.</em> <code>ManaActivation.collect_evidence</code> and <code>ActivationFacts::collect_evidence</code> overlap. Forage adds only the fact, so it does not grow the duplication.</p>
+<p><em>Note, carried.</em> <code>ManaActivation.collect_evidence</code> and <code>ActivationFacts::collect_evidence</code> overlap. Forage added only the fact, and the flat screens now read the fact through <code>chooses_graveyard()</code>, which is a step toward folding the threshold's flat uses away.</p>
 </div>
-  <div data-choice="f5" data-label="Evidence is marked twice on a ManaActivation">
+  <div data-choice="b5" data-label="Evidence is marked twice on a ManaActivation">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 
-<p><strong>Not verified:</strong> that no flat-model screen needs a per-branch obligation. The argument is from reading the lookup sites and the evidence precedent, not from a run. The Food-only / graveyard-only / neither target is the check.</p>
+<p><strong>Irreversible once shipped:</strong> suspended-decision JSON gains <code>"forage": true</code> on 0.4.x (omitted when false). This is the smallest shape available and was chosen in plan review.</p>
+<p><strong>Left to later steps:</strong> the release extension rebuild, <code>coverage.py</code>, <code>judge_qa_census.py check</code>, <code>public_api.py check</code>, clippy/fmt and the bounded <code>bench_states</code> / <code>stress_states</code> checks (plan Pass 3).</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"99daf6"},"steer":{"kind":"work","work_id":"99daf609-32ed-82c2-be8d-8ae06c667700"},"operations":[],"images":[],"base":"3dc4f8fc0c7f31ecaa2a98a1370cc325fd63fd79","head":"3dc4f8fc0c","path":".lf/scratch/concept-review.html","build_id":"5e344b6691e6c94a","controls":[{"kind":"choice","id":"f1","label":"Collapse ForageUpfront into a flag plus the receipt","reference":"`.lf/scratch/concept-review.html` § Collapse ForageUpfront into a flag plus the receipt: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"One ManaActivation per Forage ability","reference":"`.lf/scratch/concept-review.html` § One ManaActivation per Forage ability: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Inline forage candidates reuse the stack path's predicates","reference":"`.lf/scratch/concept-review.html` § Inline forage candidates reuse the stack path's predicates: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"Two ways a mana ability picks graveyard cards","reference":"`.lf/scratch/concept-review.html` § Two ways a mana ability picks graveyard cards: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"Evidence is marked twice on a ManaActivation","reference":"`.lf/scratch/concept-review.html` § Evidence is marked twice on a ManaActivation: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":73,"min_revision":73}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"99daf6"},"steer":{"kind":"work","work_id":"99daf609-32ed-82c2-be8d-8ae06c667700"},"operations":[],"images":[],"base":"3dc4f8fc0c","head":"b6b9477aaa","path":".lf/scratch/concept-review.html","build_id":"2489def5a109dcd2","controls":[{"kind":"choice","id":"b1","label":"Bloomburrow is 276/277 on this base, not 277/277","reference":"`.lf/scratch/concept-review.html` § Bloomburrow is 276/277 on this base, not 277/277: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"b2","label":"chooses_graveyard() is also true for a Food-only forage","reference":"`.lf/scratch/concept-review.html` § chooses_graveyard() is also true for a Food-only forage: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"b3","label":"The solver memo hashes forage picks itself","reference":"`.lf/scratch/concept-review.html` § The solver memo hashes forage picks itself: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"b4","label":"Two ways a mana ability picks graveyard cards","reference":"`.lf/scratch/concept-review.html` § Two ways a mana ability picks graveyard cards: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"b5","label":"Evidence is marked twice on a ManaActivation","reference":"`.lf/scratch/concept-review.html` § Evidence is marked twice on a ManaActivation: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":74,"min_revision":73}}</script>
 <script>
 (function () {
   "use strict";
