@@ -246,15 +246,19 @@ def test_skills_and_qa_links_and_scripts_resolve() -> None:
 
 
 def test_training_templates_prefer_l40s_or_g4_over_l4() -> None:
-    """Active training templates default to packed L40S/G4 rather than L4."""
+    """Active training templates default to packed L40S/G4 rather than L4 or 20 GB L40S."""
     for rel in (
         Path("experiments/tla_frontier.py"),
+        Path("experiments/tla_trial_template.py"),
         Path("experiments/README.md"),
         Path("docs/experiments.md"),
     ):
         text = (ROOT / rel).read_text()
         assert "--rent l4\n" not in text and "--rent l4 " not in text, (
             f"{rel} still recommends `--rent l4`; use L40S or RTX PRO 6000 (G4)"
+        )
+        assert "--rent rp-l40s-p2" not in text, (
+            f"{rel} still recommends `--rent rp-l40s-p2` (20 GB disk hits ENOSPC); use `rp-l40s-d100`"
         )
 
 

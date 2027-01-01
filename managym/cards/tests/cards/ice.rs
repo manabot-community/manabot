@@ -1247,3 +1247,8 @@ mod pyroblast {
         )));
     }
 }
+
+#[test]
+fn brushland_pings_only_for_colored_mana() {
+    crate::support::cards::talisman_pings_only_for_colored_mana("Brushland", ["G", "W"]);
+}

@@ -128,6 +128,15 @@ pub struct CardPredicate {
     /// creature that lost all abilities does not match.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_disguise: bool,
+    /// Has an unearth ability (CR 702.84a) after continuous effects, so a
+    /// permanent that lost all abilities (CR 613.1f) does not match.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_unearth: bool,
+    /// Has an activated ability (CR 602.1), mana abilities included
+    /// (CR 605.1a), after continuous effects on the battlefield and as
+    /// printed elsewhere.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_activated_ability: bool,
     /// A face-up card with this keyword ability that plays it ("card with
     /// flashback", "card with warp"). Only cards outside the battlefield can
     /// match.

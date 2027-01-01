@@ -425,16 +425,16 @@ macro_rules! flags {
         pub enum FastFlag { $($flag),* }
         impl FastFlag {
             const ALL: &[Self] = &[$(Self::$flag),*];
-            fn pack(w: &WirePredicate, domain: &mut PredicateDomain) -> u32 {
+            fn pack(w: &WirePredicate, domain: &mut PredicateDomain) -> u64 {
                 let mut bits = 0;
                 $(if w.$field {
-                    bits |= 1 << Self::$flag as u32;
+                    bits |= 1u64 << Self::$flag as u32;
                     $(domain.0 |= PredicateDomain::$read.0;)+
                 })*
                 bits
             }
-            fn unpack(bits: u32, w: &mut WirePredicate) {
-                $(w.$field = bits & (1 << Self::$flag as u32) != 0;)*
+            fn unpack(bits: u64, w: &mut WirePredicate) {
+                $(w.$field = bits & (1u64 << Self::$flag as u32) != 0;)*
             }
         }
     }
@@ -459,6 +459,8 @@ flags! {
     Adventure => has_adventure: ADVENTURE,
     NoAbilities => no_abilities: ABILITIES | KEYWORDS,
     Disguise => has_disguise: ABILITIES,
+    Unearth => has_unearth: ABILITIES,
+    HasActivatedAbility => has_activated_ability: ABILITIES,
     EvenManaValue => even_mana_value: MANA_VALUE,
     NoName => no_name: NAME,
     ToughnessGreaterThanPower => toughness_greater_than_power: PT,
@@ -476,7 +478,7 @@ flags! {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FastLeafMask {
-    flags: u32,
+    flags: u64,
     pub card_type: Option<CardType>,
     pub types_any: CardTypeSet,
     pub colors: u8,
@@ -650,7 +652,7 @@ impl PredicateNode {
 
 impl FastLeafMask {
     pub fn has(&self, flag: FastFlag) -> bool {
-        self.flags & (1 << flag as u32) != 0
+        self.flags & (1u64 << flag as u32) != 0
     }
 
     #[inline]
@@ -1250,11 +1252,18 @@ impl PredicateTarget for PrintedTarget<'_> {
             FaceDown => self.face_down,
             Adventure => self.face.has_adventure(),
             NoAbilities => !self.face.has_abilities(),
+            HasActivatedAbility => {
+                !self.face.activated_abilities.is_empty()
+                    || !self.face.mana_abilities.is_empty()
+                    || (self.face.types.is_land()
+                        && crate::subtype::has_basic_land_type(&self.face.subtypes))
+            }
             Disguise => self
                 .face
                 .statics
                 .iter()
                 .any(|s| matches!(s, crate::card::StaticAbility::Disguise(_))),
+            Unearth => self.face.activated_abilities.iter().any(|a| a.unearth),
             _ => false,
         }
     }

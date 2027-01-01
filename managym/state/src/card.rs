@@ -1182,7 +1182,12 @@ pub enum PreventionCounterRecipient {
     crate::walk::Walk,
 )]
 pub enum PreventionCounterAmount {
-    PreventedDamage,
+    /// "That many" counts the damage that would be dealt, even when
+    /// the effect prevents none of it (CR 615.12).
+    // compatibility: remove in 0.5.0 (engine)
+    #[serde(rename = "PreventedDamage")]
+    #[author(rename = "PreventedDamage")]
+    ThatMany,
     Fixed(u32),
 }
 
@@ -1230,7 +1235,7 @@ pub enum DamageTransform {
     /// damage that is actually dealt (more than zero).
     HealPriorDamage,
     /// Prevent damage and put counters on a permanent (CR 615.1a, 615.5).
-    /// A fixed amount still applies when damage can't be prevented (CR 615.12).
+    /// The counters are still placed when damage can't be prevented (CR 615.12).
     PreventAndAddCounters {
         kind: CounterKind,
         recipient: PreventionCounterRecipient,
@@ -1310,19 +1315,19 @@ impl DamageTransform {
         Self::AtLeast(Box::new(floor))
     }
 
-    /// Whether this is a prevention effect (CR 615.1), which can't apply
-    /// while damage can't be prevented (CR 615.12).
-    pub fn prevents(&self) -> bool {
+    /// CR 615.12. Counter changes and milling still happen. Effects that
+    /// only prevent damage or depend on damage "prevented this way" do nothing.
+    pub fn applies_when_unpreventable(&self) -> bool {
         match self {
             Self::Prevent(_)
             | Self::PreventAll
-            | Self::PreventAndRemoveCounters { .. }
-            | Self::PreventAndAddCounters { .. }
             | Self::PreventAndRetaliate
-            | Self::PreventAndMill { .. }
             | Self::PreventNext { .. }
-            | Self::PreventNextAmount(_) => true,
-            Self::Double
+            | Self::PreventNextAmount(_) => false,
+            Self::PreventAndRemoveCounters { .. }
+            | Self::PreventAndAddCounters { .. }
+            | Self::PreventAndMill { .. }
+            | Self::Double
             | Self::Triple
             | Self::AtLeast(_)
             | Self::Add(_)
@@ -1330,26 +1335,8 @@ impl DamageTransform {
             | Self::RedirectToAttached
             | Self::ReplaceWithCounters(_)
             | Self::RedirectNext { .. }
-            | Self::HealPriorDamage => false,
+            | Self::HealPriorDamage => true,
         }
-    }
-}
-
-impl DamageTransform {
-    /// A prevention whose non-prevention side effect still applies while
-    /// damage can't be prevented (CR 615.12): counters still come off (one
-    /// shield counter, or one per point of damage for other kinds) and an
-    /// incarnation counter goes on, though the damage is dealt anyway.
-    pub fn applies_when_unpreventable(&self) -> bool {
-        matches!(
-            self,
-            Self::PreventAndRemoveCounters { .. }
-                | Self::PreventAndMill { .. }
-                | Self::PreventAndAddCounters {
-                    amount: PreventionCounterAmount::Fixed(_),
-                    ..
-                }
-        )
     }
 }
 
@@ -1405,14 +1392,6 @@ impl ReplacementEffect {
             to: ReplacementZone::Exile,
             counter: None,
             linked: false,
-        }
-    }
-
-    /// Whether this replacement prevents damage (CR 615.1).
-    pub fn prevents_damage(&self) -> bool {
-        match self {
-            Self::ModifyDamage { transform, .. } => transform.prevents(),
-            _ => false,
         }
     }
 }
@@ -1837,9 +1816,20 @@ pub enum ValueChoiceKind {
     AnchorWord(Vec<String>),
     /// CR 205.2a: choose any card type.
     CardType,
+    /// An explicit list of creature types in printed order (CR 205.3m).
+    CreatureTypes(Vec<&'static str>),
 }
 
 impl ValueChoiceKind {
+    pub fn creature_types(&self) -> &[&'static str] {
+        match self {
+            Self::CreatureType => crate::subtype::creature_type_names(),
+            Self::LorwynCreatureType => &crate::subtype::LORWYN_CREATURE_TYPES,
+            Self::CreatureTypes(names) => names,
+            _ => &[],
+        }
+    }
+
     pub fn card_types(&self) -> &'static [CardType] {
         match self {
             Self::CardType => &CardType::CHOOSABLE,
@@ -1884,6 +1874,13 @@ pub enum TransformAction {
 pub enum EntryUnless {
     Condition(Condition),
     Pay(PaymentCost),
+    /// "You may pay [cost]. This enters tapped unless you paid or [condition]"
+    /// (CR 614.1c): the payment is offered only while the condition fails,
+    /// since paying changes nothing once it holds.
+    PayOrCondition {
+        cost: PaymentCost,
+        condition: Condition,
+    },
 }
 
 /// What `ReplaceTokenCreation` creates in place of each replaced token.
@@ -1996,6 +1993,11 @@ pub enum ReplacementEffect {
         #[author(default = false)]
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         returns: bool,
+        /// "If you do, it becomes plotted" (CR 702.170a): the exiled card
+        /// is plotted.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        plotted: bool,
     },
     /// A discard goes to `to` instead of the graveyard (CR 701.9c, 614.1a)
     /// when an effect `by` this player causes it.
@@ -2048,6 +2050,16 @@ pub enum ReplacementEffect {
         predicate: CardPredicate,
         effects: Vec<Effect>,
     },
+    /// "If a creature matching [whose] would explore, [effects] instead"
+    /// (CR 614.1a, 701.44a). The effects run as the source's controller with
+    /// the exploring creature remembered; the explore inside them is the
+    /// creature's own, which this replacement cannot apply to again (CR 614.5).
+    ExploreInstead {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: CardPredicate,
+        effects: Vec<Effect>,
+    },
     /// "As this creature transforms into [this face], ..." (CR 614.1c): part
     /// of the transform of a permanent already on the battlefield, read from
     /// the face it turns to. Nothing uses the stack, and a permanent entering
@@ -2055,6 +2067,15 @@ pub enum ReplacementEffect {
     AsTransforms(TransformAction),
     /// Life gained becomes `gained * multiplier + additional` (CR 614.1a).
     ModifyLifeGain {
+        who: super::ability::Actor,
+        #[author(default = 1)]
+        #[serde(skip_serializing_if = "is_one_multiplier")]
+        multiplier: i32,
+        additional: i32,
+    },
+    /// Life lost becomes `lost * multiplier + additional` (CR 119.3, 614.1a).
+    /// It covers every loss of life, damage to a player included (CR 120.3a).
+    ModifyLifeLoss {
         who: super::ability::Actor,
         #[author(default = 1)]
         #[serde(skip_serializing_if = "is_one_multiplier")]
@@ -2190,6 +2211,11 @@ pub enum ReplacementEffect {
         #[author(default = Actor::You)]
         #[serde(skip_serializing_if = "Actor::is_you")]
         controlled_by: Actor,
+        /// Only matching tokens are multiplied ("creature tokens"); default
+        /// is every token.
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
+        predicate: CardPredicate,
         multiplier: i32,
     },
     /// "If one or more tokens that are creatures would be created under your
@@ -2331,6 +2357,11 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
             on: ObjectSelector::This,
             ..
         }
+        // CR 605.1a, 605.3b: Temple of Cyclical Time removes its own time counter inline.
+        | Effect::RemoveCounters {
+            from: ObjectSelector::This,
+            ..
+        }
         // CR 605.3b: the suffix runs inline, so a land that sacrifices itself
         // once its last counter is gone (Gemstone Mine) stays a mana ability.
         | Effect::Sacrifice {
@@ -2429,12 +2460,32 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
         vec![mana.clone()],
     );
     assert!(hand_and_tap.is_mana_ability() && hand_and_tap.pays_inline());
-    // Forage requires a choice the inline payment engine cannot make (CR 701.61a).
     let forage = with(
         vec![PaymentCost::source(How::Tapped), PaymentCost::Forage],
         vec![mana.clone()],
     );
-    assert!(forage.is_mana_ability() && !forage.pays_inline());
+    assert!(forage.is_mana_ability() && forage.pays_inline());
+    assert!(forage.mana_tap_needs_decision());
+    assert!(forage.mana_activation_has_side_effects());
+    for extra in [
+        PaymentCost::Forage,
+        PaymentCost::CollectEvidence(3),
+        PaymentCost::ExileFromGraveyard {
+            predicate: CardPredicate::default(),
+            count: 1,
+        },
+        PaymentCost::Sacrifice(SacrificeCost {
+            predicate: CardPredicate::default(),
+            count: 1,
+            another: false,
+            attached_to_source: false,
+            distinct_names: false,
+        }),
+    ] {
+        let mut mixed = forage.clone();
+        mixed.costs.push(extra);
+        assert!(!mixed.pays_inline());
+    }
     // Mana added by a nested instruction counts.
     let nested = with(
         tap(),
@@ -2731,6 +2782,16 @@ pub fn mana_output_min_spell_mana_value(effect: &Effect) -> u8 {
 }
 
 impl ActivatedAbilityDefinition {
+    /// CR 702.167a: this is a craft ability, whether marked or paying
+    /// `Craft` materials.
+    pub fn is_craft(&self) -> bool {
+        self.craft
+            || self
+                .costs
+                .iter()
+                .any(|cost| matches!(cost, PaymentCost::Craft { .. }))
+    }
+
     /// CR 601.2f prices the total only after all additional mode costs are known.
     pub fn has_mode_costs(&self) -> bool {
         self.effects
@@ -3050,27 +3111,35 @@ impl ActivatedAbilityDefinition {
     /// Output and later instructions of a mana activation supported by the
     /// payment engine. Each activation consumes a resource even if it adds
     /// no usable mana. A counter-only activation cannot replenish counters.
-    /// The payment engine pays one unrestricted "exile N cards from your
-    /// graveyard" cost by count, but not other graveyard-exile costs or a
-    /// chosen tap together with a chosen departure, so those activations
-    /// go on the stack.
+    /// Inline graveyard costs are a single unrestricted exile count,
+    /// fixed evidence threshold or forage. Forage owns the choice of
+    /// which permanent (if any) to sacrifice.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
         let (output, suffix) = match &self.effects {
             Program::Effects(effects) => effects.split_first()?,
             _ => return None,
         };
-        if self.zone != ActivationZone::Battlefield
-            || !is_mana_output(output)
-            || self.waterbend
+        if self.zone != ActivationZone::Battlefield || !is_mana_output(output) {
+            return None;
+        }
+        // Inline payment supports one kind of chosen permanent cost.
+        let tap = self.tap_cost();
+        let sacrifice = self.sacrifice();
+        let exile = self.mana_exile();
+        let forage = self.has_forage_cost();
+        let choices = [tap.is_some(), sacrifice.is_some(), exile.is_some(), forage]
+            .into_iter()
+            .filter(|&present| present)
+            .count();
+        if self.waterbend
             || self.loyalty_cost().is_some()
-            || self.tap_cost().is_some()
-                && (self.sacrifice().is_some() || self.mana_exile().is_some())
-            || self.sacrifice().is_some() && self.mana_exile().is_some()
+            || choices > 1
+            || forage && self.sole_graveyard_cost().is_none()
+            || self.has_collect_evidence_cost() && self.mana_collect_evidence().is_none()
             || self.has_graveyard_exile_cost() && self.mana_graveyard_exile().is_none()
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
             || self.discards_single_card()
-            || self.costs.contains(&PaymentCost::Forage)
             || self.has_grantor_cost()
             || self.tap_power().is_some()
             || self.stations()
@@ -3080,9 +3149,9 @@ impl ActivatedAbilityDefinition {
         let finite = self.source_departure().is_some()
             || self.taps_source()
             || self.is_use_limited()
-            || self.tap_cost().is_some_and(|cost| cost.count > 0)
-            || self.sacrifice().is_some_and(|cost| cost.count > 0)
-            || self.mana_exile().is_some()
+            || tap.is_some_and(|cost| cost.count > 0)
+            || sacrifice.is_some_and(|cost| cost.count > 0)
+            || exile.is_some()
             || self.remove_counters().is_some_and(|(_, count)| count > 0)
                 && self.add_counters().is_none();
         (finite && suffix.iter().all(is_mana_suffix_effect)).then_some((output, suffix))
@@ -3110,30 +3179,59 @@ impl ActivatedAbilityDefinition {
             .any(|cost| matches!(cost, PaymentCost::ExileFromGraveyard { count, .. } if *count > 0))
     }
 
-    /// The count of cards a mana ability exiles from its controller's
-    /// graveyard: its only graveyard cost, with any card eligible.
+    pub fn has_collect_evidence_cost(&self) -> bool {
+        self.costs.iter().any(|cost| {
+            matches!(
+                cost,
+                PaymentCost::CollectEvidence(_)
+                    | PaymentCost::CollectEvidenceLinked(_)
+                    | PaymentCost::CollectEvidenceValue(_)
+                    | PaymentCost::CollectEvidenceX
+            )
+        })
+    }
+
+    pub fn has_forage_cost(&self) -> bool {
+        self.costs.contains(&PaymentCost::Forage)
+    }
+
+    fn sole_graveyard_cost(&self) -> Option<&PaymentCost> {
+        let mut costs = self.costs.iter().filter(|cost| {
+            matches!(
+                cost,
+                PaymentCost::ExileFromGraveyard { count: 1.., .. }
+                    | PaymentCost::ExileFromGraveyardSymbols { .. }
+                    | PaymentCost::ExileFromGraveyardCardTypes { .. }
+                    | PaymentCost::Craft { .. }
+                    | PaymentCost::Forage
+                    | PaymentCost::CollectEvidence(_)
+                    | PaymentCost::CollectEvidenceLinked(_)
+                    | PaymentCost::CollectEvidenceValue(_)
+                    | PaymentCost::CollectEvidenceX
+            )
+        });
+        let cost = costs.next()?;
+        costs.next().is_none().then_some(cost)
+    }
+
+    /// A single unrestricted count of cards to exile.
     pub fn mana_graveyard_exile(&self) -> Option<u8> {
-        let mut exiles = self.costs.iter().filter_map(|cost| match cost {
-            PaymentCost::ExileFromGraveyard { predicate, count } if *count > 0 => {
-                Some((predicate, *count))
+        match self.sole_graveyard_cost()? {
+            PaymentCost::ExileFromGraveyard { predicate, count }
+                if *predicate == CardPredicate::default() =>
+            {
+                Some(*count)
             }
             _ => None,
-        });
-        let (predicate, count) = exiles.next()?;
-        (exiles.next().is_none()
-            && !self.costs.iter().any(|cost| {
-                matches!(
-                    cost,
-                    PaymentCost::ExileFromGraveyardSymbols { .. }
-                        | PaymentCost::ExileFromGraveyardCardTypes { .. }
-                        | PaymentCost::CollectEvidence(_)
-                        | PaymentCost::CollectEvidenceLinked(_)
-                        | PaymentCost::CollectEvidenceValue(_)
-                        | PaymentCost::CollectEvidenceX
-                )
-            })
-            && *predicate == CardPredicate::default())
-        .then_some(count)
+        }
+    }
+
+    /// CR 701.59a. Inline activations support one fixed, unlinked threshold.
+    pub fn mana_collect_evidence(&self) -> Option<u16> {
+        match self.sole_graveyard_cost()? {
+            PaymentCost::CollectEvidence(value) => Some(*value),
+            _ => None,
+        }
     }
 
     /// Whether the payment engine runs this activation inline, adding its
@@ -3471,7 +3569,9 @@ impl ActivatedAbilityDefinition {
     }
 
     fn mana_cost_has_side_effects(&self) -> bool {
-        self.life_cost() > 0
+        self.has_collect_evidence_cost()
+            || self.has_forage_cost()
+            || self.life_cost() > 0
             || self.remove_counters().is_some()
             || self.add_counters().is_some()
             || self.source_leaves()
@@ -3707,11 +3807,19 @@ pub struct ActivatedAbilityDefinition {
     /// This activation is Scavenge (CR 702.97a).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub scavenge: bool,
+    /// This activation is an unearth ability (CR 702.84a), which
+    /// `has_unearth` predicates read.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unearth: bool,
     /// This activation is a ninjutsu ability (CR 702.49a): it returns an
     /// unblocked attacker you control and puts its source onto the battlefield
     /// attacking the same defender.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ninjutsu: bool,
+    /// This activation is a craft ability (CR 702.167a): the permanents its
+    /// exile costs name besides the source are its materials.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub craft: bool,
     /// This activation is an equip ability (CR 702.6a), which effects such as
     /// "equip abilities you activate cost less" read. Other abilities that
     /// attach their source are not.
@@ -4421,6 +4529,12 @@ pub enum StaticAbility {
         #[author(default = StaticScope::This)]
         #[serde(skip_serializing_if = "StaticScope::is_this")]
         scope: StaticScope,
+        /// "You may activate each of those abilities only once each turn"
+        /// (CR 602.5b): every inherited activation, mana abilities included,
+        /// is limited per donor card.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        once_each_turn: bool,
     },
     /// A blocking restriction on the creatures in scope (CR 509.1b).
     BlockRestriction(StaticBlockRestriction),
@@ -7143,4 +7257,37 @@ mod source_quality_seat_tests {
             SourceQuality::Player(PlayerId(2)).wire_label(|seat| seat.0)
         );
     }
+}
+
+#[test]
+fn collect_evidence_mana_requires_one_fixed_graveyard_cost() {
+    let mut ability = ActivatedAbilityDefinition {
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::CollectEvidence(3),
+        ],
+        effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
+        ..Default::default()
+    };
+    assert_eq!(ability.mana_collect_evidence(), Some(3));
+    assert!(ability.pays_inline());
+    assert!(ability.mana_tap_needs_decision());
+    assert!(ability.mana_activation_has_side_effects());
+    for cost in [
+        PaymentCost::CollectEvidenceX,
+        PaymentCost::CollectEvidenceValue(Box::new(EffectValue::Fixed(3))),
+        PaymentCost::CollectEvidenceLinked(3),
+        PaymentCost::ExileFromGraveyard {
+            predicate: CardPredicate::default(),
+            count: 1,
+        },
+        PaymentCost::CollectEvidence(3),
+    ] {
+        ability.costs.push(cost);
+        assert!(!ability.pays_inline());
+        assert_eq!(ability.mana_collect_evidence(), None);
+        ability.costs.pop();
+    }
+    ability.costs[1] = PaymentCost::CollectEvidenceX;
+    assert!(!ability.pays_inline());
 }

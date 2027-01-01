@@ -220,6 +220,13 @@ impl Game {
         {
             return opening.action_description(self, action);
         }
+        let choosing_evidence = || {
+            self.state
+                .suspended_decision
+                .as_ref()
+                .and_then(|s| s.decision.mana_evidence_threshold())
+                .is_some()
+        };
         match action {
             Action::ActivateCardAbility {
                 object,
@@ -460,6 +467,19 @@ impl Game {
                                 _,
                             ) if play.terms.cost == PlayCost::WithoutPayingManaCost => {
                                 "from hand without paying its mana cost".into()
+                            }
+                            (PlayRoute::Static { source, .. }, PlayScope::AnyOf(_), _)
+                                if play.terms.cost == PlayCost::WithoutPayingManaCost =>
+                            {
+                                let zone = self
+                                    .state
+                                    .zones
+                                    .zone_of(*object)
+                                    .map_or("outside the game", zone_word);
+                                format!(
+                                    "from {zone} without paying its mana cost ({}, object {})",
+                                    self.state[source].name, self.state[source].id.0
+                                )
                             }
                             (
                                 _,
@@ -722,6 +742,9 @@ impl Game {
             Action::ChooseMode { mode, .. } => self.mode_description(*mode),
             // CR 702.94a. Neither offer names the card: a declined reveal
             // leaves no label an opponent could read it from.
+            Action::PayCost { .. } if choosing_evidence() => {
+                Some("Finish exiling cards".into())
+            }
             Action::PayCost { .. } if self.pending_miracle_cost().is_some() => {
                 Some("Reveal for miracle".into())
             }
@@ -841,7 +864,8 @@ impl Game {
                     ),
                     CostComponent::ExileFromGraveyardSymbols { .. }
                     | CostComponent::CollectEvidence { .. }
-                    | CostComponent::ExileFromGraveyardCardTypes { .. } => {
+                    | CostComponent::ExileFromGraveyardCardTypes { .. }
+                    | CostComponent::Craft { .. } => {
                         Some("Finish exiling cards".into())
                     }
                     CostComponent::ExileTotalManaValue { .. } => {
@@ -866,6 +890,9 @@ impl Game {
                 object: object_id, ..
             } => {
                 let name = &self.state.entry_object(*object_id).name;
+                if choosing_evidence() {
+                    return Some(format!("Exile {name} to pay"));
+                }
                 if matches!(self.pending_choice, Some(PendingChoice::Splice { .. })) {
                     return Some(format!("Splice {name}"));
                 }
@@ -912,6 +939,14 @@ impl Game {
                         format!("{verb} {name}{suffix}")
                     }
                 };
+                let forage = || if self.state.permanent_of(*object_id).is_some() {
+                    leaving("Sacrifice", " (forage)")
+                } else {
+                    format!("Exile {name} (forage)")
+                };
+                if self.state.suspended_decision.as_ref().and_then(|s| s.decision.mana_forage_exiled()).is_some() {
+                    return Some(forage());
+                }
                 let paying = self.paying().and_then(|(payer, payment, component)| match component {
                     CostComponent::ExileFromHand { .. } | CostComponent::Exile { .. } | CostComponent::ExileTotalManaValue { .. } => {
                         Some(format!("Exile {name} to pay"))
@@ -950,16 +985,11 @@ impl Game {
                     CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. }
                     | CostComponent::CollectEvidence { .. }
+                    | CostComponent::Craft { .. }
                     | CostComponent::ExileFromGraveyardCardTypes { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
-                    CostComponent::Forage { .. } => {
-                        Some(if self.state.permanent_of(*object_id).is_some() {
-                            leaving("Sacrifice", " (forage)")
-                        } else {
-                            format!("Exile {name} (forage)")
-                        })
-                    }
+                    CostComponent::Forage { .. } => Some(forage()),
                     CostComponent::Mana { .. }
                         if self.payment_help(payer, payment).delve.is_some() && self.state.suspended_decision.is_none() =>
                     {
@@ -986,6 +1016,7 @@ impl Game {
                     | CostComponent::RemovePlayerCounters(..)
                     | CostComponent::GetCounters(..)
                     | CostComponent::DiscardAtRandom
+                    | CostComponent::RevealChosen
                     | CostComponent::DiscardHand
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
@@ -1013,6 +1044,7 @@ impl Game {
                             | CostComponent::ExileFromGraveyard { .. }
                             | CostComponent::ExileFromGraveyardSymbols { .. }
                             | CostComponent::CollectEvidence { .. }
+                            | CostComponent::Craft { .. }
                             | CostComponent::ExileFromGraveyardCardTypes { .. },
                         ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold { exile, .. }) => {
@@ -1511,9 +1543,7 @@ impl Game {
             Some(Decision::ChooseEntryValue {
                 question, scope, ..
             }) => {
-                use crate::state::{
-                    card::ValueChoiceKind, mana::Color, subtype::creature_type_names,
-                };
+                use crate::state::{card::ValueChoiceKind, mana::Color};
                 Some(match (&question.kind, scope.option(mode)?) {
                     (ValueChoiceKind::Opponent, NameOption::Name(_)) => "Choose opponent".into(),
                     (ValueChoiceKind::Player, NameOption::Name(row)) => if row == 0 {
@@ -1531,14 +1561,8 @@ impl Game {
                     (ValueChoiceKind::PlayerCountersToPay(kind), NameOption::Name(row)) => {
                         format!("Pay {row} {} counters", kind.name())
                     }
-                    (ValueChoiceKind::CreatureType, NameOption::Name(row)) => {
-                        format!("Choose {}", creature_type_names()[row])
-                    }
-                    (ValueChoiceKind::LorwynCreatureType, NameOption::Name(row)) => {
-                        format!(
-                            "Choose {}",
-                            crate::state::subtype::LORWYN_CREATURE_TYPES[row]
-                        )
+                    (kind, NameOption::Name(row)) if !kind.creature_types().is_empty() => {
+                        format!("Choose {}", kind.creature_types()[row])
                     }
                     (ValueChoiceKind::Number { min, .. }, NameOption::Name(row)) => {
                         format!("Choose {}", usize::from(*min) + row)
@@ -1581,11 +1605,13 @@ impl Game {
                     (ValueChoiceKind::LifeToPay, NameOption::Group(group)) => {
                         format!("Pay {} through {} life", group.start, group.end - 1)
                     }
-                    (ValueChoiceKind::CreatureType, NameOption::Group(group)) => format!(
-                        "Types {} through {}",
-                        creature_type_names()[group.start],
-                        creature_type_names()[group.end - 1]
-                    ),
+                    (kind, NameOption::Group(group)) if !kind.creature_types().is_empty() => {
+                        format!(
+                            "Types {} through {}",
+                            kind.creature_types()[group.start],
+                            kind.creature_types()[group.end - 1]
+                        )
+                    }
                     _ => return None,
                 })
             }
@@ -2206,15 +2232,17 @@ impl Game {
                     )
                 });
             // CR 701.40c: the manifest route always uses the printed mana cost.
-            let manifest = printing
-                .mana_cost
-                .as_ref()
-                .filter(|_| permanent.spell_entry.is_none() && printing.types.is_creature());
+            let manifest = printing.mana_cost.as_ref().filter(|_| {
+                permanent.spell_entry.is_none()
+                    && !permanent.plain_face_down_entry
+                    && printing.types.is_creature()
+            });
+            let is_creature = self.characteristics(id).is_creature();
             face_down_cost
                 .into_iter()
                 .chain(manifest.cloned())
-                .map(|cost| ManaCost {
-                    purpose: SpendingContext::TurnFaceUp,
+                .map(move |cost| ManaCost {
+                    purpose: SpendingContext::TurnFaceUp { is_creature },
                     ..cost
                 })
         })
@@ -3153,6 +3181,7 @@ impl Game {
             ),
             component @ (CostComponent::ExileFromGraveyardSymbols { .. }
             | CostComponent::CollectEvidence { .. }
+            | CostComponent::Craft { .. }
             | CostComponent::ExileFromGraveyardCardTypes { .. }) => {
                 let mut actions = select(self.graveyard_exile_objects(player, payment));
                 if component.check_graveyard_threshold().is_ok() {
@@ -3215,6 +3244,7 @@ impl Game {
             | CostComponent::RemovePlayerCounters(..)
             | CostComponent::GetCounters(..)
             | CostComponent::DiscardAtRandom
+            | CostComponent::RevealChosen
             | CostComponent::DiscardHand
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
@@ -3695,6 +3725,7 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::Sacrifice { .. } => "Sacrifice",
         Effect::Prepare { .. } => "Prepare",
         Effect::Unprepare { .. } => "Unprepare",
+        Effect::LinkExiled { .. } => "Link exiled cards",
         Effect::RingTemptsYou => "RingTemptsYou",
         Effect::ChooseRingBearer { .. } => "ChooseRingBearer",
         Effect::Harness { .. } => "Harness",

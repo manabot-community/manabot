@@ -197,9 +197,8 @@ fn fury_of_the_horde_exiles_two_red_cards_for_an_extra_combat() {
     settle(&mut s);
     assert_eq!(zone_of(&s, first), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, second), Some(ZoneType::Exile));
-    let turn = &s.game().state.turn;
-    assert_eq!(turn.additional_combats.len(), 1);
-    assert!(turn.additional_combats[0].followed_by_main);
+    let combats = s.game().state.turn.additional_combats();
+    assert!(combats.map(|combat| combat.followed_by_main).eq([true]));
 }
 
 #[test]
@@ -301,7 +300,7 @@ fn fury_of_the_horde_outside_a_main_phase_only_untaps_attackers() {
     settle(&mut s);
     assert!(!tapped(&s, ogre));
     assert!(tapped(&s, bystander), "only creatures that attacked untap");
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
 }
 
 /// CR 118.9d: an alternative cost does not remove cost increases, so Thalia's

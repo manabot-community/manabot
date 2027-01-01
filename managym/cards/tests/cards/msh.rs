@@ -2168,7 +2168,7 @@ fn the_incredible_hulk_enrage_grows_and_extra_combats_only_when_attacking() {
     bolt(&mut s, hulk);
     settle(&mut s);
     assert_eq!(counters(&s, hulk), 1);
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
 
     clear_summoning_sickness(&mut s, hulk);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -2178,7 +2178,7 @@ fn the_incredible_hulk_enrage_grows_and_extra_combats_only_when_attacking() {
     settle(&mut s);
     assert_eq!(counters(&s, hulk), 2);
     assert!(!tapped(&s, hulk));
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
 }
 
 /// A dying attacking Hulk still earns the extra combat: enrage reads his last
@@ -2203,7 +2203,7 @@ fn the_incredible_hulk_dying_while_attacking_still_grants_the_extra_combat() {
     bolt(&mut s, hulk);
     settle(&mut s);
     assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
     let _ = permanent;
 }
 

@@ -263,6 +263,9 @@ fn walk_values(
                     (_, "EntersWithCounters" | "EntersTappedUnless" | "AsEntersMove") => {
                         Needs::RESOLUTION
                     }
+                    // `bind_modification` locks frame-bound damage values when
+                    // the effect resolves (CR 608.2h).
+                    (_, "ModifyDamage") if path.contains("/ApplyContinuous/") => bindings,
                     (_, "ModifyDamage" | "TurnedFaceUpWithCounters")
                     | ("CreatureRule", "condition") => Needs::SOURCE,
                     // A static hand size is read while its source functions (CR 604.2).
@@ -284,6 +287,13 @@ fn walk_values(
                         } else {
                             bindings.union(Needs::AFFECTED)
                         }
+                    }
+                    // Each recipient of an `Each` selection reads its own counter
+                    // count (CR 608.2c).
+                    ("PutCounters", "amount")
+                        if fields.get("on").is_some_and(|on| on.get("Each").is_some()) =>
+                    {
+                        bindings.union(Needs::AFFECTED)
                     }
                     // Each recipient player reads its own amount (CR 608.2c).
                     ("DealDamage", "amount")
@@ -360,6 +370,7 @@ fn walk_values(
                     {
                         continue;
                     }
+                    "value" if parent == "Discover" => (value_needs(field), ""),
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
                     | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add"
@@ -1258,7 +1269,10 @@ impl TargetAudit {
                     }
                 }
                 Effect::OwnerPutsIntoLibrary { if_top, .. } => children("if_top", if_top),
-                Effect::MayCast(window) => children("if_none_cast", &window.if_none_cast),
+                Effect::MayCast(window) => {
+                    children("if_none_cast", &window.if_none_cast);
+                    children("after_cast", &window.after_cast);
+                }
                 Effect::OptionalManaPaymentX { if_paid, .. } => children("if_paid", if_paid),
                 Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
                     children("effect", std::slice::from_ref(effect));
@@ -1300,6 +1314,7 @@ impl TargetAudit {
                 | Effect::Tap { .. }
                 | Effect::Prepare { .. }
                 | Effect::Unprepare { .. }
+                | Effect::LinkExiled { .. }
                 | Effect::Unattach { .. }
                 | Effect::SetClassLevel(_)
                 | Effect::ChooseRingBearer { .. }
@@ -1358,6 +1373,7 @@ impl TargetAudit {
                 | Effect::Connive { .. }
                 | Effect::Explore { .. }
                 | Effect::Endure { .. }
+                | Effect::Discover { .. }
                 | Effect::Investigate { .. }
                 | Effect::GiveGift { .. }
                 | Effect::Fabricate { .. }
@@ -2753,6 +2769,7 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                             | ReplacementEffect::EntersAttacking { .. }
                             | ReplacementEffect::DrawInstead { .. }
                             | ReplacementEffect::ModifyDraw { .. }
+                            | ReplacementEffect::ModifyLifeLoss { .. }
                             | ReplacementEffect::ReplaceTokenCreation { .. }
                             | ReplacementEffect::AddTokens { .. }
                     ),
@@ -3169,7 +3186,9 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
     (
         4,
         &[
+            "Abuelo, Ancestral Echo",
             "Anzrag's Rampage",
+            "Arms Race",
             "Attack-in-the-Box",
             "Avacyn, Angel of Horror",
             "Avenger of the Fallen",
@@ -3210,6 +3229,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Kykar, Zephyr Awakener",
             "L'Rell, Fierce Visionary",
             "Manaform Hellkite",
+            "Mask of the Jadecrafter",
             "Meek Attack",
             "Memory Jar",
             "Mimic Vat",
@@ -3237,6 +3257,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Roll-Roll-Roll-Roll",
             "Rotting Rats",
             "S.H.I.E.L.D. Flying Car",
+            "Saheeli, the Sun's Brilliance",
             "Salt Road Skirmish",
             "Salvation Swan",
             "Satya, Aetherflux Genius",

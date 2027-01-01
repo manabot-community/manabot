@@ -108,5 +108,29 @@
       "scryfall": "*",
       "reason": "Creator-set X/X token: Tumbleweed Rising and Dance of the Tumbleweeds (otj) create an X/X green Elemental creature token and set its base over the 0/0 definition (CR 111.3, not a CDA); totj #12 prints */* with no CDA text."
     }
+  },
+  "f92f2858-e524-4d23-b947-d4dff20e7f59": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: The Skullspore Nexus sets its base size from the total power of the dying nontoken creatures (CR 111.3, not a CDA); Scryfall prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: The Skullspore Nexus sets its base size from the total power of the dying nontoken creatures (CR 111.3, not a CDA); Scryfall prints */* with no CDA text."
+    }
+  },
+  "474c8cfe-71ce-46c7-8cf4-dfeae3c0e73b": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Mask of the Jadecrafter (bro) creates an X/X colorless Golem artifact creature token and sets its base over the 0/0 definition (CR 111.3, not a CDA); tbro prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Mask of the Jadecrafter (bro) creates an X/X colorless Golem artifact creature token and sets its base over the 0/0 definition (CR 111.3, not a CDA); tbro prints */* with no CDA text."
+    }
   }
 }

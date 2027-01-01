@@ -71,6 +71,7 @@ impl ZoneEntry {
         let mut permanent = Permanent::new(id, object_id, object);
         permanent.chosen = self.chosen;
         permanent.entered_face_down = self.face.is_face_down();
+        permanent.plain_face_down_entry = self.face == EntryFace::FaceDown && self.spell.is_none();
         permanent.controller = controller;
         permanent.entry_turn = entry_turn;
         permanent.without_continuous_control = without_continuous_control;
@@ -87,7 +88,7 @@ impl ZoneEntry {
                 show_back_face(object);
             }
             // A face-down spell's profile has already turned it face down.
-            EntryFace::FaceDown if !object.is_face_down() => {
+            EntryFace::FaceDown | EntryFace::Manifested if !object.is_face_down() => {
                 object.turn_face_down(PrintedCharacteristics::face_down().clone());
             }
             EntryFace::Cloaked if !object.is_face_down() => {
@@ -1756,7 +1757,7 @@ impl Game {
             return None;
         }
         let face: &PrintedCharacteristics = match entry.face {
-            EntryFace::FaceDown => PrintedCharacteristics::face_down(),
+            EntryFace::FaceDown | EntryFace::Manifested => PrintedCharacteristics::face_down(),
             EntryFace::Cloaked => PrintedCharacteristics::cloaked(),
             _ if entry.entry_copy => object,
             // CR 702.103e: the bestowed Aura spell enters as the card itself.
@@ -2140,6 +2141,9 @@ impl Game {
                 self.schedule_exile_return(object_id, source);
             }
         }
+        if entry.exile_plotted && to_zone == ZoneType::Exile && self.state[object_id].is_card() {
+            self.become_plotted(object_id);
+        }
         let entered_definition = self.state[object_id].definition_id;
         // A copied or transformed source can restore a different printing.
         let public_printing = shown_printing
@@ -2160,6 +2164,13 @@ impl Game {
         {
             self.remember_hand_arrival(owner, entered_definition);
         }
+        // CR 702.167a: exiled from the battlefield while its controller is
+        // activating a craft ability, whether as a material or as a mana
+        // ability's cost.
+        let craft_material = entry.craft_material
+            || (old_zone == Some(ZoneType::Battlefield)
+                && to_zone == ZoneType::Exile
+                && self.activating_craft_player() == Some(event_controller));
         // CR 400.7k requires a zone change. Re-exile creates a new object
         // within the same zone (CR 406.7).
         let madness_fallback =
@@ -2424,6 +2435,7 @@ impl Game {
             controller: event_controller,
             discarded: discard.is_some(),
             madness_fallback,
+            craft_material,
             face_down: entry_face_down,
             public_source,
             visible,
@@ -2477,6 +2489,7 @@ impl Game {
                     controller: event_controller,
                     discarded: false,
                     madness_fallback: false,
+                    craft_material: false,
                     face_down: false,
                     public_source,
                     visible: true,
@@ -3134,6 +3147,7 @@ mod tests {
             object: hand_object,
             cast: CastChoices::default(),
             next_spell_costs: Vec::new(),
+            latched_static: None,
         };
         let cost_err = game.cost_components(player, &operation).unwrap_err();
         assert_eq!(cost_err.0, expected);

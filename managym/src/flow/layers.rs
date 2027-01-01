@@ -858,9 +858,9 @@ impl SourcePlan {
                 Operation::AttachedActivated { ability, .. } => {
                     reads.merge_state(mana_ability_reads(ability).unwrap_or_default())
                 }
-                Operation::InheritedActivated { source, predicate } => {
-                    reads.inherited_abilities(*source, predicate)
-                }
+                Operation::InheritedActivated {
+                    source, predicate, ..
+                } => reads.inherited_abilities(*source, predicate),
                 _ => {}
             }
         }
@@ -1134,6 +1134,7 @@ enum Operation<N = EffectValue> {
     InheritedActivated {
         source: InheritedAbilitySource,
         predicate: CardPredicate,
+        once_each_turn: bool,
     },
 }
 // Intermediate fields that instructions can read or change. State-only reads
@@ -2988,11 +2989,10 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .count()
     }
 
-    fn spells_cast(&self, predicate: &CardPredicate, who: Actor, another: bool) -> usize {
+    fn spells_cast(&self, predicate: &CardPredicate, seat: PlayerId, another: bool) -> usize {
         let excluded = self.source.map(|source| source.object).filter(|_| another);
         self.eval.input.game().spells_cast_this_turn(
-            self.controller,
-            who,
+            seat,
             predicate,
             excluded,
             Asker::if_present(self.source.map(|source| source.object)),
@@ -4179,6 +4179,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         different_name,
                     },
                 predicate,
+                ..
             } = &plan.parts[instruction.part].1
             else {
                 return false;
@@ -4404,6 +4405,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         different_name,
                     },
                 predicate,
+                once_each_turn,
             } => {
                 let mut activated = Vec::new();
                 for donor in
@@ -4416,14 +4418,16 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         if activated.is_empty() {
                             activated.reserve(self.live.len());
                         }
-                        activated.push(EffectiveActivation {
+                        let mut donated_ability = EffectiveActivation {
                             slot,
                             acquired: Some(AbilityGrant {
                                 key: donated,
                                 attachment: ability.acquired.and_then(|grant| grant.attachment),
                             }),
                             ..ability
-                        });
+                        };
+                        donated_ability.ability.restrictions.once_each_turn |= *once_each_turn;
+                        activated.push(donated_ability);
                     }
                 }
                 if !activated.is_empty() {
@@ -4432,7 +4436,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
                 }
             }
-            Operation::InheritedActivated { source, predicate } => {
+            Operation::InheritedActivated {
+                source,
+                predicate,
+                once_each_turn,
+            } => {
                 let game = self.input.game();
                 // Fixed mana abilities are activated abilities too (CR 605.1a).
                 let mut activated = Vec::new();
@@ -4475,6 +4483,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                                     .filter(|ability| ability.zone == ActivationZone::Battlefield)
                                     .map(|mut ability| {
                                         ability.acquired = set;
+                                        ability.ability.restrictions.once_each_turn |=
+                                            *once_each_turn;
                                         ability
                                     }),
                             );
@@ -5138,6 +5148,7 @@ fn build_source_plan(
             source,
             predicate,
             scope,
+            once_each_turn,
         } => {
             plan.scope = scope.clone();
             plan.parts.push((
@@ -5145,6 +5156,7 @@ fn build_source_plan(
                 Operation::InheritedActivated {
                     source: *source,
                     predicate: predicate.clone(),
+                    once_each_turn: *once_each_turn,
                 },
             ));
         }
@@ -5365,6 +5377,20 @@ impl DerivedStatus<'_> {
             Self::Entering { entry, .. } => entry.record.supertypes.mask(),
             Self::Live { game, object, .. } => game.copiable_printed(*object).supertypes.mask(),
             Self::Departed { facts, .. } => facts.supertypes.mask(),
+        }
+    }
+
+    fn has_activated_ability(&self) -> bool {
+        match self {
+            Self::Live { view, .. } | Self::Entering { view, .. } => view.has_activations(),
+            Self::Departed { .. } => false,
+        }
+    }
+
+    fn has_unearth(&self) -> bool {
+        match self {
+            Self::Live { view, .. } | Self::Entering { view, .. } => view.has_unearth(),
+            Self::Departed { .. } => false,
         }
     }
 
@@ -5648,6 +5674,8 @@ impl PredicateTarget for CharacteristicView<'_> {
             Adventure => self.derived.has_adventure(),
             NoAbilities => !self.derived.has_abilities(self.statics_present),
             Disguise => self.derived.has_disguise(),
+            Unearth => self.derived.has_unearth(),
+            HasActivatedAbility => self.derived.has_activated_ability(),
             Attacked => {
                 matches!(self.derived,DerivedStatus::Live{game,object,..} if game.state.turn.attack_count(object)>0)
             }

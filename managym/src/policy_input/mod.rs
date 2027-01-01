@@ -50,7 +50,7 @@ use crate::{
         resolution::stacked_trigger_rule,
         statics::{toxic_value, Characteristics},
     },
-    permanent_details::projected_activations,
+    permanent_details::visible_activations,
     state::{
         ability::Effect,
         card::{
@@ -830,7 +830,7 @@ impl Projection<'_> {
                 TextTerm::EffectiveCharacteristics,
                 program(&(&view.types.types, view.keywords))?,
             ));
-            if let Some(choice) = perm.chosen.as_deref() {
+            if let Some(choice) = self.view.permanent_chosen(perm) {
                 self.entry_answer(node, choice)?;
             }
             self.targets.insert(Target::Permanent(id), node);
@@ -949,6 +949,9 @@ impl Projection<'_> {
                 let target = self.target(subject);
                 self.edge(node, target, (EdgeKind::Attacks, None));
             }
+            if let Some(attacker) = effect.modification.required_attacker() {
+                self.object_edge(node, attacker, (EdgeKind::Blocks, None));
+            }
             if let Modification::SetEnchant(enchant) = &effect.modification {
                 if let crate::state::effect::EnchantCreature::Exact(Some(host)) = enchant.as_ref() {
                     self.object_edge(node, *host, (EdgeKind::Attached, None));
@@ -1005,7 +1008,8 @@ impl Projection<'_> {
         if view.abilities_lost {
             programs.push(vec![TextTerm::AbilitiesLost.word()]);
         }
-        for ability in projected_activations(view) {
+        for entry in visible_activations(view) {
+            let ability = crate::cards::tokens::public_activation(&entry.ability);
             programs.push(program(&ability)?);
         }
         let printed_abilities = shown.filter(|_| !view.abilities_lost);
@@ -1234,6 +1238,9 @@ impl Projection<'_> {
             StackObject::ActivatedAbility(a) => {
                 self.object_edge(node, a.source_object, (EdgeKind::Source, None));
                 self.cost_objects(node, &a.paid)?;
+                if let Some(name) = a.paid.creature_type() {
+                    self.entry_answer(node, &ValueChoice::CreatureType(name.to_owned()))?;
+                }
                 if let Some(defender) = a
                     .paid
                     .returned_attack_target()

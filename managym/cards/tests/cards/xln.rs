@@ -1639,3 +1639,187 @@ mod skulduggery {
         }
     }
 }
+
+mod growing_rites {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, pin_top, put_onto_battlefield, Scenario},
+        inspect::{card_of, permanent_named, zone_of},
+        play::{pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{game_object::PermanentId, zone::ZoneType},
+    };
+
+    const ITLIMOC: &str = "Itlimoc, Cradle of the Sun";
+
+    #[test]
+    fn growing_rites_of_itlimoc_finds_a_creature_and_flips_with_four_creatures() {
+        let mut s = five_color_setup(&["Growing Rites of Itlimoc", "Gray Ogre", "Forest"]);
+        let ids = pin_top(&mut s, &["Forest", "Gray Ogre"]);
+        let rites = enter_battlefield(&mut s, "Growing Rites of Itlimoc");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, ids[1]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ids[1]), Some(ZoneType::Hand));
+        for _ in 0..4 {
+            put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        }
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(rites).name, ITLIMOC);
+    }
+
+    fn rites_with_creatures(count: usize) -> (Scenario, PermanentId) {
+        let mut s = five_color_setup(&[
+            "Growing Rites of Itlimoc",
+            "Gray Ogre",
+            "Scrapwork Mutt",
+            "Mishra's Factory",
+        ]);
+        let rites = s.force_permanent_on_battlefield(0, "Growing Rites of Itlimoc");
+        for _ in 0..count {
+            put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        }
+        (s, rites)
+    }
+
+    #[test]
+    fn growing_rites_does_not_trigger_below_four_creatures_at_end_step() {
+        let (mut s, rites) = rites_with_creatures(3);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            s.game().characteristics(rites).name,
+            "Growing Rites of Itlimoc"
+        );
+    }
+
+    #[test]
+    fn growing_rites_does_nothing_if_below_four_creatures_on_resolution() {
+        let (mut s, rites) = rites_with_creatures(4);
+        s.advance_to_step(StepKind::End);
+        assert!(
+            !s.game().state.stack_objects.is_empty(),
+            "the end-step trigger should be on the stack"
+        );
+        let victim = card_of(&s, permanent_named(&s, "Gray Ogre"));
+        s.game_mut().move_object(victim, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(
+            s.game().characteristics(rites).name,
+            "Growing Rites of Itlimoc"
+        );
+    }
+
+    /// Ruling 2017-09-29: a noncreature permanent that became a creature until
+    /// end of turn is still a creature through the entire end step, so it counts
+    /// toward the four creatures when the trigger checks and resolves.
+    #[test]
+    fn growing_rites_counts_a_land_animated_until_end_of_turn_through_the_end_step() {
+        use crate::support::{game::clear_summoning_sickness, play::animate_land};
+        let (mut s, rites) = rites_with_creatures(3);
+        let factory = s.force_permanent_on_battlefield(0, "Mishra's Factory");
+        clear_summoning_sickness(&mut s, factory);
+        animate_land(&mut s, factory, 0, "1");
+        s.advance_to_step(StepKind::End);
+        assert!(
+            !s.game().state.stack_objects.is_empty(),
+            "three Ogres plus the animated land trigger Growing Rites"
+        );
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(rites).name, ITLIMOC);
+    }
+
+    /// Ruling 2017-09-29: when a creature will leave at the beginning of the
+    /// next end step, its controller can order Growing Rites to resolve first,
+    /// while that creature still counts; the other order loses the count.
+    #[test]
+    fn growing_rites_resolves_before_a_next_end_step_removal_when_ordered_first() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            play::{activate_card, choose_mode},
+        };
+        let outcome = |choice: usize| {
+            let (mut s, rites) = rites_with_creatures(3);
+            let mutt = plant_in_graveyard(&mut s, 0, "Scrapwork Mutt");
+            s.set_player_mana_pool(0, "1R");
+            activate_card(&mut s, mutt, 0);
+            if s.action_space().kind == ActionSpaceKind::Modal {
+                choose_mode(&mut s, 1);
+            }
+            settle(&mut s);
+            s.advance_to_step(StepKind::End);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+            s.step_action(choice);
+            settle(&mut s);
+            s.game().characteristics(rites).name == ITLIMOC
+        };
+        assert_ne!(
+            outcome(0),
+            outcome(1),
+            "only one trigger order keeps the fourth creature"
+        );
+    }
+}
+
+mod gishath {
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_top},
+        inspect::{library, now, offered_cards, zone_of},
+        play::{attack_with, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    /// CR 510.2: reveals as many cards as combat damage dealt; chosen
+    /// Dinosaur creature cards enter, the rest go to the library's bottom.
+    #[test]
+    fn gishath_reveals_one_card_per_damage_and_puts_dinosaurs_onto_the_battlefield() {
+        let mut s = five_color_setup(&[
+            "Gishath, Sun's Avatar",
+            "Hulking Raptor",
+            "Gray Ogre",
+            "Forest",
+        ]);
+        let gishath = s.force_permanent_on_battlefield(0, "Gishath, Sun's Avatar");
+        let ids = pin_top(&mut s, &["Hulking Raptor", "Gray Ogre", "Forest"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, gishath);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&ids[0]), "the Dinosaur is offered");
+        assert!(
+            !offered.contains(&ids[1]) && !offered.contains(&ids[2]),
+            "non-Dinosaurs are not offered"
+        );
+        select_card(&mut s, ids[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Battlefield));
+        for id in &ids[1..] {
+            assert_eq!(zone_of(&s, now(&s, *id)), Some(ZoneType::Library));
+        }
+    }
+
+    #[test]
+    fn gishath_with_a_short_library_reveals_what_remains_and_does_not_lose() {
+        let mut s = five_color_setup(&["Gishath, Sun's Avatar", "Hulking Raptor", "Gray Ogre"]);
+        let gishath = s.force_permanent_on_battlefield(0, "Gishath, Sun's Avatar");
+        let ids = pin_top(&mut s, &["Gray Ogre", "Hulking Raptor"]);
+        for card in library(&s, 0) {
+            if !ids.contains(&card) {
+                move_card(&mut s, card, ZoneType::Graveyard);
+            }
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, gishath);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(offered_cards(&s), [ids[1]]);
+        select_card(&mut s, ids[1]);
+        settle(&mut s);
+        assert_eq!(s.life(1), 13);
+        assert!(!s.game().is_game_over());
+        assert_eq!(s.zone_size(0, ZoneType::Library), 1);
+        assert_eq!(zone_of(&s, now(&s, ids[1])), Some(ZoneType::Battlefield));
+    }
+}

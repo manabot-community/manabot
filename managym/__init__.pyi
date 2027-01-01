@@ -554,7 +554,7 @@ class VectorEnv:
     def next_fresh_seeds(self) -> list[int]: ...
     def snapshot_slots(self, mask: Sequence[bool]) -> list[GameSnapshot | None]: ...
     def _sample_closed_deck_worlds(
-        self, requests: Sequence[tuple[int, Deck, int, Sequence[int]]]
+        self, requests: Sequence[tuple[int, int, Sequence[int]]]
     ) -> list[tuple[int, int, list[GameSnapshot]] | None]: ...
     def slot_metadata(self, mask: Sequence[bool]) -> list[SnapshotMetadata | None]: ...
     def load_slots_into_buffers(
@@ -983,6 +983,7 @@ class PlayerTurnHistory:
     """What one player has done this turn."""
 
     attacked: bool
+    attacked_player_or_planeswalker: bool
     permanents_sacrificed: int
     land_entered: bool
     cards_drawn: int
