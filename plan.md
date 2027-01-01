@@ -107,29 +107,17 @@ Passes when:
 
 - Pass 1 complete in `e779f3bf9d` — published `standard/corpus-v1` (87/88 admitted, 45/14/28 by split, minimum distances 36/5, 83 tests passed). `manabot/recipes/standard_corpus.py` returns `deck_source, deck_schedule = build_standard_training_roster(corpus, limited_anchor_sets=ANCHOR_SETS if mixed else ())`; group sizes (113, 14899, 7859, 11825, 9633). Use the lowest admitted deck ID per cluster for balanced eval and all 23 admitted labels for audit.
 
-### Pass 2: Matched-compute training experiment & dual-eval declaration (`experiments/standard_warm_start.py`)
-- Create `experiments/standard_warm_start.py`:
-  - `Config(tla_trophy.Config)` with `arm: Literal["warm-standard-pure", "warm-standard-mix", "cold-standard"]`, `use_pretrained: bool = True`, `updates=4000`, `checkpoint_every=50`, `checkpoint_every_seconds=3600.0`, `max_training_seconds=14_400.0`.
-  - `build_settings(config, pretrained=...)`:
-    - `W384L12_P6`, `DecisionSettings(max_actions=64, action_overflow="first-legal")`, `batch_closure="exact-quota"`, `checkpoint_weights="ema"`, `checkpoint_learner=False`.
-    - Fresh WSD schedule: `warmup_transitions=25 * DECISIONS_PER_UPDATE`, `WsdSchedule(peak_lr=1e-4, final_lr=1e-5)` plateau, `decision_schedule=LearnerDecisionSchedule(transitions=LARGE.updates * DECISIONS_PER_UPDATE)`. `cold-standard`: `tau_scale=0.1, tau_power=0.3`. Warm arms: `tau_scale=PARENT_TAU, tau_power=0.0` (`PARENT_TAU = 0.0067`, the `geo-fast` u2500 endpoint).
-    - `warm-standard-pure`: 100% Standard (`train`, 113 tier-weighted entries), `pretrained=run.input("pretrained")`.
-    - `warm-standard-mix`: 80% Standard + 20% Limited (`FDN, TLA, FIN, VOW` at 5% each, `same_group_prob=1.0`), `pretrained=run.input("pretrained")`.
-    - `cold-standard`: 100% Standard, `pretrained=None`.
-  - `training_jobs()`: 3 arms × 2 seeds `(40901, 40902)`, `Resources(vram_gb=20, ram_gb=16, vcpus=4)`, `max_hours=5.0`, `max_usd=Decimal("2.45")` (`$14.70 <= $15` cap), pinned `GEO_FAST_U2500` + `standard_corpus_input()` + Limited `corpus_input(...)` inputs.
-  - `eval_jobs(state)`:
-    - In-meta Standard (64 balanced cross-component deals over the 22 `train` clusters) vs `geo-fast-u2500` and `native-v4` (+ arm-vs-arm endpoint H2H).
-    - Held-out Standard unseen archetypes (64 deals over `Dimir Aggro`, `Orzhov Amalia`, `UW Control` vs each other & in-meta field) vs `geo-fast-u2500` and `native-v4`.
-    - Held-out Standard late-event (64 balanced cross-component deals over the 22 late components) vs `geo-fast-u2500` and `native-v4`.
-    - Limited retention (`TLA, FDN, DFT`, 64 held-out deals/set, `MSH` excluded) vs `geo-fast-u2500` and `native-v4`.
-    - Each run is seated at two checkpoints: the largest u50 update all six runs reached (primary, matched learner decisions) and its own 4.0h endpoint (secondary). All seatings use closed decklists and swapped seats.
-    - Every Standard seating carries archetype + macro tags (`arch:<slug>`, `macro:<bucket>`). Conclusions are drawn at macro-bucket resolution; per-archetype rows (~a dozen games per seed) are descriptive only.
-  - `report()` wired to `experiments/reports/standard_warm_start.md`.
-  - Local `audit` entry point: full-metagame `admit_decklists` table + `>= 64` neural `geo-fast-u2500` MLX games under `action_overflow="error"` vs `512`. The `$0` zero-shot baseline is the pinned-parent seatings in `eval_jobs`, played with `etude eval`; smoke is `etude smoke`.
-- Write `tests/training/test_standard_warm_start.py` with only what breaks when the feature breaks (`experiments/AGENTS.md` rules out a per-experiment schedule suite): a pretrained start from a published policy leaves Adam empty and counts at zero; warm arms' `rates()` return `PARENT_TAU` at transitions 0 and at the horizon while LR warms up from 0; the mix roster never pairs Standard with Limited; no `MSH` in any input or seating.
-- **Gate:** `uv run --no-sync etude check experiments/standard_warm_start.py && uv run --no-sync python -m pytest tests/training/test_standard_warm_start.py -q && uv run --no-sync etude smoke experiments/standard_warm_start.py`.
+- Pass 2 built in `6f019d37ba`, `9ea55bc911`, `52a657ce2` — AdamW at 0.01 decay, six jobs ($14.70), paired panels, report, audit CLI. Real cached parent rebind, rates, grid, 64 unique pairs/set (DFT rotates after 50), replay, CPU parity, package boundaries, public API, Ruff and Etude check passed. Three local single-update Etude training runs and smoke report passed. Finish the smoke eval below before the MLX run.
 
 ### Pass 3: `$0` M4 Max full-metagame safety audit, zero-shot baseline, and reader-first report
+- Finish CPU smoke using the three retained Etude runs, after RAM/build check. The split smoke from experiments/AGENTS.md avoids GitHub source-ref publication. No source ref was published. At 17:25 local two large rustc builds were still active and only ~9 GiB was free, less than the required 16 GiB reserve. Do not start a second evaluation or stop another checkout's builds.
+```sh
+export ETUDE_TRACK_DIR="$PWD/.runs/standard_warm_start-smoke/track"
+export ETUDE_OUTPUT_DIR="$PWD/.runs/standard_warm_start-smoke/out"
+ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=cpu OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run --no-sync etude smoke experiments/standard_warm_start.py --step eval --step report --source "$ETUDE_TRACK_DIR"
+unset ETUDE_TRACK_DIR ETUDE_OUTPUT_DIR
+```
+- Use a separate precreated study directory and track dir for full eval. The pretraining comparison has three 64-deal Standard panels, 768 crossed games. Use the `plays` rows with seat 0, excluding train pilots in the unseen panel (170 unseen-pilot games). The question, expectation and cap are committed in `experiments/reports/standard_warm_start.md`. Keep the launch quote separate from authorization. No GPU rentals.
 - Verify host safety (`pgrep` no concurrent MLX evals, `>= 16 GiB` free RAM).
 - Run `audit` with `ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1`:
   - Full 88-deck admission table (maindeck & sideboard) and archetype weight table.
@@ -173,3 +161,7 @@ For `ship-review`; none blocks the outcome.
 - **Settled surface naming (`manabot/recipes/standard_corpus.py`):** Expose both `admit_standard_corpus(corpus, *, include_sideboard=False)` (returning admitted + rejected breakdown for `audit` and tests) and `playable_standard_decks(corpus, split=None, *, include_sideboard=False)` (returning `tuple[StandardDeck, ...]`, mirroring `playable_population_pools`).
 - **Settled `audit` vs `etude eval` boundary:** `audit` runs only the 88-deck `admit_decklists` table and `>= 64`-game neural `geo-fast-u2500` overflow/token-error probe (`action_overflow="error"` vs `512`), writing JSON under `--out`. The `$0` zero-shot `geo-fast-u2500` vs `native-v4` baseline across the three Standard splits is played by `etude eval` over the pinned-parent seatings in `eval_jobs(state)` (Pass 3 still records both into `experiments/reports/standard_warm_start.md`).
 - **Open design question (pre-launch budget vs `4.0h` window):** `max_usd=Decimal("2.45")` (`$14.70 <= $15.00`) conflicts with `4.0h` active time (`4.5h` billed) at ceiling prices on `rp-l40s-p2` (~`$0.68/h` -> ~`$3.06`) or `rp-pro6000-s8` (~`$0.69/h` -> ~`$3.11`). Before launching, if `etude launch --quote` exceeds `$2.45/run`, should we (a) reduce `max_training_seconds` (e.g. `3.25h`–`3.5h`) to stay under `$15.00`, (b) raise `max_usd` to `~$3.10/run` (`~$18.60` total, within the `$25` repo cap) to keep `4.0h`, or (c) target `vast-4090-s2` only when quoted `<= $0.54/h`? (Alongside existing open approval item `questions.md` #7: holding `PARENT_TAU = 0.0067` vs resetting `tau` to `0.1` on warm arms.)
+
+## Pass 2 implementation findings
+
+The standing learner creates Adam, contrary to the AdamW assumption above. A fresh pretrained policy alone cannot select AdamW. Extend the internal damped learner settings and self-play construction to select AdamW with 0.01 decoupled weight decay across all arms. This supersedes the self_play.py exclusion, keeping existing recipes on Adam. The new learning field serializes explicitly. Legacy Adam digests and saved settings remain resumable. Etude smoke overrides configuration only and still verifies declared inputs before training, so offline execution needs the parent bytes in the Manabot cache alongside the corpora.
