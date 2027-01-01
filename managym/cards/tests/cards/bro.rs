@@ -3713,6 +3713,48 @@ mod compositions {
         assert!(castable(&mut s, card));
     }
 
+    /// The grant belongs to the exiled card: a real cast moves it out of
+    /// exile, so nothing is left to play afterwards.
+    #[test]
+    fn soul_partition_real_cast_spends_the_exile_grant() {
+        let mut s = five_color_setup(&["Soul Partition", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = s.game().state.permanents[mine].as_ref().unwrap().object;
+        cast_at(
+            &mut s,
+            "Soul Partition",
+            "1W",
+            Some(Target::Permanent(mine)),
+        );
+        s.set_player_mana_pool(0, "2R");
+        cast_card(&mut s, card);
+        assert_ne!(zone_of(&s, card), Some(ZoneType::Exile));
+        settle_all(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").len() >= 1);
+    }
+
+    /// A stolen permanent is still owned by its owner: exiling your own card
+    /// under an opponent's control is not an opponent-owned card, so no tax.
+    #[test]
+    fn soul_partition_on_your_stolen_permanent_has_no_tax() {
+        let mut s = five_color_setup(&["Soul Partition", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = s.game().state.permanents[mine].as_ref().unwrap().object;
+        s.game_mut().state.permanents[mine]
+            .as_mut()
+            .unwrap()
+            .controller = PlayerId(1);
+        cast_at(
+            &mut s,
+            "Soul Partition",
+            "1W",
+            Some(Target::Permanent(mine)),
+        );
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        s.set_player_mana_pool(0, "2R");
+        assert!(castable(&mut s, card), "owner pays no {{2}} tax");
+    }
+
     /// CR 107.3: X is announced once and read by every mode that names it.
     #[test]
     fn mishras_command_deals_x_damage_and_pumps_x_with_haste() {
