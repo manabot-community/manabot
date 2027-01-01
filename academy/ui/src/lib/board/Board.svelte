@@ -85,7 +85,7 @@
   import {
     partitionPlanOf, partitionWords, sanitizePartitionDraft, swapPiles, toggleCardPile,
   } from './partition';
-  import { offerText, primaryLabel, promptHint, promptLine } from './prompt';
+  import { offerChoiceLabel, offerText, primaryLabel, promptHint, promptLine } from './prompt';
   import { recentMarks, boardLines, turnOwners, type Endpoint, type RecentMarks } from './recent';
   import Plate from './Plate.svelte';
   import DeckTracker from './DeckTracker.svelte';
@@ -220,6 +220,12 @@
     /** Walk pace: Study (1.4 s, default), Quick (0.7 s), or Off. */
     walkPace?: WalkPace;
     onwalkpace?: (pace: WalkPace) => void;
+    /** Destination for the top-left brand link (defaults to `/games` locally, `/` in hosted mode). */
+    brandHref?: string;
+    /** Show the History link in the top bar (hidden when global history is disabled). */
+    showHistoryLink?: boolean;
+    /** The review sheet shares the reference column and floats over a narrow board. */
+    sidebar?: { content: Snippet; onclose?: () => void };
   }
 
   let {
@@ -227,6 +233,7 @@
     presentation, thinking, choosingSeat, ribbonSeat = null, openHand = null, openHands = false, workStarted, interrupted, branch = '', payment = null, onpreview = () => {}, onact, pending = false, onpassturn = () => {},
     since: sinceGiven, history: historyGiven, onjump, currentMove = null, cursorSeq = null, cursorScope = 'line', replayWalk = null, stepBoardsError = null, onclearcursor,
     evidence = null, moveMarks, shownMoves, heading = null, bottom, strip, notices, result, menu, bar, chips = [], historyHref = '/games',
+    brandHref = '/games', showHistoryLink = true, sidebar,
     group = null, groupPreview, ongroupact, groupRejection = null, ondismissgrouprejection, stepBoards = [],
     autoTap = false, fullControl = 'off', ontoggleautotap, onfullcontrol, onautotap,
     walkPace = 'study', onwalkpace,
@@ -234,7 +241,6 @@
 
   const live = $derived(onact !== undefined);
   const recording = $derived(connection === null);
-
   // Cards read the recorded policy for their own offers.
   setContext(EVIDENCE, () => evidence);
 
@@ -1178,12 +1184,45 @@
   // A history name belongs to the track the rail reads and the line of play, not the drawn seat: rotating keeps it.
   const historyScope = $derived(`${historyGiven?.scope ?? presentation.scope}|${branch}`);
   // The panels a decision's cards are shown in; a past board (rewound cursor) or finished game shows none.
-  const trayShown = $derived(view.tray.length > 0 && !finished && !arrangeGroup && !partitionGroup && activeCursor === null);
+  const decision = $derived(projection.decision_context);
+  const stage = $derived.by(() => {
+    if (finished || activeCursor !== null) return null;
+    if (arrangeGroup && activeArrangeDraft) return 'arrange';
+    if (recording || activeGroup || !(live || pending) || !view.list.length || decision?.actor !== projection.agent.player_index) return null;
+    switch (decision.stage) {
+      case 'opening_hand':
+      case 'opening_bottom':
+      case 'scry':
+      case 'surveil':
+        return decision.stage;
+      case 'mode':
+      case 'trigger_mode':
+      case 'resolution_mode':
+        return 'mode';
+      default:
+        return null;
+    }
+  });
+  const opening = $derived(stage === 'opening_hand' || stage === 'opening_bottom');
+  const bottoming = $derived(stage === 'opening_bottom');
+  const placedCount = $derived(bottoming && decision?.mulligans != null && decision.remaining != null
+    ? decision.mulligans - decision.remaining : 0);
+  const stageTitle = $derived.by(() => {
+    if (!stage) return '';
+    const source = decision?.source?.label;
+    if (opening) return bottoming ? `Put ${decision?.mulligans ?? 'cards'} on the bottom` : 'Opening hand';
+    if (stage === 'mode') return line;
+    const title = arrangeSummary?.title ?? (stage === 'surveil' ? 'Surveil' : 'Scry');
+    return [title, source].filter(Boolean).join(' · ');
+  });
+  let foldedFrame = $state<string | null>(null);
+  const stageFolded = $derived(stage !== null && foldedFrame === frame.frame_hash);
+  const trayShown = $derived(!stage && view.tray.length > 0 && !finished && !arrangeGroup && !partitionGroup && activeCursor === null);
   const partitionShown = $derived(partitionGroup !== null && !finished && activeCursor === null);
-  const arrangeShown = $derived(arrangeGroup !== null && activeArrangeDraft !== null && !finished && activeCursor === null);
+
   const offered = $derived(offeredCards(
     outsideCards(board, trayShown),
-    arrangeShown && arrangeGroup ? arrangeGroup.items : partitionShown && partitionGroup ? partitionGroup.items : [],
+    stage === 'arrange' && arrangeGroup ? arrangeGroup.items : partitionShown && partitionGroup ? partitionGroup.items : [],
   ));
   const permanents = $derived(new Map([...boardProjection.agent.battlefield, ...boardProjection.opponent.battlefield].map(permanent => [permanent.id, permanent])));
   const boardNames = $derived(new Map([...permanents].map(([id, permanent]) => [id, permanent.name ?? 'permanent'])));
@@ -1312,7 +1351,7 @@
    * Play keeps the whole hand's depth clear under your rows, so the hand that is always out covers no land.
    * It is given back only with no card held: a last card being announced is on the stack, and still in hand.
    */
-  const handWell = $derived(tucked || board.you.player.hand.length === 0 ? 0 : handHeight);
+  const handWell = $derived(tucked || opening || board.you.player.hand.length === 0 ? 0 : handHeight);
   /** Each half's height, px: the board less your hand's well, split evenly. A plate under `PLATE_COMPACT` tightens so it does not scroll. */
   const halfHeight = $derived(boardHeight > 0 ? (boardHeight - handWell) / 2 : Infinity);
   const PLATE_COMPACT = 215;
@@ -1522,6 +1561,7 @@
       ? [
           { key: '← →', does: 'Step back or forward' },
           { key: 'Shift ← →', does: 'Previous or next decision' },
+          { key: '[ ]', does: 'Previous or next key moment' },
           { key: 'Home End', does: 'Start or end of the game' },
           { key: 'Space', does: 'Play or pause' },
           { key: 'Tab', does: 'Next region: fields, hand, stack, choices, moves' },
@@ -1544,10 +1584,6 @@
   ]);
   let keysOpen = $state(false);
   let keysButton = $state<HTMLButtonElement | null>(null);
-  const openingHandDecision = $derived(
-    frame.projection.decision_context?.stage === 'opening_hand'
-      || frame.offers.some(offer => offer.label === 'Keep hand' || offer.label === 'Mulligan'),
-  );
   let myDeckOpen = $state(false);
   let oppDeckOpen = $state(false);
   let lastAutoTappedHash = '';
@@ -1577,8 +1613,8 @@
   const selfTracker = $derived(buildSelfTracker(boardProjection.agent, trackerFaces, trackerDefNames));
   const oppTracker = $derived(buildOpponentTracker(boardProjection.opponent, trackerFaces, trackerDefNames));
   const anyTrackerOpen = $derived(myDeckOpen || oppDeckOpen);
-  /** The reference column left of the board: the docked inspect pane, then the open deck trackers. */
-  const sidebarOpen = $derived(anyTrackerOpen || inspectMode === 'dock');
+  let referenceSidebar = $state<HTMLElement>();
+  const sidebarOpen = $derived(anyTrackerOpen || inspectMode === 'dock' || Boolean(sidebar));
 
   function toggleBothTrackers(): void {
     const next = !anyTrackerOpen;
@@ -1665,6 +1701,12 @@
     }
     if (event.key === '?') { event.preventDefault(); keysOpen = !keysOpen; return; }
     if (event.key === 'Escape' && keysOpen) { closeKeys(); return; }
+    if (event.key === 'Escape' && !event.defaultPrevented && sidebar?.onclose && referenceSidebar
+      && getComputedStyle(referenceSidebar).position === 'absolute') {
+      event.preventDefault();
+      sidebar.onclose();
+      return;
+    }
     if (event.key === 'Escape' && strip?.open) { strip.ontoggle(); return; }
     if (event.key === 'Escape' && anyTrackerOpen) { myDeckOpen = false; oppDeckOpen = false; return; }
     if (event.key === 'Escape' && live && armed !== null) { armed = null; return; }
@@ -1698,7 +1740,7 @@
       const inHistoryOrWalk = event.target instanceof HTMLElement && event.target.closest('.log, .walk-bar') !== null;
       if (inHistoryOrWalk) event.preventDefault();
       if (!inHistoryOrWalk && ownsSpace(event.target)) return;
-      if (activeGroup) { event.preventDefault(); confirmGroup(); return; }
+      if (activeGroup) { event.preventDefault(); if (!stageFolded) confirmGroup(); return; }
       if (view.primary && live) { event.preventDefault(); act(view.primary); }
     }
   }
@@ -1719,10 +1761,10 @@
     if (sheet?.open && !(event.target instanceof Node && sheet.contains(event.target))) sheet.open = false;
   }} />
 
-<div class="game" class:dragging class:with-sidebar={sidebarOpen} data-testid="game" data-action-space={frame.action_space} data-live={live} data-thinking={thinking !== null}
+<div class="game" class:dragging class:with-sidebar={sidebarOpen} class:with-review-sidebar={Boolean(sidebar)} data-testid="game" data-action-space={frame.action_space} data-live={live} data-thinking={thinking !== null}
   data-turn={turnNumber} data-step={turnStep} data-turn-owner={yourTurn ? 'you' : 'opponent'} style:--plate={`${PLATE_WIDTH}px`} bind:this={root}>
   <header class="topbar chrome-bar">
-    <a href="/games" class="brand" aria-label="Manabot Academy · Games">Manabot Academy</a>
+    <a href={brandHref} class="brand" aria-label={brandHref === '/' ? 'Manabot · Play' : 'Manabot Academy · Games'}>{brandHref === '/' ? 'Manabot' : 'Manabot Academy'}</a>
     <p class="matchup type-caption" data-testid="deck-names">
       <span class="text-ink">{you.name}</span>{#if you.deck}<span class="text-ink-3">{' · '}{you.deck}</span>{/if}
       <span class="text-ink-3">{' vs '}</span>
@@ -1754,7 +1796,7 @@
       {#if anyTrackerOpen}<button type="button" class="chip type-caption" data-testid="chip-decks" title="Click to hide the deck lists" onclick={toggleBothTrackers}>Decks<span class="x" aria-hidden="true">×</span></button>{/if}
       {#if inspectMode === 'dock'}<button type="button" class="chip type-caption" data-testid="chip-preview" title="Click to show card previews beside the card again" onclick={toggleInspect}>Preview pinned<span class="x" aria-hidden="true">×</span></button>{/if}
       {#if bar}{@render bar()}{/if}
-      <a class="bar-link type-caption" href={historyHref}>History</a>
+      {#if showHistoryLink}<a class="bar-link type-caption" href={historyHref}>History</a>{/if}
       <details class="game-menu" bind:this={sheet}>
         <summary class="btn btn-ghost btn-sm" data-testid="game-menu">Settings</summary>
         <div class="menu-panel" role="region" aria-label="Settings">
@@ -1785,7 +1827,8 @@
   </header>
 
   {#if sidebarOpen}
-    <aside class="sidebar" aria-label="Inspected card and deck trackers" data-testid="reference-sidebar">
+    <aside class="sidebar" bind:this={referenceSidebar} aria-label="Review sheet, inspected card, and deck trackers" data-testid="reference-sidebar">
+      {#if sidebar}{@render sidebar.content()}{/if}
       {#if inspectMode === 'dock'}{@render dock()}{/if}
       {#if oppDeckOpen}
         <DeckTracker title={oppTracker.mode === 'opponent-open' ? (opponent.deck ?? `${said}'s deck`) : `${said} · seen`} view={oppTracker} faces={trackerFaces} side="opponent" onclose={() => { oppDeckOpen = false; }} />
@@ -1827,7 +1870,9 @@
     </section>
     <!-- After the halves, so a ribbon is drawn over the rows it covers when it is out. -->
     {@render ribbon('top', 'opponent', topSide, `${possessive(said)} hand`)}
-    {@render ribbon('bottom', 'you', board.you, !tucked || you.name === 'You' ? 'Your hand' : `${possessive(players.you)} hand`)}
+    {#if !opening}
+      {@render ribbon('bottom', 'you', board.you, !tucked || you.name === 'You' ? 'Your hand' : `${possessive(players.you)} hand`)}
+    {/if}
     {#if trayShown}
       <!-- What is offered from outside the board floats beside the battlefield, clear of both hands. -->
       <div class="tray" class:above-hand={!tucked && handWell > 0 && ribbonOut('opponent', topSide.hand)} role="group" aria-label="Choices from outside the board" data-testid="tray">{@render trayItems()}</div>
@@ -1911,18 +1956,102 @@
       </div>
     {/if}
 
-    {#if arrangeGroup && activeArrangeDraft && arrangeShown}
-      <ArrangePanel
-        group={arrangeGroup}
-        draft={activeArrangeDraft}
-        {live}
-        {pending}
-        ready={groupReady}
-        refused={activeRefusal}
-        onchange={updateArrangeDraft}
-        onconfirm={confirmGroup}
-        onpreviewcard={previewDecisionCard}
-      />
+    {#if stage}
+      <section use:region={{ across: !recording }} class="decision-stage" class:folded={stageFolded}
+        aria-label={stageTitle} data-testid="decision-stage" data-stage={stage}>
+        {#if stageFolded}
+          <button type="button" class="btn btn-secondary btn-sm" onclick={() => (foldedFrame = null)}>Show {stageTitle}</button>
+        {:else}
+          <header class="stage-head">
+            <div>
+              <h2 class="type-display">{stageTitle}</h2>
+              <p class="type-caption text-ink-2">
+                {#if bottoming}
+                  Click a card to send it down, deepest first. Each click is final.
+                  {#if decision?.remaining != null} · {placedCount} of {decision.mulligans} placed{/if}
+                {:else if opening}
+                  {board.you.hand.length} {board.you.hand.length === 1 ? 'card' : 'cards'}
+                  {#if decision?.mulligans != null} · {decision.mulligans || 'no'} {decision.mulligans === 1 ? 'mulligan' : 'mulligans'} taken{/if}
+                  · {projection.turn.active_player_id === projection.agent.id ? 'You play first' : 'Opponent plays first'}
+                {:else if stage === 'arrange'}
+                  {arrangeGroup?.kind === 'order_library' ? 'Place cards in draw order.' : 'Click a placed card to switch sides.'}
+                  Nothing moves until you confirm.
+                {:else}
+                  {decision?.instruction}
+                {/if}
+              </p>
+            </div>
+            <button type="button" class="fold type-caption" onclick={() => { hush(); foldedFrame = frame.frame_hash; }}>Look at the board</button>
+          </header>
+
+          {#if stage === 'arrange' && arrangeGroup && activeArrangeDraft}
+            <ArrangePanel group={arrangeGroup} draft={activeArrangeDraft} {live} {pending}
+              ready={groupReady} refused={activeRefusal} onchange={updateArrangeDraft}
+              onconfirm={confirmGroup} onpreviewcard={previewDecisionCard} />
+          {:else if opening}
+            {@const hand = board.you.hand}
+            {@const count = hand.length + (bottoming ? placedCount + 1 : 0)}
+            {@const gap = bottoming && yourRows.width < 800 ? 4 : 8}
+            <!-- Leave the panel margins and padding clear, plus the library divider when bottoming. -->
+            {@const available = yourRows.width - 58 - (bottoming ? 25 : 0)}
+            {@const width = handFan(count, available, { min: 60, max: bottoming ? 84 : 100 }, gap).card}
+            <div class="spread" style:--card-gap={`${gap}px`}>
+              {#each hand as item (item.card.id)}
+                <div class="dealt">
+                  <BoardCard name={item.card.name} shape="stage" {width} card={item.card} offers={item.offers} {live}
+                    asked={pointedObjectIds.has(item.card.id)}
+                    onactivate={element => activate(item.card.name, item.offers, element)}
+                    onpreview={element => previewCard(element ? item.card : null, element)} />
+                  {#if bottoming && item.offers.length === 1}<kbd>{item.offers[0].number}</kbd>{/if}
+                </div>
+              {/each}
+              {#if bottoming}
+                <div class="placed">
+                  <p class="type-label text-ink-2">{width < 80 && !placedCount ? 'Bottom' : 'Bottom of library'}</p>
+                  {#each { length: placedCount } as _, i}
+                    {@const definition = projection.agent.known_library?.[projection.agent.library_count - 1 - i]}
+                    {@const name = definition != null ? projection.definition_names?.[definition] : null}
+                    {#if name}<BoardCard {name} shape="stage" {width} travel={false} />{/if}
+                  {/each}
+                  <span class="next-card type-caption text-ink-3" style:width={`${width}px`}>{placedCount + 1}<br />next card</span>
+                </div>
+              {/if}
+            </div>
+            {#if !bottoming}
+              <div class="answers">
+                {#each view.list as placed (placed.offer.id)}
+                  <div class="answer">
+                    <button type="button" class="btn btn-secondary" data-offer-id={placed.offer.id} disabled={!live || pending} onclick={() => act(placed)}>
+                      <kbd>{placed.number}</kbd>{placed.offer.label}
+                    </button>
+                    {#if placed.offer.label === 'Mulligan' && decision?.mulligans != null}
+                      <span class="type-caption text-ink-3">New {Math.min(7, hand.length + projection.agent.library_count)}, then bottom {decision.mulligans + 1}</span>
+                    {/if}
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          {:else}
+            {@const source = decision?.source}
+            {@const card = stage === 'mode' ? source && cards.get(source.display_id) : view.tray.find(item => item.card)?.card}
+            {@const name = stage === 'mode' ? source?.label : card?.name}
+            <div class="mode-stage">
+              {#if name}
+                <BoardCard {name} width={132} {card} travel={false}
+                  onpreview={element => previewCard(element && card ? card : null, element)} />
+              {/if}
+              <div class="modes">
+                {#each view.list as placed (placed.offer.id)}
+                  <button type="button" class="btn btn-secondary" data-offer-id={placed.offer.id} disabled={!live || pending} onclick={() => act(placed)}>
+                    {#if placed.number <= 9}<kbd>{placed.number}</kbd>{/if}
+                    <span><ManaText text={offerChoiceLabel(placed, view.list, projection)} /></span>
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {/if}
+        {/if}
+      </section>
     {/if}
 
     {#if finished}
@@ -1992,7 +2121,7 @@
   </div>
 
   <div class="rail-slot" id="rail-choices">
-    <Rail {view} stack={board.stack} {frame} {live} {line} {hint} {primaryText} {status} {whose} {thinking} {opponentChoosing} {workStarted} {interrupted} {canPassTurn} {history}
+    <Rail staged={stage !== null} {view} stack={board.stack} {frame} {live} {line} {hint} {primaryText} {status} {whose} {thinking} {opponentChoosing} {workStarted} {interrupted} {canPassTurn} {history}
       opponentName={said} onact={act} onpassturn={passTurn} {paymentNote} onpointoffer={placed => point(placed ? [placed] : null)}
       onstack={onStack} {stackSources} drop={snapped?.kind === 'entry' ? snapped.id : undefined} oninspect={show} {notices} over={finished}
       {evidence} {moveMarks} {shownMoves} {onjump} {recording} {currentMove}
@@ -2044,7 +2173,7 @@
                   onpointerdown={steady ? event => pressHand(event, item) : undefined}>
                   <BoardCard name={item.card.name} width={lay.card} slice={lay.covered && index < count - 1 ? lay.step : null} card={item.card} offers={item.offers} {live}
                     bar={edge === 'bottom' && !steady ? 'head' : 'foot'} asked={board.asked.has(item.card.id)}
-                    dim={away || (steady && acting && !openingHandDecision && item.offers.length === 0) ? 'hand' : null} travel={!away}
+                    dim={away || (steady && acting && item.offers.length === 0) ? 'hand' : null} travel={!away}
                     onactivate={element => activate(item.card.name, item.offers, element)}
                     onpreview={element => previewCard(element ? item.card : null, element)} />
                 </div>
@@ -2303,14 +2432,19 @@
    */
   .game {
     --layer-lines: 1; --layer-panel: 2; --layer-drag: 3;
+    --topbar-height: 40px;
+    --play-columns: [board] minmax(0, 1fr) [rail] clamp(250px, 21vw, 300px);
     position: fixed; inset: 0; z-index: 10; display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(250px, 21vw, 300px);
-    grid-template-rows: 40px minmax(0, 1fr) auto auto;
+    grid-template-columns: var(--play-columns);
+    grid-template-rows: var(--topbar-height) minmax(0, 1fr) auto auto;
     background: var(--bg); color: var(--text);
   }
   /* Reference on the left (the inspected card, the decks), the board in the middle, the game's present on the right. */
   .game.with-sidebar {
-    grid-template-columns: 256px minmax(0, 1fr) clamp(250px, 21vw, 300px);
+    grid-template-columns: 256px var(--play-columns);
+  }
+  .game.with-review-sidebar {
+    grid-template-columns: 272px var(--play-columns);
   }
   .sidebar {
     grid-row: 2 / span 2;
@@ -2321,6 +2455,20 @@
     flex-direction: column;
     border-right: 1px solid var(--border);
     background: var(--bg-surface);
+  }
+  @media (width < 1120px) {
+    .game.with-review-sidebar { grid-template-columns: var(--play-columns); }
+    /* Keep the result card and other board panels behind the sheet. */
+    .with-review-sidebar .board { isolation: isolate; }
+    .with-review-sidebar .sidebar {
+      grid-area: auto;
+      position: absolute;
+      inset: var(--topbar-height) auto 0 0;
+      width: min(320px, 88vw);
+      border-right-color: var(--border-strong);
+      box-shadow: var(--shadow-sheet);
+      z-index: var(--layer-panel);
+    }
   }
   /* The inspect pane holds two fifths of the column whatever card it shows, so the trackers under it never move as you hover; they share the rest and scroll inside. */
   .sidebar > :global(*) { flex: 1 1 0; min-height: 0; }
@@ -2342,18 +2490,17 @@
   .cursor-sep, .esc-now { flex: none; }
   .esc-now { font: inherit; min-height: 0; color: var(--text-secondary); text-decoration: underline dotted; cursor: pointer; }
   .esc-now:hover { color: var(--text); }
-  .stops-slot { grid-row: 4; grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) clamp(250px, 21vw, 300px); }
+  .stops-slot { grid-row: 4; grid-column: 1 / -1; display: grid; grid-template-columns: var(--play-columns); }
   .right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
   .connection { color: var(--warning-text); }
 
   /* Tucked ribbons peek by their name bar (`--peek-face`) or card back (`--peek-back`); the rows keep `--peek-face` clear so gliding moves nothing. */
   .board {
     --peek-face: 46px; --peek-back: 40px;
-    grid-row: 2; grid-column: 1;
+    grid-row: 2; grid-column: board;
     position: relative; min-height: 0; min-width: 0; display: grid;
     transition: grid-template-rows var(--motion-move) var(--motion-move-ease);
   }
-  .game.with-sidebar .board { grid-column: 2; }
   /* One row the half's own height: a tall plate scrolls inside it rather than growing the rows past the half. */
   .half { display: grid; grid-template-columns: var(--plate) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; border-bottom: 1px solid var(--border); background: var(--bg-muted); }
   .half :global(.plate) { border-right: 1px solid var(--border); }
@@ -2529,7 +2676,7 @@
     background: var(--bg-surface); box-shadow: var(--shadow-raised);
     animation: appear var(--motion-fast) ease-out;
   }
-  .partition-panel.folded { top: auto; bottom: calc(var(--hand-well) + 10px); left: auto; right: 12px; transform: none; width: auto; max-height: none; padding: 6px; }
+  .decision-stage.folded, .partition-panel.folded { top: auto; bottom: calc(var(--hand-well) + 10px); left: auto; right: 12px; transform: none; width: auto; max-height: none; padding: 6px; }
   .partition-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .partition-head .fold { flex: none; color: var(--text-secondary); }
   .partition-head .fold:hover { color: var(--text); }
@@ -2564,12 +2711,10 @@
   .attack-target { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .attack-target .attack-who { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .attack-target select { max-width: 55%; padding: 2px 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg-field); color: var(--text); }
-  .rail-slot { min-height: 0; grid-row: 2 / span 2; grid-column: 2; }
-  .game.with-sidebar .rail-slot { grid-column: 3; }
+  .rail-slot { min-height: 0; grid-row: 2 / span 2; grid-column: rail; }
   .strip-toggle { font: 14px/20px var(--font-sans); color: var(--text-secondary); white-space: nowrap; }
   .strip-toggle:hover { color: var(--text); }
-  .bottom { grid-row: 3; grid-column: 1; min-width: 0; border-top: 1px solid var(--border); background: var(--bg-surface); }
-  .game.with-sidebar .bottom { grid-column: 2; }
+  .bottom { grid-row: 3; grid-column: board; min-width: 0; border-top: 1px solid var(--border); background: var(--bg-surface); }
 
   .menu {
     position: fixed; z-index: 300; min-width: 220px; max-width: 320px; padding: 8px; display: grid; gap: 2px;
@@ -2621,6 +2766,30 @@
   .setting, .group :global(.setting) { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; line-height: 20px; cursor: pointer; }
   .setting small, .group :global(.setting small) { display: block; font-size: 12px; line-height: 16px; color: var(--text-tertiary); }
   .setting input, .group :global(.setting input) { flex: none; accent-color: var(--accent); }
+
+  .decision-stage {
+    position: absolute; left: calc(50% + var(--plate) / 2); top: 46%; transform: translate(-50%, -50%);
+    z-index: var(--layer-panel); width: max-content; max-width: calc(100% - var(--plate) - 24px);
+    max-height: 88%; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px;
+    padding: 16px; border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+    background: var(--bg-surface); box-shadow: var(--shadow-raised);
+  }
+  .decision-stage[data-stage="arrange"] { width: 564px; }
+  .stage-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+  .stage-head .fold { flex: none; color: var(--text-secondary); text-decoration: underline dotted; }
+  .stage-head .fold:hover { color: var(--text); }
+  .spread, .answers, .placed { display: flex; flex-wrap: wrap; gap: var(--card-gap, 8px); justify-content: center; }
+  .spread { padding-top: 8px; align-items: start; }
+  .dealt, .answer { display: grid; gap: 4px; justify-items: center; }
+  .answers { gap: 12px; align-items: start; }
+  .answer .btn { min-width: 148px; min-height: 38px; }
+  .placed { position: relative; border-left: 1px solid var(--border); margin-left: 8px; padding-left: 16px; }
+  .placed p { position: absolute; bottom: calc(100% + 4px); white-space: nowrap; }
+  .next-card { aspect-ratio: 63 / 88; display: grid; place-items: center; text-align: center; border: 1px dashed var(--border-strong); border-radius: var(--radius-card); }
+  .mode-stage { display: flex; gap: 16px; align-items: center; }
+  .modes { display: grid; gap: 8px; max-width: 420px; }
+  .modes .btn { justify-content: start; text-align: left; white-space: normal; height: auto; min-height: 38px; padding-block: 6px; }
+  .modes span { font: 400 16px/24px var(--font-serif); }
 
   .death-layer { position: absolute; inset: 0; pointer-events: none; z-index: var(--layer-panel); overflow: hidden; }
   .death-travel {

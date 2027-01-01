@@ -96,11 +96,11 @@
 </section>
 
 <style>
-  .transport { display: flex; align-items: center; gap: 10px; padding: 4px 12px; min-width: 0; }
+  .transport { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; row-gap: 2px; padding: 4px 10px; min-width: 0; }
   .center-slot { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
   .buttons { display: flex; gap: 4px; flex: none; }
-  .play { min-width: 56px; }
-  .scrub { position: relative; flex: 1 1 auto; min-width: 120px; padding-bottom: 12px; }
+  .play { min-width: 52px; }
+  .scrub { position: relative; flex: 1 1 84px; min-width: 72px; padding-bottom: 12px; }
   .scrub input { width: 100%; display: block; accent-color: var(--accent); }
   .ticks { position: absolute; left: 8px; right: 8px; bottom: 0; height: 12px; pointer-events: none; }
   .ticks i { position: absolute; top: 0; }

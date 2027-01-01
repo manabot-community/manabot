@@ -1042,6 +1042,12 @@ pub struct DecisionContextView {
     pub recent_facts: Vec<String>,
     pub actor: u8,
     pub stage: String,
+    /// Mulligans taken by the chooser, including the current redraw.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mulligans: Option<usize>,
+    /// Cards still to put on the bottom from this redraw.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remaining: Option<usize>,
     pub instruction: String,
     #[serde(deserialize_with = "deserialize_required_nullable")]
     pub source: RequiredNullable<DecisionObjectView>,

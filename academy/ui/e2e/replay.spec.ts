@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 // The replay route once had a frozen-DOM bug (a legacy component reading a
 // runes store): the recording list, board and position counter never updated
@@ -88,4 +88,169 @@ test('replay animate mode walks move beats with the table walk bar and returns c
   expect(new URL(page.url()).searchParams.get('animate')).toBeNull();
 
   expect(pageErrors, `page errors: ${pageErrors.join('\n')}`).toEqual([]);
+});
+
+async function openSampleReview(page: Page) {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  // The regular Play test server runs in full mode. Only the Hub needs hosted setup.
+  if (process.env.ACADEMY_MODE !== 'hosted') {
+    await page.route('**/api/mode', route => route.fulfill({ json: { mode: 'hosted' } }));
+    await page.route('**/api/opponents', route => route.fulfill({
+      json: { opponents: [], default_opponent: 'random' },
+    }));
+  }
+  await page.goto('/');
+  const sample = page.getByRole('link', { name: 'See a reviewed game', exact: true });
+  await expect(sample).toBeVisible({ timeout: 15_000 });
+  await sample.click();
+  const sheet = page.getByTestId('review-sheet');
+  await expect(sheet).toBeVisible({ timeout: 15_000 });
+  return sheet;
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`sample review follows a key moment and returns from its line in ${colorScheme} mode`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ colorScheme });
+    const starts: string[] = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && request.url().endsWith('/analyses')) starts.push(request.url());
+    });
+    const sheet = await openSampleReview(page);
+    await expect(page).toHaveURL(/\/replay\?.*review=1/);
+    const moment = sheet.getByTestId('review-moment-item').filter({ hasText: 'Differs' }).first();
+    await moment.click();
+    await expect(moment).toHaveAttribute('aria-current', 'step');
+    const position = page.url();
+    await sheet.getByRole('button', { name: 'See its line' }).click();
+    const line = page.getByTestId('agent-line');
+    await expect(line).toBeVisible();
+    await line.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(line.getByTestId('line-move').nth(1)).toHaveAttribute('aria-current', 'step');
+    await line.getByTestId('line-return').click();
+    await expect(line).toBeHidden();
+    await expect(moment).toHaveAttribute('aria-current', 'step');
+    await expect(page).toHaveURL(position);
+    expect(starts).toEqual([]);
+  });
+}
+
+test('review floats below 1120px without resizing the board or transport', async ({ page }) => {
+  await page.setViewportSize({ width: 1120, height: 768 });
+  const sheet = await openSampleReview(page);
+  const sidebar = page.getByTestId('reference-sidebar');
+  const board = page.getByTestId('game-board');
+  const transport = page.getByTestId('replay-transport');
+  const toggle = page.getByTestId('toggle-review-sheet');
+  await expect(sidebar).toHaveCSS('width', '272px');
+  expect(await board.boundingBox()).toMatchObject({ x: 272, width: 598 });
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeVisible();
+
+  await page.setViewportSize({ width: 1119, height: 768 });
+  await expect(sidebar).toHaveCSS('position', 'absolute');
+  expect(await sidebar.boundingBox()).toEqual({ x: 0, y: 40, width: 320, height: 728 });
+  const layout = () => Promise.all([board.boundingBox(), transport.boundingBox()]);
+  const open = await layout();
+  for (const box of open) expect(box).toMatchObject({ x: 0, width: 869 });
+
+  const hide = sheet.getByRole('button', { name: 'Hide', exact: true });
+  await hide.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(toggle).toBeFocused();
+  expect(await layout()).toEqual(open);
+
+  await toggle.click();
+  await page.getByTestId('keys-hint').click();
+  await expect(page.getByTestId('keys-sheet')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('keys-sheet')).toBeHidden();
+  await hide.click();
+  await expect(sheet).toBeHidden();
+  await expect(toggle).toBeFocused();
+});
+
+test('the review slide-over stays above the game result', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const sheet = await openSampleReview(page);
+  await page.keyboard.press('End');
+  const result = page.getByTestId('result-card');
+  await expect(result).toBeVisible();
+  const box = (await result.boundingBox())!;
+  const overlap = { x: box.x + 10, y: box.y + box.height / 2 };
+  const sheetOnTop = await sheet.evaluate((element, { x, y }) =>
+    element.contains(document.elementFromPoint(x, y)), overlap);
+  expect(sheetOnTop).toBe(true);
+});
+
+test('a shared review reopens the selected decision and plays on from there', async ({ page }) => {
+  const sheet = await openSampleReview(page);
+  const playOn = page.getByTestId('play-on');
+  const first = await playOn.getAttribute('href');
+  await page.getByRole('button', { name: 'Next decision' }).click();
+  await expect(playOn).not.toHaveAttribute('href', first!);
+  await expect(playOn).toBeVisible();
+  const decision = await playOn.getAttribute('href');
+  const current = new URL(page.url());
+  await sheet.getByRole('button', { name: 'Copy link' }).click();
+  await expect(sheet.getByRole('button', { name: 'Copied' })).toBeVisible();
+  const link = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+  expect(link.origin).toBe(current.origin);
+  expect(Object.fromEntries(link.searchParams)).toEqual({
+    trace: current.searchParams.get('trace'), review: '1', position: current.searchParams.get('position'),
+  });
+
+  await page.keyboard.press('Home');
+  await expect(playOn).toHaveAttribute('href', first!);
+  await page.goto(link.href);
+  await expect(sheet).toBeVisible();
+  await expect(playOn).toHaveAttribute('href', decision!);
+  const turn = await page.getByTestId('turn-number').textContent();
+  await playOn.click();
+  await page.getByTestId('start-played-from').click();
+  await expect(page.getByTestId('action-option').first()).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByTestId('turn-number')).toHaveText(turn!);
+
+  // A live game id grants resume access, and closed lists stay private.
+  const active = new URL(page.url()).searchParams.get('game');
+  await page.goto(`/replay?trace=${active}&review=1`);
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Copy link' })).toHaveCount(0);
+  await expect(sheet.getByText('Decklists', { exact: true })).toHaveCount(0);
+  await expect(playOn).toHaveCount(0);
+});
+
+test('post-game decklists copy and save the selected main deck and sideboard', async ({ page }) => {
+  const sheet = await openSampleReview(page);
+  const panel = sheet.getByRole('tabpanel');
+  await expect(panel).toHaveCount(0);
+  await sheet.getByText('Decklists', { exact: true }).click();
+  await expect(panel.getByRole('heading')).toHaveText('GW Allies');
+  await sheet.getByRole('tab', { name: 'Yours' }).press('ArrowRight');
+  await expect(sheet.getByRole('tab', { name: 'Manabot’s' })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.getByRole('heading')).toHaveText('UR Lessons');
+  await expect(panel.getByRole('table', { name: 'Main deck · 41' })).toContainText('Tiger-Seal');
+  await expect(panel.getByRole('table', { name: 'Sideboard · 3' })).toContainText('Firebending Lesson');
+  await panel.getByRole('button', { name: 'Copy list' }).click();
+  await expect(panel.getByRole('button', { name: 'Copied' })).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain('9 Island\n');
+  expect(copied).toContain('Sideboard\n1 Accumulate Wisdom\n1 Firebending Lesson\n');
+  // A shared game can use the same name as a different list in this browser.
+  await page.evaluate(() => localStorage.setItem('academy.imported-decks', JSON.stringify([
+    { id: 'ur-lessons', name: 'UR Lessons', filename: 'mine.txt', source: '40 Island\n' },
+  ])));
+  await panel.getByRole('button', { name: 'Save to My decks' }).click();
+  await expect(panel.getByRole('button', { name: 'Saved to My decks' })).toBeVisible();
+  await sheet.getByRole('tab', { name: 'Yours' }).click();
+  await expect(panel.getByRole('button', { name: 'Save to My decks' })).toBeVisible();
+  await sheet.getByRole('link', { name: 'New game' }).click();
+  await page.getByRole('tab', { name: 'My decks (2)' }).click();
+  await expect(page.getByRole('radio', { name: '2 · UR Lessons' })).toBeChecked();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('academy.imported-decks')!));
+  expect(saved[0].source).toBe(copied);
+  expect(saved[1].source).toBe('40 Island\n');
+  await page.getByTestId('hosted-opponent-deck').selectOption('mirror');
+  await page.getByTestId('hosted-start').click();
+  await expect(page.getByTestId('action-option').first()).toBeEnabled({ timeout: 15_000 });
 });

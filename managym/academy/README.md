@@ -177,8 +177,10 @@ opponent's as card backs plus rules-revealed cards, or full face-up cards while
 Open hands is on) and a rail holding the stack, the decision and every legal
 offer by number. Off-board offers such as Lessons sit in a board-level tray.
 `yourHand` says how the bottom hand behaves: `"out"` (Play)
-keeps it out all the time, in depth the battlefield reserves under your rows,
-and takes drags from it; `"tucked"` (Watch, Review and **See its line**) tucks
+shows the opening hand once on the centre table for mulligans and bottoming,
+then reserves space under your rows for the hand and takes drags from it.
+The table also shows modes and library arrangements. Lowering it leaves the
+decision and any draft intact. `"tucked"` (Watch, Review and **See its line**) tucks
 both hands over a fixed two-half battlefield, and the active seat's glides in
 with its offers and recorded probabilities on those cards. `boardView` places
 each offer once in that list and anchors it to its card or player when
@@ -564,8 +566,8 @@ choice to the end of the next turn (`LINE_TURNS`), the end of the game,
 line request for an unread decision returns HTTP 409. A recurrent policy is asked at each of its seat's earlier decisions so it has its
 history (raising `AnalysisStop` if warmup hits capacity). Each step returns the
 seat's own `decision_surface_view`; the opponent's actions are named only for a
-complete game. The line is computed per request in the real game's world and
-never saved. Key moments are derived in the client from the analysis
+complete game. Outside the bundled sample, lines are computed per request
+and never saved. Key moments are derived in the client from the analysis
 (`keyMoments`), never drawing a "moved" moment across an unread row.
 
 ### Resuming and playing on from a decision
@@ -584,9 +586,30 @@ prefix. Missing policy load refuses without marking divergence (leaving the
 game unfinished); engine divergence refuses with
 `"no longer plays as recorded at step N"` and marks `record_diverged`.
 
+**Copy link** opens Review at the selected position. With no position,
+`/replay?trace=<id>&review=1` opens at the beginning. Hosted Play offers
+sharing and **Play on from here** only for completed games. Keep unfinished
+game addresses private because the id also allows resuming play.
+
+`GET /api/traces/{id}/decklists` requires a stored `completed` game in both
+hosted and full mode. Review requests it when **Decklists** opens. Each
+entry in `seats` follows native seat order and includes the deck name,
+sorted main and sideboard counts, and Arena text rebuilt from those counts.
+Original import files and metadata stay private.
+
+`GET /api/sample-review` returns `{"trace_id": "<id>"}` or `{"trace_id": null}`.
+The hosted Hub’s **See a reviewed game** link opens a read-only recording
+also available in full mode. Ask mode returns null. The bundled `fixtures/sample-review.json.xz`
+holds a completed game (GW Allies played by the native heuristic against
+Manabot’s hosted UR Lessons, seed 7), its numbers, the hosted policy’s analysis
+and a line for every decision. Review reads these without loading a policy
+or writing to game history. **Play on from here** starts a separate game
+against the current default opponent.
+
 `new_game {"played_from": {"trace_id", "event"}}` starts a new Play game from
-any of the person's deliberate decisions (`actor` hero, not `auto`) of any
-saved played game, finished or unfinished, without in-memory roots. It takes the
+a deliberate decision (`actor` hero, not `auto`) of a saved played game.
+Full mode also accepts unfinished games. Hosted mode requires a completed
+record and uses closed decklists and the current default opponent. Play takes the
 source's setup and seed (`setup_draft` plus the seed), replays the opening steps
 through the Command path (`_play_recorded_prefix`) so the new game has its own
 frames and Command ids, persists the prefix once, and continues against a fresh

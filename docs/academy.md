@@ -496,7 +496,28 @@ just played selected and no confirmation dialog; the game you left stays
 unfinished in **History** with a **Resume** link. Until it is resumed, `/`
 opens setup rather than that game.
 
-To use your own decks, open setup, expand **Import decklist files**
+In hosted play, open **Supported sets & cards** to search by card name
+or browse set counts. Choose a set marked **17Lands** to switch to
+**17Lands Limited** with all colors available.
+
+Choose **Pool builder** to tune a 7-win 17Lands deck from the selected set
+and colors. Select a card to move one copy between the maindeck and sideboard.
+Adjust basic lands with **−** and **+**. The mana curve counts nonlands.
+**Reset to 7-win build** restores the original list, which can have more than
+40 cards. With exactly 40 cards, **Save to My decks** keeps the build in this
+browser, or **Start game** plays it against a random trophy from the same set
+or a **Mirror match**. Changing the set or colors deals a new pool.
+
+Choose **Import deck** to start from a 60-card preset or paste your own
+list. You can edit the cards and check the mana curve before you
+play. With 60 cards in your main deck, **Manabot's deck** defaults to
+**Gauntlet** for both imported and saved lists. Choose an opponent by
+archetype and format. The dated MTGGoldfish link opens the original list.
+For a mirror match, choose **Mirror match** instead. To bring a second list,
+choose **Import opponent deck…**, pick a preset or paste a list, then
+select **Start game**.
+
+In local setup, expand **Import decklist files**
 and check **Use imported decks for the next game**. Upload a UTF-8 `.txt` or
 `.dek` file for both **Your deck** and **Opponent deck**, or paste each list
 into its source box. Write one `count card name` per line, with optional
@@ -509,10 +530,10 @@ the import option to return to bundled decks.
 `managym academy play` starts the same game from the command line
 ([Start in a chosen game](#start-in-a-chosen-game)).
 
-The game fills the window: the board in the centre, your hand as a ribbon of
-cards along its bottom edge, out all the time under your lands, the opponent's
-along the top edge, and a rail with the stack, the current decision and every
-legal choice.
+The game fills the window. Your opening hand appears in the centre of the
+board. Once you keep, your hand sits along the bottom edge under your lands.
+Your opponent’s hand sits along the top. The rail shows the stack, the current
+decision and every legal choice.
 Cards a legal action applies to are raised off the board; clicking one with a
 single action commits it ([controls below](#playing-on-the-board)). Decisions with a single
 legal action are taken for you and never shown. Reloading the page restores the
@@ -699,8 +720,16 @@ completion (`game_over`), hitting the consecutive bot-decision limit
 
 ### Playing on the board
 
-Start a game and look at your hand: the cards you can play now are raised off
-the board with a soft shadow, and the ones you cannot are dimmed.
+Choose **Keep hand** or **Mulligan** on the centre table or press the matching
+number in the rail. After a mulligan, click one card per mulligan to put it
+on the bottom of your library, deepest first. Each click is final. The table
+shows how many you’ve placed, then offers Keep or Mulligan again.
+
+The table also shows spell modes, Scry and Surveil. **Look at the board**
+lowers it without answering. Press **Show** to return to the same decision.
+
+During play, cards you can play are raised off the board with a soft shadow.
+The others are dimmed.
 Click a land to play it; click a spell to cast it, then follow its target and
 payment prompts. A card with exactly one legal action commits that action when
 clicked, and its accessible name says which action that is. A card
@@ -988,7 +1017,8 @@ The rail flows from the past into the present:
   long one is shortened and its full text is the button's accessible name and
   tooltip. Declining, and a combat answer that does not name another creature,
   are rows of the list, never a card, so a click on a card never declines. Each
-  choice is shown once. When some choice is on a card, the list folds from its
+  choice has one row in the rail. The list stays open for the centre table.
+  Otherwise, when some choice is on a card, the list folds from its
   count toggle, and while it is folded those answers are buttons under the
   primary one instead; a decision that is answers alone (a mulligan, a mode,
   yes or no) keeps its list and has no toggle. During a live
@@ -1125,31 +1155,19 @@ appears on that creature and the draft stays open for editing. Press **Confirm**
 (Space) once to commit the entire declaration in a single request: either the
 whole plan lands or none of it does.
 
-**Arranging looked-at cards (Scry, Surveil, OrderLibrary).** Cast a spell with
-Scry 2 and an arrangement panel opens with the two looked-at cards and two
-ordered buckets: **Top of library — drawn first at top** and **Bottom of
-library — top-most at top**. Both cards start unplaced and **Confirm** stays
-disabled until every card is placed. Move and reorder cards with the pointer or
-keyboard, then press **Confirm** once.
+**Arranging looked-at cards (Scry, Surveil, OrderLibrary).** Cards start
+unplaced. Choose a destination under each card. Click a placed card to switch
+sides, or use **×** to unplace it. **Confirm** enables when all cards have a
+destination and the engine accepts the preview. Confirm once to submit.
 
-- **Scry** (2+ cards): remaining cards start unplaced; **Confirm** enables once
-  every card is placed in **Top of library** or **Bottom of library** and the
-  engine preview marks the plan complete. Top cards are drawn first from top to
-  bottom; bottom cards sit on the bottom of your library in the same
-  top-to-bottom reading order (the bottom-most card in the bucket goes on the
-  very bottom of the library).
-- **Surveil** (2+ cards): two buckets, **Keep on top** and **Graveyard**.
-  Remaining cards start in **Keep on top** (matching the engine's decline
-  offer), and the Confirm button names the exact commitment ("Keep all 2 on
-  top", "Put 1 in graveyard, keep 1 on top", "Put all 2 in graveyard"). When two
-  or more cards stay on top, confirming the Surveil immediately opens
-  **OrderLibrary** as its own grouped confirmation.
-- **OrderLibrary** (2+ cards, top or bottom of library): one ordered list
-  headed **Top of library — drawn first at top** or **Bottom of library — drawn
-  first at top**. Remaining cards start unplaced and **Confirm** enables once
-  every card is ordered. A two-card order (such as after keeping two cards with
-  Surveil 2) stays in the arrangement panel even though native trivial-decision
-  skipping resolves the final card automatically.
+- For **Scry**, choose **Top** or **Bottom**. Use the arrows to reorder
+  cards on either side. Read both rows from left to right in draw order.
+  The rightmost card in **Bottom** goes deepest.
+- For **Surveil**, choose **Top** or **Graveyard**. The confirmation button
+  names the exact commitment. Keeping two or more cards on top opens
+  **OrderLibrary** as its own decision.
+- For **OrderLibrary**, click each card in draw order, then use the arrows
+  to adjust the order before confirming. The leftmost card comes first.
 - **PartitionPiles** (2+ cards, e.g., Curator of Destinies): two buckets,
   **Face-up** (revealed to your opponent) and **Face-down** (hidden count only).
   Fact or Fiction reveals both piles and lets the opponent split them. Its
@@ -1775,6 +1793,12 @@ recorded game file** in **History** to open a `.json`, `.jsonl`, `.log`, or
 result card opens it from the first position. Bare `/replay` redirects to
 `/games`.
 
+After a game ends, open **Review sheet** and expand **Decklists** below
+**This game**. Switch between **Yours** and **Manabot’s** to see the original
+main decks and sideboards. **Copy list** copies the selected list as Arena
+text. **Save to My decks** keeps it in this browser so you can play with the
+same cards again, even for a deck dealt from a pool.
+
 Every game you start is recorded as you play. **History** (`/games`) lists
 every game in `traces_dir`, newest first, with search, **Open a recorded game
 file**, and filters for pairing (**Human vs Bot**, **Bot vs Bot**), status
@@ -1801,6 +1825,7 @@ The transport bar sits where live play has your hand's input:
 |---|---|---|
 | **Previous** / **Next** | ← / → | One position back or on |
 | ⇤ / ⇥ | Shift+← / Shift+→ | The previous or next recorded choice |
+| Key moments | `[` / `]` | The previous or next key moment in game order, even when the review sheet is sorted by **Largest** |
 | **Play** / **Pause** | Space | Advance a position per beat, at 1×, 2×, 4× or 16× |
 | Scrubber | arrows when focused | Any position; turns are ticked and choices marked under it |
 | | Home / End | The first or last position |
@@ -1928,8 +1953,9 @@ Differs · 62% on its first choice, 8% on yours** or **Its expected score moved
 48 → 71 by your next decision**. A reading that barely moves, as an untrained
 policy's does, has none.
 
-**See its line**, at any decision the policy read (finished or unfinished),
-plays the policy's first choice there and carries on: the policy's first choice
+Select a **Differs** row in the review sheet and choose **See its line**
+below that moment. The same action is available in the rail at any decision
+the policy read (finished or unfinished). It plays the policy's first choice
 at each of your decisions and your opponent's own choice at theirs, to the end
 of the next turn, the end of the game, its length limit, or **until the board
 exceeded policy capacity** (keeping every move played up to that point). Decisions
@@ -2544,10 +2570,12 @@ uv run --extra dev pytest tests/academy/test_server.py -q
 ```
 
 In a checkout the trained-bot features above are on, because manabot is
-installed in the development environment. `uv run --no-project managym academy` there reports
-`site.missing` unless `ACADEMY_FRONTEND_BUILD` names a static build of
-`academy/ui` (`ACADEMY_STATIC_BUILD=1 npm --prefix academy/ui run build`); the
-released wheel is the one place that build is packaged.
+installed in the development environment. For a static checkout build, run
+`ACADEMY_STATIC_BUILD=1 npm --prefix academy/ui run build`. Academy looks in
+`academy/ui/build` when the wheel has no packaged site. Set
+`ACADEMY_FRONTEND_BUILD` to choose a different build and serve directory.
+`ACADEMY_FRONTEND_DIR` overrides only the served directory. Fly uses it to
+serve the SPA from `/app/frontend` independently of the engine wheel.
 
 A checkout shows [card art](#card-art) the same way an installed package
 does, from the same cache directory. Tests and CI run with

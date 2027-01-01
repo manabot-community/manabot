@@ -12,9 +12,11 @@ from contextlib import ExitStack, suppress
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta, timezone
+from functools import cache
 import hashlib
 import json
 import logging
+import lzma
 import os
 from pathlib import Path
 import random
@@ -25,6 +27,7 @@ from typing import Any, Callable, Literal, TypedDict
 from urllib.parse import urlparse
 
 from fastapi import (
+    Depends,
     FastAPI,
     HTTPException,
     Query,
@@ -32,7 +35,7 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -130,14 +133,24 @@ from .deck_pools import (
     deck_to_source,
     ensure_default_deck_pools,
     is_pool_key,
+    parse_pool_key,
     resolve_deck_pool,
+    sample_deck_payload,
     set_deck_pools,
+)
+from .deck_presets import DECK_PRESETS, DeckPreset
+from .deck_sources import (
+    import_deck_from_url,
+    inspect_decklist_source,
+    search_supported_cards,
+    supported_coverage_summary,
 )
 from .game_setup import continuation_config, setup_draft, shown_setup
 from .numbers import game_numbers
 from .opponent import (
     Opponent,
     catalog_opponent,
+    default_opponent_id,
     opponent_catalog,
     opponent_kind,
     policy_registry,
@@ -298,6 +311,9 @@ SESSION_EXPIRED_END_REASON = "session_expired"
 # Played games kept in memory with no connection, so a script that starts
 # many does not hold every one's Env and opponent until its time is up.
 IDLE_GAMES_KEPT = 8
+HOSTED_POOL_KEY = "pool:held-out"
+DEFAULT_HOSTED_MAX_GAMES = 64
+_HOSTED_ANALYSIS_SEMAPHORE = threading.BoundedSemaphore(2)
 
 
 def _now_utc() -> datetime:
@@ -536,29 +552,41 @@ def _bundled_deck_file(name: str, seat: str) -> dict[str, str]:
     }
 
 
-def _pool_for_side(raw: Any) -> DeckPool | None:
+def _pool_for_side(raw: Any) -> tuple[DeckPool | None, str | None]:
     if not is_pool_key(raw):
-        return None
+        return None, None
+    pool_id, colors = parse_pool_key(raw)
     pool = resolve_deck_pool(raw)
     if pool is None:
         raise ValueError(f"Unknown deck pool {raw!r}.")
-    return pool
+    if colors is not None:
+        # Validate color filter upfront so invalid filters surface clearly.
+        pool.matching(colors)
+    return pool, colors
 
 
 def _resolve_deck_side(
-    raw: Any, seat: str, pool: DeckPool | None, rng: random.Random
+    raw: Any,
+    seat: str,
+    pool: DeckPool | None,
+    colors: str | None,
+    rng: random.Random,
 ) -> dict[str, str]:
     if pool is not None:
-        sampled = pool.sample(rng)
+        sampled = pool.sample(rng, colors=colors)
         return deck_file_payload(sampled.deck, name=sampled.name)
     return _bundled_deck_file(str(raw), seat)
 
 
 def resolve_pool_decks(data: dict[str, Any], *, seed: int | None) -> dict[str, Any]:
-    """Expand ``pool:<id>`` selections and one-sided ``deck_import`` payloads."""
+    """Expand ``pool:<id>`` selections, ``mirror``, and one-sided ``deck_import`` payloads."""
     raw_import = data.get("deck_import")
     raw_hero = data.get("hero_deck", DEFAULT_HERO_DECK_NAME)
     raw_villain = data.get("villain_deck", DEFAULT_VILLAIN_DECK_NAME)
+    villain_mirror = raw_villain == "mirror"
+    hero_mirror = raw_hero == "mirror"
+    if hero_mirror and villain_mirror:
+        raise ValueError("Both seats cannot mirror each other.")
 
     if (is_pool_key(raw_hero) or is_pool_key(raw_villain)) and not deck_pools():
         defaults = ensure_default_deck_pools()
@@ -570,12 +598,30 @@ def resolve_pool_decks(data: dict[str, Any], *, seed: int | None) -> dict[str, A
     if isinstance(raw_import, dict):
         hero_payload = raw_import.get("hero")
         villain_payload = raw_import.get("villain")
-        if (hero_payload is None) == (villain_payload is None):
+        if (
+            hero_payload is not None
+            and villain_payload is not None
+            and not villain_mirror
+            and not hero_mirror
+        ):
             return data
 
-    partial = hero_payload is not None or villain_payload is not None
-    hero_pool = _pool_for_side(raw_hero) if hero_payload is None else None
-    villain_pool = _pool_for_side(raw_villain) if villain_payload is None else None
+    partial = (
+        hero_payload is not None
+        or villain_payload is not None
+        or villain_mirror
+        or hero_mirror
+    )
+    hero_pool, hero_colors = (
+        (None, None)
+        if hero_payload is not None or hero_mirror
+        else _pool_for_side(raw_hero)
+    )
+    villain_pool, villain_colors = (
+        (None, None)
+        if villain_payload is not None or villain_mirror
+        else _pool_for_side(raw_villain)
+    )
     if not partial and hero_pool is None and villain_pool is None:
         return data
 
@@ -588,28 +634,39 @@ def resolve_pool_decks(data: dict[str, Any], *, seed: int | None) -> dict[str, A
         hero_pool is not None
         and villain_pool is not None
         and hero_pool.id == villain_pool.id
+        and hero_colors == villain_colors
     ):
-        hero_named, villain_named = hero_pool.sample_pair(rng)
+        hero_named, villain_named = hero_pool.sample_pair(rng, colors=hero_colors)
         hero_payload = deck_file_payload(hero_named.deck, name=hero_named.name)
         villain_payload = deck_file_payload(villain_named.deck, name=villain_named.name)
     else:
-        if hero_payload is None:
-            hero_payload = _resolve_deck_side(raw_hero, "hero", hero_pool, rng)
-        if villain_payload is None:
-            villain_payload = _resolve_deck_side(
-                raw_villain, "villain", villain_pool, rng
+        if hero_payload is None and not hero_mirror:
+            hero_payload = _resolve_deck_side(
+                raw_hero, "hero", hero_pool, hero_colors, rng
             )
+        if villain_payload is None and not villain_mirror:
+            villain_payload = _resolve_deck_side(
+                raw_villain, "villain", villain_pool, villain_colors, rng
+            )
+        if villain_mirror:
+            villain_payload = dict(hero_payload)
+        if hero_mirror:
+            hero_payload = dict(villain_payload)
 
     resolved: dict[str, Any] = {
         **data,
         "deck_import": {"hero": hero_payload, "villain": villain_payload},
     }
-    for key, pool in (
-        ("hero_deck_pool", hero_pool),
-        ("villain_deck_pool", villain_pool),
+    if villain_mirror:
+        resolved["villain_deck"] = raw_hero
+    if hero_mirror:
+        resolved["hero_deck"] = raw_villain
+    for key, pool, raw_side in (
+        ("hero_deck_pool", hero_pool, raw_hero),
+        ("villain_deck_pool", villain_pool, raw_villain),
     ):
         if pool is not None:
-            resolved[key] = pool.key
+            resolved[key] = str(raw_side) if is_pool_key(raw_side) else pool.key
         elif not partial:
             resolved[key] = None
     return resolved
@@ -1034,6 +1091,8 @@ class GameSession:
                 "seed": str(source["config"]["seed"]),
                 "open_hands": False,
             }
+            if academy_mode() == "hosted" or played_from.trace_id == _SAMPLE_REVIEW_ID:
+                raw_config = _apply_hosted_constraints(raw_config, keep_deal=True)
 
         config = _parse_game_config(raw_config)
         seed = config.seed if config.seed is not None else secrets.randbits(32)
@@ -1368,8 +1427,7 @@ class GameSession:
         return self.current_message()
 
     def _played_from_source(self, raw: Any) -> tuple[PlayedFrom, dict[str, Any]]:
-        """The game to play on from and its stored trace: any saved played
-        game, finished or not, at one of the person's deliberate decisions."""
+        """Only deliberate decisions in saved Play games can start a new game."""
         if (
             not isinstance(raw, dict)
             or not isinstance(raw.get("trace_id"), str)
@@ -1377,7 +1435,16 @@ class GameSession:
         ):
             raise ValueError("played_from needs a game and a decision.")
         trace_id, event = raw["trace_id"], raw["event"]
-        source = self.attempt_store.load(trace_id)
+        if sample := _sample_review(trace_id):
+            source = sample.recording.payload
+        else:
+            if academy_mode() == "hosted":
+                metadata = self.attempt_store.metadata(trace_id)
+                if metadata.get("status") != "completed":
+                    raise ValueError(
+                        "played_from_unavailable: Choose a completed game saved here."
+                    )
+            source = self.attempt_store.load(trace_id)
         if source is None:
             raise ValueError("played_from_unavailable: That game is not saved here.")
         if source["config"].get("watch_players") is not None:
@@ -3169,11 +3236,101 @@ def _request_error(request: object, message: str) -> dict[str, Any]:
     return error
 
 
+def _hosted_max_games() -> int:
+    raw = os.environ.get("ACADEMY_HOSTED_MAX_GAMES")
+    if not raw:
+        return DEFAULT_HOSTED_MAX_GAMES
+    try:
+        value = int(raw)
+    except ValueError:
+        return DEFAULT_HOSTED_MAX_GAMES
+    return max(1, value)
+
+
+def _hosted_default_opponent_fields() -> dict[str, Any]:
+    """Resolve the single best-bot opponent for hosted public play."""
+    registry = policy_registry()
+    default_id = default_opponent_id(registry)
+    if default_id in ("random", "passive"):
+        return {"villain_type": default_id}
+    key = default_id.removeprefix("policy:")
+    descriptor = registry.descriptor(key)
+    return {"villain_type": "policy", "opponent_sha256": descriptor.id}
+
+
+def _is_hosted_allowed_pool(raw: Any) -> bool:
+    if not is_pool_key(raw):
+        return False
+    pool = resolve_deck_pool(raw)
+    return pool is not None and not pool.id.endswith("train")
+
+
+def _apply_hosted_constraints(
+    config: dict[str, Any], *, keep_deal: bool
+) -> dict[str, Any]:
+    """Enforce hosted public-play rules: hosted trophy pools or admitted custom decks vs default bot."""
+    forbidden = ("pitfight", "mirror", "demo", "launch")
+    for field_name in forbidden:
+        if config.get(field_name) is not None:
+            raise ValueError(
+                f"hosted_unsupported: {field_name} is disabled in hosted play."
+            )
+    if config.get("played_from") is not None:
+        # GameSession checks the source and applies these rules to its saved deal.
+        return {"played_from": config["played_from"]}
+    if not keep_deal and not deck_pools():
+        defaults = ensure_default_deck_pools()
+        if defaults:
+            set_deck_pools(defaults)
+    raw_import = config.get("deck_import")
+    has_hero_import = isinstance(raw_import, dict) and raw_import.get("hero") is not None
+    has_villain_import = (
+        isinstance(raw_import, dict) and raw_import.get("villain") is not None
+    )
+
+    opponent_fields = _hosted_default_opponent_fields()
+    sanitized = {
+        key: value
+        for key, value in config.items()
+        if key not in ("opponent_sha256", "villain_sims", "mirror")
+    }
+    sanitized.update(opponent_fields)
+    sanitized["decklists"] = "closed"
+
+    if not keep_deal:
+        hero_choice = sanitized.get("hero_deck")
+        villain_choice = sanitized.get("villain_deck")
+        if not has_hero_import:
+            if hero_choice is None or not _is_hosted_allowed_pool(hero_choice):
+                if is_pool_key(hero_choice):
+                    raise ValueError(f"Unknown hosted deck pool {hero_choice!r}.")
+                if resolve_deck_pool(HOSTED_POOL_KEY) is None:
+                    raise ValueError(
+                        "hosted_pool_unavailable: Hosted limited deck pool is unavailable."
+                    )
+                sanitized["hero_deck"] = HOSTED_POOL_KEY
+        if not has_villain_import:
+            if villain_choice == "mirror":
+                sanitized["villain_deck"] = "mirror"
+            elif villain_choice is None or not _is_hosted_allowed_pool(villain_choice):
+                if is_pool_key(villain_choice):
+                    raise ValueError(f"Unknown hosted deck pool {villain_choice!r}.")
+                if resolve_deck_pool(HOSTED_POOL_KEY) is None:
+                    raise ValueError(
+                        "hosted_pool_unavailable: Hosted limited deck pool is unavailable."
+                    )
+                sanitized["villain_deck"] = HOSTED_POOL_KEY
+        sanitized["seed"] = None
+    return sanitized
+
+
 def _start_config(request: NewGameMessage | RematchMessage) -> dict[str, Any]:
     """The setup a start request asks for. A rematch reads the setup its game
     was played with, as recorded (stops changed during play included)."""
     if isinstance(request, NewGameMessage):
         config = dict(request.config)
+        if academy_mode() == "hosted":
+            return _apply_hosted_constraints(config, keep_deal=False)
         launch_id = config.pop("launch", None)
         if launch_id is None:
             return config
@@ -3199,7 +3356,10 @@ def _start_config(request: NewGameMessage | RematchMessage) -> dict[str, Any]:
         played = GameConfig(**source["config"])
     if played.watch_players is not None:
         raise ValueError("rematch_unavailable: A watched game has no seat of yours.")
-    return continuation_config(setup_draft(played), request.config, request.intent)
+    merged = continuation_config(setup_draft(played), request.config, request.intent)
+    if academy_mode() == "hosted":
+        return _apply_hosted_constraints(merged, keep_deal=True)
+    return merged
 
 
 def _observation_message(recovery: dict[str, Any]) -> dict[str, Any]:
@@ -3299,6 +3459,24 @@ async def _start_game(
             )
         return live
 
+    if academy_mode() == "hosted":
+        _cleanup_expired_games()
+        max_games = _hosted_max_games()
+        if len(LIVE_GAMES) >= max_games:
+            # Reclaim the oldest disconnected game before refusing a new player.
+            idle_candidates = sorted(
+                (live.expires_at, gid)
+                for gid, live in LIVE_GAMES.items()
+                if live.websocket is None and not live.lock.locked()
+            )
+            while len(LIVE_GAMES) >= max_games and idle_candidates:
+                _, victim = idle_candidates.pop(0)
+                evict_game(victim, SESSION_EXPIRED_END_REASON)
+        if len(LIVE_GAMES) >= max_games:
+            raise ValueError(
+                "server_busy: All tables are currently in use; please try again shortly."
+            )
+
     game = _new_game_session()
     live = LiveGame(game, websocket)
     game.work.publish = _work_publisher(live, asyncio.get_running_loop())
@@ -3340,15 +3518,40 @@ def _is_allowed_ws_origin(websocket: WebSocket) -> bool:
     return bool(request_host) and origin_host == request_host
 
 
-def academy_mode() -> Literal["ask", "full"]:
-    """Deployment mode: 'ask' disables live Play so Academy cannot be used to play Magic."""
+def academy_mode() -> Literal["ask", "hosted", "full"]:
+    """Deployment mode:
+    - 'full': local Academy with all play, watch, pitfight, ask, and history tools.
+    - 'hosted': public online play against the default bot with random limited decks.
+    - 'ask': replay-analysis mode disabling live Play.
+    """
     raw = os.environ.get("ACADEMY_MODE", "full").strip().lower()
-    return "ask" if raw == "ask" else "full"
+    if raw == "ask":
+        return "ask"
+    if raw == "hosted":
+        return "hosted"
+    return "full"
 
 
 def _require_full_mode() -> None:
-    if academy_mode() == "ask":
+    mode = academy_mode()
+    if mode == "ask":
         raise HTTPException(403, "play_disabled_in_ask_mode")
+    if mode == "hosted":
+        raise HTTPException(403, "disabled_in_hosted_mode")
+
+
+def _require_not_hosted(code: str = "disabled_in_hosted_mode") -> None:
+    if academy_mode() == "hosted":
+        raise HTTPException(403, code)
+
+
+def _forbid_hosted() -> None:
+    _require_not_hosted()
+
+
+@app.get("/healthz")
+def healthz() -> PlainTextResponse:
+    return PlainTextResponse("ok")
 
 
 @app.get("/api/mode")
@@ -3442,14 +3645,20 @@ async def play_socket(websocket: WebSocket) -> None:
                 if live.websocket is not websocket:
                     await _attach_websocket(live, websocket)
                 game = live.game
-                if isinstance(parsed, ShowAnalysisMessage) and game.trace is not None:
-                    # The first admission of a game's setups takes seconds;
-                    # make it here, off the game lock, so play goes on while it
-                    # runs and `show_analysis` then reads the cached answer.
-                    with suppress(ImportError, OSError, ValueError):
-                        await asyncio.to_thread(
-                            policy_admissions().admitted, game.trace.config.to_rust()
+                if isinstance(parsed, ShowAnalysisMessage):
+                    if academy_mode() == "hosted":
+                        raise ValueError(
+                            "analysis_disabled_in_hosted_mode: Live analysis is disabled in hosted play."
                         )
+                    if game.trace is not None:
+                        # The first admission of a game's setups takes seconds;
+                        # make it here, off the game lock, so play goes on while it
+                        # runs and `show_analysis` then reads the cached answer.
+                        with suppress(ImportError, OSError, ValueError):
+                            await asyncio.to_thread(
+                                policy_admissions().admitted,
+                                game.trace.config.to_rust(),
+                            )
                 running = attached
                 async with live.lock:
                     loop = asyncio.get_running_loop()
@@ -3602,16 +3811,107 @@ def card_image(
 
 @app.get("/api/opponents")
 async def get_opponents() -> dict[str, Any]:
-    return await asyncio.to_thread(opponent_catalog)
+    catalog = await asyncio.to_thread(opponent_catalog)
+    if academy_mode() == "hosted":
+        default_id = catalog.get("default_opponent")
+        opponents = [
+            entry
+            for entry in catalog.get("opponents", [])
+            if entry.get("available")
+            and (
+                entry.get("recommended")
+                or entry.get("sha256") == default_id
+                or f"policy:{entry.get('sha256')}" == default_id
+                or default_id in (entry.get("aliases") or ())
+            )
+        ]
+        if opponents:
+            opponents = [opponents[0]]
+        return {
+            **catalog,
+            "opponents": opponents,
+            "builtins": [] if opponents else catalog.get("builtins", []),
+            "watch_players": [],
+        }
+    return catalog
 
 
-@app.get("/api/deck-pools")
-async def get_deck_pools() -> dict[str, Any]:
+@app.get("/api/deck-presets")
+def get_deck_presets() -> dict[str, tuple[DeckPreset, ...]]:
+    return {"presets": DECK_PRESETS}
+
+
+async def _load_deck_pools() -> None:
     if not deck_pools():
         defaults = await asyncio.to_thread(ensure_default_deck_pools)
         if defaults and not deck_pools():
             set_deck_pools(defaults)
-    return {"pools": deck_pool_catalog()}
+
+
+@app.get("/api/deck-pools", dependencies=[Depends(_load_deck_pools)])
+def get_deck_pools() -> dict[str, Any]:
+    pools = deck_pool_catalog()
+    if academy_mode() == "hosted":
+        pools = [pool for pool in pools if _is_hosted_allowed_pool(pool["key"])]
+    return {"pools": pools}
+
+
+@app.get("/api/deck-pools/{pool_id}/sample", dependencies=[Depends(_load_deck_pools)])
+def sample_deck_pool(pool_id: str, colors: str | None = None) -> JSONResponse:
+    pool = deck_pools().get(pool_id)
+    if pool is None or (
+        academy_mode() == "hosted" and not _is_hosted_allowed_pool(pool.key)
+    ):
+        raise HTTPException(404, "Unknown deck pool.")
+    try:
+        sample = sample_deck_payload(pool, colors)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return JSONResponse(sample, headers={"Cache-Control": "no-store"})
+
+
+_SAMPLE_REVIEW_ID = "sample-tla-7"
+
+
+@dataclass(frozen=True)
+class _SampleReview:
+    recording: Recording
+    metadata: dict[str, Any]
+    numbers: dict[str, Any]
+    analysis: dict[str, Any]
+    lines: dict[str, dict[str, Any]]
+
+
+@cache
+def _load_sample_review() -> _SampleReview:
+    """Keep the public game separate from the writable store and live policies."""
+    path = Path(__file__).with_name("fixtures") / "sample-review.json.xz"
+    with lzma.open(path, "rt", encoding="utf-8") as file:
+        data = json.load(file)
+    attempt = RetainedAttempt(data.pop("trace"), json.dumps(data.pop("world")))
+    return _SampleReview(Recording(_SAMPLE_REVIEW_ID, attempt.trace, attempt), **data)
+
+
+def _sample_review(trace_id: str) -> _SampleReview | None:
+    if trace_id == _SAMPLE_REVIEW_ID and academy_mode() != "ask":
+        return _load_sample_review()
+    return None
+
+
+@app.get("/api/sample-review")
+def get_sample_review() -> dict[str, str | None]:
+    return {"trace_id": None if academy_mode() == "ask" else _SAMPLE_REVIEW_ID}
+
+
+@app.get("/api/coverage")
+def get_coverage() -> dict[str, Any]:
+    """Total supported card definitions and major implemented sets."""
+    return supported_coverage_summary()
+
+
+@app.get("/api/coverage/cards")
+def get_coverage_cards(q: str = "", limit: int = 24) -> dict[str, list[dict[str, Any]]]:
+    return {"cards": search_supported_cards(q, limit=max(1, min(50, limit)))}
 
 
 @app.get("/api/launch/{launch_id}")
@@ -3660,6 +3960,7 @@ async def list_traces(
     limit: int = Query(default=50, ge=1, le=100),
 ) -> list[dict[str, Any]]:
     """Every game in the traces directory, newest first."""
+    _require_not_hosted("history_disabled_in_hosted_mode")
     store = AttemptStore(trace_store.TRACES_DIR / "play.sqlite")
     try:
         # One extra row tells the client whether another page exists.
@@ -3738,6 +4039,8 @@ def save_game_numbers(
 def get_game_numbers(trace_id: str) -> dict[str, Any]:
     """A played game's numbers so far, computed on first read where none are
     saved for its stored steps (null where it does not re-execute here)."""
+    if sample := _sample_review(trace_id):
+        return {"numbers": sample.numbers}
     store = AttemptStore(trace_store.TRACES_DIR / "play.sqlite")
     saved = store.numbers(trace_id)
     if saved is None:
@@ -3763,6 +4066,8 @@ def _live_game_for_trace(trace_id: str) -> LiveGame:
 
 
 def _recording_read(trace_id: str) -> tuple["Recording", dict[str, Any]]:
+    if sample := _sample_review(trace_id):
+        return sample.recording, sample.metadata
     try:
         path = trace_store._trace_path(trace_id, trace_store.TRACES_DIR)
     except ValueError as exc:
@@ -3936,6 +4241,39 @@ def get_recording_index(
     }
 
 
+@app.get("/api/traces/{trace_id}/decklists")
+def get_recording_decklists(trace_id: str) -> dict[str, Any]:
+    """The original deal in native seat order, without private import metadata."""
+    recording, metadata = _recording_read(trace_id)
+    if metadata.get("status") != "completed":
+        raise HTTPException(403, "decklists_require_completed_game")
+    config = recording.payload["config"]
+    if config.get("pitfight") or not all(
+        config.get(f"{role}_deck") for role in ("hero", "villain")
+    ):
+        raise HTTPException(404, "decklists_unavailable")
+
+    def cards(counts: dict[str, int]) -> list[dict[str, Any]]:
+        return [
+            {"count": count, "name": name} for name, count in sorted(counts.items())
+        ]
+
+    seats = []
+    for seat in (0, 1):
+        role = "hero" if seat == recording.starting_human_seat else "villain"
+        name = config.get(f"{role}_deck_name", "custom")
+        deck = managym.Deck(config[f"{role}_deck"], config.get(f"{role}_sideboard", {}))
+        seats.append(
+            {
+                "name": DECK_DISPLAY_NAMES.get(name, name),
+                "main": cards(deck.main),
+                "sideboard": cards(deck.sideboard),
+                "source": deck_to_source(deck),
+            }
+        )
+    return {"seats": seats}
+
+
 @app.get("/api/traces/{trace_id}/positions/{key}")
 def get_recording_position(
     trace_id: str,
@@ -3972,12 +4310,14 @@ def _analysed_attempt(trace_id: str) -> tuple[AttemptStore, RetainedAttempt]:
 @app.get("/api/pitfight/catalog")
 def get_pitfight_catalog() -> dict[str, Any]:
     """The Pitfight pool, basics and preset sides a person may take."""
+    _require_not_hosted()
     return pitfight_catalog()
 
 
 @app.post("/api/pitfight/validate")
 def post_pitfight_validate(draft: dict[str, Any]) -> dict[str, Any]:
     """Check the person's own build; the opponent's build is never read."""
+    _require_not_hosted()
     return validate_pitfight_draft(draft)
 
 
@@ -3985,16 +4325,66 @@ def post_pitfight_validate(draft: dict[str, Any]) -> dict[str, Any]:
 def get_analyses(trace_id: str) -> dict[str, Any]:
     """The game's saved analyses: a read of their rows only, cheap enough to
     follow a running analysis."""
+    if sample := _sample_review(trace_id):
+        return {"analyses": [sample.analysis]}
     store = AttemptStore(trace_store.TRACES_DIR / "play.sqlite")
     if not store.has_attempt(trace_id):
         raise HTTPException(404, "recording_not_found")
     return {"analyses": store.analyses(trace_id)}
 
 
+def _hosted_analysis_policy_id() -> str | None:
+    """Single policy permitted for post-game Review in hosted mode."""
+    registry = policy_registry()
+    default_id = default_opponent_id(registry)
+    if default_id in ("random", "passive"):
+        return None
+    try:
+        descriptor = registry.descriptor(default_id.removeprefix("policy:"))
+    except ValueError:
+        return None
+    return descriptor.id if descriptor.incompatibility is None else None
+
+
 @app.get("/api/traces/{trace_id}/analyses/policies")
 def get_analysis_policies(trace_id: str) -> dict[str, Any]:
     """Who may analyse this game, read once when Review opens: it re-executes
     the game and admits every registered policy."""
+    if sample := _sample_review(trace_id):
+        return {
+            "policies": [],
+            "default": None,
+            "unavailable": None,
+            "events": analysed_events(sample.recording.payload),
+        }
+    if academy_mode() == "hosted":
+        store = AttemptStore(trace_store.TRACES_DIR / "play.sqlite")
+        meta = store.metadata(trace_id)
+        if not meta:
+            raise HTTPException(404, "recording_not_found")
+        if meta.get("status") != "completed":
+            return {
+                "policies": [],
+                "default": None,
+                "unavailable": "Finish the game to unlock Manabot's post-game review.",
+                "events": [],
+            }
+        _, attempt = _analysed_attempt(trace_id)
+        policy_id = _hosted_analysis_policy_id()
+        if policy_id is None:
+            return {
+                "policies": [],
+                "default": None,
+                "unavailable": "No review policy is available.",
+                "events": [],
+            }
+        descriptor = policy_registry().descriptor(policy_id)
+        return {
+            "policies": [{"sha256": descriptor.id, "name": descriptor.name}],
+            "default": descriptor.id,
+            "unavailable": None,
+            "events": analysed_events(attempt.trace),
+        }
     _, attempt = _analysed_attempt(trace_id)
     try:
         choices = analysis_choices(attempt, policy_admissions())
@@ -4017,7 +4407,10 @@ class AnalysisRequest(BaseModel):
 def start_analysis(trace_id: str, request: AnalysisRequest) -> dict[str, Any]:
     """Analyse the human's deliberate decisions of a played game, finished or
     not: the steps stored when asked."""
+    if _sample_review(trace_id):
+        raise HTTPException(403, "sample_review_read_only")
     store, attempt = _analysed_attempt(trace_id)
+    hosted = academy_mode() == "hosted"
     registry = policy_registry()
     try:
         descriptor = registry.descriptor(request.policy)
@@ -4025,11 +4418,19 @@ def start_analysis(trace_id: str, request: AnalysisRequest) -> dict[str, Any]:
         raise HTTPException(404, "analysis_policy_unavailable") from exc
     if descriptor.base_policy is not None:
         raise HTTPException(409, "analysis_by_search_refused")
-    choices = analysis_choices(attempt, policy_admissions())
-    if choices.unavailable or all(
-        policy["sha256"] != descriptor.id for policy in choices.policies
-    ):
-        raise HTTPException(409, choices.unavailable or "analysis_policy_unavailable")
+    if hosted:
+        meta = store.metadata(trace_id)
+        if meta.get("status") != "completed":
+            raise HTTPException(403, "analysis_requires_completed_game")
+        allowed_id = _hosted_analysis_policy_id()
+        if allowed_id is None or descriptor.id != allowed_id:
+            raise HTTPException(403, "analysis_policy_not_allowed_in_hosted_mode")
+    else:
+        choices = analysis_choices(attempt, policy_admissions())
+        if choices.unavailable or all(
+            policy["sha256"] != descriptor.id for policy in choices.policies
+        ):
+            raise HTTPException(409, choices.unavailable or "analysis_policy_unavailable")
     config = GameConfig(**attempt.trace["config"])
     events = analysed_events(attempt.trace)
     final_seat = trace_store.human_seat_at(attempt.trace, None)
@@ -4058,9 +4459,15 @@ def start_analysis(trace_id: str, request: AnalysisRequest) -> dict[str, Any]:
         )
 
         def run() -> None:
+            acquired = False
             try:
+                if hosted:
+                    _HOSTED_ANALYSIS_SEMAPHORE.acquire()
+                    acquired = True
                 run_analysis(store, analysis, attempt, None, runners)
             finally:
+                if acquired:
+                    _HOSTED_ANALYSIS_SEMAPHORE.release()
                 with _ANALYSING_LOCK:
                     _ANALYSING.discard(trace_id)
 
@@ -4083,8 +4490,19 @@ class LineRequest(BaseModel):
 def see_line(trace_id: str, analysis_id: str, request: LineRequest) -> dict[str, Any]:
     """The analysing policy's line from one of its decisions (`agent_line`):
     its first choice played, then the policy and the game's opponent on to the
-    end of the next turn. Computed on each request; nothing is saved."""
+    end of the next turn. Only the public sample has precomputed lines."""
+    if sample := _sample_review(trace_id):
+        if analysis_id != sample.analysis["id"]:
+            raise HTTPException(404, "analysis_not_found")
+        saved_line = sample.lines.get(str(request.event))
+        if saved_line is None:
+            raise HTTPException(404, "line_decision_not_analysed")
+        return saved_line
     store, attempt = _analysed_attempt(trace_id)
+    if academy_mode() == "hosted":
+        meta = store.metadata(trace_id)
+        if meta.get("status") != "completed":
+            raise HTTPException(403, "analysis_requires_completed_game")
     saved = next((a for a in store.analyses(trace_id) if a["id"] == analysis_id), None)
     if saved is None:
         raise HTTPException(404, "analysis_not_found")
@@ -4170,6 +4588,7 @@ def watch_work(trace_id: str) -> dict[str, Any]:
 
 @app.post("/api/watch/import")
 def import_game_watch(payload: dict[str, Any]) -> dict[str, Any]:
+    _require_not_hosted()
     from .watch import import_game
 
     try:
@@ -4194,7 +4613,7 @@ class ImportedArenaLog(TypedDict):
     id: str
 
 
-@app.post("/api/watch/import/arena-log")
+@app.post("/api/watch/import/arena-log", dependencies=[Depends(_forbid_hosted)])
 def import_arena_log_watch(payload: ArenaLogImport) -> ArenaLogGames | ImportedArenaLog:
     from managym.arena_card_table import read_card_table
     from managym.arena_log_reader import read_arena_games
@@ -4247,7 +4666,7 @@ def get_ask_policies() -> dict[str, Any]:
     return ask_policies()
 
 
-@app.post("/api/ask/17lands")
+@app.post("/api/ask/17lands", dependencies=[Depends(_forbid_hosted)])
 def import_seventeenlands(payload: AskSeventeenLandsRequest) -> dict[str, Any]:
     from urllib.error import HTTPError, URLError
 
@@ -4364,7 +4783,7 @@ def import_seventeenlands(payload: AskSeventeenLandsRequest) -> dict[str, Any]:
     }
 
 
-@app.post("/api/traces/{trace_id}/ask")
+@app.post("/api/traces/{trace_id}/ask", dependencies=[Depends(_forbid_hosted)])
 def ask_trace_position(trace_id: str, request: AskPositionRequest) -> dict[str, Any]:
     from .ask import ask_position
 
@@ -4382,7 +4801,7 @@ def ask_trace_position(trace_id: str, request: AskPositionRequest) -> dict[str, 
         raise HTTPException(409, str(exc)) from exc
 
 
-@app.post("/api/traces/{trace_id}/ask/line")
+@app.post("/api/traces/{trace_id}/ask/line", dependencies=[Depends(_forbid_hosted)])
 def ask_trace_line(trace_id: str, request: AskPositionRequest) -> dict[str, Any]:
     from .ask import ask_line
 
@@ -4393,6 +4812,21 @@ def ask_trace_line(trace_id: str, request: AskPositionRequest) -> dict[str, Any]
         raise HTTPException(409, str(exc)) from exc
     except managym.AgentError as exc:
         raise HTTPException(409, str(exc)) from exc
+
+
+_DECK_URL_IMPORT_SEMAPHORE = threading.BoundedSemaphore(4)
+
+
+class DeckInspectPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source: str = Field(max_length=managym.MAX_DECKLIST_BYTES)
+    name: str | None = Field(default=None, max_length=120)
+    filename: str = Field(default="deck.txt", max_length=255)
+
+
+class DeckUrlImportPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(min_length=1, max_length=2048)
 
 
 @app.post("/api/decklists/validate")
@@ -4414,6 +4848,29 @@ def validate_decklists(payload: DeckImportInput) -> dict[str, Any]:
         "ruleset": managym.DEVELOPMENT_RULESET,
         "card_digest": world["card_digest"],
     }
+
+
+@app.post("/api/decklists/inspect")
+def inspect_decklist(payload: DeckInspectPayload) -> dict[str, Any]:
+    """Normalize and inspect a decklist with card coverage, colors, and mana curve."""
+    return inspect_decklist_source(
+        payload.source, name=payload.name, filename=payload.filename
+    )
+
+
+@app.post("/api/decks/import-url")
+async def import_deck_url(payload: DeckUrlImportPayload) -> dict[str, Any]:
+    """Fetch a public decklist from MTGGoldfish, Archidekt, or 17Lands (or guide Moxfield paste)."""
+    if not _DECK_URL_IMPORT_SEMAPHORE.acquire(blocking=False):
+        raise HTTPException(
+            429, "Too many deck imports in progress. Try again in a moment."
+        )
+    try:
+        return await asyncio.to_thread(import_deck_from_url, payload.url)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+    finally:
+        _DECK_URL_IMPORT_SEMAPHORE.release()
 
 
 def _previewed_game(game_id: str, stale: str) -> LiveGame:

@@ -500,6 +500,8 @@ export interface DecisionContextView {
   recent_facts: string[];
   actor: number;
   stage: string;
+  mulligans?: number;
+  remaining?: number;
   instruction: string;
   source: DecisionObjectView | null;
   targets: DecisionTargetView[];

@@ -1176,7 +1176,14 @@ def redact_observation(observation: dict[str, Any]) -> None:
             **{
                 key: value
                 for key, value in context.items()
-                if key not in {"paid", "copy_order", "retarget", "life_cost"}
+                if key not in {
+                    "paid",
+                    "copy_order",
+                    "retarget",
+                    "life_cost",
+                    "mulligans",
+                    "remaining",
+                }
             },
             "source": None,
             "targets": [],

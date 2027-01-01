@@ -10,18 +10,22 @@
    * same board, and "Next key moment" walks the analysis's key moments.
    *
    * The address is the state: `trace`, `position`, `near` (0, 1 or chooser),
-   * `view` (acting or spectator), plus `review` to start from the first
-   * position. Without a `trace` there is nothing to replay: History opens.
+   * `view` (acting or spectator), plus `review` to open the sheet at the
+   * addressed position or the beginning of the game.
    * The replay store owns the read cursor and Watch production;
    * this page only binds them to the board.
    */
   import { recordedDeckLabel } from '$lib/decks';
+  import { friendlyDeckName } from '$lib/hosted-games';
+  import { modeStore } from '$lib/mode.svelte';
   import { goto, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { tick, untrack, type Snippet } from 'svelte';
   import WorkStatus from '$lib/components/WorkStatus.svelte';
+  import ReviewSheet from '$lib/components/ReviewSheet.svelte';
   import Board from '$lib/board/Board.svelte';
   import Transport from '$lib/board/Transport.svelte';
+  import { buildDecisionComparison, buildReviewCurve, buildReviewMoments, keyMomentShortcuts } from '$lib/review-sheet';
   import { buildHistory, hasTrackHistory, legacyMoveHistory, type CursorScope, type HistoryTurn } from '$lib/board/history';
   import { prefersReducedMotion } from '$lib/board/motion';
   import { gameResult } from '$lib/board/result';
@@ -32,15 +36,19 @@
   import { analysisStatus, byEvent, firstChoice, keyMoments, scoreName, type AgentLine, type Analysis, type AnalysisChoices } from '$lib/analysis';
   import { agreement, duration, estimateArc, numberRows, playOrDraw, seatColumnLabel, type GameNumbers } from '$lib/numbers';
   import { createReplayStore } from '$lib/replay.svelte';
+  import type { RecordedDecks } from '$lib/recording';
   import { createPresentationPlayer } from '$lib/presentation.svelte';
   import type { PlayerIdentity } from '$lib/player-identity';
   import type { ExperienceFrame } from '$lib/types';
 
   const replayStore = createReplayStore();
   const presentation = createPresentationPlayer();
+  const hosted = $derived(modeStore.mode === 'hosted');
   let perspective = $state<Perspective>(0);
   let replayMode = $state<ReplayMode>('step');
   let stripOpen = $state(page.url.searchParams.get('strip') === '1');
+  let reviewSheetOpen = $state(page.url.searchParams.has('review'));
+  let reviewToggle = $state<HTMLButtonElement>();
   let loaded = '';
   let lastHistoryKey = '';
   /** Sub-step cursor (event seq) inside a recorded `consequences` transition's kept `boards`. */
@@ -59,7 +67,8 @@
   const retrySearch = $derived(!!index?.mirror_retry && (index.mirror_retry.code.startsWith('search_') || index.mirror_retry.code.startsWith('mirror_')));
   const atLiveEdge = $derived(replayStore.selected === positions.length - 1 && current?.key === selectedKey);
   // The analysing policy's line from one decision, drawn in place of the recording.
-  let line = $state.raw<{ line: AgentLine; base: ExperienceFrame; from: number } | null>(null);
+  type LineTrigger = 'see-line' | 'review-see-line' | 'ask-see-line';
+  let line = $state.raw<{ line: AgentLine; base: ExperienceFrame; trigger: LineTrigger } | null>(null);
   let lineAt = $state(0);
   let lineBusy = $state(false);
   const locked = $derived(!!line || lineBusy);
@@ -97,7 +106,9 @@
   const saidAt = (seat: 0 | 1, hero: 0 | 1 = currentHero): string => saidOf(pilotAt(seat, hero));
   const deckOf = (seat: number): string | null => {
     const player = index?.players.find(candidate => candidate.seat === seat);
-    return player?.deck ? recordedDeckLabel(player.deck, player.deck_name) : null;
+    if (!player?.deck) return null;
+    const raw = recordedDeckLabel(player.deck, player.deck_name);
+    return hosted ? friendlyDeckName(raw) : raw;
   };
 
   // ———————————————— What the board draws
@@ -243,6 +254,14 @@
   const numbersRows = $derived(numbers ? numberRows(numbers, numbersFirstSeat) : []);
   const arc = $derived(analysis ? estimateArc(analysis, seatSwaps) : null);
 
+  async function loadDecklists(): Promise<RecordedDecks> {
+    const seat = startingHeroSeat;
+    const { seats } = await replayStore.api<{ seats: RecordedDecks }>(
+      `/api/traces/${encodeURIComponent(loaded)}/decklists`,
+    );
+    return [seats[seat], seats[otherSeat(seat)]];
+  }
+
   async function loadNumbers(id: string): Promise<void> {
     numbers = null;
     if (!played) return;
@@ -334,9 +353,33 @@
   // ———————————————— Key moments and its line
 
   const moments = $derived(analysis ? keyMoments(analysis, seatSwaps) : []);
-  const positionOf = (event: number): number => positions.findIndex(position => position.kind === 'choice' && position.event === event);
   const momentHere = $derived(current?.kind === 'choice' ? moments.find(moment => moment.event === current.event) ?? null : null);
-  const nextMoment = $derived(moments.map(moment => positionOf(moment.event)).find(at => at > replayStore.selected) ?? null);
+  const canSeeLine = $derived(!line && analysedHere !== null && firstChoice(analysedHere) !== null);
+  const canShowReviewSheet = $derived(Boolean(played && index && !index.watch && !index.pitfight && !hasArenaAsk));
+  const reviewMoments = $derived(buildReviewMoments(moments, positions, analysed));
+  const momentKeys = $derived(keyMomentShortcuts(reviewMoments, replayStore.selected));
+  const prevMoment = $derived(momentKeys['[']);
+  const nextMoment = $derived(momentKeys[']']);
+  const reviewCurve = $derived(analysis ? buildReviewCurve(marks, replayStore.selected, reviewMoments) : null);
+  const decisionOptions = $derived(
+    !branched && analysedHere && recorded
+      ? buildDecisionComparison(recorded, analysedHere, current?.decision?.offer_id ?? null)
+      : [],
+  );
+  const reviewHeadline = $derived.by(() => {
+    if (!index) return 'Review';
+    if (index.status !== 'completed') return 'In progress';
+    if (index.winner === null) return 'Draw';
+    return saidOf(index.winner) === 'You' ? 'Victory' : 'Defeat';
+  });
+  const reviewSubtitle = $derived.by(() => {
+    if (!index) return '';
+    return [
+      numbers ? `${numbers.turns} ${numbers.turns === 1 ? 'turn' : 'turns'}` : null,
+      playOrDraw(heroSeat, startingHeroSeat),
+      duration(index.started_at, index.ended_at),
+    ].filter(Boolean).join(' · ');
+  });
   const lineEnd = $derived.by(() => {
     if (!line) return '';
     const { end, winner } = line.line;
@@ -347,15 +390,17 @@
     return winner === null ? 'to a draw' : winner === lineSeat ? 'to a win for your seat' : `to a win for ${saidOf(1 - heroSeat)}`;
   });
 
-  // Play on from one of the person's decisions in a played game, finished or
-  // not: a new Play game whose moves before it are this game's (`played_from`).
-  // A Pitfight battle is played from its start.
-  const playOnHref = $derived(played && index && !index.pitfight
+  // An unfinished hosted game's id also grants access to resume it.
+  const canShare = $derived(index?.status === 'completed' || modeStore.mode === 'full' && modeStore.loaded);
+  const shareUrl = $derived(canShare && index && current
+    ? `${page.url.origin}/replay?${new URLSearchParams({ trace: index.id, review: '1', position: current.key })}`
+    : null);
+  const playOnHref = $derived(canShare && played && index && !index.pitfight
     && current?.kind === 'choice' && current.event !== undefined
     && current.viewer === humanSeatAt(startingHeroSeat, seatSwaps, current.event)
     ? `/?played_from=${encodeURIComponent(index.id)}&event=${current.event}` : null);
 
-  async function seeLine(): Promise<void> {
+  async function seeLine(trigger: LineTrigger): Promise<void> {
     const id = index?.id;
     if (!id || !analysis || !analysedHere || firstChoice(analysedHere) === null || !recorded) return;
     const base = recorded;
@@ -364,7 +409,7 @@
     try {
       const read = await replayStore.api<AgentLine>(`/api/traces/${encodeURIComponent(id)}/analyses/${encodeURIComponent(analysis.id)}/line`, { event: analysedHere.event });
       if (replayStore.index?.id !== id || replayStore.selected !== from) return;
-      line = { line: read, base, from }; lineAt = 0; linesRead += 1;
+      line = { line: read, base, trigger }; lineAt = 0; linesRead += 1;
     } catch (reason) { analysisError = reason instanceof Error ? reason.message : String(reason); }
     finally { lineBusy = false; }
   }
@@ -380,14 +425,16 @@
         policy: askPolicy || null,
       });
       if (replayStore.index?.id !== id || replayStore.selected !== from) return;
-      line = { line: read, base, from }; lineAt = 0; linesRead += 1;
+      line = { line: read, base, trigger: 'ask-see-line' }; lineAt = 0; linesRead += 1;
     } catch (reason) { askError = reason instanceof Error ? reason.message : String(reason); }
     finally { lineBusy = false; }
   }
   async function returnFromLine(): Promise<void> {
+    const trigger = line?.trigger;
     line = null; lineAt = 0;
     await tick();
-    document.querySelector<HTMLButtonElement>('[data-testid="see-line"]')?.focus();
+    const button = document.querySelector<HTMLButtonElement>(`[data-testid="${trigger}"]`);
+    (button ?? document.querySelector<HTMLButtonElement>('[data-testid="see-line"]'))?.focus();
   }
 
   const ending = $derived(frame && !branched && frame.projection.game_over && index
@@ -416,7 +463,7 @@
 
   $effect(() => {
     const id = page.url.searchParams.get('trace');
-    if (!id) { untrack(() => { void goto('/games', { replaceState: true }); }); return; }
+    if (!id) { untrack(() => { void goto(hosted ? '/' : '/games', { replaceState: true }); }); return; }
     if (id === loaded) return;
     loaded = id;
     untrack(() => { void open(id); });
@@ -443,13 +490,14 @@
     beatQueue = [];
     walkHeld = false;
     pendingAnimateForward = false;
-    // Review starts the game from its first position, whatever was read last.
     const review = params.has('review');
+    const position = params.get('position');
+    reviewSheetOpen = review;
     // The address, then what was last chosen here, then the recording's default (both hands in a Watch).
     const view = params.get('view');
     replayStore.reveal = view !== null ? view === 'spectator' : saved.reveal ?? null;
-    await replayStore.open(id, review ? undefined : params.get('position') ?? saved.key);
-    if (review && replayStore.index) await replayStore.seek(0);
+    await replayStore.open(id, position ?? (review ? undefined : saved.key));
+    if (review && !position && replayStore.selected !== 0) await replayStore.seek(0);
     const near = params.get('near') ?? (saved.near === undefined ? null : String(saved.near));
     perspective = perspectiveOf(near, replayStore.index ?? { players: [] });
     if (replayStore.index?.arena_ask) {
@@ -588,6 +636,7 @@
   $effect(() => {
     if (!current || !index) return;
     const saved = { key: selectedKey, near: perspective, reveal: replayStore.reveal, mode: replayMode };
+    const review = reviewSheetOpen;
     untrack(() => {
       sessionStorage.setItem(`etude.replay.${index.id}`, JSON.stringify(saved));
       const url = new URL(location.href);
@@ -595,7 +644,8 @@
       url.searchParams.set('near', String(saved.near)); url.searchParams.set('view', saved.reveal ? 'spectator' : 'acting');
       if (saved.mode === 'animate') url.searchParams.set('animate', '1');
       else url.searchParams.delete('animate');
-      url.searchParams.delete('review');
+      if (review) url.searchParams.set('review', '1');
+      else url.searchParams.delete('review');
       replaceState(url, {});
     });
   });
@@ -750,6 +800,11 @@
     seek(plan.index);
   }
 
+  function closeReviewSheet(): void {
+    reviewSheetOpen = false;
+    reviewToggle?.focus();
+  }
+
   function onKeydown(event: KeyboardEvent): void {
     if (line && !event.metaKey && !event.ctrlKey && !event.altKey) {
       const last = line.line.steps.length - 1;
@@ -767,6 +822,11 @@
       if (event.shiftKey) decision(direction);
       else if (direction < 0) seek(replayStore.selected - 1);
       else next();
+    } else if (!event.shiftKey && (event.key === '[' || event.key === ']')) {
+      const at = momentKeys[event.key];
+      if (at === null || replayStore.busy) return;
+      event.preventDefault();
+      seek(at);
     } else if (event.key === 'Home') { event.preventDefault(); seek(0); }
     else if (event.key === 'End') { event.preventDefault(); seek(positions.length - 1); }
     else if (event.key === ' ' && !control) { event.preventDefault(); togglePlaying(); }
@@ -942,11 +1002,48 @@
     {/if}
     {#if current.description}<p class="type-caption text-ink-2" data-testid="position-description">After · {current.description}</p>{/if}
     {#if momentHere}<p class="type-caption text-ink-2" data-testid="key-moment">Key moment · {momentHere.reason}</p>{/if}
-    {@const canSeeLine = analysedHere !== null && firstChoice(analysedHere) !== null}
+    {@const topOption = decisionOptions.find(opt => opt.isTop) ?? null}
+    {@const playedOption = decisionOptions.find(opt => opt.isPlayed) ?? null}
+    {@const differsHere = Boolean(topOption && playedOption && topOption.offerId !== playedOption.offerId)}
+    {#if differsHere && topOption && playedOption}
+      <section class="compare-panel" aria-label="Decision comparison" data-testid="decision-comparison">
+        <div class="compare-head">
+          <span class="type-label text-ink-2">Played vs {analysisName || 'Manabot'}</span>
+          {#if moments.length > 0}
+            <span class="compare-nav">
+              <button type="button" class="btn btn-ghost btn-sm" disabled={prevMoment === null || replayStore.busy} onclick={() => { if (prevMoment !== null) seek(prevMoment); }}>← Prev</button>
+              <button type="button" class="btn btn-ghost btn-sm" disabled={nextMoment === null || replayStore.busy} onclick={() => { if (nextMoment !== null) seek(nextMoment); }}>Next →</button>
+            </span>
+          {/if}
+        </div>
+        <ol class="compare-options">
+          <li class="top">
+            <div class="compare-row">
+              <span class="compare-label">{topOption.label}</span>
+              <span class="compare-nums type-caption">
+                {#if topOption.probability !== null}<span class="text-ink font-medium">{Math.round(topOption.probability * 100)}%</span>{/if}
+                {#if topOption.afterScore !== null}<span class="text-ink-3">→ {Math.round(topOption.afterScore * 100)}%</span>{/if}
+              </span>
+            </div>
+            <span class="type-caption text-ink-3">{analysisName || 'Manabot'}’s first choice</span>
+          </li>
+          <li>
+            <div class="compare-row">
+              <span class="compare-label">{playedOption.label}</span>
+              <span class="compare-nums type-caption">
+                {#if playedOption.probability !== null}<span class="text-ink font-medium">{Math.round(playedOption.probability * 100)}%</span>{/if}
+                {#if playedOption.afterScore !== null}<span class="text-ink-3">→ {Math.round(playedOption.afterScore * 100)}%</span>{/if}
+              </span>
+            </div>
+            <span class="type-caption text-ink-3">Your play</span>
+          </li>
+        </ol>
+      </section>
+    {/if}
     {#if canSeeLine || playOnHref}
       <p class="analysis-actions">
         {#if canSeeLine}
-          <button class="btn btn-secondary btn-sm" data-testid="see-line" disabled={lineBusy || replayStore.busy} onclick={() => void seeLine()}>{lineBusy ? 'Playing its line…' : 'See its line'}</button>
+          <button class="btn btn-secondary btn-sm" data-testid="see-line" disabled={lineBusy || replayStore.busy} onclick={() => void seeLine('see-line')}>{lineBusy ? 'Playing its line…' : 'See its line'}</button>
         {/if}
         {#if playOnHref}
           <a class="btn btn-secondary btn-sm" data-testid="play-on" href={playOnHref}>Play on from here</a>
@@ -962,6 +1059,16 @@
 {/snippet}
 
 {#snippet bar()}
+  {#if canShowReviewSheet}
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      data-testid="toggle-review-sheet"
+      bind:this={reviewToggle}
+      aria-pressed={reviewSheetOpen}
+      onclick={() => (reviewSheetOpen = !reviewSheetOpen)}
+    >{reviewSheetOpen ? 'Hide review' : 'Review sheet'}</button>
+  {/if}
   <label class="perspective type-caption">
     <span class="sr-only">Perspective</span>
     <select aria-label="Perspective" data-testid="perspective" value={String(perspective)} disabled={locked} onchange={event => setPerspective(event.currentTarget.value)}>
@@ -1058,6 +1165,34 @@
   {/if}
 {/snippet}
 
+{#snippet reviewSidebar()}
+  <ReviewSheet
+    headline={reviewHeadline}
+    subtitle={reviewSubtitle}
+    {analysis}
+    {analysisName}
+    {analysisChoices}
+    {agreed}
+    {arc}
+    scoreLabel={analysisScoreName ? `${analysisName}’s ${analysisScoreName}` : null}
+    curve={reviewCurve}
+    moments={reviewMoments}
+    selectedPosition={replayStore.selected}
+    {numbersRows}
+    loadDecklists={index?.status === 'completed' ? loadDecklists : undefined}
+    youColumnLabel={seatColumnLabel(numbersFirstSeat, saidOf(numbersFirstSeat), deckOf(numbersFirstSeat), seatSwaps.length > 0)}
+    opponentColumnLabel={seatColumnLabel(otherSeat(numbersFirstSeat), saidOf(otherSeat(numbersFirstSeat)), deckOf(otherSeat(numbersFirstSeat)), seatSwaps.length > 0)}
+    disabled={locked || replayStore.busy}
+    onselect={pos => seek(pos)}
+    onseeline={canSeeLine ? () => void seeLine('review-see-line') : undefined}
+    {lineBusy}
+    onanalyse={analyseWith ? () => void analyse(analyseWith) : undefined}
+    onclose={closeReviewSheet}
+    {shareUrl}
+    playAgainHref="/"
+  />
+{/snippet}
+
 {#snippet bottomEdge(walkInline?: Snippet)}
   {#if index}
     <Transport selected={replayStore.selected} total={positions.length} {marks} playing={replayStore.playing} speed={replayStore.speed} mode={replayMode}
@@ -1076,7 +1211,7 @@
     yourHand="tucked"
     status={replayStore.busy || atLiveEdge ? status : ''}
     you={{ name: nameOf(pilotAt(viewerSeat)), deck: deckOf(viewerSeat) }}
-    opponent={{ name: nameOf(pilotAt(otherSeat(viewerSeat))), deck: deckOf(otherSeat(viewerSeat)), description: identity(pilotAt(otherSeat(viewerSeat))).description }}
+    opponent={{ name: hosted && index.opponent ? 'Manabot' : nameOf(pilotAt(otherSeat(viewerSeat))), deck: deckOf(otherSeat(viewerSeat)), description: identity(pilotAt(otherSeat(viewerSeat))).description }}
     stops={frame.stops}
     canPassTurn={false}
     {presentation}
@@ -1123,33 +1258,37 @@
     result={ending ? result : undefined}
     menu={{ game: gameSettings }}
     {bar}
-    historyHref={page.url.searchParams.get('from')?.startsWith('/games?') ? page.url.searchParams.get('from')! : '/games'}
+    sidebar={canShowReviewSheet && reviewSheetOpen
+      ? { content: reviewSidebar, onclose: line ? undefined : closeReviewSheet }
+      : undefined}
+    brandHref={hosted ? '/' : '/games'}
+    showHistoryLink={!hosted}
+    historyHref={hosted ? '/' : (page.url.searchParams.get('from')?.startsWith('/games?') ? page.url.searchParams.get('from')! : '/games')}
   />
 {:else}
   <main class="mx-auto w-full max-w-[900px] px-4 py-6">
-    {#if replayStore.error}<p role="alert">{replayStore.error} <a class="underline" href="/games">History</a></p>
+    {#if replayStore.error}<p role="alert">{replayStore.error} <a class="underline" href={hosted ? '/' : '/games'}>{hosted ? 'Back to Play' : 'History'}</a></p>
     {:else}<p role="status">Reading saved recording…</p>{/if}
   </main>
 {/if}
 
 <style>
-  .notice { padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-field); font-size: 13px; }
+  .notice { padding: 6px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-field); font-size: 14px; }
   .notice.error { border-color: color-mix(in srgb, var(--error) 50%, transparent); background: var(--error-wash); color: var(--error-text); }
-  .perspective select { border: 1px solid var(--border); border-radius: 4px; background: var(--bg-field); padding: 2px 4px; color: var(--text); max-width: 220px; }
+  .perspective select { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-field); padding: 2px 4px; color: var(--text); max-width: 220px; }
   .reveal { display: inline-flex; gap: 4px; align-items: center; color: var(--text-secondary); white-space: nowrap; }
   .result { display: grid; gap: 6px; justify-items: start; }
-  .result h2 { line-height: 1.1; }
   .analysis-menu { display: grid; gap: 4px; }
-  .analysis-menu select { border: 1px solid var(--border); border-radius: 4px; background: var(--bg-field); padding: 2px 4px; color: var(--text); max-width: 220px; }
+  .analysis-menu select { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-field); padding: 2px 4px; color: var(--text); max-width: 220px; }
   .analyse-with { display: flex; gap: 6px; align-items: center; }
   .numbers { display: grid; gap: 4px; }
   .analysis-actions, .line-controls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .line { display: grid; gap: 6px; }
   .line-moves { display: grid; gap: 1px; max-height: 180px; overflow-y: auto; }
-  .line-moves button { text-align: left; padding: 1px 6px; border-radius: 4px; width: 100%; }
+  .line-moves button { text-align: left; padding: 1px 6px; border-radius: var(--radius-sm); width: 100%; }
   .line-moves button.current { background: var(--bg-field); color: var(--text); }
   .numbers table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  .numbers th, .numbers td { padding: 1px 8px 1px 0; text-align: right; font-weight: normal; }
+  .numbers th, .numbers td { padding: 1px 8px 1px 0; text-align: right; font-weight: 400; }
   .numbers th[scope='row'] { text-align: left; color: var(--text-secondary); }
   .player-status summary { cursor: pointer; }
   .identity { padding: 4px 0 0 12px; overflow-wrap: anywhere; color: var(--text-secondary); }
@@ -1157,7 +1296,7 @@
     display: grid;
     gap: 8px;
     padding: 10px 12px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     border: 1px solid var(--border-strong);
     background: var(--bg-surface);
   }
@@ -1173,7 +1312,7 @@
     font-size: 12px;
     font-weight: 600;
     padding: 2px 8px;
-    border-radius: 999px;
+    border-radius: var(--radius-full);
     background: var(--accent-soft);
     color: var(--text);
   }
@@ -1188,7 +1327,7 @@
     display: grid;
     gap: 3px;
     padding: 4px 6px;
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     background: var(--bg-field);
     border: 1px solid var(--border);
   }
@@ -1200,10 +1339,10 @@
     justify-content: space-between;
     align-items: baseline;
     gap: 8px;
-    font-size: 13px;
+    font-size: 14px;
   }
   .ask-option-label {
-    font-family: 'Spectral', serif;
+    font-family: var(--font-serif);
     font-weight: 600;
     color: var(--text);
   }
@@ -1220,14 +1359,14 @@
   }
   .ask-bar-track {
     height: 3px;
-    border-radius: 2px;
+    border-radius: var(--radius-full);
     background: var(--bg-muted);
     overflow: hidden;
   }
   .ask-bar-fill {
     height: 100%;
     background: var(--accent);
-    border-radius: 2px;
+    border-radius: var(--radius-full);
   }
   .ask-controls {
     display: flex;
@@ -1237,7 +1376,7 @@
   }
   .ask-policy-select {
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--bg-field);
     padding: 2px 6px;
     color: var(--text);
@@ -1251,5 +1390,59 @@
   }
   .ask-links {
     margin-left: auto;
+  }
+  .compare-panel {
+    display: grid;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--bg-surface);
+  }
+  .compare-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .compare-nav {
+    display: inline-flex;
+    gap: 4px;
+  }
+  .compare-options {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .compare-options li {
+    display: grid;
+    gap: 3px;
+    padding: 6px 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-field);
+  }
+  .compare-options li.top {
+    border-color: var(--accent);
+  }
+  .compare-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .compare-label {
+    font-family: var(--font-serif);
+    font-weight: 600;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--text);
+  }
+  .compare-nums {
+    display: inline-flex;
+    gap: 6px;
+    white-space: nowrap;
   }
 </style>

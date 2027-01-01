@@ -21,9 +21,10 @@
   // Setup that arrives with imported decks opens on them; later toggles leave the panel alone.
   const imported = untrack(() => setup.deckImport !== null);
   let enabled = $state(imported);
-  let draft = $state(untrack(() => setup.deckImport) ?? {
-    hero: { source: '', filename: 'hero.txt' },
-    villain: { source: '', filename: 'villain.txt' },
+  const initialImport = untrack(() => setup.deckImport);
+  let draft = $state({
+    hero: initialImport?.hero ?? { source: '', filename: 'hero.txt' },
+    villain: initialImport?.villain ?? { source: '', filename: 'villain.txt' },
   });
   let messages = $state<string[]>([]);
   let checking = $state(false);

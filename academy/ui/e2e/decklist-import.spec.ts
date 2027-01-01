@@ -4,6 +4,31 @@ import type { ExperienceFrame } from '../src/lib/types';
 /** Setup with the matchup named, so first-visit defaults do not choose one. */
 const SETUP = '/?hero=ur_lessons&villain=gw_allies';
 
+test('edit a 60-card preset and choose a different preset for the opponent', async ({ page }) => {
+  await page.route('**/api/mode', route => route.fulfill({ json: { mode: 'hosted' } }));
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Import deck' }).click();
+  const hero = page.getByTestId('hosted-import-panel');
+  const source = hero.locator('textarea');
+  await source.fill('1 Unknown Card');
+  await hero.getByRole('button', { name: 'Mono-Red Burn' }).click();
+  await expect(hero.getByTestId('deck-inspection')).toContainText('60 main');
+  await expect(hero.getByLabel('Mana curve')).toBeVisible();
+  await expect(hero.getByTestId('deck-groups')).toContainText('Lightning Bolt');
+  await source.fill((await source.inputValue()).replace('4 Lightning Bolt', '3 Lightning Bolt\n1 Mountain'));
+  await expect(hero.getByTestId('deck-groups')).toContainText('21 Mountain');
+
+  await page.getByTestId('hosted-opponent-deck').selectOption('import');
+  const start = page.getByTestId('hosted-start');
+  await expect(start).toBeDisabled();
+  const opponent = page.getByTestId('deck-import-panel').last();
+  await opponent.getByRole('button', { name: 'Dimir Control' }).click();
+  await expect(opponent.getByTestId('deck-inspection')).toContainText('60 main');
+  await expect(hero.getByLabel('Your deck name')).toHaveValue('Mono-Red Burn');
+  await expect(source).toHaveValue(/3 Lightning Bolt/);
+  await expect(start).toBeEnabled();
+});
+
 // Real native admission; no mocked card registry or setup service.
 test('correct a file, start a novel deck and reconnect to its pending decision', async ({ page }) => {
   await page.goto(SETUP);

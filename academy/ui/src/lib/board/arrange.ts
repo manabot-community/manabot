@@ -23,7 +23,8 @@ export interface ScryDraft {
 
 export interface SurveilDraft {
   kind: 'surveil';
-  /** Cards marked for graveyard; remaining looked-at cards stay on top. */
+  /** Explicit keeps. Ordering them is a separate authority decision. */
+  top: number[];
   graveyard: number[];
 }
 
@@ -40,7 +41,7 @@ export function emptyArrangeDraft(group: ArrangeDecisionGroup): ArrangeDraft {
     case 'scry':
       return { kind: 'scry', top: [], bottom: [] };
     case 'surveil':
-      return { kind: 'surveil', graveyard: [] };
+      return { kind: 'surveil', top: [], graveyard: [] };
     case 'order_library':
       return { kind: 'order_library', order: [] };
   }
@@ -51,17 +52,20 @@ export function sanitizeArrangeDraft(saved: unknown, group: ArrangeDecisionGroup
   const candidate = saved as Record<string, unknown>;
   if (candidate.kind !== group.kind) return emptyArrangeDraft(group);
   const allowed = new Set(group.items.map(card => card.item.entity));
+  const seen = new Set<number>();
   switch (group.kind) {
-    case 'scry': {
-      const seen = new Set<number>();
+    case 'scry':
       return {
         kind: 'scry',
         top: sanitizeEntityIds(candidate.top, allowed, seen),
         bottom: sanitizeEntityIds(candidate.bottom, allowed, seen),
       };
-    }
     case 'surveil':
-      return { kind: 'surveil', graveyard: sanitizeEntityIds(candidate.graveyard, allowed) };
+      return {
+        kind: 'surveil',
+        top: sanitizeEntityIds(candidate.top, allowed, seen),
+        graveyard: sanitizeEntityIds(candidate.graveyard, allowed, seen),
+      };
     case 'order_library':
       return { kind: 'order_library', order: sanitizeEntityIds(candidate.order, allowed) };
   }
@@ -90,10 +94,12 @@ export function scryMove(draft: ScryDraft, bucket: 'top' | 'bottom', id: number,
     : { ...draft, bottom: moveInList(draft.bottom, id, delta) };
 }
 
-export function surveilPlace(draft: SurveilDraft, id: number, target: 'keep' | 'graveyard'): SurveilDraft {
-  const has = draft.graveyard.includes(id);
-  if (target === 'graveyard') return has ? draft : { kind: 'surveil', graveyard: [...draft.graveyard, id] };
-  return has ? { kind: 'surveil', graveyard: draft.graveyard.filter(entry => entry !== id) } : draft;
+export function surveilPlace(draft: SurveilDraft, id: number, target: 'top' | 'graveyard' | 'unplaced'): SurveilDraft {
+  const top = draft.top.filter(entry => entry !== id);
+  const graveyard = draft.graveyard.filter(entry => entry !== id);
+  if (target === 'top') top.push(id);
+  else if (target === 'graveyard') graveyard.push(id);
+  return { kind: 'surveil', top, graveyard };
 }
 
 export function orderPlace(draft: OrderLibraryDraft, id: number, placed: boolean): OrderLibraryDraft {
@@ -106,27 +112,13 @@ export function orderMove(draft: OrderLibraryDraft, id: number, delta: -1 | 1): 
   return { kind: 'order_library', order: moveInList(draft.order, id, delta) };
 }
 
-export function isArrangeComplete(draft: ArrangeDraft, group: ArrangeDecisionGroup): boolean {
-  if (draft.kind !== group.kind) return false;
-  switch (draft.kind) {
-    case 'scry':
-      return draft.top.length + draft.bottom.length === group.items.length;
-    case 'surveil':
-      return true;
-    case 'order_library':
-      return draft.order.length === group.items.length;
-  }
+export function placedCount(draft: ArrangeDraft): number {
+  if (draft.kind === 'order_library') return draft.order.length;
+  return draft.top.length + (draft.kind === 'scry' ? draft.bottom.length : draft.graveyard.length);
 }
 
-export function arrangeHasChanges(draft: ArrangeDraft): boolean {
-  switch (draft.kind) {
-    case 'scry':
-      return draft.top.length > 0 || draft.bottom.length > 0;
-    case 'surveil':
-      return draft.graveyard.length > 0;
-    case 'order_library':
-      return draft.order.length > 0;
-  }
+export function isArrangeComplete(draft: ArrangeDraft, group: ArrangeDecisionGroup): boolean {
+  return draft.kind === group.kind && placedCount(draft) === group.items.length;
 }
 
 export function arrangePlanOf(
@@ -153,39 +145,35 @@ export interface ArrangeWords {
 
 export function arrangeWords(draft: ArrangeDraft, group: ArrangeDecisionGroup): ArrangeWords {
   const total = group.items.length;
-  if (group.kind === 'scry' && draft.kind === 'scry') {
-    const hasCommitted = group.committed_top.length > 0 || group.committed_bottom.length > 0;
-    const title = hasCommitted ? `Scry · ${total} left` : `Scry ${total}`;
-    const unplaced = total - draft.top.length - draft.bottom.length;
+  const unplaced = total - placedCount(draft);
+  if (group.kind !== 'order_library' && draft.kind !== 'order_library') {
+    const hasCommitted = group.kind === 'scry'
+      ? group.committed_top.length + group.committed_bottom.length > 0
+      : group.committed_graveyard.length > 0;
+    const name = group.kind === 'scry' ? 'Scry' : 'Surveil';
+    const title = hasCommitted ? `${name} · ${total} left` : `${name} ${total}`;
+    const top = draft.top.length;
+    let confirmLabel: string;
     if (unplaced > 0) {
-      const text = `Place ${unplaced} more ${unplaced === 1 ? 'card' : 'cards'}`;
-      return { title, confirmLabel: text, planLine: `${title} · ${text}` };
+      confirmLabel = `Place ${unplaced} more ${unplaced === 1 ? 'card' : 'cards'}`;
+    } else if (draft.kind === 'scry') {
+      const bottom = draft.bottom.length;
+      confirmLabel = bottom === 0 ? `Put all ${top} on top`
+        : top === 0 ? `Put all ${bottom} on bottom`
+          : `Confirm (${top} top, ${bottom} bottom)`;
+    } else {
+      const graveyard = draft.graveyard.length;
+      confirmLabel = graveyard === 0 ? `Keep all ${total} on top`
+        : top === 0 ? `Put all ${total} in graveyard`
+          : `Put ${graveyard} in graveyard, keep ${top} on top`;
     }
-    const confirmLabel = draft.bottom.length === 0
-      ? `Put all ${draft.top.length} on top`
-      : draft.top.length === 0
-        ? `Put all ${draft.bottom.length} on bottom`
-        : `Confirm (${draft.top.length} top, ${draft.bottom.length} bottom)`;
-    return { title, confirmLabel, planLine: `${title} · ${confirmLabel}` };
-  }
-  if (group.kind === 'surveil' && draft.kind === 'surveil') {
-    const hasCommitted = group.committed_graveyard.length > 0;
-    const title = hasCommitted ? `Surveil · ${total} left` : `Surveil ${total}`;
-    const graveyard = draft.graveyard.length;
-    const kept = total - graveyard;
-    const confirmLabel = graveyard === 0
-      ? `Keep all ${total} on top`
-      : kept === 0
-        ? `Put all ${total} in graveyard`
-        : `Put ${graveyard} in graveyard, keep ${kept} on top`;
     return { title, confirmLabel, planLine: `${title} · ${confirmLabel}` };
   }
   if (group.kind === 'order_library' && draft.kind === 'order_library') {
     const title = group.end === 'top' ? 'Order top of library' : 'Order bottom of library';
     const bucketTitle = group.end === 'top'
-      ? 'Top of library — drawn first at top'
-      : 'Bottom of library — drawn first at top';
-    const unplaced = total - draft.order.length;
+      ? 'Top of library — drawn first at left'
+      : 'Bottom of library — drawn first at left';
     if (unplaced > 0) {
       const text = `Order ${unplaced} more ${unplaced === 1 ? 'card' : 'cards'}`;
       return { title, bucketTitle, confirmLabel: text, planLine: `${title} · ${text}` };

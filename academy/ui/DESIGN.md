@@ -5,7 +5,9 @@ where colour belongs to the cards. It has a light theme and a dark theme,
 chosen by the system's colour scheme. `src/app.css` holds every value; this
 file says which values exist and what each is for. `src/lib/design.test.ts`
 reads the permitted list below and fails on any literal outside it in
-`app.css` and in the board's Svelte styles (`src/lib/board/`).
+`app.css`, the board's Svelte styles (`src/lib/board/`), the Replay page,
+`GameSetup.svelte`, `PoolBuilder.svelte`, `CoverageExplorer.svelte`, `DeckImportPanel.svelte`,
+`ReviewSheet.svelte` and `ReviewDeck.svelte`.
 
 ```permitted
 families: Spectral, DM Sans
@@ -148,6 +150,5 @@ Battlefield cards and the inspection share one effective state vocabulary:
   list and the contrast pairs.
 - Both themes checked by eye at 1280×800 before handing a change over.
 
-The lint covers the board and `app.css`. The other pages still carry older
-literals (the banner's weave and its colours, page-level sizes); a change to
-one of them brings that file under the lint.
+Some pages still use literals for the banner's weave, its colours and
+page-level sizes. Bring each file under the lint when you change it.

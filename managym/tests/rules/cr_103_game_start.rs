@@ -43,6 +43,9 @@ fn cr_103_opening_commands_keep_private_bottom_order_and_enter_before_turn_one()
         for seat in 0..2 {
             assert_eq!(s.action_space().player, Some(PlayerId(seat)));
             assert_eq!(s.action_space().actions.len(), 2);
+            let context = s.game().decision_context(PlayerId(seat)).unwrap();
+            assert_eq!(context.mulligans, Some(round - 1));
+            assert_eq!(context.remaining, None);
             s.step_action(1);
         }
         for seat in 0..2 {
@@ -51,6 +54,11 @@ fn cr_103_opening_commands_keep_private_bottom_order_and_enter_before_turn_one()
             for index in 0..round {
                 assert_eq!(s.action_space().player, Some(player));
                 assert_choice_contract(&s);
+                let context = s.game().decision_context(player).unwrap();
+                assert_eq!(context.mulligans, Some(round));
+                assert_eq!(context.remaining, Some(round - index));
+                let waiting = s.game().decision_context(PlayerId(1 - seat)).unwrap();
+                assert_eq!((waiting.mulligans, waiting.remaining), (None, None));
                 let other = Observation::for_player(s.game(), PlayerId(1 - seat));
                 assert!(other.action_space.actions.is_empty());
                 let Action::SelectCard { object, .. } = s.action_space().actions[index] else {

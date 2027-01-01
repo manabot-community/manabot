@@ -1,0 +1,527 @@
+"""Tests for hosted online play mode, multi-user isolation, and shared policy caching."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+import pytest
+
+import managym
+from managym.academy import server, trace as trace_store
+from managym.academy.deck_pools import DeckPool, NamedDeck, set_deck_pools
+from managym.academy.opponent import build_policy_registry, set_policy_registry
+from managym.policy import (
+    PolicyDecision,
+    PolicyDescriptor,
+    PolicySession,
+    PolicyView,
+)
+from tests.academy.socket_messages import play_frame, send_offer, settled_message
+
+
+class _StubRecommendedPolicy:
+    """Fast deterministic stub registered as the hosted default opponent."""
+
+    def __init__(self, name: str = "Manabot · Stub Best", *, recommended: bool = True):
+        self._name = name
+        self._recommended = recommended
+
+    def describe(self) -> PolicyDescriptor:
+        return PolicyDescriptor(
+            name=self._name,
+            provider="stub",
+            runner="stub/1",
+            artifacts={"actor": hashlib.sha256(self._name.encode()).hexdigest()},
+            alias="manabot" if self._recommended else "other",
+            recommended=self._recommended,
+            summary="Stub strongest bot for hosted play tests.",
+        )
+
+    def admit(self, setup: object) -> None:
+        return None
+
+    def load(self, *, seat: int, seed: int) -> PolicySession:
+        class _Session:
+            def observe(self, view: PolicyView) -> None:
+                return None
+
+            def choose(self, view: PolicyView) -> PolicyDecision:
+                return PolicyDecision(view.choices[0], view.binding)
+
+            def close(self) -> None:
+                return None
+
+        return _Session()
+
+
+def _sample_limited_pool() -> DeckPool:
+    deck_a = managym.Deck({"Mountain": 20, "Raging Goblin": 20})
+    deck_b = managym.Deck({"Island": 20, "Wind Drake": 20})
+    deck_c = managym.Deck({"Mountain": 20, "Gray Ogre": 20})
+    return DeckPool(
+        id="held-out",
+        label="TLA Trophies · Held-out",
+        decks=(
+            NamedDeck("TLA Trophy · R · aaa", deck_a),
+            NamedDeck("TLA Trophy · U · bbb", deck_b),
+            NamedDeck("TLA Trophy · R · ccc", deck_c),
+        ),
+        default_decklists="closed",
+    )
+
+
+def _train_pool() -> DeckPool:
+    deck_a = managym.Deck({"Mountain": 20, "Gray Ogre": 20})
+    return DeckPool(
+        id="train",
+        label="TLA Trophies · Train",
+        decks=(NamedDeck("TLA Trophy · R · ddd", deck_a),),
+        default_decklists="closed",
+    )
+
+
+@pytest.fixture
+def hosted_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ACADEMY_MODE", "hosted")
+    monkeypatch.setattr(trace_store, "TRACES_DIR", tmp_path)
+    prev_games = dict(server.LIVE_GAMES)
+    server.LIVE_GAMES.clear()
+    registry = build_policy_registry(
+        policies={
+            "manabot": _StubRecommendedPolicy("Manabot · Best", recommended=True),
+            "other": _StubRecommendedPolicy("Other Bot", recommended=False),
+        },
+        discover=False,
+    )
+    set_policy_registry(registry)
+    set_deck_pools([_sample_limited_pool(), _train_pool()])
+    try:
+        yield TestClient(server.app), registry
+    finally:
+        for game_id in list(server.LIVE_GAMES):
+            server.evict_game(game_id, "test_cleanup")
+        server.LIVE_GAMES.update(prev_games)
+        set_policy_registry(None)
+        set_deck_pools(None)
+
+
+def test_hosted_sample_excludes_training_splits(hosted_env) -> None:
+    client, _ = hosted_env
+    set_deck_pools([
+        _sample_limited_pool(),
+        _train_pool(),
+        DeckPool(id="tdm-train", label="Train", decks=_train_pool().decks),
+    ])
+    for pool_id in ("train", "tdm-train"):
+        assert client.get(f"/api/deck-pools/{pool_id}/sample").status_code == 404
+
+    response = client.get("/api/deck-pools/held-out/sample?colors=U")
+    assert response.status_code == 200
+    sample = response.json()
+    assert sample["name"] == "TLA Trophy · U · bbb"
+    assert sample["source"] == "20 Island\n20 Wind Drake\n"
+    assert sample["sideboard"] == []
+    assert sample["main"][1]["is_creature"]
+    assert sample["main"][1]["mana_value"] == 3
+
+
+def test_hosted_mode_gates_local_and_global_endpoints(hosted_env) -> None:
+    client, _ = hosted_env
+
+    assert client.get("/healthz").status_code == 200
+    assert client.get("/healthz").text == "ok"
+
+    mode = client.get("/api/mode")
+    assert mode.status_code == 200
+    assert mode.json()["mode"] == "hosted"
+
+    # Global history listing is disabled so players cannot see or hijack others' games.
+    assert client.get("/api/traces").status_code == 403
+    assert client.get("/api/pitfight/catalog").status_code == 403
+    assert client.post("/api/pitfight/validate", json={}).status_code == 403
+    assert client.post("/api/watch/setups/abc", json={}).status_code == 403
+    assert client.post("/api/watch/fake/step", json={"revision": 0}).status_code == 403
+    assert client.post("/api/watch/import", json={}).status_code == 403
+    assert (
+        client.post("/api/watch/import/arena-log", json={"log": ""}).status_code == 403
+    )
+    assert client.post("/api/decklists/inspect", json={"source": "20 Mountain\n4 Lightning Bolt\n"}).status_code == 200
+    assert client.get("/api/coverage").status_code == 200
+    assert (
+        client.post("/api/ask/17lands", json={"url": "https://17lands.com"}).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/traces/fake/ask", json={"position": "after:0"}
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/traces/fake/ask/line", json={"position": "after:0"}
+        ).status_code
+        == 403
+    )
+    # Unknown or unfinished games cannot be analysed in hosted mode.
+    assert (
+        client.post("/api/traces/fake/analyses", json={"policy": "manabot"}).status_code
+        == 404
+    )
+
+    opponents = client.get("/api/opponents").json()
+    assert len(opponents["opponents"]) == 1
+    assert opponents["opponents"][0]["recommended"] is True
+    assert opponents["builtins"] == []
+    assert opponents["watch_players"] == []
+
+    pools = client.get("/api/deck-pools").json()["pools"]
+    assert [pool["key"] for pool in pools] == ["pool:held-out"]
+
+
+def test_hosted_play_enforces_random_limited_decks_and_default_bot(hosted_env) -> None:
+    client, registry = hosted_env
+    best_id = registry.descriptor("manabot").id
+
+    with client.websocket_connect("/ws/play") as ws:
+        # Even if a client asks for random bot + open decklists + named decks,
+        # hosted mode forces the held-out limited pool, closed decklists, and best bot.
+        ws.send_json(
+            {
+                "type": "new_game",
+                "config": {
+                    "villain_type": "random",
+                    "hero_deck": "interactive",
+                    "villain_deck": "interactive",
+                    "decklists": "open",
+                    "human_seat": 0,
+                },
+            }
+        )
+        msg = settled_message(ws)
+        assert msg["type"] in ("observation", "game_over")
+        game_id = msg["game"]
+        assert msg["opponent"]["sha256"] == best_id
+        assert msg["setup"]["decklists"] == "closed"
+        assert msg["setup"]["hero_deck_pool"] == "pool:held-out"
+        assert msg["setup"]["villain_deck_pool"] == "pool:held-out"
+
+        # Custom deck import + mirror match works in hosted mode too.
+        ws.send_json(
+            {
+                "type": "new_game",
+                "config": {
+                    "deck_import": {
+                        "hero": {
+                            "source": "20 Mountain\n20 Raging Goblin\n",
+                            "filename": "burn.txt",
+                            "name": "Red Mirror",
+                        }
+                    },
+                    "villain_deck": "mirror",
+                    "human_seat": 0,
+                },
+            }
+        )
+        mirror_msg = settled_message(ws)
+        assert mirror_msg["type"] in ("observation", "game_over")
+        assert mirror_msg["opponent"]["sha256"] == best_id
+
+        # Train pools are rejected in hosted mode.
+        ws.send_json(
+            {
+                "type": "new_game",
+                "config": {"hero_deck": "pool:train", "villain_deck": "pool:held-out"},
+            }
+        )
+        train_err = ws.receive_json()
+        assert train_err["type"] == "error"
+
+        # Disallowed hosted options are rejected cleanly.
+        ws.send_json(
+            {
+                "type": "new_game",
+                "config": {"mirror": {"rollouts": 16, "worlds": 2, "depth": 2}},
+            }
+        )
+        err = ws.receive_json()
+        assert err["type"] == "error"
+        assert "hosted_unsupported" in err["message"]
+
+        ws.send_json({"type": "show_analysis", "shown": True})
+        err2 = ws.receive_json()
+        assert err2["type"] == "error"
+        assert "analysis_disabled_in_hosted_mode" in err2["message"]
+
+        # Rematch / deal new decks still works cleanly in hosted mode.
+        ws.send_json(
+            {
+                "type": "rematch",
+                "game": game_id,
+                "intent": "rematch",
+                "config": {
+                    "hero_deck": "pool:held-out",
+                    "villain_deck": "pool:held-out",
+                    "seed": None,
+                },
+            }
+        )
+        rematch = settled_message(ws)
+        assert rematch["type"] in ("observation", "game_over")
+        assert rematch["game"] != game_id
+        assert rematch["opponent"]["sha256"] == best_id
+
+    # The player who knows their own game UUID can still open its Replay recording.
+    # Unfinished games withhold analysis in hosted mode until completed.
+    rec = client.get(f"/api/traces/{game_id}/recording")
+    assert rec.status_code == 200
+    pol = client.get(f"/api/traces/{game_id}/analyses/policies")
+    assert pol.status_code == 200
+    assert pol.json()["policies"] == []
+    unfinished_analysis = client.post(
+        f"/api/traces/{game_id}/analyses", json={"policy": best_id}
+    )
+    assert unfinished_analysis.status_code == 403
+
+    # Once completed, hosted mode unlocks post-game review for the default bot only.
+    import sqlite3
+
+    with sqlite3.connect(trace_store.TRACES_DIR / "play.sqlite") as conn:
+        conn.execute(
+            "UPDATE attempts SET status = 'completed', ending_reason = 'game_over' WHERE id = ?",
+            (game_id,),
+        )
+    pol_done = client.get(f"/api/traces/{game_id}/analyses/policies")
+    assert pol_done.status_code == 200
+    assert [p["sha256"] for p in pol_done.json()["policies"]] == [best_id]
+    assert pol_done.json()["default"] == best_id
+    other_id = registry.descriptor("other").id
+    assert (
+        client.post(
+            f"/api/traces/{game_id}/analyses", json={"policy": other_id}
+        ).status_code
+        == 403
+    )
+
+
+def _start(ws, **config):
+    ws.send_json({"type": "new_game", "config": config})
+    return settled_message(ws)
+
+
+def test_hosted_decklists_unlock_only_after_game_over(hosted_env) -> None:
+    client, _ = hosted_env
+    with client.websocket_connect("/ws/play") as ws:
+        # A short library ends the game naturally with the person on the draw.
+        message = _start(
+            ws,
+            human_seat=1,
+            villain_deck="pool:held-out?colors=U",
+            deck_import={
+                "hero": {
+                    "name": "Lands",
+                    "filename": "private.txt",
+                    "source": "5 Plains\n4 Forest\nSideboard\n2 Mountain\n",
+                }
+            },
+        )
+        assert message["setup"]["decklists"] == "closed"
+        url = f"/api/traces/{message['game']}/decklists"
+        active = client.get(url)
+        assert active.status_code == 403
+        assert active.json() == {"detail": "decklists_require_completed_game"}
+
+        for _ in range(30):
+            frame = play_frame(message)
+            if frame["status"] == "game_over":
+                break
+            send_offer(ws, message, frame["offers"][0]["id"])
+            message = settled_message(ws)
+        assert play_frame(message)["status"] == "game_over"
+
+    completed = client.get(url)
+    assert completed.status_code == 200
+    assert completed.json()["seats"] == [
+        {
+            "name": "TLA Trophy · U · bbb",
+            "main": [{"count": 20, "name": "Island"}, {"count": 20, "name": "Wind Drake"}],
+            "sideboard": [],
+            "source": "20 Island\n20 Wind Drake\n",
+        },
+        {
+            "name": "Lands",
+            "main": [{"count": 4, "name": "Forest"}, {"count": 5, "name": "Plains"}],
+            "sideboard": [{"count": 2, "name": "Mountain"}],
+            "source": "4 Forest\n5 Plains\nSideboard\n2 Mountain\n",
+        },
+    ]
+
+
+def test_hosted_play_on_requires_a_completed_game(hosted_env) -> None:
+    client, _ = hosted_env
+    with client.websocket_connect("/ws/play") as ws:
+        active = _start(ws, human_seat=0)["game"]
+        for trace_id in (active, "missing"):
+            reply = _start(ws, played_from={"trace_id": trace_id, "event": 0})
+            assert reply["type"] == "error"
+            assert "played_from_unavailable" in reply["message"]
+        assert list(server.LIVE_GAMES) == [active]
+
+
+def test_sample_review_and_hosted_play_on(hosted_env, monkeypatch) -> None:
+    client, registry = hosted_env
+    monkeypatch.setenv("ACADEMY_HOSTED_MAX_GAMES", "1")
+    sample = client.get("/api/sample-review").json()
+    trace_id = sample["trace_id"]
+    assert trace_id and not server.LIVE_GAMES
+    recording = client.get(f"/api/traces/{trace_id}/recording").json()
+    assert recording["status"] == "completed"
+    assert [player["deck"] for player in recording["players"]] == [
+        "gw_allies",
+        "ur_lessons",
+    ]
+    choices = [p for p in recording["positions"] if p["kind"] == "choice"]
+    decision = choices[len(choices) // 2]
+    assert decision["event"] > 0
+    position = client.get(
+        f"/api/traces/{trace_id}/positions/{decision['key']}"
+    ).json()
+    source = {"trace_id": trace_id, "event": decision["event"]}
+    with client.websocket_connect("/ws/play") as ws:
+        reply = _start(
+            ws, played_from=source, decklists="open", villain_type="passive", seed=42
+        )
+        assert reply["type"] == "observation", reply.get("message")
+        assert reply["game"] != trace_id
+        assert reply["opponent"]["sha256"] == registry.descriptor("manabot").id
+        assert reply["setup"]["decklists"] == "closed"
+        assert "villain_deck" not in reply["setup"]
+        frame = reply["recovery"]["frame"]
+        assert frame["offers"] == position["decision"]["frame"]["offers"]
+        assert frame["projection"] == position["decision"]["frame"]["projection"]
+        with client.websocket_connect("/ws/play") as second:
+            assert "server_busy" in _start(second, played_from=source)["message"]
+
+    monkeypatch.setenv("ACADEMY_MODE", "full")
+    assert client.get("/api/sample-review").json() == sample
+
+
+def test_sample_review_reads_frozen_decisions_without_history_or_policy(
+    hosted_env, monkeypatch
+) -> None:
+    client, _ = hosted_env
+    monkeypatch.setattr(server, "policy_registry", lambda: pytest.fail("live policy"))
+    trace_id = client.get("/api/sample-review").json()["trace_id"]
+    path = f"/api/traces/{trace_id}"
+    recording = client.get(f"{path}/recording").json()
+    assert recording["status"] == "completed" and not recording["resumable"]
+    assert client.get(f"{path}/numbers").json()["numbers"]["complete"]
+    assert len(client.get(f"{path}/decklists").json()["seats"]) == 2
+    policies = client.get(f"{path}/analyses/policies").json()
+    assert policies["policies"] == [] and policies["default"] is None
+    [analysis] = client.get(f"{path}/analyses").json()["analyses"]
+    assert analysis["status"] == "complete"
+    assert analysis["policy"]["id"] == recording["opponent"]["sha256"]
+    assert analysis["policy"]["config"]["hosted_id"]
+    decisions = analysis["decisions"]
+    assert len(decisions) == analysis["total"] > 0
+    assert [d["event"] for d in decisions] == policies["events"]
+    line_path = f"{path}/analyses/{analysis['id']}/line"
+    for decision in decisions:
+        event = decision["event"]
+        line = client.post(line_path, json={"event": event}).json()
+        probabilities = decision["annotation"]["probabilities"]
+        assert line["event"] == event and line["steps"]
+        assert line["offer"] == probabilities.index(max(probabilities))
+    assert client.post(line_path, json={"event": -1}).status_code == 404
+    assert client.post(f"{path}/analyses/other/line", json={"event": 0}).status_code == 404
+    response = client.post(f"{path}/analyses", json={"policy": analysis["policy"]["id"]})
+    assert response.status_code == 403
+    assert not (trace_store.TRACES_DIR / "play.sqlite").exists()
+    assert not server.LIVE_GAMES
+
+    monkeypatch.setenv("ACADEMY_MODE", "ask")
+    assert client.get("/api/sample-review").json() == {"trace_id": None}
+    assert client.get(f"{path}/recording").status_code == 404
+
+
+def test_hosted_play_enforces_active_game_cap(
+    hosted_env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _ = hosted_env
+    monkeypatch.setenv("ACADEMY_HOSTED_MAX_GAMES", "1")
+
+    with client.websocket_connect("/ws/play") as ws1:
+        msg = _start(ws1)
+        assert msg["type"] in ("observation", "game_over")
+
+        with client.websocket_connect("/ws/play") as ws2:
+            err = _start(ws2)
+            assert err["type"] == "error"
+            assert "server_busy" in err["message"]
+
+
+def test_hosted_policy_shares_cached_evaluator_across_sessions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from manabot.env.decision_settings import DecisionSettings
+    from manabot.sim.policy_provider import (
+        BaselineSession,
+        HostedPolicy,
+        clear_hosted_evaluator_cache,
+    )
+    from tests.fixtures.tiny_policy import save_tiny_policy
+
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    monkeypatch.setenv("MANABOT_CACHE_DIR", str(tmp_path))
+    clear_hosted_evaluator_cache()
+    try:
+        ckpt_path = tmp_path / "policy.safetensors"
+        save_tiny_policy(ckpt_path, DecisionSettings(), width=16)
+        data = ckpt_path.read_bytes()
+        sha = hashlib.sha256(data).hexdigest()
+        cache_file = tmp_path / "sha256" / f"{sha}.safetensors"
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        cache_file.write_bytes(data)
+
+        policy = HostedPolicy(
+            entry={
+                "id": "stub-hosted",
+                "name": "Manabot · Stub",
+                "url": "https://policies.manabot.gg/unused.safetensors",
+                "sha256": sha,
+                "size_bytes": len(data),
+            },
+            is_default=True,
+        )
+        s1 = policy.load(seat=0, seed=1)
+        s2 = policy.load(seat=1, seed=2)
+        assert isinstance(s1, BaselineSession)
+        assert isinstance(s2, BaselineSession)
+        assert s1.evaluator is not None
+        assert s1.evaluator is s2.evaluator
+        assert s1._eval_lock is not None
+        assert s1._eval_lock is s2._eval_lock
+        assert s1._rng is not s2._rng
+
+        # Closing s1 leaves s2's shared evaluator intact and usable.
+        s1.close()
+        assert s1.evaluator is None
+        assert s2.evaluator is not None
+
+        env = managym.Env(seed=7, skip_trivial=True)
+        env.reset(
+            [
+                managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)
+                for key in ("ur_lessons", "gw_allies")
+            ]
+        )
+        row = s2.observation_layout().encode(env)
+        logits, values = s2.evaluate(row)
+        assert logits.shape[0] == 1
+        assert values.shape == (1,)
+        s2.close()
+    finally:
+        clear_hosted_evaluator_cache()

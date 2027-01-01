@@ -4,41 +4,38 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import ThemeSwitch from '$lib/components/ThemeSwitch.svelte';
+  import { loadAcademyMode, modeStore } from '$lib/mode.svelte';
   import { followTheme } from '$lib/theme.svelte';
 
   import '../app.css';
 
   let { children }: { children?: Snippet } = $props();
-  let mode = $state<'full' | 'ask'>('full');
+  const mode = $derived(modeStore.mode);
 
   onMount(() => {
     followTheme();
-    void (async () => {
-      try {
-        const res = await fetch('/api/mode');
-        if (res.ok) {
-          const data = (await res.json()) as { mode?: string };
-          if (data.mode === 'ask') {
-            mode = 'ask';
-            if (page.url.pathname === '/') {
-              void goto('/ask', { replaceState: true });
-            }
-          }
-        }
-      } catch {
-        /* Default to full local mode if unavailable. */
+    void loadAcademyMode().then(resolved => {
+      if (resolved === 'ask' && page.url.pathname === '/') {
+        void goto('/ask', { replaceState: true });
+      } else if (
+        resolved === 'hosted'
+        && (page.url.pathname === '/ask' || page.url.pathname === '/games')
+      ) {
+        void goto('/', { replaceState: true });
       }
-    })();
+    });
   });
 
   const NAV = $derived(
     mode === 'ask'
       ? [{ href: '/ask', label: 'Ask' }]
-      : [
-          { href: '/', label: 'Play' },
-          { href: '/ask', label: 'Ask' },
-          { href: '/games', label: 'History' },
-        ],
+      : mode === 'hosted'
+        ? [{ href: '/', label: 'Play' }]
+        : [
+            { href: '/', label: 'Play' },
+            { href: '/ask', label: 'Ask' },
+            { href: '/games', label: 'History' },
+          ],
   );
   const isActive = (href: string): boolean => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href));
 </script>
@@ -51,7 +48,7 @@
   <!-- One bar on every page: paper, with the color pie as a thin W-U-B-R-G rule beneath it. -->
   <header class="chrome-bar">
     <div class="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-2 px-3 py-2 sm:px-4">
-      <div data-testid="brand-name" class="type-brand shrink-0 text-display">Manabot Academy</div>
+      <a href="/" data-testid="brand-name" class="type-brand shrink-0 text-display">{mode === 'hosted' ? 'Manabot' : 'Manabot Academy'}</a>
       <nav class="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
         {#each NAV as item (item.href)}
           <a
@@ -66,6 +63,20 @@
             {item.label}
           </a>
         {/each}
+        {#if mode === 'hosted'}
+          <a
+            href="https://manabot.gg/"
+            class="rounded border border-transparent px-2 py-1 text-sm text-ink-2 transition hover:bg-field hover:text-ink sm:px-3 sm:text-base"
+          >
+            manabot.gg
+          </a>
+          <a
+            href="https://lab.manabot.gg/"
+            class="rounded border border-transparent px-2 py-1 text-sm text-ink-2 transition hover:bg-field hover:text-ink sm:px-3 sm:text-base"
+          >
+            Lab
+          </a>
+        {/if}
         <span class="text-ink-2 hover:text-ink"><ThemeSwitch /></span>
       </nav>
     </div>

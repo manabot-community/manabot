@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 import random
 import tempfile
+import threading
 import time
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -250,6 +251,40 @@ def choose_checkpoint(
     return PolicyDecision(view.choices[action], view.binding, probabilities, value)
 
 
+@dataclass(frozen=True)
+class _SharedEvaluator:
+    evaluator: PolicyEvaluator
+    lock: threading.Lock
+
+
+_HOSTED_EVALUATORS_LOCK = threading.Lock()
+_HOSTED_EVALUATORS: dict[tuple[str, str], _SharedEvaluator] = {}
+
+
+def _shared_hosted_evaluator(sha256: str, path: Path) -> _SharedEvaluator:
+    """Reuse one frozen evaluator per hosted checkpoint across concurrent games."""
+    device = baseline_device()
+    key = (sha256, device)
+    with _HOSTED_EVALUATORS_LOCK:
+        cached = _HOSTED_EVALUATORS.get(key)
+        if cached is not None:
+            return cached
+        evaluator = load_evaluator(path, device=device)
+        cached = _SharedEvaluator(evaluator=evaluator, lock=threading.Lock())
+        _HOSTED_EVALUATORS[key] = cached
+        return cached
+
+
+def clear_hosted_evaluator_cache() -> None:
+    """Drop cached hosted evaluators (for tests or memory reclamation)."""
+    with _HOSTED_EVALUATORS_LOCK:
+        for entry in _HOSTED_EVALUATORS.values():
+            clear_cache = getattr(entry.evaluator.policy, "clear_cache", None)
+            if clear_cache is not None:
+                clear_cache()
+        _HOSTED_EVALUATORS.clear()
+
+
 class BaselineSession:
     """One placed checkpoint with independent decision sampling."""
 
@@ -260,16 +295,21 @@ class BaselineSession:
         seed: int,
         profiler: Profiler | None = None,
         metrics: ForwardMetrics | None = None,
+        evaluator: PolicyEvaluator | None = None,
+        _eval_lock: threading.Lock | None = None,
     ) -> None:
         assert spec.artifact is not None
         self.spec = spec
         self._rng = random.Random(seed)
-        evaluator = load_evaluator(
-            Path(spec.artifact),
-            device=baseline_device(),
-            profiler=profiler,
-            metrics=metrics,
-        )
+        self._shared_evaluator = evaluator is not None
+        self._eval_lock = _eval_lock
+        if evaluator is None:
+            evaluator = load_evaluator(
+                Path(spec.artifact),
+                device=baseline_device(),
+                profiler=profiler,
+                metrics=metrics,
+            )
         self.evaluator: PolicyEvaluator | None = evaluator
         self.runner_identity = runner_identity(
             evaluator.execution.device, evaluator.execution.precision
@@ -296,10 +336,15 @@ class BaselineSession:
     def evaluate(self, batch: DecisionRows) -> tuple[np.ndarray, np.ndarray]:
         if self.evaluator is None:
             raise ValueError("Policy session is closed.")
+        if self._eval_lock is not None:
+            with self._eval_lock:
+                return self.evaluator.forward(
+                    self.evaluator.prepare(cast("PolicyRows", batch))
+                )
         return self.evaluator.forward(self.evaluator.prepare(cast("PolicyRows", batch)))
 
     def close(self) -> None:
-        if self.evaluator is not None:
+        if self.evaluator is not None and not self._shared_evaluator:
             # MLX keeps encoded card rules on the policy.
             clear_cache = getattr(self.evaluator.policy, "clear_cache", None)
             if clear_cache is not None:
@@ -491,8 +536,12 @@ class HostedPolicy:
 
     def load(self, *, seat: int, seed: int) -> PolicySession:
         local = self._resolve_local()
-        return BaselineFactory(PolicySpec("manabot", str(local))).load(
-            seat=seat, seed=seed
+        shared = _shared_hosted_evaluator(str(self.entry["sha256"]), local)
+        return BaselineSession(
+            PolicySpec("manabot", str(local)),
+            seed=seed,
+            evaluator=shared.evaluator,
+            _eval_lock=shared.lock,
         )
 
 

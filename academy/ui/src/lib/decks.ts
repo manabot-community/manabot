@@ -4,7 +4,7 @@ import { findKeptDeck, isKeptDeckChoice } from './kept-decks';
 export type ElementalDeckChoice = `elemental_${'gr' | 'gw' | 'ur' | 'ub' | 'uw' | 'ug' | 'wr' | 'wb' | 'rb' | 'bg'}`;
 export type PoolDeckChoice = `pool:${string}`;
 export type KeptDeckChoice = `kept:${string}`;
-export type DeckChoice = 'ur_lessons' | 'gw_allies' | 'gw_allies_jeong' | 'interactive' | ElementalDeckChoice | PoolDeckChoice | KeptDeckChoice;
+export type DeckChoice = 'ur_lessons' | 'gw_allies' | 'gw_allies_jeong' | 'interactive' | 'mirror' | ElementalDeckChoice | PoolDeckChoice | KeptDeckChoice;
 
 export interface DeckPoolSummary {
   id: string;
@@ -12,10 +12,32 @@ export interface DeckPoolSummary {
   label: string;
   count: number;
   default_decklists: 'open' | 'closed';
+  set_code?: string | null;
+  set_name?: string | null;
+  format?: string | null;
+  source?: string | null;
+  policy_fit?: string | null;
+  released_at?: string | null;
+  colors?: Record<string, number>;
 }
 
 export function isPoolDeckChoice(value: unknown): value is PoolDeckChoice {
   return typeof value === 'string' && value.startsWith('pool:') && value.length > 5;
+}
+
+export function poolKeyWithColors(baseKey: PoolDeckChoice, colors: string | null | undefined): PoolDeckChoice {
+  const cleanBase = baseKey.split('?')[0] as PoolDeckChoice;
+  const cleanColors = colors?.trim();
+  if (!cleanColors || cleanColors.toLowerCase() === 'any') return cleanBase;
+  return `${cleanBase}?colors=${encodeURIComponent(cleanColors)}` as PoolDeckChoice;
+}
+
+export function splitPoolKey(choice: unknown): { baseKey: PoolDeckChoice; colors: string | null } | null {
+  if (!isPoolDeckChoice(choice)) return null;
+  const [rawBase, rawQuery] = choice.split('?');
+  const params = rawQuery ? new URLSearchParams(rawQuery) : null;
+  const colors = params?.get('colors') || null;
+  return { baseKey: rawBase as PoolDeckChoice, colors };
 }
 
 export const ELEMENTAL_DECK_CHOICES: readonly { key: ElementalDeckChoice; label: string }[] =
@@ -91,7 +113,7 @@ export function sanitizeDeckSelection(raw: unknown): DeckSelection | null {
     typeof candidate.hero !== 'string' ||
     typeof candidate.villain !== 'string' ||
     (!DECK_KEYS.has(candidate.hero) && !isPoolDeckChoice(candidate.hero) && !isKeptDeckChoice(candidate.hero)) ||
-    (!DECK_KEYS.has(candidate.villain) && !isPoolDeckChoice(candidate.villain) && !isKeptDeckChoice(candidate.villain))
+    (!DECK_KEYS.has(candidate.villain) && candidate.villain !== 'mirror' && !isPoolDeckChoice(candidate.villain) && !isKeptDeckChoice(candidate.villain))
   ) {
     return null;
   }

@@ -6,6 +6,7 @@ from itertools import product
 import os
 from pathlib import Path
 import re
+import tomllib
 
 from managym.academy.play_protocol import REQUEST_ADAPTER
 
@@ -106,7 +107,14 @@ def test_http_routes_match_ui_callers() -> None:
         (method, path): tuple(ROUTE_PARAMETER.sub("*", path).split("/"))
         for method, path in routes
     }
-    matched_routes, matched_callers = set(), set()
+    # Fly calls the health probe directly, outside the browser.
+    fly = tomllib.loads((ROOT / "deploy/play/fly.toml").read_text())
+    matched_routes = {
+        (check["method"].lower(), check["path"])
+        for check in fly["http_service"]["checks"]
+    }
+    assert matched_routes <= routes
+    matched_callers = set()
     for route, pattern in route_patterns.items():
         for caller in callers:
             if matches_route(pattern, caller[1]):

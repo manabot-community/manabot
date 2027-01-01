@@ -217,9 +217,19 @@ function lintFile(path: string): Finding[] {
 }
 
 describe('the design lint', () => {
-  it('finds no literal outside DESIGN.md in app.css or the board', () => {
+  it('keeps app.css, board, Play setup, Replay, review and deck import within DESIGN.md', () => {
     const board = join(ui, 'src', 'lib', 'board');
-    const files = [join(ui, 'src', 'app.css'), ...readdirSync(board).filter(name => name.endsWith('.svelte')).map(name => join(board, name))];
+    const files = [
+      join(ui, 'src', 'app.css'),
+      join(ui, 'src', 'lib', 'components', 'GameSetup.svelte'),
+      join(ui, 'src', 'lib', 'components', 'PoolBuilder.svelte'),
+      join(ui, 'src', 'lib', 'components', 'CoverageExplorer.svelte'),
+      join(ui, 'src', 'lib', 'components', 'DeckImportPanel.svelte'),
+      join(ui, 'src', 'lib', 'components', 'ReviewSheet.svelte'),
+      join(ui, 'src', 'lib', 'components', 'ReviewDeck.svelte'),
+      join(ui, 'src', 'routes', 'replay', '+page.svelte'),
+      ...readdirSync(board).filter(name => name.endsWith('.svelte')).map(name => join(board, name)),
+    ];
     const findings = files.flatMap(lintFile).map(f => `${f.file}:${f.line} ${f.declaration} (${f.why})`);
     expect(findings).toEqual([]);
   });

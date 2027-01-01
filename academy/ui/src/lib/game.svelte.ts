@@ -88,10 +88,11 @@ export interface GameReply {
   pitfight_result?: PitfightResult | null;
 }
 
-/** Both players' imported lists, as setup sends them. */
-type DeckImportSelection = {
-  hero: { source: string; filename: string; name?: string };
-  villain: { source: string; filename: string; name?: string };
+/** Imported decklist payload for one or both seats. */
+export type DeckFilePayload = { source: string; filename: string; name?: string };
+export type DeckImportSelection = {
+  hero?: DeckFilePayload;
+  villain?: DeckFilePayload;
 };
 
 export class GameStore {
@@ -312,15 +313,22 @@ export class GameStore {
   }
 
   /**
-   * The lists setup sends as `deck_import`: the imported pair, or the saved
-   * list behind each `kept:<id>` side. Null when both sides are named decks.
+   * The lists setup sends as `deck_import`: imported side(s) merged with any
+   * `kept:<id>` saved deck on the other seat. Null when neither seat imports.
    */
   resolveDeckImport(): Record<string, unknown> | null {
-    if (this.deckImport) return { ...this.deckImport };
-    const sides = Object.fromEntries((['hero', 'villain'] as const).flatMap(side => {
+    const sides: Record<string, DeckFilePayload> = {};
+    for (const side of ['hero', 'villain'] as const) {
+      const explicit = this.deckImport?.[side];
+      if (explicit) {
+        sides[side] = { ...explicit };
+        continue;
+      }
       const kept = findKeptDeck(this.decks[side]);
-      return kept ? [[side, { source: kept.source, filename: kept.filename, name: kept.name }]] : [];
-    }));
+      if (kept) {
+        sides[side] = { source: kept.source, filename: kept.filename, name: kept.name };
+      }
+    }
     return Object.keys(sides).length > 0 ? sides : null;
   }
 

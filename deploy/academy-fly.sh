@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Manage the Fly-hosted Manabot website (mirrors kata/deploy/kata-fly.sh):
-# the manabot.gg site (fantasia-website).
+# Manage the Fly-hosted Manabot services (mirrors kata/deploy/kata-fly.sh):
+# the manabot.gg site (fantasia-website) and hosted play (academy-play).
 # DNS lives in Cloudflare; the API token comes from Doppler (manabot/prd).
 
 set -euo pipefail
@@ -20,7 +20,7 @@ Commands:
   open     Open the Fly dashboard
 
 Environment:
-  ACADEMY_FLY_APP=fantasia-website
+  ACADEMY_FLY_APP=fantasia-website   # or academy-play
   ACADEMY_FLY_ORG=personal
   ACADEMY_FLY_REGION=sjc
 USAGE
@@ -38,10 +38,26 @@ org="${ACADEMY_FLY_ORG:-personal}"
 region="${ACADEMY_FLY_REGION:-sjc}"
 repo="$(git rev-parse --show-toplevel)"
 website_domains=(manabot.gg www.manabot.gg etudefantasia.com www.etudefantasia.com etudefantasia.gg www.etudefantasia.gg)
+play_domains=(play.manabot.gg)
 
-config="$repo/website/fly.toml"
-context="$repo/website"
-domains=("${website_domains[@]}")
+case "$app" in
+  fantasia-website)
+    config="$repo/website/fly.toml"
+    context="$repo/website"
+    domains=("${website_domains[@]}")
+    deploy_extra=()
+    ;;
+  academy-play)
+    config="$repo/deploy/play/fly.toml"
+    context="$repo"
+    domains=("${play_domains[@]}")
+    deploy_extra=(--ha=false)
+    ;;
+  *)
+    echo "Unknown ACADEMY_FLY_APP=$app (expected fantasia-website or academy-play)" >&2
+    exit 1
+    ;;
+esac
 
 require_tool() {
   command -v "$1" >/dev/null 2>&1 || {
@@ -61,7 +77,7 @@ case "$command" in
     fi
     ;;
   deploy)
-    flyctl deploy "$context" --config "$config" --app "$app" --regions "$region"
+    flyctl deploy "$context" --config "$config" --app "$app" --regions "$region" ${deploy_extra[@]+"${deploy_extra[@]}"}
     ;;
   certs)
     for d in "${domains[@]}"; do
@@ -81,7 +97,7 @@ case "$command" in
     flyctl logs -a "$app"
     ;;
   health)
-    for d in "${website_domains[@]}"; do
+    for d in "${website_domains[@]}" "${play_domains[@]}"; do
       printf '%-24s ' "$d"
       curl -s -o /dev/null -w '%{http_code} -> %{redirect_url}\n' "https://$d/" || echo unreachable
     done

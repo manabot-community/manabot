@@ -629,6 +629,24 @@ def test_trace_replay_keeps_a_draw_unwon_for_the_hero() -> None:
         assert observation["won"] is hero_won
 
 
+def test_redaction_keeps_opening_progress_with_the_chooser() -> None:
+    observation = {
+        "agent": {"player_index": 0},
+        "decision_context": {
+            "actor": 0,
+            "stage": "opening_bottom",
+            "mulligans": 2,
+            "remaining": 1,
+        },
+    }
+    experience_projection.redact_observation(observation)
+    assert observation["decision_context"]["remaining"] == 1
+    observation["agent"]["player_index"] = 1
+    experience_projection.redact_observation(observation)
+    assert "mulligans" not in observation["decision_context"]
+    assert "remaining" not in observation["decision_context"]
+
+
 def test_redaction_hides_only_the_opponents_face_down_exile() -> None:
     """A foretold card is face down: the owner's view lists it, and a view
     swapped onto the other player removes it while keeping face-up exile."""

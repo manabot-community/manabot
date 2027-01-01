@@ -72,6 +72,14 @@ export interface ArenaAskMeta {
   decision_keys: string[];
   viewer_deck_size: number;
 }
+export interface RecordedDeck {
+  name: string;
+  main: { count: number; name: string }[];
+  sideboard: { count: number; name: string }[];
+  source: string;
+}
+export type RecordedDecks = [RecordedDeck, RecordedDeck];
+
 export interface RecordingIndex {
   id: string;
   positions: Position[];
