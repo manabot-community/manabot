@@ -1,0 +1,87 @@
+# Stage 2.4: True 84-Card 6-Pack Sealed Circular MDLM Ladder (Zero-Human ExIt + Multi-Mode `latent-z`)
+
+**Pre-launch study design (`$0.00` spent).** No GPU training runs or full dual-referee evaluations have run yet. This report records the pre-run question, experimental design, confounds, and cost cap for `experiments/stage2_4_sealed.py` before launching the 6-run ladder.
+
+## Question & pre-run commitment
+
+In [Stage 2.3](stage2_3_deckbuilder.md), a revisable 14D macro-profile (`mdlm-circular-profile`) beat the one-way 26-way waterfall control on 41-card Draft pools, while the 4-mode latent plan (`mdlm-circular-latent-z`) collapsed onto a single prior mode (`z_mode_entropy = 4.2e-5`) and encoded only WUBRG color share. True 84-card 6-pack Sealed pools support 5–6 viable archetypes per pool, giving a multi-mode latent plan real structural ambiguity to represent.
+
+**Commitment:** Starting from 100% zero-human ExIt + JEPA training on authentic 84-card 6-pack Play Booster Sealed pools (`FIN, SPM, SOS, HOB, TMT`; zero 17Lands human corpora, zero `MSH`), we compare `sealed-circular-latent-z-multimode` against `sealed-circular-profile` and `sealed-circular-no-plan` (3 arms × 2 seeds `96001, 96002`, hard `$15.00` cap on `vast-4090-s2` or `colab-t4-s1`). We score every arm locally at `$0` on 96 strictly unseen held-out Sealed pools (`32 TLA`, `32 FDN`, `32 DFT`; extended diagnostics on `EOE, TDM`) against a deterministic 84-card Sealed Stage C v1 search oracle and in all-pairs head-to-head under both independent frozen referees (`geo-fast-u2500` and `tla-pure-rl-s91002`, 4 crossed play/draw legs per pool), across three compute-matched readouts (`greedy`, `best-of-4 (V_deck)`, and `oracle-of-4`). The strongest confound is that symmetric distinct-runner-up distillation (`distill_distinct_runnerup=True`) feeds bimodal targets on the same pool to all three arms, which may degrade the unimodal `profile` and `no-plan` controls. We expect batch-marginal load balance, pairwise prior mean repulsion, and 20-cycle KL warmup to prevent prior collapse (`z_mode_marginal_entropy > 1.0`, every mode `>= 10%` of distilled targets) and widen multi-mode deck diversity on 84-card pools; no pre-set verdict bar decides the winner — after scoring, we will issue a best-guess recommendation from dual-referee paired effects, oracle gap, per-mode win rates, and confounds.
+
+## Experimental design
+
+All three arms reuse Stage 2.3's `CatalogTokens`-only backbone (`CatalogTokenConvAttn` + `geo-fast u2500` `CardRulesEncoder`, zero card IDs at inference) and strictly masked `Stage2BasicAllocator` (`stop@40 = 100%`), mapped onto the existing circular rungs (`mdlm-circular-profile`, `mdlm-circular-latent-z`, `mdlm-circular-no-plan`):
+
+| Arm | Underlying rung | Plan & multi-mode mechanism | Gen 0 candidates / pool | Eval `K=4` candidates |
+| --- | --- | --- | ---: | --- |
+| `sealed-circular-profile` *(Control)* | `mdlm-circular-profile` | Revisable 14D macro-profile + 5 live mana tokens | 8 | 1 greedy + 3 samples (`temp=0.85`) |
+| `sealed-circular-latent-z-multimode` | `mdlm-circular-latent-z` | 16D CVAE `z_deck` + 4-mode MoG prior (`balance=0.50`, `repulsion=0.50`, `margin=1.0`, `kl_warmup=20` cycles) + live mana | 8 (`argmax pi` + 3 other prior means) | 4 prior means (`argmax pi` first) |
+| `sealed-circular-no-plan` | `mdlm-circular-no-plan` | No plan head; 4 early 1-by-1 unmasking steps + live mana | 8 | 1 greedy + 3 samples (`temp=0.85`) |
+
+- **Authentic 84-card Sealed pools (zero human data):** Fixed corpora per set dealt once from recorded seeds via `managym.format.BoosterCollation.of_set(code, arena=False).open_sealed(seed, packs=6)` and validated by `Limited.of_boosters([code])` (exact 84 cards, `~78–83` nonbasics with basics stripped into the unlimited basic station, `0` unsupported cards). Disjoint splits: `FIN, SPM, SOS, HOB, TMT` for training; `TLA, FDN, DFT` for primary scoring (`32` pools/set = `96` pools); `EOE, TDM` for extended diagnostics. `MSH` is excluded until PR #1267 lands.
+- **Equal search compute & multi-modal targets:** Every arm runs 8 Gen 0 candidates per pool (`exploratory_core_ranks=6` covering the top-6 viable 2-color cores, matched arena games per cycle) and symmetric `distill_distinct_runnerup=True` (also distills a runner-up build when its pairwise nonbasic Jaccard distance from the winner is `> 0.35` — i.e., Jaccard `< 0.65` — and its score is within `0.15`).
+- **Three readouts from the same 4 builds:** Candidate 0 is always the single-build `greedy` readout (`argmax pi` for `latent-z`). `best-of-4 (V_deck)` picks `argmax_k` using each arm's own `V_deck` critic with zero search games; `oracle-of-4` picks the best of the 4 by played games on the local `$0` panel. Together, `greedy` isolates representation, `oracle-of-4 - greedy` isolates candidate diversity, and `oracle-of-4 - best-of-4` isolates `V_deck` ranking error.
+- **84-card Sealed Stage C v1 oracle:** Deterministic per-set search baseline built locally at `$0` under frozen `geo-fast u2500`: Stage B generates 12–16 builds spanning the top-8 viable 2-color cores plus fixing-supported splashes and runs a CRN successive-halving tournament (`12 -> 6 -> 3 -> top-2 elites`), followed by Stage C's 2 rounds of CRN local refinement (1–2 card swaps + 16/17/18 land adjustments) and finalist playoff.
+- **Budget & packing:** 6 runs (`3` arms × `2` seeds `96001, 96002`), `active_seconds=14_400` (`4.0h`), `max_hours=6.0`, `max_usd=$2.50` (`$15.00` hard cap). Declares `Resources(vram_gb=10, ram_gb=12, vcpus=4)` with bounded backward batches (`distill_batch_size=12`, `v_deck_batch_size=32`, `jepa_batch_size=64`) to stay under ~5 GiB peak VRAM and pack 2-wide on `vast-4090-s2` (or 1-wide fallback on `colab-t4-s1` with `fp16` + `GradScaler` + gradient checkpointing).
+
+## Planned readouts & pre-launch gates
+
+Results tables will be populated after the local verification gates (`smoke`, `mps-sanity`), GPU training runs, and local `$0` dual-referee MLX evaluations complete:
+
+1. **Pre-launch local gates (`$0`):** Offline test suite, `etude check`, full CPU `smoke`, and M4 Max `mps-sanity` (`stop@40 = 100%`, finite losses, and on `sealed-circular-latent-z-multimode`, `z_mode_marginal_entropy > 1.0` with every prior mode max-responsibility for `>= 10%` of distilled targets).
+2. **Dual-referee win rates vs. Stage C v1 oracle & all-pairs H2H (`96` unseen pools × `2` seeds):** Paired pool-bootstrap 95% CIs across `greedy`, `best-of-4 (V_deck)`, and `oracle-of-4` under `geo-fast-u2500` and `tla-pure-rl-s91002` (reporting each referee explicitly alongside any disagreement).
+3. **Mode quality, diversity, and latent `R²` probes:** Per-mode Gen 0 win rates (`exit/mode_score_{k}`), `exit/nonargmax_mode_win_share`, pairwise nonbasic Jaccard distance, unique-deck ratio, WUBRG TV spread, distinct primary color pairs, per-arm `greedy - search winner` gap, and held-out ridge `R²` on `z_deck` for WUBRG share, land count, MV curve, card types, and creature share (`r2_creatures`).
+
+## Strongest confounds
+
+1. **Symmetric runner-up distillation cuts against unimodal controls.** With `distill_distinct_runnerup=True` in all three arms, `sealed-circular-profile` regresses its initial profile toward the mean of two builds and `sealed-circular-no-plan` receives blended BCE targets on the same pool. That tests the intended hypothesis (multi-modal pools need a multi-mode plan), but if `latent-z` wins narrowly we cannot separate representation gain from control degradation without a single-winner control (`~$2.50`). We log per-arm `greedy - search winner` gap to make any control degradation visible.
+2. **Shared pilot between ExIt search and Stage C v1 oracle.** Both in-loop ExIt search and the Stage C v1 oracle evaluate decks under `geo-fast u2500`. Scoring every arm and the oracle under the independent second referee (`tla-pure-rl-s91002`) guards against Goodharting; referee disagreements will be reported explicitly rather than averaged away.
+3. **Small-batch marginal balance bias.** Batch load balance `KL(mean_b . || U)` over `distill_batch_size=12` is biased upward for peaked per-pool assignments and can indirectly flatten `pi(pool)`. We log per-pool `z_mode_entropy` alongside `z_mode_marginal_entropy` to detect whether an EMA marginal is needed.
+4. **Distinct-but-weak prior modes.** Mean repulsion could push prior means `mu_p` into regions the decoder rarely sees from the posterior. Gen 0 logs `exit/mode_score_{k}` and `exit/nonargmax_mode_win_share` next to Jaccard diversity so weak modes cannot masquerade as useful diversity.
+
+## Revisit when
+
+- The 6 training runs finish on `vast-4090-s2` (or `colab-t4-s1`) and local `$0` dual-referee MLX scoring completes — populate results tables, verdict, recommendation, and `experiments/ledger.tsv`.
+- `sealed-circular-latent-z-multimode` beats `no-plan` or `profile` closely under symmetric runner-up distillation — run a `$2.50` single-winner `no-plan` control to separate multi-mode lift from bimodal-target degradation.
+- Per-pool `z_mode_entropy` drifts near `ln 4` under `distill_batch_size=12` — switch the marginal balance target from per-batch mean to an EMA across steps.
+- PR #1267 (`4aa838`) lands `MSH` — add `MSH` to the held-out Sealed evaluation sets.
+
+---
+
+## Appendix: Pre-Launch & Scoring Commands
+
+<details>
+<summary>Exact verification, launch, oracle-build, and local MLX scoring commands</summary>
+
+```sh
+# 1. Offline tests, declaration check, and full CPU smoke
+uv run python -m pytest \
+  tests/test_stage2_4_sealed.py \
+  tests/test_stage2_3_deckbuilder.py \
+  tests/test_package_boundaries.py \
+  tests/test_public_api_contract.py \
+  tests/eval/test_experiment_files.py -q
+uv run etude check experiments/stage2_4_sealed.py
+uv run python -m experiments.stage2_4_sealed smoke
+
+# 2. $0 local M4 Max MPS sanity gate (enforces >=1/8 free RAM & zero busy MLX/MPS processes)
+uv run python -m experiments.stage2_4_sealed mps-sanity
+
+# 3. Quote and launch 6-run ladder (<= $15.00 hard cap; vast-4090-s2 or colab-t4-s1)
+doppler run -p manabot -c prd -- uv run etude limit set stage2_4_sealed --max-usd 15
+doppler run -p manabot -c prd -- uv run etude launch \
+  experiments/stage2_4_sealed.py --rent vast-4090-s2 --quote
+
+# 4. Fetch finished checkpoints & run $0 local M4 Max MLX oracle + dual-referee eval
+doppler run -p loopflow -c prd -- uv run etude fetch \
+  --experiment stage2_4_sealed --source r2://manabot/jobs --out .runs/stage2_4_sealed
+ETUDE_EVAL_WORKERS=1 uv run python -m experiments.stage2_4_sealed oracle-build \
+  --sets TLA,FDN,DFT --pools 32 --out .runs/stage2_4_sealed_oracle
+ETUDE_EVAL_WORKERS=1 uv run python -m experiments.stage2_4_sealed eval-sealed \
+  --runs-root .runs/stage2_4_sealed \
+  --oracle-dir .runs/stage2_4_sealed_oracle \
+  --out .runs/stage2_4_sealed_eval \
+  --sets TLA,FDN,DFT --pools 32
+```
+
+</details>

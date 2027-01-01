@@ -83,6 +83,7 @@ has not been run, so typing the command again launches what is new.
 | [search_u1868_meta](search_u1868_meta.py) | strong-policy (`u1868`) search meta-parameter sweep and per-bucket attribution across TLA and FDN ([guide](../docs/evaluation.md#decision-bucket-attribution-and-selective-search)) | — | open-deck TLA (`380..435`) and FDN (`200..255`) screen, confirm, and selective-gate ablation deals | [report](reports/search_u1868_meta.md) |
 | [search_auto_mana](search_auto_mana.py) | rollout-only automatic mana payment in `flat_mirror` search and live `auto` vs `manual` parity on `u1868` ([guide](../docs/evaluation.md#rollout-only-automatic-mana-payment)) | — | closed-deck TLA/FDN (`0..63`) live parity and open-deck TLA (`380..395`, `404..435`) / FDN (`200..215`, `224..255`) rollout benchmarks | [report](reports/search_auto_mana.md) |
 | [search_exit](search_exit.py) | Search Expert Iteration (ExIt) vs continued pure RL at equal compute ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)) | `pure-rl`, `exit-pure`, and `exit-hybrid` from warm `champion-u4000` u1600, two seeds each | 64-deal closed-deck TLA H2H, vs warm start and `native-v4`, Value Lens, and `search_benchmark` `SCREEN` | equal-compute learning curves, paired H2H and behavioral breakdown |
+| [stage2_4_sealed](stage2_4_sealed.py) | zero-human 84-card 6-pack Sealed Circular MDLM ladder ([report](reports/stage2_4_sealed.md)) | `sealed-circular-profile`, `sealed-circular-latent-z-multimode`, and `sealed-circular-no-plan`, two seeds each (`<= $15.00`) | 96 held-out 84-card Sealed pools (`TLA`, `FDN`, `DFT`) vs cached Stage C v1 search oracle (`workers=1`) | ExIt/JEPA curves, mode health, and [report](reports/stage2_4_sealed.md) |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -441,6 +442,81 @@ and RAM and six vCPUs. Scope `--source` to the six training lines. Each
 milestone seats the nearest checkpoint once every line has ended and covered it.
 The [loop guide](../docs/training-loop.md#search-expert-iteration-exit)
 explains teacher settings, label metrics, and clocks.
+
+### Zero-human 84-card Sealed Circular MDLM ladder
+
+`experiments/stage2_4_sealed.py` compares three zero-human Circular MDLM
+deckbuilder arms (`sealed-circular-profile`,
+`sealed-circular-latent-z-multimode`, and `sealed-circular-no-plan`) on
+authentic 84-card 6-pack Play Booster Sealed pools dealt via
+`managym.format.BoosterCollation` (`arena=False`) with zero 17Lands human
+corpora. Training draws fixed pools from five disjoint sets
+(`FIN, SPM, SOS, HOB, TMT`); primary evaluation uses 96 strictly unseen pools
+(`32 TLA`, `32 FDN`, `32 DFT`) with extended diagnostics on `EOE` and `TDM`
+(`MSH` is excluded).
+
+Verify declarations, run the offline CPU smoke, and run the `$0` local M4 Max
+MPS sanity gate before launching GPU jobs:
+
+```sh
+uv run etude check experiments/stage2_4_sealed.py
+uv run python -m experiments.stage2_4_sealed smoke
+uv run python -m experiments.stage2_4_sealed mps-sanity
+```
+
+`smoke` exercises all three arms end to end on CPU (ExIt + JEPA + `K=4`
+candidate decoding + `V_deck` ranking + Sealed Stage C v1 oracle + all-pairs
+H2H + mode diversity and `z_deck` linear-probe `R²` + `etude smoke --step
+report`) without network access and prints a JSON summary with `"ok": true`.
+`mps-sanity` runs a short `$0` local MPS gate verifying finite losses,
+`stop@40 = 100%`, and non-collapse on `sealed-circular-latent-z-multimode`
+(`z_mode_marginal_entropy > 1.0` of `ln 4 = 1.386`, with every prior mode
+holding `>= 10%` of max-responsibility distilled targets).
+
+Quote and launch the 6-run ladder (`3` arms × `2` seeds `96001, 96002`,
+`4.0h` active time, `$2.50`/run, hard `$15.00` cap, `10 GiB VRAM / 12 GiB RAM /
+4 vCPUs`, packing 2-wide on `vast-4090-s2` or 1-wide on `colab-t4-s1`):
+
+```sh
+doppler run -p manabot -c prd -- uv run etude limit set stage2_4_sealed --max-usd 15
+doppler run -p manabot -c prd -- uv run etude launch \
+  experiments/stage2_4_sealed.py --rent vast-4090-s2 --quote
+```
+
+Build the deterministic 84-card Sealed Stage C v1 search oracle cache once and
+score finished checkpoints locally at `$0` on M4 Max MLX (`bf16`,
+`ETUDE_EVAL_WORKERS=1`) under both frozen referees (`geo-fast-u2500` and
+`tla-pure-rl-s91002`, 4 crossed play/draw legs per pool):
+
+```sh
+# Fetch finished checkpoints from hosted R2 (loopflow/prd for direct R2 reads)
+doppler run -p loopflow -c prd -- uv run etude fetch \
+  --experiment stage2_4_sealed --source r2://manabot/jobs --out .runs/stage2_4_sealed
+
+# Build cached Stage C v1 oracle decks (32 pools/set on TLA, FDN, DFT)
+ETUDE_EVAL_WORKERS=1 uv run python -m experiments.stage2_4_sealed oracle-build \
+  --sets TLA,FDN,DFT --pools 32 --out .runs/stage2_4_sealed_oracle
+
+# Score greedy, best-of-4 (V_deck), and oracle-of-4 vs oracle + all-pairs H2H
+ETUDE_EVAL_WORKERS=1 uv run python -m experiments.stage2_4_sealed eval-sealed \
+  --runs-root .runs/stage2_4_sealed \
+  --oracle-dir .runs/stage2_4_sealed_oracle \
+  --out .runs/stage2_4_sealed_eval \
+  --sets TLA,FDN,DFT --pools 32
+```
+
+- `mps-sanity`, `oracle-build`, and `eval-sealed` enforce local host safety
+  (`>= 1/8` host RAM free and zero concurrent local MLX/MPS training or eval
+  processes; pass `--allow-busy` only after manual verification) and pin
+  `ETUDE_EVAL_WORKERS=1`. Pass `--geo-fast` / `--tla-pure-rl` to use local
+  referee checkpoint files instead of fetching from R2.
+- Every arm is scored on the same 4 candidate builds per pool (`K=4` prior
+  modes for `latent-z`; 1 greedy + 3 draws at `temp=0.85` for `profile` and
+  `no-plan`) to report `greedy` (candidate 0), `best-of-4 (V_deck)` (zero-game
+  critic pick), and `oracle-of-4` (best by local played games), isolating
+  representation, candidate diversity, and `V_deck` ranking error.
+- See the [study report](reports/stage2_4_sealed.md) for the pre-launch
+  design, confounds, and revisit triggers.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck
