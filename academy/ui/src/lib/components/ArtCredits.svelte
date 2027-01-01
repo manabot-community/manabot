@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Who made the card art on screen, and the notice the Fan Content Policy asks for. */
+  /** The Fan Content Policy notice, always visible, and who made the card art on screen. */
   import { onMount } from 'svelte';
   import { artCredits, type ArtCreditRow } from '$lib/card-art';
 
@@ -19,12 +19,7 @@
 
 <details class="type-caption text-ink-2" data-testid="art-credits">
   <summary class="cursor-pointer">Card art credits</summary>
-  <p class="mt-2">
-    Academy is unofficial Fan Content permitted under the
-    <a class="underline" href="https://company.wizards.com/en/legal/fancontentpolicy" rel="external noopener">Wizards of the Coast Fan Content Policy</a>.
-    Card art and mana symbols are © Wizards of the Coast LLC. Not approved or endorsed by Wizards.
-    Images provided by <a class="underline" href="https://scryfall.com" rel="external noopener">Scryfall</a>.
-  </p>
+  <p class="mt-2">Images provided by <a class="underline" href="https://scryfall.com" rel="external noopener">Scryfall</a>.</p>
   {#if credits.length}
     <ul class="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
       {#each credits as { id, name, credit } (id)}
@@ -33,3 +28,14 @@
     </ul>
   {/if}
 </details>
+
+<p class="notice type-caption text-ink-3" data-testid="fan-content-notice">
+  Academy is unofficial Fan Content permitted under the
+  <a class="underline" href="https://company.wizards.com/en/legal/fancontentpolicy" rel="external noopener">Fan Content Policy</a>.
+  Not approved or endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
+</p>
+
+<style>
+  /* A full line of its own in the wrapping rows it sits in (Hub extras, game menu). */
+  .notice { flex-basis: 100%; }
+</style>

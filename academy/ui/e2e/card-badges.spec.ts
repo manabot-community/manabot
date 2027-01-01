@@ -470,3 +470,11 @@ test("Painter's Servant paints the battlefield until it dies", async ({ page }) 
   await expect(colorChip(field('Mountain'))).toHaveCount(0);
   await expect(colorChip(goblin)).toHaveCount(0);
 });
+
+test('the Fan Content Policy notice is visible without opening credits', async ({ page }) => {
+  await page.goto('/');
+  const notice = page.getByTestId('fan-content-notice');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('unofficial Fan Content');
+  await expect(notice.getByRole('link', { name: 'Fan Content Policy' })).toHaveAttribute('href', 'https://company.wizards.com/en/legal/fancontentpolicy');
+});
