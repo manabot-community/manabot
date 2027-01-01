@@ -629,21 +629,15 @@ impl<'a> GameValueEnv<'a> {
                         let player = frame?.env.triggering_player?;
                         [PlayerId(0), PlayerId(1)].map(|seat| seat == player)
                     }
-                    Some(BoundController::TargetPlayer) => {
-                        // CR 608.2b: every still-legal target player of the clause.
+                    Some(BoundController::TargetPlayer | BoundController::TargetClause(_)) => {
+                        // CR 608.2b: only still-legal player targets of the named clause.
                         let frame = frame?;
-                        let mut seats = [false; 2];
-                        for slot in frame.active_targets() {
-                            if let Target::Player(seat) = slot.target {
-                                seats[seat.0] |= game.target_is_present(slot.target);
-                            }
-                        }
-                        seats
-                    }
-                    Some(BoundController::TargetClause(index)) => {
-                        // CR 608.2b: every still-legal player target of that clause.
-                        let frame = frame?;
-                        let clause = frame.targets.active.sibling(*index)?;
+                        let active = frame.targets.active;
+                        let clause = if let Some(BoundController::TargetClause(index)) = bound {
+                            active.sibling(*index)?
+                        } else {
+                            active
+                        };
                         let mut seats = [false; 2];
                         for slot in frame.legal_slots(Some(clause)) {
                             if let Target::Player(seat) = slot.target {
@@ -4654,6 +4648,10 @@ impl Game {
                     })
                 });
                 let library_top_departure = what.is_library_top();
+                let cards_this_way = matches!(
+                    super::value::selector_base(what),
+                    ObjectSelector::CardsThisWay
+                );
                 let inspected_selection = frame.scope().selected_from.is_none()
                     && !(*to == ZoneType::Hand && *unrevealed)
                     && !(*to == ZoneType::Exile && *face_down)
@@ -4705,23 +4703,15 @@ impl Game {
                     {
                         continue;
                     }
-                    // A looked-at card leaving for a public zone leaves an
-                    // identified position; one taken into the hand unrevealed
-                    // keeps which looked-at card it was private.
-                    // CR 701.20a: a card revealed in its library and then moved
-                    // leaves its identified position, not the whole order.
-                    let revealed_departure = from == Some(ZoneType::Library)
-                        && matches!(
-                            super::value::selector_base(what),
-                            ObjectSelector::CardsThisWay
-                        )
-                        && self.was_revealed_in_library(self.state[object].owner, object);
-                    let inspected_library_departure = !library_top_departure
-                        && from == Some(ZoneType::Library)
-                        && (inspected_selection || revealed_departure);
+                    // CR 701.20a: preserve other known positions when the departing
+                    // card is identified. A private pick keeps its offset hidden.
                     let library_departure = if library_top_departure {
                         LibraryDeparture::Top
-                    } else if inspected_library_departure {
+                    } else if from == Some(ZoneType::Library)
+                        && (inspected_selection
+                            || (cards_this_way
+                                && self.was_revealed_in_library(self.state[object].owner, object)))
+                    {
                         LibraryDeparture::Inspected
                     } else {
                         LibraryDeparture::Unspecified

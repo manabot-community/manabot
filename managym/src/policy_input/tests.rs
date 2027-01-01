@@ -988,6 +988,19 @@ fn flameshape_projects_conditional_land_grants_only_for_the_controller() {
     }
 }
 
+fn pass_to_target(game: &mut Game) {
+    for _ in 0..8 {
+        if matches!(
+            game.action_space().unwrap().actions.first(),
+            Some(Action::ChooseTarget { .. })
+        ) {
+            return;
+        }
+        step_offer(game, pass_priority);
+    }
+    panic!("expected target choice");
+}
+
 #[test]
 fn soul_partition_projects_cost_increase_of_the_owners_exile_permission() {
     let (owner, foe) = (PlayerId(0), PlayerId(1));
@@ -1000,18 +1013,10 @@ fn soul_partition_projects_cost_increase_of_the_owners_exile_permission() {
         .add(&Mana::parse("1W"), None);
     game.scenario_refresh_priority().unwrap();
     step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
-    for _ in 0..8 {
-        if matches!(
-            game.action_space().unwrap().actions.first(),
-            Some(Action::ChooseTarget { .. })
-        ) {
-            break;
-        }
-        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
-    }
+    pass_to_target(&mut game);
     step_offer(&mut game, |a| matches!(a, Action::ChooseTarget { .. }));
     for _ in 0..4 {
-        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        step_offer(&mut game, pass_priority);
     }
     for card_frames in [false, true] {
         for viewer in [owner, foe] {
@@ -1023,9 +1028,8 @@ fn soul_partition_projects_cost_increase_of_the_owners_exile_permission() {
                 .nodes
                 .iter()
                 .flat_map(|node| &node.programs)
-                .filter(|program| program.contains(&field("cost_increase")))
-                .count();
-            assert!(taxed > 0, "viewer {viewer:?}, card_frames {card_frames}");
+                .any(|program| program.contains(&field("cost_increase")));
+            assert!(taxed, "viewer {viewer:?}, card_frames {card_frames}");
         }
     }
 }
@@ -1040,51 +1044,28 @@ fn recommission_conditional_counter_projects_while_the_copy_choice_waits() {
     game.scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
         .unwrap();
     let image = hand_card(&mut game, owner, "Phantasmal Image");
-    let image = game.move_object(image, ZoneType::Graveyard);
+    game.move_object(image, ZoneType::Graveyard);
     hand_card(&mut game, owner, "Recommission");
     game.state
         .mana_pool_mut(owner)
         .add(&Mana::parse("1W"), None);
     game.scenario_refresh_priority().unwrap();
     step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
-    for _ in 0..8 {
-        if matches!(
-            game.action_space().unwrap().actions.first(),
-            Some(Action::ChooseTarget { .. })
-        ) {
-            break;
-        }
-        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
-    }
+    pass_to_target(&mut game);
     step_offer(&mut game, |a| matches!(a, Action::ChooseTarget { .. }));
-    let _ = image;
-    for _ in 0..8 {
-        if matches!(
-            game.action_space().unwrap().actions.first(),
-            Some(Action::ChooseTarget { .. })
-        ) {
-            break;
-        }
-        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
-    }
-    assert!(matches!(
-        game.action_space().unwrap().actions.first(),
-        Some(Action::ChooseTarget { .. })
-    ));
+    pass_to_target(&mut game);
+    let kind = program(&(
+        crate::state::predicate::CardPredicate::card_type(crate::state::card::CardType::Creature),
+        CounterKind::PlusOnePlusOne,
+        1i32,
+    ))
+    .unwrap();
     for card_frames in [false, true] {
         for viewer in [owner, PlayerId(1)] {
             let input = project_for_player(&game, viewer, 64, card_frames)
                 .unwrap()
                 .admit()
                 .unwrap();
-            let kind = program(&(
-                crate::state::predicate::CardPredicate::card_type(
-                    crate::state::card::CardType::Creature,
-                ),
-                CounterKind::PlusOnePlusOne,
-                1i32,
-            ))
-            .unwrap();
             let carries = input.nodes.iter().any(|node| {
                 node.programs
                     .iter()
@@ -1146,19 +1127,7 @@ fn over_the_top_copy_choice_projects_only_revealed_cards_under_both_layouts() {
         .add(&Mana::parse("5RR"), None);
     game.scenario_refresh_priority().unwrap();
     step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
-    for _ in 0..8 {
-        if matches!(
-            game.action_space().unwrap().actions.first(),
-            Some(Action::ChooseTarget { .. })
-        ) {
-            break;
-        }
-        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
-    }
-    assert!(matches!(
-        game.action_space().unwrap().actions.first(),
-        Some(Action::ChooseTarget { .. })
-    ));
+    pass_to_target(&mut game);
     // The reveal is public: the revealed cards project as the owner's library
     // objects for both viewers under both layouts; the unrevealed third card
     // neither projects as a library object nor leaks into a known decklist.

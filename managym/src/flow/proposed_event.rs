@@ -7103,12 +7103,10 @@ impl Game {
             }
             // CR 614.12: counters that depend on what the permanent would be as
             // it enters are read on the prospective permanent, after copy effects.
-            if let Some(conditional) = entry
-                .entry_modifications
-                .as_deref()
-                .map(|entry| entry.conditional_counters.as_slice())
-            {
-                for (index, (predicate, kind, count)) in conditional.iter().enumerate() {
+            if let Some(modifications) = &entry.entry_modifications {
+                for (index, (predicate, kind, count)) in
+                    modifications.conditional_counters.iter().enumerate()
+                {
                     if entering.matches(predicate, object) {
                         entries.push(ReplacementCandidate::rule(
                             object,

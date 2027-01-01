@@ -3168,25 +3168,18 @@ mod rulings_1 {
 mod compositions {
     use super::*;
     use crate::support::{
-        game::{clear_summoning_sickness, planeswalker_with_loyalty},
-        inspect::{counters, counters_of, keywords, pt_modifications},
-        play::{
-            castable, castable_with_pool, choose, next_precombat_main_of, pass_until,
-            settle as settle_all,
-        },
+        game::{clear_summoning_sickness, move_to_hand, pin_library_top, until_end_of_turn},
+        inspect::{card_of, counters, keywords, pt_modifications},
+        play::{castable, castable_with_pool, choose, next_precombat_main_of, pass_until, settle},
     };
     use managym::agent::action::Action;
-    use managym::state::card::Keyword as K;
-    use managym::state::permanent::CounterKind;
 
     /// Fund exactly `mana`, cast `name`, aim it at `target`, and resolve.
-    fn cast_at(s: &mut Scenario, name: &str, mana: &str, target: Option<Target>) {
+    fn cast_at(s: &mut Scenario, name: &str, mana: &str, target: Target) {
         s.set_player_mana_pool(0, mana);
         cast(s, name);
-        if let Some(target) = target {
-            assert!(s.choose_target(target), "{target:?} is a legal target");
-        }
-        settle_all(s);
+        assert!(s.choose_target(target), "{target:?} is a legal target");
+        settle(s);
     }
 
     fn permanent_count(s: &Scenario, player: usize, name: &str) -> usize {
@@ -3196,7 +3189,9 @@ mod compositions {
     #[test]
     fn mass_production_creates_four_soldier_artifacts() {
         let mut s = five_color_setup(&["Mass Production"]);
-        cast_at(&mut s, "Mass Production", "5W", None);
+        s.set_player_mana_pool(0, "5W");
+        cast(&mut s, "Mass Production");
+        settle(&mut s);
         assert_eq!(permanent_count(&s, 0, "Soldier Token"), 4);
     }
 
@@ -3206,7 +3201,7 @@ mod compositions {
         s.set_player_mana_pool(0, "3R");
         cast(&mut s, "Mishra's Onslaught");
         choose_mode(&mut s, 0);
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(permanent_count(&s, 0, "Soldier Token"), 2);
 
         let mut s = five_color_setup(&["Mishra's Onslaught", "Gray Ogre"]);
@@ -3215,7 +3210,7 @@ mod compositions {
         s.set_player_mana_pool(0, "3R");
         cast(&mut s, "Mishra's Onslaught");
         choose_mode(&mut s, 1);
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(permanent_count(&s, 0, "Soldier Token"), 0);
         assert_eq!(pt_modifications(&s, ogre), (2, 0));
         assert_eq!(pt_modifications(&s, foe), (0, 0));
@@ -3226,14 +3221,9 @@ mod compositions {
         let mut s = five_color_setup(&["Moment of Defiance", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let hand = s.zone_size(0, ZoneType::Hand);
-        cast_at(
-            &mut s,
-            "Moment of Defiance",
-            "2B",
-            Some(Target::Permanent(ogre)),
-        );
+        cast_at(&mut s, "Moment of Defiance", "2B", Target::Permanent(ogre));
         assert_eq!(pt_modifications(&s, ogre), (2, 1));
-        assert!(keywords(&s, ogre).has(K::Lifelink));
+        assert!(keywords(&s, ogre).has(Keyword::Lifelink));
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     }
 
@@ -3248,7 +3238,7 @@ mod compositions {
                 &mut s,
                 "No One Left Behind",
                 "1B",
-                Some(Target::GraveyardCard(card)),
+                Target::GraveyardCard(card),
             );
             // X = 0, so the 0/0 card enters and dies; the reduced payment cast it.
             assert!(
@@ -3270,7 +3260,7 @@ mod compositions {
             &mut s,
             "No One Left Behind",
             "4B",
-            Some(Target::GraveyardCard(wurm)),
+            Target::GraveyardCard(wurm),
         );
         assert_eq!(permanent_count(&s, 0, "Craw Wurm"), 1);
     }
@@ -3279,7 +3269,7 @@ mod compositions {
     fn overwhelming_remorse_exiles_and_costs_less_per_graveyard_creature() {
         let mut s = five_color_setup(&["Overwhelming Remorse", "Gray Ogre"]);
         let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let card = card_of_permanent(&s, foe);
+        let card = card_of(&s, foe);
         for _ in 0..4 {
             plant_in_graveyard(&mut s, 0, "Gray Ogre");
         }
@@ -3293,12 +3283,8 @@ mod compositions {
             5,
             "the cost reduction changes what is paid, not the mana value"
         );
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
-    }
-
-    fn card_of_permanent(s: &Scenario, id: PermanentId) -> managym::state::game_object::ObjectId {
-        crate::support::inspect::card_of(s, id)
     }
 
     #[test]
@@ -3310,14 +3296,14 @@ mod compositions {
         cast(&mut s, "Powerstone Fracture");
         assert!(s.choose_target(Target::Permanent(foe)));
         pass_until_sacrifice(&mut s, fodder);
-        settle_all(&mut s);
+        settle(&mut s);
         assert!(s.game().state.permanents[foe].is_none());
         assert!(s.game().state.permanents[fodder].is_none());
     }
 
     /// Choose the sacrificed permanent when the additional cost asks for it.
     fn pass_until_sacrifice(s: &mut Scenario, fodder: PermanentId) {
-        let card = card_of_permanent(s, fodder);
+        let card = card_of(s, fodder);
         if s.action_space().kind != ActionSpaceKind::Priority {
             select_card(s, card);
         }
@@ -3330,10 +3316,10 @@ mod compositions {
         s.set_player_mana_pool(0, "3R");
         let hand = s.zone_size(0, ZoneType::Hand);
         cast(&mut s, "Pyrrhic Blast");
-        let wurm_card = card_of_permanent(&s, wurm);
+        let wurm_card = card_of(&s, wurm);
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         select_card(&mut s, wurm_card);
-        settle_all(&mut s);
+        settle(&mut s);
         s.assert_life(1, 20 - 6);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     }
@@ -3348,7 +3334,7 @@ mod compositions {
                 &mut s,
                 "Raze to the Ground",
                 "2R",
-                Some(Target::Permanent(target)),
+                Target::Permanent(target),
             );
             assert!(
                 s.game().state.permanents[target].is_none(),
@@ -3370,7 +3356,7 @@ mod compositions {
             &mut s,
             "Repair and Recharge",
             "3WW",
-            Some(Target::GraveyardCard(bomb)),
+            Target::GraveyardCard(bomb),
         );
         assert_eq!(permanent_count(&s, 0, "Goblin Firebomb"), 1);
         assert_eq!(powerstones(&s, 0), vec![true]);
@@ -3385,43 +3371,33 @@ mod compositions {
         cast(&mut s, "Scatter Ray");
         assert!(offered_targets(&s).contains(&Target::StackSpell(bomb)));
         assert!(s.choose_target(Target::StackSpell(bomb)));
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(permanent_count(&s, 0, "Goblin Firebomb"), 0);
-        assert_eq!(
-            zone_of(&s, find_owned_card_in_graveyard(&s, "Goblin Firebomb")),
-            Some(ZoneType::Graveyard)
-        );
+        assert_eq!(zone_of(&s, bomb), Some(ZoneType::Graveyard));
 
         let mut s = five_color_setup(&["Scatter Ray", "Stern Lesson"]);
         s.set_player_mana_pool(0, "2U");
         cast(&mut s, "Stern Lesson");
         s.set_player_mana_pool(0, "1U");
-        let ray = crate::support::game::move_to_hand(&mut s, "Scatter Ray");
+        let ray = move_to_hand(&mut s, "Scatter Ray");
         assert!(
             !can_cast(&s, ray),
             "a nonartifact noncreature spell is no target"
         );
     }
 
-    fn find_owned_card_in_graveyard(
-        s: &Scenario,
-        name: &str,
-    ) -> managym::state::game_object::ObjectId {
-        crate::support::inspect::find_owned_card_off_battlefield(s, 0, name)
-    }
-
     #[test]
     fn shoot_down_exiles_artifacts_enchantments_and_fliers_only() {
         let mut s = five_color_setup(&["Shoot Down", "Goblin Firebomb"]);
         let bomb = s.force_permanent_on_battlefield(1, "Goblin Firebomb");
-        let card = card_of_permanent(&s, bomb);
-        cast_at(&mut s, "Shoot Down", "3G", Some(Target::Permanent(bomb)));
+        let card = card_of(&s, bomb);
+        cast_at(&mut s, "Shoot Down", "3G", Target::Permanent(bomb));
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 
         let mut s = five_color_setup(&["Shoot Down", "Gray Ogre"]);
         s.force_permanent_on_battlefield(1, "Gray Ogre");
         s.set_player_mana_pool(0, "3G");
-        let spell = crate::support::game::move_to_hand(&mut s, "Shoot Down");
+        let spell = move_to_hand(&mut s, "Shoot Down");
         assert!(
             !can_cast(&s, spell),
             "a nonflying nonartifact creature is no target"
@@ -3432,15 +3408,10 @@ mod compositions {
     fn sibling_rivalry_steals_untaps_hastens_and_makes_a_powerstone() {
         let mut s = five_color_setup(&["Sibling Rivalry", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        cast_at(
-            &mut s,
-            "Sibling Rivalry",
-            "3R",
-            Some(Target::Permanent(ogre)),
-        );
+        cast_at(&mut s, "Sibling Rivalry", "3R", Target::Permanent(ogre));
         assert_eq!(permanent_count(&s, 0, "Gray Ogre"), 1);
         let stolen = s.battlefield_permanents_named(0, "Gray Ogre")[0];
-        assert!(keywords(&s, stolen).has(K::Haste));
+        assert!(keywords(&s, stolen).has(Keyword::Haste));
         assert_eq!(powerstones(&s, 0), vec![true]);
     }
 
@@ -3450,7 +3421,7 @@ mod compositions {
         s.set_player_mana_pool(0, "2U");
         let hand = s.zone_size(0, ZoneType::Hand);
         cast(&mut s, "Stern Lesson");
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(powerstones(&s, 0), vec![true]);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2 - 1);
     }
@@ -3459,12 +3430,7 @@ mod compositions {
     fn tawnos_tinkering_animates_a_noncreature_and_keeps_creature_stats() {
         let mut s = five_color_setup(&["Tawnos's Tinkering", "Goblin Firebomb", "Gray Ogre"]);
         let bomb = s.force_permanent_on_battlefield(0, "Goblin Firebomb");
-        cast_at(
-            &mut s,
-            "Tawnos's Tinkering",
-            "3G",
-            Some(Target::Permanent(bomb)),
-        );
+        cast_at(&mut s, "Tawnos's Tinkering", "3G", Target::Permanent(bomb));
         assert_eq!(counters(&s, bomb), 2);
         assert!(s.game().characteristics(bomb).is_animated);
         assert_eq!(pt(&s, bomb), (2, 2), "0/0 base plus two counters");
@@ -3472,12 +3438,7 @@ mod compositions {
         let mut s = five_color_setup(&["Tawnos's Tinkering", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         clear_summoning_sickness(&mut s, ogre);
-        cast_at(
-            &mut s,
-            "Tawnos's Tinkering",
-            "3G",
-            Some(Target::Permanent(ogre)),
-        );
+        cast_at(&mut s, "Tawnos's Tinkering", "3G", Target::Permanent(ogre));
         assert_eq!(counters(&s, ogre), 2);
         assert_eq!(pt(&s, ogre), (4, 4), "printed 2/2 plus two counters");
         assert!(!s.game().characteristics(ogre).is_animated);
@@ -3489,7 +3450,7 @@ mod compositions {
         s.set_player_mana_pool(0, "2W");
         cast(&mut s, "Union of the Third Path");
         let hand_before_resolving = s.zone_size(0, ZoneType::Hand);
-        settle_all(&mut s);
+        settle(&mut s);
         s.assert_life(0, 20 + (hand_before_resolving as i32 + 1));
     }
 
@@ -3497,16 +3458,10 @@ mod compositions {
     fn unleash_shell_damages_the_permanent_and_its_current_controller() {
         let mut s = five_color_setup(&["Unleash Shell", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        cast_at(
-            &mut s,
-            "Unleash Shell",
-            "3RR",
-            Some(Target::Permanent(ogre)),
-        );
+        cast_at(&mut s, "Unleash Shell", "3RR", Target::Permanent(ogre));
         assert!(s.game().state.permanents[ogre].is_none());
         s.assert_life(1, 18);
         s.assert_life(0, 20);
-        let _ = planeswalker_with_loyalty;
     }
 
     #[test]
@@ -3519,7 +3474,7 @@ mod compositions {
         choose_mode(&mut s, 1);
         assert!(s.choose_target(Target::Permanent(a)));
         assert!(s.choose_target(Target::Permanent(b)));
-        settle_all(&mut s);
+        settle(&mut s);
         assert!(crate::support::inspect::tapped(&s, a));
         assert!(crate::support::inspect::tapped(&s, b));
     }
@@ -3528,15 +3483,10 @@ mod compositions {
     fn whirling_strike_grants_power_first_strike_and_trample() {
         let mut s = five_color_setup(&["Whirling Strike", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        cast_at(
-            &mut s,
-            "Whirling Strike",
-            "1R",
-            Some(Target::Permanent(ogre)),
-        );
+        cast_at(&mut s, "Whirling Strike", "1R", Target::Permanent(ogre));
         assert_eq!(pt_modifications(&s, ogre), (2, 0));
-        assert!(keywords(&s, ogre).has(K::FirstStrike));
-        assert!(keywords(&s, ogre).has(K::Trample));
+        assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+        assert!(keywords(&s, ogre).has(Keyword::Trample));
     }
 
     fn settle_until_offer(s: &mut Scenario) {
@@ -3549,12 +3499,8 @@ mod compositions {
     }
 
     /// Cast `name`, choosing `modes`, then answer each target prompt in order.
-    fn cast_modes(s: &mut Scenario, name: &str, mana: &str, modes: &[usize], targets: &[Target]) {
-        cast_modes_with_x(s, name, mana, None, modes, targets);
-    }
-
-    /// As `cast_modes`, first announcing `x` (CR 601.2b) when the spell has {X}.
-    fn cast_modes_with_x(
+    /// Announce X before choosing modes (CR 601.2b).
+    fn cast_modes(
         s: &mut Scenario,
         name: &str,
         mana: &str,
@@ -3573,11 +3519,9 @@ mod compositions {
         for &target in targets {
             assert!(s.choose_target(target), "{target:?} is a legal target");
         }
-        settle_all(s);
+        settle(s);
     }
 
-    /// 2022-10-14 ruling: the cards milled this way are the only choices, and
-    /// declining takes none.
     #[test]
     fn wasteful_harvest_mills_five_and_offers_a_milled_permanent() {
         let mut s = five_color_setup(&["Wasteful Harvest", "Gray Ogre"]);
@@ -3589,7 +3533,7 @@ mod compositions {
         let offered = offered_cards(&s);
         assert!(!offered.is_empty(), "a milled permanent is offered");
         select_card(&mut s, offered[0]);
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 5);
     }
@@ -3597,7 +3541,7 @@ mod compositions {
     #[test]
     fn urzas_command_makes_powerstone_and_construct_as_a_two_two() {
         let mut s = five_color_setup(&["Urza's Command"]);
-        cast_modes(&mut s, "Urza's Command", "2UU", &[1, 2], &[]);
+        cast_modes(&mut s, "Urza's Command", "2UU", None, &[1, 2], &[]);
         assert_eq!(permanent_count(&s, 0, "Powerstone Token"), 1);
         let construct = s.battlefield_permanents_named(0, "Construct Token")[0];
         assert!(permanent(&s, construct).tapped);
@@ -3628,7 +3572,7 @@ mod compositions {
                 }
             )
         });
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(pt_modifications(&s, mine), (0, 0));
         assert_eq!(pt_modifications(&s, foe), (-2, 0));
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
@@ -3638,11 +3582,11 @@ mod compositions {
     #[test]
     fn titanias_command_counters_land_on_the_bears_it_just_made() {
         let mut s = five_color_setup(&["Titania's Command"]);
-        cast_modes(&mut s, "Titania's Command", "4GG", &[2, 3], &[]);
+        cast_modes(&mut s, "Titania's Command", "4GG", None, &[2, 3], &[]);
         let bears = s.battlefield_permanents_named(0, "Bear Token");
         assert_eq!(bears.len(), 2);
         for bear in bears {
-            assert_eq!(counters_of(&s, bear, CounterKind::PlusOnePlusOne), 2);
+            assert_eq!(counters(&s, bear), 2);
         }
     }
 
@@ -3656,6 +3600,7 @@ mod compositions {
             &mut s,
             "Titania's Command",
             "4GG",
+            None,
             &[0, 2],
             &[Target::Player(PlayerId(1))],
         );
@@ -3678,7 +3623,7 @@ mod compositions {
             let offered = offered_cards(&s);
             select_card(&mut s, offered[0]);
         }
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Battlefield), lands + 2 + 2);
     }
 
@@ -3687,8 +3632,8 @@ mod compositions {
     fn soul_partition_taxes_the_opponent_casting_their_own_exiled_permanent() {
         let mut s = five_color_setup(&["Soul Partition", "Gray Ogre"]);
         let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let card = s.game().state.permanents[foe].as_ref().unwrap().object;
-        cast_at(&mut s, "Soul Partition", "1W", Some(Target::Permanent(foe)));
+        let card = card_of(&s, foe);
+        cast_at(&mut s, "Soul Partition", "1W", Target::Permanent(foe));
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
         next_precombat_main_of(&mut s, 1);
         s.set_player_mana_pool(1, "3R");
@@ -3701,13 +3646,8 @@ mod compositions {
     fn soul_partition_on_your_own_permanent_has_no_tax() {
         let mut s = five_color_setup(&["Soul Partition", "Gray Ogre"]);
         let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let card = s.game().state.permanents[mine].as_ref().unwrap().object;
-        cast_at(
-            &mut s,
-            "Soul Partition",
-            "1W",
-            Some(Target::Permanent(mine)),
-        );
+        let card = card_of(&s, mine);
+        cast_at(&mut s, "Soul Partition", "1W", Target::Permanent(mine));
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
         s.set_player_mana_pool(0, "2R");
         assert!(castable(&mut s, card));
@@ -3719,37 +3659,25 @@ mod compositions {
     fn soul_partition_real_cast_spends_the_exile_grant() {
         let mut s = five_color_setup(&["Soul Partition", "Gray Ogre"]);
         let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let card = s.game().state.permanents[mine].as_ref().unwrap().object;
-        cast_at(
-            &mut s,
-            "Soul Partition",
-            "1W",
-            Some(Target::Permanent(mine)),
-        );
+        let card = card_of(&s, mine);
+        cast_at(&mut s, "Soul Partition", "1W", Target::Permanent(mine));
         s.set_player_mana_pool(0, "2R");
         cast_card(&mut s, card);
         assert_ne!(zone_of(&s, card), Some(ZoneType::Exile));
-        settle_all(&mut s);
+        settle(&mut s);
         assert!(s.battlefield_permanents_named(0, "Gray Ogre").len() >= 1);
     }
 
-    /// A stolen permanent is still owned by its owner: exiling your own card
-    /// under an opponent's control is not an opponent-owned card, so no tax.
     #[test]
     fn soul_partition_on_your_stolen_permanent_has_no_tax() {
         let mut s = five_color_setup(&["Soul Partition", "Gray Ogre"]);
         let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let card = s.game().state.permanents[mine].as_ref().unwrap().object;
+        let card = card_of(&s, mine);
         s.game_mut().state.permanents[mine]
             .as_mut()
             .unwrap()
             .controller = PlayerId(1);
-        cast_at(
-            &mut s,
-            "Soul Partition",
-            "1W",
-            Some(Target::Permanent(mine)),
-        );
+        cast_at(&mut s, "Soul Partition", "1W", Target::Permanent(mine));
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
         s.set_player_mana_pool(0, "2R");
         assert!(castable(&mut s, card), "owner pays no {{2}} tax");
@@ -3761,7 +3689,7 @@ mod compositions {
         let mut s = five_color_setup(&["Mishra's Command", "Gray Ogre", "Craw Wurm"]);
         let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        cast_modes_with_x(
+        cast_modes(
             &mut s,
             "Mishra's Command",
             "2R",
@@ -3771,7 +3699,7 @@ mod compositions {
         );
         assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
         assert_eq!(pt_modifications(&s, mine), (2, 0));
-        assert!(keywords(&s, mine).has(K::Haste));
+        assert!(keywords(&s, mine).has(Keyword::Haste));
     }
 
     /// The targeted player chooses their own discards, up to X, and draws that many.
@@ -3792,7 +3720,7 @@ mod compositions {
         settle_until_offer(&mut s);
         let offered = offered_cards(&s);
         select_card(&mut s, offered[0]);
-        settle_all(&mut s);
+        settle(&mut s);
         // One discard, one draw: the hand keeps its size (the spell itself left it).
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
@@ -3803,19 +3731,10 @@ mod compositions {
         for (card, counters_expected) in [("Gray Ogre", 1), ("Goblin Firebomb", 0)] {
             let mut s = five_color_setup(&["Recommission", card]);
             let dead = plant_in_graveyard(&mut s, 0, card);
-            cast_at(
-                &mut s,
-                "Recommission",
-                "1W",
-                Some(Target::GraveyardCard(dead)),
-            );
+            cast_at(&mut s, "Recommission", "1W", Target::GraveyardCard(dead));
             let entered = s.battlefield_permanents_named(0, card);
             assert_eq!(entered.len(), 1, "{card} returned");
-            assert_eq!(
-                counters_of(&s, entered[0], CounterKind::PlusOnePlusOne),
-                counters_expected,
-                "{card}"
-            );
+            assert_eq!(counters(&s, entered[0]), counters_expected, "{card}");
         }
     }
 
@@ -3831,7 +3750,7 @@ mod compositions {
             let hand = s.zone_size(0, ZoneType::Hand);
             cast(&mut s, "Splitting the Powerstone");
             pass_until_sacrifice(&mut s, fodder);
-            settle_all(&mut s);
+            settle(&mut s);
             assert_eq!(powerstones(&s, 0), vec![true, true], "{artifact}");
             assert!(s.battlefield_permanents_named(0, artifact).is_empty());
             assert_eq!(
@@ -3852,7 +3771,7 @@ mod compositions {
         cast(&mut s, "The Fall of Kroog");
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         assert!(s.choose_target(Target::Permanent(land)));
-        settle_all(&mut s);
+        settle(&mut s);
         assert!(s.game().state.permanents[land].is_none(), "land destroyed");
         s.assert_life(1, 20 - 3);
         assert_eq!(permanent(&s, foe).damage, 1);
@@ -3870,15 +3789,11 @@ mod compositions {
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.force_permanent_on_battlefield(1, "Gray Ogre");
-        crate::support::game::pin_library_top(
-            &mut s,
-            0,
-            &["Goblin Firebomb", "Stern Lesson", "Gray Ogre"],
-        );
-        crate::support::game::pin_library_top(&mut s, 1, &["Stern Lesson", "Goblin Firebomb"]);
+        pin_library_top(&mut s, 0, &["Goblin Firebomb", "Stern Lesson", "Gray Ogre"]);
+        pin_library_top(&mut s, 1, &["Stern Lesson", "Goblin Firebomb"]);
         s.set_player_mana_pool(0, "5RR");
         cast(&mut s, "Over the Top");
-        settle_all(&mut s);
+        settle(&mut s);
         // Player 0 revealed two cards, player 1 one.
         assert_eq!(permanent_count(&s, 0, "Goblin Firebomb"), 1);
         assert_eq!(permanent_count(&s, 1, "Goblin Firebomb"), 0);
@@ -3887,7 +3802,7 @@ mod compositions {
             2,
             "third card stays in the library"
         );
-        // Over the Top itself plus the revealed sorcery in player 0's graveyard.
+        // Over the Top and Stern Lesson both went to the graveyard.
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
         assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
     }
@@ -3897,36 +3812,17 @@ mod compositions {
     #[test]
     fn over_the_top_clone_copies_only_permanents_already_on_the_battlefield() {
         let mut s = five_color_setup(&["Over the Top", "Clone", "Hill Giant", "Gray Ogre"]);
-        s.force_permanent_on_battlefield(0, "Gray Ogre");
-        s.force_permanent_on_battlefield(0, "Gray Ogre");
-        crate::support::game::pin_library_top(&mut s, 0, &["Clone", "Hill Giant"]);
+        let ogres =
+            [(); 2].map(|_| Target::Permanent(s.force_permanent_on_battlefield(0, "Gray Ogre")));
+        pin_library_top(&mut s, 0, &["Clone", "Hill Giant"]);
         s.set_player_mana_pool(0, "5RR");
         cast(&mut s, "Over the Top");
-        let mut offered = Vec::new();
-        for _ in 0..8 {
-            offered = s
-                .action_space()
-                .actions
-                .iter()
-                .filter_map(|action| match action {
-                    managym::agent::action::Action::ChooseTarget {
-                        target: Target::Permanent(id),
-                        ..
-                    } => Some(*id),
-                    _ => None,
-                })
-                .collect();
-            if !offered.is_empty() {
-                break;
-            }
-            s.pass_priority();
-        }
-        assert!(!offered.is_empty(), "a copy choice is offered");
-        for id in &offered {
-            assert_eq!(s.game().state[permanent(&s, *id).object].name, "Gray Ogre");
-        }
-        assert!(s.choose_target(Target::Permanent(offered[0])));
-        settle_all(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        let offered = offered_targets(&s);
+        assert!(!offered.is_empty());
+        assert!(offered.iter().all(|target| ogres.contains(target)));
+        assert!(s.choose_target(offered[0]));
+        settle(&mut s);
         assert_eq!(permanent_count(&s, 0, "Hill Giant"), 1);
         assert_eq!(
             permanent_count(&s, 0, "Gray Ogre"),
@@ -3951,49 +3847,30 @@ mod compositions {
         ]);
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let pinned = crate::support::game::pin_library_top(
-            &mut s,
-            0,
-            &["Clone", "Hill Giant", "Goblin Firebomb"],
-        );
+        let pinned = pin_library_top(&mut s, 0, &["Clone", "Hill Giant", "Goblin Firebomb"]);
         s.set_player_mana_pool(0, "5RR");
         cast(&mut s, "Over the Top");
-        for _ in 0..8 {
-            if matches!(
-                s.action_space().actions.first(),
-                Some(Action::ChooseTarget { .. })
-            ) {
-                break;
-            }
-            s.pass_priority();
-        }
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         let choice = |a: &Action| matches!(a, Action::ChooseTarget { .. });
         assert!(
             s.action_space().actions.iter().any(choice),
             "a copy choice is offered"
         );
-        let opponent_sees =
-            |s: &crate::support::game::Scenario, card: managym::state::game_object::ObjectId| {
-                let obs = Observation::for_player(s.game(), PlayerId(1));
-                obs.agent_cards.iter().chain(&obs.opponent_cards).any(|o| {
-                    o.zone == ZoneType::Library && o.id == s.game().state[card].id.0 as i32
+        let before = Observation::for_player(s.game(), PlayerId(1));
+        let opponent_sees = |index: usize| {
+            before
+                .agent_cards
+                .iter()
+                .chain(&before.opponent_cards)
+                .any(|o| {
+                    o.zone == ZoneType::Library && o.id == s.game().state[pinned[index]].id.0 as i32
                 })
-            };
-        assert!(opponent_sees(&s, pinned[0]), "revealed Clone is public");
-        assert!(
-            opponent_sees(&s, pinned[1]),
-            "revealed Hill Giant is public"
-        );
-        assert!(
-            !opponent_sees(&s, pinned[2]),
-            "unrevealed Firebomb is hidden"
-        );
-        let before = Observation::for_player(s.game(), PlayerId(1))
-            .to_json()
-            .matches("Goblin Firebomb")
-            .count();
+        };
+        assert!(opponent_sees(0), "revealed Clone is public");
+        assert!(opponent_sees(1), "revealed Hill Giant is public");
+        assert!(!opponent_sees(2), "unrevealed Firebomb is hidden");
         let mut fork = fork_choosing(&s, choice);
-        settle_all(&mut fork);
+        settle(&mut fork);
         assert_eq!(
             permanent_count(&fork, 0, "Gray Ogre"),
             3,
@@ -4004,14 +3881,11 @@ mod compositions {
             "the original is untouched"
         );
         assert_eq!(
-            Observation::for_player(s.game(), PlayerId(1))
-                .to_json()
-                .matches("Goblin Firebomb")
-                .count(),
-            before
+            Observation::for_player(s.game(), PlayerId(1)).to_json(),
+            before.to_json()
         );
         let mut again = fork_choosing(&s, choice);
-        settle_all(&mut again);
+        settle(&mut again);
         assert_eq!(permanent_count(&again, 0, "Gray Ogre"), 3);
         assert_eq!(
             fork.zone_size(0, ZoneType::Library),
@@ -4026,29 +3900,12 @@ mod compositions {
         let mut s = five_color_setup(&["Over the Top", "Animate Dead", "Hill Giant", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.force_permanent_on_battlefield(0, "Gray Ogre");
-        crate::support::game::pin_library_top(&mut s, 0, &["Animate Dead", "Hill Giant"]);
+        let pinned = pin_library_top(&mut s, 0, &["Animate Dead", "Hill Giant"]);
         s.set_player_mana_pool(0, "5RR");
         cast(&mut s, "Over the Top");
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(permanent_count(&s, 0, "Hill Giant"), 1);
-        let unattached =
-            s.game().state.permanents.iter().flatten().any(|p| {
-                s.game().state[p.object].name == "Animate Dead" && p.attached_to.is_none()
-            });
-        assert!(!unattached, "no unattached Aura on the battlefield");
-        assert_eq!(permanent_count(&s, 0, "Animate Dead"), 0);
-        let in_graveyard = s
-            .game()
-            .state
-            .zones
-            .zone_objects(ZoneType::Graveyard, PlayerId(0))
-            .iter()
-            .filter(|id| s.game().state[**id].name == "Animate Dead")
-            .count();
-        assert_eq!(
-            in_graveyard, 1,
-            "the Aura goes to the graveyard, not the library"
-        );
+        assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Graveyard));
     }
 
     /// 2022-10-14 ruling: "can't be countered" beats ward's counter, so Raze
@@ -4070,7 +3927,7 @@ mod compositions {
             } else {
                 choose(&mut s, |a| matches!(a, Action::Decline { .. }));
             }
-            settle_all(&mut s);
+            settle(&mut s);
             assert!(
                 s.game().state.permanents[target].is_none(),
                 "Raze resolved (ward paid: {pay})"
@@ -4084,15 +3941,10 @@ mod compositions {
     fn tawnos_tinkering_animated_new_land_is_summoning_sick() {
         let mut s = five_color_setup(&["Tawnos's Tinkering", "Mountain", "Goblin Firebomb"]);
         let land = s.force_permanent_on_battlefield(0, "Mountain");
-        cast_at(
-            &mut s,
-            "Tawnos's Tinkering",
-            "3G",
-            Some(Target::Permanent(land)),
-        );
+        cast_at(&mut s, "Tawnos's Tinkering", "3G", Target::Permanent(land));
         assert!(s.game().characteristics(land).is_animated);
         assert!(permanent(&s, land).without_continuous_control);
-        assert!(!land_can_tap_for_mana(&mut s, land), "summoning sick");
+        assert!(!land_can_tap_for_mana(&s), "summoning sick");
         assert!(!land_can_attack(&s, land), "summoning sick");
     }
 
@@ -4101,16 +3953,11 @@ mod compositions {
         let mut s = five_color_setup(&["Tawnos's Tinkering", "Mountain", "Goblin Firebomb"]);
         let land = s.force_permanent_on_battlefield(0, "Mountain");
         clear_summoning_sickness(&mut s, land);
-        cast_at(
-            &mut s,
-            "Tawnos's Tinkering",
-            "3G",
-            Some(Target::Permanent(land)),
-        );
+        cast_at(&mut s, "Tawnos's Tinkering", "3G", Target::Permanent(land));
         assert!(s.game().characteristics(land).is_animated);
         assert!(!permanent(&s, land).without_continuous_control);
         assert!(
-            land_can_tap_for_mana(&mut s, land),
+            land_can_tap_for_mana(&s),
             "under control since the start of the turn"
         );
         assert!(land_can_attack(&s, land));
@@ -4118,10 +3965,10 @@ mod compositions {
 
     /// The animated land is the only source: it pays for a {1} spell only if it
     /// may tap (CR 302.6).
-    fn land_can_tap_for_mana(s: &mut Scenario, _land: PermanentId) -> bool {
+    fn land_can_tap_for_mana(s: &Scenario) -> bool {
         let mut s = s.clone();
         s.set_player_mana_pool(0, "");
-        let card = crate::support::game::move_to_hand(&mut s, "Goblin Firebomb");
+        let card = move_to_hand(&mut s, "Goblin Firebomb");
         castable(&mut s, card)
     }
 
@@ -4147,7 +3994,7 @@ mod compositions {
         choose_mode(&mut s, 2);
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         s.force_permanent_on_battlefield(1, "Crystal Barricade");
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1, "no card exiled");
         assert_eq!(s.life(0), life);
         assert_eq!(permanent_count(&s, 0, "Bear Token"), 0, "no mode resolved");
@@ -4168,7 +4015,7 @@ mod compositions {
         assert!(!offered.is_empty(), "an exiled milled permanent is offered");
         assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Exile));
         select_card(&mut s, offered[0]);
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard);
     }
@@ -4188,7 +4035,7 @@ mod compositions {
         ] {
             plant_in_graveyard(&mut s, 0, name);
         }
-        let remorse = crate::support::game::move_to_hand(&mut s, "Overwhelming Remorse");
+        let remorse = move_to_hand(&mut s, "Overwhelming Remorse");
         assert!(
             !castable_with_pool(&mut s, "", remorse),
             "{{B}} is still owed"
@@ -4217,20 +4064,13 @@ mod compositions {
             ],
         )];
         let dead = plant_in_graveyard(&mut s, 0, "Goblin Firebomb");
-        cast_at(
-            &mut s,
-            "Recommission",
-            "1W",
-            Some(Target::GraveyardCard(dead)),
-        );
+        cast_at(&mut s, "Recommission", "1W", Target::GraveyardCard(dead));
         let entered = s.battlefield_permanents_named(0, "Goblin Firebomb");
-        assert_eq!(counters_of(&s, entered[0], CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters(&s, entered[0]), 1);
     }
 
     /// CR 614.12 / 616.1a: while Phantasmal Image's copy choice is pending the
     /// returned clone has no counter yet; it earns one once it is a creature.
-    /// Every catalog clone copies only creatures, so the no-counter branch is
-    /// witnessed by the noncreature-artifact test above.
     #[test]
     fn recommission_counter_waits_for_the_copy_choice_of_a_returned_clone() {
         use crate::support::play::resolve_top;
@@ -4247,12 +4087,12 @@ mod compositions {
             Observation::for_player(s.game(), viewer);
         }
         for image in s.battlefield_permanents_named(0, "Phantasmal Image") {
-            assert_eq!(counters_of(&s, image, CounterKind::PlusOnePlusOne), 0);
+            assert_eq!(counters(&s, image), 0);
         }
         assert!(s.choose_target(Target::Permanent(source)));
-        settle_all(&mut s);
+        settle(&mut s);
         let entered = s.battlefield_permanents_named(0, "Gray Ogre");
-        assert_eq!(counters_of(&s, entered[0], CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters(&s, entered[0]), 1);
     }
 
     /// CR 614.12 / 616.1a: an entrant that copies a noncreature artifact is not a
@@ -4286,21 +4126,20 @@ mod compositions {
         assert!(s.choose_target(Target::GraveyardCard(dead)));
         resolve_top(&mut s);
         assert!(s.choose_target(Target::Permanent(source)));
-        settle_all(&mut s);
+        settle(&mut s);
         let entered = s.battlefield_permanents_named(0, "Goblin Firebomb");
         assert_eq!(
             entered.len(),
             1,
             "the returned card entered as the artifact"
         );
-        assert_eq!(counters_of(&s, entered[0], CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(counters(&s, entered[0]), 0);
     }
 
     /// CR 701.22b / 701.20a: a card scried to the bottom stays known to its owner
     /// while Over the Top moves the revealed cards out of the top of the library.
     #[test]
     fn over_the_top_keeps_a_scried_bottom_card_known() {
-        use crate::support::play::{cast_card, choose, pass_until};
         use managym::agent::{
             action::{Action, ActionSpaceKind},
             observation::Observation,
@@ -4316,9 +4155,9 @@ mod compositions {
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         // Fetching a spell from the library would itself forget its order.
-        let opt = crate::support::game::move_to_hand(&mut s, "Opt");
-        let over_the_top = crate::support::game::move_to_hand(&mut s, "Over the Top");
-        crate::support::game::pin_library_top(
+        let opt = move_to_hand(&mut s, "Opt");
+        let over_the_top = move_to_hand(&mut s, "Over the Top");
+        pin_library_top(
             &mut s,
             0,
             &["Stern Lesson", "Gray Ogre", "Goblin Firebomb", "Gray Ogre"],
@@ -4335,8 +4174,8 @@ mod compositions {
                 }
             )
         });
-        settle_all(&mut s);
-        let bottom = |s: &crate::support::game::Scenario| {
+        settle(&mut s);
+        let bottom = |s: &Scenario| {
             let known = Observation::for_player(s.game(), PlayerId(0))
                 .agent
                 .known_library
@@ -4354,7 +4193,7 @@ mod compositions {
 
         s.set_player_mana_pool(0, "5RR");
         cast_card(&mut s, over_the_top);
-        settle_all(&mut s);
+        settle(&mut s);
         assert!(
             s.zone_size(0, ZoneType::Library) < size,
             "cards left the top"
@@ -4370,18 +4209,13 @@ mod compositions {
         let mut s = five_color_setup(&["Recommission", "Gray Ogre", "Doubling Season"]);
         s.force_permanent_on_battlefield(0, "Doubling Season");
         let dead = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-        cast_at(
-            &mut s,
-            "Recommission",
-            "1W",
-            Some(Target::GraveyardCard(dead)),
-        );
+        cast_at(&mut s, "Recommission", "1W", Target::GraveyardCard(dead));
         let entered = s.battlefield_permanents_named(0, "Gray Ogre");
-        assert_eq!(counters_of(&s, entered[0], CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(counters(&s, entered[0]), 2);
 
         let mut s = five_color_setup(&["Recommission", "Craw Wurm"]);
         plant_in_graveyard(&mut s, 0, "Craw Wurm");
-        let recommission = crate::support::game::move_to_hand(&mut s, "Recommission");
+        let recommission = move_to_hand(&mut s, "Recommission");
         assert!(
             !castable_with_pool(&mut s, "1W", recommission),
             "mana value 6 is not a legal target"
@@ -4394,22 +4228,21 @@ mod compositions {
         use managym::state::effect::Modification;
         let mut s = five_color_setup(&["Splitting the Powerstone", "Goblin Firebomb"]);
         let fodder = s.force_permanent_on_battlefield(0, "Goblin Firebomb");
-        crate::support::game::until_end_of_turn(&mut s, fodder, Modification::Legendary);
+        until_end_of_turn(&mut s, fodder, Modification::Legendary);
         s.set_player_mana_pool(0, "2U");
         let hand = s.zone_size(0, ZoneType::Hand);
         cast(&mut s, "Splitting the Powerstone");
         pass_until_sacrifice(&mut s, fodder);
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 
         let mut s = five_color_setup(&["Splitting the Powerstone"]);
         s.set_player_mana_pool(0, "2U");
-        let spell = crate::support::game::move_to_hand(&mut s, "Splitting the Powerstone");
+        let spell = move_to_hand(&mut s, "Splitting the Powerstone");
         assert!(!castable(&mut s, spell), "needs an artifact to sacrifice");
     }
 
-    /// CR 608.2b: losing hexproof-blind legality of the land target means
-    /// neither the damage nor the destruction happens.
+    /// CR 608.2b: each legal target still receives its part of the spell.
     #[test]
     fn the_fall_of_kroog_removed_land_still_damages_but_an_illegal_player_stops_everything() {
         let mut s = five_color_setup(&["The Fall of Kroog", "Mountain", "Gray Ogre"]);
@@ -4421,7 +4254,7 @@ mod compositions {
         assert!(s.choose_target(Target::Permanent(land)));
         let land_card = permanent(&s, land).object;
         crate::support::game::move_card(&mut s, land_card, ZoneType::Graveyard);
-        settle_all(&mut s);
+        settle(&mut s);
         s.assert_life(1, 20 - 3);
         assert_eq!(permanent(&s, foe).damage, 1);
 
@@ -4438,7 +4271,7 @@ mod compositions {
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         assert!(s.choose_target(Target::Permanent(land)));
         s.force_permanent_on_battlefield(1, "Crystal Barricade");
-        settle_all(&mut s);
+        settle(&mut s);
         // Clause 1 (the land) is still legal, so it is destroyed; the player
         // clause is illegal, so neither the 3 nor the 1 damage happens.
         assert!(s.game().state.permanents[land].is_none(), "land destroyed");
@@ -4452,7 +4285,7 @@ mod compositions {
         use managym::state::effect::Modification;
         let mut s = five_color_setup(&["Raze to the Ground", "Goblin Firebomb"]);
         let target = s.force_permanent_on_battlefield(1, "Goblin Firebomb");
-        crate::support::game::until_end_of_turn(
+        until_end_of_turn(
             &mut s,
             target,
             Modification::AddKeywords(managym::state::card::Keywords::of(&[
@@ -4463,7 +4296,7 @@ mod compositions {
         s.set_player_mana_pool(0, "2R");
         cast(&mut s, "Raze to the Ground");
         assert!(s.choose_target(Target::Permanent(target)));
-        settle_all(&mut s);
+        settle(&mut s);
         assert!(s.game().state.permanents[target].is_some());
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     }
@@ -4483,7 +4316,7 @@ mod compositions {
         s.set_player_mana_pool(0, "7");
         crate::support::play::activate_first(&mut s, bomb);
         assert!(s.choose_target(Target::Permanent(ogre)));
-        settle_all(&mut s);
+        settle(&mut s);
         assert!(s.game().state.permanents[bomb].is_none());
         assert_eq!(
             s.zone_size(0, ZoneType::Hand),
@@ -4496,7 +4329,7 @@ mod compositions {
     /// creature as the spell's only target, but not when a player is also targeted.
     #[test]
     fn mishras_command_triggers_imodane_only_when_its_modes_target_one_creature() {
-        for (modes, triggers) in [(vec![1usize, 3], true), (vec![0, 1], false)] {
+        for (modes, triggers) in [([1, 3], true), ([0, 1], false)] {
             let mut s = five_color_setup(&[
                 "Mishra's Command",
                 "Imodane, the Pyrohammer",
@@ -4505,12 +4338,13 @@ mod compositions {
             ]);
             s.force_permanent_on_battlefield(0, "Imodane, the Pyrohammer");
             let foe = s.force_permanent_on_battlefield(1, "Craw Wurm");
-            let targets: Vec<Target> = if triggers {
-                vec![Target::Permanent(foe), Target::Permanent(foe)]
+            let first = if triggers {
+                Target::Permanent(foe)
             } else {
-                vec![Target::Player(PlayerId(0)), Target::Permanent(foe)]
+                Target::Player(PlayerId(0))
             };
-            cast_modes_with_x(&mut s, "Mishra's Command", "2R", Some(2), &modes, &targets);
+            let targets = [first, Target::Permanent(foe)];
+            cast_modes(&mut s, "Mishra's Command", "2R", Some(2), &modes, &targets);
             s.assert_life(1, if triggers { 20 - 2 } else { 20 });
         }
     }
@@ -4539,9 +4373,9 @@ mod compositions {
         settle_until_offer(&mut s);
         let offered = offered_cards(&s);
         select_card(&mut s, offered[0]);
-        settle_all(&mut s);
+        settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
-        // The two discards and the spell itself all go to exile.
+        // The discarded card and the spell both go to exile.
         assert_eq!(s.zone_size(0, ZoneType::Exile), 2);
     }
 
@@ -4552,7 +4386,7 @@ mod compositions {
         use managym::state::effect::Modification;
         let mut s = five_color_setup(&["Pyrrhic Blast", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        crate::support::game::until_end_of_turn(
+        until_end_of_turn(
             &mut s,
             ogre,
             Modification::ModifyPt {
@@ -4562,10 +4396,10 @@ mod compositions {
         );
         s.set_player_mana_pool(0, "3R");
         cast(&mut s, "Pyrrhic Blast");
-        let ogre_card = card_of_permanent(&s, ogre);
+        let ogre_card = card_of(&s, ogre);
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         select_card(&mut s, ogre_card);
-        settle_all(&mut s);
+        settle(&mut s);
         s.assert_life(1, 20 - 5);
     }
 
@@ -4575,13 +4409,8 @@ mod compositions {
     fn soul_partition_exile_play_keeps_sorcery_speed_timing() {
         let mut s = five_color_setup(&["Soul Partition", "Gray Ogre"]);
         let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let card = s.game().state.permanents[mine].as_ref().unwrap().object;
-        cast_at(
-            &mut s,
-            "Soul Partition",
-            "1W",
-            Some(Target::Permanent(mine)),
-        );
+        let card = card_of(&s, mine);
+        cast_at(&mut s, "Soul Partition", "1W", Target::Permanent(mine));
         s.set_player_mana_pool(0, "2R");
         assert!(castable(&mut s, card));
         next_precombat_main_of(&mut s, 1);
@@ -4603,11 +4432,11 @@ mod compositions {
             managym::state::permanent::CounterKind::PlusOnePlusOne,
             1,
         );
-        let card = s.game().state.permanents[foe].as_ref().unwrap().object;
-        cast_at(&mut s, "Soul Partition", "1W", Some(Target::Permanent(foe)));
+        let card = card_of(&s, foe);
+        cast_at(&mut s, "Soul Partition", "1W", Target::Permanent(foe));
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
         next_precombat_main_of(&mut s, 1);
-        let plays_land_back_face = |s: &mut crate::support::game::Scenario| {
+        let plays_land_back_face = |s: &mut Scenario| {
             s.game_mut().scenario_refresh_priority().unwrap();
             s.action_space().actions.iter().any(|a| {
                 matches!(
