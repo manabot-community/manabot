@@ -48,8 +48,8 @@
     if (!active || !dealing) return;
     error = false;
     const controller = new AbortController();
-    const query = colors === 'any' ? '' : `?colors=${encodeURIComponent(colors)}`;
-    void fetch(`/api/deck-pools/${encodeURIComponent(pool.id)}/sample${query}`, { signal: controller.signal })
+    const query = new URLSearchParams(colors === 'any' ? {} : { colors });
+    void fetch(`/api/deck-pools/${encodeURIComponent(pool.id)}/sample?${query}`, { signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error();
         const deal: Sample = await response.json();

@@ -146,6 +146,13 @@ def test_deck_pool_samples_fresh_matchups_and_rematch_vs_deal_new_decks(
                     "label": "Random 17Lands TLA trophy",
                     "count": 3,
                     "default_decklists": "closed",
+                    "set_code": None,
+                    "set_name": None,
+                    "format": None,
+                    "source": None,
+                    "policy_fit": None,
+                    "released_at": None,
+                    "colors": {"R": 1, "UR": 1, "WG": 1},
                 }
             ]
         }
