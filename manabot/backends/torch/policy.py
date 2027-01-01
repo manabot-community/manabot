@@ -293,8 +293,8 @@ def attend_packed(
     if offsets.shape[0] == 2:
         return _attend_sequence(q, k, v)
     if q.device.type == "cpu" and host_lengths:
-        # CPU jagged SDPA copies the packed batch to strided nested tensors
-        # and materializes attention weights for every sequence at once.
+        # CPU jagged SDPA falls back to strided nested math. The padded
+        # attention scores cost batch × heads × longest sequence squared.
         return torch.cat(
             [
                 _attend_sequence(*parts)
