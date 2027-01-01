@@ -2552,7 +2552,7 @@ impl Game {
         kind: &crate::state::card::ValueChoiceKind,
         row: usize,
     ) -> Result<ValueChoice, AgentError> {
-        use crate::state::{card::ValueChoiceKind, mana::Color, subtype::creature_type_names};
+        use crate::state::{card::ValueChoiceKind, mana::Color};
         Ok(match kind {
             ValueChoiceKind::Color => ValueChoice::Color(Color::COLORS[row]),
             ValueChoiceKind::ColorOrColorless => {
@@ -2572,11 +2572,10 @@ impl Game {
             } else {
                 self.next_player(player)
             }),
-            ValueChoiceKind::CreatureType => {
-                ValueChoice::CreatureType(creature_type_names()[row].into())
-            }
-            ValueChoiceKind::LorwynCreatureType => {
-                ValueChoice::CreatureType(crate::state::subtype::LORWYN_CREATURE_TYPES[row].into())
+            ValueChoiceKind::CreatureType
+            | ValueChoiceKind::LorwynCreatureType
+            | ValueChoiceKind::CreatureTypes(_) => {
+                ValueChoice::CreatureType(kind.creature_types()[row].into())
             }
             ValueChoiceKind::Number { min, .. } => {
                 ValueChoice::Number(u32::from(*min) + row as u32)

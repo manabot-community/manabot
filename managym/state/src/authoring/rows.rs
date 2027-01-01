@@ -7,7 +7,7 @@ use crate::{
     ability::{CastWindow, Effect, ObjectSelector, PaymentCost},
     card::{
         CardDefinition, EmblemDefinition, MeldResultDefinition, PrintedCharacteristics,
-        StaticAbility, StaticContinuous, StaticScope, TokenDefinition,
+        StaticAbility, StaticContinuous, StaticScope, TokenDefinition, ValueChoiceKind,
     },
     dungeon::DungeonDefinition,
     mana::{Mana, ManaClass, ManaRestriction, SpendPredicate},
@@ -218,6 +218,15 @@ fn validate_rules(root: &impl Walk) -> Result<(), String> {
                         "a characteristic-defining ability applies to This, without a condition",
                     )
                 }
+            } else if let Some(ValueChoiceKind::CreatureTypes(names)) =
+                node.downcast_ref::<ValueChoiceKind>()
+            {
+                (names.is_empty()
+                    || names.iter().enumerate().any(|(i, name)| {
+                        !crate::symbol::SubtypeId::from(*name).is_creature_type()
+                            || names[..i].contains(name)
+                    }))
+                .then_some("CreatureTypes requires a nonempty list of distinct creature types")
             } else if let Some(terms) = node.downcast_ref::<PlayTerms>() {
                 match terms.cost {
                     PlayCost::PayCountersManaValue(_) => {

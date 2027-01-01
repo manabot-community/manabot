@@ -1938,10 +1938,9 @@ impl EntryQuestion {
                 self.kind.card_types().len()
             }
             ValueChoiceKind::BasicLandType => crate::state::subtype::BASIC_LAND_TYPES.len(),
-            ValueChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
-            ValueChoiceKind::LorwynCreatureType => {
-                crate::state::subtype::LORWYN_CREATURE_TYPES.len()
-            }
+            ValueChoiceKind::CreatureType
+            | ValueChoiceKind::LorwynCreatureType
+            | ValueChoiceKind::CreatureTypes(_) => self.kind.creature_types().len(),
             &ValueChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
             ValueChoiceKind::LifeToPay => game.life_budget(player).most_payable() as usize + 1,
             ValueChoiceKind::Parity => crate::state::permanent::Parity::ALL.len(),

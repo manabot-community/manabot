@@ -345,3 +345,26 @@ fn runtime_choices_and_copy_projections_cannot_be_authored() {
             .contains("unknown or misshapen Modification variant")
     );
 }
+
+#[test]
+fn listed_creature_types_preserve_printed_order_and_reject_invalid_domains() {
+    let entry = |names: &str| {
+        card(&format!(
+            r#""replacement_effects": [{{"replace": "AsEntersChoose", "kind": {{"CreatureTypes": {names}}}}}]"#
+        ))
+    };
+    let valid = entry(r#"["Human", "Merfolk", "Goblin"]"#);
+    valid.validate().unwrap();
+    assert_eq!(binary(&valid), valid);
+    for names in [
+        "[]",
+        r#"["Merflok"]"#,
+        r#"["Human", "Food"]"#,
+        r#"["Human", "Goblin", "Human"]"#,
+    ] {
+        assert!(entry(names)
+            .validate()
+            .unwrap_err()
+            .contains("CreatureTypes"));
+    }
+}

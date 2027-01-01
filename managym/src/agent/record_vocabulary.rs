@@ -469,6 +469,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Color,
         CreatureType,
         LorwynCreatureType,
+        CreatureTypes(vec!["Human", "Merfolk", "Goblin"]),
         CardName {
             filter: NameFilter::Nonland
         },

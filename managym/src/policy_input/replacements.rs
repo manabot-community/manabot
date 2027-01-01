@@ -27,7 +27,6 @@ use crate::{
         game_object::{ObjectId, Target},
         mana::Color,
         permanent::ValueChoice,
-        subtype::creature_type_names,
         zone::ZoneType,
     },
 };
@@ -604,16 +603,13 @@ impl Projection<'_> {
                 (ValueChoiceKind::PlayerCountersToPay(_), Some(NameOption::Name(row))) => {
                     number(row as i32)
                 }
-                (ValueChoiceKind::CreatureType, Some(NameOption::Name(row))) => {
-                    program(&creature_type_names()[row])?
+                (kind, Some(NameOption::Name(row))) if !kind.creature_types().is_empty() => {
+                    program(&kind.creature_types()[row])?
                 }
-                (ValueChoiceKind::CreatureType, Some(NameOption::Group(group))) => {
-                    let types = creature_type_names();
+                (kind, Some(NameOption::Group(group))) if !kind.creature_types().is_empty() => {
+                    let types = kind.creature_types();
                     let bounds = (types[group.start], types[group.end - 1]);
                     literal(Some(TextTerm::Group.word()), program(&bounds)?)
-                }
-                (ValueChoiceKind::LorwynCreatureType, Some(NameOption::Name(row))) => {
-                    program(&crate::state::subtype::LORWYN_CREATURE_TYPES[row])?
                 }
                 (ValueChoiceKind::Opponent, Some(NameOption::Name(_))) => {
                     let opponent = projection

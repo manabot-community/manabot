@@ -1527,9 +1527,7 @@ impl Game {
             Some(Decision::ChooseEntryValue {
                 question, scope, ..
             }) => {
-                use crate::state::{
-                    card::ValueChoiceKind, mana::Color, subtype::creature_type_names,
-                };
+                use crate::state::{card::ValueChoiceKind, mana::Color};
                 Some(match (&question.kind, scope.option(mode)?) {
                     (ValueChoiceKind::Opponent, NameOption::Name(_)) => "Choose opponent".into(),
                     (ValueChoiceKind::Player, NameOption::Name(row)) => if row == 0 {
@@ -1547,14 +1545,8 @@ impl Game {
                     (ValueChoiceKind::PlayerCountersToPay(kind), NameOption::Name(row)) => {
                         format!("Pay {row} {} counters", kind.name())
                     }
-                    (ValueChoiceKind::CreatureType, NameOption::Name(row)) => {
-                        format!("Choose {}", creature_type_names()[row])
-                    }
-                    (ValueChoiceKind::LorwynCreatureType, NameOption::Name(row)) => {
-                        format!(
-                            "Choose {}",
-                            crate::state::subtype::LORWYN_CREATURE_TYPES[row]
-                        )
+                    (kind, NameOption::Name(row)) if !kind.creature_types().is_empty() => {
+                        format!("Choose {}", kind.creature_types()[row])
                     }
                     (ValueChoiceKind::Number { min, .. }, NameOption::Name(row)) => {
                         format!("Choose {}", usize::from(*min) + row)
@@ -1597,11 +1589,13 @@ impl Game {
                     (ValueChoiceKind::LifeToPay, NameOption::Group(group)) => {
                         format!("Pay {} through {} life", group.start, group.end - 1)
                     }
-                    (ValueChoiceKind::CreatureType, NameOption::Group(group)) => format!(
-                        "Types {} through {}",
-                        creature_type_names()[group.start],
-                        creature_type_names()[group.end - 1]
-                    ),
+                    (kind, NameOption::Group(group)) if !kind.creature_types().is_empty() => {
+                        format!(
+                            "Types {} through {}",
+                            kind.creature_types()[group.start],
+                            kind.creature_types()[group.end - 1]
+                        )
+                    }
                     _ => return None,
                 })
             }
