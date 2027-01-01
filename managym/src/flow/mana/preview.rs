@@ -1045,7 +1045,7 @@ mod tests {
             .unwrap();
         let before = witness(&game);
         let result = preview(&game, index);
-        assert_ne!(result.state, PaymentPreviewState::Exact);
+        assert_eq!(result.state, PaymentPreviewState::NeedsChoice);
         assert_eq!(before, witness(&game));
     }
 }
