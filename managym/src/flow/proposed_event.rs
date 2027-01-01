@@ -49,6 +49,10 @@ use crate::{
     },
 };
 
+/// The CR has no token limit. Bound creation per controller before repeated
+/// doublers can allocate exponentially many objects (docs/engine.md#token-creation-limit).
+pub const TOKEN_CREATION_LIMIT: usize = 250;
+
 /// The instruction that made a hand departure a discard, retained when its
 /// destination changes. A resolving cost is caused by the resolving ability.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1407,7 +1411,7 @@ impl ReplacementCandidate {
                     let quantity = match amount {
                         PreventionCounterAmount::Fixed(1) => "one".into(),
                         PreventionCounterAmount::Fixed(n) => n.to_string(),
-                        PreventionCounterAmount::PreventedDamage => "that many".into(),
+                        PreventionCounterAmount::ThatMany => "that many".into(),
                     };
                     let noun = if matches!(amount, PreventionCounterAmount::Fixed(1)) {
                         "counter"
@@ -1578,9 +1582,9 @@ pub(crate) struct EventExtras {
     pub(crate) entry_counter_placed: bool,
     /// `EnterOrZone`: where the entry goes if its payment is declined.
     pub(crate) entry_otherwise: Option<ZoneType>,
-    /// Damage prevented by `DamageTransform::PreventAndRemoveCounters`: the
-    /// counters it removes and its "this way" trigger, committed with the batch.
-    pub(crate) counter_removal: Option<Box<ReplacedCounterRemoval>>,
+    /// Damage and destruction replacements remove counters in replacement
+    /// order when the batch commits (CR 615.12, 616.1).
+    pub(crate) counter_removals: Vec<ReplacedCounterRemoval>,
     /// The regeneration shield spent on this destruction (CR 701.19a), by its
     /// record's timestamp; the permanent regenerates as the batch commits.
     pub(crate) regeneration: Option<Timestamp>,
@@ -1686,12 +1690,16 @@ impl EventBatch {
     }
 }
 
-/// What a damage prevention removes instead (CR 615.1a). `source` owns the
-/// replacement and its trigger; `amount` is the prevented damage.
+/// `source` owns the replacement and its trigger. `amount` is the number
+/// of counters to remove, capped by the counters available at commit.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct ReplacedCounterRemoval {
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub source: ObjectId,
+    /// Bound before any later redirection. CanonicalEvent encodes the
+    /// target when it isn't implicit in the v61 event and source.
+    #[serde(skip)]
+    pub target: ObjectId,
     pub kind: CounterKind,
     pub amount: i32,
     pub then: Vec<crate::state::ability::Effect>,
@@ -3078,10 +3086,15 @@ impl Game {
                     // CR 616.1g: replace the creation with its entries only after
                     // its own replacements finish. Earlier question positions stay valid.
                     let ordinal = batch.events[position].ordinal;
-                    let mut entries = self.allocate_tokens(definition, *controller, *count, entry);
-                    for (source, extra) in added.as_deref().into_iter().flatten() {
-                        entries.extend(self.allocate_tokens(source, *controller, *extra, entry));
-                    }
+                    let primary =
+                        std::iter::repeat_n(definition.as_ref(), (*count).max(0) as usize);
+                    let extras = added.iter().flat_map(|tokens| tokens.iter()).flat_map(
+                        |(source, extra)| std::iter::repeat_n(source, (*extra).max(0) as usize),
+                    );
+                    let room =
+                        self.token_creation_room(batch, entry.controller.unwrap_or(*controller));
+                    let entries =
+                        self.allocate_tokens(primary.chain(extras).take(room), *controller, entry);
                     batch.events.expand(
                         position,
                         entries
@@ -3977,7 +3990,6 @@ impl Game {
             let returning = !shuffle_moved
                 && !pending.suppressed
                 && pending.applied.is_empty()
-                && pending.extras().counter_removal.is_none()
                 && matches!(event,
                     ProposedEvent::ZoneMove {
                         from: Some(ZoneType::Exile), to, entry, ..
@@ -3994,30 +4006,18 @@ impl Game {
             {
                 reflexive.push(trigger.clone());
             }
-            // The prevented damage is now zero and commits nothing; the
-            // counters it removes instead come off with the batch.
-            if let (
-                Some(removal),
-                ProposedEvent::Damage {
-                    target: ProposedDamageTarget::Object(object),
-                    ..
-                }
-                | ProposedEvent::ZoneMove {
-                    object_id: object, ..
-                }
-                | ProposedEvent::Destroy { target: object, .. },
-            ) = (&pending.extras().counter_removal, event)
-            {
-                let removed = self.remove_counters_up_to(*object, removal.kind, removal.amount);
+            for removal in &pending.extras().counter_removals {
+                let removed =
+                    self.remove_counters_up_to(removal.target, removal.kind, removal.amount);
                 if removal.heal {
-                    if let Some(id) = self.state.permanent_of(*object) {
+                    if let Some(id) = self.state.permanent_of(removal.target) {
                         self.state.clear_damage(id);
                     }
                 }
-                let controller = self.source_controller(*object);
-                if let (true, false, Some(controller)) =
-                    (removed > 0, removal.then.is_empty(), controller)
-                {
+                if removed == 0 || removal.then.is_empty() {
+                    continue;
+                }
+                if let Some(controller) = self.source_controller(removal.source) {
                     match removed_this_way.iter_mut().find(|(seen, ..)| {
                         seen.source == removal.source && seen.then == removal.then
                     }) {
@@ -4950,7 +4950,6 @@ impl Game {
                 || !entry.is_face_down()
                 || pending.suppressed
                 || !pending.applied.is_empty()
-                || pending.extras().counter_removal.is_some()
                 || entry.shuffle_library.is_some()
                 || entry.entry_modifications.is_some()
                 || entry.entry_copy
@@ -5019,17 +5018,44 @@ impl Game {
             && !self.layer_board().has_layers_before_power
     }
 
+    fn token_creation_room(&self, batch: &EventBatch, controller: PlayerId) -> usize {
+        // Include phased-out tokens and entries awaiting the simultaneous
+        // commit, even if a replacement choice resumed an earlier member.
+        let queued = batch
+            .events
+            .iter()
+            .filter_map(|pending| match &pending.event {
+                ProposedEvent::ZoneMove {
+                    object_id,
+                    to: ZoneType::Battlefield,
+                    entry,
+                    ..
+                } if self.entry_controller(*object_id, entry) == controller => Some(*object_id),
+                _ => None,
+            });
+        let reserved = self
+            .state
+            .zones
+            .battlefield_objects(controller)
+            .iter()
+            .copied()
+            .chain(queued)
+            .filter(|&id| self.state.entry_object(id).kind() == ObjectKind::Token)
+            .take(TOKEN_CREATION_LIMIT)
+            .count();
+        TOKEN_CREATION_LIMIT - reserved
+    }
+
     /// The physical tokens of a creation whose replacements have finished,
     /// allocated outside every zone, as entry proposals under its terms.
-    fn allocate_tokens(
+    fn allocate_tokens<'a>(
         &mut self,
-        definition: &TokenSource,
+        definitions: impl Iterator<Item = &'a TokenSource>,
         controller: PlayerId,
-        count: i32,
         entry: &ZoneEntry,
     ) -> Vec<ProposedEvent> {
         let mut entries = Vec::new();
-        for _ in 0..count {
+        for definition in definitions {
             let object = match definition {
                 TokenSource::Registered { key, base_pt } => {
                     self.prepare_token(key, controller, *base_pt)
@@ -6286,6 +6312,7 @@ impl Game {
                 )
                 .collect()
             }
+            // CR 120.8. Zero damage never reaches a replacement or spends a shield.
             ProposedEvent::Damage {
                 source,
                 target,
@@ -6509,9 +6536,6 @@ impl Game {
         )
     }
 
-    /// Replacement and prevention effects for one damage event. While
-    /// damage can't be prevented, prevention effects don't apply and other
-    /// replacements still do (CR 615.12).
     fn damage_replacements(
         &self,
         damage_source: Option<ObjectId>,
@@ -6523,24 +6547,14 @@ impl Game {
     ) -> Candidates {
         let mut candidates =
             self.damage_replacement_candidates(damage_source, target, combat, amount, applied);
-        if candidates.iter().any(|candidate| {
+        let preventable = LazyCell::new(|| {
+            !cant_be_prevented && self.damage_can_be_prevented(damage_source, combat)
+        });
+        candidates.retain(|candidate| {
             candidate
-                .effect
-                .declared()
-                .is_some_and(|e| e.prevents_damage())
-        }) && (cant_be_prevented || !self.damage_can_be_prevented(damage_source, combat))
-        {
-            // A shield counter still comes off; the damage is dealt anyway.
-            candidates.retain(|candidate| {
-                !candidate
-                    .effect
-                    .declared()
-                    .is_some_and(|e| e.prevents_damage())
-                    || candidate
-                        .damage_transform()
-                        .is_some_and(|t| t.applies_when_unpreventable())
-            });
-        }
+                .damage_transform()
+                .is_none_or(|transform| transform.applies_when_unpreventable() || *preventable)
+        });
         candidates
     }
 
@@ -7427,38 +7441,32 @@ impl Game {
                 }
                 return Rewrite::Suppress;
             }
-            (ProposedEvent::Destroy { .. }, ReplacementEffect::Regenerate) => {
-                pending.extras.get_or_insert_default().regeneration = identity.effect;
-                return Rewrite::Suppress;
-            }
-            (ProposedEvent::Destroy { .. }, ReplacementEffect::ShieldDestruction) => {
-                pending.extras.get_or_insert_default().counter_removal =
-                    Some(Box::new(ReplacedCounterRemoval {
-                        source: identity.source,
-                        kind: CounterKind::Shield,
-                        amount: 1,
-                        then: Vec::new(),
-                        heal: false,
-                    }));
-                return Rewrite::Suppress;
-            }
-            (
-                ProposedEvent::Destroy { target, .. },
-                ReplacementEffect::DestroyInstead { remove, .. },
-            ) => {
-                let amount = self
-                    .lookup_current_permanent(*target)
-                    .ok()
-                    .and_then(|id| self.state.permanents[id].as_ref())
-                    .map_or(0, |permanent| permanent.counter_count(*remove));
-                pending.extras.get_or_insert_default().counter_removal =
-                    Some(Box::new(ReplacedCounterRemoval {
-                        source: candidate.identity.source,
-                        kind: *remove,
-                        amount,
-                        then: Vec::new(),
-                        heal: true,
-                    }));
+            (ProposedEvent::Destroy { target, .. }, effect) => {
+                let (kind, amount, heal) = match effect {
+                    ReplacementEffect::Regenerate => {
+                        pending.extras.get_or_insert_default().regeneration = identity.effect;
+                        return Rewrite::Suppress;
+                    }
+                    ReplacementEffect::ShieldDestruction => (CounterKind::Shield, 1, false),
+                    ReplacementEffect::DestroyInstead { remove, .. } => {
+                        let amount = self
+                            .lookup_current_permanent(*target)
+                            .ok()
+                            .and_then(|id| self.state.permanents[id].as_ref())
+                            .map_or(0, |permanent| permanent.counter_count(*remove));
+                        (*remove, amount, true)
+                    }
+                    _ => return Rewrite::Replace,
+                };
+                let extras = pending.extras.get_or_insert_default();
+                extras.counter_removals.push(ReplacedCounterRemoval {
+                    source: identity.source,
+                    target: *target,
+                    kind,
+                    amount,
+                    then: Vec::new(),
+                    heal,
+                });
                 return Rewrite::Suppress;
             }
             (
@@ -7615,33 +7623,36 @@ impl Game {
                     cant_be_prevented,
                 },
                 ReplacementEffect::ModifyDamage { transform, .. },
-            ) => match transform {
-                DamageTransform::ReplaceWithCounters(kind) => {
-                    let by = candidate.controller(self);
-                    let Some(mut placement) = by.and_then(|by| {
-                        ProposedEvent::damage_counters(*target, *kind, *amount, by, *combat)
-                    }) else {
+            ) => {
+                let source = identity.source;
+                let proposed = *amount;
+                // CR 615.12. Counter changes and milling use the proposed amount
+                // even when the damage stays on the event.
+                let mut prevent_if_possible = || {
+                    if !*cant_be_prevented && self.damage_can_be_prevented(*dealer, *combat) {
                         *amount = 0;
-                        return Rewrite::Suppress;
-                    };
-                    if let ProposedEvent::CounterChange { provenance, .. } = &mut placement {
-                        provenance.replaced = true;
                     }
-                    // CR 614.6, 614.17c: even a prohibited placement takes the
-                    // place of the damage. Only legal placements can be modified.
-                    pending.event = placement;
-                    if !self.proposal_is_current(&pending.event) {
-                        return Rewrite::Suppress;
+                };
+                match transform {
+                    DamageTransform::ReplaceWithCounters(kind) => {
+                        let by = candidate.controller(self);
+                        let Some(mut placement) = by.and_then(|by| {
+                            ProposedEvent::damage_counters(*target, *kind, proposed, by, *combat)
+                        }) else {
+                            *amount = 0;
+                            return Rewrite::Suppress;
+                        };
+                        if let ProposedEvent::CounterChange { provenance, .. } = &mut placement {
+                            provenance.replaced = true;
+                        }
+                        // CR 614.6, 614.17c: even a prohibited placement takes the
+                        // place of the damage. Only legal placements can be modified.
+                        pending.event = placement;
+                        if !self.proposal_is_current(&pending.event) {
+                            return Rewrite::Suppress;
+                        }
                     }
-                }
-                DamageTransform::PreventNext { then } => {
-                    // Damage already reduced to zero is not dealt, so it
-                    // does not use the shield up (CR 615.1a).
-                    if *amount > 0
-                        && !*cant_be_prevented
-                        && self.damage_can_be_prevented(*dealer, *combat)
-                    {
-                        let source = candidate.identity.source;
+                    DamageTransform::PreventNext { then } => {
                         if let Some(controller) = candidate.effect_controller {
                             pending.extras.get_or_insert_default().reflexive =
                                 Some(Box::new(ReflexiveTrigger {
@@ -7651,7 +7662,7 @@ impl Game {
                                     context: None,
                                     player: dealer
                                         .and_then(|dealer| self.source_controller(dealer)),
-                                    amount: *amount,
+                                    amount: proposed,
                                 }));
                         }
                         *amount = 0;
@@ -7659,155 +7670,127 @@ impl Game {
                             .effects
                             .retain(|record| Some(record.timestamp) != identity.effect);
                     }
-                }
-                DamageTransform::PreventNextAmount(remaining) => {
-                    // Damage reduced to zero is not dealt, so it does not
-                    // use the shield up (CR 615.7).
-                    if *amount > 0
-                        && !*cant_be_prevented
-                        && self.damage_can_be_prevented(*dealer, *combat)
-                    {
-                        let prevented =
-                            (*amount).min(i32::try_from(*remaining).unwrap_or(i32::MAX));
+                    DamageTransform::PreventNextAmount(remaining) => {
+                        let prevented = proposed.min(i32::try_from(*remaining).unwrap_or(i32::MAX));
                         *amount -= prevented;
                         if let Some(effect) = identity.effect {
                             self.state.spend_prevention(effect, prevented as u32);
                         }
                     }
-                }
-                DamageTransform::RedirectToSource => {
-                    *target = ProposedDamageTarget::Object(candidate.identity.source);
-                }
-                DamageTransform::RedirectToAttached => {
-                    if let Some(host) = self.attached_host(candidate.identity.source) {
-                        *target = ProposedDamageTarget::Object(host);
+                    DamageTransform::RedirectToSource => {
+                        *target = ProposedDamageTarget::Object(source);
                     }
-                }
-                DamageTransform::RedirectNext { amount: shield, to } => {
-                    if let (true, Some(dest), Some(timestamp)) =
-                        (*amount > 0, self.redirect_destination(*to), identity.effect)
-                    {
-                        let moved = (*shield).min(*amount as u32);
-                        self.state.deplete_redirection(timestamp, moved);
-                        return Rewrite::Split {
-                            moved,
-                            destination: dest,
-                        };
+                    DamageTransform::RedirectToAttached => {
+                        if let Some(host) = self.attached_host(source) {
+                            *target = ProposedDamageTarget::Object(host);
+                        }
                     }
-                }
-                DamageTransform::PreventAndAddCounters {
-                    kind,
-                    recipient,
-                    amount: quantity,
-                } => {
-                    let source = candidate.identity.source;
-                    if let (true, Some(object)) = (
-                        *amount > 0,
-                        self.prevention_counter_target(*recipient, source, *target),
-                    ) {
-                        let prevented = if !*cant_be_prevented
-                            && self.damage_can_be_prevented(*dealer, *combat)
+                    DamageTransform::RedirectNext { amount: shield, to } => {
+                        if let (Some(dest), Some(timestamp)) =
+                            (self.redirect_destination(*to), identity.effect)
                         {
-                            std::mem::take(amount)
-                        } else {
-                            0
-                        };
-                        let delta = match quantity {
-                            PreventionCounterAmount::Fixed(n) => (*n).min(i32::MAX as u32) as i32,
-                            PreventionCounterAmount::PreventedDamage => prevented,
-                        };
-                        pending.extras.get_or_insert_default().followups.push(
-                            ProposedEvent::CounterChange {
-                                provenance: CounterProvenance::new(EventCause::Effect),
-                                target: object,
-                                kind: *kind,
-                                delta,
-                                by: candidate.controller(self),
-                            },
-                        );
+                            let moved = (*shield).min(proposed as u32);
+                            self.state.deplete_redirection(timestamp, moved);
+                            return Rewrite::Split {
+                                moved,
+                                destination: dest,
+                            };
+                        }
                     }
-                }
-                DamageTransform::PreventAndRetaliate => {
-                    if *amount > 0
-                        && !*cant_be_prevented
-                        && self.damage_can_be_prevented(*dealer, *combat)
-                    {
-                        let source = candidate.identity.source;
-                        let prevented = std::mem::take(amount);
+                    DamageTransform::PreventAndAddCounters {
+                        kind,
+                        recipient,
+                        amount: quantity,
+                    } => {
+                        if let Some(object) =
+                            self.prevention_counter_target(*recipient, source, *target)
+                        {
+                            prevent_if_possible();
+                            let delta = match quantity {
+                                PreventionCounterAmount::Fixed(n) => {
+                                    (*n).min(i32::MAX as u32) as i32
+                                }
+                                PreventionCounterAmount::ThatMany => proposed,
+                            };
+                            pending.extras.get_or_insert_default().followups.push(
+                                ProposedEvent::CounterChange {
+                                    provenance: CounterProvenance::new(EventCause::Effect),
+                                    target: object,
+                                    kind: *kind,
+                                    delta,
+                                    by: candidate.controller(self),
+                                },
+                            );
+                        }
+                    }
+                    DamageTransform::PreventAndRetaliate => {
+                        *amount = 0;
                         pending.extras.get_or_insert_default().followups.extend(
                             dealer
                                 .and_then(|dealer| self.retaliation_target(source, dealer))
                                 .map(|target| ProposedEvent::Damage {
                                     source: Some(source),
-                                    amount: prevented,
+                                    amount: proposed,
                                     target,
                                     combat: false,
                                     cant_be_prevented: false,
                                 }),
                         );
                     }
-                }
-                DamageTransform::PreventAndMill { who } => {
-                    if *amount > 0 {
+                    DamageTransform::PreventAndMill { who } => {
+                        prevent_if_possible();
                         let controller = candidate.controller(self).unwrap_or(PlayerId(0));
-                        let count = *amount;
-                        if !*cant_be_prevented && self.damage_can_be_prevented(*dealer, *combat) {
-                            *amount = 0;
-                        }
                         pending.extras.get_or_insert_default().followups.extend(
                             [PlayerId(0), PlayerId(1)]
                                 .into_iter()
                                 .filter(|&player| who.includes(controller, player))
-                                .map(|player| ProposedEvent::Mill { player, count }),
+                                .map(|player| ProposedEvent::Mill {
+                                    player,
+                                    count: proposed,
+                                }),
                         );
                     }
-                }
-                DamageTransform::PreventAll => *amount = 0,
-                DamageTransform::Prevent(prevented) => {
-                    *amount = amount.saturating_sub_unsigned(*prevented).max(0);
-                }
-                DamageTransform::Double => *amount = amount.saturating_mul(2),
-                DamageTransform::Triple => *amount = amount.saturating_mul(3),
-                // CR 120.8: damage reduced to zero is no longer dealt.
-                DamageTransform::AtLeast(value) | DamageTransform::Add(value) => {
-                    if *amount > 0 {
-                        let source = candidate.identity.source;
+                    DamageTransform::PreventAll => *amount = 0,
+                    DamageTransform::Prevent(prevented) => {
+                        *amount = proposed.saturating_sub_unsigned(*prevented).max(0);
+                    }
+                    DamageTransform::Double => *amount = proposed.saturating_mul(2),
+                    DamageTransform::Triple => *amount = proposed.saturating_mul(3),
+                    DamageTransform::AtLeast(value) | DamageTransform::Add(value) => {
                         let controller = candidate.controller(self).unwrap_or(PlayerId(0));
                         let value = self.bound_value(value, controller, Some(source), None);
                         *amount = if matches!(transform, DamageTransform::AtLeast(_)) {
-                            (*amount).max(value)
+                            proposed.max(value)
                         } else {
-                            amount.saturating_add(value.max(0))
+                            proposed.saturating_add(value.max(0))
                         };
                     }
-                }
-                DamageTransform::HealPriorDamage => {
-                    if let ProposedDamageTarget::Object(object) = *target {
-                        pending.extras.get_or_insert_default().heal_prior = Some(object);
+                    DamageTransform::HealPriorDamage => {
+                        if let ProposedDamageTarget::Object(object) = *target {
+                            pending.extras.get_or_insert_default().heal_prior = Some(object);
+                        }
                     }
-                }
-                DamageTransform::PreventAndRemoveCounters { kind, then } => {
-                    let unpreventable =
-                        *cant_be_prevented || !self.damage_can_be_prevented(*dealer, *combat);
-                    pending.extras.get_or_insert_default().counter_removal =
-                        Some(Box::new(ReplacedCounterRemoval {
-                            source: candidate.identity.source,
+                    DamageTransform::PreventAndRemoveCounters { kind, then } => {
+                        let ProposedDamageTarget::Object(object) = *target else {
+                            return Rewrite::Keep;
+                        };
+                        prevent_if_possible();
+                        let extras = pending.extras.get_or_insert_default();
+                        extras.counter_removals.push(ReplacedCounterRemoval {
+                            source,
+                            target: object,
                             kind: *kind,
-                            // A shield counter (CR 122.1c) takes one counter
-                            // however much damage it prevents; when the damage
-                            // can't be prevented it is dealt and the counter
-                            // still comes off (CR 615.12).
+                            // A shield costs one counter per hit (CR 122.1c).
                             amount: match kind {
-                                CounterKind::Shield if unpreventable => 1,
-                                CounterKind::Shield => std::mem::take(amount).min(1),
-                                _ if unpreventable => *amount,
-                                _ => std::mem::take(amount),
+                                CounterKind::Shield => 1,
+                                _ => proposed,
                             },
                             then: then.clone(),
                             heal: false,
-                        }));
+                        });
+                    }
                 }
-            },
+            }
             (
                 ProposedEvent::CreateTokens {
                     definition,
@@ -9674,6 +9657,73 @@ mod tests {
     }
 
     #[test]
+    fn stacked_counter_removals_preserve_order_and_single_removal_encoding() {
+        let mut game = damage_test_game(&["Magma Pummeler"]);
+        let id = game
+            .scenario_force_battlefield(PlayerId(0), "Magma Pummeler", true)
+            .unwrap();
+        let source = game.permanent_object(id).unwrap();
+        let event = ProposedEvent::Damage {
+            source: None,
+            target: ProposedDamageTarget::Object(source),
+            amount: 3,
+            combat: false,
+            cant_be_prevented: true,
+        };
+        let mut events = game.event_batch(EventBinding::None, [event]).events;
+        let shield = super::ReplacedCounterRemoval {
+            source,
+            target: source,
+            kind: CounterKind::Shield,
+            amount: 1,
+            then: Vec::new(),
+            heal: false,
+        };
+        let counters = super::ReplacedCounterRemoval {
+            kind: CounterKind::PlusOnePlusOne,
+            amount: 3,
+            ..shield.clone()
+        };
+        let mut encode = |removals| {
+            events[0].extras.get_or_insert_default().counter_removals = removals;
+            serde_json::to_value(&events).unwrap()
+        };
+        let empty = encode(vec![]);
+        assert!(empty[0].get("counter_removal").is_none());
+        assert!(empty[0].get("counter_removals").is_none());
+        let single = encode(vec![shield.clone()]);
+        assert_eq!(
+            single[0]["counter_removal"],
+            serde_json::json!({
+                "source": crate::state::game_object::Exact(&source),
+                "kind": CounterKind::Shield,
+                "amount": 1,
+                "then": [],
+            })
+        );
+        assert!(single[0].get("counter_removals").is_none());
+        assert!(single[0].get("counter_removal_targets").is_none());
+        let stacked = encode(vec![shield.clone(), counters.clone()]);
+        assert!(stacked[0].get("counter_removal").is_none());
+        assert_eq!(
+            stacked[0]["counter_removals"],
+            serde_json::json!([shield, counters])
+        );
+        let other = game.library_from_top(PlayerId(0)).next().unwrap();
+        let redirected = encode(vec![
+            shield,
+            super::ReplacedCounterRemoval {
+                target: other,
+                ..counters
+            },
+        ]);
+        assert_eq!(
+            redirected[0]["counter_removal_targets"],
+            serde_json::json!(crate::state::game_object::Exact(&[source, other][..]))
+        );
+    }
+
+    #[test]
     fn comeuppance_loop_draws_during_immediate_damage() {
         use crate::state::effect::{Affected, EffectDuration, Modification};
 
@@ -10915,24 +10965,108 @@ mod tests {
         assert_eq!(found, BTreeSet::from([0]));
     }
 
+    fn soldiers(count: i32, controller: Option<PlayerId>) -> ProposedEvent {
+        ProposedEvent::CreateTokens {
+            definition: Box::new(super::TokenSource::Registered {
+                key: "token.soldier".into(),
+                base_pt: None,
+            }),
+            controller: PlayerId(0),
+            count,
+            added: None,
+            entry: ZoneEntry {
+                controller,
+                ..Default::default()
+            },
+        }
+    }
+
     fn token_fixture(effects: Vec<ReplacementEffect>) -> (Game, EventBatch) {
         let (mut game, ogre) = game_with_ogre();
         let object = game.permanent_object(ogre).unwrap();
         game.state[object].replacement_effects = effects;
+        let batch = game.event_batch(EventBinding::None, [soldiers(1, None)]);
+        (game, batch)
+    }
+
+    #[test]
+    fn token_cap_fills_primary_before_added_tokens_and_binds_only_arrivals() {
+        use crate::{
+            flow::decision::{Frame, RootCompletion},
+            state::{
+                ability::{Effect, ObjectSelector},
+                predicate::CardPredicate,
+            },
+        };
+        let (mut game, ogre) = game_with_ogre();
+        let player = PlayerId(0);
+        let object = game.permanent_object(ogre).unwrap();
+        game.state[object].replacement_effects = vec![ReplacementEffect::AddTokens {
+            predicate: CardPredicate::creature(),
+            token: "token.frog".into(),
+            count: 1,
+            per_token: true,
+        }];
+        let before = game.state.objects.len();
+        let life = game.state.players[0].life;
+        let frame = Frame::new(
+            player,
+            vec![
+                Effect::create_tokens("token.treasure", 245),
+                Effect::create_tokens("token.soldier", 3),
+                Effect::gain_life(ObjectSelector::CreatedThisWay.count()),
+                Effect::create_tokens("token.soldier", 1),
+                Effect::gain_life(ObjectSelector::CreatedThisWay.count()),
+            ],
+        );
+        game.run_execution(frame.with_root(RootCompletion::Continue))
+            .unwrap();
+
+        assert_eq!(game.state.players[0].life, life + 5);
+        assert_eq!(game.state.objects.len(), before + 250);
+        let names: Vec<_> = game
+            .state
+            .latest_objects()
+            .skip(before + 245)
+            .map(|(_, object)| object.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "Soldier Token",
+                "Soldier Token",
+                "Soldier Token",
+                "Frog Token",
+                "Frog Token"
+            ]
+        );
+    }
+
+    #[test]
+    fn token_cap_counts_queued_and_phased_out_tokens_by_entry_controller() {
+        let (mut game, _) = game_with_ogre();
+        let owner = PlayerId(0);
+        let opponent = PlayerId(1);
+        let phased = game.create_token("token.soldier", opponent).unwrap();
+        game.phase_out([phased]);
         let batch = game.event_batch(
             EventBinding::None,
-            [ProposedEvent::CreateTokens {
-                definition: Box::new(super::TokenSource::Registered {
-                    key: "token.soldier".into(),
-                    base_pt: None,
-                }),
-                controller: PlayerId(0),
-                count: 1,
-                added: None,
-                entry: ZoneEntry::default(),
-            }],
+            [
+                soldiers(245, Some(opponent)),
+                soldiers(20, Some(opponent)),
+                soldiers(250, None),
+            ],
         );
-        (game, batch)
+        let before = game.state.objects.len();
+        let results = game.complete_immediate_batch(batch).unwrap();
+        assert_eq!(results.len(), 249 + 250);
+        assert_eq!(game.state.objects.len(), before + results.len());
+        assert_eq!(game.battlefield_permanents(opponent).len(), 249);
+        assert_eq!(game.battlefield_permanents(owner).len(), 251); // includes the Ogre
+        assert!(game.create_token("token.soldier", opponent).is_none());
+        let leaving = game.battlefield_permanents(opponent)[0];
+        game.move_object(game.permanent_object(leaving).unwrap(), ZoneType::Graveyard);
+        assert!(game.create_token("token.soldier", opponent).is_some());
     }
 
     #[test]
