@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: Standard warm-start experiment (plan, before code)</title>
+<title>Concept review: Standard warm-start experiment (built, before launch)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1164,92 +1164,129 @@ button.lf-mark-number {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: Standard warm-start experiment (plan, before code)</h1>
+<h1>Concept review: Standard warm-start experiment (built, before launch)</h1>
 
-<p><strong>Area:</strong> the planned <code>experiments/standard_warm_start.py</code> and its Standard corpus, serving one concrete setup: six <code>W384L12_P6</code> self-play runs on a rented shared GPU through hosted Etude, scored for $0 on the M4 Max with MLX. No code exists on this branch yet, so this reviews the plan against the training code on <code>main</code> and the parent run's evidence.</p>
+<p><strong>Area:</strong> <code>experiments/standard_warm_start.py</code>, its Standard corpus module, and the AdamW switch added to the damped learner. It serves one setup: six <code>W384L12_P6</code> self-play runs on rented shared GPUs through hosted Etude, scored for $0 on the M4 Max with MLX. Code, tests, the zero-shot baseline and the strict audit all exist; no GPU has been rented.</p>
 
-<p><strong>Decision: advance.</strong> Four plan-level fixes are applied directly to <code>.lf/scratch/plan.md</code> as review targets. One of them (warm arms keep the parent's mature <code>tau</code>) is a best-guess call that wants approval before launch; it is one config line either way.</p>
+<p><strong>Decision: iterate</strong> (one small pass). Three of five review targets hold. Two things in the launch file are wrong in ways that are free to fix now and cost a rerun after launch: the constant called the parent's <code>tau</code> is not the parent's <code>tau</code>, and the only direct arm-vs-arm games sit on the clock the plan itself calls secondary. The budget target cannot be met by code alone and is rewritten so it can converge.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>Domain concept</th><th>Code on <code>main</code></th><th>Match?</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Code</th><th>Match?</th></tr></thead>
 <tbody>
-<tr><td>Weights-only warm start, fresh AdamW</td><td><code>SelfPlay.pretrained</code> with a published <code>-ema.safetensors</code>: <code>create()</code> binds rows by word and builds a fresh learner. Adam is restored only when the file is a <code>-learner</code> milestone.</td><td>Matches. No new code needed.</td></tr>
-<tr><td>Fresh LR schedule</td><td>A pretrained start zeroes <code>learner_transitions</code>, and that one clock drives warmup, WSD <em>and</em> <code>tau</code>.</td><td><strong>Mismatch</strong>: "fresh LR" silently means "fresh entropy regularization" too. See below.</td></tr>
-<tr><td>Matched compute (4.0 h per run)</td><td>Three independent stops: <code>max_training_seconds</code>, the <code>updates</code> ceiling, and Etude's <code>max_usd</code>.</td><td><strong>Mismatch</strong>: any of the three can end a run, and seconds are not comparable across differently packed hosts.</td></tr>
-<tr><td>Tier-weighted Standard field</td><td><code>UniformDecks</code> with repeated entries and unique <code>entry_ids</code></td><td>Matches. Plan omits <code>decklists="closed"</code>, which the parent and the standing recipe both use.</td></tr>
-<tr><td>80/20 Standard + Limited, no cross-format games</td><td><code>DeckSchedule(same_group_prob=1.0)</code> over <code>group_sizes</code></td><td>Matches.</td></tr>
-<tr><td>Near-duplicate cluster</td><td>Plan adds a <code>StandardCluster</code> type next to <code>StandardDeck.cluster_id</code></td><td>Two spellings of one fact. A cluster is a group-by on <code>cluster_id</code>.</td></tr>
-<tr><td>Smoke, zero-shot baseline, breakdown</td><td>Plan adds a bespoke CLI (<code>smoke</code>, <code>audit</code>, <code>summarize</code>) beside <code>etude smoke</code> / <code>etude eval</code></td><td>Mostly duplicates Etude. Only the overflow and token-error probe is new behavior.</td></tr>
+<tr><td>Weights-only warm start, empty optimizer</td><td><code>SelfPlay.pretrained</code> + <code>read_pretrained_learner</code>. The test loads the real parent EMA into learner and EMA, checks zero counts, empty AdamW state and zero rows for new words.</td><td>Matches.</td></tr>
+<tr><td>Warm arms hold the parent's <code>tau</code></td><td><code>PARENT_TAU = 0.0067</code>, a bare literal.</td><td><strong>Mismatch.</strong> The parent's own schedule gives <code>0.00726</code> at u2500. See below.</td></tr>
+<tr><td>One comparison clock (matched update first, 4.0 h endpoint second)</td><td>Anchored panels (vs parent, vs <code>native-v4</code>) play both clocks on all six panels. Arm-vs-arm plays endpoints only.</td><td><strong>Split.</strong> The direct warm-vs-cold games use only the secondary clock.</td></tr>
+<tr><td>Standard deck roster, 80/20 mix</td><td><code>UniformDecks</code> (closed) + <code>DeckSchedule(same_group_prob=1.0)</code>; no new type.</td><td>Matches.</td></tr>
+<tr><td>Cluster</td><td>Group-by on <code>StandardDeck.cluster_id</code>; first playable deck per cluster in <code>_field()</code>.</td><td>Matches. No <code>StandardCluster</code>.</td></tr>
+<tr><td>Optimizer</td><td>New <code>DampedPolicyLearning.adamw_weight_decay</code>, default <code>None</code> = standing Adam; digest and resume keep old runs' identity.</td><td>Matches the brief's word "AdamW". It also moves every arm, cold control included, off the recipe the parent trained with. Deferred, with approval asked.</td></tr>
+<tr><td>Budget cap</td><td><code>max_usd=Decimal("2.45")</code> × 6 = $14.70.</td><td>Self-imposed. The brief's cap is $15.00; the best quote seen is $2.4525.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: "fresh schedule" also resets tau</h2>
+<h2>Review targets</h2>
 
-<p>The brief asks for a fresh AdamW optimizer and a fresh WSD learning-rate schedule. The plan gets there by starting <code>learner_transitions</code> at zero with <code>tau_scale=0.1</code>. In the code, that same clock sets <code>tau</code>:</p>
+<table>
+<thead><tr><th>#</th><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Warm arms hold the parent's <code>tau</code>; LR identical across arms</td><td><strong>Met as written, premise wrong</strong></td><td><code>rates()</code> returns <code>(0, 0.0067)</code> at zero and <code>(1e-4, 0.0067)</code> at u25 and the horizon for both warm arms; cold gives <code>0.1</code> then <code>0.0234</code> at u50. But <code>0.0067</code> is not the parent's value.</td></tr>
+<tr><td>2</td><td>One comparison clock</td><td><strong>Partly met</strong></td><td><code>updates=4000</code>; matched and endpoint seatings for parent and native on every panel (test counts 6 × 64 each). Arm H2H is endpoint-only.</td></tr>
+<tr><td>3</td><td>Budget holds at the quote</td><td><strong>Unmet</strong></td><td>Report records <code>rp-l40s-p2</code> at $1.09/h → $2.4525 per run for 4.5 h, over $2.45 by a quarter of a cent. PRO 6000 at $2.69/h for four 20 GiB slots is ~$3.03. No Vast capacity.</td></tr>
+<tr><td>4</td><td>Closed decklists, ≥ 64 deals</td><td><strong>Met</strong></td><td><code>DeckMatchup(decklists="closed")</code>, 64 deals × 4 legs per panel, 64 distinct DFT pairs.</td></tr>
+<tr><td>5</td><td>No duplicate surface</td><td><strong>Met</strong></td><td>Only <code>audit</code> remains as a subcommand; smoke passed in Pass 3; 64 tests pass today; <code>public_api.py check</code> matches.</td></tr>
+</tbody>
+</table>
 
-<div class="lf-codeblock" data-path="manabot/training/learning.py"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">manabot/training/learning.py</span><span class="lf-codeblock-range">:243-257</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="243"><td class="lf-ln lf-ln-single">243</td><td>            raise ValueError(&quot;Damped policy iteration must be positive&quot;)</td></tr>
-<tr class="lf-code-row" data-line="244"><td class="lf-ln lf-ln-single">244</td><td>        if self.decision_schedule is not None:</td></tr>
-<tr class="lf-code-row" data-line="245"><td class="lf-ln lf-ln-single">245</td><td>            position = self.decision_schedule.at(learner_transitions)</td></tr>
-<tr class="lf-code-row" data-line="246"><td class="lf-ln lf-ln-single">246</td><td>        else:</td></tr>
-<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td>            position = iteration</td></tr>
-<tr class="lf-code-row" data-line="248"><td class="lf-ln lf-ln-single">248</td><td>        if self.wsd_schedule is not None:</td></tr>
-<tr class="lf-code-row" data-line="249"><td class="lf-ln lf-ln-single">249</td><td>            rate = self.wsd_schedule.at(learner_transitions=learner_transitions)</td></tr>
-<tr class="lf-code-row" data-line="250"><td class="lf-ln lf-ln-single">250</td><td>        else:</td></tr>
-<tr class="lf-code-row" data-line="251"><td class="lf-ln lf-ln-single">251</td><td>            rate = self.learning_rate_scale / position**self.learning_rate_power</td></tr>
-<tr class="lf-code-row" data-line="252"><td class="lf-ln lf-ln-single">252</td><td>            rate = min(self.learning_rate_max, max(self.learning_rate_min, rate))</td></tr>
-<tr class="lf-code-row" data-line="253"><td class="lf-ln lf-ln-single">253</td><td>        if self.warmup_transitions:</td></tr>
-<tr class="lf-code-row" data-line="254"><td class="lf-ln lf-ln-single">254</td><td>            completed = completed_transitions(learner_transitions)</td></tr>
-<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td>            if completed &lt; self.warmup_transitions:</td></tr>
-<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td>                rate *= completed / self.warmup_transitions</td></tr>
-<tr class="lf-code-row" data-line="257"><td class="lf-ln lf-ln-single">257</td><td>        return rate, self.tau_scale / position**self.tau_power</td></tr>
-</tbody></table></div></div>
+<h2>Biggest mismatch: the number called the parent's tau</h2>
 
-<p>The parent ended at <code>tau ≈ 0.0067</code>. A fresh clock puts the warm arms back at <code>tau = 0.1</code>, about 15 times higher, decaying to roughly <code>0.03</code> by update 25 and <code>0.02</code> by update 100. That pull toward the uniform reference lands while the warm weights are the only asset the arm has.</p>
+<p>The parent checkpoint's metadata records <code>learner_transitions = 131,781,371</code> at u2500, about 52,700 per update. <code>0.0067</code> is what you get by placing that count on the default 160M-decision horizon (<code>0.1 / 8236^0.3</code>). The parent did not train on that horizon. Its report says <code>tau</code> followed the standing 4,000-update schedule, which puts u2500 at position 6,250 and <code>tau = 0.00726</code>. On a decision clock with the 65.5M horizon its file now declares, the run was already past the end and <code>tau = 0.00631</code>. Neither is 0.0067.</p>
 
-<p>This exact reset was tested on this exact checkpoint. The <code>archetype_league</code> report (Task <code>732aa6</code>, not yet on <code>main</code>) found the reset arm (<code>peak_lr=1e-4</code>, fresh <code>tau_scale=0.1</code>) lost <code>−5.25 ± 3.87</code> points on its own slice against conservative continuation, with chump-blocking up to 25.8%. Its recommendation reads: "Do NOT reset LR/<code>tau</code> to fresh early-training scales on warm <code>u2500</code> weights." That test was one seed, in-distribution Limited, and changed LR and tau together, so it does not separate the two.</p>
+<p>The gap is 8%, against the 15× gap the hold was introduced to avoid, so I do not expect it to move a result. It matters because the report and README state the warm arms "hold the parent's tau", and the setting freezes at launch.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Plan as written</strong> (all three arms)</p>
-<pre>learning = base.learning.model_copy(update={
-    "warmup_transitions": 25 * DECISIONS_PER_UPDATE,
-    "wsd_schedule": WsdSchedule(peak_lr=1e-4, final_lr=1e-5),
-})  # tau_scale=0.1, tau_power=0.3 from a zeroed clock</pre>
-<p>Warm arms restart entropy regularization at 15× the parent's level.</p>
+<p><strong>Now</strong></p>
+<div class="lf-codeblock" data-path="experiments/standard_warm_start.py"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">experiments/standard_warm_start.py</span><span class="lf-codeblock-range">:79</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="79"><td class="lf-ln lf-ln-single">79</td><td>PARENT_TAU = 0.0067</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="experiments/standard_warm_start.py"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">experiments/standard_warm_start.py</span><span class="lf-codeblock-range">:130-138</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>    learning = base.learning.model_copy(</td></tr>
+<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>        update={</td></tr>
+<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>            &quot;adamw_weight_decay&quot;: 0.01,</td></tr>
+<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>            &quot;warmup_transitions&quot;: 25 * DECISIONS_PER_UPDATE,</td></tr>
+<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>            &quot;wsd_schedule&quot;: WsdSchedule(peak_lr=1e-4, final_lr=1e-5),</td></tr>
+<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>            &quot;tau_scale&quot;: PARENT_TAU if config.arm != &quot;cold-standard&quot; else 0.1,</td></tr>
+<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>            &quot;tau_power&quot;: 0.0 if config.arm != &quot;cold-standard&quot; else 0.3,</td></tr>
+<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>    )</td></tr>
+</tbody></table></div></div>
+<p>An unsourced literal from the wrong horizon.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Proposed</strong> (warm arms only; cold unchanged)</p>
-<pre>PARENT_TAU = 0.0067  # geo-fast u2500 endpoint
-
-if config.arm != "cold-standard":
-    update |= {"tau_scale": PARENT_TAU, "tau_power": 0.0}</pre>
-<p>Fresh Adam, fresh warmup and fresh <code>1e-4</code> plateau as the brief asks. <code>tau</code> stays where the parent left it. No engine or loop change.</p>
+<p><strong>Proposed</strong> (the pattern <code>credit_assignment_forks.py</code> already uses)</p>
+<pre># geo-fast read tau from its 4,000-update schedule.
+PARENT_UPDATES = 2_500
+PARENT_TAU = 0.1 / (1 + PARENT_UPDATES / LARGE.updates * 9_999) ** 0.3
+# 0.00726</pre>
+<p>Derived from the parent's recorded schedule, checked against the parent run's saved settings, with the test asserting the derivation.</p>
 
   </div>
 </div>
 
 
-<p><strong>The tension.</strong> Standard brings 4,105 zero-initialized words, and more entropy could help the policy try cards it has never seen. Against that: the parent kept improving at the mature <code>tau</code>, the reset has one recorded loss on these weights, and at 4.0 h (several hundred updates) a bad first hundred is a large share of the run. Warm and cold then differ in <code>tau</code> on purpose: each init runs at the regularization suited to its maturity. Cold cannot run at <code>0.0067</code>, and warm at <code>0.1</code> has recorded damage.</p>
+<div class="lf-codeblock" data-path="experiments/credit_assignment_forks.py"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">experiments/credit_assignment_forks.py</span><span class="lf-codeblock-range">:184-187</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="184"><td class="lf-ln lf-ln-single">184</td><td>PARENT_LR, PARENT_TAU = PARENT_LEARNING.rates(</td></tr>
+<tr class="lf-code-row" data-line="185"><td class="lf-ln lf-ln-single">185</td><td>    PARENT_UPDATE + 1,</td></tr>
+<tr class="lf-code-row" data-line="186"><td class="lf-ln lf-ln-single">186</td><td>    learner_transitions=PARENT_UPDATE * tla_trophy.REFERENCE_TRANSITIONS_PER_UPDATE,</td></tr>
+<tr class="lf-code-row" data-line="187"><td class="lf-ln lf-ln-single">187</td><td>)</td></tr>
+</tbody></table></div></div>
+
+<h2>Second mismatch: arm-vs-arm on the secondary clock</h2>
+
+<div class="lf-codeblock" data-path="experiments/standard_warm_start.py"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">experiments/standard_warm_start.py</span><span class="lf-codeblock-range">:389-410</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="389"><td class="lf-ln lf-ln-single">389</td><td>    for (arm, seed), line in runs.items():</td></tr>
+<tr class="lf-code-row" data-line="390"><td class="lf-ln lf-ln-single">390</td><td>        # A time stop on a grid boundary contributes to both readings once.</td></tr>
+<tr class="lf-code-row" data-line="391"><td class="lf-ln lf-ln-single">391</td><td>        clocks = {update: [&quot;matched&quot;]}</td></tr>
+<tr class="lf-code-row" data-line="392"><td class="lf-ln lf-ln-single">392</td><td>        clocks.setdefault(max(line), []).append(&quot;endpoint&quot;)</td></tr>
+<tr class="lf-code-row" data-line="393"><td class="lf-ln lf-ln-single">393</td><td>        for u, labels in clocks.items():</td></tr>
+<tr class="lf-code-row" data-line="394"><td class="lf-ln lf-ln-single">394</td><td>            for name, opponent in ((&quot;parent&quot;, parent), (&quot;native&quot;, native)):</td></tr>
+<tr class="lf-code-row" data-line="395"><td class="lf-ln lf-ln-single">395</td><td>                yield Comparison(</td></tr>
+<tr class="lf-code-row" data-line="396"><td class="lf-ln lf-ln-single">396</td><td>                    f&quot;{arm}-{seed}-u{u}-{name}&quot;,</td></tr>
+<tr class="lf-code-row" data-line="397"><td class="lf-ln lf-ln-single">397</td><td>                    (checkpoint_player(line[u]), opponent),</td></tr>
+<tr class="lf-code-row" data-line="398"><td class="lf-ln lf-ln-single">398</td><td>                    tuple(f&quot;{clock}-{name}&quot; for clock in labels),</td></tr>
+<tr class="lf-code-row" data-line="399"><td class="lf-ln lf-ln-single">399</td><td>                )</td></tr>
+<tr class="lf-code-row" data-line="400"><td class="lf-ln lf-ln-single">400</td><td>    for a, b in combinations(ARMS, 2):</td></tr>
+<tr class="lf-code-row" data-line="401"><td class="lf-ln lf-ln-single">401</td><td>        for seed in SEEDS:</td></tr>
+<tr class="lf-code-row" data-line="402"><td class="lf-ln lf-ln-single">402</td><td>            yield Comparison(</td></tr>
+<tr class="lf-code-row" data-line="403"><td class="lf-ln lf-ln-single">403</td><td>                f&quot;{a}-{b}-{seed}&quot;,</td></tr>
+<tr class="lf-code-row" data-line="404"><td class="lf-ln lf-ln-single">404</td><td>                (</td></tr>
+<tr class="lf-code-row" data-line="405"><td class="lf-ln lf-ln-single">405</td><td>                    checkpoint_player(endpoints[a, seed]),</td></tr>
+<tr class="lf-code-row" data-line="406"><td class="lf-ln lf-ln-single">406</td><td>                    checkpoint_player(endpoints[b, seed]),</td></tr>
+<tr class="lf-code-row" data-line="407"><td class="lf-ln lf-ln-single">407</td><td>                ),</td></tr>
+<tr class="lf-code-row" data-line="408"><td class="lf-ln lf-ln-single">408</td><td>                (f&quot;h2h-{a}-{b}&quot;,),</td></tr>
+<tr class="lf-code-row" data-line="409"><td class="lf-ln lf-ln-single">409</td><td>                (&quot;train&quot;,),</td></tr>
+<tr class="lf-code-row" data-line="410"><td class="lf-ln lf-ln-single">410</td><td>            )</td></tr>
+</tbody></table></div></div>
+
+<p>The loop above gives every anchored comparison both clocks. The arm-vs-arm block below it reads <code>endpoints</code> only. Six 20 GiB jobs cannot share a host, so endpoints differ in updates by placement; that is exactly why the plan made the common update the headline. As built, "does warm beat cold at equal decisions?" has only a transitive answer through the parent and the heuristic. Making the other arm one more opponent inside the clocks loop gives H2H the same rule as everything else. Scoring is local and $0: 3 pairs × 2 seeds × 64 deals per clock.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Warm arms keep the parent&#39;s tau</span>
+    <span class="lf-decision-title">1. Derive PARENT_TAU from the parent&#39;s schedule</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> Applied to the plan as a review target. Reversible until launch. Logged as question 7 in <code>questions.md</code> for approval, with the fresh-tau alternative spelled out.</p>
+<p><em>This work.</em> Freezes at launch; a one-line change now, a ~$10 rerun of four runs later. Confirm the schedule kind from the parent run's saved settings, then fix the constant, the test, the report line and the README line together.</p>
 </div>
-  <div data-choice="f1" data-label="1. Warm arms keep the parent&#39;s tau">
+  <div data-choice="f1" data-label="1. Derive PARENT_TAU from the parent&#39;s schedule">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1259,14 +1296,13 @@ if config.arm != "cold-standard":
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Compare arms at matched updates, not at the 4.0 h endpoint</span>
+    <span class="lf-decision-title">2. Play arm-vs-arm at the matched update as well</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> Under <code>exact-quota</code> every update is exactly 16,384 learner decisions, so a shared update is a shared sample count. Seconds are not: six 20 GiB jobs do not fit one <code>rp-pro6000-s8</code> (four fit), so a 4+2 placement gives the last two runs a quieter host and more updates in the same 4.0 h. The plan's <code>updates=1_000</code> "safety ceiling" can also bind first. <code>W256L12_P6</code> reached u2670 in 5 h under exact quota, so a <code>W384L12_P6</code> run could plausibly pass u1000 inside 4 h, and then the arms are matched on neither clock.</p>
-<p>Plan now: keep the 4.0 h stop the brief asks for, raise the ceiling to 4,000 so it cannot bind, and score the primary comparison at the largest u50 checkpoint all six runs reached. Time endpoints are reported as secondary.</p>
+<p><em>This work.</em> Could be added after training for $0, but any edit to this file changes the scoring environment digest, so it belongs in the same edit as finding 1. The three baseline tournaments then replay locally (140 s on MLX last time) and the report's tournament IDs update.</p>
 </div>
-  <div data-choice="f2" data-label="2. Compare arms at matched updates, not at the 4.0 h endpoint">
+  <div data-choice="f2" data-label="2. Play arm-vs-arm at the matched update as well">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1276,13 +1312,13 @@ if config.arm != "cold-standard":
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. The $2.45 per-run cap may end runs before 4.0 h</span>
+    <span class="lf-decision-title">3. The per-run cap is $0.0025 under the only quote on offer</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> Etude splits rental cost by dominant resource share. At the plan's own ceiling prices a 20 GiB job costs about <code>$0.68/h</code> on <code>rp-l40s-p2</code> (20 of 44 GiB at $1.50) and <code>$0.69/h</code> on <code>rp-pro6000-s8</code> (20 of 80 GiB at $2.75). Four hours is about $2.75 before boot time, over the $2.45 cap. At recently observed prices it fits. Plan now requires <code>etude launch --quote</code> to show every run under its cap for 4.5 h before launch, and treats an <code>over_budget</code> stop as an unmatched run.</p>
+<p><em>This work, then a person's launch call.</em> <code>$2.45</code> was the plan's number. The brief's is $15 total, and <code>6 × $2.50 = $15.00</code>. Setting <code>max_usd=Decimal("2.50")</code> stays inside the brief and admits the L40S pair quote if Etude prices 4.5 h. If Etude prices the full 5.0 h timeout ($2.725) it still fails, and the choice between shorter runs and a higher cap goes to the launch approval. The target is rewritten to "record the quote against the cap" so this loop does not wait on GPU capacity.</p>
 </div>
-  <div data-choice="f3" data-label="3. The $2.45 per-run cap may end runs before 4.0 h">
+  <div data-choice="f3" data-label="3. The per-run cap is $0.0025 under the only quote on offer">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1292,17 +1328,13 @@ if config.arm != "cold-standard":
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Closed decklists and 64-deal panels</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">4. AdamW decay shrinks embedding rows Standard never touches</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> Two quiet confounds against the parent and the strength bar:</p>
-<ul>
-<li>The Standard roster must pass <code>decklists="closed"</code>. <code>UniformDecks</code> defaults to open; the parent trained closed. The same holds for eval seatings.</li>
-<li>Panels were 32 deals. The bar is at least 50 per seed and checkpoint, and evals are $0 on the M4 Max. Plan now uses 64. Macro bucket (aggro, midrange/combo, control) is the resolution the report draws conclusions at. With 22 training clusters, a per-archetype row holds about a dozen games per seed and is labelled descriptive.</li>
-</ul>
+<p><em>Deferred; approval asked in <code>questions.md</code> #16.</em> Decoupled decay multiplies every parameter by <code>1 − lr·wd = 1 − 1e-6</code> per optimizer step, gradient or not. The parent took one step per ~1,015 learner decisions, so about 16 steps per update here; over 1,500–2,700 updates that is a 2–4% shrink of every word row absent from Standard decks. In <code>warm-standard-pure</code> that is most Limited-only cards; in the mix arm, DFT. It lands inside the Limited-retention number as "forgetting". The effect is small and the norm layers absorb part of it. The parent trained with plain Adam, and the brief's "fresh AdamW optimizer state" reads like an assumption about the standing optimizer more than a request for weight decay. Flip is one line (<code>adamw_weight_decay=None</code> leaves the new field unused); after launch it is a full rerun.</p>
 </div>
-  <div data-choice="f4" data-label="4. Closed decklists and 64-deal panels">
+  <div data-choice="f4" data-label="4. AdamW decay shrinks embedding rows Standard never touches">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1312,19 +1344,13 @@ if config.arm != "cold-standard":
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Collapse the bespoke CLI and the cluster type</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">5. Hold-vs-fresh tau still wants approval</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> Smaller surface, same behavior:</p>
-<ul>
-<li><code>smoke</code> becomes <code>etude smoke</code> with <code>use_pretrained=False</code> in the smoke config, the pattern <code>experiments/credit_assignment_forks.py</code> already uses. A "tiny synthetic <code>W384L12_P6</code>" checkpoint is 168 MB. The warm rebind is proved by one unit test in <code>tests/training/</code> instead.</li>
-<li>The zero-shot baseline is ordinary <code>eval_jobs</code> seatings of the pinned parent, played by <code>etude eval</code>. <code>audit</code> keeps only what is new: admission table plus the overflow and token-error probe.</li>
-<li><code>StandardCluster</code> goes; <code>cluster_id</code> on <code>StandardDeck</code> is the single spelling.</li>
-<li>Experiment tests shrink to what breaks when the feature breaks (split leakage, admission, warm rebind with empty Adam, group isolation). <code>experiments/AGENTS.md</code> rules out a per-experiment schedule test suite.</li>
-</ul>
+<p><em>Open since the plan review (<code>questions.md</code> #7).</em> Unchanged: best guess is hold. Launch is the point of no cheap return.</p>
 </div>
-  <div data-choice="f5" data-label="5. Collapse the bespoke CLI and the cluster type">
+  <div data-choice="f5" data-label="5. Hold-vs-fresh tau still wants approval">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1332,16 +1358,14 @@ if config.arm != "cold-standard":
 </div>
 
 
-<h2>Notes and deferred items</h2>
+<h2>Notes (speculative, no action)</h2>
 <ul>
-<li><em>Note.</em> <code>peak_lr=1e-4</code> on warm weights is the other half of the recorded reset. The brief asks for it explicitly and it keeps LR identical across arms, so it stays. A <code>5e-5</code> arm is a separate outcome (about $5 for two seeds).</li>
-<li><em>Note.</em> <code>checkpoint_learner=False</code> means later forks from these endpoints are weights-only. That is this experiment's own premise, and <code>etude continue</code> still works from the rolling save.</li>
-<li><em>Note.</em> <code>Resources(vram_gb=20, …)</code> departs from <code>tla_trophy.training_resources</code> (16 GiB). Justified by the parent's 17.19 GiB peak; worth promoting into <code>training_resources</code> as a separate outcome once this run records its own peak.</li>
-<li><em>Separate outcome.</em> <code>archetype_league</code>'s report is cited as evidence but lives only in Task <code>732aa6</code>'s checkout. The standing warm-continuation default belongs in a recipe once that lands.</li>
-<li><em>Irreversible:</em> publishing <code>corpus-v1</code> to R2 freezes split membership under that name. A later change is <code>corpus-v2</code>, not an edit.</li>
+<li>The mix arm's "equal learner decisions" are 80% Standard games, not 80% Standard decisions; Limited games are shorter. The report already expects a Standard cost for that arm.</li>
+<li>Four clipped damage assignments in 72,984 decisions: recheck at trained endpoints, as the report says. A wider action space is a separate checkpoint-admission decision.</li>
+<li><code>Resources(vram_gb=20)</code> is what forces 4-per-Blackwell and split hosts. The parent's 17.19 GiB peak came at ~52,700 decisions per update; exact quota here is 16,384. If these runs record peaks under 16 GiB, six fit one PRO 6000 and the seconds clock becomes comparable.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"97c6f2"},"steer":{"kind":"work","work_id":"97c6f2e2-817d-8c49-ba42-75586c667700"},"operations":[],"images":[],"base":"3dc4f8fc0c7f31ecaa2a98a1370cc325fd63fd79","head":"3dc4f8fc0c","path":".lf/scratch/concept-review.html","build_id":"e29e5fc8b0b12dd7","controls":[{"kind":"choice","id":"f1","label":"1. Warm arms keep the parent's tau","reference":"`.lf/scratch/concept-review.html` § 1. Warm arms keep the parent's tau: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"2. Compare arms at matched updates, not at the 4.0 h endpoint","reference":"`.lf/scratch/concept-review.html` § 2. Compare arms at matched updates, not at the 4.0 h endpoint: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"3. The $2.45 per-run cap may end runs before 4.0 h","reference":"`.lf/scratch/concept-review.html` § 3. The $2.45 per-run cap may end runs before 4.0 h: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"4. Closed decklists and 64-deal panels","reference":"`.lf/scratch/concept-review.html` § 4. Closed decklists and 64-deal panels: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"5. Collapse the bespoke CLI and the cluster type","reference":"`.lf/scratch/concept-review.html` § 5. Collapse the bespoke CLI and the cluster type: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":74,"min_revision":73}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"97c6f2"},"steer":{"kind":"work","work_id":"97c6f2e2-817d-8c49-ba42-75586c667700"},"operations":[],"images":[],"base":"3dc4f8fc0c7f31ecaa2a98a1370cc325fd63fd79","head":"2545d2a1cc","path":".lf/scratch/concept-review.html","build_id":"fa40caed8e553ae5","controls":[{"kind":"choice","id":"f1","label":"1. Derive PARENT_TAU from the parent's schedule","reference":"`.lf/scratch/concept-review.html` § 1. Derive PARENT_TAU from the parent's schedule: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"2. Play arm-vs-arm at the matched update as well","reference":"`.lf/scratch/concept-review.html` § 2. Play arm-vs-arm at the matched update as well: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"3. The per-run cap is $0.0025 under the only quote on offer","reference":"`.lf/scratch/concept-review.html` § 3. The per-run cap is $0.0025 under the only quote on offer: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"4. AdamW decay shrinks embedding rows Standard never touches","reference":"`.lf/scratch/concept-review.html` § 4. AdamW decay shrinks embedding rows Standard never touches: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"5. Hold-vs-fresh tau still wants approval","reference":"`.lf/scratch/concept-review.html` § 5. Hold-vs-fresh tau still wants approval: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":75,"min_revision":75}}</script>
 <script>
 (function () {
   "use strict";

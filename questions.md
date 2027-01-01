@@ -43,3 +43,9 @@
 14. Baseline scores use all valid four-leg deals, filtered to the actual parent pilot's split. Report 95% percentile intervals resampling the 64 deals with replacement 10,000 times (NumPy default_rng(0), ratio of totals) and publish one parent row per game with the audit. These describe deal variation only.
 
 15. The full baseline disproved the assumption that 64 always covers Standard. Keep first-legal for compatibility with the parent. Strict 64/512 replays confirmed all four clips came from damage distribution, including a 97-choice Icetill Explorer attack. Excluding all affected deals moved every panel by <0.6 pp. Recheck counts at trained endpoints. A wider policy would require a separate checkpoint admission decision.
+
+16. **AdamW with 0.01 decay on all arms wants approval with #7 before launch (built review, 2026-12-31).** The brief says "fresh AdamW optimizer state"; the standing learner is Adam, and the parent trained with it. Pass 2 added an opt-in `adamw_weight_decay`. Best guess: the ask was a fresh optimizer, and plain Adam with empty state is the cleaner control, because decay shrinks untouched Limited word rows 2-4% over the run and that lands in the retention number. Kept as built because the brief names AdamW and the effect is small. Flip is one line before launch, a ~$15 rerun after.
+
+17. **Per-run cap raised from the plan's $2.45 to $2.50 (built review).** The brief's cap is $15 total; `6 x 2.50 = 15.00`. The only quote seen was $2.4525 per run on `rp-l40s-p2`. If Etude prices the 5.0 h timeout instead of 4.5 h, nothing fits and the launch approval must pick shorter runs or a higher cap (repo ceiling is $25).
+
+18. **`PARENT_TAU` corrected from 0.0067 to the parent's schedule value (built review).** Expected `0.00726` (iteration 2,500 of 4,000). The hold-vs-fresh question in #7 is unchanged.

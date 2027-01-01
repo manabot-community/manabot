@@ -115,13 +115,13 @@ Passes when:
 
 ## Review targets
 
-Plan review, 2026-12-31 (`.lf/scratch/concept-review.html`). Each is checkable once Pass 2 exists.
+Built review, 2026-12-31 (`.lf/scratch/concept-review.html`). Earlier targets 4 (closed lists, 64 deals) and 5 (no duplicate surface) are met and dropped. All three below are edits to `experiments/standard_warm_start.py`; make them in one commit, since any edit to that file changes the eval environment digest.
 
-1. **Warm arms hold the parent's `tau`.** `build_settings` for `warm-standard-pure` and `warm-standard-mix` yields `learning.rates(1, learner_transitions=0)[1] == PARENT_TAU` and the same value at the schedule horizon; `cold-standard` yields `0.1` at zero. LR is identical across arms at every position. (Approval pending: `questions.md` #7.)
-2. **One comparison clock.** `updates` ceiling is `4_000`; `eval_jobs` seats every run at the largest common u50 checkpoint and at its own endpoint; the report's headline table uses the common update.
-3. **Budget holds at the quote.** The report's launch section records the `etude launch --quote` per-run cost for 4.5h, each `<= $2.45`.
-4. **No open-decklist or small-panel confound.** The Standard `UniformDecks` and every Standard seating are `decklists="closed"`; every panel has `>= 64` deals per seed and checkpoint.
-5. **No duplicate surface.** No `StandardCluster` type, no `smoke` or `summarize` subcommand; `etude smoke experiments/standard_warm_start.py` exits 0.
+1. **`PARENT_TAU` is the parent's `tau`.** `0.0067` is not: it places the parent's 131,781,371 learner decisions (checkpoint metadata `bc.counts`) on the default 160M horizon. The parent's report says `tau` followed the standing 4,000-update iteration schedule, giving `0.1 / (1 + 2500/4000 * 9999) ** 0.3 = 0.00726` at u2500. Confirm the schedule kind from the parent run's saved settings (`etude source` / run record for `big_scene_9set_jace_r2/jace-geometric-fast@40902`); if it cannot be read, use the report's statement. Derive the constant in code (as `experiments/credit_assignment_forks.py:184` does) instead of a literal, assert the derivation in `tests/training/test_standard_warm_start.py`, and correct the value in `experiments/reports/standard_warm_start.md` and `experiments/README.md`. Warm arms still return that value at zero and at the horizon; cold still returns `0.1` at zero; LR identical across arms.
+2. **Arm-vs-arm follows the same clocks as every anchored comparison.** In `_comparisons`, each pair of arms per seed plays at the common update (tag `train-matched-h2h-{a}-{b}`) and at endpoints (`train-endpoint-h2h-{a}-{b}`), on the `train` panel, 64 deals. `report()` gets a matched curve per pair and the headline reading uses it. Extend `test_shared_grid_ignores_hourly_saves_and_keeps_full_endpoints` to count `3 * 2 * 64` matched H2H seatings at u100.
+3. **Cap equals the brief's and the quote is recorded against it.** `max_usd=Decimal("2.50")` (`6 x 2.50 = 15.00`). Requote each arm on `rp-l40s-p2` with the report's loop (quote only, no rental) and record per-run cost and the hours Etude priced in the report's launch section. A fitting quote is a launch gate for a person, not for this loop: if none fits, record the number and stop there.
+
+After the edit, replay the three local baseline tournaments (`.lf/scratch/local-eval.sh`; check free RAM and no other MLX process first; 140 s last time) and update the tournament IDs in the report only if they changed.
 
 ## Deferred findings
 
@@ -133,6 +133,9 @@ For `ship-review`; none blocks the outcome.
 - `checkpoint_learner=False` makes later forks from these endpoints weights-only; `etude continue` still resumes from the rolling save.
 - Publishing `corpus-v1` to R2 freezes split membership under that name; a changed holdout is `corpus-v2`.
 - `archetype_league.md` is cited as evidence but exists only in Task `732aa6`'s checkout.
+- **AdamW decay on idle rows (approval asked, `questions.md` #16).** Decoupled decay shrinks every parameter by `1e-6` per optimizer step with or without gradient. At ~16 steps per update over 1,500-2,700 updates, word rows absent from Standard decks shrink 2-4%; in `warm-standard-pure` that is most Limited-only cards and it reads as forgetting in the retention panels. The parent trained with plain Adam. Flip before launch is `adamw_weight_decay=None` in `build_settings`; after launch it is a full rerun. If kept, say in the report that no arm is the standing recipe.
+- Mix arm's 80% is of games, not decisions; Limited games are shorter.
+- If recorded VRAM peaks come in under 16 GiB at exact quota (the parent's 17.19 GiB was at ~52,700 decisions per update), use `tla_trophy.training_resources` so six runs share one PRO 6000 and seconds become comparable.
 
 ---
 
