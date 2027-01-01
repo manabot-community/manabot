@@ -2136,6 +2136,36 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
 }
 
 #[test]
+fn trigger_descriptions_distinguish_pending_modes_from_choosing_none() {
+    use crate::agent::ability_description::TriggerDescriptions;
+
+    let (game, source, ..) = fixture();
+    let visible = game.view_for_seat(PlayerId(0));
+    let pending = trigger(
+        source,
+        Program::from(Modes {
+            up_to: Some(EffectValue::Fixed(1)),
+            modes: vec![vec![Effect::gain_life(5)], vec![Effect::gain_life(6)]],
+            ..Default::default()
+        }),
+        0,
+    );
+    let mut declined = pending.clone();
+    declined.id = TriggerId(1);
+    declined.modes_chosen = true;
+
+    let mut descriptions = TriggerDescriptions::default();
+    assert!(descriptions
+        .pending(&visible, &pending)
+        .unwrap()
+        .contains("gain 5 life"));
+    assert!(descriptions
+        .pending(&visible, &declined)
+        .unwrap()
+        .ends_with("no modes chosen"));
+}
+
+#[test]
 fn trigger_descriptions_keep_delayed_events_bindings_and_chosen_modes() {
     let (mut game, source, ..) = fixture();
     let player = PlayerId(0);
@@ -2259,7 +2289,7 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
         program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
     });
     let source = game
-        .snapshot_trigger_sources()
+        .snapshot_trigger_sources(|_| true)
         .into_iter()
         .find(|source| source.object == object)
         .unwrap();
@@ -4338,6 +4368,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         who: Actor::AnyPlayer,
         predicate: CardPredicate::namesake(),
         nth: Some(2),
+        min_nth: None,
         targets: SpellTargetFilter::Any,
         cast_from: None,
         cast_outside_hand: false,
@@ -5595,4 +5626,108 @@ fn casualty_x_menu_matches_scan_at_power_and_announcement_limits() {
         .additional_costs
         .push(AdditionalCost::Pay(PaymentCost::Sacrifice(large)));
     check(&game, vec![0, 1, 2]);
+}
+
+#[test]
+fn ghired_rechecks_protection_for_each_source_and_finds_later_tokens() {
+    use crate::state::card::{SourceQuality, StaticAbility};
+    let name = "Ghired, Mirror of the Wilds";
+    let mut game = main_phase_game(&[(name, 4), ("Gray Ogre", 36)], 715);
+    let player = PlayerId(0);
+    let ghired = game.scenario_force_battlefield(player, name, true).unwrap();
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let sources = |game: &Game| {
+        game.priority_actions(player, false)
+            .into_iter()
+            .filter_map(|a| match a {
+                Action::ActivateAbility { permanent, .. } => Some(permanent),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert!(sources(&game).is_empty());
+    let first = game.create_token("token.goblin_1_1_r", player).unwrap();
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(first).unwrap()],
+        Modification::GrantStatic(Box::new(StaticAbility::Protection(SourceQuality::Subtype(
+            "Ogre",
+        )))),
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(sources(&game), [ghired]);
+    game.create_token("token.dwarf_2_2_r", player).unwrap();
+    assert_eq!(sources(&game), [ghired, ogre]);
+}
+
+#[test]
+fn ghired_replays_ordered_source_and_target_commands() {
+    let name = "Ghired, Mirror of the Wilds";
+    let (mut env, player) = replayable_announcement(&[
+        (name, 2),
+        ("Gray Ogre", 2),
+        ("Mountain", 2),
+        ("Dragon Fodder", 34),
+    ]);
+    env.edit_game_state([
+        ready_permanent(player, name),
+        ready_permanent(player, "Gray Ogre"),
+        ready_permanent(player, "Mountain"),
+        ready_permanent(player, "Mountain"),
+    ])
+    .unwrap();
+    // Quiet edits don't record entries this turn. Resolve Dragon Fodder.
+    execute_offer(&mut env, |offer| offer.verb == DecisionVerb::Cast);
+    for _ in 0..2 {
+        execute_offer(&mut env, |offer| offer.verb == DecisionVerb::PassPriority);
+    }
+    let obs = env.decision_observation().unwrap();
+    let ids: Vec<_> = obs.agent_permanents.iter().map(|p| p.id).collect();
+    // Give the two Goblins distinct public states so both choices survive.
+    let obs = env
+        .edit_game_state([crate::flow::state_edit::GameStateEdit::SetTapped {
+            permanent: ids[4],
+            tapped: true,
+        }])
+        .unwrap();
+    let frame = env.semantic_decision_frame().unwrap();
+    let indices: Vec<_> = obs
+        .action_space
+        .actions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| (a.action_type == ActionType::PriorityActivateAbility).then_some(i))
+        .collect();
+    assert_eq!(
+        indices
+            .iter()
+            .map(|&i| obs.action_space.actions[i].focus[0])
+            .collect::<Vec<_>>(),
+        ids[..2]
+    );
+    let cmd = offer_command(&frame, &frame.offers[indices[1]]);
+    let mut restored = cold_restore(&env);
+    for e in [&mut env, &mut restored] {
+        e.execute_semantic_command(&cmd).unwrap();
+        let obs = e.decision_observation().unwrap();
+        assert_eq!(
+            obs.action_space
+                .actions
+                .iter()
+                .map(|a| a.focus[0])
+                .collect::<Vec<_>>(),
+            ids[4..]
+        );
+    }
+    let cmd = observed_target_command(&env, ids[5]);
+    let mut restored = cold_restore(&restored);
+    env.execute_semantic_command(&cmd).unwrap();
+    restored.execute_semantic_command(&cmd).unwrap();
+    assert_eq!(
+        env.state_digest().unwrap(),
+        restored.state_digest().unwrap()
+    );
 }

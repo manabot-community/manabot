@@ -137,6 +137,16 @@ impl Game {
                     _ => false,
                 })
                 .collect(),
+            // CR 611.2b: and for a permanent that isn't tapped.
+            EffectDuration::WhileAffectedTapped => affected
+                .into_iter()
+                .filter(|affected| match *affected {
+                    Affected::Object(object) => {
+                        present_permanent(object).is_some_and(|permanent| permanent.tapped)
+                    }
+                    _ => false,
+                })
+                .collect(),
             // CR 611.2b: likewise for a designation.
             EffectDuration::WhileAffectedHasDesignation(designation) => affected
                 .into_iter()
@@ -203,6 +213,22 @@ impl Game {
             }
         }
         let changes_control = modification == Modification::Control;
+        // CR 702.171b: a Mount already saddled does not become saddled again.
+        let newly_saddled: Vec<PermanentId> = if modification == Modification::Saddled {
+            affected
+                .iter()
+                .filter_map(|affected| match *affected {
+                    Affected::Object(object) => self
+                        .lookup_current_permanent(object)
+                        .ok()
+                        .filter(|&id| !self.is_phased_out(id)),
+                    _ => None,
+                })
+                .filter(|&id| !self.permanent_has_modification(id, &Modification::Saddled))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let source = source.and_then(|object| self.observed_source_definition(object));
         let timestamp = self.state.id_gen_mut().next_timestamp();
         let pt_delta = self
@@ -224,7 +250,8 @@ impl Game {
         );
         let keeps_player_source = matches!(
             modification,
-            Modification::Replacement(_)
+            Modification::DamageLifeFloor
+                | Modification::Replacement(_)
                 | Modification::GrantStatic(_)
                 | Modification::PayLifeToAddMana
         );
@@ -255,6 +282,9 @@ impl Game {
         }
         if changes_control {
             self.refresh_control_with(Some(false), None);
+        }
+        for permanent in newly_saddled {
+            self.emit(super::event::GameEvent::PermanentSaddled { permanent });
         }
     }
 
@@ -1064,7 +1094,7 @@ impl Game {
             | EffectDuration::WhileSourceTapped => {
                 effect.source_object.is_some_and(|id| objects.contains(&id))
             }
-            EffectDuration::WhileAffectedHasCounter(_) => {
+            EffectDuration::WhileAffectedHasCounter(_) | EffectDuration::WhileAffectedTapped => {
                 matches!(effect.affected, Affected::Object(id) if objects.contains(&id))
             }
             _ => false,

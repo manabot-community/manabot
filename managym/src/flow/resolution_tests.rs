@@ -3315,6 +3315,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
             condition: Some(Condition::SourceMatches(CardPredicate::card_type(
                 CardType::Land,
             ))),
+            extra_counters: Vec::new(),
         }];
         game.state[enemy].replacement_effects = vec![ReplacementEffect::EntersTapped {
             on: EntryScope::opponents_control(CardPredicate::creature()),
@@ -4190,6 +4191,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 object,
                 cast,
                 next_spell_costs: Vec::new(),
+                latched_static: None,
             },
             owed: Vec::new(),
             receipt: Default::default(),
@@ -5794,6 +5796,7 @@ fn exiled_counter_entry(game: &mut Game, player: PlayerId) -> ObjectId {
         count: 1.into(),
         condition: None,
         kind: CounterKind::PlusOnePlusOne,
+        extra_counters: Vec::new(),
     }];
     object
 }
@@ -7212,6 +7215,7 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
         count: 1.into(),
         condition: None,
         kind: CounterKind::PlusOnePlusOne,
+        extra_counters: Vec::new(),
     }];
     for multiplier in [2, 3] {
         let id = game
@@ -7219,6 +7223,7 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
         game.state[object].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
+            predicate: Default::default(),
             controlled_by: Actor::You,
             multiplier,
         }];
@@ -9566,6 +9571,29 @@ fn sampled_known_library_redeals_a_manifest_the_owner_cannot_see() {
 }
 
 #[test]
+fn checked_unseen_zones_preserve_card_order_and_library_pins() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    game.perform_state_based_actions().unwrap();
+    assert!(game.state.transients_checked);
+    let mut unchecked = game.clone();
+    unchecked.state.transients_checked = false;
+    let pin = game.state.zones.zone_objects(ZoneType::Library, owner)[1];
+    for viewer in [owner, PlayerId(1)] {
+        for pins in [&[][..], &[pin][..]] {
+            let actual = game.view_for_seat(viewer).unseen_with_pins(owner, pins);
+            assert_eq!(
+                actual,
+                unchecked
+                    .view_for_seat(viewer)
+                    .unseen_with_pins(owner, pins)
+            );
+            assert_eq!(actual.contains(&pin), pins.is_empty());
+        }
+    }
+}
+
+#[test]
 fn sampled_known_library_keeps_a_pinned_card_out_of_a_hidden_manifest() {
     use crate::flow::{
         decision::{Decision, Frame},
@@ -9700,6 +9728,7 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
         game.state[object].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
+            predicate: Default::default(),
             controlled_by: Actor::You,
             multiplier,
         }];
@@ -11235,6 +11264,7 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                             object,
                             cast,
                             next_spell_costs: Vec::new(),
+                            latched_static: None,
                         },
                         owed: Vec::new(),
                         receipt: Default::default(),
@@ -12587,6 +12617,7 @@ fn reflexive_trigger_counts_committed_matching_tokens_and_rechecks_its_condition
         (None, true, true, 1),
         (
             Some(ReplacementEffect::MultiplyTokens {
+                predicate: Default::default(),
                 controlled_by: Actor::You,
                 multiplier: 2,
             }),
@@ -12724,6 +12755,7 @@ fn cast_target_exclusion_survives_redirecting_the_spell() {
             },
             owner: Default::default(),
             nth: None,
+            min_nth: None,
             cast_from: None,
             cast_outside_hand: false,
             card_only: false,
@@ -14383,4 +14415,86 @@ fn bound_program_fork_prepends_only_to_the_unread_suffix() {
     assert_eq!(fork.state.players[0].life, 27);
     checked_command(&mut game, Action::ChooseMode { player, mode: 0 });
     assert_eq!(game.state.players[0].life, 25);
+}
+
+/// CR 701.40b, 701.58b, 708.2a: only a manifested or cloaked creature card
+/// turns up for its mana cost. A card an effect put onto the battlefield face
+/// down (Yarus, Roar of the Old Gods) is a plain face-down creature, so
+/// nothing turns it up for its mana cost, even once it is allowed to turn up.
+#[test]
+fn only_manifested_and_cloaked_creatures_turn_up_for_their_mana_cost() {
+    use crate::flow::proposed_event::{EntryFace, ZoneEntry};
+    let controller = PlayerId(0);
+    for (face, turns_up) in [
+        (EntryFace::Manifested, true),
+        (EntryFace::Cloaked, true),
+        (EntryFace::FaceDown, false),
+    ] {
+        let (mut game, _, _) = fixture(controller);
+        let ogre = game
+            .library_from_top(controller)
+            .find(|&object| game.state[object].name == "Gray Ogre")
+            .unwrap();
+        let appearance = game.latest_appearance(ogre).unwrap();
+        let moved = game
+            .move_object_with_entry(
+                appearance,
+                ZoneType::Battlefield,
+                ZoneEntry {
+                    face,
+                    controller: Some(controller),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let object = moved.arrival.into_id();
+        let permanent = game.state.permanent_of(object).unwrap();
+        assert_eq!(
+            game.state.permanents[permanent]
+                .as_ref()
+                .unwrap()
+                .plain_face_down_entry,
+            face == EntryFace::FaceDown
+        );
+        assert_eq!(
+            game.turn_up_mana_costs(object).count(),
+            usize::from(turns_up),
+            "{face:?}"
+        );
+    }
+}
+
+#[test]
+fn reveal_chosen_legality_tracks_only_the_secret_write() {
+    use crate::state::{card::ValueChoiceKind, permanent::ValueChoice};
+
+    let mut game = preparation_position(&["Gray Ogre"]);
+    let player = game.active_player();
+    let permanent = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let object = game.permanent_object(permanent).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::RevealChosen],
+        effects: vec![Effect::exile(ObjectSelector::This)].into(),
+        ..Default::default()
+    }];
+    let offered = |game: &Game| {
+        game.priority_actions(player, false)
+            .contains(&Action::ActivateAbility {
+                player,
+                permanent,
+                ability_index: 0,
+            })
+    };
+    assert!(!offered(&game));
+    game.state.set_secret_choice(crate::flow::SecretChoice {
+        object,
+        chooser: player,
+        kind: ValueChoiceKind::CreatureTypes(vec!["Human", "Goblin"]),
+        value: ValueChoice::CreatureType("Goblin".into()).into(),
+    });
+    assert!(offered(&game));
+    game.state.take_secret_choice(object);
+    assert!(!offered(&game));
 }

@@ -18,7 +18,7 @@ mod problem;
 mod profile;
 use super::ability_coverage::{AbilityKind, CoverageKey};
 use super::history_reads::HistoryMask;
-use super::payment::{forage_food_cost, SacrificeCandidate, FORAGE_CARDS};
+use super::payment::{SacrificeCandidate, FORAGE_CARDS};
 use crate::cards::content_pack::{default_content_pack, spell_face};
 use crate::compiler::{FactMask, StateReads};
 use crate::fast_hash::{FastHashMap, FastHashSet, FastHasher};
@@ -93,6 +93,13 @@ use crate::{
         zone::ZoneType,
     },
 };
+
+impl ManaProduction {
+    fn is_plain_output(&self) -> bool {
+        matches!(self, Self::Output { then, tapped, .. }
+            if then.is_empty() && tapped.as_ref().is_none_or(|tap| tap.matched.is_empty()))
+    }
+}
 
 /// The types present in `mana`, restricted or not (CR 106.1b).
 fn mana_types_of(mana: &Mana) -> ManaTypeSet {
@@ -522,6 +529,8 @@ impl PurposeProjection {
                 || x.life_cost != y.life_cost
                 || x.life_delta != y.life_delta
                 || x.graveyard_exile != y.graveyard_exile
+                || x.collect_evidence != y.collect_evidence
+                || x.facts.forage != y.facts.forage
                 || !((x.cost.mana_value == 0 && y.cost.mana_value == 0) || x.cost == y.cost)
                 || x.outputs.len() != y.outputs.len()
             {
@@ -593,14 +602,14 @@ impl<'a, V: Copy, K: Copy + Eq> SourceClassCache<'a, V, K> {
     /// Cached value for an equivalent representative, or `None` if
     /// `source_index` starts a new equivalence class.
     fn get(&mut self, source_index: usize, key: K) -> Option<V> {
-        self.get_matching(source_index, key, |_, _| true)
+        self.get_matching(source_index, key, |_, _, _| true)
     }
 
     fn get_matching(
         &mut self,
         source_index: usize,
         key: K,
-        interchangeable: impl Fn(&ManaSource, &ManaSource) -> bool,
+        interchangeable: impl Fn(usize, &ManaSource, &ManaSource) -> bool,
     ) -> Option<V> {
         let source = &self.model.sources[source_index];
         self.classes
@@ -623,7 +632,7 @@ impl<'a, V: Copy, K: Copy + Eq> SourceClassCache<'a, V, K> {
                         source,
                         &self.candidates,
                     )
-                    && interchangeable(rep, source)
+                    && interchangeable(*rep_index, rep, source)
             })
             .map(|(_, _, value)| *value)
     }
@@ -889,6 +898,16 @@ impl Obligation {
         }
     }
 
+    fn mana_only(obligations: &[Self]) -> Option<&ManaCost> {
+        match obligations {
+            [Self::Pay {
+                cost,
+                taps: Taps::None,
+            }] => Some(cost),
+            _ => None,
+        }
+    }
+
     fn mana_and_life(cost: &ManaCost, life: LifeCost) -> Vec<Self> {
         let mut obligations = vec![Self::mana(cost.clone())];
         obligations.extend(Self::life(life));
@@ -1099,6 +1118,7 @@ struct ManaActivation {
     life_delta: i32,
     /// Cards the activation exiles from its controller's graveyard.
     graveyard_exile: u32,
+    collect_evidence: Option<u16>,
     facts: ActivationFacts,
 }
 
@@ -1150,7 +1170,8 @@ impl ManaActivation {
     }
 
     fn is_bare_tap(&self) -> bool {
-        self.tap_source
+        !self.facts.chooses_graveyard()
+            && self.tap_source
             && self.cost.mana_value == 0
             && self.chosen.is_none()
             && self.source_departure.is_none()
@@ -2156,6 +2177,229 @@ struct CachedPayment {
     path: Option<Vec<PaymentStep>>,
 }
 
+impl CachedPayment {
+    /// A sacrifice reservation can leave a different source inert each time.
+    /// For a plain mana bill with no chosen costs, search sees only the ordered
+    /// remaining taps and abilities. Preserve that order even when the first
+    /// witness activates more sources than the bill needs.
+    fn path_for(&self, sources: &Arc<Vec<ManaSource>>) -> Option<Option<Vec<PaymentStep>>> {
+        if Arc::ptr_eq(&self.sources, sources) || self.sources == *sources {
+            return Some(self.path.clone());
+        }
+        if self.sources.len() != sources.len()
+            || Obligation::mana_only(&self.obligations).is_none()
+            || !sources.iter().any(|s| s.owed)
+        {
+            return None;
+        }
+
+        fn active(sources: &[ManaSource]) -> impl Iterator<Item = &ManaSource> {
+            sources
+                .iter()
+                .filter(|s| !s.owed || s.fixed.is_some() || !s.abilities.is_empty())
+        }
+        let mut ids = FastHashMap::default();
+        let mut current = active(sources);
+        for old in active(&self.sources) {
+            let new = current.next()?;
+            if old.untapped != new.untapped
+                || old.waterbend != new.waterbend
+                || old.keyword != new.keyword
+                || old.convoke_colors != new.convoke_colors
+                || old.owed != new.owed
+                || old.fixed != new.fixed
+                || old.abilities != new.abilities
+                || old.abilities.iter().any(|a| a.chosen.is_some())
+            {
+                return None;
+            }
+            if old.permanent != new.permanent {
+                ids.insert(old.permanent, new.permanent);
+            }
+        }
+        if current.next().is_some() {
+            return None;
+        }
+        let mut path = self.path.clone();
+        for step in path.iter_mut().flatten() {
+            match step {
+                PaymentStep::Activate(id, _) | PaymentStep::Fixed(id) => {
+                    if let Some(&replacement) = ids.get(id) {
+                        *id = replacement;
+                    }
+                }
+                PaymentStep::Spend | PaymentStep::Output(_) | PaymentStep::PayLife(_) => {}
+                _ => return None,
+            }
+        }
+        Some(path)
+    }
+}
+
+/// What can be shared across competing picks in one exile menu.
+enum ExileMana {
+    Fixed,
+    Individual,
+    Shared {
+        sources: Vec<PermanentId>,
+        path: Option<Vec<PaymentStep>>,
+    },
+}
+
+impl ExileMana {
+    fn for_sacrifices(
+        model: &PaymentModel<'_>,
+        pool: &Mana,
+        obligations: &[Obligation],
+        first: PermanentId,
+    ) -> Self {
+        if model.coupled.is_some() {
+            return Self::Individual;
+        }
+        // Reserving any one of these sources removes its only use. Ignore
+        // inert objects, but never skip a different producer in search order.
+        let mut sources = Vec::new();
+        let mut profile = None;
+        for source in model.sources.iter() {
+            if source.fixed.is_some() {
+                return Self::Individual;
+            }
+            if source.abilities.is_empty() {
+                continue;
+            }
+            let [ability] = source.abilities.as_slice() else {
+                return Self::Individual;
+            };
+            if !source.untapped
+                || !matches!(ability.kind, ManaActivationKind::Activated(_))
+                || ability.source_departure != Some(How::Sacrificed)
+                || ability.chosen.is_some()
+                || !source.same_payment_profile(profile.get_or_insert(source))
+            {
+                return Self::Individual;
+            }
+            sources.push(source.permanent);
+        }
+        if sources.len() < 2 {
+            return Self::Individual;
+        }
+        let reserved = model.reserving_sacrifice(first);
+        // Arithmetic proofs have no ordered witness. Leave them on the
+        // ordinary feasibility path.
+        if reserved
+            .problem(pool, obligations)
+            .independent_match(&OnceLock::new())
+            .is_some()
+        {
+            return Self::Individual;
+        }
+        #[cfg(feature = "benchmark")]
+        crate::benchmark_payments::begin_plan(model.sources.len());
+        let path = reserved.cached_search(pool.clone(), obligations.to_vec(), SourcePolicy::All);
+        #[cfg(feature = "benchmark")]
+        crate::benchmark_payments::end_plan(&path);
+        Self::Shared { sources, path }
+    }
+
+    /// DFS takes the first remaining copy for each activation. Its modes
+    /// and spending steps stay in exactly the same order.
+    fn bind(sources: &[PermanentId], path: &mut [PaymentStep], reserved: PermanentId) {
+        let activations = path.iter_mut().filter_map(|step| match step {
+            PaymentStep::Activate(id, _) => Some(id),
+            _ => None,
+        });
+        let available = sources.iter().copied().filter(|&id| id != reserved);
+        for (id, next) in activations.zip(available) {
+            *id = next;
+        }
+    }
+}
+
+/// Reachable exile totals over the full u8 domain. Bit zero requires an
+/// actual pick, even though a new permanent can always start a subset.
+struct ExileTotals {
+    low: u128,
+    high: u128,
+    competing: Vec<(PermanentId, u8)>,
+}
+
+impl ExileTotals {
+    /// A forced pick already satisfies the nonempty requirement. Only
+    /// permanents that could also pay for mana need individual reservations.
+    fn new(
+        candidates: &[(PermanentId, u8)],
+        range: std::ops::RangeInclusive<u8>,
+        pick: Option<PermanentId>,
+        competes: impl Fn(PermanentId) -> bool,
+    ) -> Self {
+        let mut totals = Self {
+            low: u128::from(pick.is_some()),
+            high: 0,
+            competing: Vec::new(),
+        };
+        // A zero-value departure only helps start a nonempty X=0 subset.
+        let needs_zero = pick.is_none() && range.contains(&0);
+        for &(id, value) in candidates {
+            if Some(id) == pick || value > *range.end() || (value == 0 && !needs_zero) {
+                continue;
+            }
+            if competes(id) {
+                totals.competing.push((id, value));
+            } else {
+                totals.include(value);
+            }
+        }
+        totals
+    }
+
+    /// The base model already covers the fixed costs (CR 601.2g-h).
+    fn payable<'a>(
+        &self,
+        model: &PaymentModel<'a>,
+        owed: u8,
+        payable: &impl Fn(&PaymentModel<'a>) -> bool,
+    ) -> bool {
+        self.choose(model, owed, &self.competing, payable)
+    }
+
+    fn choose<'a>(
+        &self,
+        model: &PaymentModel<'a>,
+        owed: u8,
+        remaining: &[(PermanentId, u8)],
+        payable: &impl Fn(&PaymentModel<'a>) -> bool,
+    ) -> bool {
+        self.contains(owed)
+            || remaining.iter().enumerate().any(|(index, &(id, value))| {
+                if value > owed || (value == 0 && owed > 0) {
+                    return false;
+                }
+                let next = model.reserving_sacrifice(id);
+                payable(&next)
+                    && (value == owed
+                        || self.choose(&next, owed - value, &remaining[index + 1..], payable))
+            })
+    }
+
+    fn include(&mut self, value: u8) {
+        // Shift the old totals before merging so each permanent counts once.
+        let starts = self.low | 1;
+        match value {
+            0 => self.low = starts,
+            1..=127 => {
+                self.high |= (self.high << value) | (starts >> (128 - value));
+                self.low |= starts << value;
+            }
+            128.. => self.high |= starts << (value - 128),
+        }
+    }
+
+    fn contains(&self, total: u8) -> bool {
+        let word = if total < 128 { self.low } else { self.high };
+        word & (1 << (total % 128)) != 0
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct PaymentModel<'a> {
     scan: Option<&'a ScannedSources>,
@@ -2227,6 +2471,7 @@ pub(super) struct ScannedSources {
     tap_ceiling: Option<u64>,
     fixed_total: Mana,
     has_abilities: bool,
+    independent_time_taps: bool,
     /// Every activation's facts, for asking whether any of them can mutate
     /// the board.
     activation_facts: ActivationFacts,
@@ -2259,6 +2504,7 @@ impl ScannedSources {
             tap_ceiling: None,
             fixed_total: Mana::default(),
             has_abilities: false,
+            independent_time_taps: false,
             activation_facts: ActivationFacts::default(),
             supply: OnceLock::new(),
             fixed_supply: OnceLock::new(),
@@ -3343,6 +3589,14 @@ impl PaymentModel<'_> {
         if owed_kinds.is_empty() || (owed_kinds.len() < 2 && pays < 2) {
             return true;
         }
+        let pool = search.usable_for(&demand.purposes, &state.pool);
+        // A partial matching can prove every subset bound at once. Assign
+        // at most one pip per tap, keeping all modes for the full check if
+        // a greedy choice strands a pip. This never selects a payment.
+        let mut unmatched = pips;
+        for (owed, available) in unmatched.iter_mut().zip(pool) {
+            *owed = owed.saturating_sub(available);
+        }
         // Each group is one exclusive choice: the supply of S is the pool
         // plus, per group, its best member counted inside S.
         let mut choices: Vec<[u64; KINDS]> = Vec::new();
@@ -3388,6 +3642,19 @@ impl PaymentModel<'_> {
             }
             let free = tap_group..choices.len();
             if !free.is_empty() {
+                if hybrid.is_empty() {
+                    for kind in owed_kinds.iter() {
+                        if unmatched[kind] > 0
+                            && choices[free.clone()].iter().any(|mode| mode[kind] > 0)
+                        {
+                            unmatched[kind] -= 1;
+                            break;
+                        }
+                    }
+                    if unmatched == [0; KINDS] {
+                        return true;
+                    }
+                }
                 groups.push(free.end);
             }
             for (uses, ability) in separate.drain(..) {
@@ -3426,7 +3693,6 @@ impl PaymentModel<'_> {
                 groups.push(choices.len());
             }
         }
-        let pool = search.usable_for(&demand.purposes, &state.pool);
         let within = |amounts: &[u64; KINDS], set: ManaTypeSet| -> u64 {
             set.iter()
                 .fold(0_u64, |sum, kind| sum.saturating_add(amounts[kind]))
@@ -3501,15 +3767,14 @@ impl PaymentModel<'_> {
             .entries
             .iter()
             .rev()
-            .find(|entry| {
+            .filter(|entry| {
                 entry.life == self.life
                     && entry.life_colors == self.life_colors
                     && entry.policy == policy
                     && entry.pool == pool
                     && entry.obligations == obligations
-                    && (Arc::ptr_eq(&entry.sources, &self.sources) || entry.sources == self.sources)
             })
-            .map(|entry| entry.path.clone());
+            .find_map(|entry| entry.path_for(&self.sources));
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::cache(cached.is_some());
         if let Some(path) = cached {
@@ -4063,12 +4328,18 @@ impl Game {
                 colors,
                 restriction.as_ref(),
             )),
-            Effect::AddManaPerColor { predicate } => {
-                let colors =
-                    self.colors_among_permanents(frame.actor, predicate, Asker::Frame(frame));
+            Effect::AddManaPerColor { predicate, of } => {
                 let mut output = Mana::default();
-                for color in Color::COLORS {
-                    output.mana[color as usize] = u8::from(colors & color.bit() != 0);
+                if let Some(of) = of {
+                    for index in self.mana_types(of, frame).iter() {
+                        output.mana[index] = 1;
+                    }
+                } else {
+                    let colors =
+                        self.colors_among_permanents(frame.actor, predicate, Asker::Frame(frame));
+                    for color in Color::COLORS {
+                        output.mana[color as usize] = u8::from(colors & color.bit() != 0);
+                    }
                 }
                 Some(Effect::add_mana(output))
             }
@@ -4241,6 +4512,17 @@ impl Game {
             return;
         }
         let model = PaymentModel::current(self, player, None);
+        let can_forage = LazyCell::new(|| {
+            let reserved = self.reserved_graveyard_exiles();
+            self.forage_food_candidates(player, Asker::Rules)
+                .next()
+                .is_some()
+                || self
+                    .graveyard_objects(player)
+                    .filter(|id| !reserved.contains(id))
+                    .nth(usize::from(FORAGE_CARDS - 1))
+                    .is_some()
+        });
         let (_, net) = model.source_bounds(
             &model.resources(),
             None,
@@ -4248,6 +4530,10 @@ impl Game {
             |_, _, ability| {
                 if model.life.can_pay(ability.life_cost)
                     && model.life.graveyard >= ability.graveyard_exile
+                    && (!ability.facts.forage || *can_forage)
+                    && ability
+                        .collect_evidence
+                        .is_none_or(|min| self.has_evidence(self.graveyard_objects(player), min, 0))
                 {
                     (0, ability.max_net())
                 } else {
@@ -4480,7 +4766,7 @@ impl Game {
                     .map(|(position, &(id, power))| {
                         let index = model.sources.iter().position(|s| s.permanent == id)?;
                         let rep =
-                            classes.get_matching(index, power, ManaSource::same_payment_profile);
+                            classes.get_matching(index, power, |_, a, b| a.same_payment_profile(b));
                         if rep.is_none() {
                             classes.insert(index, power, position);
                         }
@@ -4716,6 +5002,14 @@ impl Game {
     fn payment_sources(&self, player: PlayerId) -> ScannedSources {
         let limits = LazyCell::new(|| self.activation_limits(player));
         let board = self.layer_board();
+        let foods = LazyCell::new(|| {
+            let mut candidates = self.forage_food_candidates(player, Asker::Rules).peekable();
+            let available = candidates.peek().is_some();
+            let supplies_rules = candidates.any(|food| {
+                self.supplies_payment_rules(self.live_permanent(food).object, board.view(food))
+            });
+            (available, supplies_rules)
+        });
         let delayed = !self.state.delayed_triggers.is_empty();
         let may_trigger = delayed
             || board
@@ -4773,11 +5067,25 @@ impl Game {
         } else {
             board.fixed_activation_reads(player)
         };
+        let mut only_time_taps = !may_trigger && !restricted && multipliers.is_none();
         let mut sources = Vec::with_capacity(self.state.zones.battlefield_objects(player).len());
-        for permanent in self.iter_battlefield_permanents(player) {
-            let Some(raw) = board.get(permanent) else {
-                continue;
-            };
+        let permanents = || {
+            self.iter_battlefield_permanents(player)
+                .filter_map(|id| board.get(id).map(|raw| (id, raw)))
+        };
+        // The census compares layered abilities and rules references. Its slots
+        // follow the scan, including permanents retained only for other costs.
+        let damage_reps = LazyCell::new(|| {
+            if may_trigger
+                || self.possible_trigger_kinds() != super::triggers::EventMask::NONE
+                || self.state.effects.has_replacement()
+                || board.replacement_sources.iter().any(|ids| !ids.is_empty())
+            {
+                return None;
+            }
+            self.interchangeable_permanent_reps(permanents().map(|(id, _)| Some(id)))
+        });
+        for (permanent, raw) in permanents() {
             let source = self.state.permanents[permanent].as_ref().unwrap();
             let mut mana_source = ManaSource {
                 permanent,
@@ -4911,8 +5219,62 @@ impl Game {
                     scale_mana_choices(&mut outputs, *multiplier);
                     outputs = production_alternatives(outputs, bonuses);
                 }
+                // CR 605.3b, 609.3. Removing a time counter after production
+                // never requires one to be present. Keep this an explicit
+                // activation, even when a single spend can count its output.
+                only_time_taps = only_time_taps
+                    && matches!(
+                        suffix,
+                        [Effect::RemoveCounters {
+                            from: ObjectSelector::This,
+                            count: EffectValue::Fixed(1),
+                            optional: false,
+                            chosen: Some(CounterKind::Time),
+                        }]
+                    )
+                    && tap_source
+                    && ability.costs.len() == 1
+                    && ability.mana_cost.mana_value == 0
+                    && ability.mana_cost.x == 0
+                    && ability.restrictions.is_none()
+                    && matches!(
+                        output,
+                        Effect::AddMana {
+                            amount: EffectValue::Fixed(1),
+                            ..
+                        }
+                    )
+                    && outputs.len() == 1
+                    && mana_source.fixed.is_none()
+                    && mana_source.abilities.is_empty();
                 let life_cost = ability.life_cost();
-                let life_delta = self.mana_suffix_life_delta(player, source.object, suffix);
+                // Share only the prediction. Each actual activation still deals
+                // its own damage with its own source (CR 605.3b).
+                let predict = || self.mana_suffix_life_delta(player, source.object, suffix);
+                let shared = match suffix {
+                    [Effect::DealDamage {
+                        what: ObjectSelector::Players(PlayerSelector::You),
+                        amount: EffectValue::Fixed(_),
+                        by: None,
+                        ..
+                    }] if !sources.is_empty()
+                        && !characteristics.keywords.has(Keyword::Lifelink) =>
+                    {
+                        damage_reps.as_ref().and_then(|reps| {
+                            sources[reps[sources.len()]?].abilities.iter().find(|a| {
+                                a.kind == ManaActivationKind::Activated(index)
+                                    && !a.facts.unverified_suffix
+                            })
+                        })
+                    }
+                    _ => None,
+                };
+                let life_delta = if let Some(activation) = shared {
+                    debug_assert_eq!(predict(), Some(activation.life_delta));
+                    Some(activation.life_delta)
+                } else {
+                    predict()
+                };
                 let suffix_departure = suffix_sacrifices_source(suffix);
                 // Keep the counter cost for reservations. Once tapped, this
                 // source has no further mana use, even if it survives.
@@ -4936,8 +5298,10 @@ impl Game {
                         && source.counter_count(kind) == i32::from(amount))
                     .then_some(How::Sacrificed)
                 });
+                let forage = ability.has_forage_cost();
                 // A departing permanent takes the rules it supplies.
                 let rule_source = self.supplies_payment_rules(source.object, raw)
+                    || forage && foods.1
                     || chosen.as_ref().is_some_and(|chosen| {
                         matches!(chosen.how, How::Sacrificed | How::Exiled)
                             && chosen.candidates.iter().any(|&candidate| {
@@ -4949,7 +5313,12 @@ impl Game {
                                     })
                             })
                     });
+                let collect_evidence = ability.mana_collect_evidence();
+                if collect_evidence.is_some() || forage {
+                    reads = None;
+                }
                 mana_source.abilities.push(ManaActivation {
+                    collect_evidence,
                     kind: ManaActivationKind::Activated(index),
                     automatic,
                     tap_source,
@@ -4967,6 +5336,8 @@ impl Game {
                     life_delta: life_delta.unwrap_or(0),
                     graveyard_exile: ability.mana_graveyard_exile().map_or(0, u32::from),
                     facts: ActivationFacts {
+                        collect_evidence: collect_evidence.is_some(),
+                        forage,
                         funded_tap_cost: ability.tap_cost().is_some()
                             && ability.mana_cost.mana_value > 0,
                         exhaust_closes_reuse: ability.restrictions.exhaust && limits.reuse_exhaust,
@@ -4979,7 +5350,8 @@ impl Game {
                                 self.life_payment_colors_on(&board, player),
                             )
                             || !is_payment_inert_mana_suffix(suffix) && counter_tap.is_none(),
-                        sacrifices: source_departure.is_some()
+                        sacrifices: forage && foods.0
+                            || source_departure.is_some()
                             || suffix_departure
                             || ability.sacrifice().is_some()
                             || ability.mana_exile().is_some(),
@@ -4998,6 +5370,7 @@ impl Game {
                 });
             }
             if let Some(choice) = fixed_choice {
+                only_time_taps = false;
                 mana_source.abilities.push(choice);
             }
             sources.push(mana_source);
@@ -5010,7 +5383,10 @@ impl Game {
             }
             reads.merge_state(bonuses);
         }
-        ScannedSources::new(sources, reads)
+        let mut scan = ScannedSources::new(sources, reads);
+        scan.independent_time_taps =
+            only_time_taps && scan.has_abilities && board.arithmetic.independent_counter_taps();
+        scan
     }
 
     /// What a mana ability's chosen tap or sacrifice cost may pick on this
@@ -5133,8 +5509,9 @@ impl Game {
             reserve(reservation);
         }
         let grantors = payment.owed.iter().filter_map(|component| match component {
-            CostComponent::ExileGrantor(object) => Some((*object, false, true)),
-            CostComponent::TapGrantor(object) => Some((*object, true, false)),
+            CostComponent::Grantor(object, how) => {
+                Some((*object, *how == How::Tapped, how.leaves_battlefield()))
+            }
             _ => None,
         });
         let chosen = payment
@@ -5479,6 +5856,23 @@ impl Game {
             return Vec::new();
         }
         let pending_obligations = self.payment_obligations_for(player, base);
+        // Any independent producer in the full allocation can go first.
+        // Keep the normal offer loop for ordering and automatic tap policy.
+        let funded = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
+            Some(Decision::ManaUpfront { activation, .. })
+                if self.pending_choice.is_some()
+                    && base
+                        .coupled
+                        .as_ref()
+                        .is_some_and(|c| c.mana_abilities_open(&pending_obligations)) =>
+            {
+                activation.announced_x.is_some_and(|x| {
+                    self.fixed_mana_x_range(player, base)
+                        .is_some_and(|range| range.contains(&usize::from(x)))
+                })
+            }
+            _ => false,
+        };
         let multiple = active_sources.next().is_some();
         let rules_reps = base
             .coupled
@@ -5496,9 +5890,16 @@ impl Game {
         let dedup = multiple && (base.coupled.is_none() || rules_reps.is_some() || transitions);
         let pool = self.pooled_mana(player);
         let check_ability = |source_index, pos| {
-            base.problem(&pool, &pending_obligations)
-                .activation_is_legal(source_index, pos)
+            funded
+                || base
+                    .problem(&pool, &pending_obligations)
+                    .activation_is_legal(source_index, pos)
         };
+        // Only run the reference census if two menu entries match on payment
+        // facts. Even when every source is named, one pass covers this menu.
+        let transition_reps = LazyCell::new(|| {
+            self.interchangeable_permanent_reps(base.sources.iter().map(|s| Some(s.permanent)))
+        });
         let mut cache = dedup.then(|| SourceClassCache::new(base, &pending_obligations, &[]));
         let mut actions = Vec::new();
         for (source_index, source) in base.sources.iter().enumerate() {
@@ -5544,7 +5945,10 @@ impl Game {
                     .map(|reps| reps[source_index].unwrap_or(source_index)),
             );
             let cached = if transitions {
-                cache.transition(self, source_index, key)
+                cache.get_matching(source_index, key, |i, other, source| {
+                    let class = |k: usize| transition_reps.as_ref().and_then(|r| r[k]).unwrap_or(k);
+                    source.same_transition_state(self, other) && class(i) == class(source_index)
+                })
             } else {
                 cache.get(source_index, key)
             };
@@ -5663,6 +6067,10 @@ impl Game {
         actions: &mut Vec<Action>,
     ) {
         let obligations = self.payment_obligations_for(player, model);
+        // The upfront fee and its callers are already in obligations. Share
+        // only feasibility, keeping each tap in source order (CR 601.2g, 602.2b).
+        let mut classes = (model.coupled.is_some() && !obligations.is_empty())
+            .then(|| SourceClassCache::new(model, &obligations, &[]));
         let ordinary_len = actions.len();
         for (index, source) in model.sources.iter().enumerate().filter(|(_, s)| s.untapped) {
             let tap = Action::TapForMana {
@@ -5673,10 +6081,16 @@ impl Game {
                 continue;
             }
             let payable = if let Some(output) = &source.fixed {
-                obligations.is_empty()
-                    || model
+                let probe = || {
+                    model
                         .problem(&self.pooled_mana(player), &obligations)
                         .fixed_tap_is_legal(source.permanent, output)
+                };
+                if let Some(classes) = &mut classes {
+                    classes.transition_payable(self, index, (), probe)
+                } else {
+                    obligations.is_empty() || probe()
+                }
             } else if let Some(pos) = source
                 .abilities
                 .iter()
@@ -5745,6 +6159,14 @@ impl Game {
                 } else {
                     None
                 });
+            }
+            Some(decision) if decision.mana_forage_exiled().is_some() => return Ok(None),
+            Some(decision) if decision.mana_evidence_threshold().is_some() => {
+                return Ok(space
+                    .actions
+                    .iter()
+                    .find(|a| matches!(a, Action::PayCost { .. }))
+                    .cloned());
             }
             Some(Decision::ManaUpfront { .. }) => false,
             // The most specific unit that can pay goes first, so mana only
@@ -6778,7 +7200,7 @@ impl Game {
                 component,
                 CostComponent::Sacrifice(..)
                     | CostComponent::ReturnToHand(..)
-                    | CostComponent::ExileGrantor(_)
+                    | CostComponent::Grantor(_, How::Exiled | How::Sacrificed)
             ) || matches!(component, CostComponent::Source(how) if how.leaves_battlefield())
         };
         if mana.mana_value != 0
@@ -6803,7 +7225,7 @@ impl Game {
             _ => None,
         };
         let grantors = pending.owed.iter().filter_map(|component| match component {
-            CostComponent::TapGrantor(object) => Some(*object),
+            CostComponent::Grantor(object, How::Tapped) => Some(*object),
             _ => None,
         });
         let chosen = pending
@@ -6846,6 +7268,39 @@ impl Game {
         reservations: [Option<SourceReservation>; 2],
         selected_tap: Option<PermanentId>,
     ) -> bool {
+        // CR 601.2g-h. A permanent exiled as payment cannot also be
+        // sacrificed for the mana, so some choice must leave it payable.
+        if let Some(what) = payment.owed.iter().find_map(|component| match component {
+            CostComponent::Exile { what, .. } => Some(what),
+            _ => None,
+        }) {
+            return self.announced_cost_payable(
+                player,
+                payment,
+                &model,
+                reservations,
+                selected_tap,
+                0,
+            ) && !self
+                .exile_payment_choices(player, payment, what, None)
+                .is_empty();
+        }
+        if let Some(CostComponent::ExileTotalManaValue { owed, .. }) = payment.owed.first() {
+            for reservation in reservations.into_iter().flatten() {
+                model.reserve(reservation);
+            }
+            let payable = |model: &PaymentModel<'_>| {
+                self.announced_cost_payable(player, payment, model, [None; 2], selected_tap, 0)
+            };
+            return payable(&model)
+                && ExileTotals::new(
+                    &self.exile_total_candidates(player, payment),
+                    *owed..=*owed,
+                    None,
+                    model.competing_sacrifices(),
+                )
+                .payable(&model, *owed, &payable);
+        }
         let Some((how, cost, toward)) = payment.owed.iter().find_map(|component| match component {
             CostComponent::Sacrifice(cost, toward) => Some((How::Sacrificed, cost, *toward)),
             CostComponent::ReturnToHand(cost, toward) if !cost.predicate.requires_tapped() => {
@@ -7016,10 +7471,11 @@ impl Game {
     fn departure_model<'a>(
         &'a self,
         player: PlayerId,
-        payment: &'a Payment,
+        operation: &Operation<impl Borrow<EffectiveActivation>>,
+        help: HelpSource<'a>,
     ) -> Option<(PaymentModel<'a>, impl Fn(PermanentId) -> bool)> {
         let (mut model, reservations, _) =
-            PaymentModel::for_announced(self, player, &payment.operation, payment.help_source())?;
+            PaymentModel::for_announced(self, player, operation, help)?;
         for reservation in reservations.into_iter().flatten() {
             model.reserve(reservation);
         }
@@ -7027,40 +7483,45 @@ impl Game {
         Some((model, competes))
     }
 
-    /// CR 601.2g-h. Reserving a departure never consumes a fixed tap.
-    /// A payment using only those taps and the pool works for every exile.
-    fn fixed_mana_covers_exiles(
+    /// CR 601.2g-h. The departure model already holds the Craft source.
+    /// Reserving a material never consumes a fixed tap.
+    fn exile_mana<A>(
         &self,
         player: PlayerId,
-        payment: &Payment,
+        payment: &Payment<A>,
         model: &PaymentModel<'_>,
-    ) -> bool {
-        if !matches!(
-            payment.owed.as_slice(),
-            [CostComponent::Exile { .. }, CostComponent::Mana { .. }]
-        ) {
-            return false;
+        first: PermanentId,
+        single_pick: bool,
+    ) -> ExileMana {
+        match payment.owed.as_slice() {
+            [CostComponent::Exile { .. }, CostComponent::Mana { .. }] => {}
+            [CostComponent::Exile { .. }, CostComponent::Mana { .. }, CostComponent::Source(How::Exiled)]
+                if model.coupled.is_none() => {}
+            _ => return ExileMana::Individual,
         }
         let obligations = self.announced_obligations(player, payment, model.coupled.is_some(), 0);
-        let [Obligation::Pay {
-            cost,
-            taps: Taps::None,
-        }] = obligations.as_slice()
-        else {
-            return false;
+        let Some(cost) = Obligation::mana_only(&obligations) else {
+            return ExileMana::Individual;
         };
+        let pool = self.pooled_mana(player);
         let exact = model.exact_tap_model();
-        let model = exact.as_ref().unwrap_or(model);
-        model.coupled.is_none() && model.fixed_total(&self.pooled_mana(player)).can_pay(cost)
+        let taps = exact.as_ref().unwrap_or(model);
+        if taps.coupled.is_none() && taps.fixed_total(&pool).can_pay(cost) {
+            return ExileMana::Fixed;
+        }
+        if single_pick {
+            return ExileMana::Individual;
+        }
+        ExileMana::for_sacrifices(model, &pool, &obligations, first)
     }
 
     /// The permanents a cost may exile that leave the mana payable. A
     /// permanent chosen for exile may tap for mana first but cannot also be
     /// sacrificed for it (CR 601.2g-h).
-    pub(super) fn exile_payment_choices(
+    pub(super) fn exile_payment_choices<A: Borrow<EffectiveActivation> + Clone>(
         &self,
         player: PlayerId,
-        payment: &Payment,
+        payment: &Payment<A>,
         what: &ObjectSelector,
         selected: Option<ObjectId>,
     ) -> Vec<ObjectId> {
@@ -7070,8 +7531,10 @@ impl Game {
             candidates.retain(|&candidate| candidate == object);
         }
         // Graveyard exiles never compete for a permanent.
-        let model = LazyCell::new(|| self.departure_model(player, payment));
-        let mut fixed = None;
+        let model = LazyCell::new(|| {
+            self.departure_model(player, &payment.operation, payment.help_source())
+        });
+        let mut mana = None;
         candidates.retain(|&object| {
             let Some(permanent) = self.state.permanent_of(object) else {
                 return true;
@@ -7092,13 +7555,80 @@ impl Game {
                     0,
                 )
             };
-            if *fixed.get_or_insert_with(|| self.fixed_mana_covers_exiles(player, payment, model)) {
-                debug_assert!(model.sources.len() > 8 || reserved());
-                return true;
+            if let Some(ExileMana::Shared { sources, path }) = &mut mana {
+                #[cfg(feature = "benchmark")]
+                crate::benchmark_payments::begin_plan(model.sources.len());
+                if let Some(steps) = path {
+                    ExileMana::bind(sources, steps, permanent);
+                }
+                #[cfg(feature = "benchmark")]
+                crate::benchmark_payments::end_plan(path);
             }
-            reserved()
+            match mana.get_or_insert_with(|| {
+                self.exile_mana(player, payment, model, permanent, selected.is_some())
+            }) {
+                ExileMana::Fixed => {
+                    debug_assert!(model.sources.len() > 8 || reserved());
+                    true
+                }
+                ExileMana::Individual => reserved(),
+                ExileMana::Shared { path, .. } => {
+                    debug_assert_eq!(
+                        *path,
+                        model.reserving_sacrifice(permanent).search(
+                            self.pooled_mana(player),
+                            self.announced_obligations(player, payment, false, 0),
+                            SourcePolicy::All,
+                        ),
+                        "exile reservation changed the ordered payment witness"
+                    );
+                    path.is_some()
+                }
+            }
         });
         candidates
+    }
+
+    /// A pick is legal only if the remaining permanents can complete the
+    /// exact total while leaving the mana payable (CR 601.2g-h).
+    pub(super) fn exile_total_choices(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+        selected: Option<ObjectId>,
+    ) -> Vec<ObjectId> {
+        let Some(CostComponent::ExileTotalManaValue { owed, .. }) = payment.owed.first() else {
+            return Vec::new();
+        };
+        let Some((model, competes)) =
+            self.departure_model(player, &payment.operation, payment.help_source())
+        else {
+            return Vec::new();
+        };
+        let candidates = self.exile_total_candidates(player, payment);
+        let payable = |model: &PaymentModel<'_>| {
+            self.announced_cost_payable(player, payment, model, [None; 2], None, 0)
+        };
+        let base_payable = LazyCell::new(|| payable(&model));
+        candidates
+            .iter()
+            .filter_map(|&(id, value)| {
+                let object = self.permanent_object(id)?;
+                if selected.is_some_and(|pick| pick != object) {
+                    return None;
+                }
+                let reserved = competes(id).then(|| model.reserving_sacrifice(id));
+                let start = match &reserved {
+                    Some(next) if payable(next) => next,
+                    None if *base_payable => &model,
+                    _ => return None,
+                };
+                let remaining = *owed - value;
+                ExileTotals::new(&candidates, remaining..=remaining, Some(id), &competes)
+                    .payable(start, remaining, &payable)
+                    .then_some(object)
+            })
+            .collect()
     }
 
     /// The sacrifices that leave a payable cost. Priority and the payment
@@ -7112,7 +7642,7 @@ impl Game {
         toward: Toward,
         selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
-        let model = self.departure_model(player, payment);
+        let model = self.departure_model(player, &payment.operation, payment.help_source());
         // A counted cost still needs all the other eligible permanents to
         // check whether the selection can be completed.
         let candidates = self.sacrifice_payment_candidates(
@@ -7246,16 +7776,8 @@ impl Game {
         player: PlayerId,
         payment: &Payment,
     ) -> [Option<PermanentId>; 2] {
-        let cost = forage_food_cost();
         let mut foods = self
-            .component_candidates(
-                player,
-                How::Sacrificed,
-                &cost,
-                Toward::Forage,
-                Asker::Rules,
-                None,
-            )
+            .forage_food_candidates(player, Asker::Rules)
             .filter(|&food| {
                 self.permanent_object(food).is_some_and(|object| {
                     !payment
@@ -7266,6 +7788,50 @@ impl Game {
                 })
             });
         [foods.next(), foods.next()]
+    }
+
+    /// When only the exile total varies, price the fixed bill once for
+    /// the whole X menu. Keep the competing search lazy so checking for
+    /// the first legal announcement at priority can still stop early.
+    pub(super) fn exile_activation_totals(
+        &self,
+        player: PlayerId,
+        source: ActivationSource,
+        ability_index: usize,
+        ability: &EffectiveActivation,
+        most: u8,
+    ) -> Option<Box<impl Fn(u8) -> bool + '_>> {
+        if !matches!(source, ActivationSource::Permanent(_))
+            || ability.mana_cost.x != 0
+            || !ability.mana_cost.monocolored_hybrid().is_empty()
+            || ability.restrictions.exhaust
+            || ability.has_mode_costs()
+            || ability.equip
+        {
+            return None;
+        }
+        // The exile cost may be accompanied by {T}. Any other cost
+        // needs the full announcement, as it may itself depend on X.
+        if ability.costs.len() != 1 + usize::from(ability.taps_source()) {
+            return None;
+        }
+
+        let announced = ability.with_announced_x(i32::from(most))?;
+        let operation = Operation::activation(source, ability_index, announced, i32::from(most));
+        let payment = self.activation_cost_payment(player, operation)?;
+        let help = HelpSource::Fixed(self.payment_help(player, &payment));
+        let (model, competes) = self.departure_model(player, &payment.operation, help)?;
+        let candidates = self.exile_total_candidates(player, &payment);
+        let payable = move |model: &PaymentModel<'_>| {
+            self.announced_cost_payable(player, &payment, model, [None; 2], None, 0)
+        };
+        let totals =
+            payable(&model).then(|| ExileTotals::new(&candidates, 0..=most, None, competes));
+        Some(Box::new(move |x| {
+            totals
+                .as_ref()
+                .is_some_and(|t| t.payable(&model, x, &payable))
+        }))
     }
 
     /// Price the given announcement of a stack ability.
@@ -7326,6 +7892,7 @@ impl Game {
                         ability_index,
                         &announced,
                         i32::from(x),
+                        &mut None,
                     )
                 {
                     return None;
@@ -7393,17 +7960,27 @@ impl Game {
         };
         // With no mana or life owed there is no competition for payment
         // sources.
-        let owes_no_sources = cost.mana_value == 0
-            && ability.life_cost() == 0
-            && self.pending_choice.is_none()
-            && self.state.suspended_decision.is_none();
+        let at_priority = self.pending_choice.is_none() && self.state.suspended_decision.is_none();
+        let owes_no_sources = at_priority && cost.mana_value == 0 && ability.life_cost() == 0;
         if !ability.announces_x() && !ability.waterbend && ability.costs.iter().all(held_by_model) {
             // The offer already checked its tap, counters and crew.
             if owes_no_sources {
                 return true;
             }
-            let operation = Operation::activation(source, ability_index, ability, i32::from(x));
-            return self.can_pay_announced_activation(player, cost, &operation);
+            let payable = || {
+                let operation = Operation::activation(source, ability_index, ability, i32::from(x));
+                self.can_pay_announced_activation(player, cost, &operation)
+            };
+            // CR 602.2b, 601.2g–h. The priced mana is the entire bill.
+            // Spending from the pool needs no source or grantor reservation.
+            if at_priority
+                && ability.costs.is_empty()
+                && self.state.players[player.0].mana_pool.mana().can_pay(cost)
+            {
+                debug_assert!(payable());
+                return true;
+            }
+            return payable();
         }
         let mut ability = Cow::Borrowed(ability);
         if let Some(cost) = deferred_cost {
@@ -7446,30 +8023,35 @@ impl Game {
                 == tap.count;
             debug_assert_eq!(
                 answer,
-                self.counted_activation_payable(player, &operation),
+                self.counted_activation_payable(player, operation),
                 "a {{0}} tap-only activation differs from the matcher"
             );
             return answer;
         }
-        self.counted_activation_payable(player, &operation)
+        self.counted_activation_payable(player, operation)
     }
 
     fn counted_activation_payable(
         &self,
         player: PlayerId,
-        operation: &Operation<impl Borrow<EffectiveActivation> + Clone>,
+        operation: Operation<impl Borrow<EffectiveActivation> + Clone>,
     ) -> bool {
-        let Ok(owed) = self.cost_components(player, operation) else {
-            return false;
-        };
-        let payment = Payment {
+        self.activation_cost_payment(player, operation)
+            .is_some_and(|payment| self.activation_payment_possible(player, &payment, None))
+    }
+
+    fn activation_cost_payment<A: Borrow<EffectiveActivation>>(
+        &self,
+        player: PlayerId,
+        operation: Operation<A>,
+    ) -> Option<Payment<A>> {
+        Some(Payment {
             stage: Default::default(),
-            owed,
-            operation: operation.clone(),
+            owed: self.cost_components(player, &operation).ok()?,
+            operation,
             receipt: Default::default(),
             evidence_batches: Vec::new(),
-        };
-        self.activation_payment_possible(player, &payment, None)
+        })
     }
 
     /// Whether `operation`, considered at priority, can pay `cost` beside
@@ -7570,9 +8152,7 @@ impl Game {
         model.coupled.is_none()
             && matches!(
                 self.state.suspended_decision.as_ref().map(|s| &s.decision),
-                Some(Decision::ManaChoice {
-                    production: ManaProduction::Output { then, tapped, .. }, ..
-                }) if then.is_empty() && tapped.as_ref().is_none_or(|tap| tap.matched.is_empty())
+                Some(Decision::ManaChoice { production, .. }) if production.is_plain_output()
             )
     }
 
@@ -7599,6 +8179,8 @@ impl Game {
                     })
                     .collect()
             }
+        } else if let Some(payment) = &model.coupled {
+            payment.choice_modes(&model, choices)
         } else {
             (0..choices.len())
                 .filter(|&mode| self.mana_choice_payable(player, &model, choices, mode))
@@ -8198,10 +8780,8 @@ impl Game {
                 .step_is_legal(PaymentCandidate::Mode(mode))
     }
 
-    /// CR 602.2b, 601.2b, 601.2f–h: with no enclosing bill, the split
-    /// happens after the fee and cannot help pay it. The model has already
-    /// reserved the producer, so independent taps and counter costs
-    /// fund a contiguous range.
+    /// CR 602.2b, 601.2b, 601.2f–h: the split happens after the fee and
+    /// cannot help pay it. The model has already reserved the producer.
     fn fixed_mana_x_range(
         &self,
         player: PlayerId,
@@ -8221,9 +8801,7 @@ impl Game {
         };
         if model.coupled.as_ref().is_some_and(|c| c.hand.is_some())
             || caller.decisions().nth(1).is_some()
-            || self.pending_choice.is_some()
             || self.is_game_over()
-            || activation.mana_cost.mana_value != 0
             || !activation.tap_source
             || activation.tap_cost.is_some()
             || activation.exert_source
@@ -8234,6 +8812,7 @@ impl Game {
             || activation.sacrifice.is_some()
             || activation.exile.is_some()
             || activation.graveyard_exile != 0
+            || activation.chooses_graveyard()
             || !activation.suffix.is_empty()
             || self.life_to_mana_permission(player).is_some()
         {
@@ -8244,6 +8823,21 @@ impl Game {
             .view(*permanent)
             .activated_abilities
             .get(*ability_index)?;
+        // After announcement only the original, entirely unpaid {X}
+        // can still be refunded unit for unit.
+        let symbols = match activation.announced_x {
+            Some(x)
+                if ability.mana_cost.x == 1
+                    && ability.mana_cost.mana_value == 0
+                    && activation.mana_cost.x == 0
+                    && activation.mana_cost.generic() == x
+                    && activation.mana_cost.mana_value == x =>
+            {
+                1
+            }
+            None if activation.mana_cost.mana_value == 0 => activation.mana_cost.x,
+            _ => return None,
+        };
         if board.arithmetic.stateful_tap()
             || board.arithmetic.sensitive_tap()
             || board.arithmetic.flags.has(PaymentMask::MANA_MULTIPLIERS)
@@ -8260,6 +8854,45 @@ impl Game {
         if mana_has_classes(&supply) {
             return None;
         }
+        // For an enclosing bill, prove one allocation before filtering.
+        // Produce all units before the filter leaves, so no ability needs
+        // to survive its departure. Any X units (including surplus) can
+        // pay {X} and be reproduced in the same colors by the split.
+        let mut enclosing = if self.pending_choice.is_some() {
+            let (payer, payment, CostComponent::Mana { .. }) = self.paying()? else {
+                return None;
+            };
+            let Effect::AddManaCombination {
+                amount: EffectValue::X,
+                colors,
+                restriction: None,
+            } = &activation.output
+            else {
+                return None;
+            };
+            let coupled = model.coupled.as_ref()?;
+            if payer != player
+                || symbols != 1
+                || coupled.has_auxiliary_costs_or_sources()
+                || board
+                    .arithmetic
+                    .flags
+                    .has(PaymentMask::COUNTER_OR_ZONE_REPLACEMENTS)
+            {
+                return None;
+            }
+            let reproducible = |mana: &Mana| {
+                Color::MANA_TYPES
+                    .into_iter()
+                    .all(|c| mana.mana[c as usize] == 0 || colors.contains(&c))
+            };
+            if !reproducible(&supply) {
+                return None;
+            }
+            Some((payment, reproducible, SupplyIndex::all(&[])))
+        } else {
+            None
+        };
         let mut units = usize::from(supply.total());
         let mut resources = None;
         for (index, source) in model.sources.iter().enumerate() {
@@ -8296,11 +8929,31 @@ impl Game {
             {
                 return None;
             }
-            units += model.uses(resources.get_or_insert_with(|| model.resources()), index, 0);
+            let uses = model.uses(resources.get_or_insert_with(|| model.resources()), index, 0);
+            if activation.announced_x.is_some() && uses == 0 {
+                return None;
+            }
+            if let Some((_, reproducible, index)) = &mut enclosing {
+                if !producer.outputs.iter().all(reproducible) {
+                    return None;
+                }
+                index.add_split(&producer.outputs, u8::try_from(uses).ok()?);
+            }
+            units += uses;
+        }
+        if let Some((payment, _, index)) = enclosing {
+            // Floating all the units must not saturate a pool color.
+            u8::try_from(units).ok()?;
+            let owed = self.announced_obligations(player, payment, true, 0);
+            Obligation::mana_only(&owed)?;
+            let demand = Demand::new(model.life, &owed, SourcePolicy::ManaOnly, 0)?;
+            if !index.payable(&supply, &demand, [None; 3], None)? {
+                return None;
+            }
         }
         // As in mana_x_cost, the entire fee must fit in a u8.
         let budget = units.min(usize::from(u8::MAX)) as u8;
-        let max = budget.checked_div(activation.mana_cost.x)?;
+        let max = budget.checked_div(symbols)?;
         Some(usize::from(ability.x_min)..=usize::from(max))
     }
 
@@ -8432,7 +9085,11 @@ impl Game {
         else {
             return Ok(());
         };
-        if activation.needs_x() || tap_remaining > 0 || departure_remaining > 0 {
+        if activation.needs_x()
+            || tap_remaining > 0
+            || departure_remaining > 0
+            || activation.mana_cost.mana_value == 0 && activation.chooses_graveyard()
+        {
             return Ok(());
         }
         // With taps on, a mana-costed activation waits for the payer's taps
@@ -8505,7 +9162,7 @@ impl Game {
                 tap_remaining: 0,
                 departure_remaining: 0,
                 ..
-            }) if activation.mana_cost.mana_value == 0
+            }) if activation.mana_cost.mana_value == 0 && !activation.chooses_graveyard()
         ) {
             let caller = self.state.suspended_decision_mut().take().unwrap();
             let announced = matches!(&caller.decision, Decision::ManaUpfront {activation,..} if activation.announced_x.is_some());
@@ -8562,6 +9219,270 @@ impl Game {
         })
     }
 
+    // A fee-funding sacrifice may itself supply a graveyard card (CR 601.2g-h).
+    fn finish_mana_fee(&mut self, mut caller: SuspendedResolution) -> Result<(), AgentError> {
+        if let Decision::ManaUpfront { activation, .. } = &mut caller.decision {
+            if activation.chooses_graveyard() {
+                activation.mana_cost = ManaCost::default();
+                *self.state.suspended_decision_mut() = Some(caller);
+                return Ok(());
+            }
+        }
+        self.complete_mana_upfront(caller)
+    }
+
+    // The current activation can tap and then sacrifice its own source.
+    // Every caller still needs its reserved permanents when it resumes.
+    fn available_forage_foods(
+        &self,
+        player: PlayerId,
+        reservations: &[SourceReservation],
+        selected: Option<ObjectId>,
+    ) -> impl Iterator<Item = (ObjectId, Option<usize>)> + '_ {
+        let mut held = SmallVec::<[PermanentId; 4]>::new();
+        let mut hold = |r: SourceReservation| {
+            if r.holds_in_place() {
+                held.push(r.permanent());
+            }
+        };
+        reservations.iter().copied().for_each(&mut hold);
+        if let Some(suspended) = &self.state.suspended_decision {
+            for decision in suspended.decisions().rev().skip(1) {
+                self.reserve_mana_upfront(decision, &mut hold);
+            }
+            if let Decision::ManaUpfront {
+                permanent,
+                activation,
+                ..
+            } = &suspended.decision
+            {
+                if activation.source_departure.is_some() {
+                    held.push(*permanent);
+                }
+            }
+        }
+        let foods: Vec<_> = self
+            .forage_food_candidates(player, Asker::Rules)
+            .filter(|id| !held.contains(id))
+            .filter(|&id| selected.is_none_or(|pick| pick == self.live_permanent(id).object))
+            .collect();
+        // Search probes one representative. The menu reuses its result for every copy.
+        let reps = self.interchangeable_permanent_reps(foods.iter().copied().map(Some));
+        foods.into_iter().enumerate().map(move |(i, food)| {
+            (
+                self.live_permanent(food).object,
+                reps.as_ref().and_then(|r| r[i]),
+            )
+        })
+    }
+
+    fn available_forage_cards(
+        &self,
+        player: PlayerId,
+        exiled: u8,
+        reserved: &[ObjectId],
+    ) -> Vec<ObjectId> {
+        let mut chosen = SmallVec::<[ObjectId; 3]>::new();
+        if let Some(suspended) = &self.state.suspended_decision {
+            for decision in suspended.decisions() {
+                if let Decision::ManaUpfront { activation, .. } = decision {
+                    chosen.extend(activation.graveyard_cards());
+                }
+            }
+        }
+        self.graveyard_choices(
+            self.graveyard_objects(player)
+                .filter(|id| !reserved.contains(id) && !chosen.contains(id)),
+            FORAGE_CARDS - exiled,
+        )
+    }
+
+    pub(super) fn mana_forage_actions(
+        &self,
+        player: PlayerId,
+        exiled: u8,
+        selected: Option<ObjectId>,
+    ) -> Vec<Action> {
+        let model = PaymentModel::current(self, player, None);
+        let Some(payment) = model.coupled.as_ref() else {
+            return Vec::new();
+        };
+        let pool = self.pooled_mana(player);
+        let owed = self.payment_obligations_for(player, &model);
+        let problem = model.problem(&pool, &owed);
+        let payable = |id| problem.step_is_legal(PaymentCandidate::ForageObject(id));
+        let mut actions = Vec::new();
+        if exiled == 0 {
+            let mut legal = Vec::new();
+            for (object, rep) in
+                self.available_forage_foods(player, &payment.reservations, selected)
+            {
+                let allowed = rep.map_or_else(|| payable(object), |j| legal[j]);
+                legal.push(allowed);
+                if allowed {
+                    actions.push(Action::SelectCard { player, object });
+                }
+            }
+        }
+        let cards = self.available_forage_cards(player, exiled, &self.reserved_graveyard_exiles());
+        let by_value = payment.evidence_by_value(self);
+        let mut classes = FastHashMap::default();
+        for object in cards {
+            if selected.is_some_and(|pick| pick != object) {
+                continue;
+            }
+            let allowed = if by_value {
+                *classes
+                    .entry(self.object_mana_value(object))
+                    .or_insert_with(|| payable(object))
+            } else {
+                payable(object)
+            };
+            if allowed {
+                actions.push(Action::SelectCard { player, object });
+            }
+        }
+        actions
+    }
+
+    pub(super) fn apply_mana_forage(&mut self, object: ObjectId) -> Result<(), AgentError> {
+        let food = self.state.permanent_of(object).is_some();
+        let slot = self.state.suspended_decision_mut();
+        let Some(SuspendedResolution {
+            decision: Decision::ManaUpfront { activation, .. },
+            ..
+        }) = slot
+        else {
+            return Err(AgentError("expected mana forage".into()));
+        };
+        activation.chosen.contribute(
+            object,
+            if food { How::Sacrificed } else { How::Exiled },
+            Toward::Forage,
+        );
+        if !food && activation.graveyard_cards().count() < usize::from(FORAGE_CARDS) {
+            return Ok(());
+        }
+        let caller = slot
+            .take()
+            .ok_or_else(|| AgentError("expected mana forage".into()))?;
+        self.complete_mana_upfront(caller)
+    }
+
+    pub(crate) fn mana_evidence_value(&self, activation: &ManaUpfrontActivation) -> u16 {
+        activation.graveyard_cards().fold(0u16, |sum, id| {
+            sum.saturating_add(self.object_mana_value(id).into())
+        })
+    }
+
+    fn available_evidence<'a>(
+        &'a self,
+        player: PlayerId,
+        activation: &'a ManaUpfrontActivation,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        self.graveyard_objects(player)
+            .filter(move |id| !activation.graveyard_cards().any(|chosen| chosen == *id))
+    }
+
+    // Count-based exiles still use the ordinary card selection frame. When
+    // a later ability needs evidence, the particular card spent matters.
+    pub(super) fn mana_exile_payable(
+        &self,
+        player: PlayerId,
+    ) -> impl FnMut(&ObjectId) -> bool + '_ {
+        let mut check = (self.has_payment_obligations(player)
+            && self
+                .shared_payment_sources(player)
+                .activation_facts
+                .collect_evidence)
+            .then(|| self.mana_exile_filter(player));
+        move |&object| {
+            check
+                .as_mut()
+                .is_none_or(|payable| payable(PaymentCandidate::ManaExile(object)))
+        }
+    }
+
+    fn mana_exile_filter(&self, player: PlayerId) -> impl FnMut(PaymentCandidate) -> bool + '_ {
+        let model = PaymentModel::current(self, player, None);
+        let pool = self.pooled_mana(player);
+        let owed = self.payment_obligations_for(player, &model);
+        let reserved = self.reserved_graveyard_exiles();
+        let by_value = model
+            .coupled
+            .as_ref()
+            .is_some_and(|payment| payment.evidence_by_value(self));
+        let mut classes = FastHashMap::default();
+        move |step| {
+            let problem = model.problem(&pool, &owed);
+            if let PaymentCandidate::ManaExile(id) | PaymentCandidate::EvidenceCard(id) = step {
+                if reserved.contains(&id) {
+                    return false;
+                }
+                if by_value {
+                    return *classes
+                        .entry(self.object_mana_value(id))
+                        .or_insert_with(|| problem.step_is_legal(step));
+                }
+            }
+            problem.step_is_legal(step)
+        }
+    }
+
+    pub(super) fn mana_evidence_actions(
+        &self,
+        player: PlayerId,
+        activation: &ManaUpfrontActivation,
+        selected: Option<&Action>,
+    ) -> Vec<Action> {
+        let mut payable = self.mana_exile_filter(player);
+        let mut actions = Vec::new();
+        for object in self.available_evidence(player, activation) {
+            let action = Action::SelectCard { player, object };
+            if selected.is_none_or(|pick| *pick == action)
+                && payable(PaymentCandidate::EvidenceCard(object))
+            {
+                actions.push(action);
+            }
+        }
+        let pay = Action::PayCost { player };
+        if selected.is_none_or(|pick| *pick == pay)
+            && activation
+                .collect_evidence
+                .is_some_and(|min| self.mana_evidence_value(activation) >= min)
+            && payable(PaymentCandidate::PayEvidence)
+        {
+            actions.push(pay);
+        }
+        actions
+    }
+
+    pub(super) fn apply_mana_evidence(&mut self, action: &Action) -> Result<(), AgentError> {
+        let slot = self.state.suspended_decision_mut();
+        match action {
+            Action::SelectCard { object, .. } => {
+                let Some(SuspendedResolution {
+                    decision: Decision::ManaUpfront { activation, .. },
+                    ..
+                }) = slot
+                else {
+                    return Err(AgentError("expected mana evidence".into()));
+                };
+                activation
+                    .chosen
+                    .contribute(*object, How::Exiled, Toward::GraveyardExile);
+                Ok(())
+            }
+            Action::PayCost { .. } => {
+                let caller = slot
+                    .take()
+                    .ok_or_else(|| AgentError("expected mana evidence".into()))?;
+                self.complete_mana_upfront(caller)
+            }
+            _ => Err(AgentError("expected mana evidence".into())),
+        }
+    }
+
     /// Commit the remaining activation costs before evaluating its mana output.
     fn complete_mana_upfront(&mut self, caller: SuspendedResolution) -> Result<(), AgentError> {
         let Decision::ManaUpfront {
@@ -8604,6 +9525,15 @@ impl Game {
                 self.discard_candidates(player, None)
                     .map(|card| self.discard_proposal(card, DiscardCause::Cost(player))),
             );
+        }
+        if activation.forage {
+            for card in activation.graveyard_cards() {
+                events.push(self.graveyard_exile_proposal(card)?);
+            }
+            self.emit_foraged(player, &activation.chosen);
+        }
+        if activation.collect_evidence.is_some() {
+            self.commit_evidence(player, &[activation.graveyard_cards().collect()])?;
         }
         // CR 605.3b: the mana ability is activated once its costs are paid.
         if let Some(object) = self.permanent_object(permanent) {
@@ -8899,6 +9829,7 @@ impl Game {
                 life_cost: 0,
                 life_delta: 0,
                 graveyard_exile: 0,
+                collect_evidence: None,
                 facts: ActivationFacts::default(),
             }),
         )
@@ -9259,11 +10190,28 @@ impl Game {
         cost: &ManaCost,
     ) -> Result<Vec<AutomaticTap>, AgentError> {
         let model = PaymentModel::current(self, player, None);
-        let obligations = Obligation::mana_and_life(cost, self.payment_life_owed(player));
         let model = model.exact_tap_model().unwrap_or(model);
-        let pool = self.pooled_mana(player);
+        let pool = self.state.players[player.0].mana_pool.mana();
+        let life = self.payment_life_owed(player);
+        // CR 601.2g–h, 602.2b. With no other obligation and no
+        // coupled effects, a funded pool spends before any fixed tap.
+        // There is no source choice for the autotapper to improve.
+        if model.coupled.is_none() && life.amount == 0 && pool.can_pay(cost) {
+            let path = [PaymentStep::Spend];
+            debug_assert_eq!(
+                model
+                    .problem(pool, &Obligation::mana_and_life(cost, life))
+                    .with_policy(SourcePolicy::FixedOnly)
+                    .projected_plan()
+                    .as_deref(),
+                Some(path.as_slice())
+            );
+            #[cfg(feature = "benchmark")]
+            crate::benchmark_payments::record_witness(&path);
+            return Ok(Vec::new());
+        }
         model
-            .problem(&pool, &obligations)
+            .problem(pool, &Obligation::mana_and_life(cost, life))
             .with_policy(SourcePolicy::FixedOnly)
             .choose_auto_taps(self, player, cost)
     }
@@ -9821,7 +10769,7 @@ impl Game {
                     self.advance_payment(player, payment)?;
                 }
                 SpendCompletion::Upfront(decision) => {
-                    self.complete_mana_upfront(SuspendedResolution {
+                    self.finish_mana_fee(SuspendedResolution {
                         execution: suspended.execution,
                         decision: *decision,
                     })?;

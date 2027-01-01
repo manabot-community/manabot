@@ -26,6 +26,7 @@ use crate::{
     state::{
         ability::{AbilityKey, AbilitySet, AbilitySlot},
         card::CardDefId,
+        effect::{ContinuousEffect, EffectDuration, Modification},
         game_object::{
             CardId, ObjectId, ObjectVec, PermanentId, PermanentLki, PermanentVec, PlayerId,
             PublicId,
@@ -40,6 +41,27 @@ mod card_keys;
 mod event;
 mod frame;
 pub(crate) use card_keys::CardKeys;
+
+// V61 recorded Angel's Grace by definition and timestamp. Its exact
+// source now identifies a replacement offer when damage is proposed.
+fn canonical_effects<S: serde::Serializer>(
+    effects: &[ContinuousEffect],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use std::borrow::Cow;
+    serializer.collect_seq(effects.iter().map(|record| {
+        if record.modification == Modification::DamageLifeFloor
+            && record.duration == EffectDuration::EndOfTurn
+        {
+            Cow::Owned(ContinuousEffect {
+                source_object: None,
+                ..record.clone()
+            })
+        } else {
+            Cow::Borrowed(record)
+        }
+    }))
+}
 
 /// Canonical encoding and identity contract used by [`GameState::deterministic_hash`].
 ///
@@ -142,6 +164,11 @@ struct CanonicalTurn<'a> {
         skip_serializing_if = "<[_]>::is_empty",
         serialize_with = "crate::state::game_object::exact"
     )]
+    saddled_this_turn: &'a [(ObjectId, ObjectId)],
+    #[serde(
+        skip_serializing_if = "<[_]>::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
     counters_put_this_turn: &'a [(ObjectId, PlayerId, crate::state::permanent::CounterKind)],
     #[serde(
         skip_serializing_if = "<[_]>::is_empty",
@@ -187,7 +214,9 @@ struct CanonicalTurn<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     resume_with: Option<PlayerId>,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    additional_combats: &'a [crate::flow::turn::AdditionalCombat],
+    additional_combats: &'a [crate::flow::turn::AdditionalPhase],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    upkeep_only_after: Option<crate::flow::turn::PhaseKind>,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     additional_end_steps: u32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
@@ -242,6 +271,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             damage_received_this_turn: turn.damage_received_this_turn(),
             attacks_this_turn: &turn.attacks_this_turn,
             crewed_this_turn: &turn.crewed_this_turn,
+            saddled_this_turn: &turn.saddled_this_turn,
             counters_put_this_turn: &turn.counters_put_this_turn,
             targeted_this_turn: &turn.targeted_this_turn,
 
@@ -259,7 +289,8 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             beginning: turn.beginning.as_deref(),
             skipped_turn_actions: turn.skipped_turn_actions.as_deref(),
             resume_with: turn.resume_with,
-            additional_combats: &turn.additional_combats,
+            additional_combats: &turn.additional_phases,
+            upkeep_only_after: turn.upkeep_only_after,
             additional_end_steps: turn.additional_end_steps,
             additional_upkeep_steps: turn.additional_upkeep_steps,
             in_additional_upkeep: turn.in_additional_upkeep,
@@ -308,6 +339,8 @@ struct CanonicalCombat {
     attack_tax_charged: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     enlist_asked: Vec<PermanentId>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    block_tax_charged: bool,
 }
 
 impl From<&CombatState> for CanonicalCombat {
@@ -338,6 +371,7 @@ impl From<&CombatState> for CanonicalCombat {
             detached_declarers: combat.detached_declarers.clone(),
             attack_tax_charged: combat.attack_tax_charged,
             enlist_asked: combat.enlist_asked.clone(),
+            block_tax_charged: combat.block_tax_charged,
         }
     }
 }
@@ -395,6 +429,7 @@ impl CanonicalCastPermissions<'_> {
 }
 
 pub(crate) struct CanonicalKnowledge<'a> {
+    secret_choices: &'a [crate::flow::SecretChoice],
     players: [CanonicalPlayer<'a>; 2],
     permissions: CanonicalCastPermissions<'a>,
     exposure: Option<&'a [LibraryExposure; 2]>,
@@ -402,12 +437,14 @@ pub(crate) struct CanonicalKnowledge<'a> {
 }
 
 impl<'a> CanonicalKnowledge<'a> {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         players: &'a [Player; 2],
         permissions: &'a CastPermissions,
         hands: &'a [BTreeMap<CardDefId, u32>; 2],
         libraries: &'a [LibraryKnowledge; 2],
         face_down: &'a [FaceDownExile],
+        secret_choices: &'a [crate::flow::SecretChoice],
         exposure: Option<&'a [LibraryExposure; 2]>,
         announcement: Option<u8>,
     ) -> Self {
@@ -458,6 +495,7 @@ impl<'a> CanonicalKnowledge<'a> {
                 face_down,
             },
             exposure,
+            secret_choices,
             announcement,
         }
     }
@@ -465,6 +503,8 @@ impl<'a> CanonicalKnowledge<'a> {
 
 #[derive(Serialize)]
 struct CanonicalMatchState<'a> {
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    secret_choices: &'a [crate::flow::SecretChoice],
     #[serde(skip_serializing_if = "Option::is_none")]
     sealed_packs: Option<&'a crate::flow::game::SealedPackState>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -524,7 +564,8 @@ struct CanonicalMatchState<'a> {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     object_counters: Vec<(ObjectId, &'a crate::state::permanent::Counters)>,
-    effects: &'a [crate::state::effect::ContinuousEffect],
+    #[serde(serialize_with = "canonical_effects")]
+    effects: &'a [ContinuousEffect],
     /// Omitted when empty, keeping hashes of states without grants unchanged.
     #[serde(skip_serializing_if = "CanonicalCastPermissions::is_empty")]
     cast_permissions: CanonicalCastPermissions<'a>,
@@ -650,6 +691,7 @@ impl<'a> CanonicalMatchState<'a> {
             object_incarnations: zones.generations().collect(),
             object_lki,
             spell_lki,
+            secret_choices: canonical.secret_choices,
             players: canonical.players,
             zones,
             library_top_exposure: canonical.exposure,

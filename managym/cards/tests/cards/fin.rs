@@ -1560,7 +1560,7 @@ fn genji_glove_untaps_and_adds_one_combat_only_in_the_first_combat() {
         !permanent(&s, ogre).tapped,
         "the attack trigger untapped it"
     );
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     assert_eq!(s.life(1), 16, "first-strike and regular damage");
     s.pass_priority();
@@ -1579,7 +1579,7 @@ fn genji_glove_untaps_and_adds_one_combat_only_in_the_first_combat() {
         permanent(&s, ogre).tapped,
         "no trigger in the second combat"
     );
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(s.life(1), 12);
 }
@@ -1707,7 +1707,7 @@ fn balthier_and_fran_grants_vehicles_and_pays_once_per_vehicle_it_crewed() {
         2,
         "one trigger per Vehicle Balthier and Fran crewed, none for the Ogre's"
     );
-    assert_eq!(s.game().state.turn.additional_combats.len(), 2);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 2);
     assert!(
         !permanent(&s, first).tapped,
         "Vehicles you control have vigilance"
@@ -1748,7 +1748,7 @@ fn balthier_and_fran_forgets_its_crew_after_it_changes_zones() {
         0,
         "the returned Balthier and Fran is a new object (CR 400.7)"
     );
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
 }
 
 #[test]
@@ -1773,7 +1773,7 @@ fn balthier_and_fran_cannot_use_crew_history_from_a_returned_vehicle() {
     attack_with(&mut s, returned);
     s.set_player_mana_pool(0, "1RG");
     assert_eq!(answer_payments(&mut s, true), 0);
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
 }
 
 #[test]
@@ -1785,7 +1785,7 @@ fn balthier_and_fran_declined_payment_adds_no_combat() {
     attack_with(&mut s, ship);
     s.set_player_mana_pool(0, "1RG");
     assert_eq!(answer_payments(&mut s, false), 1);
-    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.additional_combats().next().is_none());
 }
 
 /// Tap a mana source with floats on and return the restriction on the mana
@@ -5822,6 +5822,8 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
                     source: CardPredicate::subtype("Ogre"),
                     exhaust_only: false,
                     nonmana_only: false,
+                    targets: managym_state::ability::SpellTargetFilter::Any,
+                    any_zone: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(1.into())].into(),
@@ -9771,7 +9773,7 @@ fn balthier_and_fran_extra_combat_follows_the_end_of_combat_directly() {
     attack_with(&mut s, ship);
     s.set_player_mana_pool(0, "1RG");
     assert_eq!(answer_payments(&mut s, true), 1);
-    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    assert_eq!(s.game().state.turn.additional_combats().count(), 1);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.pass_priority();
     s.pass_priority();
@@ -10516,6 +10518,7 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
                 kind: CounterKind::Charge,
                 count: 2.into(),
                 condition: None,
+                extra_counters: Vec::new(),
             });
         fixture.abilities = vec![TriggeredAbility::enters(vec![Effect::draw_cards(1.into())])];
         s.set_player_mana_pool(0, "4G");

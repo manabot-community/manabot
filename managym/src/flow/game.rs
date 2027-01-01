@@ -8,7 +8,7 @@ pub(super) mod knowledge;
 use super::history_reads::{HistoryMask, HistoryWrite, PlayerHistoryFact};
 use super::mana::PaymentProfileBuilder;
 use crate::compiler::{FactMask, StateReads};
-use crate::state::ability::{AbilitySet, AbilitySlot, HistoryTurn};
+use crate::state::ability::{AbilitySet, AbilitySlot, AdditionalStep, HistoryTurn};
 use crate::state::card::{SpellProfile, TextSwap};
 use crate::state::player::{ManaFloats, ManaPayment};
 use crate::state::predicate::GraveyardArrival;
@@ -1884,6 +1884,7 @@ impl TrackedState {
             }
             DeclarationKind::Blockers => {
                 combat.declined_blockers.clear();
+                combat.block_tax_charged = false;
                 0
             }
         };
@@ -1891,10 +1892,12 @@ impl TrackedState {
         already_attacking
     }
 
-    /// Remember that the attack tax was paid for this declaration.
-    pub(crate) fn mark_attack_tax_charged(&mut self) {
+    pub(super) fn mark_tax_charged(&mut self, kind: DeclarationKind) {
         if let Some(combat) = self.state.combat.as_mut() {
-            combat.attack_tax_charged = true;
+            match kind {
+                DeclarationKind::Attackers => combat.attack_tax_charged = true,
+                DeclarationKind::Blockers => combat.block_tax_charged = true,
+            }
         }
     }
 
@@ -2545,12 +2548,14 @@ impl TrackedState {
 
     pub(crate) fn push_additional_combat(&mut self, combat: crate::flow::turn::AdditionalCombat) {
         self.note_turn_or_stack_write();
-        self.state.turn.additional_combats.push(combat);
+        self.state.turn.push_additional_combat(combat);
     }
 
-    pub(crate) fn add_additional_step(&mut self, step: crate::state::ability::AdditionalStep) {
-        self.note_turn_or_stack_write();
-        *self.state.turn.additional_steps_mut(step) += 1;
+    pub(crate) fn add_steps(&mut self, step: AdditionalStep, count: u32) {
+        if count > 0 {
+            self.note_turn_or_stack_write();
+            self.state.turn.add_steps(step, count);
+        }
     }
 
     pub(super) fn end_cleanup_control_interval(&mut self) {
@@ -2645,6 +2650,13 @@ impl TrackedState {
         self.note_turn_or_stack_write();
         self.log_history(HistoryWrite::object(HistoryMask::CREWED));
         self.state.turn.record_crew(crewer, vehicle);
+    }
+
+    /// `saddler` was tapped to saddle `mount` this turn (CR 702.171c).
+    pub(crate) fn record_saddle(&mut self, saddler: ObjectId, mount: ObjectId) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryMask::SADDLED));
+        self.state.turn.record_saddle(saddler, mount);
     }
 
     /// `player` cast a spell this turn.
@@ -2877,6 +2889,9 @@ impl TrackedState {
             if from_zone.is_none() {
                 self.record_pack_pick(object);
             }
+        }
+        if from_zone == Some(ZoneType::Battlefield) {
+            self.take_secret_choice(object);
         }
         if from_zone == Some(ZoneType::Library) {
             self.forget_library_appearance(self.state.objects[object.slot()].owner, object);
@@ -3183,7 +3198,7 @@ const _: () = {
     // Cloned on every stack object, event, and departure; box rare fields.
     assert!(size_of::<crate::state::ability::Effect>() <= 216);
     assert!(size_of::<crate::state::ability::TargetRequirement>() <= 400);
-    assert!(size_of::<crate::state::card::ActivatedAbilityDefinition>() <= 160);
+    assert!(size_of::<crate::state::card::ActivatedAbilityDefinition>() <= 168);
     assert!(size_of::<crate::state::card::AlternativeCost>() <= 272);
     assert!(size_of::<super::proposed_event::ProposedEvent>() <= 248);
     assert!(size_of::<super::proposed_event::EventNode>() <= 496);

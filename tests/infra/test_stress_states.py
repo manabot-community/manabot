@@ -1,4 +1,4 @@
-"""The nightly discovers the Rust registry and keeps evidence from failed states."""
+"""Stress States discovers the Rust registry and keeps evidence from failed states."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from scripts import stress_states
 def config(tmp_path, monkeypatch):
     config = json.loads(stress_states.CONFIG.read_text())
     config["known_heavy"] = {}
+    config["sentinels"] = ["alpha"]
     path = tmp_path / "managym/perf/stress_states.json"
     path.parent.mkdir(parents=True)
     monkeypatch.setattr(stress_states, "CONFIG", path)
@@ -140,6 +141,9 @@ def test_report_preserves_rows_and_aggregates_peaks(
     assert "| core | alpha | ok |" in md
     assert not (artifact / "failures.json").exists()
 
+    assert run(binary, artifact, "--sentinels") == 0
+    assert [state["state"] for state in summary(artifact)["states"]] == ["alpha"]
+
 
 def test_ceiling_breaches_report_measurement_and_cell(benchmark, config, tmp_path):
     ceilings = config()
@@ -218,7 +222,7 @@ def test_bad_filters_produce_failure_artifacts(
 
 
 def test_timeout_and_panic_keep_partial_rows_and_continue(benchmark, config, tmp_path):
-    ceilings = config(timeout_s=1)
+    ceilings = config(timeout_s=1, sentinels=["slow"])
     binary = benchmark(
         {
             "slow": {"sleep": True, "rows": [row("slow", ceilings)]},
@@ -269,6 +273,40 @@ def test_macos_time_output():
     )
 
 
+def stress_steps(workflow, tmp_path):
+    job = workflow["jobs"]["stress-states"]
+    steps = {step["name"]: step for step in job["steps"] if "name" in step}
+    build = shlex.split(steps["Build bench_states"]["run"])
+    assert "--release" in build and "--locked" in build
+    assert build[build.index("--features") + 1] == "benchmark"
+    assert build[build.index("--example") + 1] == "bench_states"
+
+    sweep = steps["Run stress states"]
+    publish = steps["Publish the stress states summary"]
+    upload = steps["Upload the stress states report"]
+    assert publish["if"] == upload["if"] == "always()"
+    assert upload["with"]["path"] == "${{ env.STRESS_ARTIFACT }}"
+    assert "${{" not in sweep["run"]
+    assert upload["uses"].startswith("actions/upload-artifact@")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/stress_states.py").write_bytes(
+        (stress_states.ROOT / "scripts/stress_states.py").read_bytes()
+    )
+    return job, sweep, publish, upload
+
+
+def execute_step(job, step, tmp_path, env):
+    shell = [job["defaults"]["run"]["shell"], "-eo", "pipefail", "-c"]
+    return subprocess.run(
+        [*shell, step["run"]],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+
+
 def test_nightly_workflow_keeps_reports_on_failure(benchmark, config, tmp_path):
     workflow = yaml.load(
         (
@@ -286,19 +324,7 @@ def test_nightly_workflow_keeps_reports_on_failure(benchmark, config, tmp_path):
         for value in inputs.values()
     )
 
-    job = workflow["jobs"]["stress-states"]
-    steps = {step["name"]: step for step in job["steps"] if "name" in step}
-    build = shlex.split(steps["Build bench_states"]["run"])
-    assert "--release" in build and "--locked" in build
-    assert build[build.index("--features") + 1] == "benchmark"
-    assert build[build.index("--example") + 1] == "bench_states"
-
-    sweep = steps["Run stress states"]
-    publish = steps["Publish the stress states summary"]
-    upload = steps["Upload the stress states report"]
-    assert publish["if"] == upload["if"] == "always()"
-    assert upload["with"]["path"] == "${{ env.STRESS_ARTIFACT }}"
-    assert "${{" not in sweep["run"]
+    job, sweep, _, _ = stress_steps(workflow, tmp_path)
     assert sweep["env"] == {
         f"STRESS_{name.upper()}": "${{ inputs." + name + " || '' }}" for name in inputs
     }
@@ -315,10 +341,6 @@ def test_nightly_workflow_keeps_reports_on_failure(benchmark, config, tmp_path):
             },
         },
     )
-    (tmp_path / "scripts").mkdir()
-    (tmp_path / "scripts/stress_states.py").write_bytes(
-        (stress_states.ROOT / "scripts/stress_states.py").read_bytes()
-    )
     env = {
         **os.environ,
         **job["env"],
@@ -327,15 +349,7 @@ def test_nightly_workflow_keeps_reports_on_failure(benchmark, config, tmp_path):
         "STRESS_SIZES": "4",
         "STRESS_LAYERS": "search",
     }
-    shell = [job["defaults"]["run"]["shell"], "-eo", "pipefail", "-c"]
-    failed = subprocess.run(
-        [*shell, sweep["run"]],
-        cwd=tmp_path,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=10,
-    )
+    failed = execute_step(job, sweep, tmp_path, env)
     assert failed.returncode == 1, failed.stderr
     artifact = tmp_path / env["STRESS_ARTIFACT"]
     failures = json.loads((artifact / "failures.json").read_text())
@@ -346,3 +360,75 @@ def test_nightly_workflow_keeps_reports_on_failure(benchmark, config, tmp_path):
     report = (artifact / "summary.md").read_text()
     assert "| vow | crowded board | exit |" in report
     assert "scripts/stress_states.py --states 'crowded board'" in report
+
+
+def test_wide_board_sentinels():
+    names = json.loads(stress_states.CONFIG.read_text())["sentinels"]
+    assert len(names) == len(set(names))
+    assert {
+        "attachments",
+        "pentad-prisms",
+        "nantuko-landfall",
+        "rockets-split",
+        "shared-taps",
+        "stopgap-treasures",
+        "brewmaster-food",
+        "eoe-ravine-attack",
+        "ultron-copies",
+    } <= set(names)
+
+
+@pytest.mark.parametrize(
+    ("names", "args", "message"),
+    [
+        ([], [], "non-empty list"),
+        ([], ["--sentinels"], "non-empty list"),
+        ("alpha", ["--sentinels"], "non-empty list"),
+        ([1], ["--sentinels"], "non-empty state names"),
+        ([" "], ["--sentinels"], "non-empty state names"),
+        (["alpha", "alpha"], ["--sentinels"], "duplicate"),
+        (["retired"], ["--sentinels"], "unknown sentinel states: retired"),
+        (["retired"], [], "unknown sentinel states: retired"),
+        (["alpha"], ["--sentinels", "--states=alpha"], "cannot be combined"),
+        (["alpha"], ["--sentinels", "--suites=core"], "cannot be combined"),
+    ],
+)
+def test_invalid_sentinels_fail_before_running_states(
+    benchmark, config, tmp_path, names, args, message
+):
+    config(sentinels=names)
+    artifact = tmp_path / "artifact"
+    assert run(benchmark({"alpha": {}}), artifact, *args) == 1
+    assert summary(artifact)["states"] == []
+    assert message in json.loads((artifact / "failures.json").read_text())[0]["message"]
+
+
+def test_pr_sentinel_workflow_keeps_reports_on_failure(benchmark, config, tmp_path):
+    workflow = yaml.safe_load(
+        (stress_states.ROOT / ".github/workflows/ci.yml").read_text()
+    )
+    job, sweep, publish, upload = stress_steps(workflow, tmp_path)
+    assert job["if"] == "needs.changes.outputs.stress_states == 'true'"
+    assert job["timeout-minutes"] >= 25
+    assert not job.get("continue-on-error")
+    assert not any(step.get("continue-on-error") for step in job["steps"])
+    assert sweep["timeout-minutes"] >= 8
+    assert upload["with"]["name"] == "stress-states-sentinel"
+
+    ceilings = config(sentinels=["alpha"], ceilings={"calls": 10})
+    benchmark(
+        {"alpha": {"rows": [row("alpha", ceilings, counts={"calls": 11})]}, "skip": {}}
+    )
+    step_summary = tmp_path / "step.md"
+    step_summary.write_text("Earlier step\n")
+    env = {**os.environ, **job["env"], "GITHUB_STEP_SUMMARY": str(step_summary)}
+    artifact = tmp_path / env["STRESS_ARTIFACT"]
+    execute_step(job, publish, tmp_path, env).check_returncode()
+    failed = execute_step(job, sweep, tmp_path, env)
+    assert failed.returncode == 1, failed.stderr
+    failures = json.loads((artifact / "failures.json").read_text())
+    assert [(f["state"], f["kind"]) for f in failures] == [("alpha", "ceiling")]
+    execute_step(job, publish, tmp_path, env).check_returncode()
+    report = (artifact / "summary.md").read_text()
+    assert "calls 11 exceeds 10" in report
+    assert step_summary.read_text() == "Earlier step\n" + report

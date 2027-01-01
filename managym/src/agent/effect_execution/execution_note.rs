@@ -579,12 +579,21 @@ impl ExecutionNote for CostComponent {
             Self::SacrificePower { power } => {
                 format!("sacrifice creatures with total power {power}")
             }
+            Self::ExileTotalManaValue {
+                predicate,
+                another,
+                owed,
+            } => format!(
+                "exile {} with total mana value {owed} more",
+                counted(1, *another, predicate)
+            ),
             Self::Tap(cost, toward) => format!(
                 "tap {} untapped{}",
                 counted(cost.count, cost.another, &cost.predicate),
                 purpose(*toward)
             ),
             Self::Discard => "discard a card".into(),
+            Self::RevealChosen => "reveal the creature type you chose".into(),
             Self::DiscardHand => "discard your hand".into(),
             Self::DiscardAtRandom => "discard a card at random".into(),
             Self::AnyOf(branches) => {
@@ -688,6 +697,21 @@ impl ExecutionNote for CostComponent {
                 types.len(),
                 predicate.note()
             ),
+            Self::Craft { slots, chosen, .. } if !slots.is_empty() => format!(
+                "exile {} other permanents you control or cards in your graveyard, one per slot \
+                 ({chosen} so far)",
+                slots.len()
+            ),
+            Self::Craft {
+                predicate,
+                min,
+                chosen,
+                ..
+            } => format!(
+                "exile {min} or more other permanents you control or cards in your graveyard \
+                 ({chosen} so far): {}",
+                predicate.note()
+            ),
             Self::Mana { cost, help } => {
                 let Help {
                     waterbend,
@@ -752,10 +776,11 @@ impl ExecutionNote for CostComponent {
             }
             Self::Loyalty(amount) => format!("loyalty {amount:+}"),
             Self::Source(how) => format!("{} this", paid_object_verb(*how)).to_ascii_lowercase(),
-            Self::ExileGrantor(_) => {
-                format!("exile {}", paid_object_name(&ObjectSelector::Grantor))
-            }
-            Self::TapGrantor(_) => format!("tap {}", paid_object_name(&ObjectSelector::Grantor)),
+            Self::Grantor(_, how) => format!(
+                "{} {}",
+                paid_object_verb(*how).to_ascii_lowercase(),
+                paid_object_name(&ObjectSelector::Grantor)
+            ),
         }
     }
 }
@@ -880,6 +905,7 @@ impl ExecutionNote for EventBinding {
                 }
             }
             EventBinding::Connive => "connive".into(),
+            EventBinding::Explore => "explore".into(),
         }
     }
 }

@@ -32,6 +32,7 @@ ALL_GATE_JOBS = (
     "frontend",
     "clean_machine_play",
     "engine_budget",
+    "stress_states",
 )
 
 

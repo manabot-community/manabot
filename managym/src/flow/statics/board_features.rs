@@ -7,10 +7,10 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{
         event::EventKind,
-        triggers::{indexed_condition_kinds, EventMask},
+        triggers::{exact_move_subject, indexed_condition_kinds, EventMask},
     },
     state::{
-        ability::{PlayerSelector, TriggeredAbility},
+        ability::{PlayerSelector, TriggerSubject, TriggeredAbility},
         card::{
             CardType, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
             StaticScope,
@@ -33,6 +33,7 @@ pub(in crate::flow) enum BoardFeature {
     GlobalColors,
     SearchControl,
     AttackTax,
+    BlockTax,
     SuppressEnters,
     MayNotUntap,
     SpellKeywordGrant,
@@ -75,6 +76,7 @@ impl StaticMask {
             } => BoardFeature::SelfCreatureRules,
             StaticAbility::CreatureRule { .. } => BoardFeature::SharedCreatureRules,
             StaticAbility::AttackTax { .. } => BoardFeature::AttackTax,
+            StaticAbility::BlockTax { .. } => BoardFeature::BlockTax,
             StaticAbility::IgnoreHexproof(_) => BoardFeature::IgnoreHexproof,
             StaticAbility::SuppressWardTriggers(_) => BoardFeature::SuppressWardTriggers,
             StaticAbility::SuppressEntersTriggers(_) => BoardFeature::SuppressEnters,
@@ -122,6 +124,7 @@ impl LayerBoard {
             | MayExertAsAttacks
             | SpellKeywordGrant
             | AttackTax
+            | BlockTax
             | IgnoreHexproof
             | SuppressWardTriggers
             | SuppressEnters => self.static_kinds.0 & feature.bit() != 0,
@@ -178,6 +181,7 @@ fn keyword_features(keywords: Keywords) -> u32 {
 fn replacement_features(effect: &ReplacementEffect) -> u32 {
     match effect {
         ReplacementEffect::Skip { .. } => BoardFeature::Skip.bit(),
+        ReplacementEffect::ModifyLifeLoss { .. } => BoardFeatures::LIFE_LOSS_REPLACEMENTS,
         ReplacementEffect::ActiveIf { effect, .. } => replacement_features(effect),
         _ => 0,
     }
@@ -189,12 +193,15 @@ pub(crate) struct BoardFeatures {
     triggers: EventMask,
 }
 
+const _: () = assert!(BoardFeature::COUNT + 4 < u32::BITS as usize);
 impl BoardFeatures {
+    const LIFE_LOSS_REPLACEMENTS: u32 = 1 << (BoardFeature::COUNT + 4);
     // Unlike LayerBoard::has_feature, these describe possible changes across
     // revisions, even when a conditional effect is currently inactive.
     const ADDS_CREATURE_TYPE: u32 = 1 << BoardFeature::COUNT;
     const REMOVES_CREATURE_TYPE: u32 = 1 << (BoardFeature::COUNT + 1);
     const PRINTED_REPLACEMENTS: u32 = 1 << (BoardFeature::COUNT + 2);
+    const MOVE_OBSERVER: u32 = 1 << (BoardFeature::COUNT + 3);
 
     fn include_printing(&mut self, mut other: Self, on_battlefield: bool) {
         // Command replacements are visited independently (CR 114.4).
@@ -222,6 +229,7 @@ impl BoardFeatures {
                 self.mechanics |= BoardFeature::SearchControl.bit()
             }
             Modification::AddKeywords(keys) => self.mechanics |= keyword_features(*keys),
+            Modification::DamageLifeFloor => self.mechanics |= Self::LIFE_LOSS_REPLACEMENTS,
             Modification::Replacement(effect) => self.mechanics |= replacement_features(effect),
             Modification::Copy(values) => {
                 // Layer 1 uses the copied face for printed replacements (CR 613.1a).
@@ -251,7 +259,16 @@ impl BoardFeatures {
     }
 
     fn include_trigger(&mut self, ability: &TriggeredAbility) {
-        self.triggers = self.triggers | indexed_condition_kinds(&ability.condition);
+        let events = indexed_condition_kinds(&ability.condition);
+        self.triggers = self.triggers | events;
+        if events.contains(EventKind::CardMoved)
+            && !matches!(
+                exact_move_subject(&ability.condition),
+                Some(TriggerSubject::This)
+            )
+        {
+            self.mechanics |= Self::MOVE_OBSERVER;
+        }
     }
 
     fn include_static(&mut self, ability: &StaticAbility) {
@@ -369,6 +386,16 @@ impl Game {
     // The layer board filters battlefield sources for ability loss (CR 613.1f).
     pub(in crate::flow) fn may_have_printed_replacements(&self) -> bool {
         self.board_features().mechanics & BoardFeatures::PRINTED_REPLACEMENTS != 0
+    }
+
+    pub(in crate::flow) fn may_have_life_loss_replacements(&self) -> bool {
+        self.board_features().mechanics & BoardFeatures::LIFE_LOSS_REPLACEMENTS != 0
+    }
+
+    // A departure can restore a suppressed listener. Read the possible
+    // rules on the completed board, including inactive grants and copies.
+    pub(in crate::flow) fn may_observe_other_moves(&self) -> bool {
+        self.board_features().mechanics & BoardFeatures::MOVE_OBSERVER != 0
     }
 
     pub(in crate::flow) fn possible_trigger_kinds(&self) -> EventMask {

@@ -3086,6 +3086,7 @@ fn ambitious_augmenter_transfers_counters_including_minus_and_token_multiplier()
     doubled.game_mut().state[doubler_obj]
         .replacement_effects
         .push(ReplacementEffect::MultiplyTokens {
+            predicate: Default::default(),
             controlled_by: managym::state::ability::Actor::You,
             multiplier: 2,
         });

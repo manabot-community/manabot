@@ -75,6 +75,7 @@ player_history_facts! {
     ArtifactsDied,
     CreatureCardsPutIntoGraveyard,
     CrimesCommitted,
+    AttackedPlayerOrPlaneswalker,
 }
 
 impl PlayerHistoryFact {
@@ -140,6 +141,7 @@ impl PlayerHistoryFact {
             TurnCount::ArtifactsDied => Self::ArtifactsDied,
             TurnCount::CreatureCardsPutIntoGraveyard => Self::CreatureCardsPutIntoGraveyard,
             TurnCount::CrimesCommitted => Self::CrimesCommitted,
+            TurnCount::AttackedPlayerOrPlaneswalker => Self::AttackedPlayerOrPlaneswalker,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)
@@ -268,6 +270,7 @@ object_history_bits! {
     DAMAGE_RECEIVED_AMOUNT = 22,
     DIED_THIS_TURN = 23,
     DAMAGE_SOURCES = 24,
+    SADDLED = 25,
 }
 
 impl HistoryMask {
@@ -488,6 +491,8 @@ mod tests {
             (HistoryMask::DAMAGE_CONTROLLERS, "neo.kumano_faces_kakkazan"),
             (HistoryMask::COMBAT_HITS, "fin.blitzball"),
             (HistoryMask::CREWED, "fin.balthier_and_fran"),
+            (HistoryMask::SADDLED, "otj.giant_beaver"),
+            (HistoryMask::SADDLED, "otj.calamity_galloping_inferno"),
             (HistoryMask::DAMAGE_RECEIVED_AMOUNT, "woe.tangled_colony"),
             (
                 HistoryMask::GRAVEYARD_ARRIVAL,

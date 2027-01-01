@@ -1804,7 +1804,8 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                             subject: TriggerSubject::This,
                             to: None,
                             except_to: None,
-                            per: crate::state::ability::Per::Object
+                            per: crate::state::ability::Per::Object,
+                            while_activating_craft: false,
                         }
                     ),
                 Need::SacrificeSource,

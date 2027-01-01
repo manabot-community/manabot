@@ -279,6 +279,9 @@ class LegacyRestrictedManaView(ProtocolModel):
 
 class PlayerTurnHistoryView(ProtocolModel):
     attacked: bool = Field(default=False, exclude_if=lambda value: not value)
+    attacked_player_or_planeswalker: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
     permanents_sacrificed: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     land_entered: bool = Field(default=False, exclude_if=lambda value: not value)
     cards_drawn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
@@ -642,6 +645,9 @@ class LegacyPermanentView(ProtocolModel):
         default_factory=list, exclude_if=lambda value: not value
     )
     crewed_vehicles: list[UInt32] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    saddled_mounts: list[UInt32] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
     chosen_permanents: list[UInt32] = Field(

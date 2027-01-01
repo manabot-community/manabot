@@ -123,6 +123,8 @@ pub enum Toward {
     Station,
     /// A card reserved for a printed cost that exiles cards from a graveyard.
     GraveyardExile,
+    /// A permanent or graveyard card exiled to craft (CR 702.167a).
+    Craft,
     /// The creature tapped to teamwork (CR 702.194a).
     Teamwork,
     /// A card exiled to pay the cost of a spell whose permanent is linked to it

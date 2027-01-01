@@ -36,7 +36,7 @@ use crate::{
         priority::PriorityState,
         proposed_event::{
             DiscardCause, EntryFace, EntryQuestion, EventBatch, EventBinding, EventNode,
-            ProposedDamageTarget, ProposedEvent, ReplacementId, ZoneEntry,
+            LifeChangeCause, ProposedDamageTarget, ProposedEvent, ReplacementId, ZoneEntry,
         },
         statics::{CharacteristicDetails, Characteristics},
         trigger::{
@@ -346,7 +346,11 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             library_top_announcement: _, // timing only
             library_top_exposure,
             face_down_exile,
+            secret_choices,
         } = knowledge;
+        for choice in secret_choices {
+            self.mark_object(choice.object);
+        }
         for FaceDownExile {
             object,
             viewer,
@@ -398,6 +402,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                     chosen,
                     transforms: _,
                     entered_face_down: _,
+                    plain_face_down_entry: _,
                     id: _,
                     object: _, // own slot record
                     controller: _,
@@ -564,6 +569,9 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             if let Some(target) = modification.required_defender() {
                 self.mark_attack_target(target);
             }
+            if let Some(attacker) = modification.required_attacker() {
+                self.mark_object(attacker);
+            }
             if let Modification::SetEnchant(enchant) = modification {
                 if let crate::state::effect::EnchantCreature::Exact(host) = enchant.as_ref() {
                     self.mark_opt_object(*host);
@@ -604,6 +612,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             damage_received_this_turn,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
+            saddled_this_turn,
             counters_put_this_turn: _, // per-object entries compared in `post_census_permanents_equivalent` for readers
             targeted_this_turn: _, // per-object entries compared beside `counters_put_this_turn`
             ability_uses_this_turn,
@@ -613,7 +622,8 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             beginning: _,
             skipped_turn_actions,
             resume_with: _,
-            additional_combats: _,
+            additional_phases: _,
+            upkeep_only_after: _,
             additional_upkeep_steps: _,
             additional_end_steps: _,
             in_additional_upkeep: _,
@@ -694,6 +704,12 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 self.mark_object(vehicle);
             }
         }
+        if reads.reads(HistoryMask::SADDLED) {
+            for &(saddler, mount) in saddled_this_turn {
+                self.mark_object(saddler);
+                self.mark_object(mount);
+            }
+        }
         // A permanent's own spent activations are state of that permanent:
         // `same_permanent_state_cheap` compares them, so twins that used the
         // same ability still fold.
@@ -734,6 +750,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             detached_declarers: _,   // already excluded from declaration candidates
             attack_tax_charged: _,   // the pending payment is the decision itself
             enlist_asked: _,         // the pending enlist choice is the decision itself
+            block_tax_charged: _,    // the pending payment is the decision itself
         } = combat;
         for &id in first_strikers {
             self.mark_permanent(id);
@@ -1142,6 +1159,14 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 self.mark_object(*champion);
                 self.mark_object(*championed);
             }
+            GameEvent::Explored {
+                explorer,
+                revealed,
+                controller: _,
+            } => {
+                self.mark_object(*explorer);
+                self.mark_opt_object(*revealed);
+            }
             GameEvent::CardRevealed { .. }
             | GameEvent::LifeChanged { .. }
             | GameEvent::PlayerCountersPut { .. }
@@ -1156,6 +1181,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | GameEvent::ManifestedDread { .. }
             | GameEvent::Connived { .. }
             | GameEvent::RingTempted { .. }
+            | GameEvent::Discovered { .. }
             | GameEvent::Investigated { .. }
             | GameEvent::Foraged { .. }
             | GameEvent::CollectedEvidence { .. }
@@ -1178,9 +1204,9 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                     self.mark_object(card);
                 }
             }
-            GameEvent::Voted { object, .. } | GameEvent::CardCycled { object, .. } => {
-                self.mark_object(*object)
-            }
+            GameEvent::Voted { object, .. }
+            | GameEvent::CardCycled { object, .. }
+            | GameEvent::CardPlotted { object, .. } => self.mark_object(*object),
             GameEvent::CrewsOrSaddles {
                 creature, target, ..
             } => {
@@ -1217,6 +1243,8 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 amount: _,
                 combat: _,
                 only_target: _,
+                excess: _,
+                recipient_toughness: _,
             } => {
                 self.mark_opt_object(*source);
                 match target {
@@ -1292,6 +1320,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | GameEvent::CountersPut { permanent, .. }
             | GameEvent::ClassLevelGained { permanent, .. }
             | GameEvent::BecameMonstrous { permanent, .. }
+            | GameEvent::PermanentSaddled { permanent }
             | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::CreatureEnlisted { attacker, enlisted } => {
                 self.mark_permanent(*attacker);
@@ -1353,7 +1382,8 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             GameEvent::PermanentDealtDamage {
                 object,
                 amount: _,
-                combat: _,
+                batch: _,
+                index: _,
             } => self.mark_object(*object),
             GameEvent::ExiledCardPlayed { player: _, exiled } => self.mark_object(*exiled),
             GameEvent::LandPlayed { land, .. } => self.mark_object(*land),
@@ -1525,6 +1555,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 object,
                 cast,
                 next_spell_costs: _,
+                latched_static: _,
             } => {
                 self.mark_object(*object);
                 self.walk_cast_choices(cast);
@@ -1570,6 +1601,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | CostComponent::ExileFromGraveyardSymbols { .. }
             | CostComponent::CollectEvidence { .. }
             | CostComponent::ExileFromGraveyardCardTypes { .. }
+            | CostComponent::Craft { .. }
             | CostComponent::Reveal(_)
             | CostComponent::Life(_)
             | CostComponent::LifeForMana(_)
@@ -1580,8 +1612,10 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | CostComponent::GetCounters(..)
             | CostComponent::DiscardAtRandom
             | CostComponent::DiscardHand
+            | CostComponent::RevealChosen
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
+            | CostComponent::ExileTotalManaValue { .. }
             | CostComponent::Exile { .. }
             | CostComponent::Behold { .. }
             | CostComponent::BeholdChosenType { .. }
@@ -1606,7 +1640,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             CostComponent::RemoveCounters { choosing_from, .. } => {
                 self.mark_opt_object(*choosing_from)
             }
-            CostComponent::ExileGrantor(object) | CostComponent::TapGrantor(object) => {
+            CostComponent::Grantor(object, _) => {
                 self.mark_object(*object);
             }
         }
@@ -1694,6 +1728,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
         let FrameScope {
             remembered,
             chosen_value: _,
+            secret_kind: _,
             accepting: _,
             selected,
             unselected,
@@ -1711,6 +1746,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             cards_drawn: _,
             counters_removed: _,
             counters_moved: _,
+            surveilled_top: _,
             countered: _,
             countered_abilities: _,
             countered_ability_sources,
@@ -1869,7 +1905,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
 
     fn walk_event_batch(&mut self, batch: &EventBatch) {
         let EventBatch {
-            lifelink_proposed: _,
+            damage_consequences_proposed: _,
             has_mill: _,
             events,
             cursor: _,
@@ -1899,7 +1935,11 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                         ProposedDamageTarget::Object(object) => self.mark_object(*object),
                     }
                 }
-                ProposedEvent::LifeChange { lifelink, .. } => self.mark_opt_object(*lifelink),
+                ProposedEvent::LifeChange { cause, .. } => {
+                    if let LifeChangeCause::Lifelink(source) = cause {
+                        self.mark_object(*source);
+                    }
+                }
                 ProposedEvent::PlayerCounterChange { .. } => {}
                 ProposedEvent::Destroy { target, .. }
                 | ProposedEvent::Sacrifice { target }
@@ -1923,7 +1963,12 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 ProposedEvent::BeginTurn(_)
                 | ProposedEvent::Draw { .. }
                 | ProposedEvent::Mill { .. } => {}
-                ProposedEvent::Connive { conniver, .. } => self.mark_object(*conniver),
+                ProposedEvent::Connive {
+                    conniver: object, ..
+                }
+                | ProposedEvent::Explore {
+                    explorer: object, ..
+                } => self.mark_object(*object),
             }
             if let Some((object, _)) = sacrifice {
                 self.mark_object(*object);
@@ -1951,6 +1996,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | EventBinding::Created { .. }
             | EventBinding::Amass
             | EventBinding::Connive
+            | EventBinding::Explore
             | EventBinding::Draw { .. } => {}
             EventBinding::Countered { by, exiled } => {
                 self.mark_opt_object(*by);
@@ -1998,9 +2044,11 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             cast_from: _,
             resolving_adventure: _,
             resolved_spell: _,
+            craft_material: _,
             adventure_player: _,
             rebound: _,
             exile_return,
+            exile_plotted: _,
             profile: _,
             prepared: _,
             shuffle_library: _,
@@ -2049,6 +2097,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | EntryFace::Transformed
             | EntryFace::ModalBack
             | EntryFace::FaceDown
+            | EntryFace::Manifested
             | EntryFace::Cloaked => {}
             EntryFace::Melded { partner, result: _ } => self.mark_card(*partner),
         }
@@ -2404,6 +2453,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                         cost: _,
                         leave_stack: _,
                         if_none_cast: _,
+                        after_cast: _,
                         leftover,
                         spending: _,
                         play_lands: _,
@@ -2553,6 +2603,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         chosen,
         transforms,
         entered_face_down,
+        plain_face_down_entry,
         id: _,     // unique public id
         object: _, // unique object id (compared via Object::same_object_identity)
         controller,
@@ -2581,6 +2632,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         chosen: r_chosen,
         transforms: r_transforms,
         entered_face_down: r_entered_face_down,
+        plain_face_down_entry: r_plain_face_down_entry,
         id: _,
         object: _,
         controller: r_controller,
@@ -2614,6 +2666,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
     chosen == r_chosen
         && transforms == r_transforms
         && entered_face_down == r_entered_face_down
+        && plain_face_down_entry == r_plain_face_down_entry
         && controller == r_controller
         && control_differs_from_entry == r_control_differs_from_entry
         && tapped == r_tapped
@@ -2984,6 +3037,7 @@ enum ActionShell {
     },
     Plot {
         player: PlayerId,
+        granted: bool,
     },
     Foretell {
         player: PlayerId,
@@ -3092,9 +3146,13 @@ fn decompose_foldable_action(action: &Action) -> Option<(ActionShell, FoldSubjec
             ActionShell::Suspend { player },
             FoldSubject::ZoneCard(object, Some(ZoneType::Hand)),
         )),
-        Action::Plot { player, object } => Some((
-            ActionShell::Plot { player },
-            FoldSubject::ZoneCard(object, Some(ZoneType::Hand)),
+        Action::Plot {
+            player,
+            object,
+            granted,
+        } => Some((
+            ActionShell::Plot { player, granted },
+            FoldSubject::ZoneCard(object, None),
         )),
         Action::Foretell { player, object } => Some((
             ActionShell::Foretell { player },
@@ -3769,6 +3827,7 @@ impl Game {
             chosen,
             transforms,
             entered_face_down,
+            plain_face_down_entry: _,
             id: _,
             object: _,
             controller,

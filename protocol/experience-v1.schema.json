@@ -1579,6 +1579,14 @@
             "$ref": "#/$defs/RestrictionView"
           }
         },
+        "saddled_mounts": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
         "summoning_sick": {
           "type": "boolean"
         },
@@ -2372,6 +2380,10 @@
         },
         "attacked": {
           "description": "Declared one or more attackers (raid; CR 508.1). Creatures put onto\nthe battlefield attacking were never declared and do not count.",
+          "type": "boolean"
+        },
+        "attacked_player_or_planeswalker": {
+          "description": "Declared an attacker at a player or a planeswalker (CR 508.1a); an\nattack on a battle or a creature put onto the battlefield attacking\n(CR 508.4) does not count.",
           "type": "boolean"
         },
         "bent": {
@@ -4060,7 +4072,7 @@
           "minimum": 0
         },
         "additional_upkeep_steps": {
-          "description": "Additional upkeep steps to follow the current one (CR 500.9).",
+          "description": "Additional upkeep steps still to come this turn (CR 500.9–10).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

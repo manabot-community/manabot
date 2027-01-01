@@ -23,6 +23,7 @@ JOBS = {
     "frontend",
     "clean_machine_play",
     "engine_budget",
+    "stress_states",
 }
 
 
@@ -159,16 +160,16 @@ def selected(
         (".github/workflows/baseline.yml", {"python_unit", "integration"}),
         ("managym/examples/bench_search.rs", {"rust", "engine_budget"}),
         ("managym/examples/bench_footprint.rs", {"rust"}),
-        ("managym/examples/bench_states.rs", {"rust"}),
-        ("managym/examples/bench_states/msh_history.rs", {"rust"}),
+        ("managym/examples/bench_states.rs", {"rust", "stress_states"}),
+        ("managym/examples/bench_states/msh_history.rs", {"rust", "stress_states"}),
         ("managym/examples/bench_steps.rs", {"rust", "engine_budget"}),
         ("managym/examples/curated/mod.rs", {"rust", "engine_budget"}),
         ("managym/examples/curated/search.rs", {"rust", "engine_budget"}),
         ("managym/perf/baseline.json", {"engine_budget"}),
-        ("managym/perf/stress_states.json", {"python_unit"}),
+        ("managym/perf/stress_states.json", {"python_unit", "stress_states"}),
         ("managym/examples/export_experience_protocol.rs", JOBS),
         ("scripts/engine_budget.py", {"python_unit", "engine_budget"}),
-        ("scripts/stress_states.py", {"python_unit"}),
+        ("scripts/stress_states.py", {"python_unit", "stress_states"}),
         ("scripts/nightly_report.py", {"python_unit"}),
         ("scripts/select_changed_cards.py", {"python_unit"}),
         ("scripts/build_managym_extension.py", {"rust", "python_unit"}),
@@ -542,3 +543,14 @@ def test_all_test_files_are_covered_by_ci_workflows() -> None:
         "Test files whose selected CI jobs do not include an owning job:\n"
         + "\n".join(unselected)
     )
+
+
+def test_selected_jobs_feed_tests_result(ci_jobs: dict) -> None:
+    outputs = ci_jobs["changes"]["outputs"]
+    result = ci_jobs["result"]
+    results = result["steps"][0]["env"]["RESULTS"]
+    for key in JOBS:
+        job = key.replace("_", "-")
+        assert outputs[key] == "${{ steps.classify.outputs." + key + " }}"
+        assert job in result["needs"]
+        assert f" {job}=" + "${{ needs." + job + ".result }}" in " " + results

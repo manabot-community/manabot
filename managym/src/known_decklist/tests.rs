@@ -123,6 +123,40 @@ fn face_down_departure_to_hand_uses_the_owner_and_leaves_only_a_minimum() {
 }
 
 #[test]
+fn pile_choices_expose_the_whole_prefix_only_to_permitted_viewers() {
+    for public in [false, true] {
+        let mut game = game(&[("Island", 30)], &[]);
+        let looked: Vec<_> = game.library_from_top(OWNER).take(3).collect();
+        let face_up = vec![looked[0]];
+        game.suspend_rule_decision(Decision::ChoosePile {
+            player: VIEWER,
+            owner: OWNER,
+            looked: looked.clone(),
+            face_up: face_up.clone(),
+            public,
+            outcome: Default::default(),
+        });
+        let mut prefix = looked;
+        prefix.sort_unstable();
+        assert_eq!(game.view_for_seat(OWNER).library(OWNER), prefix);
+        let expected = if public { prefix } else { face_up };
+        assert_eq!(game.view_for_seat(VIEWER).library(OWNER), expected);
+    }
+}
+
+#[test]
+fn known_decklist_keeps_reveal_distinct_from_another_copy_at_a_known_rank() {
+    let mut game = game(&[("Island", 30)], &[]);
+    let top = game.reveal_library_top(OWNER).unwrap();
+    game.remember_decklist(OWNER, &[top]);
+    assert_eq!(main(&game), counts(&[("Island", 1)]));
+
+    let second = game.library_from_top(OWNER).nth(1).unwrap();
+    game.remember_decklist(OWNER, &[second]);
+    assert_eq!(main(&game), counts(&[("Island", 2)]));
+}
+
+#[test]
 fn face_down_departure_to_library_keeps_the_placed_rank() {
     let mut root = game(&[("Island", 30)], &[]);
     let card = root.library_from_top(OWNER).next().unwrap();

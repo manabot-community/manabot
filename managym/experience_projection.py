@@ -310,6 +310,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "combat_damage_to_players": list(permanent.combat_damage_to_players) or None,
         "damaged_permanents": list(permanent.damaged_permanents) or None,
         "crewed_vehicles": list(permanent.crewed_vehicles) or None,
+        "saddled_mounts": list(permanent.saddled_mounts) or None,
         "chosen_permanents": list(permanent.chosen_permanents) or None,
         "ability_resolutions": list(permanent.ability_resolutions) or None,
         "activation_resolutions": list(permanent.activation_resolutions) or None,
@@ -340,6 +341,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
     """What a player has done this turn, absent facts omitted."""
     values = {
         "attacked": history.attacked,
+        "attacked_player_or_planeswalker": history.attacked_player_or_planeswalker,
         "permanents_sacrificed": history.permanents_sacrificed,
         "land_entered": history.land_entered,
         "cards_drawn": history.cards_drawn,

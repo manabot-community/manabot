@@ -403,17 +403,24 @@ impl Game {
     /// The mana that must be paid for one creature to attack `target`: the
     /// sum of the attack taxes the defending player's permanents and player
     /// effects impose (CR 508.1d), `None` when attacking it is free.
-    /// Planeswalkers and battles are never taxed by "can't attack you"
-    /// (CR 506.2).
+    /// Planeswalkers are taxed only by a static that names them
+    /// (`include_planeswalkers`); battles never are (CR 506.2).
     pub(crate) fn attack_tax(&self, target: AttackTarget) -> Option<ManaCost> {
-        let AttackTarget::Player(defender) = target else {
-            return None;
-        };
         if !self.may_have_attack_tax() {
             return None;
         }
+        let (defender, planeswalker) = match target {
+            AttackTarget::Player(defender) => (defender, false),
+            AttackTarget::Permanent(object) => {
+                let id = self.state.permanent_of(object)?;
+                if !self.characteristics(id).types.is_planeswalker() {
+                    return None;
+                }
+                (self.live_permanent(id).controller, true)
+            }
+        };
         let mut total: Option<ManaCost> = None;
-        if self.state.effects.has_attack_tax() {
+        if !planeswalker && self.state.effects.has_attack_tax() {
             for effect in self.player_effects(defender) {
                 if let crate::state::effect::Modification::AttackTax(cost) = &effect.modification {
                     total = Some(
@@ -425,16 +432,23 @@ impl Game {
             }
         }
         let _ = self.try_for_each_functioning_static(Some(defender), |source, ability| {
-            if let StaticAbility::AttackTax { cost, condition } = ability {
-                if condition.as_ref().is_none_or(|condition| {
-                    self.condition_holds(
-                        condition,
-                        source.controller,
-                        None,
-                        Some(source.object),
-                        None,
-                    )
-                }) {
+            if let StaticAbility::AttackTax {
+                cost,
+                condition,
+                include_planeswalkers,
+            } = ability
+            {
+                if (!planeswalker || *include_planeswalkers)
+                    && condition.as_ref().is_none_or(|condition| {
+                        self.condition_holds(
+                            condition,
+                            source.controller,
+                            None,
+                            Some(source.object),
+                            None,
+                        )
+                    })
+                {
                     total = Some(
                         total
                             .as_ref()
@@ -498,11 +512,24 @@ impl Game {
             }
         };
         let board = self.layer_board();
+        // A player-scoped record (a resolved ability's "can't attack you or
+        // planeswalkers you control this turn") outlives its source and also
+        // reaches creatures that enter later (CR 611.2c).
+        let player_bars = self
+            .player_effects(self.live_permanent(attacker).controller)
+            .any(|record| {
+                record.controller == defender
+                    && record.modification
+                        == crate::state::effect::Modification::Restriction(
+                            Restriction::CantAttackYouOrPlaneswalkers,
+                        )
+            });
         let bars = |restriction| {
             self.restriction_sources(&board, attacker, restriction)
                 .any(|source| self.live_permanent(source).controller == defender)
         };
-        !(bars(Restriction::CantAttackYouOrPlaneswalkers)
+        !(player_bars
+            || bars(Restriction::CantAttackYouOrPlaneswalkers)
             || !planeswalker && bars(Restriction::CantAttackYou))
     }
 
@@ -564,16 +591,21 @@ impl Game {
         };
         let needs_partner =
             lone.is_some_and(|id| self.has_restriction(id, Restriction::CantAttackAlone));
-        let opponent = AttackTarget::Player(self.non_active_player());
-        let owes_tax = target == Some(opponent)
-            || declared.iter().any(|&(_, target)| target == Some(opponent));
+        let owes_tax = target.is_some_and(|t| self.attack_tax(t).is_some())
+            || declared
+                .iter()
+                .any(|&(_, t)| t.is_some_and(|t| self.attack_tax(t).is_some()));
         let needs_untaxed_attack = owes_tax
             && combat
                 .attackers_to_declare
                 .iter()
                 .any(|&id| self.must_attack(id))
             && self.untaxed_attack_exists();
-        (needs_partner || needs_untaxed_attack) && self.attack_tax(opponent).is_some()
+        (needs_partner
+            && self
+                .declaration_targets(self.active_player())
+                .any(|target| self.attack_tax(target).is_some()))
+            || needs_untaxed_attack
     }
 
     // Each candidate already meets its obligation and can pay at this prefix.
@@ -625,17 +657,19 @@ impl Game {
         }
     }
 
-    /// CR 508.1h: once every creature has answered, the active player pays
-    /// the declaration's total attack tax through the resolution payment.
-    /// Each declaration was offered only while the total stayed payable, so
-    /// the payment can't be declined.
-    pub(crate) fn charge_attack_tax(&mut self, active: PlayerId) -> bool {
-        let Some(owed) = self.declared_attack_tax() else {
+    /// CR 508.1h, 509.1d: each declaration was offered only while payable.
+    /// Commit the total once, before suspending for mana choices.
+    pub(super) fn charge_declaration_tax(&mut self, kind: DeclarationKind) -> bool {
+        let (player, owed) = match kind {
+            DeclarationKind::Attackers => (self.active_player(), self.declared_attack_tax()),
+            DeclarationKind::Blockers => (self.non_active_player(), self.declared_block_tax()),
+        };
+        let Some(owed) = owed else {
             return false;
         };
-        self.state.mark_attack_tax_charged();
+        self.state.mark_tax_charged(kind);
         let mut payment = crate::flow::payment::PaymentProgress::new(
-            active,
+            player,
             vec![crate::flow::payment::CostComponent::mana(owed)],
             Vec::new(),
             Vec::new(),
@@ -643,6 +677,77 @@ impl Game {
         payment.committed = true;
         self.suspend_rule_decision(payment.decision());
         true
+    }
+
+    /// Sum of all functioning taxes on one blocker (CR 509.1c).
+    fn block_tax(&self) -> Option<ManaCost> {
+        if !self.may_have_board_feature(BoardFeature::BlockTax) {
+            return None;
+        }
+        let mut total: Option<ManaCost> = None;
+        let _ = self.try_for_each_functioning_static(None, |source, ability| {
+            if let StaticAbility::BlockTax { cost, condition } = ability {
+                if condition.as_ref().is_none_or(|condition| {
+                    self.condition_holds(
+                        condition,
+                        source.controller,
+                        None,
+                        Some(source.object),
+                        None,
+                    )
+                }) {
+                    total = Some(
+                        total
+                            .as_ref()
+                            .map_or_else(|| cost.clone(), |t| t.plus(cost)),
+                    );
+                }
+            }
+            std::ops::ControlFlow::Continue(())
+        });
+        total
+    }
+
+    /// The blockers declared so far this step, each counted once however many
+    /// attackers it blocks (CR 509.1d).
+    fn declared_blocker_count(&self) -> usize {
+        let Some(combat) = self.state.combat.as_ref() else {
+            return 0;
+        };
+        let mut seen: Vec<PermanentId> = Vec::new();
+        for &blocker in combat.attacker_to_blockers.values().flatten() {
+            if !seen.contains(&blocker) {
+                seen.push(blocker);
+            }
+        }
+        seen.len()
+    }
+
+    /// The total block tax owed by the creatures declared so far, `None`
+    /// when blocking is free.
+    fn declared_block_tax(&self) -> Option<ManaCost> {
+        let per = self.block_tax()?;
+        let count = self.declared_blocker_count();
+        (count > 0).then(|| (1..count).fold(per.clone(), |total, _| total.plus(&per)))
+    }
+
+    /// Additional affordable blockers, or None when blocking is free.
+    /// A blocking mana creature can pay its own tax.
+    pub(super) fn block_budget(&self, remaining: usize) -> Option<usize> {
+        let per = self.block_tax()?;
+        let declared = self.declared_blocker_count();
+        let defender = self.non_active_player();
+        let pool = self.pooled_mana(defender);
+        let permissions =
+            crate::flow::payment::CostPermissionContext::from_help(Default::default());
+        let mut owed = (0..declared).fold(per.clone(), |total, _| total.plus(&per));
+        for additional in 0..remaining {
+            if !self.payable_with_help(defender, &pool, &owed, permissions) {
+                return Some(additional);
+            }
+            owed = owed.plus(&per);
+        }
+        Some(remaining)
     }
 
     /// CR 702.154a, 508.1g: once every attacker is declared, the active
@@ -1148,6 +1253,24 @@ impl Game {
     /// attacker it blocked stays blocked (CR 506.4).
     pub(crate) fn still_in_combat(&self, permanent_id: PermanentId) -> bool {
         self.state.permanents[permanent_id].is_some() && !self.is_phased_out(permanent_id)
+    }
+
+    /// Whether an attack at `target` is at `controller` or a planeswalker they
+    /// control; a Battle or another player's planeswalker is not (CR 506.2).
+    pub(crate) fn attack_target_is_player_or_planeswalker(
+        &self,
+        target: AttackTarget,
+        controller: PlayerId,
+    ) -> bool {
+        match target {
+            AttackTarget::Player(player) => player == controller,
+            AttackTarget::Permanent(object) => {
+                self.lookup_current_permanent(object).is_ok_and(|id| {
+                    self.live_permanent(id).controller == controller
+                        && self.characteristics(id).types.is_planeswalker()
+                })
+            }
+        }
     }
 
     /// The attacker this creature blocks, if the attacker is still in combat.

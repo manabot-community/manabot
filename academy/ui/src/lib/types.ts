@@ -280,6 +280,8 @@ export interface PermanentState {
   damaged_permanents?: number[];
   /** The Vehicles it crewed this turn. */
   crewed_vehicles?: number[];
+  /** The Mounts it saddled this turn. */
+  saddled_mounts?: number[];
   /** The permanents it chose, for its linked abilities. */
   chosen_permanents?: number[];
   ability_resolutions?: [number, number][];
@@ -313,6 +315,7 @@ export interface SideboardCard {
 
 export interface PlayerTurnHistory {
   attacked?: boolean;
+  attacked_player_or_planeswalker?: boolean;
   permanents_sacrificed?: number;
   artifacts_sacrificed?: number;
   land_entered?: boolean;

@@ -613,6 +613,8 @@ impl EffectContext<'_, '_> {
             || a.discards_card()
             || a.sacrifice().is_some()
             || a.has_graveyard_exile_cost()
+            || a.has_collect_evidence_cost()
+            || a.has_forage_cost()
         {
             impact -= 1.25;
         }
@@ -1188,7 +1190,7 @@ fn observed_predicate_atoms(
                     InCombat => p.attacking || p.blocking.is_some(),
                     Token => p.is_token,
                     FromBattlefield | Graveyard | Warped => false,
-                    HasDealtDamageThisTurn | Crewed => true,
+                    HasDealtDamageThisTurn | Crewed | Saddled => true,
                     _ => return None,
                 })
             }),

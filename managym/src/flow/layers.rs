@@ -732,6 +732,7 @@ struct SourcePlan {
     cda: bool,
     layers: u16,
     scope: StaticScope,
+    local_type_read: bool,
     creature_subtypes: Option<Box<CreatureSubtypeMatch>>,
     condition: Option<Condition>,
     parts: Vec<(Layer, Operation)>,
@@ -791,6 +792,7 @@ impl SourcePlan {
             cda: false,
             layers: 0,
             scope: StaticScope::This,
+            local_type_read: false,
             creature_subtypes: None,
             condition: None,
             parts: Vec::new(),
@@ -838,6 +840,16 @@ impl SourcePlan {
     fn summarize(mut self) -> Self {
         let mut reads = StateReads::default();
         reads.scope(&self.scope, self.condition.as_ref());
+        // CR 205.3d: subtype eligibility on This reads only its own types.
+        // An AttachedTo condition can independently read the host's types.
+        self.local_type_read = matches!(self.scope, StaticScope::This)
+            && reads.facts.fields() & CARD_TYPES == 0
+            && self.parts.iter().all(|(_, op)| {
+                matches!(
+                    op,
+                    Operation::Modify(Modification::RemoveTypes(_) | Modification::AddSubtypes(_))
+                )
+            });
         let mut layers = 0u16;
         for (part_layer, operation) in &self.parts {
             layers |= part_layer.bit();
@@ -846,9 +858,9 @@ impl SourcePlan {
                 Operation::AttachedActivated { ability, .. } => {
                     reads.merge_state(mana_ability_reads(ability).unwrap_or_default())
                 }
-                Operation::InheritedActivated { source, predicate } => {
-                    reads.inherited_abilities(*source, predicate)
-                }
+                Operation::InheritedActivated {
+                    source, predicate, ..
+                } => reads.inherited_abilities(*source, predicate),
                 _ => {}
             }
         }
@@ -1122,6 +1134,7 @@ enum Operation<N = EffectValue> {
     InheritedActivated {
         source: InheritedAbilitySource,
         predicate: CardPredicate,
+        once_each_turn: bool,
     },
 }
 // Intermediate fields that instructions can read or change. State-only reads
@@ -2921,12 +2934,18 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .distinct_permanent_names(self.controller, predicate, self.source, usize::MAX)
     }
 
-    fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize {
+    fn entered_permanents(
+        &self,
+        predicate: &CardPredicate,
+        another: bool,
+        except: Option<ObjectId>,
+    ) -> usize {
         let source = self.source.map(|source| source.object);
         let history = self.eval.input.game().matching_entries(
             self.controller,
             source,
             another,
+            except,
             predicate,
             |object, entered_as| match entered_as {
                 Some(lki) => matches_departure(
@@ -2970,11 +2989,10 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .count()
     }
 
-    fn spells_cast(&self, predicate: &CardPredicate, who: Actor, another: bool) -> usize {
+    fn spells_cast(&self, predicate: &CardPredicate, seat: PlayerId, another: bool) -> usize {
         let excluded = self.source.map(|source| source.object).filter(|_| another);
         self.eval.input.game().spells_cast_this_turn(
-            self.controller,
-            who,
+            seat,
             predicate,
             excluded,
             Asker::if_present(self.source.map(|source| source.object)),
@@ -3144,7 +3162,15 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 return false;
             }
             let writer = &nodes[pending[b]];
-            if a == b || read_fields(node) & writes[b] == 0 || node.cda(seeds) != writer.cda(seeds)
+            let overlap = read_fields(node) & writes[b];
+            if a == b || overlap == 0 || node.cda(seeds) != writer.cda(seeds) {
+                return false;
+            }
+            if overlap == CARD_TYPES
+                && node.plan(seeds).is_some_and(|plan| plan.local_type_read)
+                && !instructions[ranges[b].clone()]
+                    .iter()
+                    .any(|i| Some(i.target) == node.source_permanent())
             {
                 return false;
             }
@@ -3182,6 +3208,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             && layer == Layer::Type
             && pending.iter().enumerate().all(|(slot, &index)| {
                 match nodes[index].resolved_modification() {
+                    Some(Modification::BecomeCreature) => true,
                     Some(Modification::AddTypes(types)) => types.as_slice() == [CardType::Creature],
                     Some(Modification::AddSubtypes(types)) => {
                         ranges[slot].is_empty() && types.iter().all(|s| s.is_creature_type())
@@ -3943,6 +3970,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     mana_spent: None,
                     colors: crate::state::mana::Color::bits(&self.view(id).colors),
                     attached: self.input.permanent(id).attached_object(),
+                    grantor: None,
                 });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
@@ -4151,6 +4179,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         different_name,
                     },
                 predicate,
+                ..
             } = &plan.parts[instruction.part].1
             else {
                 return false;
@@ -4376,6 +4405,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         different_name,
                     },
                 predicate,
+                once_each_turn,
             } => {
                 let mut activated = Vec::new();
                 for donor in
@@ -4388,14 +4418,16 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         if activated.is_empty() {
                             activated.reserve(self.live.len());
                         }
-                        activated.push(EffectiveActivation {
+                        let mut donated_ability = EffectiveActivation {
                             slot,
                             acquired: Some(AbilityGrant {
                                 key: donated,
                                 attachment: ability.acquired.and_then(|grant| grant.attachment),
                             }),
                             ..ability
-                        });
+                        };
+                        donated_ability.ability.restrictions.once_each_turn |= *once_each_turn;
+                        activated.push(donated_ability);
                     }
                 }
                 if !activated.is_empty() {
@@ -4404,7 +4436,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
                 }
             }
-            Operation::InheritedActivated { source, predicate } => {
+            Operation::InheritedActivated {
+                source,
+                predicate,
+                once_each_turn,
+            } => {
                 let game = self.input.game();
                 // Fixed mana abilities are activated abilities too (CR 605.1a).
                 let mut activated = Vec::new();
@@ -4447,6 +4483,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                                     .filter(|ability| ability.zone == ActivationZone::Battlefield)
                                     .map(|mut ability| {
                                         ability.acquired = set;
+                                        ability.ability.restrictions.once_each_turn |=
+                                            *once_each_turn;
                                         ability
                                     }),
                             );
@@ -4937,11 +4975,13 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure
         | StaticAbility::LookAtLibraryTop
+        | StaticAbility::PlotLibraryTop
         | StaticAbility::RevealLibraryTop
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
         | StaticAbility::CreatureRule { .. }
         | StaticAbility::AttackTax { .. }
+        | StaticAbility::BlockTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::IgnoreHexproof(_)
         | StaticAbility::SuppressWardTriggers(_)
@@ -5031,7 +5071,9 @@ fn build_source_plan(
         StaticAbility::TypeGrant(g) => {
             plan.scope = g.scope.clone();
             plan.condition = g.condition.clone();
-            add(Layer::Type, Modification::AddTypes(g.types.clone()));
+            if !g.types.is_empty() {
+                add(Layer::Type, Modification::AddTypes(g.types.clone()));
+            }
             add(Layer::Type, Modification::AddSubtypes(g.subtypes.clone()));
         }
         StaticAbility::KeywordGrant(g) => {
@@ -5106,6 +5148,7 @@ fn build_source_plan(
             source,
             predicate,
             scope,
+            once_each_turn,
         } => {
             plan.scope = scope.clone();
             plan.parts.push((
@@ -5113,6 +5156,7 @@ fn build_source_plan(
                 Operation::InheritedActivated {
                     source: *source,
                     predicate: predicate.clone(),
+                    once_each_turn: *once_each_turn,
                 },
             ));
         }
@@ -5336,6 +5380,20 @@ impl DerivedStatus<'_> {
         }
     }
 
+    fn has_activated_ability(&self) -> bool {
+        match self {
+            Self::Live { view, .. } | Self::Entering { view, .. } => view.has_activations(),
+            Self::Departed { .. } => false,
+        }
+    }
+
+    fn has_unearth(&self) -> bool {
+        match self {
+            Self::Live { view, .. } | Self::Entering { view, .. } => view.has_unearth(),
+            Self::Departed { .. } => false,
+        }
+    }
+
     fn has_disguise(&self) -> bool {
         match self {
             Self::Live { view, .. } | Self::Entering { view, .. } => view.has_disguise(),
@@ -5459,6 +5517,15 @@ impl DerivedStatus<'_> {
     fn crewed_vehicle(&self, vehicle: ObjectId) -> bool {
         match self {
             Self::Live { game, object, .. } => game.state.turn.crewed_by(*object, vehicle),
+            Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
+    /// Whether the permanent saddled `mount` this turn; departed and
+    /// entering objects never did.
+    fn saddled_mount(&self, mount: ObjectId) -> bool {
+        match self {
+            Self::Live { game, object, .. } => game.state.turn.saddled_by(*object, mount),
             Self::Entering { .. } | Self::Departed { .. } => false,
         }
     }
@@ -5607,6 +5674,8 @@ impl PredicateTarget for CharacteristicView<'_> {
             Adventure => self.derived.has_adventure(),
             NoAbilities => !self.derived.has_abilities(self.statics_present),
             Disguise => self.derived.has_disguise(),
+            Unearth => self.derived.has_unearth(),
+            HasActivatedAbility => self.derived.has_activated_ability(),
             Attacked => {
                 matches!(self.derived,DerivedStatus::Live{game,object,..} if game.state.turn.attack_count(object)>0)
             }
@@ -5615,6 +5684,9 @@ impl PredicateTarget for CharacteristicView<'_> {
             Crewed => source
                 .and_then(|s| s.object)
                 .is_some_and(|vehicle| self.derived.crewed_vehicle(vehicle)),
+            Saddled => source
+                .and_then(|s| s.object)
+                .is_some_and(|mount| self.derived.saddled_mount(mount)),
             Equipped => self.equipped.unwrap_or_else(|| self.derived.equipped()),
             Enchanted => self.enchanted.unwrap_or_else(|| self.derived.enchanted()),
             EnchantedByYou => source.and_then(|s| s.controller).is_some_and(|you| {
@@ -5662,6 +5734,7 @@ fn turn_entry_thresholds_count_arrivals_after_replacements() {
     let another = EffectValue::PermanentsEnteredThisTurn {
         predicate: Box::new(CardPredicate::creature()),
         another: true,
+        except_triggering: false,
     };
     for (moment, prior, expected) in [
         (EntryMoment::Replacement, false, 0),

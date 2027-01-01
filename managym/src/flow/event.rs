@@ -31,6 +31,16 @@ impl From<ObjectEventRef> for crate::experience::ObjectRenderId {
     }
 }
 
+/// One permanent's total damage in a damage batch (CR 510.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DamagedPermanent {
+    pub object: ObjectId,
+    pub amount: i32,
+    pub combat: bool,
+    /// CR 120.4a.
+    pub excess: u32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum EventSubject {
     Object(ObjectEventRef),
@@ -143,6 +153,10 @@ pub enum GameEvent {
         /// such as Mayhem find this graveyard arrival).
         #[serde(skip)]
         madness_fallback: bool,
+        /// Exiled during its controller's craft activation, including by a
+        /// mana ability used to pay for it (CR 702.167a, 605.3a).
+        #[serde(skip)]
+        craft_material: bool,
         /// The card arrived face down: its identity is not public.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
@@ -167,6 +181,14 @@ pub enum GameEvent {
         /// (CR 115.1, 115.9c), read while the spell is still on the stack.
         #[serde(skip)]
         only_target: bool,
+        /// Damage beyond the lethal amount, read before it was marked
+        /// (CR 120.4a); zero for a player and for a noncreature permanent.
+        #[serde(skip)]
+        excess: u32,
+        /// A creature recipient's toughness as the damage was dealt
+        /// (CR 120.3); `None` for a player or a noncreature permanent.
+        #[serde(skip)]
+        recipient_toughness: Option<i32>,
     },
     LifeChanged {
         player: PlayerId,
@@ -468,9 +490,12 @@ pub enum GameEvent {
     PermanentDealtDamage {
         object: ObjectId,
         amount: i32,
-        /// All of it was combat damage: one combat damage step's batch.
+        /// Every permanent dealt damage in the same batch, in order, and this
+        /// one's position, for "one or more" triggers (CR 603.2c).
         #[serde(skip)]
-        combat: bool,
+        batch: Arc<[DamagedPermanent]>,
+        #[serde(skip)]
+        index: usize,
     },
     /// A player played a land or cast a spell from exile; `exiled` is the
     /// card's exile appearance, which linked abilities name (CR 607.2a).
@@ -562,6 +587,12 @@ pub enum GameEvent {
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         x: u8,
     },
+    /// A card in exile became plotted (CR 702.170a).
+    CardPlotted {
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        object: ObjectId,
+        owner: PlayerId,
+    },
     /// The same permanent with its face revealed (CR 708.8).
     PermanentTurnedFaceUp {
         permanent: PermanentId,
@@ -583,6 +614,12 @@ pub enum GameEvent {
     PermanentAttached {
         attachment: PermanentId,
         host: PermanentId,
+    },
+    /// A player discovered `value` (CR 701.57a–b), after the card was cast or
+    /// put into hand and the rest went to the bottom.
+    Discovered {
+        player: PlayerId,
+        value: u32,
     },
     Investigated {
         player: PlayerId,
@@ -612,6 +649,10 @@ pub enum GameEvent {
         permanent: PermanentId,
         amount: i32,
     },
+    /// A Mount that was not saddled became saddled (CR 702.171b).
+    PermanentSaddled {
+        permanent: PermanentId,
+    },
     RingTempted {
         player: PlayerId,
         bearer: Option<ObjectId>,
@@ -625,12 +666,20 @@ pub enum GameEvent {
     GaveGift {
         player: PlayerId,
     },
+    /// `explorer` finished exploring (CR 701.44a) under `controller`'s last
+    /// known control (CR 701.44c). `revealed` is the card that explore
+    /// revealed, if any (CR 701.44d).
+    Explored {
+        explorer: ObjectId,
+        controller: PlayerId,
+        revealed: Option<ObjectId>,
+    },
 }
 
 const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
 
-/// The trigger index reserves bits 60–63 for entry and state triggers.
-pub(super) const FIRST_RESERVED_TRIGGER_BIT: u64 = 60;
+/// The trigger index reserves the next four bits for entry and state triggers.
+pub(super) const FIRST_RESERVED_TRIGGER_BIT: u64 = 62;
 
 /// Only kinds used by trigger conditions occupy trigger index bits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -676,6 +725,7 @@ pub enum EventKind {
     CardsDiscarded,
     BlocksAssigned,
     CardCycled,
+    CardPlotted,
     PermanentTransformed,
     ControlChanged,
     CrewsOrSaddles,
@@ -685,6 +735,7 @@ pub enum EventKind {
     PermanentTurnedFaceUp,
     PermanentAttached,
     DoorUnlocked,
+    Discovered,
     Investigated,
     Foraged,
     CollectedEvidence,
@@ -693,8 +744,10 @@ pub enum EventKind {
     BecameMonstrous,
     CreatureEnlisted,
     GaveGift,
+    PermanentSaddled,
+    Explored,
 
-    // The explicit discriminant makes Rust reject indexed kinds that reach bit 60.
+    // The explicit discriminant prevents indexed kinds from using reserved bits.
     CardRevealed = FIRST_RESERVED_TRIGGER_BIT as isize,
     SpellResolved,
     SpellCountered,
@@ -768,6 +821,7 @@ impl GameEvent {
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
             GameEvent::CardCycled { .. } => EventKind::CardCycled,
+            GameEvent::CardPlotted { .. } => EventKind::CardPlotted,
             GameEvent::BlocksAssigned(_) => EventKind::BlocksAssigned,
             GameEvent::AttackersUnblocked { .. } => EventKind::AttackersUnblocked,
             GameEvent::BlockersDeclared { .. } => EventKind::BlockersDeclared,
@@ -777,13 +831,16 @@ impl GameEvent {
             GameEvent::LastCounterRemoved { .. } => EventKind::LastCounterRemoved,
             GameEvent::ClassLevelGained { .. } => EventKind::ClassLevelGained,
             GameEvent::BecameMonstrous { .. } => EventKind::BecameMonstrous,
+            GameEvent::PermanentSaddled { .. } => EventKind::PermanentSaddled,
             GameEvent::CreatureEnlisted { .. } => EventKind::CreatureEnlisted,
+            GameEvent::Explored { .. } => EventKind::Explored,
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
             GameEvent::ManifestedDread { .. } => EventKind::ManifestedDread,
             GameEvent::Connived { .. } => EventKind::Connived,
             GameEvent::RingTempted { .. } => EventKind::RingTempted,
+            GameEvent::Discovered { .. } => EventKind::Discovered,
             GameEvent::Investigated { .. } => EventKind::Investigated,
             GameEvent::Foraged { .. } => EventKind::Foraged,
             GameEvent::CollectedEvidence { .. } => EventKind::CollectedEvidence,

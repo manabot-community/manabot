@@ -288,16 +288,17 @@ impl HistoryFold {
                 history[owner.0].permanents_returned_to_hand +=
                     u16::from(left && to == ZoneType::Hand);
                 if to == ZoneType::Graveyard {
-                    history[owner.0].descended += u16::from(
-                        card.is_card()
-                            && from.is_some_and(|zone| zone != to)
-                            && game.state.objects[object_id.slot()].types.is_permanent(),
-                    );
-                    history[owner.0].creature_cards_put_into_graveyard += u16::from(
-                        card.is_card()
-                            && from.is_some_and(|zone| zone != to)
-                            && game.state.objects[object_id.slot()].types.is_creature(),
-                    );
+                    // CR 700.11, 712.8a, 715.4: read the card's graveyard face,
+                    // not a later transformed or copy appearance in the same slot.
+                    let graveyard_face = card.retained_base().1;
+                    let graveyard_types = graveyard_face
+                        .face_in(ZoneType::Graveyard)
+                        .map_or(graveyard_face.types, |face| face.types);
+                    let moved_card = card.is_card() && from.is_some_and(|zone| zone != to);
+                    history[owner.0].descended +=
+                        u16::from(moved_card && graveyard_types.is_permanent());
+                    history[owner.0].creature_cards_put_into_graveyard +=
+                        u16::from(moved_card && graveyard_types.is_creature());
                     self.graveyard.push((
                         object_id,
                         GraveyardArrival::from_move(from, discarded || madness_fallback),
@@ -314,6 +315,8 @@ impl HistoryFold {
                 amount,
                 combat,
                 only_target: _,
+                excess: _,
+                recipient_toughness: _,
             } => {
                 if amount == 0 {
                     return Err("zero DamageDealt".into());
@@ -647,6 +650,8 @@ impl TurnHistory {
                 creature_cards_put_into_graveyard: actual.creature_cards_put_into_graveyard,
                 // Trigger-only GameEvent::CrimeCommitted is not in game.state.events.
                 crimes_committed: 0,
+                // Declared-attack target kinds are not in the ledger fold.
+                attacked_player_or_planeswalker: false,
                 // Face-down entry and turn-face-up are not in the ledger.
                 face_down_permanents_entered: 0,
                 permanents_turned_face_up: 0,
@@ -1046,6 +1051,8 @@ mod tests {
                     amount: 0,
                     combat: false,
                     only_target: false,
+                    excess: 0,
+                    recipient_toughness: None,
                 },
                 "zero DamageDealt",
             ),
@@ -1183,6 +1190,59 @@ mod tests {
             game.step(pass).unwrap();
         }
         assert_eq!(game.visible_step(), StepKind::CombatDamage);
+        check_history_views(&game, &baseline).unwrap();
+    }
+
+    #[test]
+    fn graveyard_arrival_reads_front_face_after_transformed_return() {
+        let decks = [
+            PlayerConfig::new(
+                "one",
+                [
+                    ("Forest".into(), 24),
+                    ("Ojer Kaslem, Deepest Growth".into(), 1),
+                ]
+                .into(),
+            ),
+            PlayerConfig::new("two", [("Forest".into(), 24)].into()),
+        ];
+        let mut game = Game::new(Vec::from(decks), 24301, true);
+        game.keep_opening_hands();
+        game.edit_game_state(&[GameStateEdit::MoveToBattlefield {
+            player: 0,
+            name: "Ojer Kaslem, Deepest Growth".into(),
+            zone: None,
+            controller: None,
+            ready: true,
+            tapped: false,
+            attached_to: None,
+        }])
+        .unwrap();
+        let baseline = LifeBaseline::capture(&game);
+        let ojer = game
+            .iter_battlefield_permanents(PlayerId(0))
+            .find(|&id| {
+                game.state.permanents[id]
+                    .as_ref()
+                    .is_some_and(|p| game.state[p.object].name == "Ojer Kaslem, Deepest Growth")
+            })
+            .expect("Ojer Kaslem on battlefield");
+        let object = game.state.permanents[ojer].as_ref().unwrap().object;
+        let buried = game.move_object(object, ZoneType::Graveyard);
+        let appearance = game.latest_appearance(buried).unwrap();
+        let entry = ZoneEntry {
+            profile: SpellProfile::BackFace,
+            tapped: true,
+            ..Default::default()
+        };
+        let returned = game
+            .move_object_with_entry(appearance, ZoneType::Battlefield, entry)
+            .expect("Ojer Kaslem returns transformed");
+        assert!(game.state[returned.arrival.into_id()].types.is_land());
+        assert_eq!(
+            game.state.turn.history[0].creature_cards_put_into_graveyard,
+            1
+        );
         check_history_views(&game, &baseline).unwrap();
     }
 }

@@ -437,6 +437,8 @@ def _turn_history(player: managym.Player) -> str:
     parts = []
     if history.attacked:
         parts.append("attacked")
+    if history.attacked_player_or_planeswalker:
+        parts.append("attacked a player or planeswalker")
     if count := history.permanents_sacrificed:
         parts.append(f"sacrificed {count} permanent{'' if count == 1 else 's'}")
     if history.land_entered:
@@ -714,6 +716,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "Suspected": "suspected (menace, can't block)",
         "NothingCanBeCountered": "spells and abilities can't be countered",
         "AttackRequirement": "attacks the chosen player if able",
+        "BlockRequirement": "blocks the chosen attacker if able",
         "EachCreatureAttacksAndAvoidsController": (
             "each creature attacks a player other than the effect's controller if able"
         ),
@@ -1806,6 +1809,8 @@ class _Renderer:
             parts.append(f"dealt damage to {self.name(target)} this turn")
         for vehicle in permanent.crewed_vehicles:
             parts.append(f"crewed {self.name(vehicle)} this turn")
+        for mount in permanent.saddled_mounts:
+            parts.append(f"saddled {self.name(mount)} this turn")
         for chosen in permanent.chosen_permanents:
             parts.append(f"chose {self.name(chosen)}")
         if permanent.dealt_damage_this_turn:
@@ -1887,6 +1892,7 @@ class _Renderer:
             "ControllersNextTurn": "during its controller's next turn: ",
             "YourNextUntapStep": "through its record controller's next untap step: ",
             "WhileSourceTapped": "while its source remains tapped: ",
+            "WhileAffectedTapped": "while it remains tapped: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
             "WhileSuspected": "for as long as it's suspected: ",
             "EndOfCombat": "until end of combat: ",
