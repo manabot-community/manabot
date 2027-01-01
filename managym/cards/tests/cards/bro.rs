@@ -3510,6 +3510,55 @@ mod bro_spells {
     }
 
     #[test]
+    fn defabricate_counters_a_triggered_ability_without_exiling_anything() {
+        use crate::support::play::{resolve_top, spend_colorless};
+        let mut s = five_color_setup(&["Defabricate", "Simian Simulacrum", "Gray Ogre"]);
+        auto(&mut s);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "3");
+        cast(&mut s, "Simian Simulacrum");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let trigger = s.game().state.stack_objects.last().unwrap().id();
+        s.set_player_mana_pool(0, "1U");
+        cast(&mut s, "Defabricate");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::StackAbility(trigger)));
+        drain(&mut s);
+        assert_eq!(
+            crate::support::inspect::counters_of(
+                &s,
+                ogre,
+                managym::state::permanent::CounterKind::PlusOnePlusOne
+            ),
+            0
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+    }
+
+    #[test]
+    fn fog_of_war_prevents_combat_damage_from_small_creatures_only() {
+        use crate::support::play::attack_with;
+        use managym::flow::turn::StepKind;
+        let combat = |attacker: &str| {
+            let mut s = five_color_setup(&["Fog of War", attacker]);
+            auto(&mut s);
+            let id = s.force_permanent_on_battlefield(0, attacker);
+            crate::support::game::clear_summoning_sickness(&mut s, id);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, id);
+            s.set_player_mana_pool(0, "2G");
+            cast(&mut s, "Fog of War");
+            drain(&mut s);
+            s.advance_to_active_step(0, StepKind::EndOfCombat);
+            s.life(1)
+        };
+        assert_eq!(combat("Gray Ogre"), 20);
+        assert_eq!(combat("Craw Wurm"), 14);
+    }
+
+    #[test]
     fn involuntary_cooldown_taps_and_stuns_up_to_two_targets_twice_each() {
         use crate::support::inspect::counters_of;
         use managym::state::permanent::CounterKind;
