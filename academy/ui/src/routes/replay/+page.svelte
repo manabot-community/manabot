@@ -500,8 +500,7 @@
     // The address, then what was last chosen here, then the recording's default (both hands in a Watch).
     const view = params.get('view');
     replayStore.reveal = view !== null ? view === 'spectator' : saved.reveal ?? null;
-    await replayStore.open(id, position ?? (review ? undefined : saved.key));
-    if (review && !position && replayStore.selected !== 0) await replayStore.seek(0);
+    await replayStore.open(id, position || (review ? null : saved.key));
     const near = params.get('near') ?? (saved.near === undefined ? null : String(saved.near));
     perspective = perspectiveOf(near, replayStore.index ?? { players: [] });
     if (replayStore.index?.arena_ask) {

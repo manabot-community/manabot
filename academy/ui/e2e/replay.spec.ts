@@ -1,30 +1,32 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// The replay route once had a frozen-DOM bug (a legacy component reading a
-// runes store): the recording list, board and position counter never updated
-// after the initial render. Runs after play.spec.ts (single
-// worker, alphabetical order), which plays a game to completion so at least
-// one trace exists.
+async function openGameFromHistory(page: Page) {
+  // Record a short, repeatable prefix with a visible board change. History can
+  // also contain freshly started games that have only one replay position.
+  await page.goto('/?hero=ur_lessons&villain=gw_allies');
+  await expect(page.getByTestId('connection-badge')).toHaveText('connected');
+  await page.getByTestId('opponent-select').selectOption('passive');
+  await page.getByRole('combobox', { name: 'Deal mode', exact: true }).selectOption('repeat');
+  await page.getByLabel('Seed', { exact: true }).fill('11');
+  await page.getByRole('button', { name: 'Start game', exact: true }).click();
+  await page.getByTestId('action-option').filter({ hasText: 'Keep hand' }).click();
+  await page.locator('[data-testid="action-option"][data-action-type="PRIORITY_PLAY_LAND"]').first().click();
+  const board = page.getByTestId('game-board');
+  await expect(board.getByTestId('board-card').first()).toBeVisible();
+  const game = new URL(page.url()).searchParams.get('game');
+  expect(game).toBeTruthy();
+
+  await page.goto(`/games?q=${encodeURIComponent(game!)}`);
+  await page.getByRole('link', { name: `Replay game ${game}`, exact: true }).click({ timeout: 15_000 });
+  await expect(board).toBeVisible({ timeout: 15_000 });
+  return board;
+}
 
 test('replay lists recordings and steps through positions on the board', async ({ page }) => {
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
-  await page.goto('/games');
-
-  // The recording list is fetched after mount; a frozen DOM would show the
-  // initial empty state forever. The newest readable recording opens on the
-  // table.
-  const links = page.getByTestId('game-history-replay');
-  await expect(links.first()).toBeVisible({ timeout: 15_000 });
-  const hrefs = await links.evaluateAll(anchors => anchors.map(anchor => anchor.getAttribute('href')!));
-  const board = page.getByTestId('game-board');
-  for (const href of hrefs.slice(0, 10)) {
-    await page.goto(href);
-    await expect(board.or(page.getByRole('alert'))).toBeVisible({ timeout: 15_000 });
-    if (await board.isVisible()) break;
-  }
-  await expect(board).toBeVisible();
+  const board = await openGameFromHistory(page);
 
   const positionCounter = page.getByTestId('position-counter');
   await expect(positionCounter).toHaveText(/Position \d+ \/ \d+/);
@@ -59,17 +61,7 @@ test('replay animate mode walks move beats with the table walk bar and returns c
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/games');
-  const links = page.getByTestId('game-history-replay');
-  await expect(links.first()).toBeVisible({ timeout: 15_000 });
-  const hrefs = await links.evaluateAll(anchors => anchors.map(anchor => anchor.getAttribute('href')!));
-  const board = page.getByTestId('game-board');
-  for (const href of hrefs.slice(0, 10)) {
-    await page.goto(href);
-    await expect(board.or(page.getByRole('alert'))).toBeVisible({ timeout: 15_000 });
-    if (await board.isVisible()) break;
-  }
-  await expect(board).toBeVisible();
+  await openGameFromHistory(page);
 
   const stepBtn = page.locator('[data-testid=replay-mode] [data-mode=step]');
   const animateBtn = page.locator('[data-testid=replay-mode] [data-mode=animate]');
@@ -199,13 +191,29 @@ test('the review slide-over stays above the game result', async ({ page }) => {
 });
 
 test('a shared review reopens the selected decision and plays on from there', async ({ page }) => {
+  const openedPositions: string[] = [];
+  page.on('request', request => {
+    const match = new URL(request.url()).pathname.match(/^\/api\/traces\/[^/]+\/positions\/([^/]+)$/);
+    if (match) openedPositions.push(decodeURIComponent(match[1]));
+  });
   const sheet = await openSampleReview(page);
   const playOn = page.getByTestId('play-on');
-  await expect(playOn).toHaveAttribute('href', /event=1$/);
-  await page.getByRole('button', { name: 'Next decision', exact: true }).click();
-  await expect(playOn).toHaveAttribute('href', /event=4$/);
+  await expect(page.getByTestId('position-counter')).toHaveText(/^Position 1 \/ \d+$/);
+  await expect(page).toHaveURL(url => url.searchParams.has('position'));
+  expect(openedPositions).toEqual([new URL(page.url()).searchParams.get('position')]);
+  // Manabot kept first. The first playable human choice is one jump from Home.
+  await expect(playOn).toHaveCount(0);
+  const nextDecision = page.getByRole('button', { name: 'Next decision', exact: true });
+  await nextDecision.click();
+  await expect(playOn).toBeVisible();
+  const firstDecision = await playOn.getAttribute('href');
+  await nextDecision.click();
+  await expect(playOn).not.toHaveAttribute('href', firstDecision!);
   await expect(playOn).toBeVisible();
   const decision = await playOn.getAttribute('href');
+  const event = new URL(decision!, page.url()).searchParams.get('event');
+  expect(event).toMatch(/^\d+$/);
+  await expect(page).toHaveURL(url => url.searchParams.get('position') === `choice:${event}`);
   const current = new URL(page.url());
   await sheet.getByRole('button', { name: 'Copy link' }).click();
   await expect(sheet.getByRole('button', { name: 'Copied' })).toBeVisible();
@@ -216,7 +224,6 @@ test('a shared review reopens the selected decision and plays on from there', as
   });
 
   await page.keyboard.press('Home');
-  // Home includes Manabot's opening keep, before the human's first decision.
   await expect(playOn).toHaveCount(0);
   await page.goto(link.href);
   await expect(sheet).toBeVisible();

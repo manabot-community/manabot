@@ -54,7 +54,8 @@ export class ReplayStore {
     return index;
   }
 
-  async open(id: string, key?: string): Promise<void> {
+  /** A null key opens the first position. An omitted key opens the first choice. */
+  async open(id: string, key?: string | null): Promise<void> {
     const generation = ++this.generation;
     this.stopWorkPoll();
     ++this.sourceGeneration;
@@ -64,7 +65,9 @@ export class ReplayStore {
       if (generation !== this.generation) return;
       this.index = index;
       this.reveal ??= index.watch;
-      const selected = key ? index.positions.findIndex(position => position.key === key) : Math.max(0, index.positions.findIndex(position => position.kind === 'choice'));
+      let selected = 0;
+      if (key) selected = index.positions.findIndex(position => position.key === key);
+      else if (key !== null) selected = Math.max(0, index.positions.findIndex(position => position.kind === 'choice'));
       if (selected < 0) { this.error = 'Saved position is unavailable. Select an available position.'; this.busy = false; return; }
       await this.seek(selected);
     } catch (reason) { if (generation === this.generation) this.fail(reason); }
