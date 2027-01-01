@@ -53,3 +53,5 @@
 19. Pass 3 review confirmed the parent schedule from config.json and attempts/2478.json at ab5398067400. Use the continuation value at iteration 2501, as in credit_assignment_forks, so progress is 2500/3999. This supersedes #7's number and #18's approximate denominator. Retain the requested AdamW choice pending pre-launch review.
 20. All three $2.50 quotes were refused at $1.09/hour. The scheduler uses 5h + 900s startup = 5.25h, implying $2.86125 each when paired. #17 supersedes #13's cap. Do not shorten the run or change the cap to force a quote.
 21. Keep published baseline.json intact as the original receipt. Verify the new scoring environment against it in a separate local track and record both sets of tournament IDs in the report if they differ.
+
+22. Compress treats the three declared arms and the documented four-set mix as the supported roster choices. Keep the frozen census, event capture CLI, receipts, job configs and scoring labels. Use a single admission result for split selection and roster construction. Compare serialized offline seatings before and after, without replaying the historical MLX evidence under a new scoring digest.

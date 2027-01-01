@@ -115,7 +115,15 @@ Passes when:
 
 ## Review targets
 
-- Decision pass 3 complete in `7aab976d8c` — confirmed the saved parent iteration schedule (continuation tau 0.00726433), added matched and endpoint H2H, verified 768 MLX winners and all four clips despite seven differing trajectories (72,980 decisions on replay), and recorded all three L40S refusals at $1.09/h ($2.86125/seed for 5.25h including startup vs $2.50 cap). No rentals. Keep launch on hold until fitting quotes and approval of #7 and #16. See `experiments/reports/standard_warm_start.md`.
+None open. Built review of `7aab976d8c` (2026-12-31) found all three prior targets met:
+
+- `PARENT_TAU` is derived from the parent's 4,000-update iteration schedule (`0.1 / (1 + 2500/3999 * 9999)^0.3 = 0.00726433`) and the test asserts the derivation.
+- Arm-vs-arm plays both clocks per seed pair (`train-{matched,endpoint}-h2h-*`, 3 pairs x 2 seeds x 64 deals each), with report curves for both.
+- `max_usd=2.50` x 6 = $15.00; all three `rp-l40s-p2` quotes refused at $1.09/h (5.25 h priced, $2.86125 per run) and recorded in the report. No rentals.
+
+Checked at HEAD: 9 targeted tests pass, `public_api.py check` matches, `etude check` validates six jobs. No new concept since the last page, so `concept-review.page.html` stands.
+
+Launch stays on hold for a person: a fitting quote, plus approval of `questions.md` #7 (hold `tau`) and #16 (AdamW decay).
 
 ## Deferred findings
 
