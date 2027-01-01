@@ -2154,6 +2154,24 @@ mod noncreature_permanents_1 {
         assert!(!cant_block_sources(&s, theirs).is_empty());
     }
 
+    /// Gaining control of an enchanted opponent's creature flips Mishra's
+    /// Domination from its can't-block rider to the +2/+2 bonus.
+    #[test]
+    fn mishras_domination_flips_when_control_of_the_creature_changes() {
+        let mut s = five_color_setup(&["Mishra's Domination", "Gray Ogre", "Act of Treason"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let base = pt(&s, theirs);
+        enchant_with(&mut s, "Mishra's Domination", "1R", theirs);
+        assert!(!cant_block_sources(&s, theirs).is_empty());
+        s.set_player_mana_pool(0, "2R");
+        crate::support::play::cast(&mut s, "Act of Treason");
+        crate::support::play::spend_colorless(&mut s);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert_eq!(pt(&s, theirs), (base.0 + 2, base.1 + 2));
+        assert!(cant_block_sources(&s, theirs).is_empty());
+    }
+
     #[test]
     fn prison_sentence_stops_attacks_and_scries() {
         let mut s = five_color_setup(&["Prison Sentence", "Gray Ogre"]);
@@ -2281,6 +2299,37 @@ mod noncreature_permanents_1 {
         assert_eq!(pt(&s, ogre_id).0, 3);
         assert!(keywords(&s, ogre_id).has(Keyword::Menace));
         let _ = (move_and_settle, ZoneType::Hand);
+    }
+
+    #[test]
+    fn dredging_claw_may_decline_to_attach() {
+        use crate::support::game::plant_in_graveyard;
+        use crate::support::play::settle_answering_may;
+        let mut s = five_color_setup(&["Dredging Claw", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Dredging Claw");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        settle_answering_may(&mut s, false);
+        let ogre_id = permanent_named(&s, "Gray Ogre");
+        assert!(!keywords(&s, ogre_id).has(Keyword::Menace));
+        assert_eq!(pt(&s, ogre_id).0, 2);
+    }
+
+    #[test]
+    fn dredging_claw_ignores_a_creature_entering_from_the_opponents_graveyard() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s = five_color_setup(&["Dredging Claw", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Dredging Claw");
+        let card = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        crate::support::play::move_and_settle(
+            &mut s,
+            card,
+            managym::state::zone::ZoneType::Battlefield,
+        );
+        let ids = s.battlefield_permanents_named(1, "Gray Ogre");
+        assert_eq!(ids.len(), 1);
+        assert!(!keywords(&s, ids[0]).has(Keyword::Menace));
     }
 
     #[test]
@@ -2519,6 +2568,64 @@ mod unearth_1 {
                 assert!(v.types.is_artifact() && v.is_creature());
             }
         }
+    }
+
+    /// CR 702.84a: Mask of the Jadecrafter's own unearth from the graveyard
+    /// gives haste and exiles it at the next end step.
+    #[test]
+    fn mask_of_the_jadecrafter_unearths_with_haste_and_is_exiled_at_end_step() {
+        use managym::state::card::Keyword;
+        let mut s = five_color_setup(&["Mask of the Jadecrafter"]);
+        let object = crate::support::game::plant_in_graveyard(&mut s, 0, "Mask of the Jadecrafter");
+        s.set_player_mana_pool(0, "2G");
+        activate_card(&mut s, object, 1);
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        let mask = permanent_named(&s, "Mask of the Jadecrafter");
+        assert!(s.game().characteristics(mask).keywords.has(Keyword::Haste));
+        s.advance_to_step(managym::flow::turn::StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, object),
+            Some(ZoneType::Exile)
+        );
+    }
+
+    /// Meticulous Excavation is limited to its controller's turn.
+    #[test]
+    fn meticulous_excavation_cannot_be_activated_on_the_opponents_turn() {
+        use crate::support::inspect::can_activate;
+        let mut s = five_color_setup(&["Meticulous Excavation", "Forest"]);
+        let excavation = s.force_permanent_on_battlefield(0, "Meticulous Excavation");
+        s.set_player_mana_pool(0, "2W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_activate(&s, excavation));
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        s.set_player_mana_pool(0, "2W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_activate(&s, excavation));
+    }
+
+    /// CR 113.1a / 613.1f: Dress Down removes unearth's ability, so Excavation
+    /// no longer takes the exile-first branch, but the unearth replacement
+    /// belongs to that incarnation and still exiles the permanent.
+    #[test]
+    fn meticulous_excavation_on_an_unearthed_permanent_that_lost_its_abilities() {
+        let mut s = five_color_setup(&["Meticulous Excavation", "Scrapwork Mutt", "Dress Down"]);
+        let object = crate::support::game::plant_in_graveyard(&mut s, 0, "Scrapwork Mutt");
+        s.set_player_mana_pool(0, "1R");
+        activate_card(&mut s, object, 0);
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        let mutt = permanent_named(&s, "Scrapwork Mutt");
+        s.set_player_mana_pool(0, "1U");
+        crate::support::play::cast(&mut s, "Dress Down");
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        excavate(&mut s, Target::Permanent(mutt));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
     }
 }
 
@@ -3060,6 +3167,44 @@ mod rulings_1 {
         settle(&mut s);
         assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Battlefield));
         assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    /// XMage pairing: the free cast is spent on the library top, so a hand
+    /// spell afterwards is a normal cast that must be paid for.
+    #[test]
+    fn one_with_the_multiverse_free_top_cast_leaves_hand_spells_paid() {
+        let mut s =
+            five_color_unfunded_setup(&["One with the Multiverse", "Gray Ogre", "Bear Cub"]);
+        s.force_permanent_on_battlefield(0, "One with the Multiverse");
+        let hand = move_to_hand(&mut s, "Gray Ogre");
+        let [top] = crate::support::game::pin_top(&mut s, &["Bear Cub"])[..] else {
+            panic!("one pinned card")
+        };
+        cast_card(&mut s, top);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Battlefield));
+        assert!(!castable_with_pool(&mut s, "", hand));
+        assert!(castable_with_pool(&mut s, "2R", hand));
+    }
+
+    /// XMage pairing: a paid cast from hand does not spend the free cast, so
+    /// the library top is still free afterwards.
+    #[test]
+    fn one_with_the_multiverse_paid_hand_cast_keeps_the_free_top_cast() {
+        let mut s =
+            five_color_unfunded_setup(&["One with the Multiverse", "Gray Ogre", "Bear Cub"]);
+        s.force_permanent_on_battlefield(0, "One with the Multiverse");
+        let hand = move_to_hand(&mut s, "Gray Ogre");
+        let [top] = crate::support::game::pin_top(&mut s, &["Bear Cub"])[..] else {
+            panic!("one pinned card")
+        };
+        assert!(castable_with_pool(&mut s, "", top));
+        s.set_player_mana_pool(0, "2R");
+        cast_card(&mut s, hand);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, hand)), Some(ZoneType::Battlefield));
+        assert!(castable_with_pool(&mut s, "", top));
     }
 
     /// Ruling 2022-10-14: the free cast may pay an optional additional cost
