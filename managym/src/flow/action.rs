@@ -2778,31 +2778,19 @@ impl Game {
         cast: &CastChoices,
         prohibitions: &[CastProhibition],
     ) -> Option<u8> {
-        if self.cast_source_prohibited(player, object)
-            || self.aftermath_prohibits(object, cast.spell(&self.state[object]))
-        {
-            return None;
-        }
-        if self.free_cast_offered(player, object, cast) {
-            return self
-                .cast_branch_cost(player, object, cast, prohibitions)
-                .or_else(|| {
-                    self.cast_branch_cost(
-                        player,
-                        object,
-                        &cast.clone().without_mana_cost()?,
-                        prohibitions,
-                    )
-                })
-                .map(|cost| cost.mana_value);
-        }
-        if !prohibitions.is_empty() {
-            self.check_cast_prohibitions(player, object, cast, prohibitions)
-                .ok()?;
-        }
-
-        self.cast_branch_cost(player, object, cast, &[])
-            .map(|cost| cost.mana_value)
+        self.check_cast_start(player, object, cast, prohibitions)
+            .ok()?;
+        self.announced_cast(player, object, cast, |game, spell, cast| {
+            if !game.free_cast_offered(player, spell, cast) {
+                return game.cast_branch_cost(player, spell, cast, &[]);
+            }
+            let board = game.layer_board();
+            let prohibitions = &board.play_rules[player.0].cast_prohibitions;
+            let price =
+                |choice: &CastChoices| game.cast_branch_cost(player, spell, choice, prohibitions);
+            price(cast).or_else(|| price(&cast.clone().without_mana_cost()?))
+        })
+        .map(|cost| cost.mana_value)
     }
 
     fn activation_focus(&self, source: ActivationSource) -> Option<PublicId> {

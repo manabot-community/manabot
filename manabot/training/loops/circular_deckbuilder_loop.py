@@ -18,16 +18,17 @@ from collections import deque
 from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass
+from functools import cache
 import json
 from math import cos, pi
 from pathlib import Path
 from time import perf_counter
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 from etude.stopping import Stopped
 from etude.train.tracking import TrainingRun
 import numpy as np
-from pydantic import Field
+from pydantic import Field, model_validator
 import torch
 from torch import Tensor
 from torch.nn import functional as F
@@ -38,6 +39,7 @@ from manabot.backends.torch.checkpoint import load_policy, seed as seed_torch
 from manabot.backends.torch.circular_mdlm_deck_builder import (
     JEPA_TURNS,
     RUNG_TO_PLAN_MODE,
+    CandidateBuilds,
     CardRulesEncoder,
     CircularMdlmConfig,
     CircularMdlmDeckBuilder,
@@ -50,6 +52,7 @@ from manabot.backends.torch.circular_mdlm_deck_builder import (
     evaluate_latent_z_diagnostics,
     pack_deck_specs,
     reallocate_basics_with_model,
+    rollout_candidate_builds,
     rollout_circular_mdlm_builds,
     save_circular_builder,
     v_deck_loss,
@@ -74,8 +77,10 @@ from manabot.training.deck_build_env import (
     deck_diagnostics,
     deck_spec_from_human_build,
     deck_spec_to_deck,
+    mode_diversity_metrics,
     mutate_mana_and_curve,
     mutate_spell_swap,
+    nonbasic_jaccard_distance,
     sample_two_color_core_deck,
 )
 from manabot.training.learning import Precision, recommended_training_precision
@@ -96,7 +101,7 @@ def rung_plan_mode(rung: LadderRung) -> PlanMode:
 
 
 class CircularSprintConfig(StrictModel):
-    """Complete settings for one Stage 2.3 Phase B Colab training run."""
+    """Circular ExIt search, replay and learning for Draft or Sealed pools."""
 
     rung: LadderRung
     policy: PolicyConfig
@@ -115,6 +120,10 @@ class CircularSprintConfig(StrictModel):
     arena_max_steps: int = Field(default=4000, ge=40)
     elite_capacity_per_set: int = Field(default=128, ge=4)
     prescreen_mutations: int = Field(default=8, ge=1)
+    exploratory_core_ranks: int = Field(default=3, ge=1)
+    gen0_prior_modes: bool = False
+    distill_distinct_runnerup: bool = False
+    kl_warmup_cycles: int = Field(default=0, ge=0)
 
     # Optimization & replay parameters
     builder_lr: float = Field(default=3e-4, gt=0.0)
@@ -137,6 +146,20 @@ class CircularSprintConfig(StrictModel):
     bc_batch_size: int = Field(default=32, ge=2)
     bc_prefixes: int = Field(default=4, ge=1)
     bc_seed_elites_per_set: int = Field(default=16, ge=1)
+
+    @model_validator(mode="after")
+    def validate_search(self) -> Self:
+        if self.gen0_prior_modes and (
+            rung_plan_mode(self.rung) != "circular_latent_z"
+            or self.builder.prior_modes != 4
+        ):
+            raise ValueError("Gen 0 requires a latent plan with four prior modes")
+        if (
+            self.distill_distinct_runnerup
+            and self.distill_batch_size < 2 * self.pools_per_cycle
+        ):
+            raise ValueError("distill_batch_size must fit both targets per pool")
+        return self
 
     @property
     def resolved_precision(self) -> Precision:
@@ -763,31 +786,58 @@ def play_crn_games(
 class _PoolSearchResult:
     population: Population
     pool_info: PoolBuildInfo
-    winner_spec: DeckSpec
     winner_deck: managym.Deck
-    winner_score: float
     policy_greedy_score: float
-    mean_score: float
     scored_specs: list[tuple[DeckSpec, float]]
 
+    @property
+    def winner_score(self) -> float:
+        return self.scored_specs[0][1]
 
-def _prescreen_with_v_deck(
-    builder: CircularMdlmDeckBuilder,
-    card_encoder: CardRulesEncoder,
-    pool_info: PoolBuildInfo,
-    candidates: Sequence[DeckSpec],
+
+def _distillation_targets(
+    info: PoolBuildInfo,
+    ranked: Sequence[tuple[DeckSpec, float]],
     *,
-    pick_top: int = 1,
-) -> list[DeckSpec]:
-    if len(candidates) <= pick_top:
-        return list(candidates)
-    scores = score_decks_with_v_deck(
-        builder, card_encoder, [(pool_info, c) for c in candidates], batch_size=64
-    )
-    order = np.argsort(-scores)
-    return [candidates[int(i)] for i in order[:pick_top]]
+    distinct_runnerup: bool,
+) -> list[tuple[PoolBuildInfo, DeckSpec, float]]:
+    """Keep the winner and at most one competitive alternative, in payoff units."""
+    winner, best = ranked[0]
+    selected = [ranked[0]]
+    if distinct_runnerup:
+        for spec, score in ranked[1:]:
+            if score < best - 0.15:
+                break
+            if nonbasic_jaccard_distance(winner, spec) > 0.35:
+                selected.append((spec, score))
+                break
+    mean = float(np.mean([score for _, score in ranked]))
+    return [(info, spec, max(0.25, 1.0 + (score - mean))) for spec, score in selected]
 
 
+def _gen0_metrics(
+    infos: Sequence[PoolBuildInfo],
+    builds: Sequence[CandidateBuilds],
+    ranked: Sequence[list[tuple[DeckSpec, float]]],
+) -> dict[str, float]:
+    """Measure only the four policy candidates, before later games change scores."""
+    observations: dict[str, list[float]] = {}
+    for info, row, scores in zip(infos, builds, ranked, strict=True):
+        for key, value in mode_diversity_metrics(info, row.specs).items():
+            observations.setdefault(key, []).append(value)
+        if row.mode_ids:
+            # Duplicate builds share all their games, just as in search ranking.
+            by_spec = dict(scores)
+            rates = [0.5 * (1 + by_spec[spec]) for spec in row.specs]
+            for mode, rate in zip(row.mode_ids, rates, strict=True):
+                observations.setdefault(f"mode_score_{mode}", []).append(rate)
+            observations.setdefault("nonargmax_mode_win_share", []).append(
+                float(max(rates[1:]) > rates[0])
+            )
+    return {f"exit/{key}": float(np.mean(vals)) for key, vals in observations.items()}
+
+
+@torch.no_grad()
 def _run_exit_search_cycle(
     pilot: Policy,
     builder: CircularMdlmDeckBuilder,
@@ -803,9 +853,9 @@ def _run_exit_search_cycle(
     model_stage2_ready: bool,
 ) -> tuple[list[_PoolSearchResult], JepaCaptureBatch | None, dict[str, float]]:
     """Run 3-generation in-pool circular MDLM re-masking + evolutionary ExIt search."""
-    dev = card_encoder.device
+    builder.eval()
+    card_encoder.eval()
     cfg = builder.config
-    n_pools = len(selected_pools)
     prescreen_n = config.prescreen_mutations
 
     jepa_decks: list[tuple[PoolBuildInfo, DeckSpec]] = []
@@ -821,28 +871,28 @@ def _run_exit_search_cycle(
         jepa_decks.append((info, spec))
         return idx
 
-    cum_sum: list[dict[DeckSpec, float]] = [{} for _ in range(n_pools)]
-    cum_cnt: list[dict[DeckSpec, int]] = [{} for _ in range(n_pools)]
-    deck_cache: list[dict[DeckSpec, managym.Deck]] = [{} for _ in range(n_pools)]
-    jepa_id_cache: list[dict[DeckSpec, int]] = [{} for _ in range(n_pools)]
+    # Duplicate candidates share their games across all three generations.
+    payoffs: list[dict[DeckSpec, list[float]]] = [{} for _ in selected_pools]
 
-    def _ensure_materialized(p_idx: int, spec: DeckSpec) -> tuple[managym.Deck, int]:
+    @cache
+    def _materialize(p_idx: int, spec: DeckSpec) -> tuple[managym.Deck, int]:
         info = selected_pools[p_idx][1]
-        d = deck_cache[p_idx].get(spec)
-        if d is None:
-            d = deck_spec_to_deck(info, spec, verify=True)
-            deck_cache[p_idx][spec] = d
-            jepa_id_cache[p_idx][spec] = _register_jepa_deck(info, spec)
-        return d, jepa_id_cache[p_idx][spec]
+        return deck_spec_to_deck(info, spec), _register_jepa_deck(info, spec)
+
+    def _best_by_value(info: PoolBuildInfo, specs: Sequence[DeckSpec]) -> DeckSpec:
+        if len(specs) == 1:
+            return specs[0]
+        scores = score_decks_with_v_deck(
+            builder, card_encoder, [(info, spec) for spec in specs]
+        )
+        return specs[int(np.argsort(-scores)[0])]
 
     total_games = 0.0
     total_decisions = 0.0
     total_capped = 0.0
     total_errored = 0.0
 
-    def _score_generation(
-        gen_cands: list[list[DeckSpec]],
-    ) -> list[list[tuple[DeckSpec, float]]]:
+    def _play_generation(gen_cands: list[list[DeckSpec]]) -> None:
         nonlocal total_games, total_decisions, total_capped, total_errored
         matchups: list[tuple[managym.Deck, managym.Deck, int, int, int]] = []
         routing: list[tuple[int, DeckSpec | None, DeckSpec | None]] = []
@@ -854,8 +904,8 @@ def _run_exit_search_cycle(
             rng.shuffle(order)
             for i in range(0, k - 1, 2):
                 s_a, s_b = cands[order[i]], cands[order[i + 1]]
-                d_a, id_a = _ensure_materialized(p_idx, s_a)
-                d_b, id_b = _ensure_materialized(p_idx, s_b)
+                d_a, id_a = _materialize(p_idx, s_a)
+                d_b, id_b = _materialize(p_idx, s_b)
                 seed = int(rng.integers(1, 2**31 - 1))
                 matchups.append((d_a, d_b, seed, id_a, id_b))
                 routing.append((p_idx, s_a, s_b))
@@ -868,7 +918,7 @@ def _run_exit_search_cycle(
                 e_id = _register_jepa_deck(e_info, e_spec)
                 e_seed = int(rng.integers(1, 2**31 - 1))
                 for s_c in cands:
-                    d_c, id_c = _ensure_materialized(p_idx, s_c)
+                    d_c, id_c = _materialize(p_idx, s_c)
                     matchups.append((d_c, elite_opp, e_seed, id_c, e_id))
                     routing.append((p_idx, s_c, None))
                     matchups.append((elite_opp, d_c, e_seed, e_id, id_c))
@@ -877,8 +927,8 @@ def _run_exit_search_cycle(
                 for i in range(0, k - 1, 2):
                     s_a = cands[order[i]]
                     s_b = cands[order[(i + 2) % k]]
-                    d_a, id_a = _ensure_materialized(p_idx, s_a)
-                    d_b, id_b = _ensure_materialized(p_idx, s_b)
+                    d_a, id_a = _materialize(p_idx, s_a)
+                    d_b, id_b = _materialize(p_idx, s_b)
                     seed = int(rng.integers(1, 2**31 - 1))
                     matchups.append((d_a, d_b, seed, id_a, id_b))
                     routing.append((p_idx, s_a, s_b))
@@ -907,25 +957,18 @@ def _run_exit_search_cycle(
             j_t_all.extend(j_raw[2])
             j_b_all.extend(j_raw[3])
 
-        for g_i, (p_idx, s0, s1) in enumerate(routing):
-            val = float(outcomes[g_i])
+        for (p_idx, s0, s1), outcome in zip(routing, outcomes, strict=True):
             if s0 is not None:
-                cum_sum[p_idx][s0] = cum_sum[p_idx].get(s0, 0.0) + val
-                cum_cnt[p_idx][s0] = cum_cnt[p_idx].get(s0, 0) + 1
+                payoffs[p_idx].setdefault(s0, []).append(float(outcome))
             if s1 is not None:
-                cum_sum[p_idx][s1] = cum_sum[p_idx].get(s1, 0.0) - val
-                cum_cnt[p_idx][s1] = cum_cnt[p_idx].get(s1, 0) + 1
+                payoffs[p_idx].setdefault(s1, []).append(-float(outcome))
 
-        ranked: list[list[tuple[DeckSpec, float]]] = []
-        for p_idx, cands in enumerate(gen_cands):
-            uniq = list(dict.fromkeys(cands))
-            scored = [
-                (s, cum_sum[p_idx].get(s, 0.0) / max(cum_cnt[p_idx].get(s, 1), 1))
-                for s in uniq
-            ]
-            scored.sort(key=lambda x: x[1], reverse=True)
-            ranked.append(scored)
-        return ranked
+    def _rank(p_idx: int, specs: Sequence[DeckSpec]) -> list[tuple[DeckSpec, float]]:
+        scores = [
+            (spec, float(np.mean(payoffs[p_idx][spec])))
+            for spec in dict.fromkeys(specs)
+        ]
+        return sorted(scores, key=lambda item: item[1], reverse=True)
 
     def _rebalance_specs(
         info: PoolBuildInfo, specs: Sequence[DeckSpec]
@@ -937,44 +980,33 @@ def _run_exit_search_cycle(
         return list(specs)
 
     infos = [info for _, info in selected_pools]
-    basics = basic_land_def_ids()
-    unique_map: dict[int, int] = {cid: i for i, cid in enumerate(basics)}
-    for info in infos:
-        for cid in info.nonbasic_def_ids:
-            unique_map.setdefault(cid, len(unique_map))
-    unique_vecs = card_encoder.encode_definitions(tuple(unique_map.keys()), perm_id=0)
-
-    greedy_specs, _ = build_circular_decks_for_pools(
-        builder,
-        card_encoder,
+    batch = TwoStageLimitedBuildBatch.from_pools(
         infos,
-        device=dev,
-        greedy=True,
-        seed=int(rng.integers(1, 2**31 - 1)),
+        min_nonbasics=cfg.min_nonbasics,
+        max_nonbasics=cfg.max_nonbasics,
+        target_deck_size=cfg.target_deck_size,
     )
-    stoch_by_pool: list[list[DeckSpec]] = [[] for _ in range(n_pools)]
-    for temp in (0.75, 1.0, 1.25):
-        specs_t, _ = build_circular_decks_for_pools(
-            builder,
-            card_encoder,
-            infos,
-            device=dev,
-            greedy=False,
-            temperature=temp,
-            seed=int(rng.integers(1, 2**31 - 1)),
-        )
-        for p_idx, sp in enumerate(specs_t):
-            stoch_by_pool[p_idx].append(sp)
+    unique_map = {cid: i for i, cid in enumerate(batch.unique_def_ids)}
+    unique_vecs = card_encoder.encode_definitions(batch.unique_def_ids, perm_id=0)
+    builds = rollout_candidate_builds(
+        builder,
+        unique_vecs,
+        batch,
+        k=4,
+        sample_temperatures=None if config.gen0_prior_modes else (0.75, 1.0, 1.25),
+        generator=torch_gen,
+        verify=False,  # Every candidate is verified at arena materialization.
+    )
 
     gen0_cands: list[list[DeckSpec]] = []
-    for p_idx, info in enumerate(infos):
-        cands: list[DeckSpec] = [greedy_specs[p_idx], *stoch_by_pool[p_idx]]
+    for info, row in zip(infos, builds, strict=True):
+        cands = list(row.specs)
         remasks = circular_mdlm_remask_proposals(
             builder,
             unique_vecs,
             unique_map,
             info,
-            greedy_specs[p_idx],
+            row.specs[0],
             num_proposals=2,
             rng=rng,
             generator=torch_gen,
@@ -984,17 +1016,14 @@ def _run_exit_search_cycle(
             sample_two_color_core_deck(
                 info,
                 rng,
+                max_core_rank=config.exploratory_core_ranks,
                 allow_splash=True,
                 min_nonbasics=cfg.min_nonbasics,
                 max_nonbasics=cfg.max_nonbasics,
             )
             for _ in range(max(2, prescreen_n))
         ]
-        cands.append(
-            _prescreen_with_v_deck(builder, card_encoder, info, expl_pool, pick_top=1)[
-                0
-            ]
-        )
+        cands.append(_best_by_value(info, expl_pool))
         cands.append(
             sample_two_color_core_deck(
                 info,
@@ -1007,7 +1036,9 @@ def _run_exit_search_cycle(
         )
         gen0_cands.append(cands)
 
-    gen0_ranked = _score_generation(gen0_cands)
+    _play_generation(gen0_cands)
+    gen0_ranked = [_rank(i, row) for i, row in enumerate(gen0_cands)]
+    gen0_stats = _gen0_metrics(infos, builds, gen0_ranked)
 
     gen1_cands: list[list[DeckSpec]] = []
     use_pip_realloc = config.zero_human and not model_stage2_ready
@@ -1025,9 +1056,7 @@ def _run_exit_search_cycle(
             rng=rng,
             generator=torch_gen,
         )
-        c1 = _prescreen_with_v_deck(
-            builder, card_encoder, info, remask_pool, pick_top=1
-        )[0]
+        c1 = _best_by_value(info, remask_pool)
         curves = _rebalance_specs(
             info,
             [
@@ -1042,7 +1071,7 @@ def _run_exit_search_cycle(
                 for _ in range(prescreen_n)
             ],
         )
-        c2 = _prescreen_with_v_deck(builder, card_encoder, info, curves, pick_top=1)[0]
+        c2 = _best_by_value(info, curves)
         crosses = _rebalance_specs(
             info,
             [
@@ -1058,7 +1087,7 @@ def _run_exit_search_cycle(
                 for _ in range(max(2, prescreen_n // 2))
             ],
         )
-        c3 = _prescreen_with_v_deck(builder, card_encoder, info, crosses, pick_top=1)[0]
+        c3 = _best_by_value(info, crosses)
         c4_raw = mutate_mana_and_curve(
             info,
             mutate_spell_swap(
@@ -1078,11 +1107,11 @@ def _run_exit_search_cycle(
         c4 = _rebalance_specs(info, [c4_raw])[0]
         gen1_cands.append([p1, p2, c1, c2, c3, c4])
 
-    gen1_ranked = _score_generation(gen1_cands)
+    _play_generation(gen1_cands)
 
     gen2_cands: list[list[DeckSpec]] = []
     for p_idx, info in enumerate(infos):
-        top = gen1_ranked[p_idx]
+        top = _rank(p_idx, gen1_cands[p_idx])
         f1 = top[0][0]
         f2 = top[1][0] if len(top) > 1 else f1
         fine1_pool = circular_mdlm_remask_proposals(
@@ -1096,9 +1125,7 @@ def _run_exit_search_cycle(
             generator=torch_gen,
             temperature=0.7,
         )
-        fine1 = _prescreen_with_v_deck(
-            builder, card_encoder, info, fine1_pool, pick_top=1
-        )[0]
+        fine1 = _best_by_value(info, fine1_pool)
         fine2_pool = _rebalance_specs(
             info,
             [
@@ -1113,37 +1140,22 @@ def _run_exit_search_cycle(
                 for _ in range(prescreen_n)
             ],
         )
-        fine2 = _prescreen_with_v_deck(
-            builder, card_encoder, info, fine2_pool, pick_top=1
-        )[0]
+        fine2 = _best_by_value(info, fine2_pool)
         gen2_cands.append([f1, f2, fine1, fine2])
 
-    _ = _score_generation(gen2_cands)
+    _play_generation(gen2_cands)
 
     results: list[_PoolSearchResult] = []
     for p_idx, (pop, info) in enumerate(selected_pools):
-        all_scored = [
-            (spec, cum_sum[p_idx][spec] / max(cum_cnt[p_idx][spec], 1))
-            for spec in cum_sum[p_idx]
-        ]
-        all_scored.sort(key=lambda x: x[1], reverse=True)
-        win_spec, win_score = all_scored[0]
-        win_deck = deck_cache[p_idx][win_spec]
-        g_spec = greedy_specs[p_idx]
-        g_score = cum_sum[p_idx].get(g_spec, 0.0) / max(
-            cum_cnt[p_idx].get(g_spec, 1), 1
-        )
-        mean_sc = float(np.mean([sc for _, sc in all_scored]))
+        ranked = _rank(p_idx, list(payoffs[p_idx]))
+        winner, _ = _materialize(p_idx, ranked[0][0])
         results.append(
             _PoolSearchResult(
                 population=pop,
                 pool_info=info,
-                winner_spec=win_spec,
-                winner_deck=win_deck,
-                winner_score=win_score,
-                policy_greedy_score=g_score,
-                mean_score=mean_sc,
-                scored_specs=all_scored,
+                winner_deck=winner,
+                policy_greedy_score=dict(ranked)[builds[p_idx].specs[0]],
+                scored_specs=ranked,
             )
         )
 
@@ -1161,6 +1173,7 @@ def _run_exit_search_cycle(
         results,
         jepa_batch,
         {
+            **gen0_stats,
             "arena/games": total_games,
             "arena/decisions": total_decisions,
             "arena/capped": total_capped,
@@ -1246,6 +1259,21 @@ def _save_resume_state(
     atomic_json(buffer_path, elite_buffer.to_state())
 
 
+def _distillation_metrics(logs: Sequence[dict[str, float]]) -> dict[str, float]:
+    """Average equal-sized updates, weighting pair separation by its support."""
+    values: dict[str, list[float]] = {}
+    for row in logs:
+        for key, value in row.items():
+            values.setdefault(key, []).append(value)
+    metrics = {key: float(np.mean(vals)) for key, vals in values.items()}
+    if counts := values.get("distill/z_same_pool_pairs"):
+        metrics["distill/z_same_pool_pairs"] = sum(counts)
+        metrics["distill/z_same_pool_separation"] = float(
+            np.average(values["distill/z_same_pool_separation"], weights=counts)
+        )
+    return metrics
+
+
 def run_circular_deckbuilder_sprint(
     config: CircularSprintConfig,
     run: TrainingRun,
@@ -1253,7 +1281,7 @@ def run_circular_deckbuilder_sprint(
     *,
     pretrained_pilot: Path | None = None,
 ) -> dict[str, Any]:
-    """Phase B Colab GPU loop: 3,000-step unfrozen BC kickstart -> 4.0h circular MDLM ExIt."""
+    """Run circular MDLM ExIt with optional human BC initialization."""
     runtime.admit_execution(config.device)
     dev = torch.device(config.device)
     seed_torch(run.seed)
@@ -1519,13 +1547,17 @@ def run_circular_deckbuilder_sprint(
         )
         search_s = perf_counter() - search_t0
 
-        fresh_winners: list[tuple[PoolBuildInfo, DeckSpec, float]] = []
+        fresh_targets: list[tuple[PoolBuildInfo, DeckSpec, float]] = []
         cycle_winner_decks: list[managym.Deck] = []
         for res in results:
             elite_buffer.add(res.population, [res.winner_deck], tag_prefix=f"c{cycle}")
-            margin = max(0.25, 1.0 + (res.winner_score - res.mean_score))
-            fresh_winners.append((res.pool_info, res.winner_spec, margin))
-            winner_replay.append((res.pool_info, res.winner_spec, margin))
+            fresh_targets.extend(
+                _distillation_targets(
+                    res.pool_info,
+                    res.scored_specs,
+                    distinct_runnerup=config.distill_distinct_runnerup,
+                )
+            )
             cycle_winner_decks.append(res.winner_deck)
             gid = next_pool_group_id
             next_pool_group_id += 1
@@ -1537,9 +1569,13 @@ def run_circular_deckbuilder_sprint(
         card_encoder.train()
 
         distill_logs: list[dict[str, float]] = []
+        winner_replay.extend(fresh_targets)
         replay_w = list(winner_replay)
+        kl_beta = builder_cfg.latent_kl_beta
+        if config.kl_warmup_cycles:
+            kl_beta *= min(1.0, cycle / config.kl_warmup_cycles)
         for _ in range(config.distill_steps_per_cycle):
-            batch_items = list(fresh_winners)
+            batch_items = list(fresh_targets)
             need = max(0, config.distill_batch_size - len(batch_items))
             if need > 0 and replay_w:
                 r_idx = rng.integers(0, len(replay_w), size=need)
@@ -1565,6 +1601,7 @@ def run_circular_deckbuilder_sprint(
                     rng=rng,
                     weights=weights,
                     prefixes_per_deck=config.distill_prefixes,
+                    kl_beta_override=kl_beta,
                 )
             scaler.scale(d_loss).backward()
             scaler.unscale_(optimizer)
@@ -1573,10 +1610,8 @@ def run_circular_deckbuilder_sprint(
             scaler.update()
             distill_logs.append(d_stats)
 
-        if distill_logs:
-            last_stage2_ce = float(
-                np.mean([d["distill/stage2_basic_ce"] for d in distill_logs])
-            )
+        distill_metrics = _distillation_metrics(distill_logs)
+        last_stage2_ce = distill_metrics["distill/stage2_basic_ce"]
 
         v_logs: list[dict[str, float]] = []
         replay_s = list(scored_replay)
@@ -1647,17 +1682,13 @@ def run_circular_deckbuilder_sprint(
         counts.learner_transitions += sum(len(r.scored_specs) for r in results)
 
         fresh_pairs = [(r.pool_info, sp) for r in results for sp, _ in r.scored_specs]
-        fresh_targets = np.asarray(
+        fresh_scores = np.asarray(
             [sc for r in results for _, sc in r.scored_specs], dtype=np.float32
         )
         v_preds = score_decks_with_v_deck(builder, card_encoder, fresh_pairs)
         v_corr = 0.0
-        if (
-            len(v_preds) >= 2
-            and np.std(v_preds) > 1e-6
-            and np.std(fresh_targets) > 1e-6
-        ):
-            v_corr = float(np.corrcoef(v_preds, fresh_targets)[0, 1])
+        if len(v_preds) >= 2 and np.std(v_preds) > 1e-6 and np.std(fresh_scores) > 1e-6:
+            v_corr = float(np.corrcoef(v_preds, fresh_scores)[0, 1])
 
         mean_winner_wr = float(np.mean([0.5 * (r.winner_score + 1.0) for r in results]))
         mean_policy_wr = float(
@@ -1675,15 +1706,10 @@ def run_circular_deckbuilder_sprint(
             "build/search_lift": mean_winner_wr - mean_policy_wr,
             "build/v_deck_corr": v_corr,
             "build/elite_buffer_size": float(elite_buffer.count()),
-            "distill/plan_loss": _mean_log(distill_logs, "distill/plan_loss"),
-            "distill/plan_acc": _mean_log(distill_logs, "distill/plan_acc"),
-            "distill/stage1_ce": _mean_log(distill_logs, "distill/stage1_ce"),
-            "distill/nb_count_ce": _mean_log(distill_logs, "distill/nb_count_ce"),
-            "distill/stage2_basic_ce": _mean_log(
-                distill_logs, "distill/stage2_basic_ce"
-            ),
-            "distill/z_kl": _mean_log(distill_logs, "distill/z_kl"),
-            "distill/z_active_dims": _mean_log(distill_logs, "distill/z_active_dims"),
+            "distill/runnerups": float(len(fresh_targets) - len(results)),
+            "distill/z_kl": 0.0,
+            "distill/z_active_dims": 0.0,
+            **distill_metrics,
             "v_deck/mse": _mean_log(v_logs, "v_deck/mse"),
             "v_deck/pair_acc": _mean_log(v_logs, "v_deck/pair_acc"),
             "jepa/loss": _mean_log(jepa_logs, "jepa/loss"),

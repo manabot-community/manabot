@@ -253,7 +253,7 @@ GATE_MIN_ON_COLOR_BASIC_SHARE = 0.90
 GATE_MIN_STOP_AT_40 = 1.00
 
 
-def _geo_fast_input() -> Input:
+def geo_fast_input() -> Input:
     return Input(
         name=GEO_FAST_INPUT_NAME,
         key=GEO_FAST_KEY,
@@ -492,7 +492,7 @@ def training_jobs() -> list[TrainingJob[JobConfig]]:
     train_inputs = (
         ()
         if is_smoke
-        else (*tuple(corpus_input(pop) for pop in TRAIN_SETS), _geo_fast_input())
+        else (*tuple(corpus_input(pop) for pop in TRAIN_SETS), geo_fast_input())
     )
     rungs = _selected_phase_b_rungs()
     include_zero_human_z = (
@@ -554,46 +554,44 @@ def training_jobs() -> list[TrainingJob[JobConfig]]:
 # Host Safety & Phase A `$0` M4 Max 4-Rung Ladder Gate
 
 
-def check_mlx_host_safety(*, allow_busy: bool = False) -> None:
-    """Enforce local M4 Max safety: free RAM >= 1/8 total and zero concurrent eval/training processes."""
+def check_mlx_host_safety(*, allow_busy: bool = False, expected_bytes: int = 0) -> None:
+    """Reserve one eighth of RAM after the job and exclude concurrent local neural work."""
     vm = psutil.virtual_memory()
-    min_free = vm.total / 8.0
-    if vm.available < min_free:
+    if vm.available < vm.total / 8 + expected_bytes:
         raise RuntimeError(
-            f"Host RAM safety check failed: {vm.available / 1e9:.1f} GB available < "
-            f"1/8 of {vm.total / 1e9:.1f} GB"
+            f"Host RAM safety check failed: {vm.available / 2**30:.1f} GiB available, "
+            f"need {expected_bytes / 2**30:.1f} GiB plus 1/8 host reserve"
         )
     if allow_busy:
         return
-    my_pid = os.getpid()
-    proc = subprocess.run(
-        [
-            "pgrep",
-            "-fl",
-            r"python.*(etude(\.eval| eval)|stage2|in_loop|search_deckbuilder|referees|run_value_lens)",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
+    # A worker may have its own Etude launcher as a parent. Report only PIDs
+    # because command lines may contain credentials.
+    own = psutil.Process()
+    lineage = {own.pid, *(parent.pid for parent in own.parents())}
+    markers = (
+        "etude.eval",
+        "etude eval",
+        "etude train",
+        "etude.train",
+        "stage2",
+        "in_loop",
+        "search_deckbuilder",
+        "referees",
+        "run_value_lens",
+        "mlx",
+        "mps",
     )
-    others = []
-    for line in proc.stdout.splitlines():
-        parts = line.strip().split(maxsplit=1)
-        if not parts:
+    for process in psutil.process_iter(["name", "cmdline"]):
+        if (
+            process.pid in lineage
+            or "python" not in (process.info["name"] or "").lower()
+        ):
             continue
-        pid = int(parts[0])
-        if pid == my_pid:
-            continue
-        cmd = parts[1] if len(parts) > 1 else ""
-        if "etude launch" in cmd:
-            continue
-        if "python" in cmd.split()[0]:
-            others.append(line.strip())
-    if others:
-        raise RuntimeError(
-            f"Concurrent local neural eval/training detected: {others}. "
-            "Wait for it to finish or pass --allow-busy after manual verification."
-        )
+        cmd = " ".join(process.info["cmdline"] or ()).lower()
+        if "etude launch" not in cmd and any(marker in cmd for marker in markers):
+            raise RuntimeError(
+                f"Concurrent local neural eval/training detected (PID {process.pid})"
+            )
 
 
 def _check_stage2_gate_thresholds(
