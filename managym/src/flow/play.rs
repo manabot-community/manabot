@@ -5509,7 +5509,10 @@ impl Game {
                 1,
             );
         }
-        if self.announced_spell(object)?.cast_from == Some(ZoneType::Exile) {
+        // CR 108.2 / 707.12: a copy cast from exile is not a card played from exile.
+        if self.announced_spell(object)?.cast_from == Some(ZoneType::Exile)
+            && self.state[object].is_card()
+        {
             super::turn::saturating_bump(
                 &mut self
                     .state

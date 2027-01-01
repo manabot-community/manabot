@@ -1747,7 +1747,7 @@
     "supertypes": ["Legendary"],
     "types": ["Planeswalker"],
     "subtypes": ["Saheeli"],
-    "loyalty": 5,
+    "loyalty": 3,
     "activated_abilities": [
       {
         "costs": [{"Loyalty": {"Fixed": 1}}],
@@ -2453,7 +2453,7 @@
     "statics": [
       {
         "static": "PlayPermission",
-        "from": {"scope": "ExiledWithSource", "owner": "You"},
+        "from": {"scope": "ExiledWithSource"},
         "who": "You",
         "terms": {"play_lands": true, "own_turn_only": true}
       }
