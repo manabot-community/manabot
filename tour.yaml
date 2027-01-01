@@ -1,0 +1,22 @@
+at: 51667ea4a1ac27cb279507f098f86723cd667c8a
+first:
+  - path: docs/engine.md
+    why: Inline forage mana-ability rules and outcome
+  - path: managym/state/src/card.rs
+    why: Forage cost recognised as a mana-ability cost
+  - path: managym/src/flow/decision.rs
+    why: forage flag on ManaUpfront activation, receipt reader
+  - path: managym/src/flow/mana/profile.rs
+    why: ActivationFacts::forage routes to coupled payment
+  - path: managym/src/flow/mana/coupled.rs
+    why: ForageObject search transition, both branches
+  - path: managym/src/flow/mana.rs
+  - path: managym/src/flow/payment.rs
+  - path: managym/cards/tests/cards/blb.rs
+    why: Thornvault Forager end-to-end tests
+  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
+hide:
+  - path: managym/cards/data/blb.json
+    why: card data entry
+  - path: managym/tests/fixtures/
+    why: fixture snapshots
