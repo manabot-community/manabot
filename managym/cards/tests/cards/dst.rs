@@ -422,9 +422,8 @@ fn savage_beating_entwined_chooses_both_modes() {
     });
     assert!(keywords(&s, ogre).has(Keyword::DoubleStrike));
     assert!(!permanent(&s, ogre).tapped, "untapped");
-    let combats = s.game().state.turn.additional_combats().collect::<Vec<_>>();
-    assert_eq!(combats.len(), 1);
-    assert!(!combats[0].follows_main());
+    let combats = s.game().state.turn.additional_combats();
+    assert!(combats.map(|combat| combat.follows_main()).eq([false]));
 }
 
 /// CR 601.2f: apply increases and reductions after adding entwine.

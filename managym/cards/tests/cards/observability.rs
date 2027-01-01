@@ -1836,7 +1836,6 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::AdditionalStep {
             step: AdditionalStep::Upkeep,
             count: EffectValue::Fixed(1),
-            after_phase: false,
         },
         Effect::Paradigm,
         Effect::PayLifeBid {
@@ -3720,25 +3719,25 @@ fn additional_step_omits_defaults_and_captures_the_triggers_amount() {
     let repeat = Effect::AdditionalStep {
         step: AdditionalStep::Upkeep,
         count: EffectValue::Fixed(1),
-        after_phase: false,
     };
     assert_eq!(
         serde_json::to_string(&repeat).unwrap(),
         r#"{"AdditionalStep":{"step":"Upkeep"}}"#
     );
     let phases = Effect::AdditionalStep {
-        step: AdditionalStep::Upkeep,
+        step: AdditionalStep::UpkeepAfterPhase,
         count: EffectValue::TriggeringAmount,
-        after_phase: true,
     };
     assert!(phases
         .context_reads()
         .reads(managym::state::ability::ContextMask::TRIGGERING_EVENT_VALUE));
     let pack = default_content_pack();
     let tokens = rules_tokens_unchecked(&phases, pack).unwrap();
-    assert!(tokens.contains(&(TokenKind::Field as u16, name_value("after_phase"))));
+    assert!(tokens.contains(&(
+        TokenKind::Variant as u16,
+        name_value("AdditionalStep::UpkeepAfterPhase")
+    )));
     assert!(missing_program_tokens(&tokens).is_empty());
-    assert_ne!(tokens, rules_tokens_unchecked(&repeat, pack).unwrap());
 }
 
 #[test]
@@ -4563,13 +4562,9 @@ fn life_mana_turn_schedule_and_history_stay_with_their_player() {
     history.land_entered = true;
     turn.extra_turns
         .push(managym::flow::turn::ExtraTurn::plain(PlayerId(0)));
-    turn.push_additional_combat(managym::flow::turn::AdditionalCombat {
-        attackers: None,
-        followed_by_main: false,
-        after_main: false,
-    });
+    turn.push_additional_combat(managym::flow::turn::AdditionalCombat::default());
     turn.additional_upkeep_steps = 1;
-    turn.push_additional_upkeep_phases(2);
+    turn.add_steps(AdditionalStep::UpkeepAfterPhase, 2);
     turn.additional_end_steps = 1;
     for viewer in [0, 1] {
         let view = Observation::for_player(&game, PlayerId(viewer));

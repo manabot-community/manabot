@@ -266,77 +266,76 @@ pub(super) fn player_programs(
             }
         }
     }
-    let extra_turns = turn
+    for extra in turn
         .extra_turns
         .iter()
         .rev()
-        .filter(|extra| extra.player == seat);
-    scheduled_programs(
-        programs,
-        extra_turns.map(|extra| {
-            (
-                TextTerm::ExtraTurn,
-                1,
-                (!extra.during.is_empty()).then_some(&extra.during),
-            )
-        }),
-    )?;
-    if seat == game.active_player() {
-        if turn.additional_upkeep_steps > 0 {
-            programs.push(fact(
-                TextTerm::AdditionalUpkeepSteps,
-                number(turn.additional_upkeep_steps as i32),
-            ));
-        }
-        scheduled_programs(
+        .filter(|extra| extra.player == seat)
+    {
+        scheduled_program(
             programs,
-            turn.additional_phases
-                .iter()
-                .rev()
-                .map(|phase| match phase {
-                    AdditionalPhase::Combat(combat) => (
-                        TextTerm::AdditionalCombat,
-                        1,
-                        (combat.attackers.is_some() || combat.follows_main()).then_some(combat),
-                    ),
-                    AdditionalPhase::UpkeepOnly { upkeep_only } => {
-                        (TextTerm::AdditionalUpkeepSteps, *upkeep_only, None)
-                    }
-                }),
+            TextTerm::ExtraTurn,
+            (!extra.during.is_empty()).then_some(&extra.during),
         )?;
+    }
+    if seat == game.active_player() {
+        let phase_start = programs.len();
+        let mut has_upkeep_phase = turn.upkeep_only_after.is_some();
+        let steps = |term, count: u32| fact(term, number(count.min(i32::MAX as u32) as i32));
+        for phase in turn.additional_phases.iter().rev() {
+            match phase {
+                AdditionalPhase::Combat(combat) => scheduled_program(
+                    programs,
+                    TextTerm::AdditionalCombat,
+                    (combat.attackers.is_some() || combat.follows_main()).then_some(combat),
+                )?,
+                AdditionalPhase::UpkeepOnly { upkeep_only } => {
+                    has_upkeep_phase = true;
+                    programs.push(steps(TextTerm::AdditionalUpkeepSteps, *upkeep_only));
+                }
+            }
+        }
+        if turn.additional_upkeep_steps > 0 {
+            // Keep the old combat-before-repeat order outside CR 500.10.
+            let index = if has_upkeep_phase {
+                phase_start
+            } else {
+                programs.len()
+            };
+            programs.insert(
+                index,
+                steps(
+                    TextTerm::AdditionalUpkeepSteps,
+                    turn.additional_upkeep_steps,
+                ),
+            );
+        }
         if turn.additional_end_steps > 0 {
-            programs.push(fact(
+            programs.push(steps(
                 TextTerm::AdditionalEndSteps,
-                number(turn.additional_end_steps as i32),
+                turn.additional_end_steps,
             ));
         }
     }
     Ok(())
 }
 
-fn scheduled_programs<T: serde::Serialize>(
+/// Consecutive turns or combats with identical instructions share one count.
+fn scheduled_program<T: serde::Serialize>(
     programs: &mut Vec<Program>,
-    schedule: impl Iterator<Item = (TextTerm, u32, Option<T>)>,
+    term: TextTerm,
+    instructions: Option<&T>,
 ) -> Result<(), PolicyInputError> {
-    let mut groups: Vec<(TextTerm, Program, u32)> = Vec::new();
-    for (term, n, scheduled) in schedule {
-        let text = scheduled
-            .map(|tail| program(&tail))
-            .transpose()?
-            .unwrap_or_default();
-        if let Some((previous_term, previous, count)) = groups.last_mut() {
-            if *previous_term == term && *previous == text {
-                *count = count.saturating_add(n);
-                continue;
-            }
+    let tail = instructions.map(program).transpose()?.unwrap_or_default();
+    if let Some([previous, (_, count), rest @ ..]) = programs.last_mut().map(Vec::as_mut_slice) {
+        if *previous == term.word() && rest == tail {
+            *count = count.saturating_add(1);
+            return Ok(());
         }
-        groups.push((term, text, n));
     }
-    for (term, text, count) in groups {
-        let mut entry = fact(term, number(count.min(i32::MAX as u32) as i32));
-        entry.extend(text);
-        programs.push(entry);
-    }
+    let mut entry = fact(term, number(1));
+    entry.extend(tail);
+    programs.push(entry);
     Ok(())
 }
 

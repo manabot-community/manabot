@@ -175,9 +175,8 @@ fn waves_of_aggression_adds_a_combat_and_main_phase_after_the_main_phase() {
     cast_card(&mut s, waves);
     pay_rest(&mut s);
     settle(&mut s);
-    let turn = &s.game().state.turn;
-    assert_eq!(turn.additional_combats().count(), 1);
-    assert!(turn.additional_combats().next().unwrap().followed_by_main);
+    let combats = s.game().state.turn.additional_combats();
+    assert!(combats.map(|combat| combat.followed_by_main).eq([true]));
 
     let mut seen = vec![];
     for _ in 0..60 {

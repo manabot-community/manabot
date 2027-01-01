@@ -2853,11 +2853,7 @@ fn howlsquad_heavy_forced_attack_expires_after_that_combat() {
     s.game_mut()
         .state
         .turn
-        .push_additional_combat(AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(AdditionalCombat::default());
     for _ in 0..40 {
         if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
             break;

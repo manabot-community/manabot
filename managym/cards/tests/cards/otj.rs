@@ -6008,29 +6008,30 @@ fn obeka_ignores_noncombat_damage_from_warstorm_surge() {
 /// CR 500.8: the most recently added phase happens first.
 #[test]
 fn obeka_and_great_train_heist_run_in_reverse_resolution_order() {
-    for heist_last in [true, false] {
+    use StepKind::{BeginningOfCombat, EndOfCombat, PostcombatMain, Upkeep};
+
+    for (heist_last, order) in [
+        (true, [BeginningOfCombat, Upkeep, Upkeep]),
+        (false, [Upkeep, Upkeep, BeginningOfCombat]),
+    ] {
         let mut s = five_color_setup(&[OBEKA, "Great Train Heist"]);
         let obeka = s.force_permanent_on_battlefield(0, OBEKA);
         attack_with_obeka(&mut s, obeka);
         if heist_last {
-            s.advance_to_active_step(0, StepKind::EndOfCombat);
+            s.advance_to_active_step(0, EndOfCombat);
         }
         cast_spree(&mut s, "Great Train Heist", "RR2", &[0]);
         spend_colorless(&mut s);
         settle(&mut s);
-        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        s.advance_to_active_step(0, EndOfCombat);
         assert_eq!(s.game().public_schedule().additional_upkeep_steps, 2);
-        if heist_last {
-            obeka_next_step(&mut s, StepKind::BeginningOfCombat);
-            s.advance_to_active_step(0, StepKind::EndOfCombat);
+        for step in order {
+            obeka_next_step(&mut s, step);
+            if step == BeginningOfCombat {
+                s.advance_to_active_step(0, EndOfCombat);
+            }
         }
-        obeka_next_step(&mut s, StepKind::Upkeep);
-        obeka_next_step(&mut s, StepKind::Upkeep);
-        if !heist_last {
-            obeka_next_step(&mut s, StepKind::BeginningOfCombat);
-            s.advance_to_active_step(0, StepKind::EndOfCombat);
-        }
-        obeka_next_step(&mut s, StepKind::PostcombatMain);
+        obeka_next_step(&mut s, PostcombatMain);
     }
 }
 

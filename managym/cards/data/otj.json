@@ -6139,12 +6139,7 @@
             "per": "Object"
           },
           "program": [
-            {
-              "effect": "AdditionalStep",
-              "step": "Upkeep",
-              "count": "TriggeringAmount",
-              "after_phase": true
-            }
+            {"effect": "AdditionalStep", "step": "UpkeepAfterPhase", "count": "TriggeringAmount"}
           ]
         }
       }

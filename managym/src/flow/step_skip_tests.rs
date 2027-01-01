@@ -11,7 +11,7 @@ use crate::{
         turn::{AdditionalCombat, StepKind},
     },
     state::{
-        ability::{Actor, TurnStep},
+        ability::{Actor, AdditionalStep, TurnStep},
         card::{ReplacementEffect, Skipped},
         effect::{Affected, EffectDuration, Modification},
         game_object::PlayerId,
@@ -87,7 +87,9 @@ fn passing_predicts_upkeep_only_phases_including_skips() {
     use StepKind::*;
     let mut game = game_with("Mountain");
     pass_until(&mut game, |game| at(game, 0, EndOfCombat));
-    game.state.turn.push_additional_upkeep_phases(2);
+    game.state
+        .turn
+        .add_steps(AdditionalStep::UpkeepAfterPhase, 2);
     let mut skipped = game.clone();
     assert_passes_to(&mut game, Upkeep);
     assert_eq!(game.step_after_passes(), Upkeep);
@@ -262,9 +264,8 @@ fn the_postcombat_main_count_separates_second_from_additional_main_phases() {
     assert_eq!(game.state.turn.history[0].postcombat_mains, 0);
     for _ in 0..2 {
         game.state.turn.push_additional_combat(AdditionalCombat {
-            attackers: None,
             followed_by_main: true,
-            after_main: false,
+            ..Default::default()
         });
     }
     for count in 1..=3 {

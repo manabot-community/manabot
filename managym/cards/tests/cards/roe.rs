@@ -1115,11 +1115,7 @@ fn battle_rattle_shaman_pumps_before_attackers_in_each_combat() {
     s.game_mut()
         .state
         .turn
-        .push_additional_combat(AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(AdditionalCombat::default());
     for power in [4, 6] {
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);

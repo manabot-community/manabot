@@ -9,11 +9,10 @@ use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::subtype::is_basic_land_type;
 use managym::state::{
     ability::{
-        effect_target_requirements, Actor, AdditionalStep, Aggregate, Condition, ContextMask,
-        DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop, Modes,
-        ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, Program,
-        TargetRelation, TargetRequirement, TriggerCondition, TriggeredAbility, TurnStep,
-        ValueNeeds,
+        effect_target_requirements, Actor, Aggregate, Condition, ContextMask, DelayedEvent, Effect,
+        EffectValue, EntersUnder, EntryCounters, ExileStop, Modes, ObjectClause, ObjectProperty,
+        ObjectSelector, PaymentCost, PlayerSelector, Program, TargetRelation, TargetRequirement,
+        TriggerCondition, TriggeredAbility, TurnStep, ValueNeeds,
     },
     card::{
         ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope,
@@ -1277,13 +1276,6 @@ impl TargetAudit {
                 Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
                     children("effect", std::slice::from_ref(effect));
                 }
-                Effect::AdditionalStep {
-                    step: AdditionalStep::End,
-                    after_phase: true,
-                    ..
-                } => {
-                    self.reject(&path, "only upkeep steps can be added after a phase");
-                }
                 Effect::May { effects } => children("effects", effects),
                 Effect::ChooseOne { options } => {
                     if options.len() == 2 && options.iter().any(Vec::is_empty) {
@@ -1556,23 +1548,6 @@ fn authored_target_reads_have_a_placement_authority() {
         audit.definition(&meld.printed, &meld.printed.name);
     }
     assert!(audit.findings.is_empty(), "{}", audit.findings.join("\n"));
-}
-
-#[test]
-fn additional_steps_after_a_phase_require_upkeep() {
-    let mut audit = TargetAudit::default();
-    audit.program(
-        &[Effect::AdditionalStep {
-            step: AdditionalStep::End,
-            count: EffectValue::Fixed(1),
-            after_phase: true,
-        }],
-        "spell",
-    );
-    assert!(audit
-        .findings
-        .iter()
-        .any(|message| message.contains("only upkeep")));
 }
 
 #[test]

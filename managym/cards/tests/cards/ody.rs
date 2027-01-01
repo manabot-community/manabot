@@ -760,9 +760,8 @@ fn seize_the_day_untaps_and_adds_a_combat_phase() {
     crate::support::play::spend_colorless(&mut s);
     settle(&mut s);
     assert!(!s.game().state.permanents[ogre].as_ref().unwrap().tapped);
-    let turn = &s.game().state.turn;
-    assert_eq!(turn.additional_combats().count(), 1);
-    assert!(turn.additional_combats().next().unwrap().followed_by_main);
+    let combats = s.game().state.turn.additional_combats();
+    assert!(combats.map(|combat| combat.followed_by_main).eq([true]));
 }
 
 /// Seize the Day can target a creature that is already untapped; the extra

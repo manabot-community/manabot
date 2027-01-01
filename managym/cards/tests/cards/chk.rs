@@ -242,11 +242,7 @@ fn time_stop_exiles_the_stack_during_opposing_combat() {
     s.game_mut()
         .state
         .turn
-        .push_additional_combat(AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        });
+        .push_additional_combat(AdditionalCombat::default());
     s.game_mut()
         .state
         .turn

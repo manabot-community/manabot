@@ -7685,25 +7685,28 @@ fn input_player_history_uses_only_the_turn_and_count_read_by_the_roster() {
 
 #[test]
 fn upkeep_only_phases_and_combats_are_encoded_in_execution_order() {
-    use crate::flow::turn::AdditionalCombat;
+    use crate::{flow::turn::AdditionalCombat, state::ability::AdditionalStep};
     let mut game = priority_fixture(&[]);
     game.scenario_refresh_priority().unwrap();
     let turn = &mut game.state.turn;
-    turn.push_additional_upkeep_phases(1);
-    turn.push_additional_upkeep_phases(2);
     for _ in 0..2 {
-        turn.push_additional_combat(AdditionalCombat {
-            attackers: None,
-            after_main: false,
-            followed_by_main: false,
-        });
+        turn.push_additional_combat(AdditionalCombat::default());
     }
+    let mut legacy = game.clone();
+    legacy.state.turn.add_steps(AdditionalStep::Upkeep, 3);
+    game.state
+        .turn
+        .add_steps(AdditionalStep::UpkeepAfterPhase, 3);
     let mut reversed = game.clone();
     reversed.state.turn.additional_phases.make_mut().reverse();
     let upkeep = fact(TextTerm::AdditionalUpkeepSteps, number(3));
     let combat = fact(TextTerm::AdditionalCombat, number(2));
     for card_frames in [false, true] {
-        for (game, expected) in [(&game, [&combat, &upkeep]), (&reversed, [&upkeep, &combat])] {
+        for (game, expected) in [
+            (&game, [&upkeep, &combat]),
+            (&reversed, [&combat, &upkeep]),
+            (&legacy, [&combat, &upkeep]),
+        ] {
             let input = admitted_input(game, card_frames);
             let programs: Vec<_> = input
                 .nodes
@@ -7773,17 +7776,9 @@ fn input_player_schedule_and_permanent_use_facts_reach_the_board() {
         after_main: false,
     };
     for combat in [
-        AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        },
+        AdditionalCombat::default(),
         combat.clone(),
-        AdditionalCombat {
-            attackers: None,
-            followed_by_main: false,
-            after_main: false,
-        },
+        AdditionalCombat::default(),
     ] {
         game.state.turn.push_additional_combat(combat);
     }

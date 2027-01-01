@@ -197,9 +197,8 @@ fn fury_of_the_horde_exiles_two_red_cards_for_an_extra_combat() {
     settle(&mut s);
     assert_eq!(zone_of(&s, first), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, second), Some(ZoneType::Exile));
-    let turn = &s.game().state.turn;
-    assert_eq!(turn.additional_combats().count(), 1);
-    assert!(turn.additional_combats().next().unwrap().followed_by_main);
+    let combats = s.game().state.turn.additional_combats();
+    assert!(combats.map(|combat| combat.followed_by_main).eq([true]));
 }
 
 #[test]

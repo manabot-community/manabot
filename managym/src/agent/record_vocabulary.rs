@@ -600,14 +600,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
     register_rules(out, &Effect::Enlist);
-    register_rules(
-        out,
-        &Effect::AdditionalStep {
-            step: crate::state::ability::AdditionalStep::Upkeep,
-            count: EffectValue::TriggeringAmount,
-            after_phase: true,
-        },
-    );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
         LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,

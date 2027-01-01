@@ -5355,12 +5355,13 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 predicate_description(predicate, "creatures")
             ),
         },
-        AdditionalStep { step, count, after_phase } => {
-            let name = match step {
-                crate::state::ability::AdditionalStep::Upkeep => "upkeep step",
-                crate::state::ability::AdditionalStep::End => "end step",
+        AdditionalStep { step, count } => {
+            use crate::state::ability::AdditionalStep::*;
+            let (name, after) = match step {
+                Upkeep => ("upkeep step", "step"),
+                End => ("end step", "step"),
+                UpkeepAfterPhase => ("upkeep step", "phase"),
             };
-            let after = if *after_phase { "phase" } else { "step" };
             if matches!(count, EffectValue::Fixed(1)) {
                 format!("There is an additional {name} after this {after}")
             } else {

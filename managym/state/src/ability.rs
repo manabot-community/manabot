@@ -2909,7 +2909,7 @@ pub enum TurnOccurrence {
     Upkeep,
 }
 
-/// A step the turn can gain another of (CR 500.9).
+/// Repeat a step in this phase (CR 500.9) or after it (CR 500.10).
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
@@ -2924,6 +2924,7 @@ pub enum TurnOccurrence {
 pub enum AdditionalStep {
     Upkeep,
     End,
+    UpkeepAfterPhase,
 }
 
 /// The turn whose completed events a condition reads.
@@ -6051,9 +6052,6 @@ pub enum Effect {
         #[author(default = EffectValue::Fixed(1))]
         #[serde(skip_serializing_if = "is_fixed_one")]
         count: EffectValue,
-        #[author(default = false)]
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        after_phase: bool,
     },
     /// Ask all players in APNAP order, then run the program for those accepting.
     EachPlayerMay {

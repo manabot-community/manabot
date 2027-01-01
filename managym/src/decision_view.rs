@@ -590,7 +590,6 @@ impl Game {
             });
         let queued = turn
             .additional_combats()
-            .rev()
             .enumerate()
             .map(|(index, combat)| ScheduledCombat {
                 ordinal: index + 1,

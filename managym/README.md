@@ -3178,20 +3178,11 @@ for turn order and visibility.
 
 ### Additional upkeep steps after combat
 
-When Obeka, Splitter of Seconds deals 2 combat damage to a player, two
-upkeep-only beginning phases follow the end of combat before postcombat main
-(CR 500.10). Each runs only its upkeep step—no untap or draw step—so
-"at the beginning of your upkeep" triggers fire twice while single-shot
-delayed triggers (such as Mishra's Bauble) and first-upkeep triggers (such
-as Paradox Haze) do not repeat.
-
-Additional combat phases and upkeep-only beginning phases share one
-last-in, first-out schedule: resolving Great Train Heist's extra-combat mode
-during end of combat after Obeka connects runs that extra combat first, then
-Obeka's two upkeep steps; adding an extra combat before Obeka deals damage
-runs the two upkeep steps first, then the extra combat. See
-[Additional steps and upkeep-only phases](../docs/engine.md#additional-steps-and-upkeep-only-phases)
-for authoring shape and observation fields.
+When Obeka, Splitter of Seconds deals 2 combat damage to a player, you get
+two upkeeps after combat. You skip untap and draw in both. Phyrexian Arena
+triggers twice, while Mishra's Bauble and Paradox Haze do not repeat.
+See [Additional steps and upkeep-only phases](../docs/engine.md#additional-steps-and-upkeep-only-phases)
+for how extra combats affect the order.
 
 ## Licence
 
