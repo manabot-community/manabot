@@ -1,0 +1,39 @@
+[('13cb59bcf8f210ac3c40fa3c77058856', 'standard-held_out_late-a378e49fffba'), ('5c8f647ef9cb697ede3d5f5b0d678b00', 'standard-held_out_archetype-e728f487b0a8'), ('61ca4edff1eb1c89faa57012d48ddd87', 'standard-train-1dc8410d7b47')]
+/Users/jack/.lf/workspaces/manabot-c912e343/97c6f2-standard-constructed-rl/.runs/standard_warm_start/track/standard_warm_start/standard-held_out_archetype-e728f487b0a8/tournament.json held_out_archetype 256 Counter({(True, None): 256})
+{"inference": {"candidate": {"backend": "mlx", "device": "mlx", "precision": "bf16", "compiled": true}}, "engine_source_sha256": "103c4d4133e13cca757a3d4c79bfb64d4f6ac5ab50df77ad6495e25d94517244", "engine_extension_sha256": "538504356e2a36c59628ad943c480cc2b61b9b95d6db074547f849c9ea50dad2", "engine_extension_name": "_managym.cpython-313-darwin.so", "content_schema_version": 1, "content_digest": "ede25189fd7825a6946e9
+/Users/jack/.lf/workspaces/manabot-c912e343/97c6f2-standard-constructed-rl/.runs/standard_warm_start/track/standard_warm_start/standard-held_out_late-a378e49fffba/tournament.json held_out_late 256 Counter({(True, None): 256})
+{"inference": {"candidate": {"backend": "mlx", "device": "mlx", "precision": "bf16", "compiled": true}}, "engine_source_sha256": "103c4d4133e13cca757a3d4c79bfb64d4f6ac5ab50df77ad6495e25d94517244", "engine_extension_sha256": "538504356e2a36c59628ad943c480cc2b61b9b95d6db074547f849c9ea50dad2", "engine_extension_name": "_managym.cpython-313-darwin.so", "content_schema_version": 1, "content_digest": "ede25189fd7825a6946e9
+/Users/jack/.lf/workspaces/manabot-c912e343/97c6f2-standard-constructed-rl/.runs/standard_warm_start/track/standard_warm_start/standard-train-1dc8410d7b47/tournament.json train 256 Counter({(True, None): 256})
+{"inference": {"candidate": {"backend": "mlx", "device": "mlx", "precision": "bf16", "compiled": true}}, "engine_source_sha256": "103c4d4133e13cca757a3d4c79bfb64d4f6ac5ab50df77ad6495e25d94517244", "engine_extension_sha256": "538504356e2a36c59628ad943c480cc2b61b9b95d6db074547f849c9ea50dad2", "engine_extension_name": "_managym.cpython-313-darwin.so", "content_schema_version": 1, "content_digest": "ede25189fd7825a6946e9
+train 188/256 (73.4%) [69.1 77.7] Counter({1.0: 188, 0.0: 68}) all 188/256 (73.4%) [69.1 77.7]
+excluded —
+held_out_archetype 113/170 (66.5%) [59.6 73.3] Counter({1.0: 113, 0.0: 57}) all 169/256 (66.0%) [60.5 71.5]
+excluded 56/86 (65.1%)
+held_out_late 167/256 (65.2%) [58.6 71.5] Counter({1.0: 167, 0.0: 89}) all 167/256 (65.2%) [58.6 71.5]
+excluded —
+| aggro | 132/164 (80.5%) | 57/96 (59.4%) | 110/148 (74.3%) |
+| midrange_combo | 25/46 (54.3%) | 39/48 (81.2%) | 25/48 (52.1%) |
+| control | 31/46 (67.4%) | 17/26 (65.4%) | 32/60 (53.3%) |
+| 4/5C Control | 11 | 2544 | 29 | 0 (0.00%) | 7/12 (58.3%) | — | 21/48 (43.8%) |
+| Azorius Momo | 12 | 175 | 11 | 0 (0.00%) | 9/12 (75.0%) | — | 10/12 (83.3%) |
+| Bant Airbending | 2 | 181 | 61 | 0 (0.00%) | — | — | 8/12 (66.7%) |
+| Boros Aggro | 6 | 212 | 14 | 0 (0.00%) | 19/22 (86.4%) | — | — |
+| Boros Momo | 4 | 303 | 12 | 0 (0.00%) | 10/12 (83.3%) | — | — |
+| Boros Pixie | 4 | 303 | 12 | 0 (0.00%) | 9/12 (75.0%) | — | — |
+| Boros Tokens | 1 | 190 | 12 | 0 (0.00%) | — | — | 6/12 (50.0%) |
+| Dimir Aggro | 9 | 200 | 11 | 0 (0.00%) | — | 57/96 (59.4%) | — |
+| Dimir Control | 23 | 4863 | 62 | 0 (0.00%) | 24/34 (70.6%) | — | 11/12 (91.7%) |
+| Grixis Aggro | 2 | 351 | 62 | 0 (0.00%) | 7/12 (58.3%) | — | — |
+| Gruul Aggro | 1 | 264 | 7 | 0 (0.00%) | — | — | 4/12 (33.3%) |
+| Izzet Mission | 6 | 312 | 9 | 0 (0.00%) | 1/10 (10.0%) | — | — |
+| Izzet Prowess | 5 | 182 | 9 | 0 (0.00%) | 10/12 (83.3%) | — | 7/10 (70.0%) |
+| Izzet Spellementals | 3 | 154 | 8 | 0 (0.00%) | 7/12 (58.3%) | — | 4/12 (33.3%) |
+| Jund Sacrifice | 13 | 2341 | 51 | 0 (0.00%) | 17/24 (70.8%) | — | 13/24 (54.2%) |
+| Mono Green Aggro | 7 | 170 | 19 | 0 (0.00%) | — | — | 27/34 (79.4%) |
+| Mono Green Landfall | 4 | 453 | 61 | 0 (0.00%) | 20/24 (83.3%) | — | — |
+| Orzhov Amalia | 10 | 4169 | 23 | 0 (0.00%) | — | 39/48 (81.2%) | — |
+| Red Deck Wins | 4 | 94 | 13 | 0 (0.00%) | — | — | 28/36 (77.8%) |
+| Selesnya Aggro | 29 | 97 | 16 | 0 (0.00%) | 38/46 (82.6%) | — | 10/12 (83.3%) |
+| Selesnya Landfall | 6 | 139 | 12 | 0 (0.00%) | 10/12 (83.3%) | — | — |
+| UR Aggro | 3 | 140 | 7 | 0 (0.00%) | — | — | 18/20 (90.0%) |
+| UW Control | 9 | 3962 | 61 | 0 (0.00%) | — | 17/26 (65.4%) | — |

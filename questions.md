@@ -38,3 +38,8 @@
 11. Etude smoke stages even unused inputs before calling train. Use the pinned run-relative key for hosted delivery and the verified Manabot cache file URI locally. One indexed match plays all four crossed legs. Tags describe both decks in a deal. Use leg-level scores to attribute play to the actual archetype.
 
 12. DFT has only 100 playable held-out pools. Use the same circle tournament as Standard on up to 128 pools per set. DFT rotates opponents after 50 disjoint pairs for 64 distinct pairs, so 28 of the 100 pools appear twice.
+
+13. Pass 3 uses training-only Etude quotes by job. Unfiltered launch includes the three local baseline tournaments in the rental request. The pair of seeds in each job fits on one L40S and avoids leaving a third seed-filtered run alone. Omit explicit --source on launch to use the template's scoped r2://manabot/jobs delivery listing. Keep the original $2.45 per run and four active hours even if capacity is unavailable.
+14. Baseline scores use all valid four-leg deals, filtered to the actual parent pilot's split. Report 95% percentile intervals resampling the 64 deals with replacement 10,000 times (NumPy default_rng(0), ratio of totals) and publish one parent row per game with the audit. These describe deal variation only.
+
+15. The full baseline disproved the assumption that 64 always covers Standard. Keep first-legal for compatibility with the parent. Strict 64/512 replays confirmed all four clips came from damage distribution, including a 97-choice Icetill Explorer attack. Excluding all affected deals moved every panel by <0.6 pp. Recheck counts at trained endpoints. A wider policy would require a separate checkpoint admission decision.

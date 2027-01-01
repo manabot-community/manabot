@@ -107,24 +107,9 @@ Passes when:
 
 - Pass 1 complete in `e779f3bf9d` — published `standard/corpus-v1` (87/88 admitted, 45/14/28 by split, minimum distances 36/5, 83 tests passed). `manabot/recipes/standard_corpus.py` returns `deck_source, deck_schedule = build_standard_training_roster(corpus, limited_anchor_sets=ANCHOR_SETS if mixed else ())`; group sizes (113, 14899, 7859, 11825, 9633). Use the lowest admitted deck ID per cluster for balanced eval and all 23 admitted labels for audit.
 
-- Pass 2 built in `6f019d37ba`, `9ea55bc911`, `52a657ce2` — AdamW at 0.01 decay, six jobs ($14.70), paired panels, report, audit CLI. Real cached parent rebind, rates, grid, 64 unique pairs/set (DFT rotates after 50), replay, CPU parity, package boundaries, public API, Ruff and Etude check passed. Three local single-update Etude training runs and smoke report passed. Finish the smoke eval below before the MLX run.
+- Pass 2 built in `6f019d37ba`, `9ea55bc911`, `52a657ce2` — AdamW at 0.01 decay, six jobs ($14.70), paired panels, report, audit CLI. Real cached parent rebind, rates, grid, 64 unique pairs/set (DFT rotates after 50), replay, CPU parity, package boundaries, public API, Ruff and Etude check passed. Three local single-update Etude training runs and smoke report passed. Smoke evaluation followed in Pass 3.
 
-### Pass 3: `$0` M4 Max full-metagame safety audit, zero-shot baseline, and reader-first report
-- Finish CPU smoke using the three retained Etude runs, after RAM/build check. The split smoke from experiments/AGENTS.md avoids GitHub source-ref publication. No source ref was published. At 17:25 local two large rustc builds were still active and only ~9 GiB was free, less than the required 16 GiB reserve. Do not start a second evaluation or stop another checkout's builds.
-```sh
-export ETUDE_TRACK_DIR="$PWD/.runs/standard_warm_start-smoke/track"
-export ETUDE_OUTPUT_DIR="$PWD/.runs/standard_warm_start-smoke/out"
-ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=cpu OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run --no-sync etude smoke experiments/standard_warm_start.py --step eval --step report --source "$ETUDE_TRACK_DIR"
-unset ETUDE_TRACK_DIR ETUDE_OUTPUT_DIR
-```
-- Use a separate precreated study directory and track dir for full eval. The pretraining comparison has three 64-deal Standard panels, 768 crossed games. Use the `plays` rows with seat 0, excluding train pilots in the unseen panel (170 unseen-pilot games). The question, expectation and cap are committed in `experiments/reports/standard_warm_start.md`. Keep the launch quote separate from authorization. No GPU rentals.
-- Verify host safety (`pgrep` no concurrent MLX evals, `>= 16 GiB` free RAM).
-- Run `audit` with `ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1`:
-  - Full 88-deck admission table (maindeck & sideboard) and archetype weight table.
-  - `>= 64` neural `geo-fast-u2500` games across all 23 admitted archetypes (stressing `Jund Sacrifice`, `4/5C Control`, `Orzhov Amalia`, `Dimir Control`, `UW Control`) under `action_overflow="error"` vs `max_actions=512` to verify peak offers, per-archetype overflow rate, and zero `NameScope`/runtime-token errors.
-  - `$0` zero-shot baseline of frozen `geo-fast-u2500` vs `native-v4` across in-meta Standard (64 deals), unseen archetypes (64 deals), and late-event Standard (64 deals) — with per-archetype and macro-bucket (`Aggro`, `Midrange/Combo`, `Control`) win-rate tables.
-- Publish audit evidence via `manabot.data publish experiments/data/standard_warm_start` and write reader-first `experiments/reports/standard_warm_start.md` (with exact launch command for `rp-l40s-p2` / `vast-4090-s2` / `rp-pro6000-s8`, zero GPU rentals performed).
-- **Gate:** Full offline suite (`etude check`, `pytest`, `etude smoke`, `test_public_api_contract.py`, `test_package_boundaries.py`, `ruff check`), clean git diff, ready to launch.
+- Pass 3 complete in `16131080a0`, `af163aece0`, `2545d2a1cc` — CPU smoke eval 3/3 and report passed. MLX strict audit 0/21,799 over 64 (peak 62), but 768 verified native-v4 games found 4/72,984 parent decisions clipped (peak 97, all damage assignments). Scores 73.4% / 66.5% / 65.2%. See `experiments/reports/standard_warm_start.md` and published `experiments/data/standard_warm_start/`. No rentals. Use scoped training-only quotes by job. L40S at $1.09/h failed the cap even split in half for 4.5h, Blackwell rejected and Vast unavailable. Requote before any approved launch.
 
 ---
 
