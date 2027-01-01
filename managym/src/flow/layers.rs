@@ -1194,7 +1194,7 @@ impl<N> Operation<N> {
                 Modification::LoseAllAbilities | Modification::LoseNonManaAbilities => {
                     ABILITIES | ABILITY_LOSS | KEYWORDS
                 }
-                Modification::GrantStatic(_) => ABILITIES,
+                Modification::GrantStatic(_) | Modification::GrantReplacement(_) => ABILITIES,
                 Modification::SetBasePt { .. }
                 | Modification::ModifyPt { .. }
                 | Modification::SwitchPt => POWER,
@@ -1533,6 +1533,7 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         | Modification::GrantTriggered(_)
         | Modification::SetEnchant(_)
         | Modification::GrantStatic(_)
+        | Modification::GrantReplacement(_)
         | Modification::HasAbilitiesOfSource
         | Modification::StateBasedActionDoesntApply(_) => Layer::Ability,
         Modification::SetBasePt { .. } => Layer::BasePower,

@@ -438,6 +438,10 @@ pub enum Modification<N = i32> {
     LookAtOpponentFaceDownCreatures,
     /// CR 509.1c: the affected creature blocks this attacker this combat if able.
     BlockRequirement(Box<RequiredAttacker>),
+    /// Layer 6: gains a replacement ability (CR 613.1f, 614.1a). Unlike
+    /// `Replacement`, it is an ability of the permanent, so losing all
+    /// abilities removes it.
+    GrantReplacement(Box<ReplacementEffect>),
 }
 
 impl Modification<EffectValue> {
@@ -489,7 +493,10 @@ impl<N> Modification<N> {
     pub fn coverage_rating(&self) -> AbilityRating {
         match self {
             Self::GrantStatic(ability) => ability.coverage_rating(),
-            Self::GrantActivated(_) | Self::GrantTriggered(_) | Self::Firebending(_) => {
+            Self::GrantActivated(_)
+            | Self::GrantTriggered(_)
+            | Self::GrantReplacement(_)
+            | Self::Firebending(_) => {
                 AbilityRating::Resolution
             }
             Self::AddSubtypes(_) if self.grants_mana_ability() => AbilityRating::Resolution,
@@ -633,6 +640,7 @@ impl<N> Modification<N> {
             | Self::Firebending(_)
             | Self::Restriction(_)
             | Self::Replacement(_)
+            | Self::GrantReplacement(_)
             | Self::Saddled
             | Self::LoseKeywords(_)
             | Self::KeepUnspentMana(_)
@@ -786,6 +794,7 @@ impl<N> Modification<N> {
             Self::SetLoyalty(loyalty) => Modification::SetLoyalty(amount(loyalty)),
             Self::Restriction(kind) => Modification::Restriction(*kind),
             Self::Replacement(effect) => Modification::Replacement(effect.clone()),
+            Self::GrantReplacement(effect) => Modification::GrantReplacement(effect.clone()),
             Self::Saddled => Modification::Saddled,
             Self::LoseKeywords(keywords) => Modification::LoseKeywords(*keywords),
             Self::KeepUnspentMana(color) => Modification::KeepUnspentMana(*color),

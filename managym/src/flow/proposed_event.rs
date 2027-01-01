@@ -5832,10 +5832,25 @@ impl Game {
                     exile.clone(),
                 ));
             }
-            for record in self
+            // CR 613.1f, 613.7: a granted replacement ability is removed by a
+            // later ability-removing effect; a continuous replacement is not.
+            let abilities_removed_at = self
                 .effects_on(id)
-                .filter(|r| matches!(&r.modification, Modification::Replacement(e) if **e == exile))
-            {
+                .filter(|r| {
+                    matches!(
+                        r.modification,
+                        Modification::LoseAllAbilities | Modification::LoseNonManaAbilities
+                    )
+                })
+                .map(|r| r.timestamp)
+                .max();
+            for record in self.effects_on(id).filter(|r| match &r.modification {
+                Modification::Replacement(e) => **e == exile,
+                Modification::GrantReplacement(e) => {
+                    **e == exile && abilities_removed_at.is_none_or(|lost| lost < r.timestamp)
+                }
+                _ => false,
+            }) {
                 out.push(ReplacementCandidate::effect_replacement(
                     object,
                     record,

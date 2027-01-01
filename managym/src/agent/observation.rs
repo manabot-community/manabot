@@ -1207,7 +1207,7 @@ impl ContinuousEffectData {
                 };
                 data.describe_program(modification, &ObjectSelector::This);
             }
-            Modification::Replacement(effect) => {
+            Modification::Replacement(effect) | Modification::GrantReplacement(effect) => {
                 data.amount = match effect.as_ref() {
                     ReplacementEffect::MultiplyTokens { multiplier, .. } => Some(*multiplier),
                     ReplacementEffect::EntersWithCounters {

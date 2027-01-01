@@ -1017,6 +1017,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             kind: DamageKind::Combat,
             transform: DamageTransform::Prevent(1),
         })),
+        GrantReplacement(Box::new(ReplacementEffect::ExileInstead)),
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, Legendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,

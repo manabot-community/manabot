@@ -6479,6 +6479,10 @@ fn modification_sentence(
         Modification::Replacement(replacement) => {
             continuous_replacement_description(triggering, affected, replacement, subject, until)
         }
+        Modification::GrantReplacement(replacement) => format!(
+            "{subject} {gains} \"{}\"{until}",
+            continuous_replacement_description(triggering, affected, replacement, "this permanent", "")
+        ),
         Modification::KeepUnspentMana(color) => format!(
             "{subject} {doesnt} lose unspent {} mana as steps and phases end{until}",
             color_word(*color)

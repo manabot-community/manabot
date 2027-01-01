@@ -473,7 +473,8 @@ impl PaymentProfileBuilder {
             | CantDraw
             | CantDrawMoreThan(_)
             | OpponentEffectsCantCauseDiscard
-            | OpponentEffectsCantCauseSacrifice => {}
+            | OpponentEffectsCantCauseSacrifice
+            | GrantReplacement(_) => {}
             DamageCantBePrevented(_) | SourcesDamageCantBePrevented { .. } => {
                 self.flags.include(PaymentMask::DAMAGE_REPLACEMENTS)
             }
