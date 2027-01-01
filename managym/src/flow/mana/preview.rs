@@ -3,10 +3,7 @@
 use super::*;
 use crate::agent::ability_description::cost_description;
 use crate::experience::{PooledManaView, SubjectRef};
-use crate::flow::{
-    game::{CastChoiceStep, CastChoices},
-    payment::CostComponent,
-};
+use crate::flow::{game::CastChoiceStep, payment::CostComponent};
 use crate::state::card::AdditionalCost;
 use crate::state::stack_object::AnnouncedCosts;
 
@@ -139,7 +136,7 @@ impl Game {
         let player = action.player();
         // Execute the production prefix and forced spends on a copy, stopping
         // before cost completion can advance the spell or ability.
-        let mut position = std::borrow::Cow::Borrowed(self);
+        let mut position = Cow::Borrowed(self);
         let mut sources = Vec::new();
         let mut resolution = None;
         // Whether waterbend, convoke, improvise or delve may pay where mana cannot.
@@ -187,21 +184,29 @@ impl Game {
             Action::CastSpell { object, .. } | Action::SelectCard { object, .. }
                 if let Some(cast) = offered_cast =>
             {
-                let Some(cast) = self.settle_free_cast_choice(player, *object, cast) else {
+                let (object, cast) =
+                    match self.fork_for_cast(player, *object, &cast, Self::fork_observed)? {
+                        Some((game, spell, cast)) => {
+                            position = Cow::Owned(game);
+                            (spell, cast)
+                        }
+                        None => (*object, cast),
+                    };
+                let Some(cast) = position.settle_free_cast_choice(player, object, cast) else {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose whether to cast without paying the mana cost before previewing payment.",
                     ));
                 };
-                if self.cast_needs_x_before_costs(*object, &cast) {
+                if position.cast_needs_x_before_costs(object, &cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose X or replicate count before previewing payment.",
                     ));
                 }
-                let Some(cast) = self.fixed_cast_cost_choices(
+                let Some(mut cast) = position.fixed_cast_cost_choices(
                     player,
-                    *object,
+                    object,
                     cast,
                     CastChoiceStep::Alternative(0),
                 ) else {
@@ -212,33 +217,27 @@ impl Game {
                 };
                 if !cast.count_announced
                     && cast
-                        .spell(&self.state[*object])
+                        .spell(&position.state[object])
                         .counted_additional_cost()
                         .is_some_and(|(slot, cost)| {
                             matches!(cost, AdditionalCost::AnyNumber(_))
-                                || self
-                                    .additional_count_options(player, *object, &cast, slot)
+                                || position
+                                    .additional_count_options(player, object, &cast, slot)
                                     .len()
                                     > 1
                         })
                 {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
-                let cast = if self.spell_cost_branches(*object, &cast).len() > 1 {
-                    let options = self.spell_cost_options(player, *object, &cast);
+                if position.spell_cost_branches(object, &cast).len() > 1 {
+                    let options = position.spell_cost_options(player, object, &cast);
                     let [index] = options.as_slice() else {
                         return Ok(PaymentPreview::needs_additional_cost());
                     };
-                    CastChoices {
-                        additional_cost: Some(*index),
-                        ..cast
-                    }
-                } else {
-                    cast
-                };
-                let mut cast = cast;
-                while self.hybrid_options(player, *object, &cast).is_some() {
-                    let mode = match self.payable_hybrid_options(player, *object, &cast) {
+                    cast.additional_cost = Some(*index);
+                }
+                while position.hybrid_options(player, object, &cast).is_some() {
+                    let mode = match position.payable_hybrid_options(player, object, &cast) {
                         [false, true] => 1,
                         [true, false] => 0,
                         _ => {
@@ -248,22 +247,22 @@ impl Game {
                             ))
                         }
                     };
-                    cast = self
-                        .cast_with_hybrid_side(player, *object, cast, mode)
+                    cast = position
+                        .cast_with_hybrid_side(player, object, cast, mode)
                         .unwrap();
                 }
-                let owed = self.spell_cost_components(player, *object, &cast, &[]);
+                let owed = position.spell_cost_components(player, object, &cast, &[]);
                 if will_owe_a_choice(&owed) {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
                 helped = any_help(&owed);
-                if self.spell_priced_by_targets(*object, &cast) {
+                if position.spell_priced_by_targets(object, &cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose targets before previewing this target-dependent cost.",
                     ));
                 }
-                self.effective_spell_cost(player, *object, &cast, None)
+                position.effective_spell_cost(player, object, &cast, None)
             }
             Action::ChooseTarget { target, .. } => match &self.pending_choice {
                 Some(PendingChoice::ChooseTargets { targeting, .. }) => {
