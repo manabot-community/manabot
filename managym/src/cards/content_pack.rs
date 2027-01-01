@@ -772,7 +772,7 @@ impl ContentPack {
         profile: SpellProfile,
     ) -> &'a PrintedCharacteristics {
         match profile {
-            SpellProfile::Front => printing,
+            SpellProfile::Front | SpellProfile::SplitFused => printing,
             SpellProfile::Adventure
             | SpellProfile::Omen
             | SpellProfile::Swapped(_)

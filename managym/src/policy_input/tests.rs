@@ -7160,7 +7160,7 @@ fn input_binds_each_graveyard_grant_to_its_own_program() {
         };
         let mut grant = PlayGrant::new(card, player, PlayDuration::WhileInZone, terms);
         grant.source = Some(source);
-        let face = game.grant_display_face(&grant).unwrap();
+        let face = game.grant_display_face(&grant, player).unwrap();
         let data = CastPermissionData::from_grant(&game, &grant, player, face);
         expected.push(grant_program(&data, game.state.players[player.0].id.0 as i32).unwrap());
         game.state.cast_permissions.grant(grant);
@@ -9450,7 +9450,7 @@ fn play_grant_missing_face_and_ungranted_cards_have_no_permission() {
             ..Default::default()
         },
     );
-    assert!(game.grant_display_face(&grant).is_none());
+    assert!(game.grant_display_face(&grant, owner).is_none());
     game.state.cast_permissions.grant(grant);
     for zone in [ZoneType::Graveyard, ZoneType::Exile] {
         let id = hand_card(&mut game, owner, knight);
@@ -16843,4 +16843,105 @@ fn damage_life_loss_order_replays_distinct_modifiers() {
             }
         );
     }
+}
+
+#[test]
+fn wear_tear_fused_offer_and_target_slots_follow_the_announcement() {
+    use crate::flow::decision::{CastOffer, OfferedCards};
+    use SpellProfile::{SplitFused, SplitLeft, SplitRight};
+
+    let player = PlayerId(0);
+    let other = PlayerId(1);
+    let name = "Wear // Tear";
+    let mut game = priority_fixture(&[name, "Sol Ring", "Blood Moon"]);
+    let spell = hand_card(&mut game, player, name);
+    let targets = ["Sol Ring", "Blood Moon"]
+        .map(|name| Target::Permanent(game.scenario_force_battlefield(other, name, true).unwrap()));
+    *game.state.mana_pool_mut(player) = Mana::parse("1RW").into();
+    game.scenario_refresh_priority().unwrap();
+
+    // A resolving instruction has its own offer builder (CR 608.2g).
+    for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Exile] {
+        let mut branch = game.clone();
+        let cards = if zone == ZoneType::Hand {
+            OfferedCards::Zone(zone)
+        } else {
+            OfferedCards::Objects(vec![branch.move_object(spell, zone)])
+        };
+        let profiles = branch
+            .resolution_cast_candidates(player, &CastOffer::new(cards))
+            .into_iter()
+            .map(|(_, cast)| cast.profile)
+            .collect::<Vec<_>>();
+        if zone == ZoneType::Hand {
+            assert_eq!(profiles, [SplitLeft, SplitRight, SplitFused]);
+        } else {
+            assert_eq!(profiles, [SplitLeft, SplitRight]);
+        }
+    }
+
+    let fused = field("split_fused");
+    check_views(&game, |input| {
+        assert_eq!(
+            offers(input)
+                .filter(|edge| edge.literal.contains(&fused))
+                .count(),
+            usize::from(input.viewer == player)
+        );
+        if input.viewer == other {
+            assert!(!Observation::for_player(&game, other)
+                .to_json()
+                .contains(name));
+        }
+    });
+    let mut env = crate::Env::new(161, false, false);
+    env.game = Some(game.clone());
+    let mut cold = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    let replay = cold.fixture_game_mut();
+    replay_choice(&mut game, replay, |action| {
+        action.spell_profile() == SplitFused
+    });
+    for (slot, target) in targets.into_iter().enumerate() {
+        let context = game.decision_context(player).unwrap();
+        assert_eq!(context.source.0.unwrap().label, name);
+        assert!(game.decision_context(other).unwrap().source.0.is_none());
+        assert!(game
+            .continuation_frames(player)
+            .iter()
+            .any(|frame| frame.spell_profile == 9));
+        assert!(game
+            .continuation_frames(other)
+            .iter()
+            .all(|frame| frame.spell_profile == 0));
+        check_views(&game, |input| {
+            assert!(input
+                .nodes
+                .iter()
+                .any(|node| node.programs.iter().any(|p| p == &[fused])));
+            if input.viewer == player {
+                assert!(ask_text(input).contains(&variant("Effect::TargetClause")));
+                assert_eq!(offers(input).next().unwrap().slot, slot);
+            }
+        });
+        replay_choice(
+            &mut game,
+            replay,
+            |action| matches!(action, Action::ChooseTarget { target: chosen, .. } if *chosen == target),
+        );
+    }
+    let Some(StackObject::Spell(spell)) = replay.state.stack_objects.last() else {
+        panic!("expected fused spell on the stack")
+    };
+    assert_eq!(spell.profile, SplitFused);
+    assert_eq!(spell.answers.chosen, targets);
+    check_views(&game, |input| {
+        let obs = Observation::for_player(&game, input.viewer);
+        assert_eq!(obs.stack_objects[0].targets.len(), 2);
+        assert_eq!(obs.stack_objects[0].effective_mana_value(), Some(3));
+    });
+    replay_resolution(&mut game, replay);
+    assert_eq!(
+        game.state_digest_over(default_content_pack()),
+        cold.state_digest().unwrap()
+    );
 }

@@ -748,6 +748,7 @@ pub fn spell_profile_code(profile: SpellProfile) -> u8 {
         SpellProfile::SplitRight => 6,
         SpellProfile::SplitLeft => 7,
         SpellProfile::Prototype => 8,
+        SpellProfile::SplitFused => 9,
     }
 }
 
@@ -5010,7 +5011,7 @@ impl VisibleCard {
             cast_permissions: game
                 .play_grants_on(object_id)
                 .filter_map(|(grant, caster)| {
-                    let face = game.grant_display_face(grant)?;
+                    let face = game.grant_display_face(grant, caster)?;
                     Some(CastPermissionData::from_grant(game, grant, caster, face))
                 })
                 .collect(),
