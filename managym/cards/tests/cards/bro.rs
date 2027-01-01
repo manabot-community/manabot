@@ -2408,3 +2408,95 @@ mod lands_1 {
         crate::support::play::manland_summoning_sickness("Mishra's Foundry", 0, "2");
     }
 }
+
+mod unearth_1 {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::permanent_named;
+    use crate::support::play::{activate, activate_card, choose_mode, pay_rest, settle};
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    fn excavate(s: &mut crate::support::game::Scenario, target: Target) {
+        let excavation = s.force_permanent_on_battlefield(0, "Meticulous Excavation");
+        s.set_player_mana_pool(0, "2W");
+        activate(s, excavation, 0);
+        assert!(s.choose_target(target));
+        pay_rest(s);
+        settle(s);
+    }
+
+    /// CR 702.84a: a permanent without unearth simply returns to hand.
+    #[test]
+    fn meticulous_excavation_returns_a_permanent_without_unearth_to_hand() {
+        let mut s = five_color_setup(&["Meticulous Excavation", "Forest"]);
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        excavate(&mut s, Target::Permanent(forest));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+    }
+
+    /// A permanent with unearth is exiled, then that card returns to hand, so
+    /// the unearth replacement never strands it (the card still reaches hand).
+    #[test]
+    fn meticulous_excavation_exiles_then_returns_a_permanent_with_unearth() {
+        let mut s = five_color_setup(&["Meticulous Excavation", "Scrapwork Mutt"]);
+        let mutt = s.force_permanent_on_battlefield(0, "Scrapwork Mutt");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        excavate(&mut s, Target::Permanent(mutt));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+    }
+
+    /// An unearthed permanent still has unearth, so it goes exile then hand
+    /// rather than being stranded in exile by its own replacement effect.
+    #[test]
+    fn meticulous_excavation_rescues_an_unearthed_permanent() {
+        let mut s = five_color_setup(&["Meticulous Excavation", "Scrapwork Mutt"]);
+        let object = crate::support::game::plant_in_graveyard(&mut s, 0, "Scrapwork Mutt");
+        s.set_player_mana_pool(0, "1R");
+        activate_card(&mut s, object, 0);
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        let mutt = permanent_named(&s, "Scrapwork Mutt");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        excavate(&mut s, Target::Permanent(mutt));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+    }
+
+    /// Excavation is limited to your turn and your own permanents.
+    #[test]
+    fn meticulous_excavation_cannot_target_an_opponents_permanent() {
+        let mut s = five_color_setup(&["Meticulous Excavation", "Forest"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Forest");
+        let excavation = s.force_permanent_on_battlefield(0, "Meticulous Excavation");
+        s.set_player_mana_pool(0, "2W");
+        activate(&mut s, excavation, 0);
+        assert!(!s.choose_target(Target::Permanent(theirs)));
+    }
+
+    /// X = 3 makes a 3/3 colorless Golem artifact creature; X = 0 makes a 0/0
+    /// that dies to state-based actions.
+    #[test]
+    fn mask_of_the_jadecrafter_makes_an_x_x_golem() {
+        for x in [3usize, 0] {
+            let mut s = five_color_setup(&["Mask of the Jadecrafter"]);
+            let mask = s.force_permanent_on_battlefield(0, "Mask of the Jadecrafter");
+            clear_summoning_sickness(&mut s, mask);
+            s.set_player_mana_pool(0, &x.to_string());
+            activate(&mut s, mask, 0);
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+                choose_mode(&mut s, x);
+            }
+            pay_rest(&mut s);
+            settle(&mut s);
+            let golems = s.battlefield_permanents_named(0, "Golem Token");
+            assert_eq!(golems.len(), usize::from(x > 0), "x = {x}");
+            if let Some(&g) = golems.first() {
+                let v = s.game().characteristics(g);
+                assert_eq!(v.pt(), (3, 3));
+                assert!(v.types.is_artifact() && v.is_creature());
+            }
+        }
+    }
+}

@@ -3225,6 +3225,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Kykar, Zephyr Awakener",
             "L'Rell, Fierce Visionary",
             "Manaform Hellkite",
+            "Mask of the Jadecrafter",
             "Meek Attack",
             "Memory Jar",
             "Mimic Vat",

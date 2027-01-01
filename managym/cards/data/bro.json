@@ -364,6 +364,7 @@
     "activated_abilities": [
       {
         "zone": "Graveyard",
+        "unearth": true,
         "mana_cost": "{8}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
@@ -1027,6 +1028,61 @@
     "text_box": "Vigilance\nWhen Loran enters, destroy up to one target artifact or enchantment.\n{T}: You and target opponent each draw a card."
   },
   {
+    "key": "bro.mask_of_the_jadecrafter",
+    "scryfall_id": "5db83275-bfd2-42c2-8d0f-e8a9b4f60e78",
+    "name": "Mask of the Jadecrafter",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{X}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "CreateToken",
+            "token": "token.golem_x_artifact",
+            "count": 1,
+            "base_pt": ["X", "X"]
+          }
+        ]
+      },
+      {
+        "zone": "Graveyard",
+        "unearth": true,
+        "mana_cost": "{2}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "Move", "what": "This", "to": "Battlefield"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"Replacement": "ExileInstead"},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{X}, {T}, Sacrifice this artifact: Create an X/X colorless Golem artifact creature token. Activate only as a sorcery.\nUnearth {2}{G} ({2}{G}: Return this card from your graveyard to the battlefield. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)"
+  },
+  {
     "key": "bro.mechanized_warfare",
     "scryfall_id": "ba2d026f-bdca-4376-9d70-c81c707598e8",
     "name": "Mechanized Warfare",
@@ -1052,6 +1108,39 @@
       }
     ],
     "text_box": "If a red or artifact source you control would deal damage to an opponent or a permanent an opponent controls, it deals that much damage plus 1 instead."
+  },
+  {
+    "key": "bro.meticulous_excavation",
+    "scryfall_id": "e811461a-6a90-416f-940c-c9579659ae0c",
+    "name": "Meticulous Excavation",
+    "mana_cost": "{W}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{W}",
+        "restrictions": {"own_turn_only": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}},
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "If",
+            "condition": {"if": "TargetMatches", "predicate": {"has_unearth": true}},
+            "then": [
+              {"effect": "Move", "what": "Target", "to": "Exile"},
+              {"effect": "Move", "what": "Moved", "to": "Hand"}
+            ],
+            "otherwise": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{2}{W}: Return target permanent you control to its owner's hand. If it has unearth, instead exile it, then return that card to its owner's hand. Activate only during your turn."
   },
   {
     "key": "bro.mightstones_animation",
@@ -1274,6 +1363,7 @@
       },
       {
         "zone": "Graveyard",
+        "unearth": true,
         "mana_cost": "{1}{R}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
@@ -1368,6 +1458,7 @@
     "activated_abilities": [
       {
         "zone": "Graveyard",
+        "unearth": true,
         "mana_cost": "{3}{R}{R}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
@@ -1588,6 +1679,7 @@
     "activated_abilities": [
       {
         "zone": "Graveyard",
+        "unearth": true,
         "mana_cost": "{1}{R}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
@@ -1653,6 +1745,7 @@
     "activated_abilities": [
       {
         "zone": "Graveyard",
+        "unearth": true,
         "mana_cost": "{2}{G}{G}",
         "restrictions": {"sorcery_timing": true},
         "effects": [

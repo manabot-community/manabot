@@ -3801,6 +3801,10 @@ pub struct ActivatedAbilityDefinition {
     /// This activation is Scavenge (CR 702.97a).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub scavenge: bool,
+    /// This activation is an unearth ability (CR 702.84a), which
+    /// `has_unearth` predicates read.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unearth: bool,
     /// This activation is a ninjutsu ability (CR 702.49a): it returns an
     /// unblocked attacker you control and puts its source onto the battlefield
     /// attacking the same defender.
