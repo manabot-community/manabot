@@ -634,6 +634,11 @@ def create(
         precision=settings.precision,
         execution_rows=settings.learner_rows,
         bootstrap_rows=settings.bootstrap_rows,
+        adamw_weight_decay=(
+            settings.learning.adamw_weight_decay
+            if isinstance(settings.learning, DampedPolicyLearning)
+            else None
+        ),
     )
     ema = deepcopy(learner.agent) if settings.learning.ema is not None else None
     return learner, ema
