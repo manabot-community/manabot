@@ -3303,6 +3303,103 @@ mod creatures_part_1 {
     }
 
     #[test]
+    fn airlift_chaplain_may_decline_a_legal_card_and_grow_instead() {
+        let mut s = chaplain_milling(&["Craw Wurm", "Gray Ogre", "Plains"]);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let declined = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| !matches!(a, managym::agent::action::Action::SelectCard { .. }));
+        s.step_action(declined.expect("a way to decline"));
+        settle(&mut s);
+        assert!(!hand(&s, 0)
+            .iter()
+            .any(|&o| s.game().state[o].name == "Gray Ogre"));
+        let chaplain = permanent_named(&s, "Airlift Chaplain");
+        assert_eq!(counters_of(&s, chaplain, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Graveyard),
+            3,
+            "the milled cards stay in the graveyard"
+        );
+    }
+
+    #[test]
+    fn airlift_chaplain_returns_a_nonbasic_plains() {
+        let mut s = chaplain_milling(&["Craw Wurm", "Hallowed Fountain", "Craw Wurm"]);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let fountain = offered_cards(&s)
+            .into_iter()
+            .find(|&o| s.game().state[o].name == "Hallowed Fountain")
+            .expect("Hallowed Fountain is a Plains");
+        select_card(&mut s, fountain);
+        settle(&mut s);
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|&o| s.game().state[o].name == "Hallowed Fountain"));
+    }
+
+    #[test]
+    fn blanchwood_prowler_may_decline_a_milled_land_and_grow_instead() {
+        let mut s = five_color_setup(&["Blanchwood Prowler", "Forest", "Gray Ogre"]);
+        pin_library_top(&mut s, 0, &["Gray Ogre", "Forest", "Gray Ogre"]);
+        let id = library_card(&s, 0, "Blanchwood Prowler");
+        crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let declined = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| !matches!(a, managym::agent::action::Action::SelectCard { .. }));
+        s.step_action(declined.expect("a way to decline"));
+        settle(&mut s);
+        assert!(!hand(&s, 0)
+            .iter()
+            .any(|&o| s.game().state[o].name == "Forest"));
+        let prowler = permanent_named(&s, "Blanchwood Prowler");
+        assert_eq!(counters_of(&s, prowler, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
+    fn alloy_animist_on_an_artifact_land_keeps_land_alongside_artifact_and_creature() {
+        let mut s = five_color_setup(&["Alloy Animist", "Silverbluff Bridge"]);
+        let animist = s.force_permanent_on_battlefield(0, "Alloy Animist");
+        let citadel = s.force_permanent_on_battlefield(0, "Silverbluff Bridge");
+        s.set_player_mana_pool(0, "2G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, animist, 0);
+        settle_targeting(&mut s, Target::Permanent(citadel));
+        let c = s.game().characteristics(citadel);
+        assert!(c.types.is_creature() && c.types.is_artifact() && c.types.is_land());
+        assert_eq!(c.pt(), (4, 4));
+    }
+
+    #[test]
+    fn argothian_sprite_cannot_be_blocked_by_an_animated_noncreature_artifact() {
+        use crate::support::cards::blocks_against;
+        let mut s = five_color_setup(&["Argothian Sprite", "Alloy Animist", "Sol Ring"]);
+        let sprite = s.force_permanent_on_battlefield(0, "Argothian Sprite");
+        let animist = s.force_permanent_on_battlefield(1, "Alloy Animist");
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        clear_summoning_sickness(&mut s, animist);
+        clear_summoning_sickness(&mut s, ring);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.set_player_mana_pool(1, "2G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        // Animate the opponent's Sol Ring on their own turn.
+        activate(&mut s, animist, 0);
+        settle_targeting(&mut s, Target::Permanent(ring));
+        assert!(s.game().characteristics(ring).types.is_creature());
+        let blocks = blocks_against(&mut s, sprite);
+        assert!(
+            blocks.iter().all(|(b, a)| *b != ring || a.is_empty()),
+            "an artifact creature cannot block the Sprite: {blocks:?}"
+        );
+    }
+
+    #[test]
     fn alloy_animist_keeps_the_targets_other_subtypes() {
         let mut s = five_color_setup(&["Alloy Animist", "Bonesplitter"]);
         let animist = s.force_permanent_on_battlefield(0, "Alloy Animist");
@@ -3764,6 +3861,99 @@ mod creatures_part_2 {
     }
 
     #[test]
+    fn citanul_stalwart_taps_a_noncreature_artifact_and_cannot_tap_itself_as_partner() {
+        let mut s =
+            five_color_unfunded_setup(&["Citanul Stalwart", "Bonesplitter", "Lightning Bolt"]);
+        let stalwart = s.force_permanent_on_battlefield(0, "Citanul Stalwart");
+        clear_summoning_sickness(&mut s, stalwart);
+        let sword = s.force_permanent_on_battlefield(0, "Bonesplitter");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, bolt), "a noncreature artifact is a partner");
+
+        // Floating mana by hand, the partner choice never offers the Stalwart.
+        let mut s2 = s.clone();
+        s2.allow_priority_floats();
+        let own = s2.game().permanent_object(stalwart).unwrap();
+        let i = s2
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| {
+                matches!(
+                    a,
+                    managym::agent::action::Action::TapForMana { permanent, .. }
+                        | managym::agent::action::Action::ActivateAbility { permanent, .. }
+                        if *permanent == stalwart
+                )
+            })
+            .expect("the Stalwart's mana ability is offered");
+        s2.step_action(i);
+        for _ in 0..4 {
+            let selectable: Vec<_> = s2
+                .action_space()
+                .actions
+                .iter()
+                .filter_map(|a| match a {
+                    managym::agent::action::Action::SelectCard { object, .. } => Some(*object),
+                    _ => None,
+                })
+                .collect();
+            assert!(
+                !selectable.contains(&own),
+                "Stalwart is not its own partner"
+            );
+            if selectable.is_empty() {
+                break;
+            }
+            s2.step_action(0);
+        }
+        assert!(tapped(&s2, sword), "{:?}", s2.action_space());
+
+        crate::support::play::cast_card(&mut s, bolt);
+        crate::support::play::target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(1), 17);
+        assert!(tapped(&s, stalwart) && tapped(&s, sword));
+    }
+
+    #[test]
+    fn battery_bearer_ignores_a_prototyped_spell_mana_value() {
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_unfunded_setup(&["Battery Bearer", "Blitz Automaton"]);
+        s.force_permanent_on_battlefield(0, "Battery Bearer");
+        // Prototyped for {2}{R}, the spell has mana value 3 (CR 718.3).
+        let id = force_new_card_in_hand(&mut s, 0, "Blitz Automaton");
+        s.set_player_mana_pool(0, "2R");
+        let before = hand(&s, 0).len();
+        crate::support::play::cast_profile(&mut s, id, SpellProfile::Prototype);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before - 1, "mana value 3: no draw");
+
+        // Cast normally for {7}, it has mana value 7.
+        let id = force_new_card_in_hand(&mut s, 0, "Blitz Automaton");
+        s.set_player_mana_pool(0, "7");
+        let before = hand(&s, 0).len();
+        crate::support::play::cast_card(&mut s, id);
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before, "mana value 7: draws a card");
+    }
+
+    #[test]
+    fn battery_bearer_restricted_mana_pays_an_activated_ability() {
+        let mut s = five_color_unfunded_setup(&["Battery Bearer", "Gray Ogre", "Bonesplitter"]);
+        s.force_permanent_on_battlefield(0, "Battery Bearer");
+        let sword = s.force_permanent_on_battlefield(0, "Bonesplitter");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_activate(&s, sword), "nothing ready to tap for mana");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_activate(&s, sword), "restricted {{C}} pays equip {{1}}");
+    }
+
+    #[test]
     fn clay_revenant_enters_tapped_and_returns_from_the_graveyard() {
         let mut s = five_color_setup(&["Clay Revenant"]);
         put_onto_battlefield(&mut s, 0, "Clay Revenant");
@@ -3988,6 +4178,74 @@ mod creatures_part_3 {
         assert_eq!((hand(&s, 0).len(), hand(&s, 1).len()), (mine, theirs));
         assert_eq!(pt(&s, serpent), (5, 4));
         assert!(!has(&s, serpent, Keyword::Haste));
+    }
+
+    /// Cast `name` with `pool`, spending exactly the
+    /// listed colors (CR 601.2h) in order, then settle the entering triggers.
+    fn cast_spending(s: &mut Scenario, name: &str, pool: &str, spends: &[char]) {
+        let card = force_new_card_in_hand(s, 0, name);
+        s.set_player_mana_pool(0, pool);
+        cast_card(s, card);
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            choose_mode(s, 0);
+        }
+        for color in spends {
+            let prefix = format!("Spend {{{color}}}");
+            crate::support::play::spend_named(s, |label| label.starts_with(&prefix));
+        }
+        settle_all(s);
+    }
+
+    #[test]
+    fn bladecoil_serpent_manual_payment_chooses_which_colors_are_spent() {
+        // Eight mana in the pool, six owed: the spender, not the engine,
+        // decides that the red pair is left floating.
+        let mut s = setup(&["Bladecoil Serpent", "Gray Ogre"]);
+        let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
+        cast_spending(
+            &mut s,
+            "Bladecoil Serpent",
+            "UUBBRRGG",
+            &['G', 'G', 'U', 'U', 'B', 'B'],
+        );
+        let serpent = permanent_named(&s, "Bladecoil Serpent");
+        assert_eq!(
+            (hand(&s, 0).len(), hand(&s, 1).len()),
+            (mine + 1, theirs - 1)
+        );
+        assert_eq!(pt(&s, serpent), (5, 4), "no red pair: no bonus");
+        assert!(!has(&s, serpent, Keyword::Trample) && !has(&s, serpent, Keyword::Haste));
+
+        // The same pool spent on red instead yields only the red pairs.
+        let mut s = setup(&["Bladecoil Serpent", "Gray Ogre"]);
+        let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
+        cast_spending(
+            &mut s,
+            "Bladecoil Serpent",
+            "UUBBRRGG",
+            &['R', 'R', 'G', 'G', 'U', 'B'],
+        );
+        let serpent = permanent_named(&s, "Bladecoil Serpent");
+        assert_eq!((hand(&s, 0).len(), hand(&s, 1).len()), (mine, theirs));
+        assert_eq!(pt(&s, serpent), (6, 4));
+        assert!(has(&s, serpent, Keyword::Trample) && has(&s, serpent, Keyword::Haste));
+    }
+
+    #[test]
+    fn clay_champion_manual_payment_chooses_which_colors_are_spent() {
+        let mut s = five_color_unfunded_setup(&["Clay Champion", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast_spending(&mut s, "Clay Champion", "GGWWRR", &['G', 'G', 'R', 'R']);
+        let champion = permanent_named(&s, "Clay Champion");
+        assert_eq!(counters(&s, champion), 3, "one green pair");
+        assert_eq!(counters(&s, ogre), 0, "no white pair");
+
+        let mut s = five_color_unfunded_setup(&["Clay Champion", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast_spending(&mut s, "Clay Champion", "GGWWRR", &['W', 'W', 'R', 'R']);
+        let champion = permanent_named(&s, "Clay Champion");
+        assert_eq!(counters(&s, champion), 0, "no green pair");
+        assert_eq!(counters(&s, ogre), 1, "one white pair");
     }
 
     // Clay Champion --------------------------------------------------------
