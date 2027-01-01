@@ -5694,11 +5694,13 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         AddManaCombination { amount, colors, restriction } => format!("Add X mana in any combination of {}, where X is {}{}", colors.iter().map(|color| format!("{{{}}}", color.symbol())).collect::<Vec<_>>().join(" and/or "), value_description(triggering, amount), restriction.as_ref().map_or_else(String::new, |r| format!(". Spend this mana only on {}", r.describe()))),
         AddManaPerColor { of: None, predicate } => format!("Add one mana of each color among {} you control", predicate_description(predicate, "permanents")),
         AddManaOfType { of: ManaTypeSource::ColorsAmong(predicate) } => format!("Add one mana of any color among {} you control", predicate_description(predicate, "permanents")),
+        AddManaOfType { of: ManaTypeSource::PaidCouldProduce } => "Add one mana of any type the sacrificed permanent could produce".to_string(),
         AddManaOfType { of: ManaTypeSource::LastNoted } => "Add one mana of the last type noted for this permanent".to_string(),
         AddManaPerColor { of: Some(of), .. } => match of {
             ManaTypeSource::ColorsOfExiledWithSource => "Add one mana of each color among the exiled cards used to craft this".to_string(),
             ManaTypeSource::ColorsAmong(predicate) => format!("Add one mana of each color among {} you control", predicate_description(predicate, "permanents")),
             ManaTypeSource::CouldProduce(predicate) => format!("Add one mana of each type that a {} you control could produce", predicate_description(predicate, "permanent")),
+            ManaTypeSource::PaidCouldProduce => "Add one mana of each type the sacrificed permanent could produce".to_string(),
             ManaTypeSource::LastNoted => "Add one mana of each type last noted for this permanent".to_string(),
         },
         AddManaOfType { of: ManaTypeSource::ColorsOfExiledWithSource } => "Add one mana of any of the exiled cards' colors".to_string(),

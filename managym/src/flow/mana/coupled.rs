@@ -778,7 +778,10 @@ fn upfront_mutates(
             || !super::is_payment_inert_mana_suffix(&activation.suffix),
         sacrifices: departs || activation.sacrifice.is_some(),
         announces_x: activation.needs_x() || activation.announced_x.is_some(),
-        chosen_exile: activation.exile.is_some(),
+        paid_output: activation
+            .output
+            .context_reads()
+            .reads(ContextMask::PAID_COST),
         collect_evidence: activation.collect_evidence.is_some(),
         forage: activation.forage,
         // A chosen sacrifice may take any candidate's rules with it.

@@ -4211,7 +4211,7 @@ fn rockets_could_produce_all_colors_without_funding() {
         ManaTypeSource::CouldProduce(Box::new(CardPredicate::card_type(CardType::Artifact)));
     assert_eq!(
         game.mana_types(&artifacts, &Frame::new(player, Vec::new())),
-        crate::flow::mana::mana_types_of(&Mana::parse("WUBRG"))
+        Some(crate::flow::mana::mana_types_of(&Mana::parse("WUBRG")))
     );
 }
 

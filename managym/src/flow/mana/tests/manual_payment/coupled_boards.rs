@@ -5468,3 +5468,147 @@ fn forage_mana_cannot_consume_the_food_owed_to_an_outer_activation() {
     step_action(&mut game, activate(source, 0)).unwrap();
     assert_eq!(game.action_space().unwrap().actions, [forage_pick(spare)]);
 }
+
+#[test]
+fn squandered_resources_reads_the_paid_land_only_after_selection() {
+    use crate::state::ability::ContextMask;
+    let mut game = payment_game(
+        501,
+        [
+            ("Forest", 37),
+            ("Squandered Resources", 1),
+            ("Reflecting Pool", 1),
+            ("Food Chain", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    for (name, paid) in [
+        ("Squandered Resources", true),
+        ("Reflecting Pool", false),
+        ("Food Chain", true),
+    ] {
+        let id = put(&mut game, name);
+        let raw = game.layer_view(id);
+        let (output, _) = raw.activated_abilities[0].mana_parts().unwrap();
+        assert_eq!(
+            output.context_reads().reads(ContextMask::PAID_COST),
+            paid,
+            "{name}"
+        );
+        let ability = &game.characteristics(id).activated_abilities[0];
+        assert_eq!(ability.mana_choices().is_none(), paid, "{name}");
+    }
+}
+
+#[test]
+fn squandered_resources_pool_must_go_first_but_forests_can_go_in_either_order() {
+    for names in [
+        ["Forest", "Reflecting Pool"],
+        ["Reflecting Pool", "Forest"],
+        ["Forest", "Forest"],
+    ] {
+        let mut game = payment_game(
+            502,
+            [
+                ("Forest", 37),
+                ("Squandered Resources", 1),
+                ("Reflecting Pool", 1),
+                ("Leaf-Crowned Visionary", 1),
+            ],
+        );
+        game.keep_opening_hands();
+        game.mana_payment[0] = ManaPayment::Manual;
+        let spell = only_card_in_main(&mut game, PAYER, "Leaf-Crowned Visionary");
+        let resources = put(&mut game, "Squandered Resources");
+        let lands = names.map(|name| {
+            let id = put(&mut game, name);
+            game.state.permanents[id].as_mut().unwrap().tapped = true;
+            id
+        });
+        let mut exact = compare_color_offers(&mut game, resources, spell, true, names);
+        for game in [&mut game, &mut exact] {
+            game.step(cast_offer(game, spell).unwrap()).unwrap();
+            game.begin_mana_activation(PAYER, resources, 0);
+            let mut expected = Vec::new();
+            for (id, name) in lands.into_iter().zip(names) {
+                let object = game.live_permanent(id).object;
+                let pinned = game.mana_chosen_cost_actions(PAYER, Some(id));
+                if name == "Forest" && names.contains(&"Reflecting Pool") {
+                    assert!(pinned.is_empty());
+                    assert!(game.pay_mana_chosen_cost(PAYER, object).is_err());
+                    assert_eq!(game.permanent_object(id), Some(object));
+                } else {
+                    let action = Action::SelectCard {
+                        player: PAYER,
+                        object,
+                    };
+                    assert_eq!(pinned, [action.clone()]);
+                    expected.push(action);
+                }
+            }
+            assert_eq!(game.mana_chosen_cost_actions(PAYER, None), expected);
+        }
+    }
+}
+
+#[test]
+fn squandered_resources_can_pay_after_the_land_type_supplier_sacrifices_itself() {
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut game = payment_game(
+            503,
+            [
+                ("Forest", 35),
+                ("Squandered Resources", 1),
+                ("Lotus Petal", 1),
+                ("Blood Moon", 1),
+                ("Tropical Island", 1),
+                ("Predator Ooze", 1),
+            ],
+        );
+        game.keep_opening_hands();
+        game.mana_payment[0] = mode;
+        let spell = only_card_in_main(&mut game, PAYER, "Predator Ooze");
+        let resources = put(&mut game, "Squandered Resources");
+        let petal = put(&mut game, "Lotus Petal");
+        let dual = put(&mut game, "Tropical Island");
+        let moon = game
+            .state
+            .latest_objects()
+            .find(|(_, card)| card.name == "Blood Moon")
+            .unwrap()
+            .0;
+        let supplier = game.live_permanent(petal).object;
+        game.state[supplier].statics = game.state[moon].statics.clone();
+        // The only departure that restores green is Petal's own cost.
+        assert_eq!(
+            game.producible_types(dual, &game.layer_view(dual), true),
+            crate::state::mana::ManaTypeSet::of(Color::Red)
+        );
+        compare_color_offers(&mut game, resources, spell, true, mode);
+        game.step(cast_offer(&game, spell).unwrap()).unwrap();
+        if mode == ManaPayment::Manual {
+            assert!(offer(&game, &activate(petal, 0)));
+            assert!(!offer(&game, &activate(resources, 0)));
+            step_action(&mut game, activate(petal, 0)).unwrap();
+            choose_mana(&mut game, "G");
+            step_action(&mut game, activate(dual, 0)).unwrap();
+            choose_mana(&mut game, "G");
+            step_action(&mut game, activate(resources, 0)).unwrap();
+            let object = game.live_permanent(dual).object;
+            step_action(
+                &mut game,
+                Action::SelectCard {
+                    player: PAYER,
+                    object,
+                },
+            )
+            .unwrap();
+            choose_mana(&mut game, "G");
+            finish_payment(&mut game);
+        }
+        for id in [petal, dual] {
+            assert!(game.state.permanents[id].is_none());
+        }
+        assert_eq!(game.state.turn.casts.this_turn[0].len(), 1);
+    }
+}

@@ -36,8 +36,8 @@ use crate::{
     },
     state::{
         ability::{
-            AbilityOrigin, Actor, Condition, EffectiveTrigger, HistoryTurn, LinkedAbilitySource,
-            PaymentCost, TargetSpec, TriggeredAbility, ValueNeeds, Whose,
+            AbilityOrigin, Actor, Condition, ContextMask, EffectiveTrigger, HistoryTurn,
+            LinkedAbilitySource, PaymentCost, TargetSpec, TriggeredAbility, ValueNeeds, Whose,
         },
         card::{
             AlternativeCost, CardTypes, CreatureRule, EffectiveActivation, Keyword, Keywords,
@@ -2125,13 +2125,13 @@ impl Game {
                 } else {
                     cost
                 };
-            let output = if ability.mana_cost.x == 0
-                && ability.has_dynamic_mana_output()
-                && ability.mana_exile().is_none()
-            {
+            let output = if ability.mana_cost.x == 0 && ability.has_dynamic_mana_output() {
                 let mut frame = Frame::new(permanent.controller, Vec::new());
                 frame.bind_source(Some(permanent.object), Some(permanent.object));
                 ability.mana_parts().and_then(|(output, _)| {
+                    if output.context_reads().reads(ContextMask::PAID_COST) {
+                        return None;
+                    }
                     self.current_mana_output(output, &frame, permanent.chosen.as_deref())
                 })
             } else {
