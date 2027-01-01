@@ -7100,17 +7100,6 @@ impl Game {
     }
 
     /// The top `count` objects of `player`'s library, including transient visitors.
-    /// The bottom `count` cards of `player`'s library, bottom first (CR 401.5).
-    pub(crate) fn library_bottom_objects(&self, player: PlayerId, count: usize) -> Vec<ObjectId> {
-        self.state
-            .zones
-            .zone_objects(ZoneType::Library, player)
-            .iter()
-            .take(count)
-            .copied()
-            .collect()
-    }
-
     pub(crate) fn library_top_objects(&self, player: PlayerId, count: usize) -> Vec<ObjectId> {
         self.library_from_top(player).take(count).collect()
     }

@@ -3161,37 +3161,51 @@ mod rulings_1 {
     }
 }
 
+fn opponent_takes_control(s: &mut Scenario, permanent: PermanentId) {
+    use managym::state::effect::{EffectDuration, Modification};
+    let affected = s.game().affected_permanent(permanent).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [affected],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+}
+
 mod noncreature_permanents_2 {
-    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::game::{
+        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+        force_new_card_in_hand, planeswalker_with_loyalty, plant_in_graveyard, Scenario,
+    };
     use crate::support::inspect::{counters_of, keywords, permanent_named, tapped};
     use crate::support::play::{
-        activate, choose, enchant_with, enter_and_settle, move_and_settle, pay_rest, resolve_top,
-        settle, spend_colorless,
+        activate, castable_with_pool, choose, choose_mode, enchant_with, enter_and_settle,
+        move_and_settle, offers_ability, pay_rest, resolve_top, settle, spend_colorless,
+        target_opponent,
     };
     use managym::{
         agent::action::Action,
         state::{card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType},
     };
 
-    use super::{cast, pt};
+    use super::{cast, cast_card, pt, ActionSpaceKind, PlayerId};
+
+    fn triggers_matrix(s: &mut Scenario, player: usize, name: &str) -> bool {
+        let card = crate::support::inspect::library_card(s, player, name);
+        s.game_mut().move_object(card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        !s.game().state.pending_triggers.is_empty() || !s.game().state.stack_objects.is_empty()
+    }
 
     #[test]
     fn symmetry_matrix_offers_a_draw_only_for_your_creatures_with_power_equal_to_toughness() {
-        use crate::support::inspect::library_card;
-        use managym::agent::action::ActionSpaceKind;
-
         let mut s = five_color_setup(&["Symmetry Matrix", "Gray Ogre", "Craw Wurm"]);
         s.force_permanent_on_battlefield(0, "Symmetry Matrix");
-        let enter = |s: &mut crate::support::game::Scenario, name: &str| {
-            let card = library_card(s, 0, name);
-            s.game_mut().move_object(card, ZoneType::Battlefield);
-            s.game_mut().scenario_refresh_priority().unwrap();
-            !s.game().state.pending_triggers.is_empty() || !s.game().state.stack_objects.is_empty()
-        };
         let hand = s.zone_size(0, ZoneType::Hand);
         s.set_player_mana_pool(0, "3");
         assert!(
-            enter(&mut s, "Gray Ogre"),
+            triggers_matrix(&mut s, 0, "Gray Ogre"),
             "a 2/2 has power equal to toughness"
         );
         s.advance_until(
@@ -3205,58 +3219,61 @@ mod noncreature_permanents_2 {
         settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 
-        assert!(!enter(&mut s, "Craw Wurm"), "a 6/4 does not match");
+        assert!(
+            !triggers_matrix(&mut s, 0, "Craw Wurm"),
+            "a 6/4 does not match"
+        );
+        assert!(
+            !triggers_matrix(&mut s, 1, "Gray Ogre"),
+            "an opponent's 2/2"
+        );
     }
 
     #[test]
-    fn symmetry_matrix_ignores_an_opponents_creature_entering() {
-        use crate::support::inspect::library_card;
-
-        let mut s = five_color_setup(&["Symmetry Matrix", "Gray Ogre"]);
+    fn symmetry_matrix_respects_a_power_anthem() {
+        let mut s = five_color_unfunded_setup(&[
+            "Symmetry Matrix",
+            "Judith, the Scourge Diva",
+            "Gray Ogre",
+        ]);
         s.force_permanent_on_battlefield(0, "Symmetry Matrix");
-        let card = library_card(&s, 1, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Judith, the Scourge Diva");
+        assert!(!triggers_matrix(&mut s, 0, "Gray Ogre"));
+        assert_eq!(pt(&s, permanent_named(&s, "Gray Ogre")), (3, 2));
+    }
+
+    /// Walking Ballista enters with one +1/+1 counter as a 1/1.
+    #[test]
+    fn symmetry_matrix_counts_a_counter_the_creature_enters_with() {
+        let mut s = five_color_unfunded_setup(&["Symmetry Matrix", "Walking Ballista"]);
+        s.force_permanent_on_battlefield(0, "Symmetry Matrix");
+        let ballista = force_new_card_in_hand(&mut s, 0, "Walking Ballista");
         s.set_player_mana_pool(0, "3");
-        s.game_mut().move_object(card, ZoneType::Battlefield);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(
-            s.game().state.pending_triggers.is_empty() && s.game().state.stack_objects.is_empty(),
-            "an opponent's 2/2 does not trigger your Matrix"
+        cast_card(&mut s, ballista);
+        choose_mode(&mut s, 1);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::PayOrNot,
+            "Matrix offers payment for the 1/1 Ballista".into(),
         );
     }
 
     #[test]
     fn teferi_ultimate_returns_one_permanent_then_shuffles_the_nonland_rest_into_libraries() {
-        use managym::agent::action::ActionSpaceKind;
-
         let mut s = five_color_setup(&[
             "Teferi, Temporal Pilgrim",
             "Gray Ogre",
             "Craw Wurm",
             "Forest",
         ]);
-        let teferi =
-            crate::support::game::planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 12);
+        let teferi = planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 12);
         s.force_permanent_on_battlefield(1, "Gray Ogre");
         s.force_permanent_on_battlefield(1, "Craw Wurm");
         s.force_permanent_on_battlefield(1, "Forest");
         let hand = s.zone_size(1, ZoneType::Hand);
         let library = s.zone_size(1, ZoneType::Library);
         activate(&mut s, teferi, 2);
-        for _ in 0..40 {
-            match s.action_space().kind {
-                ActionSpaceKind::ChooseTarget => {
-                    assert!(s.choose_target(Target::Player(super::PlayerId(1))));
-                }
-                ActionSpaceKind::Priority
-                    if s.game().state.stack_objects.is_empty()
-                        && s.game().state.pending_triggers.is_empty() =>
-                {
-                    break;
-                }
-                ActionSpaceKind::Priority => s.pass_priority(),
-                _ => s.step_action(0),
-            }
-        }
+        target_opponent(&mut s);
+        settle(&mut s);
         assert_eq!(s.zone_size(1, ZoneType::Hand), hand + 1);
         assert_eq!(s.zone_size(1, ZoneType::Library), library + 1);
         assert_eq!(s.battlefield_permanents_named(1, "Forest").len(), 1);
@@ -3266,40 +3283,53 @@ mod noncreature_permanents_2 {
 
     #[test]
     fn teferi_ultimate_returns_a_lone_land_and_shuffles_nothing() {
-        use managym::agent::action::ActionSpaceKind;
-
+        use crate::support::inspect::library;
         let mut s = five_color_setup(&["Teferi, Temporal Pilgrim", "Forest"]);
-        let teferi =
-            crate::support::game::planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 12);
+        let teferi = planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 12);
         s.force_permanent_on_battlefield(1, "Forest");
         let hand = s.zone_size(1, ZoneType::Hand);
-        let library = s.zone_size(1, ZoneType::Library);
+        let before = [library(&s, 0), library(&s, 1)];
         activate(&mut s, teferi, 2);
-        for _ in 0..40 {
-            match s.action_space().kind {
-                ActionSpaceKind::ChooseTarget => {
-                    assert!(s.choose_target(Target::Player(super::PlayerId(1))));
-                }
-                ActionSpaceKind::Priority
-                    if s.game().state.stack_objects.is_empty()
-                        && s.game().state.pending_triggers.is_empty() =>
-                {
-                    break;
-                }
-                ActionSpaceKind::Priority => s.pass_priority(),
-                _ => s.step_action(0),
-            }
-        }
+        target_opponent(&mut s);
+        settle(&mut s);
         assert_eq!(s.zone_size(1, ZoneType::Hand), hand + 1);
-        assert_eq!(s.zone_size(1, ZoneType::Library), library);
+        assert_eq!([library(&s, 0), library(&s, 1)], before);
         assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
+    }
+
+    fn cards_held(s: &Scenario, seat: usize) -> usize {
+        s.zone_size(seat, ZoneType::Hand) + s.zone_size(seat, ZoneType::Library)
+    }
+
+    /// CR 108.3: a card always returns to its owner's zone, whoever controls it.
+    #[test]
+    fn teferi_ultimate_routes_a_stolen_permanent_to_its_owner() {
+        let mut s = five_color_setup(&[
+            "Teferi, Temporal Pilgrim",
+            "Hill Giant",
+            "Gray Ogre",
+            "Forest",
+        ]);
+        let teferi = planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 12);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        super::opponent_takes_control(&mut s, giant);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Forest");
+        let (mine, theirs) = (cards_held(&s, 0), cards_held(&s, 1));
+        activate(&mut s, teferi, 2);
+        target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(cards_held(&s, 0), mine + 1, "Hill Giant went to its owner");
+        assert!(cards_held(&s, 1) > theirs);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     }
 
     #[test]
     fn teferi_zero_draws_a_card_and_the_draw_adds_loyalty() {
-        let mut s = five_color_setup(&["Teferi, Temporal Pilgrim", "Gray Ogre"]);
-        let teferi =
-            crate::support::game::planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 4);
+        let mut s = five_color_setup(&["Teferi, Temporal Pilgrim"]);
+        let teferi = planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 4);
         let hand = s.zone_size(0, ZoneType::Hand);
         activate(&mut s, teferi, 0);
         settle(&mut s);
@@ -3307,16 +3337,19 @@ mod noncreature_permanents_2 {
         assert_eq!(counters_of(&s, teferi, CounterKind::Loyalty), 5);
     }
 
+    /// One Tormod's Crypt exile of two cards is one batch: one counter.
     #[test]
-    fn teferi_minus_two_makes_a_two_two_spirit() {
-        let mut s = five_color_setup(&["Teferi, Temporal Pilgrim", "Gray Ogre"]);
-        let teferi =
-            crate::support::game::planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 4);
-        activate(&mut s, teferi, 1);
-        settle(&mut s);
-        let spirit = permanent_named(&s, "Spirit Token");
-        assert_eq!(pt(&s, spirit), (2, 2));
-        assert_eq!(counters_of(&s, teferi, CounterKind::Loyalty), 2);
+    fn thran_vigil_triggers_once_for_a_batch_of_two_cards() {
+        let mut s = five_color_setup(&["Thran Vigil", "Tormod's Crypt", "Gray Ogre", "Sol Ring"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_and_settle(&mut s, "Thran Vigil");
+        let crypt = s.force_permanent_on_battlefield(0, "Tormod's Crypt");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        activate(&mut s, crypt, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        super::settle_targeting(&mut s, Target::Permanent(ogre));
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
     }
 
     #[test]
@@ -3487,6 +3520,29 @@ mod noncreature_permanents_2 {
         assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
     }
 
+    /// Manual payment with a lone mana creature: it taps for {B} and is the sacrifice.
+    #[test]
+    fn transmogrant_altar_can_sacrifice_the_only_creature_that_pays_for_it() {
+        use managym::state::player::ManaPayment;
+
+        let mut s = five_color_unfunded_setup(&["Transmogrant Altar", "Elves of Deep Shadow"]);
+        let altar = s.force_permanent_on_battlefield(0, "Transmogrant Altar");
+        let elves = s.force_permanent_on_battlefield(0, "Elves of Deep Shadow");
+        clear_summoning_sickness(&mut s, elves);
+        s.allow_priority_floats();
+        s.game_mut().mana_payment[0] = ManaPayment::Manual;
+        assert!(
+            offers_ability(&mut s, altar, 0),
+            "{{B}} comes from the creature"
+        );
+        activate(&mut s, altar, 0);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Elves of Deep Shadow")
+            .is_empty());
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+    }
+
     #[test]
     fn transmogrant_altar_makes_a_three_three_zombie_artifact() {
         let mut s = five_color_setup(&["Transmogrant Altar", "Gray Ogre"]);
@@ -3532,7 +3588,6 @@ mod noncreature_permanents_2 {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
         enter_and_settle(&mut s, "Llanowar Elves");
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "once each turn");
-        let _ = pay_rest;
     }
 
     #[test]
@@ -3620,7 +3675,7 @@ mod noncreature_permanents_2 {
         assert!(s
             .battlefield_permanents_named(0, "The Stasis Coffin")
             .is_empty());
-        let _ = object;
+        assert_eq!(super::zone_of(&s, object), Some(ZoneType::Exile));
     }
 
     #[test]
@@ -3686,13 +3741,15 @@ mod noncreature_permanents_2 {
     }
 
     #[test]
-    fn teferi_spirit_grows_when_you_draw_a_card() {
-        let mut s = five_color_setup(&["Teferi, Temporal Pilgrim", "Gray Ogre"]);
-        let teferi =
-            crate::support::game::planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 4);
+    fn teferi_minus_two_creates_a_vigilant_spirit_that_grows_when_you_draw() {
+        let mut s = five_color_setup(&["Teferi, Temporal Pilgrim"]);
+        let teferi = planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 4);
         activate(&mut s, teferi, 1);
         settle(&mut s);
         let spirit = permanent_named(&s, "Spirit Token");
+        assert_eq!(counters_of(&s, teferi, CounterKind::Loyalty), 2);
+        assert_eq!(pt(&s, spirit), (2, 2));
+        assert!(keywords(&s, spirit).has(Keyword::Vigilance));
         assert_eq!(counters_of(&s, spirit, CounterKind::PlusOnePlusOne), 0);
         s.game_mut().draw_cards(super::PlayerId(0), 1);
         s.game_mut().scenario_refresh_priority().unwrap();
@@ -3704,37 +3761,17 @@ mod noncreature_permanents_2 {
     }
 
     #[test]
-    fn teferi_spirit_token_has_vigilance() {
-        let mut s = five_color_setup(&["Teferi, Temporal Pilgrim", "Gray Ogre"]);
-        let teferi =
-            crate::support::game::planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 4);
-        activate(&mut s, teferi, 1);
-        settle(&mut s);
-        let spirit = permanent_named(&s, "Spirit Token");
-        assert!(keywords(&s, spirit).has(Keyword::Vigilance));
-    }
-
-    #[test]
     fn saheeli_enters_with_three_loyalty() {
         let mut s = five_color_setup(&["Saheeli, Filigree Master"]);
-        let id = crate::support::play::enter_and_settle(&mut s, "Saheeli, Filigree Master");
-        let walker = s.battlefield_permanents_named(0, "Saheeli, Filigree Master")[0];
-        let _ = id;
-        assert_eq!(
-            crate::support::inspect::counters_of(
-                &s,
-                walker,
-                managym::state::permanent::CounterKind::Loyalty
-            ),
-            3
-        );
+        enter_and_settle(&mut s, "Saheeli, Filigree Master");
+        let walker = permanent_named(&s, "Saheeli, Filigree Master");
+        assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 3);
     }
 
     #[test]
     fn saheeli_makes_hasty_thopters() {
         let mut s = five_color_setup(&["Saheeli, Filigree Master"]);
-        let saheeli =
-            crate::support::game::planeswalker_with_loyalty(&mut s, "Saheeli, Filigree Master", 5);
+        let saheeli = planeswalker_with_loyalty(&mut s, "Saheeli, Filigree Master", 5);
         activate(&mut s, saheeli, 1);
         settle(&mut s);
         let thopters = s.battlefield_permanents_named(0, "Thopter Token");
@@ -3747,8 +3784,7 @@ mod noncreature_permanents_2 {
     #[test]
     fn saheelis_emblem_pumps_artifact_creatures() {
         let mut s = five_color_setup(&["Saheeli, Filigree Master", "Gray Ogre", "Sol Ring"]);
-        let saheeli =
-            crate::support::game::planeswalker_with_loyalty(&mut s, "Saheeli, Filigree Master", 5);
+        let saheeli = planeswalker_with_loyalty(&mut s, "Saheeli, Filigree Master", 5);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let base = pt(&s, ogre);
         activate(&mut s, saheeli, 2);
@@ -3764,8 +3800,7 @@ mod noncreature_permanents_2 {
         use managym::agent::action::ActionSpaceKind;
 
         let mut s = five_color_setup(&["Saheeli, Filigree Master", "Sol Ring"]);
-        let saheeli =
-            crate::support::game::planeswalker_with_loyalty(&mut s, "Saheeli, Filigree Master", 5);
+        let saheeli = planeswalker_with_loyalty(&mut s, "Saheeli, Filigree Master", 5);
         let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
         let ring_card = crate::support::inspect::card_of(&s, ring);
         activate(&mut s, saheeli, 0);
@@ -3792,11 +3827,10 @@ mod noncreature_permanents_2 {
     }
 
     /// Activates Saheeli's -4 once per turn across two turns so she grants two emblems.
-    fn two_saheeli_emblems(cards: &[&str]) -> crate::support::game::Scenario {
+    fn two_saheeli_emblems(cards: &[&str]) -> Scenario {
         use managym::flow::turn::StepKind;
         let mut s = five_color_setup(cards);
-        let saheeli =
-            crate::support::game::planeswalker_with_loyalty(&mut s, "Saheeli, Filigree Master", 9);
+        let saheeli = planeswalker_with_loyalty(&mut s, "Saheeli, Filigree Master", 9);
         activate(&mut s, saheeli, 2);
         settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Command), 1);
@@ -3806,14 +3840,6 @@ mod noncreature_permanents_2 {
         settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Command), 2);
         s
-    }
-
-    fn castable_with(s: &mut crate::support::game::Scenario, name: &str, pool: &str) -> bool {
-        use crate::support::{game::force_new_card_in_hand, inspect::can_cast};
-        let card = force_new_card_in_hand(s, 0, name);
-        s.set_player_mana_pool(0, pool);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        can_cast(s, card)
     }
 
     /// Each emblem applies independently: two emblems make artifact creatures +2/+2 and
@@ -3828,8 +3854,9 @@ mod noncreature_permanents_2 {
         let sentinel = s.force_permanent_on_battlefield(0, "Rusted Sentinel");
         s.game_mut().scenario_refresh_priority().unwrap();
         assert_eq!(pt(&s, sentinel), (3 + 2, 4 + 2));
-        assert!(!castable_with(&mut s, "Symmetry Matrix", "1"));
-        assert!(castable_with(&mut s, "Symmetry Matrix", "2"));
+        let spell = force_new_card_in_hand(&mut s, 0, "Symmetry Matrix");
+        assert!(!castable_with_pool(&mut s, "1", spell));
+        assert!(castable_with_pool(&mut s, "2", spell));
     }
 
     /// The emblem only reduces generic mana: {1}{G} is never cheaper than {G}.
@@ -3837,8 +3864,9 @@ mod noncreature_permanents_2 {
     fn saheelis_emblem_cannot_reduce_colored_mana() {
         let mut s =
             two_saheeli_emblems(&["Saheeli, Filigree Master", "Ozolith, the Shattered Spire"]);
-        assert!(!castable_with(&mut s, "Ozolith, the Shattered Spire", "1"));
-        assert!(castable_with(&mut s, "Ozolith, the Shattered Spire", "G"));
+        let spell = force_new_card_in_hand(&mut s, 0, "Ozolith, the Shattered Spire");
+        assert!(!castable_with_pool(&mut s, "1", spell));
+        assert!(castable_with_pool(&mut s, "G", spell));
     }
 
     /// Static Net leaving before its exile trigger resolves: the target is never exiled.
@@ -3974,37 +4002,25 @@ mod noncreature_permanents_2 {
         assert!(tapped(&s, land));
     }
 
-    /// Ruling 2022-10-14: the permanent stays tapped even though {3} was declined.
+    /// Ruling 2022-10-14: declining {3} leaves the permanent as it was.
     #[test]
     fn weakstones_subjugation_keeps_a_tapped_permanent_tapped_through_untap() {
-        let mut s = five_color_setup(&["Weakstone's Subjugation", "Gray Ogre"]);
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
-        s.set_player_mana_pool(0, "U");
-        cast(&mut s, "Weakstone's Subjugation");
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        spend_colorless(&mut s);
-        resolve_top(&mut s);
-        resolve_top(&mut s);
-        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        settle(&mut s);
-        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
-        assert!(tapped(&s, ogre));
-    }
-
-    #[test]
-    fn weakstones_subjugation_keeps_the_permanent_from_untapping() {
-        let mut s = five_color_setup(&["Weakstone's Subjugation", "Gray Ogre"]);
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        s.set_player_mana_pool(0, "U");
-        cast(&mut s, "Weakstone's Subjugation");
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        spend_colorless(&mut s);
-        resolve_top(&mut s);
-        resolve_top(&mut s);
-        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        settle(&mut s);
-        assert!(!tapped(&s, ogre));
+        for initially_tapped in [false, true] {
+            let mut s = five_color_setup(&["Weakstone's Subjugation", "Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = initially_tapped;
+            s.set_player_mana_pool(0, "U");
+            cast(&mut s, "Weakstone's Subjugation");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+            resolve_top(&mut s);
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            settle(&mut s);
+            assert_eq!(tapped(&s, ogre), initially_tapped);
+            s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+            assert_eq!(tapped(&s, ogre), initially_tapped);
+        }
     }
 }
 
@@ -4123,17 +4139,21 @@ mod the_temporal_anchor {
         state::zone::ZoneType,
     };
 
+    fn scry(s: &mut Scenario, to_bottom: bool) {
+        pass_until(s, ActionSpaceKind::Scry);
+        choose(
+            s,
+            |a| matches!(a, Action::ScryCard { to_bottom: b, .. } if *b == to_bottom),
+        );
+    }
+
     fn opt_scry(to_bottom: bool) -> (Scenario, managym::state::game_object::ObjectId) {
         let mut s = five_color_setup(&["The Temporal Anchor", "Opt", "Island"]);
         s.force_permanent_on_battlefield(0, "The Temporal Anchor");
         let scried = pin_top(&mut s, &["Island", "Island", "Island"])[0];
         s.set_player_mana_pool(0, "U");
         cast(&mut s, "Opt");
-        pass_until(&mut s, ActionSpaceKind::Scry);
-        choose(
-            &mut s,
-            |a| matches!(a, Action::ScryCard { to_bottom: b, .. } if *b == to_bottom),
-        );
+        scry(&mut s, to_bottom);
         settle(&mut s);
         (s, scried)
     }
@@ -4161,6 +4181,25 @@ mod the_temporal_anchor {
         assert!(!can_play_land(&s, scried), "not during the opponent's turn");
     }
 
+    /// The Anchor's own upkeep scry 2 bottoms both cards, which it then exiles.
+    #[test]
+    fn the_anchors_upkeep_scry_two_exiles_both_bottomed_cards() {
+        let mut s = five_color_setup(&["The Temporal Anchor", "Island"]);
+        s.force_permanent_on_battlefield(0, "The Temporal Anchor");
+        let top = pin_top(&mut s, &["Island", "Island"]);
+        let library = s.zone_size(0, ZoneType::Library);
+        s.advance_to_active_step(1, super::StepKind::Main);
+        s.advance_to_active_step(0, super::StepKind::Upkeep);
+        scry(&mut s, true);
+        scry(&mut s, true);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 2);
+        for card in top {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+    }
+
     /// Scry 2 with both cards bottomed exiles the two cards now on the bottom.
     #[test]
     fn scrying_two_to_the_bottom_exiles_two_cards_from_the_bottom() {
@@ -4170,18 +4209,8 @@ mod the_temporal_anchor {
         let before = library(&s, 0).len();
         s.set_player_mana_pool(0, "U");
         cast(&mut s, "Preordain");
-        pass_until(&mut s, ActionSpaceKind::Scry);
-        for _ in 0..2 {
-            choose(&mut s, |a| {
-                matches!(
-                    a,
-                    Action::ScryCard {
-                        to_bottom: true,
-                        ..
-                    }
-                )
-            });
-        }
+        scry(&mut s, true);
+        scry(&mut s, true);
         settle(&mut s);
         // Preordain leaves the library to be cast, two bottom cards are exiled, and it draws one.
         assert_eq!(s.zone_size(0, ZoneType::Exile), 2);
@@ -4225,16 +4254,7 @@ mod the_temporal_anchor {
         s.set_player_mana_pool(1, "U");
         let opt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Opt");
         crate::support::play::cast_card(&mut s, opt);
-        pass_until(&mut s, ActionSpaceKind::Scry);
-        choose(&mut s, |a| {
-            matches!(
-                a,
-                Action::ScryCard {
-                    to_bottom: true,
-                    ..
-                }
-            )
-        });
+        scry(&mut s, true);
         settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
         assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
@@ -4244,21 +4264,10 @@ mod the_temporal_anchor {
     /// controller on their turn; nothing restricts the cards to their owner.
     #[test]
     fn a_new_controller_plays_the_cards_the_anchor_exiled() {
-        use managym::state::{
-            effect::{EffectDuration, Modification},
-            game_object::PlayerId,
-        };
         let (mut s, scried) = opt_scry(true);
         let scried = now(&s, scried);
         let anchor = crate::support::inspect::permanent_named(&s, "The Temporal Anchor");
-        let affected = s.game().affected_permanent(anchor).unwrap();
-        s.game_mut().apply_continuous(
-            None,
-            PlayerId(1),
-            [affected],
-            Modification::Control,
-            EffectDuration::Indefinite,
-        );
+        super::opponent_takes_control(&mut s, anchor);
         s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
         assert!(can_play_land(&s, scried), "new controller may play it");
         s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
@@ -4412,18 +4421,11 @@ mod urzas_sylex {
     //! trigger above the activated ability.
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, force_lands, Scenario},
-        play::{activate, choose, settle, spend_colorless},
+        play::{activate, settle, spend_colorless},
     };
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        state::zone::ZoneType,
-    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
 
-    fn wiped(lands: [usize; 2]) -> Scenario {
-        wiped_with(lands, &[])
-    }
-
-    fn wiped_with(lands: [usize; 2], extra: &[&str]) -> Scenario {
+    fn wiped(lands: [usize; 2], extra: &[&str]) -> Scenario {
         let mut names = vec!["Urza's Sylex", "Gray Ogre"];
         names.extend_from_slice(extra);
         let mut s = five_color_setup(&names);
@@ -4440,30 +4442,39 @@ mod urzas_sylex {
         }
         activate(&mut s, sylex, 0);
         spend_colorless(&mut s);
-        // Decline the optional {2}; pick lands in offer order.
-        for _ in 0..60 {
-            if s.action_space().kind == ActionSpaceKind::Priority
-                && s.game().state.stack_objects.is_empty()
-                && s.game().state.suspended_decision.is_none()
-            {
-                break;
-            }
-            choose_pass_or_decline(&mut s);
-        }
         settle(&mut s);
         s
     }
 
-    fn choose_pass_or_decline(s: &mut Scenario) {
-        choose(s, |a| {
-            matches!(
-                a,
-                Action::PassPriority { .. }
-                    | Action::Decline { .. }
-                    | Action::SelectCard { .. }
-                    | Action::ChooseTrigger { .. }
-            )
-        });
+    /// Paying {2} on the exile trigger fetches a planeswalker; indestructible survives the wipe.
+    #[test]
+    fn sylex_search_finds_a_planeswalker_and_an_indestructible_survives() {
+        use crate::support::play::{pass_until, pay_or_decline, select_card};
+        let mut s = five_color_setup(&[
+            "Urza's Sylex",
+            "Darksteel Colossus",
+            "Gray Ogre",
+            "Gideon, Ally of Zendikar",
+        ]);
+        let sylex = s.force_permanent_on_battlefield(0, "Urza's Sylex");
+        clear_summoning_sickness(&mut s, sylex);
+        s.force_permanent_on_battlefield(0, "Darksteel Colossus");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let gideon = crate::support::inspect::library_card(&s, 0, "Gideon, Ally of Zendikar");
+        s.set_player_mana_pool(0, "4WW");
+        activate(&mut s, sylex, 0);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        pay_or_decline(&mut s, true);
+        select_card(&mut s, gideon);
+        settle(&mut s);
+        assert_eq!(super::zone_of(&s, gideon), Some(ZoneType::Hand));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Darksteel Colossus")
+                .len(),
+            1
+        );
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     }
 
     /// Ruling 2022-10-14: the leaves-the-battlefield trigger resolves before the wipe.
@@ -4487,7 +4498,7 @@ mod urzas_sylex {
     /// including the Refinery itself.
     #[test]
     fn slagstone_refinery_triggers_for_each_artifact_leaving_with_it() {
-        let s = wiped_with([0, 0], &["Slagstone Refinery", "Sol Ring"]);
+        let s = wiped([0, 0], &["Slagstone Refinery", "Sol Ring"]);
         assert_eq!(
             s.battlefield_permanents_named(0, "Powerstone Token").len(),
             2
@@ -4496,7 +4507,7 @@ mod urzas_sylex {
 
     #[test]
     fn each_player_keeps_six_lands_and_everything_else_is_destroyed() {
-        let s = wiped([4, 8]);
+        let s = wiped([4, 8], &[]);
         assert_eq!(s.zone_size(0, ZoneType::Exile), 1, "the Sylex was exiled");
         let lands = |seat| {
             s.battlefield_permanents_named(seat, "Plains").len()
@@ -4530,6 +4541,62 @@ mod urza_planeswalker {
     };
 
     const URZA: &str = "Urza, Planeswalker";
+
+    #[test]
+    fn urza_plus_two_discounts_artifact_instant_and_sorcery_spells_only() {
+        use super::{five_color_unfunded_setup, force_new_card_in_hand};
+        use crate::support::play::castable_with_pool;
+
+        let mut s = five_color_unfunded_setup(&[
+            URZA,
+            "Sol Ring",
+            "Quick Study",
+            "Divination",
+            "Gray Ogre",
+        ]);
+        let urza = planeswalker_with_loyalty(&mut s, URZA, 7);
+        activate(&mut s, urza, 0);
+        settle(&mut s);
+        for (name, pool, discounted) in [
+            ("Sol Ring", "", true),
+            ("Quick Study", "U", true),
+            ("Divination", "U", true),
+            ("Gray Ogre", "R", false),
+        ] {
+            let spell = force_new_card_in_hand(&mut s, 0, name);
+            assert_eq!(
+                castable_with_pool(&mut s, pool, spell),
+                discounted,
+                "{name}"
+            );
+        }
+    }
+
+    /// Sources of "twice each turn" take the greatest count; they do not stack.
+    #[test]
+    fn two_sources_of_twice_each_turn_cap_at_two() {
+        use crate::support::game::player_effect;
+        use managym::state::effect::EffectDuration;
+        let mut s = five_color_setup(&["Gideon, Ally of Zendikar"]);
+        let gideon = planeswalker_with_loyalty(&mut s, "Gideon, Ally of Zendikar", 10);
+        for _ in 0..2 {
+            player_effect(
+                &mut s,
+                0,
+                Modification::LoyaltyActivationsPerTurn {
+                    planeswalkers: Box::default(),
+                    count: 2,
+                },
+                EffectDuration::EndOfTurn,
+            );
+        }
+        for _ in 0..2 {
+            assert!(offers_ability(&mut s, gideon, 1));
+            activate(&mut s, gideon, 1);
+            settle(&mut s);
+        }
+        assert!(!offers_ability(&mut s, gideon, 1), "not a third time");
+    }
 
     /// CR 613.1f: after losing all abilities, Urza's static no longer stretches the cap,
     /// so an ability granted afterward (CR 606.3) is usable once.
@@ -6104,338 +6171,5 @@ mod creatures_part_3 {
         settle(&mut s);
         assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
         assert!(s.game().state.stack_objects.is_empty());
-    }
-}
-
-mod review_witnesses {
-    //! External-engine and shared-mechanism witnesses for BRO part 2: Teferi's
-    //! owner routing, Urza's discount and cap, the Sylex search, the Anchor
-    //! scry, the Matrix's power test, Thran Vigil's batch and the Altar's payment.
-    use crate::support::{
-        game::{
-            clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
-            force_new_card_in_hand, pin_top, planeswalker_with_loyalty, plant_in_graveyard,
-            player_effect, Scenario,
-        },
-        inspect::{can_cast, counters_of, now, permanent_named, zone_of},
-        play::{
-            activate, choose, choose_mode, enter_and_settle, offers_ability, pay_rest, settle,
-            spend_colorless,
-        },
-    };
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        flow::turn::StepKind,
-        state::{
-            effect::{EffectDuration, Modification},
-            game_object::{PlayerId, Target},
-            permanent::CounterKind,
-            predicate::CardPredicate,
-            zone::ZoneType,
-        },
-    };
-
-    use super::cast_card;
-
-    /// Drive to rest, answering every non-priority decision with the first option
-    /// satisfying `prefer`, else the first option.
-    fn drive(s: &mut Scenario, prefer: impl Fn(&Action) -> bool) {
-        for _ in 0..80 {
-            match s.action_space().kind {
-                ActionSpaceKind::Priority
-                    if s.game().state.stack_objects.is_empty()
-                        && s.game().state.pending_triggers.is_empty()
-                        && s.game().state.suspended_decision.is_none() =>
-                {
-                    return;
-                }
-                ActionSpaceKind::Priority => s.pass_priority(),
-                ActionSpaceKind::ChooseTarget => {
-                    if !s.choose_target(Target::Player(PlayerId(1))) {
-                        s.step_action(0);
-                    }
-                }
-                _ => {
-                    let i = s
-                        .action_space()
-                        .actions
-                        .iter()
-                        .position(&prefer)
-                        .unwrap_or(0);
-                    s.step_action(i);
-                }
-            }
-        }
-        panic!("did not settle");
-    }
-
-    fn steal(s: &mut Scenario, permanent: managym::state::game_object::PermanentId) {
-        let affected = s.game().affected_permanent(permanent).unwrap();
-        s.game_mut().apply_continuous(
-            None,
-            PlayerId(1),
-            [affected],
-            Modification::Control,
-            EffectDuration::Indefinite,
-        );
-    }
-
-    fn cards_held(s: &Scenario, seat: usize) -> usize {
-        s.zone_size(seat, ZoneType::Hand) + s.zone_size(seat, ZoneType::Library)
-    }
-
-    /// CR 108.3: a card always returns to its owner's zone, whoever controls it.
-    #[test]
-    fn teferi_ultimate_routes_a_stolen_permanent_to_its_owner() {
-        let mut s = five_color_setup(&[
-            "Teferi, Temporal Pilgrim",
-            "Hill Giant",
-            "Gray Ogre",
-            "Forest",
-        ]);
-        let teferi = planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 12);
-        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
-        steal(&mut s, giant);
-        s.force_permanent_on_battlefield(1, "Gray Ogre");
-        s.force_permanent_on_battlefield(1, "Forest");
-        let (mine, theirs) = (cards_held(&s, 0), cards_held(&s, 1));
-        activate(&mut s, teferi, 2);
-        drive(&mut s, |_| true);
-        assert_eq!(cards_held(&s, 0), mine + 1, "Hill Giant went to its owner");
-        assert!(cards_held(&s, 1) > theirs);
-        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
-        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
-        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
-    }
-
-    #[test]
-    fn teferi_ultimate_with_nothing_to_shuffle_leaves_libraries_alone() {
-        let mut s = five_color_setup(&["Teferi, Temporal Pilgrim", "Forest"]);
-        let teferi = planeswalker_with_loyalty(&mut s, "Teferi, Temporal Pilgrim", 12);
-        s.force_permanent_on_battlefield(1, "Forest");
-        let library = (
-            s.zone_size(0, ZoneType::Library),
-            s.zone_size(1, ZoneType::Library),
-        );
-        activate(&mut s, teferi, 2);
-        drive(&mut s, |_| true);
-        assert_eq!(
-            (
-                s.zone_size(0, ZoneType::Library),
-                s.zone_size(1, ZoneType::Library)
-            ),
-            library
-        );
-    }
-
-    fn urza_setup(extra: &[&str]) -> (Scenario, managym::state::game_object::PermanentId) {
-        let mut names = vec!["Urza, Planeswalker"];
-        names.extend_from_slice(extra);
-        let mut s = five_color_unfunded_setup(&names);
-        let urza = planeswalker_with_loyalty(&mut s, "Urza, Planeswalker", 7);
-        (s, urza)
-    }
-
-    /// +2: artifact, instant and sorcery spells cost {2} less; creatures do not.
-    #[test]
-    fn urza_plus_two_discounts_artifact_instant_and_sorcery_spells_only() {
-        let (mut s, urza) = urza_setup(&["Sol Ring", "Divination", "Gray Ogre", "Brainstorm"]);
-        activate(&mut s, urza, 0);
-        settle(&mut s);
-        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
-        let sorcery = force_new_card_in_hand(&mut s, 0, "Divination");
-        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-        s.set_player_mana_pool(0, "U");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(can_cast(&s, ring), "{{1}} artifact costs nothing");
-        assert!(can_cast(&s, sorcery), "{{2}}{{U}} sorcery costs {{U}}");
-        s.set_player_mana_pool(0, "R");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(!can_cast(&s, ogre), "a creature spell is not discounted");
-    }
-
-    /// Sources of "twice each turn" take the greatest count; they do not stack.
-    #[test]
-    fn two_sources_of_twice_each_turn_cap_at_two() {
-        let mut s = five_color_setup(&["Gideon, Ally of Zendikar"]);
-        let gideon = planeswalker_with_loyalty(&mut s, "Gideon, Ally of Zendikar", 10);
-        for _ in 0..2 {
-            player_effect(
-                &mut s,
-                0,
-                Modification::LoyaltyActivationsPerTurn {
-                    planeswalkers: Box::new(CardPredicate::default()),
-                    count: 2,
-                },
-                EffectDuration::EndOfTurn,
-            );
-        }
-        for _ in 0..2 {
-            assert!(offers_ability(&mut s, gideon, 1));
-            activate(&mut s, gideon, 1);
-            settle(&mut s);
-        }
-        assert!(!offers_ability(&mut s, gideon, 1), "not a third time");
-    }
-
-    /// Paying {2} on the exile trigger fetches a planeswalker; indestructible survives the wipe.
-    #[test]
-    fn sylex_search_finds_a_planeswalker_and_an_indestructible_survives() {
-        let mut s = five_color_setup(&[
-            "Urza's Sylex",
-            "Darksteel Colossus",
-            "Gray Ogre",
-            "Gideon, Ally of Zendikar",
-        ]);
-        let sylex = s.force_permanent_on_battlefield(0, "Urza's Sylex");
-        clear_summoning_sickness(&mut s, sylex);
-        s.force_permanent_on_battlefield(0, "Darksteel Colossus");
-        s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let gideon = crate::support::inspect::library_card(&s, 0, "Gideon, Ally of Zendikar");
-        s.set_player_mana_pool(0, "4WW");
-        activate(&mut s, sylex, 0);
-        spend_colorless(&mut s);
-        for _ in 0..60 {
-            if s.action_space().kind == ActionSpaceKind::PayOrNot {
-                choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-                if s.action_space().kind == ActionSpaceKind::PayOrNot {
-                    pay_rest(&mut s);
-                }
-            } else if s.action_space().kind == ActionSpaceKind::Priority
-                && s.game().state.stack_objects.is_empty()
-                && s.game().state.suspended_decision.is_none()
-            {
-                break;
-            } else if s.action_space().kind == ActionSpaceKind::Priority {
-                s.pass_priority();
-            } else {
-                let i = s
-                    .action_space()
-                    .actions
-                    .iter()
-                    .position(|a| matches!(a, Action::SelectCard { .. }))
-                    .unwrap_or(0);
-                s.step_action(i);
-            }
-        }
-        assert_eq!(zone_of(&s, gideon), Some(ZoneType::Hand));
-        assert_eq!(
-            s.battlefield_permanents_named(0, "Darksteel Colossus")
-                .len(),
-            1
-        );
-        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
-    }
-
-    /// The Anchor's own upkeep scry 2 bottoms both cards, which it then exiles.
-    #[test]
-    fn the_anchors_upkeep_scry_two_exiles_both_bottomed_cards() {
-        let mut s = five_color_setup(&["The Temporal Anchor", "Island"]);
-        s.force_permanent_on_battlefield(0, "The Temporal Anchor");
-        let top = pin_top(&mut s, &["Island", "Island"]);
-        let library = s.zone_size(0, ZoneType::Library);
-        s.advance_to_active_step(1, StepKind::Main);
-        s.advance_to_active_step(0, StepKind::Upkeep);
-        for _ in 0..2 {
-            crate::support::play::pass_until(&mut s, ActionSpaceKind::Scry);
-            choose(&mut s, |a| {
-                matches!(
-                    a,
-                    Action::ScryCard {
-                        to_bottom: true,
-                        ..
-                    }
-                )
-            });
-        }
-        settle(&mut s);
-        assert_eq!(s.zone_size(0, ZoneType::Exile), 2);
-        assert_eq!(s.zone_size(0, ZoneType::Library), library - 2);
-        let _ = top;
-    }
-
-    /// Symmetry Matrix reads the creature's current power and toughness.
-    #[test]
-    fn symmetry_matrix_respects_a_power_anthem_and_an_entry_counter() {
-        use crate::support::inspect::library_card;
-
-        let mut s = five_color_unfunded_setup(&[
-            "Symmetry Matrix",
-            "Judith, the Scourge Diva",
-            "Gray Ogre",
-            "Walking Ballista",
-        ]);
-        s.force_permanent_on_battlefield(0, "Symmetry Matrix");
-        s.force_permanent_on_battlefield(0, "Judith, the Scourge Diva");
-        let ogre = library_card(&s, 0, "Gray Ogre");
-        s.game_mut().move_object(ogre, ZoneType::Battlefield);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(
-            s.game().state.pending_triggers.is_empty() && s.game().state.stack_objects.is_empty(),
-            "Judith makes the Ogre 3/2"
-        );
-        assert!(
-            s.battlefield_permanents_named(0, "Gray Ogre").len() == 1,
-            "the Ogre entered"
-        );
-    }
-
-    /// Walking Ballista enters with one +1/+1 counter as a 1/1.
-    #[test]
-    fn symmetry_matrix_counts_a_counter_the_creature_enters_with() {
-        let mut s = five_color_unfunded_setup(&["Symmetry Matrix", "Walking Ballista"]);
-        s.force_permanent_on_battlefield(0, "Symmetry Matrix");
-        let ballista = force_new_card_in_hand(&mut s, 0, "Walking Ballista");
-        s.set_player_mana_pool(0, "3");
-        cast_card(&mut s, ballista);
-        choose_mode(&mut s, 1);
-        s.advance_until(
-            |s| s.action_space().kind == ActionSpaceKind::PayOrNot,
-            "Matrix offers payment for the 1/1 Ballista".into(),
-        );
-    }
-
-    /// One Tormod's Crypt exile of two cards is one batch: one counter.
-    #[test]
-    fn thran_vigil_triggers_once_for_a_batch_of_two_cards() {
-        let mut s = five_color_setup(&["Thran Vigil", "Tormod's Crypt", "Gray Ogre", "Sol Ring"]);
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        enter_and_settle(&mut s, "Thran Vigil");
-        let crypt = s.force_permanent_on_battlefield(0, "Tormod's Crypt");
-        plant_in_graveyard(&mut s, 0, "Gray Ogre");
-        plant_in_graveyard(&mut s, 0, "Sol Ring");
-        activate(&mut s, crypt, 0);
-        assert!(s.choose_target(Target::Player(PlayerId(0))));
-        drive(&mut s, |_| true);
-        let ogre = s
-            .battlefield_permanents_named(0, "Gray Ogre")
-            .into_iter()
-            .find(|id| *id == ogre)
-            .unwrap();
-        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
-    }
-
-    /// Manual payment with a lone mana creature: it taps for {B} and is the sacrifice.
-    #[test]
-    fn transmogrant_altar_can_sacrifice_the_only_creature_that_pays_for_it() {
-        use managym::state::player::ManaPayment;
-
-        let mut s = five_color_unfunded_setup(&["Transmogrant Altar", "Elves of Deep Shadow"]);
-        let altar = s.force_permanent_on_battlefield(0, "Transmogrant Altar");
-        let elves = s.force_permanent_on_battlefield(0, "Elves of Deep Shadow");
-        clear_summoning_sickness(&mut s, elves);
-        s.allow_priority_floats();
-        s.game_mut().mana_payment[0] = ManaPayment::Manual;
-        assert!(
-            offers_ability(&mut s, altar, 0),
-            "{{B}} comes from the creature"
-        );
-        activate(&mut s, altar, 0);
-        drive(&mut s, |_| true);
-        assert!(s
-            .battlefield_permanents_named(0, "Elves of Deep Shadow")
-            .is_empty());
-        assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
-        let _ = (now, permanent_named, spend_colorless);
     }
 }

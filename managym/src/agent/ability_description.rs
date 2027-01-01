@@ -4955,6 +4955,14 @@ fn card_count(triggering: TriggerText, count: &EffectValue) -> String {
     }
 }
 
+fn hand_exile_draw(draw: bool) -> &'static str {
+    if draw {
+        " and draws a card for each card exiled from their hand this way"
+    } else {
+        ""
+    }
+}
+
 fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String> {
     use Effect::*;
     Some(match effect {
@@ -5405,18 +5413,18 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         NameAndExileFromTargetPlayer { player, count, filter, draw_for_hand_exiled } => {
             let choice = card_name_choice(*filter);
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
-            format!("{choice}. Search the graveyard, hand, and library of {} for {limit} cards with that name and exile them. Then that player shuffles{}", player_description(triggering, player), if *draw_for_hand_exiled { " and draws a card for each card exiled from their hand this way" } else { "" })
+            format!("{choice}. Search the graveyard, hand, and library of {} for {limit} cards with that name and exile them. Then that player shuffles{}", player_description(triggering, player), hand_exile_draw(*draw_for_hand_exiled))
         }
         ExileNamed { name, player, count, draw_for_hand_exiled } => {
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
-            format!("Exile {limit} cards named {name} from the graveyard, hand, and library of {}, then that player shuffles{}", player_description(triggering, player), if *draw_for_hand_exiled { " and draws a card for each card exiled from their hand this way" } else { "" })
+            format!("Exile {limit} cards named {name} from the graveyard, hand, and library of {}, then that player shuffles{}", player_description(triggering, player), hand_exile_draw(*draw_for_hand_exiled))
         }
         SearchAndExileNamed { player, named, any_number, draw_for_hand_exiled } => format!(
             "Search the graveyard, hand, and library of {} for {} cards with the same name as {}, exile them, then that player shuffles{}",
             player_description(triggering, player),
             if *any_number { "any number of" } else { "all" },
             selector_description(triggering, named),
-            if *draw_for_hand_exiled { " and draws a card for each card exiled from their hand this way" } else { "" },
+            hand_exile_draw(*draw_for_hand_exiled),
         ),
         OptionalManaPaymentX { min, max: None, if_paid } if *min == 0 => format!("Choose X. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),
         OptionalManaPaymentX { min, max: Some(max), if_paid } if *min == 0 => format!("Choose X, at most {max}. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),

@@ -1917,6 +1917,25 @@ impl Game {
             .collect()
     }
 
+    fn record_play_outside_hand(&mut self, player: PlayerId, exiled_card: bool) {
+        super::turn::saturating_bump(
+            &mut self
+                .state
+                .record_player(player, PlayerHistoryFact::PlaysOutsideHand)
+                .plays_outside_hand,
+            1,
+        );
+        if exiled_card {
+            super::turn::saturating_bump(
+                &mut self
+                    .state
+                    .record_player(player, PlayerHistoryFact::PlaysFromExile)
+                    .plays_from_exile,
+                1,
+            );
+        }
+    }
+
     /// CR 305.2 — Each land play uses the turn's allowance and completes
     /// after its battlefield entry, including any replacement choices.
     pub(super) fn commit_land_play(
@@ -1938,22 +1957,7 @@ impl Game {
             self.state
                 .events_mut()
                 .push(GameEvent::LandPlayedOutsideHand { player });
-            super::turn::saturating_bump(
-                &mut self
-                    .state
-                    .record_player(player, PlayerHistoryFact::PlaysOutsideHand)
-                    .plays_outside_hand,
-                1,
-            );
-        }
-        if from == Some(ZoneType::Exile) {
-            super::turn::saturating_bump(
-                &mut self
-                    .state
-                    .record_player(player, PlayerHistoryFact::PlaysFromExile)
-                    .plays_from_exile,
-                1,
-            );
+            self.record_play_outside_hand(player, from == Some(ZoneType::Exile));
         }
         if crate::cards::content_pack::spell_face(&self.state[object], profile)
             .is_some_and(|face| face.types.is_creature())
@@ -5544,28 +5548,12 @@ impl Game {
         else {
             unreachable!("activation prepared before costs")
         };
-        let outside_hand = self.announced_spell(object)?.cast_from != Some(ZoneType::Hand)
-            || self.state[object].owner != player;
+        let from = self.announced_spell(object)?.cast_from;
+        let outside_hand = from != Some(ZoneType::Hand) || self.state[object].owner != player;
         if outside_hand {
-            super::turn::saturating_bump(
-                &mut self
-                    .state
-                    .record_player(player, PlayerHistoryFact::PlaysOutsideHand)
-                    .plays_outside_hand,
-                1,
-            );
-        }
-        // CR 108.2 / 707.12: a copy cast from exile is not a card played from exile.
-        if self.announced_spell(object)?.cast_from == Some(ZoneType::Exile)
-            && self.state[object].is_card()
-        {
-            super::turn::saturating_bump(
-                &mut self
-                    .state
-                    .record_player(player, PlayerHistoryFact::PlaysFromExile)
-                    .plays_from_exile,
-                1,
-            );
+            // CR 108.2 / 707.12: a copy cast from exile is not a card played from exile.
+            let exiled_card = from == Some(ZoneType::Exile) && self.state[object].is_card();
+            self.record_play_outside_hand(player, exiled_card);
         }
         // CR 702.40a: storm granted by a resolved effect is latched onto the
         // spell before it joins the turn's cast spells, so it does not count

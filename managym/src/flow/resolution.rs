@@ -9010,7 +9010,10 @@ impl Game {
             }
             ObjectSelector::LibraryBottom(count) => {
                 let count = self.effect_value(count, frame).max(0) as usize;
-                self.library_bottom_objects(frame.actor, count)
+                self.library_from_top(frame.actor)
+                    .rev()
+                    .take(count)
+                    .collect()
             }
             ObjectSelector::LibraryTopOf { player, count } => {
                 let count = self.effect_value(count, frame).max(0) as usize;
