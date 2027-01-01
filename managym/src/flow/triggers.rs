@@ -781,6 +781,8 @@ fn event_amount(event: &GameEvent, member: &TriggerMember) -> i32 {
         // "That much" is the life gained or lost.
         (GameEvent::LifeChanged { old, new, .. }, _) => (new - old).abs(),
         (GameEvent::DamageDealt { amount, .. }, _) => *amount as i32,
+        // "Discover N": N as announced (CR 701.57a).
+        (GameEvent::Discovered { value, .. }, _) => *value as i32,
         (GameEvent::PermanentDealtDamage { amount, .. }, _) => *amount,
         (GameEvent::CountersPut { count, .. } | GameEvent::PlayerCountersPut { count, .. }, _) => {
             *count
@@ -797,6 +799,7 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
         KeywordAction::Surveil => EventKind::Surveilled,
         KeywordAction::ManifestDread => EventKind::ManifestedDread,
         KeywordAction::Connive => EventKind::Connived,
+        KeywordAction::Discover => EventKind::Discovered,
         KeywordAction::Investigate => EventKind::Investigated,
         KeywordAction::Forage => EventKind::Foraged,
         KeywordAction::CollectEvidence => EventKind::CollectedEvidence,
@@ -820,6 +823,7 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
         GameEvent::Surveilled { player } => Some((*player, KeywordAction::Surveil)),
         GameEvent::ManifestedDread { player, .. } => Some((*player, KeywordAction::ManifestDread)),
         GameEvent::Connived { player } => Some((*player, KeywordAction::Connive)),
+        GameEvent::Discovered { player, .. } => Some((*player, KeywordAction::Discover)),
         GameEvent::Investigated { player } => Some((*player, KeywordAction::Investigate)),
         GameEvent::Foraged { player } => Some((*player, KeywordAction::Forage)),
         GameEvent::CollectedEvidence { player } => Some((*player, KeywordAction::CollectEvidence)),

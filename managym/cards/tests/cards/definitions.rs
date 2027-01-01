@@ -370,6 +370,7 @@ fn walk_values(
                     {
                         continue;
                     }
+                    "value" if parent == "Discover" => (value_needs(field), ""),
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
                     | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add"
@@ -1372,6 +1373,7 @@ impl TargetAudit {
                 | Effect::Connive { .. }
                 | Effect::Explore { .. }
                 | Effect::Endure { .. }
+                | Effect::Discover { .. }
                 | Effect::Investigate { .. }
                 | Effect::GiveGift { .. }
                 | Effect::Fabricate { .. }
@@ -2767,6 +2769,7 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                             | ReplacementEffect::EntersAttacking { .. }
                             | ReplacementEffect::DrawInstead { .. }
                             | ReplacementEffect::ModifyDraw { .. }
+                            | ReplacementEffect::ModifyLifeLoss { .. }
                             | ReplacementEffect::ReplaceTokenCreation { .. }
                             | ReplacementEffect::AddTokens { .. }
                     ),
@@ -3183,6 +3186,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
     (
         4,
         &[
+            "Abuelo, Ancestral Echo",
             "Anzrag's Rampage",
             "Arms Race",
             "Attack-in-the-Box",

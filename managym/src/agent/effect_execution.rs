@@ -3464,6 +3464,7 @@ pub(crate) fn completion_terms(
             ("manifest dread", "GameEvent::ManifestedDread", player)
         }
         GameEvent::Connived { player } => ("connive", "GameEvent::Connived", player),
+        GameEvent::Discovered { player, .. } => ("discover", "GameEvent::Discovered", player),
         GameEvent::Investigated { player } => ("investigate", "GameEvent::Investigated", player),
         GameEvent::LibrarySearched { player } => {
             ("library search", "GameEvent::LibrarySearched", player)

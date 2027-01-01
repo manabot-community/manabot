@@ -134,7 +134,8 @@ impl<'a> TriggerDescriptions<'a> {
         };
         let Some(face) = face.filter(|face| {
             !face.name.is_empty()
-                && rule.modes().is_none()
+                // CR 700.2: even an empty selection differs from the full menu.
+                && (modes.is_none() || rule.modes().is_none())
                 && (trigger.inline.is_none() || matches!(rule.event, TriggerCarrier::Delayed))
         }) else {
             return Cow::Owned(render());
@@ -1424,6 +1425,7 @@ fn keyword_action_text(who: Actor, action: KeywordAction) -> String {
         KeywordAction::Surveil => ("surveil", "surveils"),
         KeywordAction::ManifestDread => ("manifest dread", "manifests dread"),
         KeywordAction::Connive => ("connive", "connives"),
+        KeywordAction::Discover => ("discover", "discovers"),
         KeywordAction::Investigate => ("investigate", "investigates"),
         KeywordAction::Forage => ("forage", "forages"),
         KeywordAction::CollectEvidence => ("collect evidence", "collects evidence"),
@@ -1887,6 +1889,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                             KeywordAction::Surveil => "surveilled".into(),
                             KeywordAction::ManifestDread => "manifested dread".into(),
                             KeywordAction::Connive => "connived".into(),
+                            KeywordAction::Discover => "discovered".into(),
                             KeywordAction::Investigate => "investigated".into(),
                             KeywordAction::Forage => "foraged".into(),
                             KeywordAction::CollectEvidence => "collected evidence".into(),
@@ -5650,6 +5653,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         SeparatePiles { look, public: true, controller_splits: true, .. } => format!("Reveal the top {look} cards of your library and separate them into two piles. An opponent chooses one pile. Put that pile into your hand and the other into your graveyard."),
         SeparatePiles { look, public: true, .. } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),
         SeparatePiles { look, public: false, .. } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
+        Discover { value } => format!("Discover {}", value_description(triggering.targeting_only(), value)),
         Investigate { .. } => "Investigate".into(),
         GiveGift { to, gift } => format!("Give {} {}", player_description(triggering, to), gift.name()),
         Proliferate => "Proliferate".into(),

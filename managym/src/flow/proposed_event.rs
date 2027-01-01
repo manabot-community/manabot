@@ -1268,6 +1268,17 @@ impl ReplacementCandidate {
                     format!("Gain {multiplier} times as much life plus {additional}")
                 }
             },
+            ReplacementEffect::ModifyLifeLoss {
+                multiplier,
+                additional,
+                ..
+            } => match (*multiplier, *additional) {
+                (1, additional) => format!("Lose {additional} additional life"),
+                (multiplier, 0) => format!("Lose {multiplier} times as much life"),
+                (multiplier, additional) => {
+                    format!("Lose {multiplier} times as much life plus {additional}")
+                }
+            },
             ReplacementEffect::ModifyMill {
                 multiplier,
                 additional,
@@ -2446,7 +2457,7 @@ enum DuplicateFoldKey {
     Prevent(u32),
     RedirectNext(RedirectTarget, u32),
     AddFixed(i32),
-    LifeGain {
+    LifeChange {
         multiplier: i32,
         additional: i32,
     },
@@ -2529,8 +2540,13 @@ fn duplicate_fold_key(
                 multiplier,
                 additional,
                 ..
+            }
+            | ReplacementEffect::ModifyLifeLoss {
+                multiplier,
+                additional,
+                ..
             },
-        ) => Some(DuplicateFoldKey::LifeGain {
+        ) => Some(DuplicateFoldKey::LifeChange {
             multiplier: *multiplier,
             additional: *additional,
         }),
@@ -2622,7 +2638,10 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Candidates,
         ProposedEvent::LifeChange { .. } => candidates.iter().all(|c| {
             matches!(
                 c.effect,
-                CandidateEffect::Declared(ReplacementEffect::ModifyLifeGain { .. })
+                CandidateEffect::Declared(
+                    ReplacementEffect::ModifyLifeGain { .. }
+                        | ReplacementEffect::ModifyLifeLoss { .. }
+                )
             )
         }),
         ProposedEvent::BeginTurn(_) => candidates.iter().all(|c| {
@@ -6094,6 +6113,15 @@ impl Game {
                 })
                 .collect()
             }
+            ProposedEvent::LifeChange { player, delta, .. }
+                if *delta < 0 && !self.life_total_cant_change(*player) =>
+            {
+                self.matching_replacements(None, |_, controller, effect| {
+                    matches!(effect, ReplacementEffect::ModifyLifeLoss { who, .. }
+                        if who.includes(controller, *player))
+                })
+                .collect()
+            }
             ProposedEvent::BeginTurn(next) => self.turn_skip_replacements(*next),
             ProposedEvent::Mill { player, count } if *count > 0 => self
                 .matching_replacements(None, |_, controller, effect| {
@@ -7402,6 +7430,18 @@ impl Game {
                 *delta = delta
                     .saturating_mul(*multiplier)
                     .saturating_add(*additional);
+            }
+            (
+                ProposedEvent::LifeChange { delta, .. },
+                ReplacementEffect::ModifyLifeLoss {
+                    multiplier,
+                    additional,
+                    ..
+                },
+            ) => {
+                *delta = delta
+                    .saturating_mul(*multiplier)
+                    .saturating_sub(*additional);
             }
             (
                 ProposedEvent::Mill { count, .. },
@@ -10279,25 +10319,34 @@ mod tests {
         (outcomes, candidates.len())
     }
 
-    fn life_gain_fixture(effects: &[(i32, i32)]) -> (Game, EventBatch) {
+    fn life_change_fixture(delta: i32, effects: &[(i32, i32)]) -> (Game, EventBatch) {
         let (mut game, ogre) = game_with_ogre();
         let object = game.permanent_object(ogre).unwrap();
         game.state[object].replacement_effects = effects
             .iter()
-            .map(
-                |&(multiplier, additional)| ReplacementEffect::ModifyLifeGain {
-                    who: Actor::AnyPlayer,
-                    multiplier,
-                    additional,
-                },
-            )
+            .map(|&(multiplier, additional)| {
+                let who = Actor::AnyPlayer;
+                if delta > 0 {
+                    ReplacementEffect::ModifyLifeGain {
+                        who,
+                        multiplier,
+                        additional,
+                    }
+                } else {
+                    ReplacementEffect::ModifyLifeLoss {
+                        who,
+                        multiplier,
+                        additional,
+                    }
+                }
+            })
             .collect();
         let batch = game.event_batch(
             EventBinding::None,
             [ProposedEvent::LifeChange {
                 lifelink: None,
                 player: PlayerId(0),
-                delta: 2,
+                delta,
             }],
         );
         (game, batch)
@@ -10305,7 +10354,7 @@ mod tests {
 
     #[test]
     fn state_based_death_propagates_an_unanswerable_exile_life_gain() {
-        let (mut game, _) = life_gain_fixture(&[(1, 1), (2, 0)]);
+        let (mut game, _) = life_change_fixture(2, &[(1, 1), (2, 0)]);
         let watcher = game
             .scenario_force_battlefield(PlayerId(1), "Mountain", true)
             .unwrap();
@@ -10342,7 +10391,28 @@ mod tests {
             (&[(1, 1), (1, 1), (2, 0)], 2, &[6, 7, 8]),
             (&[(2, 0), (2, 0), (1, 1)], 2, &[9, 10, 12]),
         ] {
-            let (game, batch) = life_gain_fixture(effects);
+            let (game, batch) = life_change_fixture(2, effects);
+            let (found, first) = explored_outcomes(&game, &batch, &read);
+            assert_eq!(first, offered, "{effects:?}");
+            assert_eq!(found, outcomes.iter().copied().collect(), "{effects:?}");
+        }
+    }
+
+    /// CR 616.1: doubling then adding one and adding one then doubling differ
+    /// (7 vs 8 for a loss of 3), so the affected player orders them; identical
+    /// modifiers fold without a prompt (CR 614.5-style duplicates).
+    #[test]
+    fn life_loss_folds_equal_modifiers_and_offers_non_commutative_orders() {
+        let read = |_: &Game, event: &ProposedEvent| match event {
+            ProposedEvent::LifeChange { delta, .. } => -*delta,
+            _ => panic!("expected life change"),
+        };
+        for (effects, offered, outcomes) in [
+            (&[(2, 0), (2, 0)][..], 0, &[12][..]),
+            (&[(2, 0), (1, 1)], 2, &[7, 8]),
+            (&[(1, 1), (1, 1)], 0, &[5]),
+        ] {
+            let (game, batch) = life_change_fixture(-3, effects);
             let (found, first) = explored_outcomes(&game, &batch, &read);
             assert_eq!(first, offered, "{effects:?}");
             assert_eq!(found, outcomes.iter().copied().collect(), "{effects:?}");

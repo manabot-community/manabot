@@ -194,6 +194,29 @@ impl Game {
         events
     }
 
+    /// The life a player loses to `amount` damage after replacements of the
+    /// resulting life loss (CR 120.3a, 614.1a). The loss modifiers apply in
+    /// printed order and the damage-life floor clamps the result, rather than
+    /// offering the affected player an order (CR 616.1) as a `LifeChange`
+    /// event would; only a `DamageLifeFloor` effect on the same player could
+    /// tell the difference.
+    fn damage_life_loss(&self, player: PlayerId, amount: i32) -> i32 {
+        if !self.may_have_printed_replacements() {
+            return amount;
+        }
+        self.functioning_replacements(None)
+            .fold(amount, |lost, (_, controller, _, effect)| match effect {
+                crate::state::card::ReplacementEffect::ModifyLifeLoss {
+                    who,
+                    multiplier,
+                    additional,
+                } if who.includes(controller, player) => {
+                    lost.saturating_mul(*multiplier).saturating_add(*additional)
+                }
+                _ => lost,
+            })
+    }
+
     pub(crate) fn commit_damage(
         &mut self,
         source: Option<ObjectId>,
@@ -221,6 +244,11 @@ impl Game {
                 // CR 120.3b: infect gives poison instead of losing life.
                 let locked = keywords.has(Keyword::Infect) || self.life_total_cant_change(player);
                 let floored = self.player_has(player, &Modification::DamageLifeFloor);
+                let lost = if locked {
+                    amount
+                } else {
+                    self.damage_life_loss(player, amount)
+                };
                 let Some(life) = self.state.life_mut(player) else {
                     return result;
                 };
@@ -232,7 +260,7 @@ impl Game {
                     } else {
                         i32::MIN
                     };
-                    *life = life.saturating_sub(amount).max(floor);
+                    *life = life.saturating_sub(lost).max(floor);
                 }
                 let new_life = *life;
                 let history = self.state.record_player(
