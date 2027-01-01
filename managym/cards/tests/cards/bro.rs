@@ -3850,6 +3850,45 @@ mod compositions {
         assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
     }
 
+    /// CR 614.12: a Clone revealed with another creature enters alongside it, so
+    /// it can copy only what was already on the battlefield.
+    #[test]
+    fn over_the_top_clone_copies_only_permanents_already_on_the_battlefield() {
+        let mut s = five_color_setup(&["Over the Top", "Clone", "Hill Giant", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::game::pin_library_top(&mut s, 0, &["Clone", "Hill Giant"]);
+        s.set_player_mana_pool(0, "5RR");
+        cast(&mut s, "Over the Top");
+        let mut offered = Vec::new();
+        for _ in 0..8 {
+            offered = s
+                .action_space()
+                .actions
+                .iter()
+                .filter_map(|action| match action {
+                    managym::agent::action::Action::ChooseTarget {
+                        target: Target::Permanent(id),
+                        ..
+                    } => Some(*id),
+                    _ => None,
+                })
+                .collect();
+            if !offered.is_empty() {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert!(!offered.is_empty(), "a copy choice is offered");
+        for id in &offered {
+            assert_eq!(s.game().state[permanent(&s, *id).object].name, "Gray Ogre");
+        }
+        assert!(s.choose_target(Target::Permanent(offered[0])));
+        settle_all(&mut s);
+        assert_eq!(permanent_count(&s, 0, "Hill Giant"), 1);
+        assert_eq!(permanent_count(&s, 0, "Gray Ogre"), 3, "Clone became an Ogre");
+    }
+
     /// 2022-10-14 ruling: "can't be countered" beats ward's counter, so Raze
     /// resolves whether or not its controller pays the ward cost.
     #[test]
