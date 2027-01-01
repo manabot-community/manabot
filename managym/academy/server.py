@@ -136,6 +136,7 @@ from .deck_pools import (
     parse_pool_key,
     resolve_deck_pool,
     sample_deck_payload,
+    sample_sealed_payload,
     set_deck_pools,
 )
 from .deck_presets import DECK_PRESETS, DeckPreset
@@ -3891,6 +3892,19 @@ def sample_deck_pool(pool_id: str, colors: str | None = None) -> JSONResponse:
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     return JSONResponse(sample, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/deck-pools/{pool_id}/sealed", dependencies=[Depends(_load_deck_pools)])
+def sample_sealed_pool(pool_id: str) -> JSONResponse:
+    pool = deck_pools().get(pool_id)
+    if (
+        academy_mode() != "hosted"
+        or not pool
+        or not pool.sealed
+        or not _is_hosted_allowed_pool(pool.key)
+    ):
+        raise HTTPException(404, "Unknown Sealed pool.")
+    return JSONResponse(sample_sealed_payload(pool), headers={"Cache-Control": "no-store"})
 
 
 _SAMPLE_REVIEW_ID = "sample-tla-7"

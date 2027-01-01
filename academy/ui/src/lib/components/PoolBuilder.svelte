@@ -17,10 +17,11 @@
 
   interface Sample {
     name: string;
-    colors: string;
+    colors?: string;
+    dropped_copies?: number;
     main: PoolCard[];
     sideboard: PoolCard[];
-    source: string;
+    source?: string;
   }
 
   type Row = Omit<PoolCard, 'count'> & { main: number; sideboard: number };
@@ -29,13 +30,15 @@
   interface Props {
     pool: DeckPoolSummary;
     colors: string;
+    sealed: boolean;
     active: boolean;
     disabled: boolean;
     onReady: (deck: DeckFilePayload | null) => void;
     onSaved: (decks: KeptDeck[]) => void;
   }
 
-  let { pool, colors, active, disabled, onReady, onSaved }: Props = $props();
+  let { pool, colors, sealed, active, disabled, onReady, onSaved }: Props = $props();
+  const heading = $derived(sealed ? 'Build a Sealed deck' : 'Tune a 17Lands pool');
   let sample = $state.raw<Sample | null>(null);
   let rows = $state<Row[]>([]);
   let dealing = $state(true);
@@ -49,7 +52,8 @@
     error = false;
     const controller = new AbortController();
     const query = new URLSearchParams(colors === 'any' ? {} : { colors });
-    void fetch(`/api/deck-pools/${encodeURIComponent(pool.id)}/sample?${query}`, { signal: controller.signal })
+    const endpoint = sealed ? 'sealed' : `sample?${query}`;
+    void fetch(`/api/deck-pools/${encodeURIComponent(pool.id)}/${endpoint}`, { signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error();
         const deal: Sample = await response.json();
@@ -116,7 +120,7 @@
     return lines.join('\n') + '\n';
   });
   const deck = $derived(!dealing && sample && mainCount === 40
-    ? { name: `Tuned · ${sample.name}`.slice(0, 120), filename: `${pool.id}.txt`, source }
+    ? { name: sealed ? sample.name : `Tuned · ${sample.name}`.slice(0, 120), filename: `${pool.id}.txt`, source }
     : null);
 
   $effect(() => {
@@ -136,7 +140,7 @@
 
 {#snippet cardRow(card: Row, zone: Zone)}
   {@const basic = zone === 'main' && Object.hasOwn(BASIC_COLORS, card.name)}
-  {@const destination = zone === 'main' ? 'sideboard' : 'maindeck'}
+  {@const destination = zone === 'main' ? (sealed ? 'pool' : 'sideboard') : 'maindeck'}
   <button
     type="button"
     class="flex w-full items-baseline gap-2 py-1 text-left enabled:cursor-pointer enabled:hover:bg-field"
@@ -157,7 +161,7 @@
   </button>
 {/snippet}
 
-<section hidden={!active} aria-label="Tune a 17Lands pool" class="space-y-4">
+<section hidden={!active} aria-label={heading} class="space-y-4">
   {#if error}
     <p role="alert" class="type-body text-error-text">
       Couldn’t deal this pool.
@@ -172,8 +176,15 @@
     {@const original = sample}
     <header class="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
       <div>
-        <h3 class="type-title">Tune a 17Lands pool</h3>
-        <p class="type-caption text-ink-2">{friendlyColorCode(sample.colors)} · {pool.set_name ?? pool.label}{pool.set_code ? ` (${pool.set_code})` : ''}</p>
+        <h3 class="type-title">{heading}</h3>
+        {#if sealed}
+          <p class="type-caption text-ink-2">Choose 40 cards, including any basic lands.</p>
+          {#if sample.dropped_copies}
+            <p class="type-caption text-warning-text">{sample.dropped_copies} unsupported {sample.dropped_copies === 1 ? 'copy' : 'copies'} removed.</p>
+          {/if}
+        {:else}
+          <p class="type-caption text-ink-2">{friendlyColorCode(sample.colors ?? '')} · {pool.set_name ?? pool.label}{pool.set_code ? ` (${pool.set_code})` : ''}</p>
+        {/if}
       </div>
       <div aria-live="polite">
         <p class="type-heading">Maindeck ({mainCount})</p>
@@ -220,6 +231,9 @@
       <section class="min-w-0 sm:pr-5" aria-label="Maindeck">
         <h4 class="type-heading pb-2">Maindeck</h4>
         <div class="max-h-80 overflow-y-auto">
+          {#if sealed && !mainCount}
+            <p class="type-body text-ink-2">Select cards from your pool to add them here.</p>
+          {/if}
           {#each groups as group (group.label)}
             {#if group.cards.length}
               <div>
@@ -230,8 +244,8 @@
           {/each}
         </div>
       </section>
-      <section class="min-w-0 border-line sm:border-l sm:pl-5" aria-label="Sideboard">
-        <h4 class="type-heading pb-2">Sideboard ({sideCount})</h4>
+      <section class="min-w-0 border-line sm:border-l sm:pl-5" aria-label={sealed ? 'Remaining pool' : 'Sideboard'}>
+        <h4 class="type-heading pb-2">{sealed ? 'Remaining pool' : 'Sideboard'} ({sideCount})</h4>
         <div class="max-h-80 overflow-y-auto">
           {#each byMana.filter(card => card.sideboard) as card (card.name)}
             {@render cardRow(card, 'sideboard')}
@@ -244,7 +258,7 @@
 
     <div class="flex flex-wrap items-center gap-2">
       <p class="type-caption mr-auto text-ink-2">Select a card to move one copy. Adjust basic lands above.</p>
-      <button type="button" class="btn btn-ghost btn-sm" disabled={busy || source === sample.source} onclick={() => reset(original)}>Reset to 7-win build</button>
+      <button type="button" class="btn btn-ghost btn-sm" disabled={busy || (sealed ? !mainCount : source === sample.source)} onclick={() => reset(original)}>{sealed ? 'Clear deck' : 'Reset to 7-win build'}</button>
       <button type="button" class="btn btn-secondary btn-sm" disabled={disabled || !deck} onclick={save} aria-live="polite">
         {saved ? 'Saved to My decks' : 'Save to My decks'}
       </button>

@@ -216,7 +216,10 @@
   let selectedSavedHeroId = $state<string>('');
   let selectedSavedVillainId = $state<string>('');
   let heroImportPanel = $state<HTMLDivElement>();
-  let builtDeck = $state<DeckFilePayload | null>(null);
+  const builders = ['builder', 'sealed'] as const;
+  const building = $derived(hostedTab === 'builder' || hostedTab === 'sealed');
+  const sealedPools = $derived(deckPools.filter(pool => pool.sealed_count));
+  let builtDecks = $state<Record<typeof builders[number], DeckFilePayload | null>>({ builder: null, sealed: null });
   let heroDraft = $state<DeckFilePayload | null>(null);
   let importedHeroInspection = $state<DeckInspection | null>(null);
   const importedHero = $derived(importedHeroInspection?.admitted ? heroDraft : null);
@@ -313,14 +316,17 @@
     setup.hostedMode ??= 'neural';
     setup.setDecklists('open');
 
+    if (hostedTab === 'sealed' && !selectedPool?.sealed_count && sealedPools.length) {
+      selectedPoolKey = sealedPools[0].key;
+    }
     const heroPoolWithColor = poolKeyWithColors(selectedPoolKey, selectedColor);
     const nextImport: { hero?: DeckFilePayload; villain?: DeckFilePayload } = {};
     let defaultMode: HostedOpponentMode = 'same_pool';
 
     if (hostedTab === 'limited') {
       setup.setHeroDeck(heroPoolWithColor);
-    } else if (hostedTab === 'import' || hostedTab === 'builder') {
-      const deck = hostedTab === 'builder' ? builtDeck : importedHero;
+    } else if (hostedTab === 'import' || hostedTab === 'builder' || hostedTab === 'sealed') {
+      const deck = hostedTab === 'import' ? importedHero : builtDecks[hostedTab];
       if (deck && hostedHeroReady) nextImport.hero = deck;
       if (hostedTab === 'import' && importedHeroInspection?.admitted) {
         const count = importedHeroInspection.main_count;
@@ -340,7 +346,7 @@
     }
 
     if (!opponentModeEdited) opponentMode = defaultMode;
-    if (hostedTab === 'builder' && opponentMode !== 'mirror') opponentMode = 'same_pool';
+    if (building && opponentMode !== 'mirror') opponentMode = 'same_pool';
     if (opponentMode === 'mirror') {
       setup.setVillainDeck('mirror');
     } else if (opponentMode === 'other_pool') {
@@ -452,7 +458,8 @@
   const hostedHeroReady = $derived.by(() => {
     switch (hostedTab) {
       case 'limited': return matchingTrophyCount > 0;
-      case 'builder': return matchingTrophyCount > 0 && builtDeck !== null;
+      case 'builder': return matchingTrophyCount > 0 && builtDecks.builder !== null;
+      case 'sealed': return Boolean(selectedPool?.sealed_count && builtDecks.sealed);
       case 'import': return importedHero !== null;
       case 'saved': return keptDecks.some(d => d.id === selectedSavedHeroId);
     }
@@ -546,7 +553,11 @@
         <header class="space-y-1.5">
           <h2 class="type-display text-display text-ink">Play Magic against Manabot</h2>
           <p class="text-sm text-ink-2">
-            Deal a 7-win 17Lands Limited trophy deck, or bring your own list from MTGGoldfish, Moxfield, Archidekt, or 17Lands. Review your decisions with Manabot after the game.
+            Deal a 7-win trophy deck, build from a pool, or bring your own list. Review your decisions with Manabot after the game.
+          </p>
+          <p class="type-body text-ink-2">
+            Limited decks and pools from <a class="underline" href="https://www.17lands.com/public_datasets">17Lands public data</a>
+            (<a class="underline" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
           </p>
         </header>
 
@@ -554,6 +565,7 @@
           {#each [
             ['limited', '17Lands Limited'],
             ['builder', 'Pool builder'],
+            ['sealed', 'Sealed pool'],
             ['import', 'Import deck'],
             ['saved', keptDecks.length ? `My decks (${keptDecks.length})` : 'My decks'],
           ] as [tabKey, tabLabel]}
@@ -682,6 +694,24 @@
               </p>
             {/if}
           </div>
+        {:else if hostedTab === 'sealed'}
+          {#if sealedPools.length}
+            <label class="flex flex-wrap items-center gap-2">
+              <span class="type-label text-ink-2">Sealed set</span>
+              <select
+                class="max-w-full rounded-sm border border-line bg-field px-2 py-1 text-sm text-ink"
+                value={selectedPoolKey}
+                {disabled}
+                onchange={event => selectPool(event.currentTarget.value as PoolDeckChoice)}
+              >
+                {#each sealedPools as pool (pool.key)}
+                  <option value={pool.key}>{pool.set_name ?? pool.label} ({pool.set_code}) · {pool.sealed_count} pools</option>
+                {/each}
+              </select>
+            </label>
+          {:else}
+            <p class="type-body text-ink-2">No Sealed pools available.</p>
+          {/if}
         {:else if hostedTab === 'import'}
           <div bind:this={heroImportPanel} class="space-y-3" data-testid="hosted-import-panel">
             <DeckImportPanel
@@ -735,18 +765,23 @@
           </div>
         {/if}
 
-        {#if selectedPool && matchingTrophyCount > 0}
-          {#key poolKeyWithColors(selectedPool.key, selectedColor)}
-            <PoolBuilder
-              pool={selectedPool}
-              colors={selectedColor}
-              active={hostedTab === 'builder'}
-              {disabled}
-              onReady={deck => { builtDeck = deck; syncHostedSetup(); }}
-              onSaved={next => { keptDecks = next; selectedSavedHeroId = next[0].id; }}
-            />
-          {/key}
-        {/if}
+        {#each builders as builder}
+          {@const sealed = builder === 'sealed'}
+          {#if selectedPool && (sealed ? selectedPool.sealed_count : matchingTrophyCount)}
+            {@const colors = sealed ? 'any' : selectedColor}
+            {#key poolKeyWithColors(selectedPool.key, colors)}
+              <PoolBuilder
+                pool={selectedPool}
+                {colors}
+                {sealed}
+                active={hostedTab === builder}
+                {disabled}
+                onReady={deck => { builtDecks[builder] = deck; syncHostedSetup(); }}
+                onSaved={next => { keptDecks = next; selectedSavedHeroId = next[0].id; }}
+              />
+            {/key}
+          {/if}
+        {/each}
 
         <div class="space-y-3 border-t border-line pt-4">
           <div class="flex flex-wrap items-end gap-4">
@@ -771,7 +806,7 @@
                   {selectedPool?.set_code ? `Random ${selectedPool.set_code} trophy` : 'Random 17Lands trophy'}
                 </option>
                 <option value="mirror">Mirror match (same list as yours)</option>
-                {#if hostedTab !== 'builder'}
+                {#if !building}
                   <option value="gauntlet">Gauntlet</option>
                   {#if deckPools.length > 1}
                     <option value="other_pool">Different 17Lands format…</option>

@@ -206,3 +206,14 @@ test('Living Wish selects the companion in the tray and clears its plate card', 
   await expect(yourCard).toHaveCount(0);
   await expect(yourCompanion.getByTestId('plate-companion-history')).toHaveText(`Declared companion: ${KAHEERA}`);
 });
+
+test('credit the public Limited data in the hosted introduction', async ({ page }) => {
+  await page.route('**/api/mode', route => route.fulfill({ json: { mode: 'hosted' } }));
+  await page.goto('/');
+  const intro = page.getByTestId('hosted-setup').locator('header').first();
+  await expect(intro).toContainText('Limited decks and pools from 17Lands public data (CC BY 4.0)');
+  const credit = intro.getByRole('link', { name: '17Lands public data' });
+  await expect(credit).toBeVisible();
+  await expect(credit).toHaveAttribute('href', 'https://www.17lands.com/public_datasets');
+  await expect(intro.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
+});

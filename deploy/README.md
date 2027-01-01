@@ -49,7 +49,23 @@ Rust build on a warm builder.
 the 14 frozen corpora listed in `HOSTED_SETS` by digest from
 `~/.cache/manabot/sha256` (or `$MANABOT_CACHE_DIR/sha256`). It keeps playable
 held-out Premier Draft trophy pools and their human decklists. TLA is the
-default set.
+default set. The separate Sealed corpus contains 100 held-out events per set
+for 13 sets. The VOW public Sealed file returned 404. SPM uses Arena's OM1.
+
+Restore the frozen Sealed inventory before previewing a release.
+
+```bash
+doppler run -p manabot -c prd -- uv run --no-sync python -m manabot.data fetch experiments/data/sealed/held-out
+```
+
+[`freeze_sealed.py`](../scripts/cards/freeze_sealed.py) records source URLs, dates
+and SHA-256 hashes from the [17Lands public dumps](https://www.17lands.com/public_datasets)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The original downloads
+stay under `~/.cache/manabot/17lands/<expansion>/Sealed/`. Each event must have
+at least two games and identical combined main and sideboard counts across
+all games, including basics. The freeze uses the trophy corpus's salted
+held-out ranking, independent of wins and card support. The stored name map
+preserves the correspondence between Arena and printed card names.
 
 From the repository root, preview the deck counts and upload sizes. Once all
 14 sets appear, run the second command with the AWS CLI installed to publish.
@@ -60,8 +76,11 @@ doppler run --project manabot --config prd -- \
   uv run --no-sync python scripts/release/publish_hosted_pools.py
 ```
 
-The publisher uploads one compact JSON file per set to the `manabot-policies`
-R2 bucket, then updates [policies.manabot.gg/index.json](https://policies.manabot.gg/index.json).
+The publisher uploads one trophy file per set and one Sealed file without
+event IDs or game dates to the `manabot-policies` R2 bucket, then updates
+[policies.manabot.gg/index.json](https://policies.manabot.gg/index.json).
+The server verifies the Sealed digest and filters unsupported cards only when
+dealing. Check `sealed_count` on each available set at `/api/deck-pools`.
 The running server caches the pool list in memory. Allow 60 seconds for the
 index cache to expire, then restart or redeploy Academy between games.
 Run `ACADEMY_FLY_APP=academy-play deploy/academy-fly.sh logs` and confirm

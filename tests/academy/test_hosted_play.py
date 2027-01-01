@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import hashlib
+import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 import pytest
 
 import managym
-from managym.academy import server, trace as trace_store
+from managym.academy import deck_pools, server, trace as trace_store
 from managym.academy.deck_pools import DeckPool, NamedDeck, set_deck_pools
 from managym.academy.opponent import build_policy_registry, set_policy_registry
 from managym.policy import (
@@ -110,11 +112,13 @@ def hosted_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 def test_hosted_sample_excludes_training_splits(hosted_env) -> None:
     client, _ = hosted_env
-    set_deck_pools([
-        _sample_limited_pool(),
-        _train_pool(),
-        DeckPool(id="tdm-train", label="Train", decks=_train_pool().decks),
-    ])
+    set_deck_pools(
+        [
+            _sample_limited_pool(),
+            _train_pool(),
+            DeckPool(id="tdm-train", label="Train", decks=_train_pool().decks),
+        ]
+    )
     for pool_id in ("train", "tdm-train"):
         assert client.get(f"/api/deck-pools/{pool_id}/sample").status_code == 404
 
@@ -148,16 +152,19 @@ def test_hosted_mode_gates_local_and_global_endpoints(hosted_env) -> None:
     assert (
         client.post("/api/watch/import/arena-log", json={"log": ""}).status_code == 403
     )
-    assert client.post("/api/decklists/inspect", json={"source": "20 Mountain\n4 Lightning Bolt\n"}).status_code == 200
+    assert (
+        client.post(
+            "/api/decklists/inspect", json={"source": "20 Mountain\n4 Lightning Bolt\n"}
+        ).status_code
+        == 200
+    )
     assert client.get("/api/coverage").status_code == 200
     assert (
         client.post("/api/ask/17lands", json={"url": "https://17lands.com"}).status_code
         == 403
     )
     assert (
-        client.post(
-            "/api/traces/fake/ask", json={"position": "after:0"}
-        ).status_code
+        client.post("/api/traces/fake/ask", json={"position": "after:0"}).status_code
         == 403
     )
     assert (
@@ -362,7 +369,10 @@ def test_hosted_tracker_shows_open_list_but_review_export_waits_for_game_over(
     assert completed.json()["seats"] == [
         {
             "name": "TLA Trophy · U · bbb",
-            "main": [{"count": 20, "name": "Island"}, {"count": 20, "name": "Wind Drake"}],
+            "main": [
+                {"count": 20, "name": "Island"},
+                {"count": 20, "name": "Wind Drake"},
+            ],
             "sideboard": [],
             "source": "20 Island\n20 Wind Drake\n",
         },
@@ -401,9 +411,7 @@ def test_sample_review_and_hosted_play_on(hosted_env, monkeypatch) -> None:
     choices = [p for p in recording["positions"] if p["kind"] == "choice"]
     decision = choices[len(choices) // 2]
     assert decision["event"] > 0
-    position = client.get(
-        f"/api/traces/{trace_id}/positions/{decision['key']}"
-    ).json()
+    position = client.get(f"/api/traces/{trace_id}/positions/{decision['key']}").json()
     source = {"trace_id": trace_id, "event": decision["event"]}
     with client.websocket_connect("/ws/play") as ws:
         reply = _start(
@@ -454,8 +462,12 @@ def test_sample_review_reads_frozen_decisions_without_history_or_policy(
         assert line["event"] == event and line["steps"]
         assert line["offer"] == probabilities.index(max(probabilities))
     assert client.post(line_path, json={"event": -1}).status_code == 404
-    assert client.post(f"{path}/analyses/other/line", json={"event": 0}).status_code == 404
-    response = client.post(f"{path}/analyses", json={"policy": analysis["policy"]["id"]})
+    assert (
+        client.post(f"{path}/analyses/other/line", json={"event": 0}).status_code == 404
+    )
+    response = client.post(
+        f"{path}/analyses", json={"policy": analysis["policy"]["id"]}
+    )
     assert response.status_code == 403
     assert not (trace_store.TRACES_DIR / "play.sqlite").exists()
     assert not server.LIVE_GAMES
@@ -651,3 +663,87 @@ def test_hosted_deadline_keeps_only_completed_work(
             assert factory.sessions[0].calls == (1 if expected == "neural" else 0)
         finally:
             release.set()
+
+
+def test_hosted_sealed_deal_and_admission(
+    hosted_env, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, registry = hosted_env
+
+    def cached(body):
+        raw = json.dumps(body).encode()
+        digest = hashlib.sha256(raw).hexdigest()
+        (tmp_path / digest).write_bytes(raw)
+        return {"url": "unused", "sha256": digest}
+
+    draft = cached(
+        {
+            "pools": [
+                {
+                    "split": "held_out",
+                    "human_build": {"Mountain": 20, "Gray Ogre": 20},
+                    "cards": {"Gray Ogre": 20},
+                }
+            ]
+        }
+    )
+    inventory = {
+        "Island": 5,
+        "Opt": 3,
+        "Wind Drake": 20,
+        "Gray Ogre": 50,
+        "Unknown Card": 2,
+    }
+    sealed = cached(
+        {
+            "event_type": "Sealed",
+            "split": "held_out",
+            "sets": {"TLA": {"pools": [{"cards": inventory}]}},
+        }
+    )
+    pools = deck_pools._load_hosted_index_pools(
+        {
+            "deck_pools": [{**draft, "hosted": True, "set_code": "TLA"}],
+            "sealed_pools": sealed,
+        },
+        tmp_path,
+    )
+    set_deck_pools([*pools, replace(_train_pool(), sealed=(inventory,))])
+    with monkeypatch.context() as local:
+        local.setenv("ACADEMY_MODE", "full")
+        assert client.get("/api/deck-pools/held-out/sealed").status_code == 404
+    assert client.get("/api/deck-pools").json()["pools"][0]["sealed_count"] == 1
+    assert client.get("/api/deck-pools/train/sealed").status_code == 404
+    response = client.get("/api/deck-pools/held-out/sealed")
+    assert response.headers["cache-control"] == "no-store"
+    deal = response.json()
+    assert deal["main"] == []
+    assert deal["dropped_copies"] == 2
+    assert {row["name"]: row["count"] for row in deal["sideboard"]} == {
+        "Opt": 3,
+        "Wind Drake": 20,
+        "Gray Ogre": 50,
+    }
+    assert pools[0].sealed[0] == inventory
+    with client.websocket_connect("/ws/play") as ws:
+        ws.send_json(
+            {
+                "type": "new_game",
+                "config": {
+                    "deck_import": {
+                        "hero": {
+                            "name": deal["name"],
+                            "filename": "sealed.txt",
+                            "source": "17 Island\n3 Opt\n20 Wind Drake\nSideboard\n50 Gray Ogre\n",
+                        }
+                    },
+                    "villain_deck": "pool:held-out",
+                    "decklists": "open",
+                },
+            }
+        )
+        msg = settled_message(ws)
+        assert msg["type"] == "observation", msg
+        assert msg["opponent"]["sha256"] == registry.descriptor("manabot").id
+        assert msg["setup"]["decklists"] == "closed"
+        assert msg["setup"]["villain_deck_pool"] == "pool:held-out"

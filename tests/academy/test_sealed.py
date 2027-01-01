@@ -57,3 +57,39 @@ def test_arena_aliases_preserve_source_and_unknown_cards():
     )
     assert entry["name_map"] == {"Arena printing": "Printed name"}
     assert entry["pools"][0]["cards"] == {"Printed name": 2, "Unsupported": 3}
+
+
+def test_hosted_sealed_release_keeps_provenance_and_cards_without_event_ids(tmp_path):
+    import json
+
+    from manabot.data import file_entry
+    from scripts.release.publish_hosted_pools import sealed_payload
+
+    source = {"url": "file", "sha256": "digest"}
+    cards = {"Unknown Card": 2, "Island": 17}
+    frozen = tmp_path / "corpus.json"
+    frozen.write_text(
+        json.dumps(
+            {
+                "split": "held_out",
+                "event_type": "Sealed",
+                "sets": {
+                    "EOE": {
+                        "source": source,
+                        "pools": [
+                            {
+                                "id": "draft",
+                                "draft_time": "date",
+                                "games": 4,
+                                "cards": cards,
+                            },
+                        ],
+                    }
+                },
+            }
+        )
+    )
+    entry = file_entry(frozen)
+    frozen.rename(tmp_path / entry.sha256)
+    public = json.loads(sealed_payload(tmp_path, entry))
+    assert public["sets"]["EOE"] == {"source": source, "pools": [{"cards": cards}]}

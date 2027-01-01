@@ -519,12 +519,23 @@ Adjust basic lands with **−** and **+**. The mana curve counts nonlands.
 browser, or **Start game** plays it against a random trophy from the same set
 or a **Mirror match**. Changing the set or colors deals a new pool.
 
+Choose **Sealed pool** to build from scratch. Select a set, move cards from
+**Remaining pool** into the maindeck and add Plains, Islands, Swamps, Mountains
+or Forests freely. **Clear deck** returns your picks to the same pool.
+**Deal another pool** starts over with a fresh draw. At exactly 40 cards,
+save or start as in **Pool builder**. The remaining cards go to your sideboard.
+
+Limited decks and pools come from [17Lands public data](https://www.17lands.com/public_datasets)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Academy reconstructs
+Sealed pools from each event's main deck and sideboard. The builder reports
+how many unsupported copies it removes when dealing.
+
 Choose **Import deck** to start from a 60-card preset or paste your own
-list. You can edit the cards and check the mana curve before you
-play. With 60 cards in your main deck, **Manabot's deck** defaults to
-**Gauntlet** for both imported and saved lists. Choose an opponent by
-archetype and format. The event link shows the source, date, placement and
-published MTGO pilot.
+list. For 17Lands, copy the deck text and paste it here. You can edit the
+cards and check the mana curve before you play. With 60 cards in your main
+deck, **Manabot's deck** defaults to **Gauntlet** for both imported and saved
+lists. Choose an opponent by archetype and format. The event link shows the
+source, date, placement and published MTGO pilot.
 For a mirror match, choose **Mirror match** instead. To bring a second list,
 choose **Import opponent deck…**, pick a preset or paste a list, then
 select **Start game**.

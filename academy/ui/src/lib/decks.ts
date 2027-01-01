@@ -11,6 +11,7 @@ export interface DeckPoolSummary {
   key: PoolDeckChoice;
   label: string;
   count: number;
+  sealed_count?: number;
   default_decklists: 'open' | 'closed';
   set_code?: string | null;
   set_name?: string | null;

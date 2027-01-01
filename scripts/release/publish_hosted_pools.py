@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish compact held-out 17Lands trophy pools for hosted Academy play.
+"""Publish compact held-out 17Lands trophy and Sealed pools for hosted Academy play.
 
 Reads frozen pool corpora from ``experiments/data.manifest.json`` (cached under
 ``~/.cache/manabot/sha256``), filters to playable ``held_out`` decks, uploads
@@ -29,6 +29,7 @@ if str(ROOT) not in sys.path:
 
 from manabot import data  # noqa: E402
 import managym  # noqa: E402
+from scripts.cards.seventeen_lands import SEALED_CORPUS  # noqa: E402
 
 BUCKET = "manabot-policies"
 BASE_URL = "https://policies.manabot.gg"
@@ -214,6 +215,21 @@ def _fetch_live_index() -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
+def sealed_payload(cache_dir: Path, entry: data.DataFile) -> bytes:
+    """Remove event identifiers without binding the sample to a card catalog."""
+    sealed = (cache_dir / entry.sha256).read_bytes()
+    if hashlib.sha256(sealed).hexdigest() != entry.sha256:
+        raise SystemExit("Cached Sealed pools differ from the frozen manifest.")
+    corpus = json.loads(sealed)
+    if corpus["event_type"] != "Sealed" or corpus["split"] != "held_out":
+        raise SystemExit("Expected held-out Sealed pools.")
+    # Leave event identifiers and timestamps in the private freeze.
+    for code, population in corpus["sets"].items():
+        population["pools"] = [{"cards": row["cards"]} for row in population["pools"]]
+        print(f"{code:4s} -> {len(population['pools']):4d} Sealed pools")
+    return json.dumps(corpus, separators=(",", ":"), sort_keys=True).encode()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true")
@@ -304,6 +320,23 @@ def main() -> None:
             }
         )
 
+    payload = sealed_payload(cache_dir, manifest.files[SEALED_CORPUS])
+    digest = hashlib.sha256(payload).hexdigest()
+    key = f"pools/sealed-heldout/{digest}.json"
+    print(f"Sealed ({len(payload) / 1024:.1f} KiB) {key}")
+    if not args.dry_run:
+        _put_r2(
+            endpoint,
+            env,
+            key=key,
+            body=payload,
+            cache_control="public, max-age=31536000, immutable",
+        )
+    index["sealed_pools"] = {
+        "url": f"{BASE_URL}/{key}",
+        "sha256": digest,
+        "size_bytes": len(payload),
+    }
     index["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     index["deck_pools"] = [*legacy_entries, *hosted_entries]
     index_bytes = (json.dumps(index, indent=2) + "\n").encode("utf-8")

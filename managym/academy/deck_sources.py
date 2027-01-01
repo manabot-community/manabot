@@ -50,8 +50,6 @@ _ALLOWED_HOSTS = frozenset(
         "www.mtggoldfish.com",
         "archidekt.com",
         "www.archidekt.com",
-        "17lands.com",
-        "www.17lands.com",
         "moxfield.com",
         "www.moxfield.com",
     }
@@ -668,8 +666,7 @@ def _import_17lands(path: str, original_url: str) -> dict[str, Any]:
 def import_deck_from_url(url: str) -> dict[str, Any]:
     """Fetch and inspect a decklist from MTGGoldfish, Archidekt, or 17Lands.
 
-    Moxfield links return a structured ``manual_paste_required`` response so the
-    UI gives an instant copy-paste prompt instead of hitting Cloudflare blocks.
+    Moxfield and hosted 17Lands links prompt for pasted text without a request.
     """
     cleaned = url.strip()
     if not cleaned:
@@ -705,6 +702,13 @@ def import_deck_from_url(url: str) -> dict[str, Any]:
         except URLError as exc:
             raise ValueError("Could not reach Archidekt.") from exc
     if host in ("17lands.com", "www.17lands.com"):
+        if os.environ.get("ACADEMY_MODE", "").strip().lower() == "hosted":
+            return {
+                "status": "manual_paste_required",
+                "provider": "17lands",
+                "source_url": cleaned,
+                "message": "Copy the deck text from 17Lands and paste it below.",
+            }
         try:
             return _import_17lands(parsed.path, cleaned)
         except (HTTPError, URLError, RuntimeError) as exc:

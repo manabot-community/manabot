@@ -68,3 +68,57 @@ for (const mirror of [false, true]) {
     expect(deals).toBe(2);
   });
 }
+
+test('build a Sealed deck from zero and submit the remaining pool as sideboard', async ({ page }) => {
+  await page.route('**/api/mode', route => route.fulfill({ json: { mode: 'hosted' } }));
+  await page.route('**/api/opponents', route => route.fulfill({ json: { opponents: [] } }));
+  await page.route('**/api/sample-review', route => route.fulfill({ json: {} }));
+  await page.route('**/api/deck-pools', route => route.fulfill({ json: { pools: [
+    { id: 'held-out', key: 'pool:held-out', set_code: 'TLA', label: 'Avatar', count: 10 },
+    { id: 'tdm', key: 'pool:tdm', set_code: 'TDM', label: 'Tarkir', count: 20, sealed_count: 1 },
+  ] } }));
+  await page.route('**/api/deck-pools/tdm/sealed', route => route.fulfill({ json: {
+    name: 'TDM Sealed', main: [], sideboard: [...sample.main.slice(1), sample.sideboard[1]], dropped_copies: 2,
+  } }));
+  const messages: unknown[] = [];
+  await page.routeWebSocket('**/ws/play', socket => {
+    socket.onMessage(data => messages.push(JSON.parse(data.toString())));
+  });
+
+  await page.goto('/?colors=R');
+  const tab = page.getByRole('tab', { name: 'Sealed pool' });
+  await tab.click();
+  await expect(page.getByLabel('Sealed set')).toHaveValue('pool:tdm');
+  await expect(page.getByTestId('hosted-color-pips')).toHaveCount(0);
+  await expect(page.getByText('2 unsupported copies removed.')).toBeVisible();
+  await expect(page.getByText('Remaining pool (25)')).toBeVisible();
+  const start = page.getByTestId('hosted-start');
+  await expect(start).toBeDisabled();
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Move one Opt to maindeck').click();
+  await button('Clear deck').click();
+  await expect(page.getByText('Maindeck (0)')).toBeVisible();
+  for (const [name, copies] of [['Opt', 3], ['Wind Drake', 20]] as const) {
+    for (let i = 0; i < copies; i++) await button(`Move one ${name} to maindeck`).click();
+    await expect(button(`Move one ${name} to maindeck`)).toHaveCount(0);
+  }
+  for (let i = 0; i < 16; i++) await button('Add Island').click();
+  await expect(start).toBeDisabled();
+  await button('Add Island').click();
+  await expect(start).toBeEnabled();
+  await button('Add Island').click();
+  await expect(start).toBeDisabled();
+  await button('Remove Island').click();
+  await page.getByRole('tab', { name: 'My decks' }).click();
+  await tab.click();
+  await expect(page.getByText('Maindeck (40)')).toBeVisible();
+  await expect(page.getByLabel("Manabot's deck").locator('option')).toHaveCount(2);
+  await start.click();
+  await expect.poll(() => messages[0]).toMatchObject({
+    type: 'new_game',
+    config: {
+      deck_import: { hero: { name: 'TDM Sealed', source: '17 Island\n3 Opt\n20 Wind Drake\nSideboard\n2 Water Elemental\n' } },
+      villain_deck: 'pool:tdm',
+    },
+  });
+});

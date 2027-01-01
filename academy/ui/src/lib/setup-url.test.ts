@@ -21,7 +21,7 @@ describe('hosted matchup links', () => {
     expect(buildHostedSetupUrl(origin, { ...setup, defaultSet: 'FIN' })).toBe(origin + '/?set=TLA');
   });
 
-  it.each(['import', 'saved', 'builder'])('round trips a fixed opponent and the %s tab', tab => {
+  it.each(['import', 'saved', 'builder', 'sealed'])('round trips a fixed opponent and the %s tab', tab => {
     const setup = parse(`?set=fdn&opponent=fin&order=draw&tab=${tab}`);
     const url = buildHostedSetupUrl(origin, setup);
     expect(url).toBe(`${origin}/?set=FDN&opponent=FIN&order=draw&tab=${tab}`);

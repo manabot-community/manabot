@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 import logging
@@ -98,6 +98,7 @@ class DeckPool:
     source: str | None = None
     policy_fit: str | None = None
     released_at: str | None = None
+    sealed: tuple[dict[str, int], ...] = ()
 
     def __post_init__(self) -> None:
         if not POOL_ID_PATTERN.match(self.id):
@@ -156,24 +157,40 @@ def deck_to_source(deck: managym.Deck) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _pool_cards(counts: dict[str, int]) -> list[dict[str, Any]]:
+    metadata = _card_metadata_index()
+    return [
+        {**metadata[name.lower()], "name": name, "count": count}
+        for name, count in sorted(counts.items())
+    ]
+
+
+def sample_sealed_payload(pool: DeckPool) -> dict[str, Any]:
+    """Deal one full inventory. Ordinary basics come from the builder's supply."""
+    inventory = random.SystemRandom().choice(pool.sealed)
+    cards = inventory.copy()
+    for land, _ in _BASIC_COLORS:
+        cards.pop(land, None)
+    unsupported = managym.unsupported_cards(list(cards))
+    dropped = sum(cards.pop(name) for name in unsupported)
+    return {
+        "name": f"{pool.set_code} Sealed",
+        "main": [],
+        "sideboard": _pool_cards(cards),
+        "dropped_copies": dropped,
+    }
+
+
 def sample_deck_payload(pool: DeckPool, colors: str | None) -> dict[str, Any]:
     """Deal a build and its remaining pool, preserving the exact import names."""
     named = pool.sample(random.SystemRandom(), colors=colors)
-    metadata = _card_metadata_index()
-
-    def cards(counts: dict[str, int]) -> list[dict[str, Any]]:
-        return [
-            {**metadata[name.lower()], "name": name, "count": count}
-            for name, count in sorted(counts.items())
-        ]
-
     return {
         "pool_key": pool.key,
         "set_code": pool.set_code,
         "name": named.name,
         "colors": named.colors,
-        "main": cards(named.deck.main),
-        "sideboard": cards(named.deck.sideboard),
+        "main": _pool_cards(named.deck.main),
+        "sideboard": _pool_cards(named.deck.sideboard),
         "source": deck_to_source(named.deck),
     }
 
@@ -245,6 +262,7 @@ def deck_pool_catalog() -> list[dict[str, Any]]:
             "policy_fit": pool.policy_fit,
             "released_at": pool.released_at,
             "colors": pool.color_counts(),
+            **({"sealed_count": len(pool.sealed)} if pool.sealed else {}),
         }
         for pool in _pools.values()
     ]
@@ -446,6 +464,28 @@ def _load_hosted_index_pools(index: dict[str, Any], cache_root: Path) -> list[De
                     loaded.append(pool)
         except (KeyError, OSError, URLError, ValueError) as exc:
             _LOGGER.warning("Skipping hosted pool %s: %s", item.get("id"), exc)
+    sealed = index.get("sealed_pools")
+    if (
+        isinstance(sealed, dict)
+        and os.environ.get("ACADEMY_MODE", "").strip().lower() == "hosted"
+    ):
+        try:
+            path = _download_verified_pool(sealed["url"], sealed["sha256"], cache_root)
+            corpus = json.loads(path.read_bytes())
+            if corpus["event_type"] != "Sealed" or corpus["split"] != "held_out":
+                raise ValueError("Expected held-out Sealed pools")
+            sets = corpus["sets"]
+            loaded = [
+                replace(
+                    pool,
+                    sealed=tuple(row["cards"] for row in sets[pool.set_code]["pools"]),
+                )
+                if pool.set_code in sets
+                else pool
+                for pool in loaded
+            ]
+        except (KeyError, TypeError, OSError, ValueError) as exc:
+            _LOGGER.warning("Skipping hosted Sealed pools: %s", exc)
     return loaded
 
 

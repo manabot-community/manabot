@@ -252,13 +252,13 @@
 
 <div class="space-y-3" data-testid="deck-import-panel">
   <div class="space-y-1.5">
-    <label class="type-label block text-ink-2" for={`url-${label}`}>Import from link (MTGGoldfish, Archidekt, 17Lands, or Moxfield)</label>
+    <label class="type-label block text-ink-2" for={`url-${label}`}>Import from link (MTGGoldfish or Archidekt)</label>
     <div class="flex flex-wrap gap-2">
       <input
         id={`url-${label}`}
         type="url"
         class="min-w-0 flex-1 rounded border border-line bg-field px-2.5 py-1.5 text-sm text-ink"
-        placeholder="https://www.mtggoldfish.com/deck/… or archidekt.com or 17lands.com"
+        placeholder="https://www.mtggoldfish.com/deck/… or archidekt.com"
         bind:value={urlInput}
         {disabled}
         onkeydown={e => { if (e.key === 'Enter') { e.preventDefault(); void fetchUrl(); } }}
@@ -294,7 +294,7 @@
   <div class="grid gap-5 md:grid-cols-[1.15fr_1fr] md:items-start">
     <div class="space-y-1.5">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <label class="type-label text-ink-2" for={`text-${label}`}>Or paste decklist (Moxfield, MTG Arena, MTGGoldfish, Archidekt)</label>
+        <label class="type-label text-ink-2" for={`text-${label}`}>Or paste decklist (17Lands, Moxfield, MTG Arena)</label>
         <label class="type-caption cursor-pointer text-ink-2 underline">
           Load .txt / .dek
           <input type="file" accept=".txt,.dek,text/plain" class="sr-only" {disabled} onchange={onFileUpload} />

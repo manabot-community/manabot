@@ -301,3 +301,21 @@ def test_api_coverage_cards(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     for params, count in [({}, 24), ({"limit": 0}, 1), ({"limit": 100}, 50)]:
         response = client.get("/api/coverage/cards", params={"q": "a", **params})
         assert len(response.json()["cards"]) == count
+
+
+@pytest.mark.parametrize("host", ["17lands.com", "www.17lands.com"])
+def test_hosted_17lands_links_require_paste(
+    host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ACADEMY_MODE", "hosted")
+    monkeypatch.setattr(
+        deck_sources, "_import_17lands", lambda *_: pytest.fail("network import")
+    )
+    url = f"https://{host}/deck/abc"
+    result = TestClient(app).post("/api/decks/import-url", json={"url": url}).json()
+    assert result["status"] == "manual_paste_required"
+    assert result["message"] == "Copy the deck text from 17Lands and paste it below."
+    with pytest.raises(ValueError, match="Redirected outside"):
+        deck_sources._AllowlistedRedirectHandler().redirect_request(
+            None, None, 302, "", {}, url
+        )
