@@ -3035,6 +3035,7 @@ mod mom_permanents {
         let ogre = equip_to(&mut s, "Beamtown Beatstick", "Gray Ogre");
         assert_eq!(observed(&s, ogre).power, 3);
         assert_eq!(observed(&s, ogre).toughness, 2);
+        assert!(crate::support::inspect::keywords(&s, ogre).has(managym::state::card::Keyword::Menace));
     }
 
     /// Bladed Battle-Fan gives +1/+0 only.
@@ -3054,5 +3055,26 @@ mod mom_permanents {
         assert_eq!(base, 1);
         s.force_permanent_on_battlefield(0, "Sol Ring");
         assert_eq!(observed(&s, wing).power, 2);
+    }
+
+    /// Flywheel Racer's mana ability works only while it is a creature (crewed).
+    #[test]
+    fn flywheel_racer_taps_for_mana_only_while_crewed() {
+        use crate::support::{
+            inspect::{can_activate, card_of},
+            play::{resolve_everything, select_card},
+        };
+        let mut s = five_color_setup(&["Flywheel Racer", "Gray Ogre"]);
+        let racer = s.force_permanent_on_battlefield(0, "Flywheel Racer");
+        // No creature to crew with: neither crew nor mana is offered.
+        assert!(!can_activate(&s, racer));
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, racer, 1);
+        let ogre_card = card_of(&s, ogre);
+        select_card(&mut s, ogre_card);
+        resolve_everything(&mut s);
+        // Ogre is tapped, so only the mana ability can be offered now.
+        assert!(can_activate(&s, racer));
     }
 }
