@@ -122,7 +122,11 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
       if (context?.stage === 'entry_choice') return `Choose as ${source ?? 'the permanent'} enters`;
       if (context?.stage === 'order_entry_choices') return 'Choose which entering permanent to decide next';
       if (context?.stage === 'partition_piles') return `Put each card into the face-up or face-down pile${source ? ` (${source})` : ''}`;
-      if (context?.stage === 'choose_pile') return `Choose which pile goes to hand${source ? ` (${source})` : ''}`;
+      if (context?.stage === 'choose_pile') {
+        // Exiled face-down piles first ask which pile to turn face up.
+        const turnUp = frame.offers.length > 0 && frame.offers.every(offer => offer.label.startsWith('Turn '));
+        return `Choose which pile ${turnUp ? 'to turn face up' : 'goes to hand'}${source ? ` (${source})` : ''}`;
+      }
       if (context?.stage === 'optional_effect' || context?.stage === 'each_player_may') {
         return `Take the optional effect, or decline${source ? ` (${source})` : ''}`;
       }
