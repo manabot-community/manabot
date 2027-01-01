@@ -804,7 +804,11 @@ impl Game {
 
     /// The first spell face the permission can price for a viewer. A grant
     /// that only plays a land still has visible terms, with no casting cost.
-    pub(crate) fn grant_display_face(&self, grant: &PlayGrant) -> Option<&PrintedCharacteristics> {
+    pub(crate) fn grant_display_face(
+        &self,
+        grant: &PlayGrant,
+        caster: PlayerId,
+    ) -> Option<&PrintedCharacteristics> {
         let card = &self.state[grant.object];
         let mut land = None;
         for profile in card.spell_profiles() {
@@ -815,6 +819,7 @@ impl Game {
                 continue;
             };
             if self.play_terms_permit_face(
+                caster,
                 grant.object,
                 profile,
                 face,

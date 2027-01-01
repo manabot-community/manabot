@@ -11120,6 +11120,20 @@ pub fn segment_clauses<'a>(segments: impl IntoIterator<Item = &'a [Effect]>) -> 
     clauses
 }
 
+/// Keep a lone inferred target local to its text when joining split halves
+/// or displaying spliced instructions alongside the main spell.
+pub(crate) fn scoped_effects(effects: &[Effect]) -> Cow<'_, [Effect]> {
+    if let [clause] = effect_target_clauses(effects).as_slice() {
+        if clause.explicit().is_none() {
+            return Cow::Owned(vec![Effect::TargetClause {
+                requirement: Box::new(clause.to_requirement()),
+                effects: effects.to_vec(),
+            }]);
+        }
+    }
+    Cow::Borrowed(effects)
+}
+
 /// Explicit clauses preserve independent targets, including repeated specs.
 /// Unwrapped effects retain the shared "that target" convention.
 pub fn effect_target_clauses<'a>(

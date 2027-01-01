@@ -1229,3 +1229,345 @@ fn voice_of_resurgence_leaves_a_token_sized_by_your_creatures_when_it_dies() {
         "Ogre plus the token itself"
     );
 }
+
+mod wear_tear {
+    use super::*;
+    use crate::support::{
+        game::{
+            move_card, move_from_library, move_to_hand, pin_top, plant_in_graveyard,
+            until_end_of_turn, Scenario,
+        },
+        inspect::{now, offered_targets, top_spell},
+        play::{cast, cast_profile, cast_profiles, select_card, settle},
+    };
+    use managym::{
+        agent::observation::Observation,
+        flow::{cast_permission::PlayGrant, event::GameEvent},
+        state::{
+            card::{
+                CardType,
+                SpellProfile::{SplitFused, SplitLeft, SplitRight},
+                StaticAbility,
+            },
+            effect::Modification,
+            game_object::{ObjectId, PermanentId, PlayerId, Target},
+            mana::Color,
+            permission::{PlayDuration, PlayFace, PlayTerms},
+        },
+    };
+
+    const CARD: &str = "Wear // Tear";
+    const RING: &str = "Sol Ring";
+    const MOON: &str = "Blood Moon";
+
+    fn position(extra: &[&str]) -> (Scenario, ObjectId, PermanentId, PermanentId) {
+        let mut cards = vec![CARD, RING, MOON];
+        cards.extend_from_slice(extra);
+        let mut s = five_color_setup(&cards);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let ring = s.force_permanent_on_battlefield(1, RING);
+        let moon = s.force_permanent_on_battlefield(1, MOON);
+        let card = move_to_hand(&mut s, CARD);
+        (s, card, ring, moon)
+    }
+
+    #[test]
+    fn each_offer_pays_and_shows_only_the_chosen_text() {
+        for (profile, name, cost, mv, code) in [
+            (SplitLeft, "Wear", "1R", 2, 7),
+            (SplitRight, "Tear", "W", 1, 6),
+            (SplitFused, CARD, "1RW", 3, 9),
+        ] {
+            let (mut s, card, ring, moon) = position(&[]);
+            assert_eq!(
+                cast_profiles(&mut s, card),
+                [SplitLeft, SplitRight, SplitFused]
+            );
+            let obs = Observation::for_player(s.game(), PlayerId(0));
+            let offer = obs
+                .action_space
+                .actions
+                .iter()
+                .find(|a| a.spell_profile == code)
+                .unwrap();
+            let suffix = if profile == SplitFused {
+                " (fused)"
+            } else {
+                ""
+            };
+            assert_eq!(
+                offer.description.as_ref().unwrap(),
+                &format!("Cast {name}{suffix}")
+            );
+            s.set_player_mana_pool(0, cost);
+            cast_profile(&mut s, card, profile);
+            for (enabled, target) in [(profile != SplitRight, ring), (profile != SplitLeft, moon)] {
+                if enabled {
+                    assert_eq!(offered_targets(&s), [Target::Permanent(target)]);
+                    assert!(s.choose_target(Target::Permanent(target)));
+                }
+            }
+            assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+            let spell = top_spell(&s);
+            assert_eq!(spell.profile, profile);
+            let face = &s.game().state[spell.object];
+            assert_eq!(face.name.as_str(), name);
+            for (half, color, present) in [
+                ("Wear", Color::Red, profile != SplitRight),
+                ("Tear", Color::White, profile != SplitLeft),
+            ] {
+                assert_eq!(face.matches_name(|n| n.as_str() == half), present);
+                assert_eq!(face.colors().contains(&color), present);
+            }
+            for seat in [PlayerId(0), PlayerId(1)] {
+                let obs = Observation::for_player(s.game(), seat);
+                assert_eq!(obs.stack_objects[0].effective_mana_value(), Some(mv));
+            }
+            resolve_top(&mut s);
+            assert_eq!(
+                s.game().permanent_object(ring).is_none(),
+                profile != SplitRight
+            );
+            assert_eq!(
+                s.game().permanent_object(moon).is_none(),
+                profile != SplitLeft
+            );
+        }
+    }
+
+    #[test]
+    fn fused_command_replays_from_a_cold_snapshot() {
+        let (mut s, _, ring, moon) = position(&[]);
+        s.set_player_mana_pool(0, "1RW");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let snapshot = s.snapshot();
+        // The two targets are separate decisions after announcing the spell.
+        let (_, announce) = command(&mut s, |action| {
+            matches!(
+                action,
+                Action::CastSpell {
+                    profile: SplitFused,
+                    ..
+                }
+            )
+        });
+        let targets = [ring, moon].map(Target::Permanent);
+        let [wear, tear] = targets.map(|target| {
+            command(&mut s, |action| {
+                matches!(action, Action::ChooseTarget { target: chosen, .. } if *chosen == target)
+            }).1
+        });
+        let mut cold = snapshot.restore(Default::default()).unwrap();
+        for choice in [announce, wear, tear] {
+            let recorded = serde_json::to_string(&choice).unwrap();
+            cold.execute_semantic_command(&serde_json::from_str(&recorded).unwrap())
+                .unwrap();
+        }
+        assert_eq!(cold.state_digest().unwrap(), s.snapshot().state_digest());
+        assert_eq!(top_spell(&s).profile, SplitFused);
+        assert_eq!(top_spell(&s).answers.chosen, targets);
+    }
+
+    #[test]
+    fn commit_is_still_an_instant_without_a_combined_program() {
+        let name = "Commit // Memory";
+        let (mut s, card, _, moon) = position(&[name]);
+        let commit = move_to_hand(&mut s, name);
+        assert!(s.game().state[commit].spell_effects.is_empty());
+        assert!(s.game().state[commit].front_or_inset(SplitFused).is_none());
+        s.set_player_mana_pool(0, "3UW");
+        cast_profile(&mut s, card, SplitRight);
+        assert!(s.choose_target(Target::Permanent(moon)));
+        assert_eq!(cast_profiles(&mut s, commit), [SplitLeft]);
+    }
+
+    #[test]
+    fn thalia_taxes_once_and_wear_resolves_before_tear() {
+        let thalia = "Thalia, Guardian of Thraben";
+        let (mut s, card, ring, _) = position(&[thalia, "Rest in Peace"]);
+        let artifact = card_of(&s, ring);
+        s.force_permanent_on_battlefield(1, thalia);
+        let rest = s.force_permanent_on_battlefield(1, "Rest in Peace");
+        s.set_player_mana_pool(0, "1RW");
+        assert!(!cast_profiles(&mut s, card).contains(&SplitFused));
+        s.set_player_mana_pool(0, "2RW");
+        cast_profile(&mut s, card, SplitFused);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        assert!(s.choose_target(Target::Permanent(rest)));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, artifact), Some(ZoneType::Exile));
+        assert!(s.game().permanent_object(rest).is_none());
+    }
+
+    #[test]
+    fn one_artifact_enchantment_can_be_both_targets() {
+        let (mut s, card, ring, moon) = position(&[]);
+        let enchantment = card_of(&s, moon);
+        move_card(&mut s, enchantment, ZoneType::Hand);
+        assert_eq!(cast_profiles(&mut s, card), [SplitLeft]);
+        until_end_of_turn(
+            &mut s,
+            ring,
+            Modification::AddTypes(vec![CardType::Enchantment]),
+        );
+        cast_profile(&mut s, card, SplitFused);
+        let target = Target::Permanent(ring);
+        assert!(s.choose_target(target));
+        assert!(s.choose_target(target));
+        assert_eq!(top_spell(&s).answers.chosen, [target, target]);
+        resolve_top(&mut s);
+        assert!(s.game().permanent_object(ring).is_none());
+    }
+
+    #[test]
+    fn only_fizzles_when_both_targets_leave() {
+        let (mut s, card, ring, moon) = position(&["Counterspell"]);
+        let targets = [ring, moon].map(|id| card_of(&s, id));
+        s.set_player_mana_pool(0, "1RW");
+        cast_profile(&mut s, card, SplitFused);
+        for id in [ring, moon] {
+            assert!(s.choose_target(Target::Permanent(id)));
+        }
+        let mut countered = s.clone();
+        crate::counter_pending_spell(&mut countered, card, 1);
+        for object in targets {
+            assert_eq!(zone_of(&countered, object), Some(ZoneType::Battlefield));
+        }
+        for gone in [[true, false], [false, true], [true, true]] {
+            let mut branch = s.clone();
+            let spell = now(&branch, card);
+            for (object, left) in targets.into_iter().zip(gone) {
+                if left {
+                    move_card(&mut branch, object, ZoneType::Hand);
+                }
+            }
+            branch.drain_events();
+            settle(&mut branch);
+            let resolved = branch.drain_events().iter().any(|event| matches!(event, GameEvent::SpellResolved { object_id } if *object_id == spell));
+            assert_eq!(resolved, gone != [true, true]);
+            for (object, left) in targets.into_iter().zip(gone) {
+                assert_eq!(
+                    zone_of(&branch, object),
+                    Some(if left {
+                        ZoneType::Hand
+                    } else {
+                        ZoneType::Graveyard
+                    })
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn fork_retargets_both_halves_of_one_spell() {
+        let (mut s, card, ring, moon) = position(&["Fork", "Juggernaut", "Omniscience"]);
+        let new =
+            ["Juggernaut", "Omniscience"].map(|name| s.force_permanent_on_battlefield(1, name));
+        s.set_player_mana_pool(0, "1RW");
+        cast_profile(&mut s, card, SplitFused);
+        for id in [ring, moon] {
+            assert!(s.choose_target(Target::Permanent(id)));
+        }
+        let original = top_spell(&s).object;
+        s.set_player_mana_pool(0, "RR");
+        cast(&mut s, "Fork");
+        assert!(s.choose_target(Target::StackSpell(original)));
+        resolve_top(&mut s);
+        for id in new {
+            assert!(s.choose_target(Target::Permanent(id)));
+        }
+        assert_eq!(top_spell(&s).profile, SplitFused);
+        assert_eq!(top_spell(&s).answers.chosen, new.map(Target::Permanent));
+        resolve_top(&mut s);
+        assert!(new
+            .iter()
+            .all(|id| s.game().permanent_object(*id).is_none()));
+        assert_eq!(top_spell(&s).object, original);
+        for id in [ring, moon] {
+            assert!(s.game().permanent_object(id).is_some());
+        }
+        resolve_top(&mut s);
+        for id in [ring, moon] {
+            assert!(s.game().permanent_object(id).is_none());
+        }
+    }
+
+    #[test]
+    fn only_own_hand_permissions_can_fuse() {
+        for zone in [ZoneType::Graveyard, ZoneType::Exile] {
+            let mut s = five_color_setup(&[CARD, RING, MOON]);
+            s.force_permanent_on_battlefield(1, RING);
+            s.force_permanent_on_battlefield(1, MOON);
+            let card = move_from_library(&mut s, 0, CARD, zone);
+            s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+                card,
+                PlayerId(0),
+                PlayDuration::WhileInZone,
+                PlayTerms {
+                    face: PlayFace::FrontOnly,
+                    ..Default::default()
+                },
+            ));
+            assert_eq!(
+                cast_profiles(&mut s, card),
+                [SplitLeft, SplitRight],
+                "{zone:?}"
+            );
+        }
+        let (mut s, card, _, _) = position(&["Melek, Izzet Paragon", "Omniscience"]);
+        s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
+        let top = pin_top(&mut s, &[CARD])[0];
+        assert_eq!(cast_profiles(&mut s, top), [SplitLeft, SplitRight]);
+        s.force_permanent_on_battlefield(0, "Omniscience");
+        s.set_player_mana_pool(0, "0");
+        assert!(cast_profiles(&mut s, card).contains(&SplitFused));
+    }
+
+    #[test]
+    fn sen_triplets_can_only_cast_one_half_from_the_opponents_hand() {
+        let (mut s, own, _, _) = position(&["Sen Triplets"]);
+        s.force_permanent_on_battlefield(0, "Sen Triplets");
+        let theirs = move_from_library(&mut s, 1, CARD, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.choose_target(Target::Player(PlayerId(1)));
+        settle(&mut s);
+        s.set_player_mana_pool(0, "1RW");
+        assert_eq!(
+            cast_profiles(&mut s, own),
+            [SplitLeft, SplitRight, SplitFused]
+        );
+        assert_eq!(cast_profiles(&mut s, theirs), [SplitLeft, SplitRight]);
+    }
+
+    #[test]
+    fn splice_appends_a_third_independent_target() {
+        let legend = "Azusa, Lost but Seeking";
+        let (mut s, card, ring, moon) = position(&["Goryo's Vengeance", legend]);
+        let dead = plant_in_graveyard(&mut s, 0, legend);
+        let splice = move_to_hand(&mut s, "Goryo's Vengeance");
+        // The catalog has only splice onto Arcane. Allow this splice onto any spell.
+        for ability in &mut s.game_mut().state[splice].statics {
+            if let StaticAbility::Splice { onto, .. } = ability {
+                *onto = Default::default();
+            }
+        }
+        s.set_player_mana_pool(0, "3RWB");
+        cast_profile(&mut s, card, SplitFused);
+        select_card(&mut s, splice);
+        for target in [
+            Target::Permanent(ring),
+            Target::Permanent(moon),
+            Target::GraveyardCard(dead),
+        ] {
+            assert!(s.choose_target(target));
+        }
+        assert_eq!(top_spell(&s).bound.segments().len(), 2);
+        resolve_top(&mut s);
+        for id in [ring, moon] {
+            assert!(s.game().permanent_object(id).is_none());
+        }
+        assert_eq!(zone_of(&s, dead), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, splice), Some(ZoneType::Hand));
+    }
+}

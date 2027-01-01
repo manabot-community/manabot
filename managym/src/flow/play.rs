@@ -1089,21 +1089,27 @@ impl Game {
         })
     }
 
-    /// Aftermath prohibits casting the chosen half from any other zone,
-    /// including when a separate permission allows a cast (CR 702.127a).
-    pub(super) fn aftermath_prohibits(
+    /// Even a separate permission must respect Fuse's own-hand restriction
+    /// and Aftermath's graveyard restriction (CR 702.102a, 702.127a).
+    pub(super) fn cast_zone_prohibits(
         &self,
+        player: PlayerId,
         object: ObjectId,
+        profile: SpellProfile,
         spell: &PrintedCharacteristics,
     ) -> bool {
-        spell.keywords.has(Keyword::Aftermath)
-            && self.casting_zone(object) != Some(ZoneType::Graveyard)
+        (profile == SpellProfile::SplitFused
+            && (self.state[object].owner != player
+                || self.casting_zone(object) != Some(ZoneType::Hand)))
+            || (spell.keywords.has(Keyword::Aftermath)
+                && self.casting_zone(object) != Some(ZoneType::Graveyard))
     }
 
     /// Whether the cast's route permits its selected face: a library or
     /// graveyard permission tests the characteristics of that face.
     pub(super) fn play_terms_permit_face(
         &self,
+        player: PlayerId,
         object: ObjectId,
         profile: SpellProfile,
         face: &PrintedCharacteristics,
@@ -1118,6 +1124,7 @@ impl Game {
                 SpellProfile::Front
                     | SpellProfile::SplitLeft
                     | SpellProfile::SplitRight
+                    | SpellProfile::SplitFused
                     | SpellProfile::Prototype
             ),
             PlayFace::TransformedBack => transforming_back,
@@ -1127,7 +1134,7 @@ impl Game {
             }
         };
         if !permitted_face
-            || self.aftermath_prohibits(object, face)
+            || self.cast_zone_prohibits(player, object, profile, face)
             || !Self::play_cost_permits_profile(profile, &terms.cost)
             || (face.types.is_land() && !terms.play_lands)
         {
@@ -1193,7 +1200,7 @@ impl Game {
             && (!terms.own_turn_only || self.active_player() == player)
             // CR 702.190a: a granted sneak needs its timing and a creature to return.
             && (permission.keyword() != Some(PlayKeyword::Sneak) || self.can_sneak(player))
-            && self.play_terms_permit_face(object, profile, face, terms, asker)
+            && self.play_terms_permit_face(player, object, profile, face, terms, asker)
             && terms.max_mana_value.as_ref().is_none_or(|limit| {
                 i32::from(face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value))
                     <= self.play_limit(limit, controller)
@@ -1245,7 +1252,7 @@ impl Game {
             .then(|| crate::cards::content_pack::spell_face(card, profile))
             .flatten()
             .filter(|face| {
-                !self.aftermath_prohibits(object, face)
+                !self.cast_zone_prohibits(player, object, profile, face)
                     && ((zone == Some(ZoneType::Hand) && card.owner == player)
                         || face.types.is_land()
                         || !self.casts_only_from_hand(player))
@@ -2030,7 +2037,12 @@ impl Game {
     ) -> Result<(), AgentError> {
         if self.nonmana_priority_locked(player)
             || self.cast_source_prohibited(player, object)
-            || self.aftermath_prohibits(object, cast.spell(&self.state[object]))
+            || self.cast_zone_prohibits(
+                player,
+                object,
+                cast.profile,
+                cast.spell(&self.state[object]),
+            )
         {
             return Err(AgentError("casting this spell is prohibited".into()));
         }
@@ -7017,6 +7029,7 @@ mod alternative_cost_tests {
                 FaceDown,
                 SplitLeft,
                 SplitRight,
+                SplitFused,
                 Prototype,
             ] {
                 assert_eq!(

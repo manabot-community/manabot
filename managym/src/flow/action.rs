@@ -2711,7 +2711,7 @@ impl Game {
                         .contains(&StaticAbility::FlashWithCleanupSacrifice)));
         if hand_front && card.split_halves().is_none() {
             if (front_only || window.face_available(self, card, card))
-                && !self.aftermath_prohibits(object, card)
+                && !self.cast_zone_prohibits(player, object, SpellProfile::Front, card)
             {
                 consider(card, &window.hand_cast, false, false);
             }
@@ -2763,7 +2763,12 @@ impl Game {
         prohibitions: &[CastProhibition],
     ) -> Option<u8> {
         if self.cast_source_prohibited(player, object)
-            || self.aftermath_prohibits(object, cast.spell(&self.state[object]))
+            || self.cast_zone_prohibits(
+                player,
+                object,
+                cast.profile,
+                cast.spell(&self.state[object]),
+            )
         {
             return None;
         }
@@ -3762,6 +3767,9 @@ fn face_down_label(card: &PrintedCharacteristics) -> String {
 /// A cast with changed text keeps the card's name (CR 702.96a, 702.148a), so
 /// its offer names the cost that selects that text.
 fn spell_profile_label(profile: SpellProfile, face: &PrintedCharacteristics) -> String {
+    if profile == SpellProfile::SplitFused {
+        return " (fused)".into();
+    }
     if profile == SpellProfile::Prototype {
         if let Some(cost) = &face.mana_cost {
             return format!(" (prototype {})", cost_description(cost));

@@ -621,6 +621,8 @@ macro_rules! for_each_keyword {
             Compleated => compleated,
             /// CR 702.118a — Can't be blocked by creatures with greater power.
             Skulk => skulk,
+            /// CR 702.102a — Both halves may be cast together from your hand.
+            Fuse => fuse,
         }
     };
 }
@@ -5754,6 +5756,8 @@ pub enum SpellProfile {
     SplitRight,
     /// Cast using the prototype characteristics (CR 719.3a).
     Prototype,
+    /// Both halves of a split card as one spell (CR 702.102b).
+    SplitFused,
 }
 
 impl SpellProfile {
@@ -5791,6 +5795,7 @@ impl serde::Serialize for SpellProfile {
             Self::SplitLeft => serializer.serialize_unit_variant("SpellProfile", 7, "SplitLeft"),
             Self::SplitRight => serializer.serialize_unit_variant("SpellProfile", 8, "SplitRight"),
             Self::Prototype => serializer.serialize_unit_variant("SpellProfile", 9, "Prototype"),
+            Self::SplitFused => serializer.serialize_unit_variant("SpellProfile", 11, "SplitFused"),
         }
     }
 }
@@ -6218,6 +6223,10 @@ impl PrintedCharacteristics {
             || (self.has_all_creature_types() && super::subtype::is_creature_type(subtype))
     }
 
+    pub fn has_fuse(&self) -> bool {
+        self.keywords.has(Keyword::Fuse) && self.split_halves().is_some()
+    }
+
     pub fn spell_profiles(&self) -> impl Iterator<Item = SpellProfile> {
         self.cast_profiles(true)
     }
@@ -6233,6 +6242,7 @@ impl PrintedCharacteristics {
             SpellProfile::Front
         })
         .chain(split.then_some(SpellProfile::SplitRight))
+        .chain(self.has_fuse().then_some(SpellProfile::SplitFused))
         .chain(self.inset.as_ref().and_then(InsetSpell::casting_profile))
         .chain(
             may_morph
@@ -6333,12 +6343,12 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// Compile the off-stack characteristics from both halves (CR 709.4).
+    /// Compile the shared off-stack and fused characteristics (CR 709.4).
     /// This runs at catalog build time, so play and observation can read the
     /// combined card directly without constructing it during priority.
-    pub fn combine_split_halves(&mut self) {
+    pub fn combine_split_halves(&mut self) -> Result<(), &'static str> {
         let Some((left, right)) = self.split_halves() else {
-            return;
+            return Ok(());
         };
         let left = Arc::clone(left);
         let right = Arc::clone(right);
@@ -6356,6 +6366,17 @@ impl PrintedCharacteristics {
                 .copied(),
         );
         self.keywords = left.keywords.union(right.keywords);
+        if self.keywords.has(Keyword::Fuse) {
+            // CR 702.102d: resolve the left half first, then the right half.
+            let mut fused = Vec::new();
+            for half in [&left, &right] {
+                let Program::Effects(effects) = &half.spell_effects else {
+                    return Err("Fuse does not support modal halves");
+                };
+                fused.extend(crate::ability::scoped_effects(effects).into_owned());
+            }
+            self.spell_effects = Program::Effects(fused);
+        }
         self.text_box = format!("{} // {}", left.text_box, right.text_box).into();
         self.supertypes = left.supertypes.union(&right.supertypes);
         self.subtypes = left
@@ -6397,6 +6418,7 @@ impl PrintedCharacteristics {
             .chain(&right.replacement_effects)
             .cloned()
             .collect();
+        Ok(())
     }
 
     fn wire<Back>(
