@@ -346,7 +346,11 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             library_top_announcement: _, // timing only
             library_top_exposure,
             face_down_exile,
+            secret_choices,
         } = knowledge;
+        for choice in secret_choices {
+            self.mark_object(choice.object);
+        }
         for FaceDownExile {
             object,
             viewer,
@@ -1721,6 +1725,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
         let FrameScope {
             remembered,
             chosen_value: _,
+            secret_kind: _,
             accepting: _,
             selected,
             unselected,
@@ -3807,7 +3812,10 @@ impl Game {
     ) -> Option<(PermanentFingerprint, ObjectId)> {
         let perm = self.state.permanents.get(permanent.0)?.as_ref()?;
         let obj = self.state.object(perm.object).ok()?;
-        if obj.is_face_down() || !perm.keyword_counter_timestamps.is_empty() {
+        if obj.is_face_down()
+            || !perm.keyword_counter_timestamps.is_empty()
+            || self.state.knowledge.secret_choice(perm.object).is_some()
+        {
             return None;
         }
         // Mirrors `same_permanent_record_cheap`; fields it ignores stay out.

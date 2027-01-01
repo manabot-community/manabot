@@ -218,6 +218,19 @@ fn validate_rules(root: &impl Walk) -> Result<(), String> {
                         "a characteristic-defining ability applies to This, without a condition",
                     )
                 }
+            } else if let Some(Effect::ChooseValue {
+                secret: true,
+                kind,
+                effects,
+                ..
+            }) = node.downcast_ref::<Effect>()
+            {
+                // Sampling needs a stable domain. Only RememberChoice may consume a private answer.
+                (kind.creature_types().is_empty()
+                    || !matches!(effects.as_slice(), [Effect::RememberChoice { .. }]))
+                .then_some(
+                    "secret ChooseValue requires a creature type and a single RememberChoice",
+                )
             } else if let Some(ValueChoiceKind::CreatureTypes(names)) =
                 node.downcast_ref::<ValueChoiceKind>()
             {

@@ -2634,7 +2634,10 @@ impl Observation {
             )
         };
         permanent::PermanentData {
-            chosen: match permanent.chosen.as_deref() {
+            chosen: match viewer.map_or_else(
+                || permanent.chosen.as_deref(),
+                |v| v.permanent_chosen(permanent),
+            ) {
                 Some(crate::state::permanent::ValueChoice::Objects(_)) => None,
                 choice => choice.cloned(),
             },

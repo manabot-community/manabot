@@ -368,3 +368,22 @@ fn listed_creature_types_preserve_printed_order_and_reject_invalid_domains() {
             .contains("CreatureTypes"));
     }
 }
+
+#[test]
+fn secret_choices_require_a_stable_domain_and_private_consumer() {
+    let choice = |kind: &str, effect: &str| {
+        card(&format!(
+            r#""spell_effects": [{{"effect": "ChooseValue", "secret": true, "kind": "{kind}", "effects": [{effect}]}}]"#
+        ))
+    };
+    let remember = r#"{"effect": "RememberChoice", "on": "This"}"#;
+    let valid = choice("CreatureType", remember);
+    valid.validate().unwrap();
+    assert_eq!(binary(&valid), valid);
+    for invalid in [choice("LifeToPay", remember), choice("CreatureType", BOLT)] {
+        assert!(invalid
+            .validate()
+            .unwrap_err()
+            .contains("secret ChooseValue"));
+    }
+}

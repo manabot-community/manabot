@@ -66,10 +66,21 @@ impl LibraryTopAnnouncement {
     }
 }
 
+/// A rules fact private to the chooser until paid as a reveal cost.
+#[derive(Clone, Debug, serde::Serialize)]
+pub(crate) struct SecretChoice {
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub(in crate::flow) object: ObjectId,
+    pub(in crate::flow) chooser: PlayerId,
+    pub(in crate::flow) kind: crate::state::card::ValueChoiceKind,
+    pub(in crate::flow) value: std::sync::Arc<crate::state::permanent::ValueChoice>,
+}
+
 /// Facts retained across rules instructions. The optional decklist recording
 /// on Game has a different lifetime and is dropped on search forks.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct KnowledgeState {
+    pub(in crate::flow) secret_choices: Vec<SecretChoice>,
     /// Public minimum counts, without physical-copy or slot identity.
     pub(in crate::flow) known_hand: [BTreeMap<CardDefId, u32>; 2],
     pub(in crate::flow) known_library: [LibraryKnowledge; 2],
@@ -82,6 +93,28 @@ pub(crate) struct KnowledgeState {
 }
 
 impl TrackedState {
+    // Reveal costs depend on this knowledge, so writes invalidate legality.
+    pub(in crate::flow) fn set_secret_choice(&mut self, choice: SecretChoice) {
+        self.note_write();
+        let choices = &mut self.state.knowledge.secret_choices;
+        if let Some(old) = choices.iter_mut().find(|old| old.object == choice.object) {
+            *old = choice;
+        } else {
+            choices.push(choice);
+        }
+    }
+
+    pub(in crate::flow) fn take_secret_choice(&mut self, object: ObjectId) -> Option<SecretChoice> {
+        let index = self
+            .state
+            .knowledge
+            .secret_choices
+            .iter()
+            .position(|c| c.object == object)?;
+        self.note_write();
+        Some(self.state.knowledge.secret_choices.remove(index))
+    }
+
     // Viewer knowledge changes neither legality nor layered characteristics or
     // mana production. Keep rule caches when only these projections change.
     fn known_hand_mut(&mut self, player: PlayerId) -> &mut BTreeMap<CardDefId, u32> {
@@ -133,6 +166,10 @@ impl TrackedState {
 }
 
 impl KnowledgeState {
+    pub(in crate::flow) fn secret_choice(&self, object: ObjectId) -> Option<&SecretChoice> {
+        self.secret_choices.iter().find(|c| c.object == object)
+    }
+
     pub(super) fn pin(&mut self, owner: PlayerId, object: ObjectId) {
         self.library_order_pins[owner.0].insert(object);
     }
@@ -164,6 +201,7 @@ impl KnowledgeState {
             library_top_exposure,
             library_top_announcement,
             face_down_exile,
+            secret_choices,
         } = self;
         crate::state::hash::CanonicalKnowledge::new(
             players,
@@ -171,6 +209,7 @@ impl KnowledgeState {
             known_hand,
             known_library,
             face_down_exile,
+            secret_choices,
             library_top_exposure.as_deref(),
             library_top_announcement
                 .as_ref()

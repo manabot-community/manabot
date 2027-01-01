@@ -6062,6 +6062,9 @@ pub enum Effect {
     ChooseValue {
         #[author(default)]
         #[serde(skip_serializing_if = "std::ops::Not::not")]
+        secret: bool,
+        #[author(default)]
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
         random: bool,
         kind: crate::card::ValueChoiceKind,
         effects: Vec<Effect>,

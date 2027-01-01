@@ -627,6 +627,7 @@ pub struct FrameScope {
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     pub remembered: FrameCaptures,
     pub chosen_value: Option<Box<ValueChoice>>,
+    pub(crate) secret_kind: Option<Box<crate::state::card::ValueChoiceKind>>,
     pub accepting: [bool; 2],
     /// Exact objects selected by the enclosing selection operation.
     pub selected: Vec<ObjectId>,
@@ -947,8 +948,13 @@ impl Execution {
         }
     }
 
-    pub(crate) fn choose_value_scope(&mut self, effects: Vec<Effect>) {
+    pub(crate) fn choose_value_scope(
+        &mut self,
+        effects: Vec<Effect>,
+        secret_kind: Option<Box<crate::state::card::ValueChoiceKind>>,
+    ) {
         self.push(self.child_scope(effects), ReturnAction::Return);
+        self.scope_mut().secret_kind = secret_kind;
     }
 
     /// A surveil batch commits before any pending ordering choice. The saved

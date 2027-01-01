@@ -830,7 +830,7 @@ impl Projection<'_> {
                 TextTerm::EffectiveCharacteristics,
                 program(&(&view.types.types, view.keywords))?,
             ));
-            if let Some(choice) = perm.chosen.as_deref() {
+            if let Some(choice) = self.view.permanent_chosen(perm) {
                 self.entry_answer(node, choice)?;
             }
             self.targets.insert(Target::Permanent(id), node);
