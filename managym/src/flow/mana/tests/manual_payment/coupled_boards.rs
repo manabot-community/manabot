@@ -6039,6 +6039,88 @@ fn squandered_resources_moon_bounds_priority_and_the_paid_route_with_fires() {
 }
 
 #[test]
+fn squandered_resources_bounds_floodpits_through_bestow_and_impending() {
+    use crate::flow::mana::Obligation;
+    use crate::state::player::PlayerConfig;
+
+    let floodpits = "Overlord of the Floodpits";
+    let deck = [
+        ("Mountain", 26),
+        ("Plains", 1),
+        ("Forest", 1),
+        ("Island", 1),
+        ("Underground Sea", 1),
+        ("Tropical Island", 1),
+        ("Taiga", 1),
+        ("Squandered Resources", 1),
+        ("Fires of Invention", 1),
+        ("Glyph Elemental", 1),
+        ("Calix, Guided by Fate", 1),
+        ("Fire Nation Occupation", 1),
+        ("Blood Moon", 1),
+        ("Courser of Kruphix", 1),
+        (floodpits, 1),
+    ];
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let players = ["payer", "opponent"]
+            .map(|seat| PlayerConfig::new(seat, deck.map(|(n, k)| (n.into(), k)).into()));
+        let mut game = Game::new(Vec::from(players), 506, false);
+        game.keep_opening_hands();
+        game.mana_payment[0] = mode;
+        let spell = only_card_in_main(&mut game, PAYER, floodpits);
+        for name in ["Blood Moon", "Courser of Kruphix", floodpits] {
+            game.scenario_force_battlefield(PlayerId(1), name, true)
+                .unwrap();
+        }
+        let resources = put(&mut game, "Squandered Resources");
+        for _ in 0..2 {
+            game.create_token("token.everywhere", PAYER).unwrap();
+        }
+        put(&mut game, "Glyph Elemental");
+        compare_color_offers(&mut game, resources, spell, false, mode);
+        // One basic Island can tap and then pay the sacrifice for impending.
+        let mut payable = game.clone();
+        put(&mut payable, "Island");
+        compare_color_offers(&mut payable, resources, spell, true, mode);
+
+        for name in [
+            "Tropical Island",
+            "Underground Sea",
+            "Taiga",
+            "Plains",
+            "Forest",
+            "Calix, Guided by Fate",
+            "Fires of Invention",
+        ] {
+            put(&mut game, name);
+        }
+        game.scenario_force_card_in_hand(PAYER, "Fire Nation Occupation")
+            .unwrap();
+        for lands in [8, 9] {
+            put(&mut game, "Mountain");
+            let before = game.payment_cache.borrow().coupled.states;
+            let model = PaymentModel::current(&game, PAYER, None);
+            for cost in ["3UU", "1UU", "2B"] {
+                assert!(
+                    model.coupled.as_ref().unwrap().payment_shortfall(
+                        &model,
+                        &Mana::default(),
+                        &[Obligation::mana(ManaCost::parse(cost))],
+                    ),
+                    "{mode:?} {lands} lands: {cost}"
+                );
+            }
+            game.scenario_refresh_priority().unwrap();
+            for &free in game.state.zones.zone_objects(ZoneType::Hand, PAYER) {
+                assert!(cast_offer(&game, free).is_some());
+            }
+            let work = game.payment_cache.borrow().coupled.states - before;
+            assert!(work < 64, "{mode:?} {lands} lands: {work} states");
+        }
+    }
+}
+
+#[test]
 fn squandered_resources_moon_shares_one_probe_but_keeps_each_dual() {
     use crate::flow::mana::SourceClassCache;
     let (mut game, resources, spell) = moon_payment(ManaPayment::Manual, "Gray Ogre");

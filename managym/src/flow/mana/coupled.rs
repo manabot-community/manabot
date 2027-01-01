@@ -445,7 +445,7 @@ impl<'a> CoupledPayment<'a> {
     /// its own tap. In particular a land-type supplier can neither be chosen
     /// as a land nor leave through its own cost or last-counter suffix.
     fn land_supply(&self, game: &Game, model: &PaymentModel) -> Option<LandSupply> {
-        use crate::state::card::StaticAbility;
+        use crate::state::card::{StaticAbility, StaticScope};
         if self.has_auxiliary_costs_or_sources()
             || model.life_colors != 0
             || game.life_to_mana_permission(self.player).is_some()
@@ -475,6 +475,20 @@ impl<'a> CoupledPayment<'a> {
                 // A turn check on casting cannot change mana production.
                 if matches!(ability, StaticAbility::PlayerHas { modification, .. }
                     if matches!(modification.as_ref(), Modification::CantCast(_) | Modification::CantCastMoreThan { .. }))
+                {
+                    continue;
+                }
+                // Bestow and impending change only their own type line. On
+                // a nonland without activations, neither becoming a creature
+                // nor gaining an Aura subtype can unlock a tap or sacrifice.
+                // Other type grants still have to pass the profile below.
+                if matches!(ability, StaticAbility::Continuous(effect)
+                    if effect.scope == StaticScope::This
+                        && !object.types.is_land()
+                        && !view.is_land()
+                        && view.activated_abilities.is_empty()
+                        && effect.modifications.iter().all(|m| matches!(m,
+                            Modification::RemoveTypes(_) | Modification::AddSubtypes(_))))
                 {
                     continue;
                 }
