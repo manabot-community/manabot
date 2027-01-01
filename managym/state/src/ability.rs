@@ -4918,6 +4918,11 @@ pub struct EachSelector {
     /// (CR 608.2h), checked against effective power (CR 613.1g).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_power: Option<Box<EffectValue>>,
+    /// "with the same name as that permanent" (CR 201.2a): the frame's
+    /// present primary target names the match. A nameless target
+    /// (face-down, CR 708.2) matches nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub same_name_as_target: bool,
 }
 
 impl EachSelector {
@@ -4930,6 +4935,7 @@ impl EachSelector {
             exact_mana_value: None,
             max_toughness: None,
             min_power: None,
+            same_name_as_target: false,
         }
     }
 }
@@ -4960,6 +4966,9 @@ pub enum BoundController {
     /// evaluation (CR 608.2c): "each player ... equal to the number of
     /// nonbasic lands that player controls".
     AffectedPlayer,
+    /// The current controller of the frame's present primary target
+    /// permanent (CR 608.2b: nobody if it is no longer a legal target).
+    TargetController,
 }
 
 /// What a `Chosen` or `Each` selector leaves out.
@@ -5082,6 +5091,7 @@ impl ObjectSelector {
                     exact_mana_value: None,
                     max_toughness: None,
                     min_power: None,
+                    same_name_as_target: false,
                 } if except.as_ref() == expected => Some(clause),
                 _ => None,
             },
@@ -5165,7 +5175,11 @@ impl ObjectSelector {
             | Self::TargetAndSameName(_)
             | Self::ClauseTarget(_)
             | Self::AllTargets => true,
-            Self::Each(each) => each.controller == Some(BoundController::TargetPlayer),
+            Self::Each(each) => {
+                each.controller == Some(BoundController::TargetPlayer)
+                    || each.controller == Some(BoundController::TargetController)
+                    || each.same_name_as_target
+            }
             Self::Players(who) => who.reads_target(),
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads_target(),
             Self::Union(members) => members.iter().any(Self::reads_target),
@@ -8078,17 +8092,25 @@ impl ObjectSelector {
                     max_mana_value,
                     max_toughness,
                     min_power,
+                    same_name_as_target,
                 } = &**each;
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
                     Some(BoundController::AffectedPlayer) => Needs::AFFECTED,
-                    Some(BoundController::TargetPlayer) => Needs::FRAME,
+                    Some(BoundController::TargetPlayer | BoundController::TargetController) => {
+                        Needs::FRAME
+                    }
                     Some(BoundController::TriggeringPlayer) => {
                         Needs::FRAME.union(Needs::TRIGGERING)
                     }
                     Some(BoundController::DamagedBySourceInCombat) => {
                         Needs::FRAME.union(Needs::SOURCE)
                     }
+                };
+                let binding = if *same_name_as_target {
+                    binding.union(Needs::FRAME)
+                } else {
+                    binding
                 };
                 [exact_mana_value, max_mana_value, max_toughness, min_power]
                     .into_iter()
@@ -8172,6 +8194,7 @@ impl ObjectSelector {
                     max_mana_value,
                     max_toughness,
                     min_power,
+                    same_name_as_target: _,
                 } = &**each;
                 controller.map_or(ContextMask::NONE, |controller| controller.context_reads())
                     | except
@@ -8218,7 +8241,7 @@ impl BoundController {
             Self::ChosenPlayer | Self::DamagedBySourceInCombat => {
                 ContextMask::SOURCE_RECORDED_STATE
             }
-            Self::TargetPlayer | Self::AffectedPlayer => ContextMask::NONE,
+            Self::TargetPlayer | Self::AffectedPlayer | Self::TargetController => ContextMask::NONE,
             Self::TriggeringPlayer => ContextMask::TRIGGERING_EVENT_VALUE,
         }
     }

@@ -3569,4 +3569,32 @@ mod bro_spells {
         assert!(!crate::support::play::castable(&mut s, spell));
         assert!(s.game().state.permanents[ogre].is_some());
     }
+
+    #[test]
+    fn legions_to_ashes_exiles_the_target_and_same_name_tokens_its_controller_has() {
+        let mut s = five_color_setup(&["Legions to Ashes", "Gray Ogre"]);
+        auto(&mut s);
+        let target = s.game_mut().create_token("token.powerstone", PlayerId(1)).unwrap();
+        let twin = s.game_mut().create_token("token.powerstone", PlayerId(1)).unwrap();
+        let other = s.game_mut().create_token("token.soldier_1_1_artifact", PlayerId(1)).unwrap();
+        let mine = s.game_mut().create_token("token.powerstone", PlayerId(0)).unwrap();
+        cast(&mut s, "Legions to Ashes");
+        settle_targeting(&mut s, Target::Permanent(target));
+        assert!(s.game().state.permanents[target].is_none());
+        assert!(s.game().state.permanents[twin].is_none());
+        assert!(s.game().state.permanents[other].is_some());
+        assert!(s.game().state.permanents[mine].is_some());
+    }
+
+    #[test]
+    fn legions_to_ashes_on_a_nontoken_leaves_tokens_of_another_name() {
+        let mut s = five_color_setup(&["Legions to Ashes", "Gray Ogre"]);
+        auto(&mut s);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let token = s.game_mut().create_token("token.powerstone", PlayerId(1)).unwrap();
+        cast(&mut s, "Legions to Ashes");
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert!(s.game().state.permanents[token].is_some());
+    }
 }

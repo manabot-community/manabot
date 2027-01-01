@@ -3262,6 +3262,7 @@ fn describe_selector(
                 exact_mana_value,
                 max_toughness,
                 min_power,
+                same_name_as_target,
             } = &**selected;
             let power = min_power.as_ref().map_or_else(String::new, |value| {
                 format!(
@@ -3294,6 +3295,14 @@ fn describe_selector(
                 Some(BoundController::TargetPlayer) => " target player controls",
                 Some(BoundController::AffectedPlayer) => " that player controls",
                 Some(BoundController::TriggeringPlayer) => " the triggering player controls",
+                Some(BoundController::TargetController) => {
+                    " that permanent's controller controls"
+                }
+            };
+            let same_name = if *same_name_as_target {
+                " with the same name as that permanent"
+            } else {
+                ""
             };
             let mut choices = Vec::new();
             for branch in clause.branches() {
@@ -3318,7 +3327,7 @@ fn describe_selector(
                         );
                         let whose = whose_description(branch.whose, true);
                         choices.push(format!(
-                            "{other}{noun}{mana}{toughness}{power}{whose}{bound}"
+                            "{other}{noun}{mana}{toughness}{power}{whose}{bound}{same_name}"
                         ));
                         continue;
                     }

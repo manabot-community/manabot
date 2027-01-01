@@ -242,6 +242,7 @@ impl StateReads {
                     max_mana_value,
                     max_toughness,
                     min_power,
+                    same_name_as_target: _,
                 } = &**each;
                 let mut changes_on_delve = false;
                 for branch in clause.branches_in(ZoneType::Battlefield) {

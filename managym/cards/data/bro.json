@@ -1583,6 +1583,45 @@
     "text_box": "Exile target creature with mana value less than or equal to the number of Plains you control. Its controller gains 3 life."
   },
   {
+    "key": "bro.legions_to_ashes",
+    "scryfall_id": "dc29cb25-57f5-4cac-9764-efa644b41296",
+    "name": "Legions to Ashes",
+    "mana_cost": "{2}{W}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "none_of": [{"card_type": "Land"}]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "Union": [
+                "Target",
+                {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "token": true},
+                  "controller": "TargetController",
+                  "same_name_as_target": true
+                }
+              ]
+            },
+            "to": "Exile"
+          }
+        ]
+      }
+    ],
+    "text_box": "Exile target nonland permanent an opponent controls and all tokens that player controls with the same name as that permanent."
+  },
+  {
     "key": "bro.levitating_statue",
     "scryfall_id": "9c0a17e2-e019-4686-9795-651da2d2955c",
     "name": "Levitating Statue",

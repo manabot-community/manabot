@@ -620,9 +620,27 @@ impl<'a> GameValueEnv<'a> {
                     exact_mana_value,
                     max_toughness,
                     min_power,
+                    same_name_as_target,
                 } = &**each;
                 debug_assert!(clause.only_batch_zones());
                 let controller = self.controller;
+                // CR 201.2a, 608.2b: the name of the still-present target.
+                let target_permanent = match frame.and_then(|f| game.present_primary_target(f)) {
+                    Some(Target::Permanent(id)) => Some(id),
+                    _ => None,
+                };
+                let target_name = if *same_name_as_target {
+                    let Some(id) = target_permanent else {
+                        return Some(());
+                    };
+                    let name = game.layer_view(id).name;
+                    if name == NameId::EMPTY {
+                        return Some(());
+                    }
+                    Some(name)
+                } else {
+                    None
+                };
                 let seats = match bound {
                     None => [true; 2],
                     Some(BoundController::TriggeringPlayer) => {
@@ -649,6 +667,13 @@ impl<'a> GameValueEnv<'a> {
                     }
                     Some(BoundController::AffectedPlayer) => {
                         [PlayerId(0), PlayerId(1)].map(|seat| self.affected_player == Some(seat))
+                    }
+                    Some(BoundController::TargetController) => {
+                        let mut seats = [false; 2];
+                        if let Some(id) = target_permanent {
+                            seats[game.live_permanent(id).controller.0] = true;
+                        }
+                        seats
                     }
                     Some(BoundController::DamagedBySourceInCombat) => {
                         let mut seats = [false; 2];
@@ -717,6 +742,7 @@ impl<'a> GameValueEnv<'a> {
                             game.permanent_mana_value(id)
                         }) && toughness.is_none_or(|limit| view.toughness <= limit)
                             && power.is_none_or(|limit| view.power >= limit)
+                            && target_name.is_none_or(|name| view.name == name)
                         {
                             visit(object, Some((id, view)));
                         }
