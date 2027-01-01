@@ -3421,6 +3421,29 @@ mod bro_spells {
     }
 
     #[test]
+    fn hurkyls_final_meditation_costs_three_more_on_the_opponents_turn() {
+        use crate::support::{
+            game::force_new_card_in_hand, inspect::stack_spell_card, play::cast_card,
+        };
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Hurkyl's Final Meditation"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Hurkyl's Final Meditation");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.pass_priority();
+        s.set_player_mana_pool(0, "4UUU");
+        assert!(
+            !s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, managym::agent::action::Action::CastSpell { .. })),
+            "7 mana is not enough on the opponent's turn"
+        );
+        s.set_player_mana_pool(0, "7UUU");
+        cast_card(&mut s, spell);
+        let _ = stack_spell_card(&s, "Hurkyl's Final Meditation");
+    }
+
+    #[test]
     fn kaylas_command_gains_life_and_makes_a_construct() {
         let mut s = five_color_setup(&["Kayla's Command"]);
         auto(&mut s);

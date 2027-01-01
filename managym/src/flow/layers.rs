@@ -2657,8 +2657,8 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
             // Only instructions bound toughness and power; they read the board.
             ObjectSelector::Each(each)
                 if each.max_toughness.is_none()
-                && each.min_power.is_none()
-                && !each.same_name_as_target =>
+                    && each.min_power.is_none()
+                    && !each.same_name_as_target =>
             {
                 let crate::state::ability::EachSelector {
                     clause,
