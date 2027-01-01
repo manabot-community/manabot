@@ -192,7 +192,9 @@ struct CanonicalTurn<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     resume_with: Option<PlayerId>,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    additional_combats: &'a [crate::flow::turn::AdditionalCombat],
+    additional_combats: &'a [crate::flow::turn::AdditionalPhase],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    upkeep_only_after: Option<crate::flow::turn::PhaseKind>,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     additional_end_steps: u32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
@@ -265,7 +267,8 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             beginning: turn.beginning.as_deref(),
             skipped_turn_actions: turn.skipped_turn_actions.as_deref(),
             resume_with: turn.resume_with,
-            additional_combats: &turn.additional_combats,
+            additional_combats: &turn.additional_phases,
+            upkeep_only_after: turn.upkeep_only_after,
             additional_end_steps: turn.additional_end_steps,
             additional_upkeep_steps: turn.additional_upkeep_steps,
             in_additional_upkeep: turn.in_additional_upkeep,

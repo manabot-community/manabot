@@ -1166,7 +1166,7 @@ pub struct ScheduleView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current_combat: Option<CombatView>,
     pub additional_combats: Vec<CombatView>,
-    /// Additional upkeep steps to follow the current one (CR 500.9).
+    /// Additional upkeep steps still to come this turn (CR 500.9–10).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_upkeep_steps: u32,
     /// Additional end steps to follow the current one (CR 500.9).

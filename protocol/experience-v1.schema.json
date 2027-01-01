@@ -4072,7 +4072,7 @@
           "minimum": 0
         },
         "additional_upkeep_steps": {
-          "description": "Additional upkeep steps to follow the current one (CR 500.9).",
+          "description": "Additional upkeep steps still to come this turn (CR 500.9–10).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

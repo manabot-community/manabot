@@ -5355,13 +5355,19 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 predicate_description(predicate, "creatures")
             ),
         },
-        AdditionalStep { step } => format!(
-            "There is an additional {} after this step",
-            match step {
-                crate::state::ability::AdditionalStep::Upkeep => "upkeep step",
-                crate::state::ability::AdditionalStep::End => "end step",
+        AdditionalStep { step, count } => {
+            use crate::state::ability::AdditionalStep::*;
+            let (name, after) = match step {
+                Upkeep => ("upkeep step", "step"),
+                End => ("end step", "step"),
+                UpkeepAfterPhase => ("upkeep step", "phase"),
+            };
+            if matches!(count, EffectValue::Fixed(1)) {
+                format!("There is an additional {name} after this {after}")
+            } else {
+                format!("You get {} additional {name}s after this {after}", value_description(triggering, count))
             }
-        ),
+        }
         MayExileTriggeringWithSource => "You may exile it".into(),
         ChooseExiledWithSource { predicate } => format!("Choose a {} exiled with this", predicate_description(predicate, "card")),
         HaveAbilitiesOf { .. } => "This has all activated and triggered abilities of the chosen card".into(),

@@ -8,7 +8,7 @@ pub(super) mod knowledge;
 use super::history_reads::{HistoryMask, HistoryWrite, PlayerHistoryFact};
 use super::mana::PaymentProfileBuilder;
 use crate::compiler::{FactMask, StateReads};
-use crate::state::ability::{AbilitySet, AbilitySlot, HistoryTurn};
+use crate::state::ability::{AbilitySet, AbilitySlot, AdditionalStep, HistoryTurn};
 use crate::state::card::{SpellProfile, TextSwap};
 use crate::state::player::{ManaFloats, ManaPayment};
 use crate::state::predicate::GraveyardArrival;
@@ -2548,12 +2548,14 @@ impl TrackedState {
 
     pub(crate) fn push_additional_combat(&mut self, combat: crate::flow::turn::AdditionalCombat) {
         self.note_turn_or_stack_write();
-        self.state.turn.additional_combats.push(combat);
+        self.state.turn.push_additional_combat(combat);
     }
 
-    pub(crate) fn add_additional_step(&mut self, step: crate::state::ability::AdditionalStep) {
-        self.note_turn_or_stack_write();
-        *self.state.turn.additional_steps_mut(step) += 1;
+    pub(crate) fn add_steps(&mut self, step: AdditionalStep, count: u32) {
+        if count > 0 {
+            self.note_turn_or_stack_write();
+            self.state.turn.add_steps(step, count);
+        }
     }
 
     pub(super) fn end_cleanup_control_interval(&mut self) {
