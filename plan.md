@@ -69,14 +69,7 @@ Pass 1 complete in `de747a3b91`. Both reported casts failed before the fix and p
 
 Pass 2 complete in `1be002f14f`. All 11 focused engine and 40 card tests passed, as did fmt. The debug Python extension suppressed #1348's flashback until pre-floating and completed SOS 780738 in 251 steps using cfe5f9166's deck builder. See `.lf/scratch/pr-evidence.md` for the PR, including 24d3a8 and engine Tasks b6fd14 and 3bf0de (saved locally, Linear sync timed out). Workspace clippy and release performance remain for pre-PR and CI.
 
-## Review targets
-
-From the built concept review (`.lf/scratch/concept-review.page.html`). Pass 3 fixes these directly.
-
-1. **`Game::payment_preview` judges a priority cast on the announced state.** The `Action::CastSpell` / `Action::SelectCard` arm in `managym/src/flow/mana/preview.rs:161-267` is a second copy of `fixed_cast_price`'s sequence that prices with `self.effective_spell_cost` and plans `position.automatic_taps` with the card still in its origin zone. Route it through the `announced_cast` guard (add a state-returning form, e.g. `Cow<Game>` + stack `ObjectId` + announced `CastChoices`, and build the closure form on it so there is still one guard) and use that state as the preview `position`. No change to `PaymentPreview`'s shape.
-   - Check A (price): on a board where a cost reduction counts graveyard cards and the spell is cast by flashback, `preview(..).cost` equals the `fixed_cast_price` quote for the same action.
-   - Check B (sources): on the `cast_move_shrinks_audience_output_unless_floated_first` board with enough extra lands that the flashback is offered, the previewed sources' total output pays the cost with Raucous Audience contributing `{G}`, not `{G}{G}`, and executing the cast with those taps reaches resolution.
-   - Add both as `cast_move_*` tests beside the existing ones in `managym/src/flow/mana/tests/manual_payment/coupled_boards.rs` (the `payment_preview` helper is at line ~3804) so the acceptance filter picks them up.
+Pass 3 complete in `851daad2ee`. Both preview mismatches reproduced before the fix. `fork_for_cast` shares the guard between `announced_cast` and payment previews. The flashback quote now matches at {5}{R}, and with eight lands Audience supplies {G} through resolution. All 19 focused debug tests passed and fmt was clean.
 
 ## Docs
 

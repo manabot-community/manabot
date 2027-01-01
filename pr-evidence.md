@@ -10,3 +10,5 @@ Both crashes came from offering a cast with mana that would disappear on announc
 The rebuilt CPython 3.13 debug extension offered only Pass Priority in the issue's exact script. Its next() lookup then raises StopIteration because the flashback action is absent. With mana_floats=("all", "off"), tapping Raucous Audience for {G}{G} made flashback available. PayCost resolved it, exiled Fire Nation Attacks and created two Soldiers with the Swarm at power 3.
 
 Using the sealed deck builder from cfe5f9166 and HeuristicPlayer(max_actions=64), SOS seed 780738 reached the same four-land Rubble Rouser board at step 20. The two cast actions focused Tablet of Discovery and Stargaze in hand. Tome Blast was alone in the graveyard. The game terminated normally after 251 steps.
+
+The two preview regressions first reported {4}{R} against a {5}{R} flashback quote with a graveyard discount, and {G}{G} for Audience on the eight-land board. After the fix the discounted preview matches the quote, and the undiscounted preview shows {G} from Audience. The spell spends the previewed one red and eight green, resolves and goes to exile. All 19 focused debug tests and cargo fmt passed.
