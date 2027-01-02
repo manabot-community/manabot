@@ -3141,7 +3141,7 @@
   },
   {
     "key": "mh3.suppression_ray",
-    "scryfall_id": "b592568b-11b0-4081-90a7-30cfb9c1ba80",
+    "scryfall_id": "0cccd328-457a-48ab-97fb-4bc319db2e60",
     "name": "Suppression Ray",
     "mana_cost": "{3}{W/U}{W/U}",
     "types": ["Sorcery"],
