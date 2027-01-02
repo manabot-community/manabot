@@ -5,6 +5,8 @@ Base commit audited: `d6939112e` (`origin/main`). All 22 Oracle IDs are currentl
 
 ## Review targets
 
+**Progress (pass 20):** target 3 done (Disrupting Shoal labels at action.rs/decision_context.rs, `payable_alternative_branches` routed through `legal_x_values`, 2 bok.rs witnesses, 6/6). Remaining: 4 (resolution.rs/rows.rs), 5, 6, 7, 8.
+
 **Progress (pass 2 build):** targets 1, 2 and the `NATIVELY_DESCRIBED` half of 4 are done and committed (`conformance_tests` 6/6, neo March 8/8, znr Emeria 2/2). Remaining for the next pass: 3, 4 (resolution.rs per-player binding + rows.rs reject), 5, 6 (`public_api.py record`, `retain_grants`, rows.rs validation), 7, 8.
 
 Review pass 1 (against `635ca8221`): **iterate** — 8 concrete blockers to resolve in the next `implement` pass before re-review:
