@@ -3094,3 +3094,55 @@ fn march_of_reckless_joy_cost_reduction_cannot_remove_the_red_mana() {
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Exile, 4);
 }
+
+#[test]
+fn march_of_reckless_joy_prices_each_x_with_only_the_other_red_cards() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        play::cast_card,
+    };
+    let thalia = "Thalia, Guardian of Thraben";
+    for (red, mixed, tax) in [(0, false, 0), (2, false, 0), (2, true, 1)] {
+        let mut s = five_color_setup(&[
+            MARCH_OF_RECKLESS_JOY,
+            "Lightning Bolt",
+            "Shock",
+            "Savannah Lions",
+            thalia,
+        ]);
+        clear_hand(&mut s, 0);
+        let march = force_new_card_in_hand(&mut s, 0, MARCH_OF_RECKLESS_JOY);
+        let eligible: Vec<_> = ["Lightning Bolt", "Shock"]
+            .into_iter()
+            .take(red)
+            .map(|name| force_new_card_in_hand(&mut s, 0, name))
+            .collect();
+        if mixed {
+            force_new_card_in_hand(&mut s, 0, "Savannah Lions");
+        }
+        if tax > 0 {
+            s.force_permanent_on_battlefield(1, thalia);
+        }
+        assert!(!castable_with_pool(&mut s, "8", march));
+        s.set_player_mana_pool(0, "2R");
+        cast_card(&mut s, march);
+        let counts = |x: usize| (0..=red).filter(move |n| x + tax <= 2 + 2 * n);
+        let xs: Vec<_> = (0..=255).filter(|&x| counts(x).next().is_some()).collect();
+        assert_eq!(march_modes(&mut s), xs);
+        if red > 0 {
+            choose_mode(&mut s, 1);
+            assert_eq!(march_modes(&mut s), counts(1).collect::<Vec<_>>());
+            choose_mode(&mut s, 1);
+            let choices: Vec<_> = s
+                .action_space()
+                .actions
+                .iter()
+                .map(|action| match action {
+                    Action::SelectCard { object, .. } => *object,
+                    other => panic!("expected an exile choice, got {other:?}"),
+                })
+                .collect();
+            assert_eq!(choices, eligible);
+        }
+    }
+}

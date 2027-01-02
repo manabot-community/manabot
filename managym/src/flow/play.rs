@@ -2301,7 +2301,7 @@ impl Game {
         let count = match cost {
             PaymentCost::ExileFromHand(predicate) => self
                 .hand_exile_objects(player, Some(object), predicate)
-                .len(),
+                .count(),
             PaymentCost::Sacrifice(cost) => {
                 let candidates = self.cost_candidates(
                     player,
@@ -3206,12 +3206,41 @@ impl Game {
     ) -> Vec<u8> {
         let mut values: Vec<u8> = self
             .hand_exile_objects(player, Some(object), predicate)
-            .into_iter()
             .map(|card| self.object_mana_value(card))
             .collect();
         values.sort_unstable();
         values.dedup();
         values
+    }
+
+    /// A lone hand exile can pay its maximum reduction at every X. Count
+    /// once only when neither announcing X nor moving to the stack can
+    /// change eligibility, and no other payment can claim the same cards.
+    fn independent_hand_exiles(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+    ) -> Option<u8> {
+        let spell = cast.spell(&self.state[object]);
+        let [AdditionalCost::AnyNumber(cost @ PaymentCost::ExileFromHand(predicate))] =
+            spell.additional_costs.as_slice()
+        else {
+            return None;
+        };
+        if cast.count_announced
+            || !cast.announced_costs.is_empty()
+            || cast.additional_cost.is_some()
+            || cast.alternative.is_some()
+            || cast.route.is_some()
+            || spell.spell_modes().is_some()
+            || !predicate.only_types_subtypes_and_colors()
+            || (cast.origin.is_none() && self.cast_move_observed(player, object))
+        {
+            return None;
+        }
+        self.additional_count_bounds(player, object, cast, 0, cost)
+            .map(|bounds| bounds.max)
     }
 
     /// Legal announcements within the requested range. Cast prohibitions can
@@ -3236,8 +3265,27 @@ impl Game {
             })
             .min()
             .unwrap_or(usize::MAX);
-        let payable =
-            move |x| self.can_pay_cast(player, object, &self.announced(object, cast.clone(), x));
+        let exiles = self.independent_hand_exiles(player, object, cast);
+        let payable = move |x| {
+            let announced = self.announced(object, cast.clone(), x);
+            let Some(count) = exiles else {
+                return self.can_pay_cast(player, object, &announced);
+            };
+            // Keep the count for pricing, but the hand already proved payable.
+            let counted = self.with_additional_count(object, &announced, 0, count);
+            let cost = self.payable_spell_branch(
+                player,
+                object,
+                &counted,
+                None,
+                SpellPaymentProbe::Parts(&[]),
+            );
+            debug_assert_eq!(
+                cost,
+                self.payable_spell_cost(player, object, &announced, None)
+            );
+            cost.is_some()
+        };
         // "X can't be greater than ..." (CR 107.3a).
         let cost_limit = spell
             .payment_costs()
