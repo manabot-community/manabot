@@ -349,6 +349,15 @@
     "text_box": "Destroy each nonland permanent with mana value 2 or less. Add {B} or {G} for each permanent destroyed this way."
   },
   {
+    "key": "stx.curate",
+    "scryfall_id": "f2a0e716-22b7-4a5e-9b7a-d4a806ee7427",
+    "name": "Curate",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "Surveil", "count": 2}, {"effect": "DrawCards", "count": 1}],
+    "text_box": "Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nDraw a card."
+  },
+  {
     "key": "stx.deadly_brew",
     "scryfall_id": "87d33e48-90fc-4aac-b09a-68050bc053b5",
     "name": "Deadly Brew",

@@ -225,6 +225,14 @@ impl HiddenSlots {
         for link in &mut game.state.exile_links {
             rebound(&mut link.exiled_object);
         }
+        // A pending pile choice or remembered pile names the exiled cards
+        // by object, so it follows them to their resampled identities.
+        if exchange.is_empty()
+            || (game.state.cast_caller.is_none() && game.state.suspended_decision.is_none())
+        {
+            return;
+        }
+        game.rebind_pending_selections(&Rebinding::exchange(exchange.into_iter()));
     }
 }
 
@@ -1197,17 +1205,21 @@ impl Game {
                 .map(|binding| &mut binding.object),
             &rebinding.objects,
         );
-        if let Some(mut caller) = self.state.cast_caller_mut().take() {
-            self.rebind_suspended_selection(&mut caller, &rebinding);
-            *self.state.cast_caller_mut() = Some(caller);
-        }
-        if let Some(mut suspended) = self.state.suspended_decision_mut().take() {
-            self.rebind_suspended_selection(&mut suspended, &rebinding);
-            *self.state.suspended_decision_mut() = Some(suspended);
-        }
+        self.rebind_pending_selections(&rebinding);
         self.repin_library_inspections(commitments.viewer);
         self.view_for_seat(commitments.viewer)
             .library_knowledge_holds()
+    }
+
+    fn rebind_pending_selections(&mut self, rebinding: &Rebinding<'_>) {
+        if let Some(mut caller) = self.state.cast_caller_mut().take() {
+            self.rebind_suspended_selection(&mut caller, rebinding);
+            *self.state.cast_caller_mut() = Some(caller);
+        }
+        if let Some(mut suspended) = self.state.suspended_decision_mut().take() {
+            self.rebind_suspended_selection(&mut suspended, rebinding);
+            *self.state.suspended_decision_mut() = Some(suspended);
+        }
     }
 
     fn rebind_suspended_selection(
@@ -1267,6 +1279,7 @@ impl Game {
             rebind(results.moved.iter_mut(), objects);
             rebind(results.this_way.iter_mut(), objects);
             rebind(results.damaged.iter_mut(), objects);
+            rebind(results.exile_piles.iter_mut().flatten().flatten(), objects);
             if results
                 .moved_from
                 .iter()
@@ -1333,15 +1346,17 @@ impl Game {
                 };
                 match from.as_ref() {
                     Some(domain)
-                        if domain.whole_zones().iter().any(|source| {
-                            self.view_for_seat(rebinding.commitments.viewer)
-                                .selection_hidden(source)
-                                && self
-                                    .state
-                                    .zones
-                                    .zone_objects(source.zone, source.owner)
-                                    .iter()
-                                    .any(|object| !rebinding.commitments.pins(*object))
+                        if rebinding.commitments.is_some_and(|commitments| {
+                            domain.whole_zones().iter().any(|source| {
+                                self.view_for_seat(commitments.viewer)
+                                    .selection_hidden(source)
+                                    && self
+                                        .state
+                                        .zones
+                                        .zone_objects(source.zone, source.owner)
+                                        .iter()
+                                        .any(|object| !commitments.pins(*object))
+                            })
                         }) =>
                     {
                         *pool = domain
@@ -1430,7 +1445,9 @@ impl Game {
 /// One joint exact-object assignment, also keyed by physical card for the
 /// inspected-library decisions that retain cards rather than objects.
 struct Rebinding<'a> {
-    commitments: &'a HiddenCommitments,
+    /// Absent when only exact objects move between slots, so no selection
+    /// domain needs re-reading against the viewer's commitments.
+    commitments: Option<&'a HiddenCommitments>,
     objects: BTreeMap<ObjectId, ObjectId>,
 }
 
@@ -1440,7 +1457,14 @@ impl<'a> Rebinding<'a> {
         mapping: impl Iterator<Item = (ObjectId, ObjectId)>,
     ) -> Self {
         Self {
-            commitments,
+            commitments: Some(commitments),
+            objects: mapping.collect(),
+        }
+    }
+
+    fn exchange(mapping: impl Iterator<Item = (ObjectId, ObjectId)>) -> Self {
+        Self {
+            commitments: None,
             objects: mapping.collect(),
         }
     }

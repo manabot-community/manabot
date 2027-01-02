@@ -2697,6 +2697,7 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
             ObjectSelector::Each(each)
                 if each.max_toughness.is_none()
                     && each.min_power.is_none()
+                    && !each.same_name_as_target
                     && each.could_produce.is_none() =>
             {
                 let crate::state::ability::EachSelector {

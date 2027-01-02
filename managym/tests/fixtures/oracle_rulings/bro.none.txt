@@ -53,3 +53,15 @@ bro.carrion_locust
 bro.clay_champion
 bro.clay_revenant
 bro.coastal_bulwark
+bro.ashnods_intervention
+bro.calamitys_wake
+bro.fade_from_history
+bro.flow_of_knowledge
+bro.fog_of_war
+bro.forging_the_anchor
+bro.gaeas_gift
+bro.gruesome_realization
+bro.hurkyls_final_meditation
+bro.lay_down_arms
+bro.lorans_escape
+bro.machine_over_matter

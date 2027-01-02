@@ -251,6 +251,7 @@ impl Game {
             ProposedDamageTarget::Player(player) => {
                 // Damage is still dealt to a player whose life total can't
                 // change; only the life loss doesn't happen (CR 119.7).
+                result.damage_dealt = amount;
                 self.player_damage_capture(source, player, amount);
                 // CR 120.3b: infect gives poison instead of losing life.
                 let lose_life = !loss_proposed
@@ -331,6 +332,7 @@ impl Game {
                 // CR 120.3: a permanent with several of these types receives
                 // every applicable result, but this remains one damage event.
                 let view = self.layer_view(permanent_id);
+                result.damage_dealt = amount;
                 result.excess_damage = Some(self.excess_for_damage(
                     permanent_id,
                     &view,

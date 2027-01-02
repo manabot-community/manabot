@@ -105,6 +105,7 @@ RESOLVING_STAGES = frozenset(
         "split_revealed",
         "partition_piles",
         "choose_pile",
+        "turn_pile_face_up",
     }
 )
 

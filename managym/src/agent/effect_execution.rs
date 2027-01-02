@@ -231,6 +231,7 @@ execution_fields! {
     EVENT, "event", 2_081_010_413;
     EVENT_ORDINAL, "event ordinal", 67_256_667;
     EXCESS_DAMAGE, "excess damage", 175_437_631;
+    DAMAGE_DEALT_THIS_WAY, "damage dealt this way", 1_900_580_753;
     DAMAGEEVENT_AMOUNT, "DamageEvent::Amount", 1_537_435_414;
     EXCLUDED, "excluded", 2_096_275_163;
     EXECUTION_HOLDER, "execution holder", 2_101_849_078;
@@ -2630,6 +2631,9 @@ fn project_frame(
     if effect.env.triggering_amount != 0 {
         out.field(field::DAMAGEEVENT_AMOUNT, &effect.env.triggering_amount);
     }
+    if results.damage_dealt != 0 {
+        out.field(field::DAMAGE_DEALT_THIS_WAY, &results.damage_dealt);
+    }
     if results.excess_damage != 0 {
         out.field(field::EXCESS_DAMAGE, &results.excess_damage);
     }
@@ -3190,12 +3194,18 @@ fn project_decision(out: &mut Projection<'_, '_>, decision: &Decision) -> Result
             }
         }
         Decision::ChoosePile {
+            owner,
             looked,
             face_up,
             public,
+            outcome,
             ..
         } => {
-            if *public {
+            let turning = *outcome == PileOutcome::ExileTurnFaceUp;
+            if turning && !visible.shares(*owner) {
+                return Ok(());
+            }
+            if *public || turning {
                 out.object_ids(field::FIRST_PILE, face_up);
                 out.object_ids(
                     field::SECOND_PILE,

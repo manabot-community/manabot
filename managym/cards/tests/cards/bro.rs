@@ -7557,3 +7557,1041 @@ mod creatures_part_3 {
         assert!(s.game().state.stack_objects.is_empty());
     }
 }
+
+mod bro_spells {
+    use super::{hand_size, powerstones, settle_targeting};
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard, Scenario},
+        inspect::{find_owned_card, keywords, offered_targets, pt_modifications},
+        play::{cast, castable_with_pool, choose_mode, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{
+        card::Keyword,
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    /// Choose the first offer of every non-priority decision until the stack drains.
+    fn drain(s: &mut Scenario) {
+        use managym::agent::action::ActionSpaceKind;
+        for _ in 0..60 {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+                && s.game().state.suspended_decision.is_none()
+            {
+                return;
+            }
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                s.pass_priority();
+            } else {
+                s.step_action(0);
+            }
+        }
+        panic!("did not drain");
+    }
+
+    fn auto_setup(names: &[&str]) -> Scenario {
+        let mut s = five_color_setup(names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s
+    }
+
+    #[test]
+    fn excavation_explosion_damages_any_target_and_makes_a_tapped_powerstone() {
+        let mut s = auto_setup(&["Excavation Explosion", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Excavation Explosion");
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(powerstones(&s, 0), vec![true]);
+    }
+
+    #[test]
+    fn excavation_explosion_can_hit_a_player() {
+        let mut s = auto_setup(&["Excavation Explosion"]);
+        cast(&mut s, "Excavation Explosion");
+        settle_targeting(&mut s, Target::Player(PlayerId(1)));
+        s.assert_life(1, 17);
+    }
+
+    #[test]
+    fn gixs_caress_discards_the_only_nonland_card_and_makes_a_tapped_powerstone() {
+        let mut s = auto_setup(&["Gix's Caress", "Gray Ogre", "Plains"]);
+        s.force_card_in_hand(1, "Gray Ogre");
+        s.force_card_in_hand(1, "Plains");
+        cast(&mut s, "Gix's Caress");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        drain(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
+        assert_eq!(powerstones(&s, 0), vec![true]);
+    }
+
+    #[test]
+    fn gixs_caress_still_makes_a_powerstone_against_an_all_land_hand() {
+        let mut s = auto_setup(&["Gix's Caress", "Plains"]);
+        crate::support::game::clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Plains");
+        cast(&mut s, "Gix's Caress");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        drain(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
+        assert_eq!(powerstones(&s, 0), vec![true]);
+    }
+
+    #[test]
+    fn fallaji_excavation_makes_three_tapped_powerstones_and_gains_three() {
+        let mut s = auto_setup(&["Fallaji Excavation"]);
+        cast(&mut s, "Fallaji Excavation");
+        settle(&mut s);
+        assert_eq!(powerstones(&s, 0), vec![true; 3]);
+        s.assert_life(0, 23);
+    }
+
+    #[test]
+    fn loran_s_escape_grants_hexproof_and_indestructible() {
+        let mut s = auto_setup(&["Loran's Escape", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Loran's Escape");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        drain(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+        assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    }
+
+    #[test]
+    fn gaeas_gift_adds_a_counter_and_keywords_to_your_creature_only() {
+        let mut s = auto_setup(&["Gaea's Gift", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Gaea's Gift");
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(ogre)));
+        assert!(!offered.contains(&Target::Permanent(theirs)));
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert_eq!(crate::support::inspect::counters(&s, ogre), 1);
+        for k in [
+            Keyword::Reach,
+            Keyword::Trample,
+            Keyword::Hexproof,
+            Keyword::Indestructible,
+        ] {
+            assert!(keywords(&s, ogre).has(k));
+        }
+    }
+
+    #[test]
+    fn gruesome_realization_draw_mode_draws_two_and_loses_two() {
+        let mut s = auto_setup(&["Gruesome Realization"]);
+        let before = hand_size(&s);
+        cast(&mut s, "Gruesome Realization");
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(hand_size(&s), before + 2);
+        s.assert_life(0, 18);
+    }
+
+    #[test]
+    fn gruesome_realization_shrink_mode_hits_only_opponents_creatures() {
+        let mut s = auto_setup(&["Gruesome Realization", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Gruesome Realization");
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(pt_modifications(&s, theirs), (-1, -1));
+        assert_eq!(pt_modifications(&s, mine), (0, 0));
+    }
+
+    #[test]
+    fn emergency_weld_returns_an_artifact_or_creature_and_makes_a_soldier() {
+        let mut s = auto_setup(&["Emergency Weld", "Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let before = hand_size(&s);
+        cast(&mut s, "Emergency Weld");
+        settle_targeting(&mut s, Target::GraveyardCard(ogre));
+        assert_eq!(hand_size(&s), before + 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 1);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, ogre),
+            Some(ZoneType::Hand)
+        );
+    }
+
+    #[test]
+    fn flow_of_knowledge_with_no_islands_draws_nothing_and_discards_two() {
+        let mut s = auto_setup(&["Flow of Knowledge", "Gray Ogre"]);
+        for _ in 0..3 {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        let before = hand_size(&s);
+        assert!(before >= 3);
+        cast(&mut s, "Flow of Knowledge");
+        drain(&mut s);
+        assert_eq!(hand_size(&s), before - 2);
+    }
+
+    #[test]
+    fn machine_over_matter_bounces_a_nonland_permanent() {
+        let mut s = auto_setup(&["Machine Over Matter", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Machine Over Matter");
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
+    }
+    #[test]
+    fn ashnods_intervention_returns_a_dying_creature_to_hand() {
+        let mut s = auto_setup(&["Ashnod's Intervention", "Disfigure", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Ashnod's Intervention");
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        cast(&mut s, "Disfigure");
+        let hand = hand_size(&s);
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        drain(&mut s);
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(hand_size(&s), hand + 1);
+    }
+
+    #[test]
+    fn ashnods_intervention_returns_a_creature_put_into_exile_from_the_battlefield() {
+        let mut s = auto_setup(&["Ashnod's Intervention", "Lay Down Arms", "Gray Ogre"]);
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Plains");
+        }
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Ashnod's Intervention");
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        cast(&mut s, "Lay Down Arms");
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        drain(&mut s);
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    }
+
+    #[test]
+    fn ashnods_intervention_on_a_token_leaves_it_ceasing_to_exist() {
+        let mut s = auto_setup(&["Ashnod's Intervention", "Disfigure"]);
+        let token = s
+            .game_mut()
+            .create_token("token.bear_2_2_g", PlayerId(0))
+            .unwrap();
+        cast(&mut s, "Ashnod's Intervention");
+        settle_targeting(&mut s, Target::Permanent(token));
+        let hand = hand_size(&s);
+        cast(&mut s, "Disfigure");
+        settle_targeting(&mut s, Target::Permanent(token));
+        drain(&mut s);
+        assert!(s.game().state.permanents[token].is_none());
+        assert_eq!(hand_size(&s), hand);
+    }
+
+    #[test]
+    fn calamitys_wake_stops_noncreature_spells_for_both_players_but_not_creatures() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Calamity's Wake",
+            "Gray Ogre",
+            "Disfigure",
+        ]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.set_player_mana_pool(0, "5WWUUBBRRGG");
+        cast(&mut s, "Calamity's Wake");
+        drain(&mut s);
+        let spell = force_new_card_in_hand(&mut s, 0, "Disfigure");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        assert!(!castable_with_pool(&mut s, "5WWUUBBRRGG", spell));
+        assert!(castable_with_pool(&mut s, "5WWUUBBRRGG", ogre));
+    }
+
+    #[test]
+    fn calamitys_wake_also_stops_the_opponents_noncreature_spells() {
+        let mut s = auto_setup(&["Calamity's Wake", "Disfigure"]);
+        cast(&mut s, "Calamity's Wake");
+        drain(&mut s);
+        let spell = force_new_card_in_hand(&mut s, 1, "Disfigure");
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!castable_with_pool_for(&mut s, 1, "5WWUUBBRRGG", spell));
+    }
+
+    #[test]
+    fn machine_over_matter_costs_one_less_with_an_artifact_creature() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Machine Over Matter",
+            "Steel Seraph",
+        ]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.force_permanent_on_battlefield(0, "Steel Seraph");
+        let card = force_new_card_in_hand(&mut s, 0, "Machine Over Matter");
+        assert!(
+            castable_with_pool(&mut s, "U", card),
+            "{{U}} with an artifact creature"
+        );
+    }
+
+    #[test]
+    fn machine_over_matter_gets_no_discount_from_split_artifact_and_creature() {
+        let mut s =
+            crate::support::game::five_color_unfunded_setup(&["Machine Over Matter", "Gray Ogre"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.game_mut().create_token("token.powerstone", PlayerId(0));
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = force_new_card_in_hand(&mut s, 0, "Machine Over Matter");
+        assert!(
+            !castable_with_pool(&mut s, "U", card),
+            "still costs {{1}}{{U}}"
+        );
+        assert!(castable_with_pool(&mut s, "1U", card));
+    }
+
+    #[test]
+    fn flow_of_knowledge_draws_for_each_island_including_nonbasic_then_discards_two() {
+        let mut s = auto_setup(&["Flow of Knowledge", "Island", "Tundra", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Island");
+        s.force_permanent_on_battlefield(0, "Tundra");
+        for _ in 0..3 {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        let hand = hand_size(&s);
+        let library = s.zone_size(0, ZoneType::Library);
+        cast(&mut s, "Flow of Knowledge");
+        drain(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
+        assert_eq!(hand_size(&s), hand);
+    }
+
+    #[test]
+    fn kaylas_command_construct_and_counter_modes_pick_the_new_construct() {
+        use crate::support::inspect::counters_of;
+        use managym::state::permanent::CounterKind;
+        let mut s = auto_setup(&["Kayla's Command"]);
+        cast(&mut s, "Kayla's Command");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 1);
+        drain(&mut s);
+        let construct = s.battlefield_permanents_named(0, "Construct Token")[0];
+        assert_eq!(counters_of(&s, construct, CounterKind::PlusOnePlusOne), 1);
+        assert!(keywords(&s, construct).has(Keyword::DoubleStrike));
+    }
+
+    #[test]
+    fn kaylas_command_counter_mode_can_choose_a_hexproof_creature() {
+        use crate::support::inspect::counters_of;
+        use managym::state::permanent::CounterKind;
+        let mut s = auto_setup(&["Kayla's Command", "Slippery Bogle"]);
+        let bogle = s.force_permanent_on_battlefield(0, "Slippery Bogle");
+        cast(&mut s, "Kayla's Command");
+        choose_mode(&mut s, 1);
+        choose_mode(&mut s, 3);
+        drain(&mut s);
+        assert_eq!(counters_of(&s, bogle, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    fn castable_with_pool_for(
+        s: &mut Scenario,
+        player: usize,
+        pool: &str,
+        spell: managym::state::game_object::ObjectId,
+    ) -> bool {
+        s.set_player_mana_pool(player, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::inspect::can_cast(s, spell)
+    }
+
+    #[test]
+    fn defabricate_countering_the_unearth_trigger_keeps_the_permanent_on_the_battlefield() {
+        use crate::support::{
+            game::move_card,
+            inspect::zone_of,
+            play::{activate_card, cast_card, spend_colorless},
+        };
+        use managym::state::stack_object::StackObject;
+        let mut s = five_color_setup(&["Cityscape Leveler", "Defabricate"]);
+        let object = plant_in_graveyard(&mut s, 0, "Cityscape Leveler");
+        activate_card(&mut s, object, 0);
+        spend_colorless(&mut s);
+        settle_targeting(&mut s, Target::Player(PlayerId(1)));
+        s.advance_to_step(StepKind::End);
+        let [StackObject::TriggeredAbility(trigger)] = s.game().state.stack_objects.as_slice()
+        else {
+            panic!("expected the unearth delayed trigger");
+        };
+        let target = Target::StackAbility(trigger.id);
+        let defabricate = force_new_card_in_hand(&mut s, 1, "Defabricate");
+        s.set_player_mana_pool(1, "1U");
+        s.pass_priority();
+        cast_card(&mut s, defabricate);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(target));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+        move_card(&mut s, object, ZoneType::Graveyard);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn involuntary_cooldown_stun_counters_still_count_down_when_the_creature_loses_abilities() {
+        use crate::support::inspect::counters_of;
+        use managym::state::permanent::CounterKind;
+        let mut s = auto_setup(&["Involuntary Cooldown", "Witness Protection", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Witness Protection");
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        cast(&mut s, "Involuntary Cooldown");
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 2);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(crate::support::inspect::permanent(&s, ogre).tapped);
+        assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+    }
+
+    #[test]
+    fn legions_to_ashes_exiles_only_the_target_when_another_nontoken_shares_its_name() {
+        let mut s = auto_setup(&["Legions to Ashes", "Gray Ogre"]);
+        let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        assert_ne!(first, second);
+        cast(&mut s, "Legions to Ashes");
+        settle_targeting(&mut s, Target::Permanent(first));
+        assert!(s.game().state.permanents[first].is_none());
+        assert!(s.game().state.permanents[second].is_some());
+    }
+
+    #[test]
+    fn calamitys_wake_exiles_graveyards_and_exiles_itself() {
+        let mut s = auto_setup(&["Calamity's Wake", "Gray Ogre"]);
+        plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        cast(&mut s, "Calamity's Wake");
+        drain(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    }
+
+    #[test]
+    fn desynchronize_lets_the_owner_bury_a_nonland_permanent_and_scries() {
+        let mut s = auto_setup(&["Desynchronize", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let lib = s.zone_size(1, ZoneType::Library);
+        cast(&mut s, "Desynchronize");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.pass_priority();
+        s.pass_priority();
+        choose_mode(&mut s, 0);
+        drain(&mut s);
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(s.zone_size(1, ZoneType::Library), lib + 1);
+    }
+
+    #[test]
+    fn emergency_weld_needs_a_graveyard_target_to_be_cast() {
+        let mut s = auto_setup(&["Emergency Weld"]);
+        let spell = find_owned_card(&s, 0, "Emergency Weld");
+        assert!(!crate::support::play::castable(&mut s, spell));
+    }
+
+    #[test]
+    fn emergency_weld_does_nothing_when_its_target_leaves_the_graveyard() {
+        let mut s = auto_setup(&["Emergency Weld", "Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let before = hand_size(&s);
+        cast(&mut s, "Emergency Weld");
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        crate::support::game::move_card(&mut s, ogre, ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(hand_size(&s), before);
+        assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 0);
+    }
+
+    #[test]
+    fn fateful_handoff_counts_a_prototyped_permanent_at_its_prototype_mana_value() {
+        use managym::state::card::SpellProfile;
+        let mut s = auto_setup(&["Fateful Handoff", "Blitz Automaton"]);
+        let id = force_new_card_in_hand(&mut s, 0, "Blitz Automaton");
+        crate::support::play::cast_profile(&mut s, id, SpellProfile::Prototype);
+        settle(&mut s);
+        let automaton = s.battlefield_permanents_named(0, "Blitz Automaton")[0];
+        cast(&mut s, "Fateful Handoff");
+        let hand = hand_size(&s);
+        settle_targeting(&mut s, Target::Permanent(automaton));
+        assert_eq!(hand_size(&s), hand + 3);
+    }
+
+    #[test]
+    fn fateful_handoff_draws_for_the_mana_value_and_gives_the_permanent_away() {
+        let mut s = auto_setup(&["Fateful Handoff", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Fateful Handoff");
+        let hand = hand_size(&s);
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert_eq!(hand_size(&s), hand + 3);
+        assert_eq!(crate::support::inspect::permanent(&s, ogre).controller.0, 1);
+    }
+
+    #[test]
+    fn hurkyls_final_meditation_bounces_nonlands_and_ends_the_turn() {
+        let mut s = auto_setup(&["Hurkyl's Final Meditation", "Gray Ogre"]);
+        s.set_player_mana_pool(0, "4UUU");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Hurkyl's Final Meditation");
+        drain(&mut s);
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    }
+
+    #[test]
+    fn hurkyls_final_meditation_costs_three_more_on_the_opponents_turn() {
+        use crate::support::{
+            game::force_new_card_in_hand, inspect::stack_spell_card, play::cast_card,
+        };
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Hurkyl's Final Meditation"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Hurkyl's Final Meditation");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.pass_priority();
+        s.set_player_mana_pool(0, "4UUU");
+        assert!(
+            !s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, managym::agent::action::Action::CastSpell { .. })),
+            "7 mana is not enough on the opponent's turn"
+        );
+        s.set_player_mana_pool(0, "7UUU");
+        cast_card(&mut s, spell);
+        let _ = stack_spell_card(&s, "Hurkyl's Final Meditation");
+    }
+
+    #[test]
+    fn kaylas_command_gains_life_and_makes_a_construct() {
+        let mut s = auto_setup(&["Kayla's Command"]);
+        cast(&mut s, "Kayla's Command");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 3);
+        drain(&mut s);
+        s.assert_life(0, 22);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Construct Token").len(),
+            1
+        );
+    }
+
+    #[test]
+    fn kaylas_command_counters_a_creature_and_searches_for_a_plains() {
+        use crate::support::inspect::{counters_of, zone_of};
+        use crate::support::play::select_card;
+        use managym::state::permanent::CounterKind;
+        let mut s = auto_setup(&["Kayla's Command", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Kayla's Command");
+        choose_mode(&mut s, 1);
+        choose_mode(&mut s, 2);
+        let hand = hand_size(&s);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        // First prompt: the creature for the counter; second: the Plains.
+        let mut plains = None;
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect {
+            let Some(managym::agent::action::Action::SelectCard { object, .. }) =
+                s.action_space().actions.first().cloned()
+            else {
+                break;
+            };
+            if zone_of(&s, object) == Some(ZoneType::Library) {
+                plains = Some(object);
+            }
+            select_card(&mut s, object);
+        }
+        let plains = plains.expect("a Plains was offered from the library");
+        drain(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(zone_of(&s, plains), Some(ZoneType::Hand));
+        assert_eq!(hand_size(&s), hand + 1);
+    }
+
+    #[test]
+    fn defabricate_counters_an_artifact_spell_and_exiles_it() {
+        use crate::support::{inspect::stack_spell_card, play::cast_card};
+        let mut s = auto_setup(&["Defabricate", "Dredging Claw"]);
+        let claw = force_new_card_in_hand(&mut s, 0, "Dredging Claw");
+        cast_card(&mut s, claw);
+        let spell = stack_spell_card(&s, "Dredging Claw");
+        cast(&mut s, "Defabricate");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        drain(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    }
+
+    #[test]
+    fn defabricate_counters_a_triggered_ability_without_exiling_anything() {
+        use crate::support::play::{resolve_top, spend_colorless};
+        let mut s = auto_setup(&["Defabricate", "Simian Simulacrum", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "3");
+        cast(&mut s, "Simian Simulacrum");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let trigger = s.game().state.stack_objects.last().unwrap().id();
+        s.set_player_mana_pool(0, "1U");
+        cast(&mut s, "Defabricate");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::StackAbility(trigger)));
+        drain(&mut s);
+        assert_eq!(
+            crate::support::inspect::counters_of(
+                &s,
+                ogre,
+                managym::state::permanent::CounterKind::PlusOnePlusOne
+            ),
+            0
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+    }
+
+    #[test]
+    fn fog_of_war_prevents_combat_damage_from_small_creatures_only() {
+        use crate::support::play::attack_with;
+        use managym::flow::turn::StepKind;
+        let combat = |attacker: &str| {
+            let mut s = auto_setup(&["Fog of War", attacker]);
+            let id = s.force_permanent_on_battlefield(0, attacker);
+            crate::support::game::clear_summoning_sickness(&mut s, id);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, id);
+            s.set_player_mana_pool(0, "2G");
+            cast(&mut s, "Fog of War");
+            drain(&mut s);
+            s.advance_to_active_step(0, StepKind::EndOfCombat);
+            s.life(1)
+        };
+        assert_eq!(combat("Gray Ogre"), 20);
+        assert_eq!(combat("Craw Wurm"), 14);
+    }
+
+    #[test]
+    fn involuntary_cooldown_taps_and_stuns_up_to_two_targets_twice_each() {
+        use crate::support::inspect::counters_of;
+        use managym::state::permanent::CounterKind;
+        let mut s = auto_setup(&["Involuntary Cooldown", "Gray Ogre"]);
+        let a = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Involuntary Cooldown");
+        settle_targeting(&mut s, Target::Permanent(a));
+        assert!(crate::support::inspect::permanent(&s, a).tapped);
+        assert_eq!(counters_of(&s, a, CounterKind::Stun), 2);
+    }
+
+    #[test]
+    fn fog_of_war_gains_life_for_each_creature_on_both_sides() {
+        let mut s = auto_setup(&["Fog of War", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Fog of War");
+        drain(&mut s);
+        s.assert_life(0, 22);
+    }
+
+    #[test]
+    fn fade_from_history_gives_bears_only_to_players_with_an_artifact_or_enchantment() {
+        let mut s = auto_setup(&["Fade from History", "Gray Ogre"]);
+        s.game_mut().create_token("token.powerstone", PlayerId(1));
+        cast(&mut s, "Fade from History");
+        drain(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Bear Token").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Bear Token").len(), 0);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Powerstone Token").len(),
+            0
+        );
+    }
+    #[test]
+    fn forging_the_anchor_takes_chosen_artifacts_and_buries_the_rest() {
+        use crate::support::{game::pin_top, inspect::library, play::select_card};
+        let mut s = auto_setup(&["Forging the Anchor", "Dredging Claw", "Gray Ogre"]);
+        let top = pin_top(
+            &mut s,
+            &[
+                "Dredging Claw",
+                "Gray Ogre",
+                "Dredging Claw",
+                "Plains",
+                "Forest",
+            ],
+        );
+        cast(&mut s, "Forging the Anchor");
+        let before = library(&s, 0).len();
+        let hand = hand_size(&s);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        select_card(&mut s, top[0]);
+        // The prompt stays open until every offered artifact is taken or declined.
+        drain(&mut s);
+        assert_eq!(hand_size(&s), hand + 2);
+        assert_eq!(library(&s, 0).len(), before - 2);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, top[0]),
+            Some(ZoneType::Hand)
+        );
+        let lib = library(&s, 0);
+        assert!([top[1], top[3], top[4]].iter().all(|o| lib.contains(o)));
+    }
+
+    #[test]
+    fn kayla_reconstruction_puts_only_cheap_artifacts_and_creatures_onto_the_battlefield() {
+        use crate::support::{game::pin_top, inspect::library, play::select_card};
+        let mut s = auto_setup(&["Kayla's Reconstruction", "Gray Ogre", "Dredging Claw"]);
+        let top = pin_top(&mut s, &["Gray Ogre", "Dredging Claw", "Plains"]);
+        let before = library(&s, 0).len();
+        cast(&mut s, "Kayla's Reconstruction");
+        choose_mode(&mut s, 1);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        select_card(&mut s, top[0]);
+        drain(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, top[0]),
+            Some(ZoneType::Battlefield)
+        );
+        assert!(library(&s, 0).len() >= before - 2);
+    }
+
+    #[test]
+    fn kayla_reconstruction_limits_each_card_not_their_total_mana_value() {
+        use crate::support::{game::pin_top, inspect::zone_of, play::select_card};
+        let mut s = auto_setup(&["Kayla's Reconstruction", "Gray Ogre", "Dredging Claw"]);
+        let top = pin_top(&mut s, &["Gray Ogre", "Dredging Claw", "Plains"]);
+        cast(&mut s, "Kayla's Reconstruction");
+        choose_mode(&mut s, 2);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        select_card(&mut s, top[0]);
+        select_card(&mut s, top[1]);
+        drain(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Battlefield));
+    }
+
+    #[test]
+    fn lay_down_arms_exiles_a_creature_cheap_enough_for_your_plains() {
+        let mut s = auto_setup(&["Lay Down Arms", "Gray Ogre", "Plains"]);
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Plains");
+        }
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Lay Down Arms");
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert!(s.game().state.permanents[ogre].is_none());
+        s.assert_life(1, 23);
+    }
+
+    #[test]
+    fn lay_down_arms_cannot_target_a_creature_above_your_plains_count() {
+        let mut s = auto_setup(&["Lay Down Arms", "Gray Ogre", "Plains"]);
+        s.force_permanent_on_battlefield(0, "Plains");
+        s.force_permanent_on_battlefield(0, "Plains");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let spell = find_owned_card(&s, 0, "Lay Down Arms");
+        assert!(!crate::support::play::castable(&mut s, spell));
+        assert!(s.game().state.permanents[ogre].is_some());
+    }
+
+    /// CR 608.2b: the mana-value limit is checked again on resolution, so losing a
+    /// Plains while Lay Down Arms is on the stack makes its target illegal.
+    #[test]
+    fn lay_down_arms_fizzles_when_a_plains_leaves_before_resolution() {
+        let mut s = auto_setup(&["Lay Down Arms", "Gray Ogre", "Plains"]);
+        let plains: Vec<_> = (0..3)
+            .map(|_| s.force_permanent_on_battlefield(0, "Plains"))
+            .collect();
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Lay Down Arms");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let object = s.game().state.permanents[plains[0]]
+            .as_ref()
+            .unwrap()
+            .object;
+        crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s.game().state.permanents[ogre].is_some());
+        s.assert_life(1, 20);
+    }
+
+    /// Nonbasic lands with the Plains subtype count, and "its controller" may be you.
+    #[test]
+    fn lay_down_arms_counts_nonbasic_plains_and_can_exile_your_own_creature() {
+        let mut s = auto_setup(&["Lay Down Arms", "Gray Ogre", "Plains", "Tundra"]);
+        s.force_permanent_on_battlefield(0, "Plains");
+        s.force_permanent_on_battlefield(0, "Tundra");
+        s.force_permanent_on_battlefield(0, "Tundra");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let life = s.life(0);
+        cast(&mut s, "Lay Down Arms");
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert!(s.game().state.permanents[ogre].is_none());
+        s.assert_life(0, life + 3);
+    }
+
+    #[test]
+    fn legions_to_ashes_exiles_the_target_and_same_name_tokens_its_controller_has() {
+        let mut s = auto_setup(&["Legions to Ashes", "Gray Ogre"]);
+        let target = s
+            .game_mut()
+            .create_token("token.powerstone", PlayerId(1))
+            .unwrap();
+        let twin = s
+            .game_mut()
+            .create_token("token.powerstone", PlayerId(1))
+            .unwrap();
+        let other = s
+            .game_mut()
+            .create_token("token.soldier_1_1_artifact", PlayerId(1))
+            .unwrap();
+        let mine = s
+            .game_mut()
+            .create_token("token.powerstone", PlayerId(0))
+            .unwrap();
+        cast(&mut s, "Legions to Ashes");
+        settle_targeting(&mut s, Target::Permanent(target));
+        assert!(s.game().state.permanents[target].is_none());
+        assert!(s.game().state.permanents[twin].is_none());
+        assert!(s.game().state.permanents[other].is_some());
+        assert!(s.game().state.permanents[mine].is_some());
+    }
+
+    #[test]
+    fn legions_to_ashes_on_a_nontoken_leaves_tokens_of_another_name() {
+        let mut s = auto_setup(&["Legions to Ashes", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let token = s
+            .game_mut()
+            .create_token("token.powerstone", PlayerId(1))
+            .unwrap();
+        cast(&mut s, "Legions to Ashes");
+        settle_targeting(&mut s, Target::Permanent(ogre));
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert!(s.game().state.permanents[token].is_some());
+    }
+
+    /// CR 608.2b: with its only target illegal, the spell does nothing, so
+    /// same-name tokens are not exiled.
+    #[test]
+    fn legions_to_ashes_with_an_illegal_target_fizzles_and_exiles_no_tokens() {
+        let mut s = auto_setup(&["Legions to Ashes", "Gray Ogre"]);
+        let target = s
+            .game_mut()
+            .create_token("token.powerstone", PlayerId(1))
+            .unwrap();
+        let twin = s
+            .game_mut()
+            .create_token("token.powerstone", PlayerId(1))
+            .unwrap();
+        cast(&mut s, "Legions to Ashes");
+        assert_eq!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::ChooseTarget
+        );
+        assert!(s.choose_target(Target::Permanent(target)));
+        let object = s.game().state.permanents[target].as_ref().unwrap().object;
+        crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s.game().state.permanents[twin].is_some());
+    }
+
+    fn hostile_negotiations_pick(face_up_pile: usize, opponent_takes: usize) -> (i32, [usize; 4]) {
+        let mut s = auto_setup(&["Hostile Negotiations"]);
+        let life = s.life(0);
+        cast(&mut s, "Hostile Negotiations");
+        let library = s.zone_size(0, ZoneType::Library);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        crate::support::play::resolve_top(&mut s);
+        choose_mode(&mut s, face_up_pile);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 6);
+        choose_mode(&mut s, opponent_takes);
+        drain(&mut s);
+        (
+            s.life(0) - life,
+            [
+                library - s.zone_size(0, ZoneType::Library),
+                s.zone_size(0, ZoneType::Hand) - hand,
+                s.zone_size(0, ZoneType::Graveyard),
+                s.zone_size(0, ZoneType::Exile),
+            ],
+        )
+    }
+
+    fn short_library(keep: usize) -> Scenario {
+        let mut s = auto_setup(&["Hostile Negotiations"]);
+        let spell = find_owned_card(&s, 0, "Hostile Negotiations");
+        let library = crate::support::inspect::library(&s, 0);
+        for object in library.into_iter().filter(|o| *o != spell).skip(keep) {
+            s.game_mut()
+                .state
+                .place_object(object, PlayerId(0), ZoneType::Exile);
+        }
+        s
+    }
+
+    fn hostile_negotiations_with_library(keep: usize) -> (i32, usize, usize, usize) {
+        let mut s = short_library(keep);
+        let life = s.life(0);
+        cast(&mut s, "Hostile Negotiations");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let exile = s.zone_size(0, ZoneType::Exile);
+        crate::support::play::resolve_top(&mut s);
+        drain(&mut s);
+        (
+            s.life(0) - life,
+            s.zone_size(0, ZoneType::Hand) - hand,
+            s.zone_size(0, ZoneType::Library),
+            s.zone_size(0, ZoneType::Exile) - exile,
+        )
+    }
+
+    #[test]
+    fn hostile_negotiations_with_a_short_library_still_loses_3_and_empties_it() {
+        for keep in [0, 2] {
+            let (life, hand, library, exiled) = hostile_negotiations_with_library(keep);
+            assert_eq!((life, library), (-3, 0), "keep {keep}");
+            assert!(hand <= keep && exiled == 0, "keep {keep}: {hand} {exiled}");
+        }
+    }
+
+    #[test]
+    fn hostile_negotiations_gives_the_opponents_pile_and_bins_the_other_then_loses_3() {
+        for (face_up_pile, takes) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            let (life, [milled, hand, graveyard, exile]) =
+                hostile_negotiations_pick(face_up_pile, takes);
+            assert_eq!((life, milled, hand, graveyard, exile), (-3, 6, 3, 4, 0));
+        }
+    }
+
+    #[test]
+    fn hostile_negotiations_shows_the_opponent_only_the_turned_up_pile() {
+        use managym::agent::observation::{CardData, Observation};
+        let mut s = auto_setup(&["Hostile Negotiations"]);
+        cast(&mut s, "Hostile Negotiations");
+        let known = |s: &Scenario| -> usize {
+            s.game()
+                .known_decklist(PlayerId(1))
+                .unwrap()
+                .known_main
+                .values()
+                .sum()
+        };
+        let before = known(&s);
+        crate::support::play::resolve_top(&mut s);
+        let in_exile =
+            |cards: &[CardData]| cards.iter().filter(|c| c.zone == ZoneType::Exile).count();
+        let waiting = Observation::for_player(s.game(), PlayerId(1));
+        assert_eq!(in_exile(&waiting.opponent_cards), 0);
+        assert_eq!(known(&s), before);
+
+        choose_mode(&mut s, 0);
+        assert_eq!(known(&s) - before, 3, "only the turned-up pile is learned");
+        let theirs = Observation::for_player(s.game(), PlayerId(1));
+        let mine = Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(in_exile(&theirs.opponent_cards), 3);
+        assert_eq!(in_exile(&mine.agent_cards), 6);
+    }
+
+    /// Ruling 22685b6885f6: a four-card library makes piles of 3 and 1; the
+    /// controller may turn either face up and the opponent takes either (mode 0 is the turned-up pile).
+    #[test]
+    fn hostile_negotiations_with_four_cards_makes_piles_of_three_and_one() {
+        for (turn, takes, hand) in [(0, 0, 3), (0, 1, 1), (1, 0, 1), (1, 1, 3)] {
+            let mut s = short_library(4);
+            cast(&mut s, "Hostile Negotiations");
+            let hand_before = s.zone_size(0, ZoneType::Hand);
+            let exile_before = s.zone_size(0, ZoneType::Exile);
+            crate::support::play::resolve_top(&mut s);
+            choose_mode(&mut s, turn);
+            assert_eq!(s.zone_size(0, ZoneType::Exile) - exile_before, 4);
+            choose_mode(&mut s, takes);
+            drain(&mut s);
+            assert_eq!(
+                s.zone_size(0, ZoneType::Hand) - hand_before,
+                hand,
+                "turn {turn} takes {takes}"
+            );
+            assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+        }
+    }
+
+    /// Sampling the waiting seat resamples the hidden exiled cards and leaves
+    /// the pending pile choice pointing at them, so the sampled world still
+    /// settles with nothing stranded in exile (CR 406.3, CR 608.2c).
+    #[test]
+    fn hostile_negotiations_resamples_face_down_piles_and_still_settles() {
+        for stage in 0..2 {
+            for seed in 0..4u64 {
+                for takes in 0..2 {
+                    let mut s = auto_setup(&["Hostile Negotiations"]);
+                    cast(&mut s, "Hostile Negotiations");
+                    let hand = s.zone_size(0, ZoneType::Hand);
+                    crate::support::play::resolve_top(&mut s);
+                    if stage == 1 {
+                        choose_mode(&mut s, 0);
+                    }
+                    assert_eq!(s.zone_size(0, ZoneType::Exile), 6);
+                    s.game_mut().determinize(PlayerId(1), seed).unwrap();
+                    assert_eq!(s.zone_size(0, ZoneType::Exile), 6);
+                    if stage == 0 {
+                        choose_mode(&mut s, 0);
+                    }
+                    choose_mode(&mut s, takes);
+                    drain(&mut s);
+                    assert_eq!(
+                        s.zone_size(0, ZoneType::Exile),
+                        0,
+                        "stage {stage} seed {seed}"
+                    );
+                    assert_eq!(s.zone_size(0, ZoneType::Hand) - hand, 3);
+                    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 4);
+                }
+            }
+        }
+    }
+
+    /// CR 608.2c: the two piles are separate exile batches, so Laelia's
+    /// "one or more cards are put into exile from your library" fires once per
+    /// batch (two counters), not once for the whole spell or once per card.
+    #[test]
+    fn hostile_negotiations_triggers_laelia_once_per_pile() {
+        use crate::support::inspect::counters_of;
+        use managym::state::permanent::CounterKind;
+        let mut s = auto_setup(&["Hostile Negotiations", "Laelia, the Blade Reforged"]);
+        let laelia = s.force_permanent_on_battlefield(0, "Laelia, the Blade Reforged");
+        cast(&mut s, "Hostile Negotiations");
+        crate::support::play::resolve_top(&mut s);
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 0);
+        drain(&mut s);
+        assert_eq!(counters_of(&s, laelia, CounterKind::PlusOnePlusOne), 2);
+    }
+
+    /// Both pile choices announce their own stage to the choosing seat.
+    #[test]
+    fn hostile_negotiations_pile_choices_carry_their_stage() {
+        let mut s = auto_setup(&["Hostile Negotiations"]);
+        cast(&mut s, "Hostile Negotiations");
+        crate::support::play::resolve_top(&mut s);
+        let stage = |s: &Scenario, seat: usize| {
+            s.game()
+                .decision_context(PlayerId(seat))
+                .map(|context| context.stage)
+        };
+        assert_eq!(stage(&s, 0).as_deref(), Some("turn_pile_face_up"));
+        choose_mode(&mut s, 0);
+        assert_eq!(stage(&s, 1).as_deref(), Some("choose_pile"));
+    }
+}
