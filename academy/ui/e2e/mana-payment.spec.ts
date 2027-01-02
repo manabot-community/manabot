@@ -184,10 +184,72 @@ for (const [mode, deck] of [
     await page.getByTestId('action-option').filter({ hasText: 'Keep hand' }).click();
     const actions = page.getByTestId('action-option');
     await actions.filter({hasText: 'Play Island'}).first().click();
-    const tap = actions.filter({hasText: 'Tap Island for mana'});
+    const tap = actions.filter({hasText: 'Tap Island for {U}'});
     await expect(tap).toBeEnabled();
     await page.reload();
     await tap.click();
     await expect(tap).toHaveCount(0);
+    if (mode === 'Only when usable') {
+      const mana = page.locator('[data-plate-side=you]').getByTestId('mana-pool');
+      await expect(mana).toContainText('Floating: 1 {U}');
+      await actions.filter({hasText: 'Cast Consider'}).first().click();
+      await expect(mana).toHaveText('No floating mana');
+      await expect(page.getByTestId('game-log')).toContainText('Cast Consider');
+    }
   });
 }
+
+test('Omashu City offers mana and sacrifice separately at priority', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.routeWebSocket('**/ws/play', socket => {
+    const server = socket.connectToServer();
+    socket.onMessage(message => {
+      if (typeof message !== 'string') { server.send(message); return; }
+      const payload = JSON.parse(message);
+      if (payload.type === 'new_game') {
+        payload.config = {
+          hero_deck: { 'Omashu City': 1, Forest: 7, 'Llanowar Elves': 4 },
+          villain_deck: { Mountain: 20 }, villain_type: 'passive', seed: 0,
+          mana_floats: 'usable',
+        };
+      }
+      server.send(JSON.stringify(payload));
+    });
+  });
+  await page.goto(SETUP);
+  await expect(page.getByTestId('connection-badge')).toHaveText('connected');
+  await page.getByRole('button', { name: 'Start game', exact: true }).click();
+  await rail(page, 'Keep hand').click();
+  await rail(page, 'Play Omashu City').click();
+  for (let i = 0; i < 4; ++i) {
+    await rail(page, 'Play Forest').first().click();
+    if (i < 3) {
+      await expect(rail(page, 'Cast Llanowar Elves').first()).toBeEnabled();
+      await page.keyboard.press('F6');
+    }
+  }
+  const draw = 'Activate Omashu City: {4}, {T}, Sacrifice this: Draw a card';
+  const tap = 'Tap Omashu City for {R}/{G}';
+  await expect(rail(page, 'Sacrifice this: Draw a card')).toHaveAccessibleName(draw);
+  await expect(rail(page, 'Tap Omashu City')).toHaveAccessibleName(tap);
+  const city = page.locator('.board [data-testid=board-card][data-card-name="Omashu City"]');
+  await expect(city).toHaveAccessibleName(/Sacrifice this: Draw a card.*Tap Omashu City/);
+  await city.hover();
+  await expect(page.getByTestId('inspect-activation')).toHaveText([
+    /Activate Omashu City: .*Sacrifice this: Draw a card/, /Tap Omashu City for .*R.*G/,
+  ]);
+  await city.click();
+  const menu = page.getByTestId('card-menu');
+  await expect(menu.getByRole('menuitem', { name: draw })).toBeVisible();
+  const box = (await menu.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(800);
+  expect(box.x + box.width).toBeLessThanOrEqual(1280);
+  await menu.getByRole('menuitem', { name: tap }).click();
+  await rail(page, 'Add {G}').click();
+  const pool = page.locator('[data-plate-side=you]').getByTestId('mana-pool');
+  await expect(pool).toContainText('Floating: 1 {G}');
+  await rail(page, 'Cast Llanowar Elves').first().click();
+  await expect(pool).toHaveText('No floating mana');
+  await expect(city).toHaveAccessibleName(/tapped/i);
+  await expect(page.getByTestId('game-log')).toContainText('Cast Llanowar Elves');
+});

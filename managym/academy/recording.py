@@ -9,7 +9,7 @@ ReadCache validates once per persisted revision.
 
 from bisect import bisect_right
 from collections import OrderedDict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 import json
@@ -274,10 +274,70 @@ def step_matches(
     ):
         return False
     actions = academy_actions(observation, human_seat)
+    index = event["action"]
+    if not 0 <= index < len(actions):
+        return False
+    if actions[index]["description"] == event["action_description"]:
+        return True
+    stored = event.get("actions", [])
     return (
-        0 <= event["action"] < len(actions)
-        and actions[event["action"]]["description"] == event["action_description"]
+        index < len(stored)
+        and stored[index]["description"] == event["action_description"]
+        and _old_activation(stored[index], actions[index])
     )
+
+
+def _has_old_labels(event: Mapping[str, Any]) -> bool:
+    return any(
+        row.get("description", "").startswith("Activate ability: ")
+        or row.get("description", "").endswith(" for mana")
+        for row in event.get("actions", ())
+    )
+
+
+def _old_activation(stored: dict[str, Any], current: dict[str, Any]) -> bool:
+    """Recognize only the old source-only label at the same native action and focus."""
+    if stored["type"] != current["type"] or stored["focus"] != current["focus"]:
+        return False
+    label = stored["description"]
+    if stored["type"] == "PRIORITY_ACTIVATE_ABILITY" and label.startswith(
+        "Activate ability: "
+    ):
+        name = label.removeprefix("Activate ability: ")
+        return current["description"].startswith(f"Activate {name}: ")
+    if stored["type"] == "TAP_FOR_COST" and label.endswith(" for mana"):
+        return current["description"].startswith(label.removesuffix("mana") + "{")
+    return False
+
+
+def label_activation(beat: dict[str, Any], steps: Iterable[Mapping[str, Any]]) -> None:
+    """Name the public stack entry from the offer that started its announcement.
+
+    Targets and costs can separate the activation from its stack event. Only
+    attach text to a source already identified on this viewer's own track.
+    """
+    kind = beat["kind"]
+    source = kind["source"]
+    labels = beat.get("labels") or {}
+    name = labels.get("objects", {}).get(f"{source['entity']}:{source['incarnation']}")
+    if not name:
+        return
+    for step in steps:
+        if not step.get("actions"):
+            return
+        action = step["actions"][step["action"]]
+        context = step["observation"].get("decision_context") or {}
+        if (
+            action["type"] == "PRIORITY_ACTIVATE_ABILITY"
+            and action["focus"][:1] == [source["entity"]]
+            and step["observation"]["agent"]["player_index"] == kind["controller"]
+        ):
+            label = action["description"].removeprefix("Activate ")
+            if label.startswith((f"{name}: ", f"{name} [", f"ability of {name}: ")):
+                labels["stacks"][str(kind["stack"])] = label
+                return
+        if context.get("stage") not in ANNOUNCING_STAGES:
+            return
 
 
 def recorded_build(world_json: str) -> str:
@@ -304,7 +364,7 @@ class ReplayedViews:
 
     def __init__(self, attempt: RetainedAttempt, human_seat: int) -> None:
         self.trace = attempt.trace
-        self.events: list[dict[str, Any]] = attempt.trace["events"]
+        self.events: list[dict[str, Any]] = list(attempt.trace["events"])
         self.final = attempt.trace["final_observation"]
         self.human_seat = human_seat
         self.seat_swaps: tuple[int, ...] = tuple(attempt.trace.get("seat_swaps") or ())
@@ -395,6 +455,22 @@ class ReplayedViews:
         self._keep(acting if actor == seat else None, acting, env, seat, index)
         if not step_matches(observation, event, seat):
             raise ValueError("the action differs")
+        # Upgrade the in-memory view only, after the walker has verified this
+        # position. Retain the recorded offer IDs and the original commands.
+        if _has_old_labels(event):
+            actions = academy_actions(observation, seat)
+            row = self.events[index] = {**event, "actions": deepcopy(event["actions"])}
+            if event.get("decision"):
+                row["decision"] = deepcopy(event["decision"])
+            offers = (row.get("decision") or {}).get("frame", {}).get("offers", [])
+            by_id = {offer["id"]: offer for offer in offers}
+            for i, (old, current) in enumerate(zip(row["actions"], actions)):
+                if _old_activation(old, current):
+                    old["description"] = current["description"]
+                    if i == row["action"]:
+                        row["action_description"] = current["description"]
+                    if offer := by_id.get(i):
+                        offer["label"] = offer["confirm_label"] = current["description"]
 
     def _keep(
         self,
@@ -484,6 +560,32 @@ class Recording:
                     beat for event in events for beat in event.get("presentation", [])
                 ]
             }
+        if self.views:
+            # Historical offers must be readable even in the review index,
+            # before opening a board. Current recordings stay lazy.
+            last = next(
+                (i for i in reversed(range(len(events))) if _has_old_labels(events[i])),
+                None,
+            )
+            if last is not None:
+                self.views.board(last)
+                events = self.views.events
+                tracks = deepcopy(tracks)
+                self.payload = {
+                    **payload,
+                    "events": events,
+                    "presentation_tracks": tracks,
+                }
+                by_revision = {
+                    e["revision"]: i for i, e in enumerate(events) if "revision" in e
+                }
+                for track in tracks.values():
+                    for beat in track:
+                        index = by_revision.get(beat["from_revision"])
+                        if index is not None and beat["kind"]["kind"] == "activated":
+                            label_activation(
+                                beat, (events[i] for i in range(index, -1, -1))
+                            )
         self.tracks = {
             int(viewer): [PresentationEvent.model_validate(beat) for beat in track]
             for viewer, track in tracks.items()
@@ -737,7 +839,15 @@ class Recording:
             self._narrations[index] = narrate_move(
                 self._board(Position("", "choice", index), seat),
                 self._board(Position("", "consequences", index), seat),
-                [event.kind.model_dump(mode="json") for event in events],
+                [
+                    {
+                        **event.kind.model_dump(mode="json"),
+                        "label": event.labels.stacks.get(str(event.kind.stack)),
+                    }
+                    if event.kind.kind == "activated" and event.labels
+                    else event.kind.model_dump(mode="json")
+                    for event in events
+                ],
                 own_steps(self.payload["events"], index, seat_swaps=self.seat_swaps)
                 if self.payload["events"][index].get("actor") == "hero"
                 else (),
@@ -1186,6 +1296,8 @@ def narrate_move(
                 f"Cast {spell or 'a spell'}"
                 + (f", targeting {_listed(targets)}" if targets else "")
             )
+        elif kind["kind"] == "activated" and kind.get("label"):
+            phrases.append(f"Activate {kind['label']}")
         elif kind["kind"] == "attack_group":
             attackers = [n for a in kind["attackers"] if (n := name({"id": a}))]
             phrases.append(f"Attack with {_listed(attackers) or 'creatures'}")
@@ -1287,6 +1399,8 @@ def _resolved_mana_tap(
         if tap_chosen.startswith("Activate ability: "):
             name = tap_chosen.removeprefix("Activate ability: ")
             return f"Activate {name} for {added}"
+        if tap_chosen.startswith("Activate "):
+            return f"{tap_chosen} → {added}"
         if source_label:
             return f"Tap {source_label} for {added}"
     return color_chosen or tap_chosen

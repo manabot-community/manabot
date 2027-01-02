@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ManaText from '$lib/board/ManaText.svelte';
   /**
    * Replay: any saved game on the board, finished or not, read-only, with a
    * transport bar where live play has its input and the decision strip under
@@ -1004,7 +1005,7 @@
         <ol class="compare-options">
           <li class="top">
             <div class="compare-row">
-              <span class="compare-label">{topOption.label}</span>
+              <span class="compare-label" title={topOption.label}><ManaText text={topOption.label} size={13} /></span>
               <span class="compare-nums type-caption">
                 {#if topOption.probability !== null}<span class="text-ink font-medium">{Math.round(topOption.probability * 100)}%</span>{/if}
                 {#if topOption.afterScore !== null}<span class="text-ink-3">→ {Math.round(topOption.afterScore * 100)}%</span>{/if}
@@ -1014,7 +1015,7 @@
           </li>
           <li>
             <div class="compare-row">
-              <span class="compare-label">{playedOption.label}</span>
+              <span class="compare-label" title={playedOption.label}><ManaText text={playedOption.label} size={13} /></span>
               <span class="compare-nums type-caption">
                 {#if playedOption.probability !== null}<span class="text-ink font-medium">{Math.round(playedOption.probability * 100)}%</span>{/if}
                 {#if playedOption.afterScore !== null}<span class="text-ink-3">→ {Math.round(playedOption.afterScore * 100)}%</span>{/if}

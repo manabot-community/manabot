@@ -14,6 +14,7 @@
 
   interface Props extends InspectSubject {
     castTerms?: string[];
+    activations?: string[];
     /** The name of the attacker this permanent blocks. */
     blocks?: string | null;
     /** Possessive name of the player this permanent entered under when control changed (e.g. "your", "Opponent's"). */
@@ -23,7 +24,7 @@
     art?: number;
   }
 
-  let { name, text, permanent, card, faceRef, artRef: subjectArtRef, castTerms = [], blocks = null, enteredUnder = null, playerName, art = 128, ability = false }: Props = $props();
+  let { name, text, permanent, card, faceRef, artRef: subjectArtRef, castTerms = [], activations = [], blocks = null, enteredUnder = null, playerName, art = 128, ability = false }: Props = $props();
 
   const object = $derived(permanent ?? card);
   const face = $derived(ability ? null : cardFace(faceRef ?? cardRef(name, object, 'face')));
@@ -54,6 +55,9 @@
       {/each}
     </p>
   {/if}
+  {#each activations as label}
+    <p class="state" data-testid="inspect-activation"><ManaText text={label} /></p>
+  {/each}
   {#if text}<p class="text" data-testid="card-rules-text"><ManaText text={text} size={14} /></p>{/if}
   {#if printedDefense != null}<p class="state">Starting defense {printedDefense}</p>{/if}
   {#if printedLoyalty != null}<p class="state">Starting loyalty {printedLoyalty}</p>{/if}

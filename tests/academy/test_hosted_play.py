@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import closing
+from copy import deepcopy
 from dataclasses import replace
 import hashlib
 import json
@@ -14,8 +15,10 @@ import pytest
 
 import managym
 from managym.academy import deck_pools, server, trace as trace_store
+from managym.academy.attempts import RetainedAttempt
 from managym.academy.deck_pools import DeckPool, NamedDeck, set_deck_pools
 from managym.academy.opponent import build_policy_registry, set_policy_registry
+from managym.academy.recording import Recording
 from managym.policy import (
     PolicyDecision,
     PolicyDescriptor,
@@ -217,6 +220,9 @@ def test_hosted_play_enforces_random_limited_decks_and_default_bot(hosted_env) -
         assert msg["opponent"]["sha256"] == best_id
         assert msg["setup"]["decklists"] == "open"
         assert msg["setup"]["hosted_mode"] == "neural"
+        assert msg["setup"]["mana_floats"] == "usable"
+        game = server.LIVE_GAMES[game_id].game
+        assert game.trace.config.to_rust().mana_floats == ("usable", "off")
         assert msg["mirror"] is None
         assert msg["setup"]["hero_deck_pool"] == "pool:held-out"
         assert msg["setup"]["villain_deck_pool"] == "pool:held-out"
@@ -327,6 +333,37 @@ def _start(ws, **config):
     return settled_message(ws)
 
 
+def test_hosted_priority_tap_funds_a_spell(hosted_env) -> None:
+    client, _ = hosted_env
+    with client.websocket_connect("/ws/play") as ws:
+        message = _start(
+            ws,
+            human_seat=0,
+            mana_floats="off",
+            mana_payment="auto",
+            deck_import={
+                "hero": {"source": "4 Island\n4 Consider\n", "filename": "islands.txt"}
+            },
+            villain_deck="pool:held-out?colors=U",
+        )
+        # Any seven cards from this library include both an Island and Consider.
+        for label in (
+            "Keep hand",
+            "Play Island",
+            "Tap Island for {U}",
+            "Cast Consider",
+        ):
+            frame = play_frame(message)
+            if label == "Cast Consider":
+                assert frame["projection"]["agent"]["mana"][1] == 1
+            offer = next(o for o in frame["offers"] if o["label"] == label)
+            send_offer(ws, message, offer["id"])
+            message = settled_message(ws)
+        after = play_frame(message)
+        assert not any(after["projection"]["agent"]["mana"])
+        assert after["action_space"] != "PAY_OR_NOT"
+
+
 def test_hosted_tracker_shows_open_list_but_review_export_waits_for_game_over(
     hosted_env,
 ) -> None:
@@ -346,6 +383,8 @@ def test_hosted_tracker_shows_open_list_but_review_export_waits_for_game_over(
             },
         )
         assert message["setup"]["decklists"] == "open"
+        game = server.LIVE_GAMES[message["game"]].game
+        assert game.trace.config.to_rust().mana_floats == ("off", "usable")
         view = play_frame(message)["projection"]
         opponent = view["opponent"]
         assert not opponent["hand"]
@@ -412,7 +451,11 @@ def test_sample_review_and_hosted_play_on(hosted_env, monkeypatch) -> None:
     assert human["kind"] == "human" and human["deck"] == "TLA Trophy · BRG · 8d284f07"
     assert human["name"] == "You" and human["player_id"] == "human:local"
     choices = [p for p in recording["positions"] if p["kind"] == "choice"]
-    decision = choices[len(choices) // 2]
+    decision = next(p for p in choices if p["event"] == 71)
+    assert (
+        decision["label"]
+        == "Activate Omashu City: {4}, {T}, Sacrifice this: Draw a card"
+    )
     assert decision["event"] > 0
     position = client.get(f"/api/traces/{trace_id}/positions/{decision['key']}").json()
     source = {"trace_id": trace_id, "event": decision["event"]}
@@ -424,6 +467,7 @@ def test_sample_review_and_hosted_play_on(hosted_env, monkeypatch) -> None:
         assert reply["game"] != trace_id
         assert reply["opponent"]["sha256"] == registry.descriptor("manabot").id
         assert reply["setup"]["decklists"] == recording["decklists"] == "closed"
+        assert reply["setup"]["mana_floats"] == "off"
         assert reply["setup"]["villain_deck"] == "pool:held-out"
         assert "deck_import" not in reply["setup"]
         # The frozen sample and the live game can use different catalog IDs.
@@ -436,6 +480,25 @@ def test_sample_review_and_hosted_play_on(hosted_env, monkeypatch) -> None:
 
     monkeypatch.setenv("ACADEMY_MODE", "full")
     assert client.get("/api/sample-review").json() == sample
+
+
+def test_review_upgrades_source_only_activation_on_verified_replay() -> None:
+    sample = server._load_sample_review().recording
+    original = sample.payload["events"][71]
+    event = deepcopy(original)
+    old = "Activate ability: Omashu City"
+    event["actions"][event["action"]]["description"] = event["action_description"] = old
+    offer = event["decision"]["frame"]["offers"][event["action"]]
+    offer["label"] = offer["confirm_label"] = old
+    trace = {**sample.payload, "events": list(sample.payload["events"])}
+    trace["events"][71] = event
+    attempt = RetainedAttempt(trace, json.dumps({"content_digest": "another-catalog"}))
+    recording = Recording("old", trace, attempt)
+    assert (
+        recording.metadata(recording.by_key["choice:71"])["label"]
+        == original["action_description"]
+    )
+    assert offer["label"] == old
 
 
 def test_sample_review_replays_human_game_without_history_or_policy(

@@ -243,12 +243,6 @@ impl Game {
                         amount,
                     ));
                 }
-                let zone = ability.zone;
-                if ability.effects.modes().is_none() {
-                    self.card_abilities(*object, 0)
-                        .filter(|other| other.zone == zone && !other.scavenge)
-                        .nth(1)?;
-                }
                 Some(format!(
                     "Activate {}: {}",
                     self.observed_object_name(*object),
@@ -592,16 +586,6 @@ impl Game {
                     ));
                 }
                 if !ability.has_grantor_cost() {
-                    if ability.effects.modes().is_none() {
-                        view.activated_abilities
-                            .iter()
-                            .filter(|other| {
-                                other.loyalty_cost().is_none()
-                                    && !other.is_simple_mana_tap()
-                                    && !other.has_grantor_cost()
-                            })
-                            .nth(1)?;
-                    }
                     let name = self.observed_object_name(self.permanent_object(*permanent)?);
                     return Some(format!("Activate {name}: {}", activated_ability_description(
                         &crate::cards::tokens::public_activation(&ability.ability)
@@ -656,16 +640,7 @@ impl Game {
                 let name = self.observed_object_name(self.permanent_object(*permanent)?);
                 Some(format!("Tap {name} to pay {}", tap_payments_text(options)))
             }
-            // A fixed source tapped while an announced or resolution mana cost is paid.
-            Action::TapForMana { player, permanent }
-                if (self.state.suspended_decision.is_none()
-                    && matches!(self.paying(), Some((_, _, CostComponent::Mana { .. }))))
-                    || matches!(
-                        self.state.suspended_decision.as_ref().map(|s| &s.decision),
-                        Some(Decision::Payment(payment))
-                            if matches!(payment.owed.first(), Some(CostComponent::Mana { .. }))
-                    ) =>
-            {
+            Action::TapForMana { player, permanent } => {
                 let name = self.observed_object_name(self.permanent_object(*permanent)?);
                 let mut output = self.fixed_tap(*permanent)?.mana;
                 output.scale(self.tap_multiplier(*player, *permanent));

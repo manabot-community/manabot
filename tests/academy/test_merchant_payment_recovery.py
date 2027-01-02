@@ -69,7 +69,7 @@ def test_merchant_payment_reconnect_vector_and_fork(
                         (
                             o
                             for o in frame.offers
-                            if o.label == "Activate ability: The Cabbage Merchant"
+                            if o.label.startswith("Activate The Cabbage Merchant: ")
                         ),
                         None,
                     )

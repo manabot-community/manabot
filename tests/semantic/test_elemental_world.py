@@ -361,7 +361,7 @@ def test_retained_professor_offer_completes_payment_and_replays_exactly() -> Non
         branch = env.clone_env()
         for choice in (
             "Cast Gnarled Professor",
-            "Activate ability: Prophetic Prism",
+            "Activate Prophetic Prism: {1}, {T}: Add one mana of any color",
             "Pay the cost",
             "Pay the cost",
         ):

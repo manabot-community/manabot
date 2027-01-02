@@ -258,12 +258,12 @@
                   data-testid={entry.passes ? 'pass-run' : 'log-entry'} data-actor={entry.actor}>
                   <button type="button" aria-current={isCurrent ? 'true' : undefined} data-cursor-source={isSource || undefined}
                     data-move={isJump ? jumpId : undefined} data-history-seq={entry.boardSeq ?? undefined}
-                    title={isJump && !entry.passes ? entry.segments.map(segment => segment.text).join('') : undefined}
+                    title={!entry.passes ? entry.segments.map(segment => segment.text).join('') : undefined}
                     onclick={() => (isJump ? onjump!(jumpId, entry.boardSeq) : onselectline!(entry))}>
                     {#if isJump}
                       <span class="gutter" aria-hidden="true" title={at === 0 && turn.owner ? `Turn ${turn.turn ?? ''}, ${turn.owner}` : undefined}>{at === 0 ? turn.turn ?? '·' : ''}</span>
                       <span class="who" class:repeat={!entry.passes && prevWho === entry.who}>{entry.passes ? '' : entry.who}</span>
-                      <span class="what">{#if entry.passes}passed {entry.passes.map(part => `${part.who}${part.count > 1 ? ` ×${part.count}` : ''}`).join(', ')}{:else}{@render lineSegments(entry, false)}{#if entry.count > 1}<span class="times">&nbsp;×{entry.count}</span>{/if}{/if}</span>
+                      <span class="what" class:activation={entry.segments[0]?.text === 'Activate '}>{#if entry.passes}passed {entry.passes.map(part => `${part.who}${part.count > 1 ? ` ×${part.count}` : ''}`).join(', ')}{:else}{@render lineSegments(entry, false)}{#if entry.count > 1}<span class="times">&nbsp;×{entry.count}</span>{/if}{/if}</span>
                       {#if mark}{@const same = mark.agreed === mark.of}
                         <span class="reading">
                           <span class="mark type-caption" data-testid="move-mark" data-same={same} data-agreed={mark.agreed} data-of={mark.of}>{markText(mark)}</span>
@@ -586,7 +586,7 @@
             {:else}
               <kbd class:hidden-key={placed.number > 9}>{placed.number}</kbd>
             {/if}
-            <span class="label" title={recording ? choiceText : undefined}>{#if isChosen(placed)}<span class="check" aria-hidden="true">✓ </span>{/if}<ManaText text={choiceText} />{#if !recording && evidence?.heading && choosers(placed)}<span class="who-chose type-caption" aria-hidden="true" data-testid="offer-choosers">{choosers(placed)}</span>{/if}</span>
+            <span class="label" title={choiceText}>{#if isChosen(placed)}<span class="check" aria-hidden="true">✓ </span>{/if}<ManaText text={choiceText} />{#if !recording && evidence?.heading && choosers(placed)}<span class="who-chose type-caption" aria-hidden="true" data-testid="offer-choosers">{choosers(placed)}</span>{/if}</span>
             {#if recording && evidence?.heading && choosers(placed)}<span class="who-chose type-caption" aria-hidden="true" data-testid="offer-choosers">{choosers(placed)}</span>{/if}
             {#if estimateOf(placed) !== undefined}<span class="estimate" aria-hidden="true" data-testid="offer-estimate" title="Estimate after this choice, 0–100 from your seat: the next decision's reading, in a world re-dealt from what you knew">{formatScore(estimateOf(placed)!)}</span>{/if}
             {#if recordedP(placed) !== undefined}
@@ -686,6 +686,8 @@
   .row .label { flex: 1; min-width: 0; font: 16px/24px var(--font-serif); overflow-wrap: break-word; }
   /* Reviewing, a choice keeps one line like its move, so the bounded list shows several; the whole choice is its title. */
   .recording .row .label { font-size: 14px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .recording .row[data-action-type="PRIORITY_ACTIVATE_ABILITY"] .label,
+  .recording .row[data-action-type="TAP_FOR_COST"] .label { white-space: normal; }
   .recording .row .who-chose { flex: none; margin-left: 0; }
   .hidden-key { visibility: hidden; }
   .log { flex: 1 1 220px; min-height: 120px; display: flex; flex-direction: column; }
@@ -741,6 +743,7 @@
   .recording .move.jump .who { flex: none; width: 44px; margin-right: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .recording .move.jump .who.repeat { visibility: hidden; }
   .recording .move.jump .what { flex: 1 1 5em; min-width: 5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .recording .move.jump .what.activation { white-space: normal; }
   /* Marks never squeeze the move away: in a narrow rail they wrap under it, kept to the right. */
   .recording .move.jump .reading, .recording .move.jump .shown { margin-left: auto; }
   /* An analysis's reading of your move: neutral ink, never a grade. */

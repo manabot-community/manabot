@@ -22,7 +22,7 @@ def _setup(
 ) -> tuple[GameSession, ExperienceFrame]:
     config: dict[str, Any] = {
         "hero_deck": {
-            "Kyoshi Village": 4,
+            **dict.fromkeys(lands, 4),
             "Plains": 28,
             spell: 8,
         },
@@ -180,3 +180,64 @@ def test_priority_dual_land_float_narrates_resolved_color_not_raw_offer(
     resolved = consequences[tap_index + 1]
     assert recording.metadata(resolved)["label"] == "Tap Kyoshi Village for {W}"
     assert recording.read(resolved.key)["description"] == "Tap Kyoshi Village for {W}"
+
+
+def test_omashu_priority_offers_and_spends_the_chosen_color(tmp_path: Path) -> None:
+    session, frame = _setup(
+        tmp_path,
+        ["Omashu City"] + ["Plains"] * 4,
+        spell="Llanowar Elves",
+        mana_floats="usable",
+    )
+    offers = {offer.label: offer for offer in frame.offers}
+    draw = offers["Activate Omashu City: {4}, {T}, Sacrifice this: Draw a card"]
+    tap = offers["Tap Omashu City for {R}/{G}"]
+    assert tap.focus == draw.focus and tap.id != draw.id
+    modal = _choose(session, frame, tap)
+    green = next(offer for offer in modal.offers if offer.label == "Add {G}")
+    funded = _choose(session, modal, green)
+    assert funded.projection.agent.mana[4] == 1
+    cast = next(
+        offer for offer in funded.offers if offer.label == "Cast Llanowar Elves"
+    )
+    payment = _choose(session, funded, cast)
+    assert payment.action_space == "PAY_OR_NOT"
+    pay = next(offer for offer in payment.offers if offer.label == "Pay the cost")
+    after = _choose(session, payment, pay)
+    assert not any(after.projection.agent.mana)
+    assert any(
+        p.name == "Omashu City" and p.tapped for p in after.projection.agent.battlefield
+    )
+    assert not any(
+        p.tapped for p in after.projection.agent.battlefield if p.name == "Plains"
+    )
+
+
+def test_omashu_sacrifice_names_the_activation_in_history(tmp_path: Path) -> None:
+    session, frame = _setup(
+        tmp_path, ["Omashu City"] + ["Plains"] * 4, mana_floats="usable"
+    )
+    draw = next(offer for offer in frame.offers if "Sacrifice this" in offer.label)
+    payment = _choose(session, frame, draw)
+    pay = next(offer for offer in payment.offers if offer.label == "Pay the cost")
+    _choose(session, payment, pay)
+    assert session.trace is not None
+    for track in session.trace.presentation_tracks.values():
+        event = next(beat for beat in track if beat["kind"]["kind"] == "activated")
+        stack = str(event["kind"]["stack"])
+        assert event["labels"]["stacks"][stack] == draw.label.removeprefix("Activate ")
+
+
+def test_floating_mana_empties_at_the_next_step(tmp_path: Path) -> None:
+    session, frame = _setup(
+        tmp_path,
+        ["Plains", "Plains"],
+        mana_floats="usable",
+    )
+    tap = next(offer for offer in frame.offers if offer.label == "Tap Plains for {W}")
+    floated = _choose(session, frame, tap)
+    assert floated.projection.agent.mana[0] == 1
+    passed = next(offer for offer in floated.offers if offer.label == "Pass priority")
+    later = _choose(session, floated, passed)
+    assert later.projection.turn.step != floated.projection.turn.step
+    assert not any(later.projection.agent.mana)

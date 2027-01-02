@@ -20,7 +20,7 @@ from managym.academy import server, trace as trace_store
 from managym.experience import ExperienceFrame, InteractionOffer
 from tests.academy.socket_messages import settled_message
 
-CITADEL = "Activate ability: Tarnished Citadel"
+CITADEL = "Activate Tarnished Citadel: {T}: Add one mana of any color. Deal 3 damage to you"
 
 
 def _command(

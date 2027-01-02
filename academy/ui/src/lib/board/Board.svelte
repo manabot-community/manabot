@@ -1170,7 +1170,7 @@
     if (offers.length === 1) { act(offers[0]); return; }
     opener = element;
     const rect = at ?? element.getBoundingClientRect();
-    menuAt = { title, offers, x: Math.max(8, Math.min(rect.left, window.innerWidth - 300)), y: rect.bottom + 6 > window.innerHeight - 160 ? Math.max(8, rect.top - 8 - 36 * offers.length - 30) : rect.bottom + 6 };
+    menuAt = { title, offers, x: Math.max(8, Math.min(rect.left, window.innerWidth - 328)), y: rect.bottom + 6 > window.innerHeight - 160 ? Math.max(8, rect.top - 8 - 36 * offers.length - 30) : rect.bottom + 6 };
   }
 
   // Inspect opens only when asked: after the pointer rests on a card for a
@@ -1262,6 +1262,14 @@
     scope: inspectScope, stack: board.stack, permanents, cards, historyScope, history, offered,
   }));
   const shownPermanent = $derived(shown?.permanent);
+  const activations = $derived.by(() => {
+    const id = shownPermanent?.id ?? shown?.card?.id;
+    if (id === undefined || activeCursor !== null) return [];
+    return view.list.filter(({ offer }) =>
+      (offer.action_type === 'PRIORITY_ACTIVATE_ABILITY' || offer.action_type === 'TAP_FOR_COST')
+      && (offer.focus[0] === id || offer.aliases?.some(alias => alias.kind === 'object' && alias.id.entity === id))
+    ).map(({ offer }) => offerText(offer));
+  });
   const blocks = $derived(shownPermanent?.blocking !== undefined ? boardNames.get(shownPermanent.blocking) ?? null : null);
 
   function previewDecisionCard(entityId: number | null, element: HTMLElement | null): void {
@@ -1789,7 +1797,7 @@
     </p>
     {#if activeCursorReading}
       <p class="turn cursor-reading" data-testid="turn-number" data-cursor={cursor} title={activeCursorReading}>
-        <span class="cursor-text" data-testid="cursor-reading">{activeCursorReading}</span><span class="cursor-sep" aria-hidden="true">&nbsp;·&nbsp;</span><button type="button" class="esc-now" data-testid="cursor-now" onclick={clearActiveCursor}>Esc for now</button>
+        <span class="cursor-text" title={activeCursorReading} data-testid="cursor-reading">{@render caption(activeCursorReading)}</span><span class="cursor-sep" aria-hidden="true">&nbsp;·&nbsp;</span><button type="button" class="esc-now" data-testid="cursor-now" onclick={clearActiveCursor}>Esc for now</button>
       </p>
     {:else}
       <p class="turn">{turnNotes}</p>
@@ -2176,7 +2184,7 @@
     {#each view.tray as item (item.placed.offer.id)}
       {#if item.name}
         <div class="tray-card" style:width={`${trayCard}px`}>
-          <span class="type-caption tray-caption" title={offerText(item.placed.offer)}><ManaText text={offerText(item.placed.offer)} size={12} /></span>
+          <span class="type-caption tray-caption" class:activation={item.placed.offer.verb === 'activate'} title={offerText(item.placed.offer)}><ManaText text={offerText(item.placed.offer)} size={12} /></span>
           <BoardCard name={item.name} width={trayCard} offered={item.card ?? item.candidate} offers={[item.placed]} {live}
             onactivate={() => act(item.placed)}
             onpreview={element => previewTray(item, element)} />
@@ -2321,6 +2329,10 @@
       <span aria-hidden="true">{strip!.open ? '▾' : '▸'}</span> Decisions · {strip!.marks.filter(mark => mark.decision).length}
     </button>
   {/snippet}
+  {#snippet caption(text: string)}
+    <!-- Ellipsis removes whole inline boxes, so a clipped cost or effect ends at a word. -->
+    {#each text.split(' ') as word, i (i)}{#if i}{' '}{/if}<span class="word">{word}</span>{/each}
+  {/snippet}
   {#snippet walkBar(inline: boolean)}
     <div class="walk-bar" class:inline class:cadence={!replayWalk} data-testid="walk-bar" data-walking={isWalking} data-cursor={cursor ?? undefined}>
       <div class="walk-row">
@@ -2330,7 +2342,7 @@
           onmouseenter={() => { captionHovered = true; }}
           onmouseleave={() => { captionHovered = false; }}>
           {#if cursor !== null}
-            <span class="walk-text">{active.caption}</span>
+            <span class="walk-text">{@render caption(active.caption)}</span>
             {#if boardNotice}
               <span class="walk-note" data-testid={boardNotice.testid}> · {boardNotice.text}</span>
             {/if}
@@ -2420,10 +2432,10 @@
 
 {#if menuAt}
   <div class="menu" use:region role="menu" tabindex="-1" aria-label={`Choices for ${menuAt.title}`} bind:this={menuElement} data-testid="card-menu"
-    style:left={`${menuAt.x}px`} style:top={`${menuAt.y}px`}>
+    style:left={`${menuAt.x}px`} style:top={`${menuAt.y}px`} style:max-height={`calc(100dvh - ${menuAt.y + 8}px)`}>
     <p class="type-heading text-ink-2">{menuAt.title}</p>
     {#each menuAt.offers as placed (placed.offer.id)}
-      <button type="button" role="menuitem" onclick={() => act(placed)} data-offer-id={placed.offer.id}><kbd>{placed.number}</kbd><ManaText text={offerText(placed.offer)} size={13} /></button>
+      <button type="button" role="menuitem" title={offerText(placed.offer)} aria-label={offerText(placed.offer)} onclick={() => act(placed)} data-offer-id={placed.offer.id}><kbd>{placed.number}</kbd><span><ManaText text={offerText(placed.offer)} size={13} /></span></button>
     {/each}
     <button type="button" role="menuitem" class="cancel" onclick={closeMenu}><kbd>Esc</kbd>Cancel</button>
   </div>
@@ -2467,7 +2479,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrolling region must be reachable by keyboard) -->
   <section class="dock" aria-label="Inspect" data-testid="inspect-dock" tabindex="0">
     {#if shown}
-      <Inspect {...shown} {castTerms} {enteredUnder} {blocks} {playerName} art={72} />
+      <Inspect {...shown} {activations} {castTerms} {enteredUnder} {blocks} {playerName} art={72} />
     {:else}
       <p class="type-body text-ink-3">Hover or focus a card to inspect it.</p>
     {/if}
@@ -2476,7 +2488,7 @@
 
 {#if inspectMode === 'float' && hovered && shown}
   <div class="preview" aria-hidden="true" style:left={`${hovered.x}px`} style:top={`${hovered.y}px`} data-testid="card-preview">
-    <Inspect {...shown} {castTerms} {enteredUnder} {blocks} {playerName} />
+    <Inspect {...shown} {activations} {castTerms} {enteredUnder} {blocks} {playerName} />
   </div>
 {/if}
 
@@ -2656,6 +2668,8 @@
   .tray-card { flex: none; display: grid; justify-items: center; gap: 4px; text-align: center; }
   .tray-caption { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; color: var(--text-secondary); }
 
+  .tray-caption.activation { display: block; max-height: 100px; overflow-y: auto; }
+
   .result-card {
     position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: var(--layer-panel); width: min(440px, 80%);
     display: grid; gap: 10px; padding: 18px 20px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-md);
@@ -2696,6 +2710,7 @@
     flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; white-space: nowrap; overflow: hidden;
     font: 14px/20px var(--font-serif); color: var(--text);
   }
+  .word { display: inline-block; }
   .walk-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .walk-note, .walk-idle { flex: none; font: 12px/16px var(--font-sans); color: var(--text-secondary); }
   .walk-actions { flex: none; display: inline-flex; align-items: center; gap: 8px; color: var(--text-secondary); }
@@ -2779,7 +2794,7 @@
   .bottom { grid-row: 3; grid-column: board; min-width: 0; border-top: 1px solid var(--border); background: var(--bg-surface); }
 
   .menu {
-    position: fixed; z-index: 300; min-width: 220px; max-width: 320px; padding: 8px; display: grid; gap: 2px;
+    position: fixed; z-index: 300; overflow-y: auto; min-width: 220px; max-width: 320px; padding: 8px; display: grid; gap: 2px;
     border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--bg-surface); box-shadow: var(--shadow-raised);
   }
   .menu, .preview { animation: open var(--motion-fast) ease-out; transform-origin: top left; }

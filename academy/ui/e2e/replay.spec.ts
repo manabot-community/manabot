@@ -122,12 +122,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const sheet = await openSampleReview(page);
     await expect(page).toHaveURL(/\/replay\?.*review=1/);
     await expect(sheet.getByTestId('review-agreement')).toContainText('33 of 45');
-    const moment = sheet.getByTestId('review-moment-item').filter({ hasText: 'Activate ability: Omashu City' });
+    const activation = 'Activate Omashu City: {4}, {T}, Sacrifice this: Draw a card';
+    const moment = sheet.getByTestId('review-moment-item').filter({ hasText: 'Activate Omashu City' });
     await expect(moment).toContainText('40% → 70%');
+    await expect(moment.locator('.moment-move')).toHaveAttribute('title', activation);
     await expect(moment).toContainText('+30 pp');
     await moment.click();
     await expect(moment).toHaveAttribute('aria-current', 'step');
     await expect(page.getByTestId('decision-comparison')).toContainText("Cast Beifong's Bounty Hunters");
+    await expect(page.getByTestId('decision-comparison').getByTitle(activation)).toBeVisible();
+    await expect(page.getByTestId('action-option').filter({ hasText: 'Activate Omashu City' })).toHaveAccessibleName(/Omashu City.*Sacrifice this: Draw a card/);
+    await expect(page.getByTestId('game-log').getByTitle(activation)).toBeVisible();
     const position = page.url();
     await sheet.getByRole('button', { name: 'See its line' }).click();
     const line = page.getByTestId('agent-line');

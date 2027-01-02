@@ -259,10 +259,13 @@ export function tell(
     }
     case 'activated': {
       const source = stackOrObj(kind.source, kind.stack, 'a permanent');
+      const label = eventStackName(event, kind.stack, fallbackLabels);
+      const ability = label && label !== source.text && label.includes(source.text)
+        ? segmentsFromText(label, [source.text]).map(part => part.card ? source : part)
+        : [source];
       const targeting = targetClause(options.targets, players, kind.controller);
-      return form === 'sentence'
-        ? [txt(`${subjectName(kind.controller, players)} activated `), source, ...targeting]
-        : [txt('Activate '), source, ...targeting];
+      const verb = form === 'sentence' ? `${subjectName(kind.controller, players)} activated ` : 'Activate ';
+      return [txt(verb), ...ability, ...targeting];
     }
     case 'land_played': {
       const land = obj(kind.object, 'a land');

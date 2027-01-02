@@ -1408,8 +1408,9 @@ Selecting a choice-of-color source asks you to pick a color only when its colors
 different remaining options, spent colors or floating mana; if every color
 finishes the same way, the color prompt is skipped. Under **Manual** payment, sacrificing a
 Treasure, paying life or a filter fee, and exiling Simian Spirit Guide from
-hand prompt you when there’s a choice. Look for `Activate ability: <Name>` on
-permanents and `Activate <Name>` on cards in hand.
+hand prompt you when there’s a choice. Each activation names the source, cost
+and effect. **Tap Omashu City for {R}/{G}** makes mana. **Activate Omashu
+City: {4}, {T}, Sacrifice this: Draw a card** costs you the land.
 
 **Mana payment** defaults to **Manual**. With **Automatic**, the engine
 selects sources, colors and spending after you accept a cost. For mandatory
@@ -1422,8 +1423,11 @@ reads “{1} left · {R} floating”. The red mana stays in your pool until you
 pay. Restricted mana that cannot pay this cost still appears in the pool
 without reducing the balance.
 
-Under **Mana floats**, **Off** is the default. Choose **Only when the mana could be used** to float when a legal action can spend mana or tapping the source
-can trigger an ability. Usable also offers an activation that pays life,
+Hosted games use **Only when usable** for you. Tap a source at priority
+to float mana before casting. Your plate shows the mana until you spend it or
+the step or phase ends. In local setup, **Mana floats** defaults to **Off**.
+Choose **Only when usable** to float when a legal action can spend mana or
+tapping the source can trigger an ability. Usable also offers an activation that pays life,
 sacrifices a permanent or has another effect. **All** offers every legal
 mana activation at priority. With **Manual** payment you can select these abilities and choose a land’s output while paying. A deliberate float at priority also lets you choose its output. The setting follows you when you use **Swap play/draw** for the next game; swapping sides mid-game keeps each seat's native mana settings as started while browser **Auto-tap** stays with you.
 Your priority stops still determine which windows pause for a decision: with

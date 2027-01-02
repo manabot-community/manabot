@@ -185,7 +185,14 @@ from .play_protocol import (
     SwapSidesMessage,
 )
 from .presentation import PresentationProjector
-from .recording import Recording, person_board, read_cache, step_matches, walk_attempt
+from .recording import (
+    Recording,
+    label_activation,
+    person_board,
+    read_cache,
+    step_matches,
+    walk_attempt,
+)
 from .step_boards import MAX_STEP_BOARDS, StepBoard, wire_boards
 from .trace import GameConfig, PlayedFrom, Trace, TraceEvent
 from .villain import build_villain_policy
@@ -1099,6 +1106,8 @@ class GameSession:
                 # Disclosure is part of every retained state digest, including
                 # the bundled closed-list sample. A fork must replay it exactly.
                 raw_config["decklists"] = source["config"].get("decklists", "open")
+                # The fork must also replay the same priority windows and offer IDs.
+                raw_config["mana_floats"] = source["config"].get("mana_floats", "off")
 
         config = _parse_game_config(raw_config)
         seed = config.seed if config.seed is not None else secrets.randbits(32)
@@ -2464,6 +2473,11 @@ class GameSession:
         positions = self.env.take_presentation_positions()
         assert self.trace is not None
         for viewer, events in enumerate(viewer_events):
+            for beat in events:
+                if beat["kind"]["kind"] == "activated":
+                    label_activation(
+                        beat, (vars(step) for step in reversed(self.trace.events))
+                    )
             self.trace.presentation_tracks[str(viewer)].extend(events)
 
         live_events = viewer_events[self.human_seat]
@@ -3330,6 +3344,7 @@ def _apply_hosted_constraints(
     }
     sanitized.update(opponent_fields)
     sanitized["decklists"] = "open"
+    sanitized["mana_floats"] = "usable"
     sanitized["hosted_mode"] = mode
     if mode == "neural_search":
         sanitized["mirror"] = HOSTED_SEARCH

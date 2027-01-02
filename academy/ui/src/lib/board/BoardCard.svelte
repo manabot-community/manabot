@@ -249,6 +249,7 @@
     data-enchanting={enchanting ?? undefined}
     data-card-name={name}
     aria-label={label}
+    title={offers.length ? offers.map(placed => offerText(placed.offer)).join('\n') : undefined}
     style:width={`${boxWidth}px`}
     style:height={`${boxHeight}px`}
     onclick={event => onactivate?.(event.currentTarget)}

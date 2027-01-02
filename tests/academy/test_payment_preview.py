@@ -248,7 +248,7 @@ def test_unaffordable_kicker_does_not_hide_the_exact_base_payment() -> None:
             ["Island", "Island"],
         ),
         (
-            "Activate ability: Abandoned Air Temple",
+            "Activate Abandoned Air Temple: {3}{W}, {T}: Put 1 +1/+1 counters on each creature you control",
             [],
             ["Abandoned Air Temple", "Plains", "Island", "Island", "Island"],
             ["Plains", "Island", "Island", "Island"],

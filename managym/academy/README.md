@@ -430,7 +430,10 @@ provider.
 
 Hosted Play accepts only `hosted_mode` values `neural` (default) and
 `neural_search`. The server pins the current policy and assigns the latter
-four worlds at depth one. Both use open decklists and a two-second clock
+four worlds at depth one. New deals and rematches give the human seat
+`mana_floats="usable"` and keep the bot seat at `"off"`. Playing on retains
+the original seat settings so the recorded priority windows replay exactly.
+Both modes use open decklists for new games and a two-second clock
 per decision, including evaluator contention. Two workers can hold cloned
 games. A late forward can finish on its clone while the live game continues.
 Search reuses the Neural probabilities and value. If time expires, the

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ManaText from '$lib/board/ManaText.svelte';
   import { analysisStatus, type Analysis, type AnalysisChoices } from '$lib/analysis';
   import type { NumbersRow } from '$lib/numbers';
   import type { RecordedDecks } from '$lib/recording';
@@ -218,7 +219,7 @@
                 <span>{item.turn !== null ? `Turn ${item.turn}` : 'Opening'} · {item.phaseLabel}</span>
                 <span class="moment-kind">{item.kindLabel}</span>
               </div>
-              <div class="moment-move">{item.playedLabel}</div>
+              <div class="moment-move" title={item.playedLabel}><ManaText text={item.playedLabel} size={13} /></div>
               <div class="moment-note type-caption">
                 {#if item.yourScore !== null && item.botScore !== null && item.kind === 'differs'}
                   <span>{Math.round(item.yourScore * 100)}% → {Math.round(item.botScore * 100)}%</span>

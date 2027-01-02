@@ -782,7 +782,7 @@ def test_mana_tap_survives_reconnect_and_records_source(
             pending = settled_message(ws)["update"]["frame"]
             source = pending["projection"]["agent"]["battlefield"][0]
             tap = _offer(
-                pending, action_type="TAP_FOR_COST", label="Tap Island for mana"
+                pending, action_type="TAP_FOR_COST", label="Tap Island for {U}"
             )
             assert tap["actor"] == seat
             assert tap["focus"] == [source["id"]]

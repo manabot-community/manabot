@@ -9,6 +9,8 @@ from managym.academy import server, trace as trace_store
 from managym.experience import ExperienceFrame, InteractionOffer
 from tests.academy.socket_messages import settled_message
 
+PRISM = "Activate Prophetic Prism: {1}, {T}: Add one mana of any color"
+
 
 def _command(
     frame: ExperienceFrame, offer: InteractionOffer, identity: str
@@ -48,7 +50,7 @@ def test_optional_mana_cost_survives_lost_response_reconnect_and_duplicate(
             # The setup uses the real server, without state injection.
             for ordinal in range(160):
                 if frame.action_space == "WATERBEND" and any(
-                    offer.label == "Activate ability: Prophetic Prism"
+                    offer.label == PRISM
                     for offer in frame.offers
                 ):
                     break
@@ -89,7 +91,7 @@ def test_optional_mana_cost_survives_lost_response_reconnect_and_duplicate(
             activation = next(
                 offer
                 for offer in frame.offers
-                if offer.label == "Activate ability: Prophetic Prism"
+                if offer.label == PRISM
             )
             command = _command(frame, activation, "optional-lost-activation")
 
