@@ -633,6 +633,9 @@ impl SupplyIndex {
         excluded: [Option<PermanentId>; 3],
         counted: Option<CountedTaps<'_>>,
     ) -> Option<bool> {
+        if counted.is_none() && excluded == [None; 3] {
+            return self.covers(pool, demand, [None; 4], &[], 0);
+        }
         let excluded =
             std::array::from_fn(|i| excluded[i].filter(|id| !excluded[..i].contains(&Some(*id))));
         let mut eligible = Vec::new();
@@ -1198,13 +1201,16 @@ impl<'a> Demand<'a> {
                 } else {
                     Taps::None
                 };
-                push(
-                    ManaTypeSet::of(color),
-                    help,
-                    cost.cost[color as usize],
-                    life_allowed && color != Color::Colorless && life_colors & color.bit() != 0,
-                    false,
-                );
+                let count = cost.cost[color as usize];
+                if count != 0 {
+                    push(
+                        ManaTypeSet::of(color),
+                        help,
+                        count,
+                        life_allowed && color != Color::Colorless && life_colors & color.bit() != 0,
+                        false,
+                    );
+                }
                 if phyrexian && color != Color::Colorless {
                     push(
                         ManaTypeSet::of(color),
@@ -1226,14 +1232,18 @@ impl<'a> Demand<'a> {
                 false,
                 true,
             );
-            push(ManaTypeSet::ANY, Taps::None, cost.any_mana, false, false);
-            push(
-                ManaTypeSet::ANY,
-                Taps::None,
-                cost.phyrexian_any,
-                life_allowed,
-                false,
-            );
+            if cost.any_mana != 0 {
+                push(ManaTypeSet::ANY, Taps::None, cost.any_mana, false, false);
+            }
+            if cost.phyrexian_any != 0 {
+                push(
+                    ManaTypeSet::ANY,
+                    Taps::None,
+                    cost.phyrexian_any,
+                    life_allowed,
+                    false,
+                );
+            }
             for &pair in &cost.hybrid {
                 push(
                     ManaTypeSet::hybrid(pair),

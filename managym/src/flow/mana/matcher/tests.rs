@@ -765,3 +765,19 @@ fn restricted_painland_output_requires_exact_search() {
         None
     );
 }
+
+#[test]
+fn any_color_payment_still_needs_a_tap_beside_the_life_payment() {
+    let costs = [Obligation::mana(
+        ManaCost::parse("U{R/P}").pay_with_any_color(),
+    )];
+    let demand = Demand::new(life_budget(2), &costs, SourcePolicy::All, 0).unwrap();
+    let board = [source(0, Some("G"), vec![])];
+    let index = SupplyIndex::all(&board);
+    let pool = Mana::default();
+    assert_eq!(index.payable(&pool, &demand, [None; 3], None), Some(true));
+    assert_eq!(
+        index.payable(&pool, &demand, [Some(board[0].permanent), None, None], None),
+        Some(false)
+    );
+}
