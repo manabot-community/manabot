@@ -1,0 +1,7 @@
+set -eu
+p=.lf/scratch/perf
+bash $p/buildlocked cargo build --manifest-path managym/Cargo.toml --release --example bench_steps --example bench_search
+for b in steps search; do
+ bash $p/locked /usr/bin/time -l managym/target/release/examples/bench_$b >$p/ice/head-$b 2>&1
+ grep 'instructions retired' $p/ice/head-$b
+done

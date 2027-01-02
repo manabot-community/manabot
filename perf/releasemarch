@@ -1,0 +1,5 @@
+set -e
+p=.lf/scratch/perf
+set -- cargo test --release --manifest-path managym/Cargo.toml -p managym-cards --test n_r
+bash $p/buildlocked "$@" --no-run
+bash $p/locked "$@" -- neo::march_of_reckless_joy_cannot_exile --test-threads 2

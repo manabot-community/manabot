@@ -1,0 +1,18 @@
+set -eu
+p=.lf/scratch/perf
+a=managym/examples/bench_states.rs
+b=managym/examples/bench_states/modern.rs
+git diff --exit-code HEAD -- "$a" "$b"
+cp "$a" $p/main.rs
+cp "$b" $p/modern.rs
+trap 'cp "$p/main.rs" "$a"; cp "$p/modern.rs" "$b"' EXIT
+sed 's/if allocations { 1 } else { 3 }/if allocations { 1 } else { std::env::var("REPS").ok().and_then(|s| s.parse::<usize>().ok()).unwrap_or(31) }/;s/times\[1\]/times[samples\/2]/' $p/main.rs > "$a"
+sed 's/"Reflecting Pool",/if std::env::var_os("DIRECT").is_some() { "Wastes" } else { "Reflecting Pool" },/;s/"Shivan Dragon".into(), n/"Shivan Dragon".into(), std::env::var("HAND").ok().and_then(|s|s.parse().ok()).unwrap_or(n)/;s/2 \* r.size + 3/std::env::var("MANA").ok().and_then(|s|s.parse().ok()).unwrap_or(2 * r.size + 3)/' $p/modern.rs > "$b"
+/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 RUSTC_WRAPPER=sccache cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- march-grants --sizes 8,16,32 --layers step:cast >$p/ice/mixed.run
+cp managym/target/release/examples/bench_states $p/ice/diag
+for binary in $p/diag $p/ice/diag; do
+ for opt in '' '--allocations'; do
+  bash $p/locked "$binary" break-ice --sizes 16,32,64 --layers actions $opt >"$binary-mixed$opt"
+  bash $p/locked env DIRECT=1 "$binary" break-ice --sizes 16,32,64 --layers actions $opt >"$binary-direct$opt"
+ done
+done

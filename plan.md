@@ -396,13 +396,7 @@ Repeated the seven-state cargo run above after diagnostics. Same 207 rows and di
 
 Slice 1 done in 3f0564d5a — one eligible hand count per independent X menu, debug price comparison and 16/16 neo::march_of_ tests passed. Against e6dc92e61, size 32 priority/one cast 542/391 → 98/82 µs and 11863/8350 → 741/628 allocations. Both state sets matched all work and digests with and without allocations. Ordinary steps/search retired 27,305,463,748 (−0.40%) / 308,126,016,252 (+0.24%) with identical non-time results. Same locks and settings, scratch perf/marchbench and compare_march.py. Original profile in perf/measurement.md. Next measure Break the Ice against this commit.
 
-### Slice 2 — Break the Ice indirect mana
-
-break-ice targets actions at 16/32/64 mixed lands took 8.5/22.0/84.3 µs. Replacing each Reflecting Pool with Wastes yielded 3.8/6.7/13.2 µs. These controls change legal targets. At 64 mixed lands permanent_producible_mana_types_on accounted for 254 of 379 main-thread samples, with 85 directly in its matching/queue closure. DerivedStatus::could_produce starts a fresh traversal per indirect candidate even when the same controller and land selection yield the same answer.
-
-In flow/layers.rs and flow/mana.rs reuse the completed result of equivalent source-independent indirect queries during one target enumeration. Remove repeated matching and queue walks for those queries. Keep direct reads cheap, evaluate source-relative predicates separately and never reuse a partial cycle result. No persistent state or extra board rebuild. Check Pool-only cycles, a single colorless outlet appearing or leaving, different controllers, snow, replacements and overload. Compare ordered targets and resolution against independent traversal and rerun mixed and direct controls. Require less growth on mixed boards with no direct regression.
-
-For both slices preserve complete offers, observations, skip_trivial and debug asserts. Repeat the unchanged seven-state and extended digests above and uninstrumented steps/search. No slice for sparse Shoal, grant storage, general retargeting or unrelated shared paths.
+Pass 2 done in 7b1b54296 and 7870300e6 — hand mana excludes both March shortcuts, and completed indirect queries are shared per target list. Debug March 17/17 and Break the Ice 6/6, release Spirit Guide 1/1, focused rustfmt and diff checks passed. See perf/pass2.md for results and the discarded inline experiment. Search instructions +0.52% vs e6dc92e61 despite low contention, check Engine Budget.
 
 ### engine-performance follow-up (recorded here under the Task's no additional Work constraint)
 

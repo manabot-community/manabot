@@ -1,0 +1,350 @@
+diff --git a/managym/cards/tests/cards/mh2.rs b/managym/cards/tests/cards/mh2.rs
+index ea14cc008..1c00b8c66 100644
+--- a/managym/cards/tests/cards/mh2.rs
++++ b/managym/cards/tests/cards/mh2.rs
+@@ -5402,6 +5402,44 @@ mod break_the_ice {
+         assert_eq!(s.battlefield_permanents_named(1, "Mountain").len(), 1);
+     }
+ 
++    #[test]
++    fn reflecting_pool_cycles_follow_only_their_controllers_current_lands() {
++        use crate::support::{game::move_card, inspect::card_of, play::cast_card};
++
++        let mut s = five_color_unfunded_setup(&[
++            "Break the Ice",
++            "Reflecting Pool",
++            "Wastes",
++            "Dark Depths",
++        ]);
++        s.force_permanent_on_battlefield(0, "Reflecting Pool");
++        s.force_permanent_on_battlefield(0, "Reflecting Pool");
++        let first = s.force_permanent_on_battlefield(1, "Reflecting Pool");
++        let second = s.force_permanent_on_battlefield(1, "Reflecting Pool");
++        tap(&mut s, second);
++        let spell = force_new_card_in_hand(&mut s, 0, "Break the Ice");
++        s.set_player_mana_pool(0, "BB");
++        assert!(!castable(&mut s, spell));
++
++        let outlet = s.force_permanent_on_battlefield(1, "Wastes");
++        let snow = s.force_permanent_on_battlefield(1, "Dark Depths");
++        cast_card(&mut s, spell);
++        assert_eq!(
++            offered_targets(&s),
++            [first, second, outlet, snow].map(Target::Permanent)
++        );
++        assert!(s.choose_target(Target::Permanent(first)));
++
++        // CR 608.2b checks the chosen Pool again after the sole outlet leaves.
++        let wastes = card_of(&s, outlet);
++        move_card(&mut s, wastes, ZoneType::Graveyard);
++        settle(&mut s);
++        assert_eq!(
++            s.battlefield_permanents_named(1, "Reflecting Pool").len(),
++            2
++        );
++    }
++
+     /// Reflecting Pool reads what other lands could produce (CR 106.7) and is
+     /// itself read by Break the Ice on the same board, so the predicate must
+     /// resolve on the completed layer board without re-entering it.
+diff --git a/managym/src/flow/layers.rs b/managym/src/flow/layers.rs
+index ab1f150a3..0e44e6af0 100644
+--- a/managym/src/flow/layers.rs
++++ b/managym/src/flow/layers.rs
+@@ -14,7 +14,7 @@ use crate::{
+         combat::AttackTarget,
+         game::Game,
+         history_reads::HistoryMask,
+-        mana::PaymentProfileBuilder,
++        mana::{IndirectMana, PaymentProfileBuilder},
+         proposed_event::{EntryFace, ZoneEntry},
+         statics::{Asker, CharacteristicDetails, Characteristics},
+         value::{evaluate_value, ValueEnv},
+@@ -4094,7 +4094,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
+         let view = self.view(id);
+         let subject = match self.input.entry(id) {
+             Some(entry) => Some(entry.predicate_view(view)),
+-            None => live_predicate_view(self.input.game(), id, view),
++            None => live_predicate_view(self.input.game(), id, view, None),
+         };
+         subject.is_some_and(|mut view| {
+             if query.reads_abilities {
+@@ -5307,7 +5307,18 @@ pub(super) fn matches_view(
+     view: &Characteristics,
+     source: Option<PredicateSource<'_>>,
+ ) -> bool {
+-    live_predicate_view(game, id, view).is_some_and(|view| p.matches(&view, source.as_ref()))
++    matches_target_view(game, id, p, view, source, None)
++}
++
++pub(super) fn matches_target_view(
++    game: &Game,
++    id: PermanentId,
++    p: &CardPredicate,
++    view: &Characteristics,
++    source: Option<PredicateSource<'_>>,
++    mana: Option<&IndirectMana>,
++) -> bool {
++    live_predicate_view(game, id, view, mana).is_some_and(|view| p.matches(&view, source.as_ref()))
+ }
+ 
+ /// Test the tapped status a mana trigger will see. Layered characteristics
+@@ -5319,7 +5330,7 @@ pub(super) fn matches_view_after_tap(
+     view: &Characteristics,
+     source: Option<PredicateSource<'_>>,
+ ) -> bool {
+-    live_predicate_view(game, id, view).is_some_and(|mut view| {
++    live_predicate_view(game, id, view, None).is_some_and(|mut view| {
+         view.tapped = true;
+         p.matches(&view, source.as_ref())
+     })
+@@ -5329,6 +5340,7 @@ fn live_predicate_view<'a>(
+     game: &'a Game,
+     id: PermanentId,
+     view: &'a Characteristics,
++    mana: Option<&'a IndirectMana>,
+ ) -> Option<CharacteristicView<'a>> {
+     let permanent = game.state.permanents[id].as_ref()?;
+     let object = &game.state[permanent.object];
+@@ -5337,6 +5349,7 @@ fn live_predicate_view<'a>(
+         object,
+         view,
+         DerivedStatus::Live {
++            mana,
+             game,
+             id,
+             object: permanent.object,
+@@ -5422,6 +5435,7 @@ enum DerivedStatus<'a> {
+         view: &'a Characteristics,
+     },
+     Live {
++        mana: Option<&'a IndirectMana>,
+         game: &'a Game,
+         id: PermanentId,
+         object: ObjectId,
+@@ -5438,15 +5452,22 @@ impl DerivedStatus<'_> {
+     /// resolved on the completed board. The asked predicate never itself asks
+     /// (no card does), which keeps that resolution finite.
+     fn could_produce(&self, color: Color) -> bool {
+-        let Self::Live { game, id, view, .. } = self else {
++        let Self::Live {
++            game,
++            id,
++            view,
++            mana,
++            ..
++        } = self
++        else {
+             return false;
+         };
+         let mut types = crate::state::mana::ManaTypeSet::EMPTY;
+-        let mut indirect = false;
+-        game.collect_view_mana_types(*id, view, &mut types, &mut |_, _| indirect = true);
+-        if indirect {
+-            types = game.permanent_producible_mana_types_on(&game.layer_board(), [*id]);
+-        }
++        let mut indirect = crate::state::mana::ManaTypeSet::EMPTY;
++        game.collect_view_mana_types(*id, view, &mut types, &mut |source, predicate| {
++            indirect.insert(game.indirect_mana_types(source, predicate, *mana));
++        });
++        types.insert(indirect);
+         types.contains(color as usize)
+     }
+ 
+diff --git a/managym/src/flow/mana.rs b/managym/src/flow/mana.rs
+index 30e925a5d..6c74b2c66 100644
+--- a/managym/src/flow/mana.rs
++++ b/managym/src/flow/mana.rs
+@@ -4220,6 +4220,10 @@ fn owed_reservation(payment: &Payment) -> Option<SourceReservation> {
+     ))
+ }
+ 
++/// Completed CR 106.7 queries for one immutable target list.
++#[derive(Default)]
++pub(super) struct IndirectMana(std::cell::RefCell<Vec<(PlayerId, CardPredicate, ManaTypeSet)>>);
++
+ impl Game {
+     /// A live reader exposes the actual producers on the spell or trigger.
+     /// Hidden decklists alone must not introduce extra spend decisions.
+@@ -4440,11 +4444,7 @@ impl Game {
+                 }
+             }
+             ManaTypeSource::CouldProduce(predicate) => {
+-                let board = self.layer_board();
+-                let sources = board
+-                    .matching_permanents(self, frame.actor, predicate, Asker::Frame(frame))
+-                    .map(|(id, _)| id);
+-                types = self.permanent_producible_mana_types_on(&board, sources);
++                types = self.indirect_mana_types(frame, predicate, None);
+             }
+             ManaTypeSource::PaidCouldProduce => {
+                 let object = frame.env.spent.paid_as(How::Sacrificed).next()?;
+@@ -4455,6 +4455,40 @@ impl Game {
+         Some(types)
+     }
+ 
++    pub(super) fn indirect_mana_types(
++        &self,
++        frame: &Frame,
++        predicate: &CardPredicate,
++        cache: Option<&IndirectMana>,
++    ) -> ManaTypeSet {
++        // Type-line and color tests cannot depend on the asking object's identity or X.
++        let shared = predicate.only_type_line_and_colors();
++        let cache = cache.filter(|_| shared);
++        if let Some(cache) = cache {
++            if let Some((_, _, types)) = cache
++                .0
++                .borrow()
++                .iter()
++                .find(|(actor, p, _)| *actor == frame.actor && p == predicate)
++            {
++                return *types;
++            }
++        }
++        let board = self.layer_board();
++        let sources = board
++            .matching_permanents(self, frame.actor, predicate, Asker::Frame(frame))
++            .map(|(id, _)| id);
++        let types =
++            self.reachable_mana_types(&board, sources, shared.then_some((frame.actor, predicate)));
++        if let Some(cache) = cache {
++            cache
++                .0
++                .borrow_mut()
++                .push((frame.actor, predicate.clone(), types));
++        }
++        types
++    }
++
+     /// CR 106.7: union the outputs reachable from these permanents, ignoring
+     /// activation costs and restrictions. A cycle contributes only the types
+     /// its members can obtain independently, so visit each source once.
+@@ -4462,6 +4496,15 @@ impl Game {
+         &self,
+         board: &LayerBoard,
+         sources: impl IntoIterator<Item = PermanentId>,
++    ) -> ManaTypeSet {
++        self.reachable_mana_types(board, sources, None)
++    }
++
++    fn reachable_mana_types(
++        &self,
++        board: &LayerBoard,
++        sources: impl IntoIterator<Item = PermanentId>,
++        seeded: Option<(PlayerId, &CardPredicate)>,
+     ) -> ManaTypeSet {
+         let mut sources: SmallVec<[PermanentId; 4]> = sources.into_iter().collect();
+         let mut types = ManaTypeSet::EMPTY;
+@@ -4474,6 +4517,10 @@ impl Game {
+                 board.view(id),
+                 &mut types,
+                 &mut |source, predicate| {
++                    // All matches of the initial query are already queued, even in a cycle.
++                    if seeded == Some((source.actor, predicate)) {
++                        return;
++                    }
+                     // Queue indirect sources instead of recursing into the same cycle.
+                     for (other, _) in board.matching_permanents(
+                         self,
+diff --git a/managym/src/flow/resolution.rs b/managym/src/flow/resolution.rs
+index d93a0fbc3..8616fe683 100644
+--- a/managym/src/flow/resolution.rs
++++ b/managym/src/flow/resolution.rs
+@@ -32,7 +32,7 @@ use crate::{
+             CounterProvenance, DiscardCause, EntryFace, EventBatch, EventBinding, EventCause,
+             LibraryDeparture, ProposedDamageTarget, ProposedEvent, TokenSource, ZoneEntry,
+         },
+-        statics::{Asker, BoardFeature, Characteristics, LayerBoard, TargetNames},
++        statics::{Asker, BoardFeature, Characteristics, LayerBoard, TargetLookups},
+         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
+         value::{bind_departed_source, evaluate_value, TriggeringContext, ValueEnv},
+     },
+@@ -9960,11 +9960,11 @@ impl Game {
+             triggering_player,
+             &[],
+         );
+-        let target_names = TargetNames::default();
++        let target_lookups = TargetLookups::default();
+         self.target_candidates(requirement.spec, targeting.controller, linked)
+             .filter(move |target| {
+                 let asker = linked.as_ref().map_or(Asker::Rules, |source| {
+-                    Asker::TargetList(source, &target_names)
++                    Asker::TargetList(source, &target_lookups)
+                 });
+                 fits(target, asker)
+             })
+diff --git a/managym/src/flow/statics.rs b/managym/src/flow/statics.rs
+index e4832754f..05860ec3c 100644
+--- a/managym/src/flow/statics.rs
++++ b/managym/src/flow/statics.rs
+@@ -67,7 +67,8 @@ use std::{
+ 
+ /// Lazy lookups for a single controller and immutable target list.
+ #[derive(Default)]
+-pub(crate) struct TargetNames {
++pub(crate) struct TargetLookups {
++    pub(super) mana: super::mana::IndirectMana,
+     tokens: OnceCell<Vec<u32>>,
+     probed: Cell<bool>,
+     // CR 201.2b: each name of a Room counts separately. None means multiple objects.
+@@ -82,7 +83,7 @@ pub(crate) enum Asker<'a> {
+     /// The exact object and set that own a linked ability.
+     Linked(LinkedAbilitySource),
+     /// One linked source and immutable board for a single target enumeration.
+-    TargetList(&'a LinkedAbilitySource, &'a TargetNames),
++    TargetList(&'a LinkedAbilitySource, &'a TargetLookups),
+     /// An ability of an entering object with its prospective entry choice.
+     Entering(ObjectId, &'a ValueChoice),
+     /// A spell copy choosing targets before it has an appearance.
+@@ -4363,7 +4364,7 @@ impl Game {
+     fn with_namesakes(
+         &self,
+         board: Option<&LayerBoard>,
+-        target_names: Option<&TargetNames>,
++        target_lookups: Option<&TargetLookups>,
+         source: Option<PredicateSource<'_>>,
+         matches: impl FnOnce(Option<PredicateSource<'_>>) -> bool,
+     ) -> bool {
+@@ -4380,7 +4381,7 @@ impl Game {
+                     })
+                     .map(|id| board.view(id).name)
+                     .filter(|name| !name.is_empty());
+-                if let Some(index) = target_names {
++                if let Some(index) = target_lookups {
+                     index
+                         .tokens
+                         .get_or_init(|| {
+@@ -4423,7 +4424,7 @@ impl Game {
+         let other_named = |candidate, name: NameId| {
+             let lookup = |board: &LayerBoard| {
+                 // Availability checks often stop after one candidate.
+-                if let Some(index) = target_names.filter(|index| index.probed.replace(true)) {
++                if let Some(index) = target_lookups.filter(|index| index.probed.replace(true)) {
+                     let owners = index.sole_owner.get_or_init(|| {
+                         let mut owners = Vec::new();
+                         for id in self.iter_battlefield_permanents(controller) {
+@@ -4483,13 +4484,20 @@ impl Game {
+         // A battlefield candidate reads the asking ability's linked exiles
+         // too (a played land "shares a card type with the exiled card").
+         let source = self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
+-        let target_names = match asker {
++        let target_lookups = match asker {
+             Asker::TargetList(_, names) => Some(names),
+             _ => None,
+         };
+-        self.with_namesakes(Some(board), target_names, source, |source| {
++        self.with_namesakes(Some(board), target_lookups, source, |source| {
+             self.with_linked_predicate_source(asker, source, |source| {
+-                matches_view(self, id, predicate, board.view(id), source)
++                super::layers::matches_target_view(
++                    self,
++                    id,
++                    predicate,
++                    board.view(id),
++                    source,
++                    target_lookups.map(|index| &index.mana),
++                )
+             })
+         })
+     }

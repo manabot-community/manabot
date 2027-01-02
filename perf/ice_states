@@ -1,0 +1,10 @@
+set -eu
+p=.lf/scratch/perf
+mkdir -p $p/ice
+for opt in '' '--allocations'; do
+ bash $p/locked cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- break-ice commandeer-pitch march-grants --sizes 8,16,32 --layers actions,step:cast,step:choice,step:resolve $opt >$p/ice/large$opt.out
+ tail -1 $p/ice/large$opt.out
+done
+bash $p/all >$p/ice/time.out
+bash $p/all --allocations >$p/ice/alloc.out
+(cd $p/ice && uv run --no-sync python ../summary.py |grep -E "break-ice|march-grants")

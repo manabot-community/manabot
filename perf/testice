@@ -1,0 +1,5 @@
+set -e
+p=.lf/scratch/perf
+set -- cargo test --manifest-path managym/Cargo.toml -p managym-cards --test m
+bash $p/locked "$@" --no-run
+bash $p/locked "$@" -- mh2::break_the_ice --test-threads 2
