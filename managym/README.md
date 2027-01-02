@@ -1108,7 +1108,7 @@ A clean census prints output like:
 ```text
 index: 236 columns (4307 questions) since 2021-01-01
 required: 70 (tested 66, blocked 1, out-of-scope 3)
-candidates: 964, rows 85 (879 unmined)
+candidates: 971, rows 76 (895 unmined)
 overlays: superseded 1, disagreement 0, ignored divergences 0
 superseded: tested 1, blocked 0, out-of-scope 0
 missing ledger rows: 0
@@ -1126,8 +1126,8 @@ uv run --no-project python scripts/judge_qa_census.py mine --unmined --card "The
 ```
 
 ```json
-{"url": "https://www.cranial-insertion.com/article/4046#q10", "date": "2023-07-10", "title": "Do I Betray Jace and Many Other Quandaries", "cards": ["The One Ring", "Questing Beast"], "cites": []}
-{"url": "https://www.cranial-insertion.com/article/4075#q10", "date": "2023-08-21", "title": "We're Sending you Back...to the Gen Con!", "cards": ["The One Ring", "Ragavan, Nimble Pilferer"], "cites": []}
+{"url": "https://www.cranial-insertion.com/article/4079#q18", "date": "2023-08-28", "title": "Back to School, 6th Edition", "cards": ["The One Ring", "Ragavan, Nimble Pilferer"], "cites": []}
+{"url": "https://www.cranial-insertion.com/article/4042#q20", "date": "2023-07-03", "title": "Return of the Rules", "cards": ["The One Ring"], "cites": []}
 ```
 
 If `judge_qa_index.json` is missing or disagrees with the pinned archive counts
