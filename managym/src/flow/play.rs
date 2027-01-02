@@ -4218,18 +4218,18 @@ impl Game {
                 .replacing_x(true, &costs[index]);
             // CR 107.3c: X is the exiled card's mana value, so the cost is
             // payable when some card in hand makes it so.
-            if let Some(predicate) = costs[index].exile_from_hand_mana_value_x() {
-                return self
-                    .hand_exile_mana_values(player, object, predicate)
-                    .into_iter()
+            if costs[index].exile_from_hand_mana_value_x().is_some() {
+                // Cast prohibitions on the announced mana value apply here too.
+                let cost = self
+                    .legal_x_values(player, object, &accepted, XAnnouncements::Menu)
                     .find_map(|x| {
                         let probe = CastChoices {
                             x,
                             ..accepted.clone()
                         };
                         self.cast_tail_cost_from(player, object, &probe, 0)
-                    })
-                    .map(|cost| (accepted, index, cost));
+                    });
+                return cost.map(|cost| (accepted, index, cost));
             }
             self.cast_tail_cost_from(player, object, &accepted, 0)
                 .map(|cost| (accepted, index, cost))

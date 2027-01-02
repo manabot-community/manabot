@@ -822,6 +822,9 @@ impl Game {
                 }
             }
             match prompt.as_ref() {
+                Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand_mana_value_x().is_some() => {
+                    "Choose whether to exile a card from hand rather than pay the mana cost; X is its mana value.".to_string()
+                }
                 Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand().is_some() => {
                     let cards = match cost.exile_from_hand_count() {
                         1 => "a card".to_string(),

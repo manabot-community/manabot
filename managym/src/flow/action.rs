@@ -791,6 +791,9 @@ impl Game {
                     .as_ref()?
                 {
                     CastCostPrompt::Alternative(_, cost) => Some(match cost {
+                        cost @ AlternativeCost::Pay { .. } if cost.exile_from_hand_mana_value_x().is_some() => {
+                            "Exile a card from your hand instead of paying the mana cost; X is its mana value".to_string()
+                        }
                         cost @ AlternativeCost::Pay { .. } if cost.exile_from_hand().is_some() => {
                             let cards = match cost.exile_from_hand_count() {
                                 2 => "two cards".to_string(),
@@ -1239,7 +1242,7 @@ impl Game {
                     &self.pending_choice,
                     Some(PendingChoice::CastCostChoice { player, object, cast, step })
                         if matches!(self.cast_cost_prompt(*player, *object, cast, *step),
-                            Some(CastCostPrompt::Alternative(_, cost)) if cost.exile_from_hand().is_some())
+                            Some(CastCostPrompt::Alternative(_, cost)) if cost.exile_from_hand().is_some() || cost.exile_from_hand_mana_value_x().is_some())
                 ) =>
             {
                 Some("Pay the mana cost".into())

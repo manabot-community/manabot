@@ -271,7 +271,7 @@ fn goryos_vengeance_exiles_only_the_returned_appearance() {
 mod disrupting_shoal {
     use crate::support::{
         game::{clear_hand, five_color_setup, force_new_card_in_hand, Scenario},
-        inspect::{now, top_spell, zone_of},
+        inspect::{card_of, now, top_spell, zone_of},
         play::{cast, cast_card, choose, select_card, settle, target_opponent},
     };
     use managym::agent::action::{Action, ActionSpaceKind};
@@ -374,6 +374,57 @@ mod disrupting_shoal {
         select_card(&mut s, pitched[0]);
         settle(&mut s);
         s.assert_life(1, 17);
+    }
+
+    #[test]
+    fn a_cast_prohibition_on_every_pitchable_value_leaves_no_cast_offer() {
+        // Shoal's stack value is X + 2: with "can't cast spells with mana
+        // value 3 or greater" every pitchable X >= 1 is illegal.
+        use managym::state::{
+            ability::Actor,
+            card::StaticAbility,
+            effect::Modification,
+            predicate::CardPredicate,
+        };
+        let (mut s, _, shoal, _) = facing("Lightning Bolt", &["Counterspell", "Opt"]);
+        let source = s.force_permanent_on_battlefield(0, "Lightning Bolt");
+        let object = card_of(&s, source);
+        s.game_mut().state[object].statics = vec![StaticAbility::PlayerHas {
+            who: Actor::Opponent,
+            modification: Box::new(Modification::CantCast(Box::new(
+                CardPredicate::default().with(|fields| fields.min_mana_value = Some(3)),
+            ))),
+            condition: None,
+            enchanted: false,
+        }];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!crate::support::play::castable(&mut s, shoal));
+    }
+
+    #[test]
+    fn the_alternative_cost_prompt_names_the_exiled_card_not_a_zero_cost() {
+        let (mut s, _, shoal, _) = facing("Lightning Bolt", &["Counterspell", "Opt"]);
+        // With mana for {X}{U}{U} the pitch is offered beside the mana cost.
+        s.set_player_mana_pool(1, "UUU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, shoal);
+        let observation = managym::agent::observation::Observation::for_player(
+            s.game(),
+            managym::state::game_object::PlayerId(1),
+        );
+        let labels: Vec<_> = observation
+            .action_space
+            .actions
+            .iter()
+            .filter_map(|option| option.description.clone())
+            .collect();
+        assert!(
+            labels
+                .iter()
+                .any(|l| l.contains("Exile a card from your hand")),
+            "{labels:?}"
+        );
+        assert!(labels.iter().all(|l| !l.contains("Pay {0}")), "{labels:?}");
     }
 
     #[test]
