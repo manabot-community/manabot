@@ -1,2 +1,3 @@
 {"id":"5f458f39-27b6-4121-bda9-1a0d1b42f5fb","set":"tznr","layout":"token","name":"Cat","type_line":"Token Creature — Cat","mana_cost":"","colors":["W"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
 {"id":"e2c91781-acf9-4cff-be1a-85148ad2a683","set":"tznr","layout":"token","name":"Cat Beast","type_line":"Token Creature — Cat Beast","mana_cost":"","colors":["W"],"power":"2","toughness":"2","oracle_text":"","keywords":[]}
+{"id":"91098481-46c2-49bf-8123-e9cab2f22b84","set":"tznr","layout":"token","name":"Angel Warrior","type_line":"Token Creature — Angel Warrior","mana_cost":"","colors":["W"],"power":"4","toughness":"4","oracle_text":"Flying","keywords":["Flying"]}
