@@ -226,5 +226,36 @@
       }
     ],
     "text_box": "{1}, Sacrifice a nontoken artifact: Create a 1/1 blue Thopter artifact creature token with flying. You gain 1 life."
+  },
+  {
+    "key": "arb.violent_outburst",
+    "scryfall_id": "1b58856a-f88e-4625-8636-62b5c717b956",
+    "name": "Violent Outburst",
+    "mana_cost": "{1}{R}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [{"effect": "MayCast", "from": "Cascade", "cost": "WithoutPayingManaCost"}]
+        }
+      }
+    ],
+    "text_box": "Cascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.)\nCreatures you control get +1/+0 until end of turn."
   }
 ]

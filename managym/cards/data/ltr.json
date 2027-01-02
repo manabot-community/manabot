@@ -162,6 +162,55 @@
     "text_box": "When Bill the Pony enters, create two Food tokens. (They're artifacts with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nSacrifice a Food: Until end of turn, target creature you control assigns combat damage equal to its toughness rather than its power."
   },
   {
+    "key": "ltr.boromir_warden_of_the_tower",
+    "scryfall_id": "e186ef93-f369-4b4d-a683-36f338b6ce3f",
+    "name": "Boromir, Warden of the Tower",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "Opponent"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "Property", "of": "Triggering", "property": "ManaSpent"},
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [{"effect": "Counter", "what": "Triggering"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          },
+          "RingTemptsYou"
+        ]
+      }
+    ],
+    "text_box": "Vigilance\nWhenever an opponent casts a spell, if no mana was spent to cast it, counter that spell.\nSacrifice Boromir: Creatures you control gain indestructible until end of turn. The Ring tempts you."
+  },
+  {
     "key": "ltr.delighted_halfling",
     "scryfall_id": "71384418-173a-4f77-adab-56e52fa23692",
     "name": "Delighted Halfling",

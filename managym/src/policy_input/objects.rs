@@ -379,6 +379,18 @@ impl Projection<'_> {
                     .push(vec![super::TextTerm::RevealedCompanion.word()]);
             }
         }
+        // CR 400.11. Multiple permissions and faces can offer the same
+        // sideboard card. Bind it once before counting the remaining copies.
+        let viewer = self.view.viewer;
+        if !game.state.players[viewer.0].sideboard.is_empty() {
+            for action in actions {
+                if let Action::CastSpell { object, .. } | Action::PlayLand { object, .. } = action {
+                    if game.outside_game_card(viewer, *object).is_some() {
+                        self.live_card(*object, None);
+                    }
+                }
+            }
+        }
         if game.state.opening().is_some_and(|opening| {
             opening.step(self.view.viewer.0) == Some(crate::decision_view::OpeningStep::Companion)
         }) {

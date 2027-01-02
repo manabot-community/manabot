@@ -1757,6 +1757,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             // A subset of `this_way`, marked with it.
             hidden_this_way: _,
             damaged,
+            tapped,
             moved,
             moved_from,
             departed_pt,
@@ -1809,6 +1810,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
         for &object in this_way
             .iter()
             .chain(damaged)
+            .chain(tapped)
             .chain(countered_ability_sources)
         {
             self.mark_object(object);
@@ -2338,7 +2340,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 }
             }
             Decision::SelectObjects {
-                origin: _,
+                origin,
                 player: _,
                 from: _,
                 pool,
@@ -2361,7 +2363,9 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                         self.mark_object(object);
                     }
                 }
-                if !is_current
+                // The pool now holds the individual references from the tap instruction.
+                if *origin == super::decision::SelectionOrigin::TappedThisWay
+                    || !is_current
                     || self
                         .visible
                         .is_some_and(|view| view.hides_search_picks(decision))

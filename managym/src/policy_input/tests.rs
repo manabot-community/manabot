@@ -17203,3 +17203,258 @@ fn wear_tear_fused_offer_and_target_slots_follow_the_announcement() {
         cold.state_digest().unwrap()
     );
 }
+
+#[test]
+fn suppression_ray_keeps_tapped_objects_only_for_pending_readers() {
+    use crate::{
+        flow::decision::Frame,
+        state::{ability::EffectValue, card::ValueChoiceKind},
+    };
+
+    let counters = |on| Effect::PutCounters {
+        on,
+        kind: CounterKind::Stun,
+        amount: EffectValue::Fixed(1),
+    };
+    let choice = |effects| Effect::ChooseValue {
+        secret: false,
+        random: false,
+        kind: ValueChoiceKind::Number { min: 0, max: 2 },
+        effects,
+    };
+    let actor = PlayerId(0);
+    for later_read in [false, true] {
+        let mut game = priority_fixture(&["Gray Ogre", "Gray Ogre"]);
+        let objects: Vec<_> = (0..2)
+            .map(|_| {
+                let id = game
+                    .scenario_force_battlefield(actor, "Gray Ogre", true)
+                    .unwrap();
+                game.permanent_object(id).unwrap()
+            })
+            .collect();
+        let mut effects = vec![
+            Effect::Tap {
+                what: ObjectSelector::Selected,
+            },
+            choice(vec![Effect::select_cards(
+                ObjectSelector::TappedThisWay,
+                Default::default(),
+                1,
+                EffectValue::Fixed(1),
+                vec![],
+                vec![],
+            )]),
+        ];
+        if later_read {
+            effects.push(counters(ObjectSelector::TappedThisWay));
+        }
+        let mut frame = Frame::new(actor, effects);
+        frame.scope_mut().selected = objects.clone();
+        game.run_execution(frame).unwrap();
+        let parent = if later_read { objects.as_slice() } else { &[] };
+        let execution = &game.state.suspended_decision.as_ref().unwrap().execution;
+        assert_eq!(execution.callers[0].results().tapped, parent);
+        assert_eq!(execution.results().tapped, objects);
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        game.step(1).unwrap();
+        let execution = &game.state.suspended_decision.as_ref().unwrap().execution;
+        assert_eq!(execution.callers[0].results().tapped, parent);
+        assert!(execution.results().tapped.is_empty());
+        let offered: Vec<_> = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(offered, objects);
+    }
+
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let id = game
+        .scenario_force_battlefield(actor, "Gray Ogre", true)
+        .unwrap();
+    let mut frame = Frame::new(
+        actor,
+        vec![counters(ObjectSelector::Selected), choice(vec![])],
+    );
+    frame
+        .scope_mut()
+        .selected
+        .push(game.permanent_object(id).unwrap());
+    game.run_execution(frame).unwrap();
+    let execution = &game.state.suspended_decision.as_ref().unwrap().execution;
+    assert!(execution.callers[0].results.is_some());
+    assert!(execution.results.is_none());
+}
+
+/// Suppression Ray paused at its energy choice (CR 701.26a): the creatures the
+/// spell tapped, not the ones already tapped, reach both graph settings and
+/// the agent's effect view, and they enter the state digest.
+#[test]
+fn suppression_ray_tapped_this_way_reaches_every_projection_and_the_digest() {
+    let paused = |spell_taps_first: bool| {
+        let mut game = priority_fixture(&["Suppression Ray", "Gray Ogre", "Gray Ogre"]);
+        game.state.players[0]
+            .counters
+            .change(CounterKind::Energy, 2);
+        let ogres = [
+            game.scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+                .unwrap(),
+            game.scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+                .unwrap(),
+        ];
+        let spent = ogres[usize::from(spell_taps_first)];
+        game.state.permanents[spent].as_mut().unwrap().tap();
+        hand_card(&mut game, PlayerId(0), "Suppression Ray");
+        *game.state.mana_pool_mut(PlayerId(0)) = Mana::parse("3WW").into();
+        game.scenario_refresh_priority().unwrap();
+        step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+        step_offer(&mut game, |a| {
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Player(PlayerId(1)),
+                    ..
+                }
+            )
+        });
+        for _ in 0..2 {
+            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+        (game, ogres, spent)
+    };
+    let (first, _, spent) = paused(false);
+    let (second, _, _) = paused(true);
+    assert_ne!(
+        first.state_digest_over(default_content_pack()),
+        second.state_digest_over(default_content_pack()),
+        "which creature the spell tapped is state"
+    );
+    assert!(first.state.permanents[spent].as_ref().unwrap().tapped);
+    check_views(&first, |input| {
+        let edges: Vec<_> = answers(input, "tapped").collect();
+        // Suspended decisions are acting-seat-only.
+        let expected = usize::from(input.viewer == PlayerId(0));
+        assert_eq!(edges.len(), expected, "only the freshly tapped creature");
+    });
+    let mut fork = first.clone();
+    let mut replay = first.clone();
+    for game in [&mut fork, &mut replay] {
+        game.step(2).unwrap();
+    }
+    assert_eq!(
+        fork.action_space().unwrap().actions,
+        replay.action_space().unwrap().actions
+    );
+    assert_eq!(
+        fork.state_digest_over(default_content_pack()),
+        replay.state_digest_over(default_content_pack())
+    );
+}
+
+/// Wish grants its outside-game play through `PlayScope::OutsideGame`, so the
+/// owner's graph lists the sideboard while Wish is in the deck and the
+/// opponent's graph never shows an unplayed sideboard card.
+#[test]
+fn input_wish_projects_the_sideboard_to_its_owner_only() {
+    use crate::state::player::PlayerConfig;
+
+    let [owner, opponent] = [PlayerId(0), PlayerId(1)];
+    let pack = default_content_pack();
+    let wish = pack.definition_id("Wish").unwrap();
+    assert!(accesses_outside_game(wish));
+    let sideboard = ["Opt", "Forest", "Boggart Trawler"];
+    let deck = BTreeMap::from([("Island".to_owned(), 38), ("Wish".to_owned(), 2)]);
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("owner", deck)
+            .with_sideboard(sideboard.map(|name| (name.to_owned(), 1)).into()),
+        PlayerConfig::new("opponent", BTreeMap::from([("Island".to_owned(), 40)])),
+    ]);
+    setup.decklists = DecklistMode::Closed;
+    setup.mana_payment = [ManaPayment::Auto; 2];
+    let mut game = Game::new(setup, 71, false);
+    game.keep_opening_hands();
+    let check = |game: &Game, remaining: &[&str]| {
+        check_views(game, |input| {
+            for name in sideboard {
+                let id = pack.definition_id(name).unwrap().0;
+                let copies: f32 = input
+                    .nodes
+                    .iter()
+                    .filter(|node| matches!(&node.data, NodeData::Object(row) if row.zone == 0))
+                    .filter(|node| node.definition == Some(id))
+                    .map(|node| node.count)
+                    .sum();
+                let visible = input.viewer == owner && remaining.contains(&name);
+                assert_eq!(copies, u8::from(visible) as f32, "{name}");
+            }
+        });
+        assert_eq!(
+            Observation::for_player(game, owner).agent_sideboard.len(),
+            remaining.len()
+        );
+        assert!(Observation::for_player(game, opponent)
+            .agent_sideboard
+            .is_empty());
+    };
+    check(&game, &sideboard);
+    while !game.can_cast_sorceries(owner) {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    for _ in 0..2 {
+        let wish = hand_card(&mut game, owner, "Wish");
+        *game.state.mana_pool_mut(owner) = Mana::parse("RRR").into();
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == wish),
+        );
+        for _ in 0..2 {
+            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+    }
+    *game.state.mana_pool_mut(owner) = Mana::parse("2UB").into();
+    game.scenario_refresh_priority().unwrap();
+    check(&game, &sideboard);
+    let routes = |game: &Game, name: &str, land: bool| {
+        game.action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .filter_map(|a| {
+                let object = match a {
+                    Action::PlayLand { object, .. } if land => *object,
+                    Action::CastSpell { object, .. } if !land => *object,
+                    _ => return None,
+                };
+                (game.state[object].name == name).then(|| game.resolved_play_route(a).unwrap())
+            })
+            .collect::<Vec<_>>()
+    };
+    for (name, land) in [
+        ("Opt", false),
+        ("Forest", true),
+        ("Boggart Trawler", false),
+        ("Boggart Trawler", true),
+    ] {
+        let permissions = routes(&game, name, land);
+        assert_eq!(permissions.len(), 2, "{name}");
+        assert_ne!(permissions[0], permissions[1]);
+    }
+    let forest = game
+        .remaining_sideboard(owner)
+        .map(|c| game.state.object_of(c))
+        .find(|&object| game.state[object].name == "Forest")
+        .unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == forest),
+    );
+    check(&game, &["Opt", "Boggart Trawler"]);
+    assert_eq!(routes(&game, "Opt", false).len(), 1);
+}

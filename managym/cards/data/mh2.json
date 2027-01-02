@@ -686,6 +686,43 @@
     "text_box": "Discard a card, then draw a card.\nRebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)"
   },
   {
+    "key": "mh2.foundation_breaker",
+    "scryfall_id": "4f08381e-34f5-4d08-b737-8c37964719e0",
+    "name": "Foundation Breaker",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 2,
+    "toughness": 2,
+    "alternative_costs": [{"Evoke": {"Mana": "{1}{G}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "May", "effects": [{"effect": "Destroy", "what": "Target"}]}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"CastWithKeyword": "Evoke"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may destroy target artifact or enchantment.\nEvoke {1}{G} (You may cast this spell for its evoke cost. If you do, it's sacrificed when it enters.)"
+  },
+  {
     "key": "mh2.fury",
     "scryfall_id": "bd281158-8180-40b9-a5b7-03cfc712d81a",
     "name": "Fury",

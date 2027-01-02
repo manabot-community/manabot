@@ -3362,6 +3362,7 @@ fn run(
                 | ("woe-johann", "priority")
                 | ("woe-end" | "woe-farsight" | "woe-rowan", "pick" | "order")
                 | ("alpha-library", "result")
+                | ("extraction-zones", "pick")
                 | ("journey-lands", "pick")
                 | ("otj-jumper", "first" | "second")
                 | ("otj-fblthp", _)
@@ -3381,6 +3382,7 @@ fn run(
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
+            || modern::STATES.iter().any(|s| s.name == recipe.state)
             || recipe.state == bro_spell_resolution::HOSTILE
             || recipe.state == "bro_one_with_the_multiverse_multi_copy"
             || recipe.state == "otj-calamity"
@@ -3449,6 +3451,14 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("extraction-zones", "finish", "step:choice")
+            | ("outburst-depth", "bottom", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::Decline { .. })),
+            ("forager-x", "payment", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::ChooseMode { mode: 1, .. })),
+            ("ray-stun", "energy", "step:choice") => Some(actions(&mut probe).len() - 1),
             ("token-swarm", "decline-attack", "step:attack") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::DeclareAttacker { attack: None, .. })),
@@ -3653,6 +3663,8 @@ fn run(
                 path
             } else if recipe.state == "otj-vraska-treasures" {
                 otj_creatures::treasure_path(&mut probe, recipe.size, |_| {})
+            } else if recipe.state == "ray-stun" {
+                modern::stun_path(&mut probe, recipe.size)
             } else if recipe.state == "mindskinner-order" {
                 // Choose the first replacement for each attacking source.
                 let mut path = vec![index.unwrap() as i64];

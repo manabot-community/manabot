@@ -412,6 +412,54 @@
     "text_box": "Trample\nWhenever you attack, choose one —\n• Create a tapped and attacking X/X green Dinosaur creature token with trample, where X is the greatest power among other attacking creatures.\n• Create X 1/1 white Vampire creature tokens with lifelink, where X is the number of other attacking creatures."
   },
   {
+    "key": "mom.halo_forager",
+    "scryfall_id": "edb5f0cc-c826-4e7b-882c-63f6e51fa932",
+    "name": "Halo Forager",
+    "mana_cost": "{1}{U}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Rogue"],
+    "power": 3,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalManaPaymentX",
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {"zones": ["Graveyard"], "card_types_any": ["Instant", "Sorcery"]},
+                        "min": 1,
+                        "max": 1,
+                        "exact_mana_value": "X"
+                      },
+                      "effects": [
+                        {
+                          "effect": "MayCast",
+                          "from": {"Objects": "Target"},
+                          "cost": "WithoutPayingManaCost",
+                          "leave_stack": "ExileInsteadOfGraveyard"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, you may pay {X}. When you do, you may cast target instant or sorcery card with mana value X from a graveyard without paying its mana cost. If that spell would be put into a graveyard, exile it instead."
+  },
+  {
     "key": "mom.heliod_the_radiant_dawn",
     "scryfall_id": "a7113c93-6c6d-410f-aeec-abc5ee121cdf",
     "name": "Heliod, the Radiant Dawn",
@@ -954,6 +1002,49 @@
     "text_box": "Exile all creatures. Incubate X, where X is the number of creatures exiled this way. (Create an Incubator token with X +1/+1 counters on it and \"{2}: Transform this token.\" It transforms into a 0/0 Phyrexian artifact creature.)"
   },
   {
+    "key": "mom.surge_of_salvation",
+    "scryfall_id": "41d25ee5-0348-4206-bb6a-ccb0a599ac87",
+    "name": "Surge of Salvation",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "Hexproof",
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+        },
+        "modification": {"AddKeywords": ["hexproof"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "Replacement": {
+            "replace": "ModifyDamage",
+            "source": {"Matching": {"predicate": {"colors_any": ["Black", "Red"]}}},
+            "recipient": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "permanents": {"card_type": "Creature"}
+              }
+            },
+            "transform": "PreventAll"
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "You and permanents you control gain hexproof until end of turn. Prevent all damage that black and/or red sources would deal to creatures you control this turn."
+  },
+  {
     "key": "mom.temporal_cleansing",
     "scryfall_id": "6e67031a-8216-4c66-b6fb-6628bd02d279",
     "name": "Temporal Cleansing",
@@ -1213,5 +1304,22 @@
       }
     ],
     "text_box": "When this creature enters or dies, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "mom.wrenns_resolve",
+    "scryfall_id": "9a47999c-12d5-4e1a-a9c1-40a1757007f1",
+    "name": "Wrenn's Resolve",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+      {
+        "effect": "GrantPlay",
+        "what": "Moved",
+        "until": "ThroughYourNextTurn",
+        "terms": {"play_lands": true}
+      }
+    ],
+    "text_box": "Exile the top two cards of your library. Until the end of your next turn, you may play those cards."
   }
 ]

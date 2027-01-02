@@ -569,6 +569,39 @@
     "text_box": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead."
   },
   {
+    "key": "isd.past_in_flames",
+    "scryfall_id": "23af6033-4930-48e4-821d-14cbbe1754b4",
+    "name": "Past in Flames",
+    "mana_cost": "{3}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "GrantPlay",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "card_types_any": ["Instant", "Sorcery"]
+          }
+        },
+        "until": "ThisTurn",
+        "terms": {"face": "FrontOnly", "cost": "OwnManaCost", "leave_stack": "Exile"},
+        "keyword": "Flashback"
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{4}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Each instant and sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost.\nFlashback {4}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "isd.snapcaster_mage",
     "scryfall_id": "9e5b279e-4670-4a1e-87d0-3cab7e4f9e58",
     "name": "Snapcaster Mage",

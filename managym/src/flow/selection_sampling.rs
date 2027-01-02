@@ -1279,6 +1279,7 @@ impl Game {
             rebind(results.moved.iter_mut(), objects);
             rebind(results.this_way.iter_mut(), objects);
             rebind(results.damaged.iter_mut(), objects);
+            rebind(results.tapped.iter_mut(), objects);
             rebind(results.exile_piles.iter_mut().flatten().flatten(), objects);
             if results
                 .moved_from

@@ -850,3 +850,62 @@ fn doom_blade_destroys_only_a_nonblack_creature() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
 }
+
+/// Silence stops the opponent from casting spells for the turn, but not the
+/// caster, and it does not stop spells already on the stack.
+#[test]
+fn silence_stops_opponents_from_casting_spells_this_turn() {
+    let mut s = five_color_setup(&["Silence", "Lightning Bolt"]);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    cast_card_silence(&mut s);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(!crate::support::play::castable(&mut s, bolt));
+}
+
+fn cast_card_silence(s: &mut crate::support::game::Scenario) {
+    crate::support::play::cast_owned(s, "Silence");
+    crate::support::play::spend_colorless(s);
+    settle(s);
+}
+
+/// The caster may still cast spells after Silence resolves.
+#[test]
+fn silence_does_not_stop_its_caster_from_casting() {
+    let mut s = five_color_setup(&["Silence", "Lightning Bolt"]);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card_silence(&mut s);
+    s.set_player_mana_pool(0, "R");
+    assert!(crate::support::play::castable(&mut s, bolt));
+}
+
+/// Silence stops only casting: an opponent may still activate abilities, and
+/// may still cast spells in response before Silence resolves.
+#[test]
+fn silence_leaves_abilities_and_responses_alone() {
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Silence", "Lightning Bolt", "Mishra's Bauble"]);
+    s.force_permanent_on_battlefield(1, "Mishra's Bauble");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    crate::support::play::cast_owned(&mut s, "Silence");
+    crate::support::play::spend_colorless(&mut s);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(crate::support::play::castable(&mut s, bolt), "in response");
+    s.pass_priority();
+    settle(&mut s);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    s.set_player_mana_pool(1, "R");
+    assert!(
+        !crate::support::play::castable(&mut s, bolt),
+        "after Silence"
+    );
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ActivateAbility { .. })));
+}

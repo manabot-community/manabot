@@ -112,6 +112,9 @@ struct CanonicalFrame<'a> {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     damaged: &'a Vec<ObjectId>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    tapped: &'a Vec<ObjectId>,
     #[serde(skip_serializing_if = "is_no_player")]
     damaged_players: [bool; 2],
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -390,6 +393,7 @@ impl Serialize for FrameRef<'_> {
             this_way: &results.this_way,
             hidden_this_way: &results.hidden_this_way,
             damaged: &results.damaged,
+            tapped: &results.tapped,
             damaged_players: results.damaged_players,
             selected: &scope.selected,
             unselected: &scope.unselected,

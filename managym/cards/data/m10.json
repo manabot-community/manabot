@@ -262,5 +262,21 @@
     "subtypes": ["Bear"],
     "power": 2,
     "toughness": 2
+  },
+  {
+    "key": "m10.silence",
+    "scryfall_id": "1559d660-8a9d-422b-95d3-710a046583dd",
+    "name": "Silence",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "EachOpponent"},
+        "modification": {"CantCast": {}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Your opponents can't cast spells this turn."
   }
 ]

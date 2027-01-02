@@ -661,3 +661,133 @@ fn thespians_stage_copies_an_animated_land_unanimated() {
     assert!(!s.game().characteristics(stage).types.is_creature());
     assert_eq!(counters_of(&s, stage, CounterKind::PlusOnePlusOne), 0);
 }
+
+/// Skullcrack: players can't gain life this turn, and it deals 3 damage to
+/// the target player.
+#[test]
+fn skullcrack_deals_three_and_stops_life_gain_this_turn() {
+    use crate::support::play::{cast_owned, spend_colorless};
+    let mut s = five_color_setup(&["Skullcrack", "Deadly Riposte", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    crate::support::play::tap(&mut s, wurm);
+    cast_owned(&mut s, "Skullcrack");
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    cast_owned(&mut s, "Deadly Riposte");
+    s.choose_target_named("Craw Wurm");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 20);
+}
+
+/// Skullcrack's life-gain lock also stops a "life total becomes N" effect
+/// that would raise life, while one that lowers it still works.
+#[test]
+fn skullcrack_lock_blocks_setting_life_higher_but_not_lower() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    use managym::state::game_object::PlayerId;
+    for (start, expected) in [(20, 20), (40, 26)] {
+        let mut s = five_color_setup(&["Skullcrack", "Providence"]);
+        crate::support::play::cast_owned(&mut s, "Skullcrack");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        s.game_mut().scenario_set_life(PlayerId(0), start);
+        s.set_player_mana_pool(0, "5WW");
+        let providence = force_new_card_in_hand(&mut s, 0, "Providence");
+        cast_card(&mut s, providence);
+        settle(&mut s);
+        s.assert_life(0, expected);
+    }
+}
+
+/// Skullcrack's life-gain lock leaves no life to gain, so a "gain that much
+/// plus 1" replacement has nothing to modify (ruling 0e0887b839b5).
+#[test]
+fn skullcrack_leaves_life_gain_replacements_nothing_to_replace() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, cast_owned, spend_colorless},
+    };
+    use managym::state::game_object::PlayerId;
+    for locked in [false, true] {
+        let mut s = five_color_setup(&["Skullcrack", "Angel of Vitality", "Lightning Helix"]);
+        s.force_permanent_on_battlefield(0, "Angel of Vitality");
+        if locked {
+            cast_owned(&mut s, "Skullcrack");
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        let helix = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
+        cast_card(&mut s, helix);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(0, if locked { 20 } else { 24 });
+    }
+}
+
+/// Skullcrack's "damage can't be prevented" overrides a prevention effect
+/// that is already in place.
+#[test]
+fn skullcrack_overrides_an_existing_damage_prevention_effect() {
+    use crate::support::play::{cast_owned, spend_colorless};
+    use managym::state::game_object::PlayerId;
+    for skullcrack in [false, true] {
+        let mut s =
+            five_color_setup(&["Skullcrack", "Surge of Salvation", "Whipflare", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast_owned(&mut s, "Surge of Salvation");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        if skullcrack {
+            cast_owned(&mut s, "Skullcrack");
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        cast_owned(&mut s, "Whipflare");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let damaged = s.game().state.permanents[ogre]
+            .as_ref()
+            .map_or(true, |p| p.damage > 0);
+        assert_eq!(damaged, skullcrack);
+    }
+}
+
+/// Skullcrack targets only the planeswalker: if it is gone on resolution the
+/// spell does nothing, so neither damage nor the life-gain lock happens.
+#[test]
+fn skullcrack_fizzles_when_its_planeswalker_target_is_gone() {
+    use crate::support::{
+        game::{move_card, planeswalker_with_loyalty},
+        inspect::zone_of,
+        play::{cast_owned, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Skullcrack",
+        "Jace, the Mind Sculptor",
+        "Deadly Riposte",
+        "Craw Wurm",
+    ]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    crate::support::play::tap(&mut s, wurm);
+    let walker = planeswalker_with_loyalty(&mut s, "Jace, the Mind Sculptor", 3);
+    let walker_object = s.game().permanent_object(walker).unwrap();
+    cast_owned(&mut s, "Skullcrack");
+    assert!(s.choose_target(Target::Permanent(walker)));
+    spend_colorless(&mut s);
+    let moved = move_card(&mut s, walker_object, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, moved), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    s.assert_life(1, 20);
+    cast_owned(&mut s, "Deadly Riposte");
+    s.choose_target_named("Craw Wurm");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 22);
+}

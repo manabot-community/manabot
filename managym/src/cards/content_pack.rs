@@ -175,8 +175,12 @@ fn outside_game_access_matches_the_catalog_programs() {
     use super::tokens::{definition_tokens_unchecked, name_value, TokenKind};
 
     let pack = default_content_pack();
-    let access = ["Effect::Learn", "ObjectSelector::OutsideGame"]
-        .map(|name| (TokenKind::Variant as u16, name_value(name)));
+    let access = [
+        "Effect::Learn",
+        "ObjectSelector::OutsideGame",
+        "PlayScope::OutsideGame",
+    ]
+    .map(|name| (TokenKind::Variant as u16, name_value(name)));
     for (id, row) in pack.definition_entries() {
         let tokens = definition_tokens_unchecked(row, pack).unwrap();
         assert_eq!(

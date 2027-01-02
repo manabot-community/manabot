@@ -684,6 +684,41 @@
     "text_box": "Kicker {4}{B}\nWhen you cast this spell, if it was kicked, each player loses half their life, rounded up.\nScourge of the Skyclaves's power and toughness are each equal to 20 minus the highest life total among players."
   },
   {
+    "key": "znr.sea_gate_restoration",
+    "scryfall_id": "a910d400-8053-4c90-82e7-bf3e22e81633",
+    "name": "Sea Gate Restoration",
+    "mana_cost": "{4}{U}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DrawCards",
+        "count": {
+          "value": "Arithmetic",
+          "op": "Add",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+          "right": 1
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "GrantStatic": {"static": "PlayerHas", "modification": {"MaxHandSize": "Unlimited"}}
+        },
+        "duration": "Indefinite"
+      }
+    ],
+    "text_box": "Draw cards equal to the number of cards in your hand plus one. You have no maximum hand size for the rest of the game.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Sea Gate, Reborn",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{U}"}],
+      "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 3}}}],
+      "text_box": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {U}."
+    }
+  },
+  {
     "key": "znr.sea_gate_stormcaller",
     "scryfall_id": "17b79895-30ac-4bb4-bbe3-033a0dfcf1d6",
     "name": "Sea Gate Stormcaller",

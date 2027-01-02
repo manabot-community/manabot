@@ -4904,6 +4904,9 @@ pub enum ObjectSelector {
         owner: PlayerSelector,
         predicate: Box<CardPredicate>,
     },
+    /// The permanents the scope's latest `Tap` instruction actually tapped
+    /// (CR 701.26a): one already tapped is not tapped this way.
+    TappedThisWay,
 }
 
 /// The clause and bounds of [`ObjectSelector::Each`].
@@ -5257,6 +5260,7 @@ impl ObjectSelector {
             | Self::Moved
             | Self::Departed
             | Self::CountersPutThisWay
+            | Self::TappedThisWay
             | Self::CardsThisWay
             | Self::DamagedThisWay
             | Self::OutsideGame
@@ -8132,7 +8136,7 @@ impl ObjectSelector {
             Self::Affected => Needs::AFFECTED,
             Self::Triggering | Self::TriggeringSpellTargets => Needs::TRIGGERING,
             Self::TriggeringDamageRecipient | Self::AttackedDefender => Needs::FRAME,
-            Self::CountersPutThisWay => Needs::FRAME,
+            Self::CountersPutThisWay | Self::TappedThisWay => Needs::FRAME,
             Self::Remembered => Needs::REMEMBERED,
             Self::Players(who) => Needs::FRAME.union(who.needs()),
             Self::Zone(_) => Needs::default(),
@@ -8286,6 +8290,7 @@ impl ObjectSelector {
             | Self::Moved
             | Self::Departed
             | Self::CountersPutThisWay
+            | Self::TappedThisWay
             | Self::CardsThisWay
             | Self::DamagedThisWay
             | Self::Unselected

@@ -1530,3 +1530,112 @@ fn explore_on_another_players_turn_draws_but_allows_no_extra_land() {
     let second = force_new_card_in_hand(&mut s, 0, "Forest");
     assert!(!can_play_land(&s, second));
 }
+
+/// Searing Blaze deals 1 to the player and their creature, or 3 each with a
+/// land entered under your control this turn (checked on resolution).
+#[test]
+fn searing_blaze_deals_one_or_three_with_landfall() {
+    use crate::support::play::{cast_owned, spend_colorless};
+    let run = |landfall: bool| {
+        let mut s = five_color_setup(&["Searing Blaze", "Craw Wurm", "Forest"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        if landfall {
+            crate::support::play::play_land(&mut s, "Forest");
+        }
+        cast_owned(&mut s, "Searing Blaze");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        (
+            s.life(1),
+            s.game().state.permanents[wurm].as_ref().unwrap().damage,
+        )
+    };
+    assert_eq!(run(false), (19, 1));
+    assert_eq!(run(true), (17, 3));
+}
+
+/// Searing Blaze needs two targets as it is cast: a player and a creature that
+/// player controls. With no creature on the battlefield it cannot be cast.
+#[test]
+fn searing_blaze_cannot_be_cast_without_a_creature_to_target() {
+    let mut s = five_color_setup(&["Searing Blaze", "Craw Wurm"]);
+    let blaze = force_new_card_in_hand(&mut s, 0, "Searing Blaze");
+    assert!(!crate::support::play::castable_with_pool(
+        &mut s, "RR", blaze
+    ));
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    assert!(crate::support::play::castable_with_pool(
+        &mut s, "RR", blaze
+    ));
+}
+
+/// Searing Blaze's landfall is checked as it resolves, not as it is cast; a
+/// land that entered earlier this turn counts even after it left, and several
+/// lands give no more than one. The landfall damage replaces the normal one.
+#[test]
+fn searing_blaze_landfall_is_checked_on_resolution_and_counts_once() {
+    use crate::support::{
+        game::{move_card, move_from_library},
+        play::{cast_owned, play_land, spend_colorless},
+    };
+    let blaze = |s: &mut crate::support::game::Scenario,
+                 wurm: managym::state::game_object::PermanentId| {
+        cast_owned(s, "Searing Blaze");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        spend_colorless(s);
+    };
+    let outcome = |s: &crate::support::game::Scenario,
+                   wurm: managym::state::game_object::PermanentId| {
+        (
+            s.life(1),
+            s.game().state.permanents[wurm].as_ref().unwrap().damage,
+        )
+    };
+
+    // A land entering while Blaze is on the stack counts.
+    let mut s = five_color_setup(&["Searing Blaze", "Craw Wurm", "Forest"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    blaze(&mut s, wurm);
+    move_from_library(&mut s, 0, "Forest", ZoneType::Battlefield);
+    settle(&mut s);
+    assert_eq!(outcome(&s, wurm), (17, 3));
+
+    // Two lands, one of which has already left, still give 3, not more.
+    let mut s = five_color_setup(&["Searing Blaze", "Craw Wurm", "Forest"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let first = play_land(&mut s, "Forest");
+    let first_object = s.game().permanent_object(first).unwrap();
+    move_card(&mut s, first_object, ZoneType::Graveyard);
+    move_from_library(&mut s, 0, "Forest", ZoneType::Battlefield);
+    blaze(&mut s, wurm);
+    settle(&mut s);
+    assert_eq!(outcome(&s, wurm), (17, 3));
+
+    // Once it has resolved, a later land adds nothing.
+    move_from_library(&mut s, 0, "Forest", ZoneType::Battlefield);
+    settle(&mut s);
+    assert_eq!(outcome(&s, wurm), (17, 3));
+}
+
+/// If one of Searing Blaze's targets is illegal on resolution, it still deals
+/// damage to the other.
+#[test]
+fn searing_blaze_still_damages_the_other_target_when_one_is_gone() {
+    use crate::support::{
+        game::move_card,
+        play::{cast_owned, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Searing Blaze", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let wurm_object = s.game().permanent_object(wurm).unwrap();
+    cast_owned(&mut s, "Searing Blaze");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    spend_colorless(&mut s);
+    move_card(&mut s, wurm_object, ZoneType::Graveyard);
+    settle(&mut s);
+    s.assert_life(1, 19);
+}

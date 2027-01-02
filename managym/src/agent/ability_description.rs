@@ -3161,6 +3161,7 @@ fn describe_selector(
         ObjectSelector::Moved => "it".into(),
         ObjectSelector::Departed => "the permanent that left the battlefield".into(),
         ObjectSelector::CountersPutThisWay => "the permanents you put counters on this way".into(),
+        ObjectSelector::TappedThisWay => "the permanents tapped this way".into(),
         ObjectSelector::CardsThisWay => "cards moved by the latest mill or discard".into(),
         ObjectSelector::DamagedThisWay => "each permanent dealt damage this way".into(),
         ObjectSelector::Selected if !triggering.selected_plural => "the selected card".into(),
@@ -3402,6 +3403,7 @@ fn plural_objects(triggering: TriggerText, selector: &ObjectSelector) -> bool {
         | CardsThisWay
         | DrawnThisTurn
         | CountersPutThisWay
+        | TappedThisWay
         | TargetAndSameName(_)
         | TriggeringSpellTargets
         | Stack { .. }

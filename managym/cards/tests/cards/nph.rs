@@ -1242,3 +1242,159 @@ mod gut_shot {
         s.assert_life(1, 19);
     }
 }
+
+/// Whipflare deals 2 to each nonartifact creature on both sides; artifact
+/// creatures are untouched.
+#[test]
+fn whipflare_damages_each_nonartifact_creature_and_spares_artifact_creatures() {
+    let mut s = five_color_setup(&["Whipflare", "Gray Ogre", "Craw Wurm", "Darksteel Colossus"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let colossus = s.force_permanent_on_battlefield(1, "Darksteel Colossus");
+    cast_owned(&mut s, "Whipflare");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.game().state.permanents[wurm].as_ref().unwrap().damage, 2);
+    assert_eq!(
+        s.game().state.permanents[colossus].as_ref().unwrap().damage,
+        0
+    );
+}
+
+/// Surgical Extraction targets a card in the opponent's graveyard; the search
+/// is of that card's owner (CR 108.3), not the caster, and exiles the chosen
+/// copies from hand and library too.
+mod surgical_extraction {
+    use crate::support::{
+        game::{
+            five_color_unfunded_setup, force_new_card_in_hand, move_from_library,
+            plant_in_graveyard, Scenario,
+        },
+        inspect::{library_card, zone_of},
+        play::{cast_card, choose, pay_rest, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            game_object::{ObjectId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    fn cast_extraction(s: &mut Scenario, target: ObjectId) {
+        let spell = force_new_card_in_hand(s, 0, "Surgical Extraction");
+        cast_card(s, spell);
+        assert!(s.choose_target(Target::GraveyardCard(target)));
+        pay_rest(s);
+    }
+
+    #[test]
+    fn searches_the_targets_owner_and_exiles_copies_from_every_zone() {
+        let mut s = five_color_unfunded_setup(&["Surgical Extraction", "Hill Giant", "Gray Ogre"]);
+        let in_graveyard = plant_in_graveyard(&mut s, 1, "Hill Giant");
+        let in_hand = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+        let in_library = library_card(&s, 1, "Hill Giant");
+        s.set_player_mana_pool(0, "B");
+        cast_extraction(&mut s, in_graveyard);
+        // Resolve: the copies are offered one at a time, then declined.
+        resolve_top(&mut s);
+        select_card(&mut s, in_graveyard);
+        select_card(&mut s, in_hand);
+        select_card(&mut s, in_library);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        for card in [in_graveyard, in_hand, in_library] {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+    }
+
+    #[test]
+    fn phyrexian_mana_pays_life_and_zero_picks_leave_every_copy() {
+        let mut s = five_color_unfunded_setup(&["Surgical Extraction", "Hill Giant"]);
+        let in_graveyard = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let in_hand = move_from_library(&mut s, 0, "Hill Giant", ZoneType::Hand);
+        cast_extraction(&mut s, in_graveyard);
+        assert_eq!(s.life(0), 18);
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, in_graveyard), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, in_hand), Some(ZoneType::Hand));
+    }
+
+    /// The searcher sees the opponent's hand copies while choosing (their
+    /// definitions become known to the searcher) and the opposing viewer learns
+    /// nothing new about the searcher's cards.
+    #[test]
+    fn the_searcher_sees_the_opponents_hand_copies_while_choosing() {
+        use managym::agent::observation::Observation;
+        use managym::state::game_object::PlayerId;
+        let mut s = five_color_unfunded_setup(&["Surgical Extraction", "Hill Giant"]);
+        let in_graveyard = plant_in_graveyard(&mut s, 1, "Hill Giant");
+        let in_hand = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+        s.set_player_mana_pool(0, "B");
+        cast_extraction(&mut s, in_graveyard);
+        let hand_copy = |view: &Observation| {
+            view.opponent_cards
+                .iter()
+                .any(|c| c.zone == ZoneType::Hand && c.owner_id == 1)
+        };
+        assert!(!hand_copy(&Observation::for_player(s.game(), PlayerId(0))));
+        resolve_top(&mut s);
+        let searcher = Observation::for_player(s.game(), PlayerId(0));
+        assert!(hand_copy(&searcher));
+        select_card(&mut s, in_hand);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, in_hand), Some(ZoneType::Exile));
+    }
+
+    /// If the targeted card has left the graveyard, Surgical Extraction is
+    /// countered on resolution: no search happens and the library is not
+    /// shuffled.
+    #[test]
+    fn a_target_that_leaves_the_graveyard_fizzles_without_search_or_shuffle() {
+        use crate::support::inspect::library;
+        let mut s = five_color_unfunded_setup(&["Surgical Extraction", "Hill Giant", "Gray Ogre"]);
+        let in_graveyard = plant_in_graveyard(&mut s, 1, "Hill Giant");
+        let in_hand = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+        let order = library(&s, 1);
+        s.set_player_mana_pool(0, "B");
+        cast_extraction(&mut s, in_graveyard);
+        crate::support::game::move_card(&mut s, in_graveyard, ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, in_hand), Some(ZoneType::Hand));
+        assert_eq!(library(&s, 1), order);
+    }
+
+    /// A split card is found by its whole name, across zones.
+    #[test]
+    fn a_split_card_matches_copies_by_its_whole_name() {
+        let mut s = five_color_unfunded_setup(&["Surgical Extraction", "Cease // Desist"]);
+        let in_graveyard = plant_in_graveyard(&mut s, 1, "Cease // Desist");
+        let in_hand = move_from_library(&mut s, 1, "Cease // Desist", ZoneType::Hand);
+        s.set_player_mana_pool(0, "B");
+        cast_extraction(&mut s, in_graveyard);
+        resolve_top(&mut s);
+        select_card(&mut s, in_graveyard);
+        select_card(&mut s, in_hand);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        for card in [in_graveyard, in_hand] {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+    }
+
+    #[test]
+    fn basic_lands_are_not_targetable_but_nonbasic_lands_are() {
+        let mut s = five_color_unfunded_setup(&["Surgical Extraction", "Forest", "Karakas"]);
+        let basic = plant_in_graveyard(&mut s, 1, "Forest");
+        let nonbasic = plant_in_graveyard(&mut s, 1, "Karakas");
+        s.set_player_mana_pool(0, "B");
+        let spell = force_new_card_in_hand(&mut s, 0, "Surgical Extraction");
+        cast_card(&mut s, spell);
+        assert!(!s.choose_target(Target::GraveyardCard(basic)));
+        assert!(s.choose_target(Target::GraveyardCard(nonbasic)));
+    }
+}

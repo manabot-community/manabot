@@ -199,6 +199,7 @@ execution_fields! {
     DAMAGE_TARGET, "damage target", 1_963_797_481;
     DAMAGED, "damaged", 822_073_886;
     DAMAGED_PLAYER, "damaged player", 1_604_928_483;
+    TAPPED, "tapped", 1_100_459_730;
     DISCARD_FROM_HAND, "discard from hand", 546_424_192;
     DRAW, "draw", 1_510_210_239;
     MILL, "mill", 2_145_892_915;
@@ -2621,6 +2622,7 @@ fn project_frame(
     }
     out.objects(field::THIS_WAY, &results.this_way);
     out.objects(field::DAMAGED, &results.damaged);
+    out.objects(field::TAPPED, &results.tapped);
     out.objects(field::CREATED, &scope.created);
     if let Some(army) = results.amassed {
         out.objects(field::AMASSED, &[army]);

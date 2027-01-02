@@ -23,6 +23,7 @@ use crate::{
             PrintedCharacteristics, ReplacementEffect, TokenReplacement, TransformAction,
         },
         effect::Modification,
+        permission::PlayScope,
         predicate::{CardPredicate, SourceRelation},
         walk::{Visitor, Walk},
     },
@@ -434,6 +435,9 @@ impl Visitor for Analysis<'_> {
             return predicate_history(&mut self.reads, p);
         } else if let Some(effect) = node.downcast_ref::<Effect>() {
             return self.effect(effect);
+        } else if let Some(PlayScope::OutsideGame) = node.downcast_ref::<PlayScope>() {
+            self.accesses_outside_game = true;
+            return;
         } else if let Some(selector) = node.downcast_ref::<ObjectSelector>() {
             match selector {
                 ObjectSelector::OutsideGame => {

@@ -3546,6 +3546,9 @@ impl Game {
                         .state
                         .live(object)
                         .map(|object| self.state[object].owner),
+                    Target::GraveyardCard(object) | Target::ExiledCard(object) => {
+                        self.object_owner(object)
+                    }
                     _ => None,
                 })
             }
@@ -5049,6 +5052,10 @@ impl Game {
             }
             Effect::Tap { what } => {
                 self.break_simultaneous_batch();
+                let record = super::decision::reads_tapped_this_way(frame);
+                if record {
+                    frame.results_mut().tapped.clear();
+                }
                 for id in self.selected_permanents(what, frame) {
                     let by = match (
                         frame.scope().selected_by_each,
@@ -5059,7 +5066,11 @@ impl Game {
                             .map_or(frame.actor, |permanent| permanent.controller),
                         _ => frame.actor,
                     };
-                    self.tap_in_batch(id, false, Some(by));
+                    if self.tap_in_batch(id, false, Some(by)) && record {
+                        if let Some(object) = self.permanent_object(id) {
+                            frame.results_mut().tapped.push(object);
+                        }
+                    }
                 }
                 None
             }
@@ -5525,6 +5536,12 @@ impl Game {
                 };
                 let can_select = max > 0 && available > 0 && (!*may || available >= min);
                 let min = min.min(available);
+                // The selection now owns its pool and candidates across every pick.
+                if *from == ObjectSelector::TappedThisWay
+                    && !super::decision::reads_tapped_this_way(frame)
+                {
+                    frame.results_mut().tapped.clear();
+                }
                 if searches_library || searches_both {
                     frame.complete_with_event(GameEvent::LibrarySearched {
                         player: frame.actor,
@@ -5564,6 +5581,9 @@ impl Game {
                                 super::decision::SelectionOrigin::OutsideGame
                             }
                             _ if searches_both => super::decision::SelectionOrigin::OutsideGame,
+                            ObjectSelector::TappedThisWay => {
+                                super::decision::SelectionOrigin::TappedThisWay
+                            }
                             ObjectSelector::CardsThisWay => {
                                 super::decision::SelectionOrigin::Milled
                             }
@@ -9105,12 +9125,14 @@ impl Game {
             | ObjectSelector::CountersPutThisWay
             | ObjectSelector::CardsThisWay
             | ObjectSelector::DamagedThisWay
+            | ObjectSelector::TappedThisWay
             | ObjectSelector::Selected
             | ObjectSelector::Unselected => (match what {
                 ObjectSelector::Moved => &frame.results().moved,
                 ObjectSelector::CountersPutThisWay => &frame.results().counters_put_on,
                 ObjectSelector::CardsThisWay => &frame.results().this_way,
                 ObjectSelector::DamagedThisWay => &frame.results().damaged,
+                ObjectSelector::TappedThisWay => &frame.results().tapped,
                 ObjectSelector::Selected => &frame.scope().selected,
                 ObjectSelector::Unselected => &frame.scope().unselected,
                 _ => unreachable!(),

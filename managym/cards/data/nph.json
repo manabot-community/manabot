@@ -368,6 +368,35 @@
     "text_box": "({U/P} can be paid with either {U} or 2 life.)\nYou may have this creature enter as a copy of any artifact or creature on the battlefield, except it's an artifact in addition to its other types."
   },
   {
+    "key": "nph.surgical_extraction",
+    "scryfall_id": "dca7e072-edb5-4f7e-bdec-a3a393053c80",
+    "name": "Surgical Extraction",
+    "mana_cost": "{B/P}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "none_of": [{"supertype": "Basic", "card_type": "Land"}]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "SearchAndExileNamed",
+            "player": "TargetOwner",
+            "named": "Target",
+            "any_number": true
+          }
+        ]
+      }
+    ],
+    "text_box": "({B/P} can be paid with either {B} or 2 life.)\nChoose target card in a graveyard other than a basic land card. Search its owner's graveyard, hand, and library for any number of cards with the same name as that card and exile them. Then that player shuffles."
+  },
+  {
     "key": "nph.torpor_orb",
     "scryfall_id": "953610f6-ea96-4e71-969f-50ecac09c091",
     "name": "Torpor Orb",
@@ -411,5 +440,27 @@
       }
     ],
     "text_box": "Until end of turn, creatures you control get +1/+1 and gain trample and infect. (Creatures with infect deal damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)"
+  },
+  {
+    "key": "nph.whipflare",
+    "scryfall_id": "5a7e6c10-d066-4967-932f-5b6c8d74568b",
+    "name": "Whipflare",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 2,
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "none_of": [{"card_type": "Artifact"}],
+            "card_type": "Creature"
+          }
+        }
+      }
+    ],
+    "text_box": "Whipflare deals 2 damage to each nonartifact creature."
   }
 ]

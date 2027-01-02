@@ -365,6 +365,39 @@
     "text_box": "This land enters tapped.\n{T}: Add {G} or {U}."
   },
   {
+    "key": "gtc.skullcrack",
+    "scryfall_id": "8068a146-f6fe-46f3-a42e-822fbc3502e6",
+    "name": "Skullcrack",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"players": "AnyPlayer", "zones": ["Battlefield"], "card_type": "Planeswalker"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "EachPlayer"},
+            "modification": "CantGainLife",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "EachPlayer"},
+            "modification": {"DamageCantBePrevented": "Any"},
+            "duration": "EndOfTurn"
+          },
+          {"effect": "DealDamage", "amount": 3, "what": "Target"}
+        ]
+      }
+    ],
+    "text_box": "Players can't gain life this turn. Damage can't be prevented this turn. Skullcrack deals 3 damage to target player or planeswalker."
+  },
+  {
     "key": "gtc.thespian_s_stage",
     "scryfall_id": "b6f27909-e5cd-44c0-91c4-21624f692fd9",
     "name": "Thespian's Stage",

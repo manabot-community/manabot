@@ -423,6 +423,42 @@
     "text_box": "Kicker {R} (You may pay an additional {R} as you cast this spell.)\nWhen this creature enters, if it was kicked, creatures you control get +1/+0 and gain haste until end of turn."
   },
   {
+    "key": "zen.goblin_guide",
+    "scryfall_id": "b2e2a777-0705-4a37-937d-c6e020ebc0f0",
+    "notes": [
+      "\"Defending player\" in a two-player game is the attacking creature's controller's opponent (CR 506.2)."
+    ],
+    "name": "Goblin Guide",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Scout"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                "RevealLibraryTop",
+                {
+                  "effect": "If",
+                  "condition": {"if": "CardsThisWayMatch", "card_types_any": ["Land"]},
+                  "then": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Hand"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nWhenever this creature attacks, defending player reveals the top card of their library. If it's a land card, that player puts it into their hand."
+  },
+  {
     "key": "zen.into_the_roil",
     "scryfall_id": "5dba9972-dd8b-407b-9374-a8f0ed1a96db",
     "name": "Into the Roil",

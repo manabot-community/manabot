@@ -184,6 +184,11 @@ impl Projection<'_> {
                 self.object_edge(node, object, answer(AnswerLabel::Selected));
             }
         }
+        if let Some(results) = &frame.results {
+            for &object in &results.tapped {
+                self.object_edge(node, object, answer(AnswerLabel::Tapped));
+            }
+        }
         match (&frame.return_to, frame.active_root()) {
             (ReturnAction::Event(event), _) => {
                 let (_, word, player) =

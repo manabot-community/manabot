@@ -791,3 +791,34 @@ fn bloodbraid_elf_cascades_into_the_creature_just_put_on_the_bottom() {
         assert_eq!(zone_of(&s, id), Some(ZoneType::Battlefield));
     }
 }
+
+/// Violent Outburst cascades on cast, and its +1/+0 applies to creatures you
+/// control when it resolves.
+#[test]
+fn violent_outburst_cascades_and_pumps_your_creatures() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_top},
+        play::{cast_owned, choose, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Violent Outburst", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let pinned = pin_top(&mut s, &["Lightning Bolt"]);
+    cast_owned(&mut s, "Violent Outburst");
+    spend_colorless(&mut s);
+    while s.action_space().kind == ActionSpaceKind::Priority
+        && s.game().state.stack_objects.len() > 1
+    {
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let hit = crate::support::inspect::now(&s, pinned[0]);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == hit),
+    );
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 17);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+}

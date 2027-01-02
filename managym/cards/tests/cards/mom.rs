@@ -2891,3 +2891,152 @@ mod corrupted_conviction {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 2);
     }
 }
+
+/// Surge of Salvation gives you and your permanents hexproof and prevents
+/// damage from black and red sources to your creatures, including creatures
+/// that arrive later; the hexproof only covers what you controlled.
+#[test]
+fn surge_of_salvation_grants_hexproof_and_shields_creatures_from_red_and_black() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, settle, spend_colorless},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Surge of Salvation", "Whipflare", "Gray Ogre", "Craw Wurm"]);
+    let early = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    cast_owned(&mut s, "Surge of Salvation");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s
+        .game()
+        .characteristics(early)
+        .keywords
+        .has(Keyword::Hexproof));
+    assert!(!s
+        .game()
+        .characteristics(theirs)
+        .keywords
+        .has(Keyword::Hexproof));
+    let late = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    assert!(!s
+        .game()
+        .characteristics(late)
+        .keywords
+        .has(Keyword::Hexproof));
+    cast_owned(&mut s, "Whipflare");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for id in [early, late] {
+        assert_eq!(s.game().state.permanents[id].as_ref().unwrap().damage, 0);
+    }
+    assert_eq!(
+        s.game().state.permanents[theirs].as_ref().unwrap().damage,
+        2
+    );
+}
+
+/// Wrenn's Resolve exiles the top two cards and lets you play them through
+/// your next turn, lands included.
+#[test]
+fn wrenns_resolve_exiles_two_and_lets_you_play_them() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::zone_of,
+        play::{cast_owned, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Wrenn's Resolve", "Mountain", "Divination"]);
+    let cards = pin_top(&mut s, &["Mountain", "Divination"]);
+    cast_owned(&mut s, "Wrenn's Resolve");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for card in &cards {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+    }
+    let land = crate::support::inspect::now(&s, cards[0]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(s.action_space().actions.iter().any(|a| matches!(
+        a,
+        managym::agent::action::Action::PlayLand { object, .. } if *object == land
+    )));
+}
+
+/// Wrenn's Resolve's plays follow normal timing and costs (ruling 5885b098302e)
+/// and the cards stay in exile after the window closes (ruling 3f14679cf720).
+#[test]
+fn wrenns_resolve_plays_follow_timing_and_cost_and_unplayed_cards_stay_exiled() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{now, zone_of},
+        play::{cast_owned, castable_with_pool, settle, spend_colorless},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Wrenn's Resolve", "Mountain", "Divination"]);
+    let cards = pin_top(&mut s, &["Mountain", "Divination"]);
+    cast_owned(&mut s, "Wrenn's Resolve");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    // Sorcery timing: not during the opponent's turn, even with the mana.
+    s.advance_to_active_step(1, StepKind::Main);
+    let id = now(&s, cards[1]);
+    assert!(!castable_with_pool(&mut s, "2U", id));
+    // Normal cost: unaffordable with an empty pool, affordable with {2}{U}.
+    s.advance_to_active_step(0, StepKind::Main);
+    let divination_now = now(&s, cards[1]);
+    assert!(!castable_with_pool(&mut s, "", divination_now));
+    assert!(castable_with_pool(&mut s, "2U", divination_now));
+    // The window ends with your next turn; unplayed cards remain in exile.
+    s.advance_to_active_step(0, StepKind::End);
+    s.advance_to_active_step(1, StepKind::Main);
+    for card in &cards {
+        assert_eq!(zone_of(&s, now(&s, *card)), Some(ZoneType::Exile));
+    }
+    let id = now(&s, cards[1]);
+    assert!(!castable_with_pool(&mut s, "2U", id));
+}
+
+/// Halo Forager's optional {X} payment casts a matching-cost instant from a
+/// graveyard for free, exiling it afterwards.
+#[test]
+fn halo_forager_casts_an_instant_from_a_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::zone_of,
+        play::{cast_owned, pass_until, pay_or_decline, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Halo Forager", "Lightning Bolt"]);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let bolt = move_card(&mut s, bolt, ZoneType::Graveyard);
+    cast_owned(&mut s, "Halo Forager");
+    crate::support::play::pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::choose_mode(&mut s, 1);
+    crate::support::play::pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(
+        s.choose_target(Target::GraveyardCard(crate::support::inspect::now(
+            &s, bolt
+        )))
+    );
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::SelectCard { .. })
+    });
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 17);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, bolt)),
+        Some(ZoneType::Exile)
+    );
+    assert_ne!(
+        zone_of(&s, crate::support::inspect::now(&s, bolt)),
+        Some(ZoneType::Graveyard)
+    );
+}

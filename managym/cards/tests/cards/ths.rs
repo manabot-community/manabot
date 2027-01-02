@@ -3,7 +3,7 @@
 use crate::support::{
     game::{five_color_setup, set_counters, until_end_of_turn, Scenario},
     inspect::{assert_choice_contract, card_of, counters_of, offered_targets, zone_of},
-    play::{activate, cast, settle},
+    play::{activate, cast, settle, spend_colorless},
 };
 use managym::flow::turn::StepKind;
 use managym::state::{
@@ -836,4 +836,45 @@ fn chained_to_the_rocks_leaving_before_its_trigger_resolves_exiles_nothing() {
     crate::support::play::settle(&mut s);
     let _ = aura;
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
+fn respond_with_swan_song(s: &mut Scenario) {
+    use crate::support::{game::force_new_card_in_hand, inspect::top_spell, play::cast_card};
+    let spell = top_spell(s).object;
+    s.pass_priority();
+    let song = force_new_card_in_hand(s, 1, "Swan Song");
+    cast_card(s, song);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    spend_colorless(s);
+    settle(s);
+}
+
+/// Swan Song counters an instant and gives that spell's controller a 2/2
+/// flying Bird, not the caster.
+#[test]
+fn swan_song_counters_a_spell_and_gives_its_controller_a_bird() {
+    let mut s = five_color_setup(&["Lightning Bolt", "Swan Song"]);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    crate::support::play::target_opponent(&mut s);
+    spend_colorless(&mut s);
+    respond_with_swan_song(&mut s);
+    s.assert_life(1, 20);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Bird Token").is_empty());
+}
+
+/// Swan Song can target a spell that can't be countered: the spell stays on
+/// the stack and resolves, but its controller still gets the Bird.
+#[test]
+fn swan_song_on_an_uncounterable_spell_still_gives_the_bird() {
+    let mut s = five_color_setup(&["Abrupt Decay", "Swan Song", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let decay = cast(&mut s, "Abrupt Decay");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    respond_with_swan_song(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none(), "Decay resolved");
+    assert_eq!(zone_of(&s, decay), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
 }

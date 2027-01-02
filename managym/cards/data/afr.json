@@ -698,5 +698,29 @@
       }
     ],
     "text_box": "When this creature enters, each opponent loses 2 life and you gain 2 life."
+  },
+  {
+    "key": "afr.wish",
+    "scryfall_id": "3ed021d2-e2bc-44b3-8934-4bd02e0a42ec",
+    "name": "Wish",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "GrantStatic": {
+            "static": "PlayPermission",
+            "from": "OutsideGame",
+            "who": "You",
+            "limit": "OnceEachTurn",
+            "terms": {"play_lands": true}
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "You may play a card you own from outside the game this turn."
   }
 ]
