@@ -1,0 +1,2250 @@
+DamageTransform::PreventAndAddCounters (2 cards: 1 sparse, 1 cousin)
+  targets:
+    spm.anti_venom_horrifying_healer (none)
+  cousins:
+    m21.nine_lives (5 rulings)
+      - Nine Lives gets an incarnation counter even when it can't prevent the damage.
+      - While the state trigger is on the stack, preventing more damage adds counters without another trigger.
+      - Each simultaneous source adds its own counter, even when the total goes above nine.
+      - Leaving the battlefield triggers the game loss, including a move to the graveyard or exile.
+      - Countering the state trigger immediately rearms it if Nine Lives still has at least nine counters.
+DamageTransform::PreventAndRemoveCounters (2 cards: 1 sparse, 1 cousin)
+  targets:
+    vow.magma_pummeler (1 ruling)
+  cousins:
+    thb.polukranos_unchained (10 rulings)
+      - Escape's cost does not change the spell's mana value.
+      - An escaped spell moves to the stack as it is cast, with its escape cost paid.
+      - Escape's permission does not change when the spell may be cast.
+      - An escaped permanent stays on the battlefield and returns to the graveyard when it dies.
+      - A card put into the graveyard can be cast with escape at once.
+      - Escape cannot combine with other alternative costs, and keeps additional costs.
+      - Escape and flashback are separate cast choices; the unchosen one has no effect.
+      - Excess damage is prevented and removes all counters.
+      - If Polukranos's target is illegal when the ability resolves, it doesn't resolve; if Polukranos left, the target neither deals nor is dealt damage.
+      - Damage that can't be prevented is dealt to Polukranos while the same number of +1/+1 counters are removed, before lethal damage is checked.
+DamageTransform::PreventWithSideEffect (5 cards: 3 sparse, 2 cousins)
+  targets:
+    dsk.the_mindskinner (1 ruling)
+    spm.anti_venom_horrifying_healer (none)
+    vow.magma_pummeler (1 ruling)
+  cousins:
+    m21.nine_lives (5 rulings)
+      - Nine Lives gets an incarnation counter even when it can't prevent the damage.
+      - While the state trigger is on the stack, preventing more damage adds counters without another trigger.
+      - Each simultaneous source adds its own counter, even when the total goes above nine.
+      - Leaving the battlefield triggers the game loss, including a move to the graveyard or exile.
+      - Countering the state trigger immediately rearms it if Nine Lives still has at least nine counters.
+    thb.polukranos_unchained (10 rulings)
+      - Escape's cost does not change the spell's mana value.
+      - An escaped spell moves to the stack as it is cast, with its escape cost paid.
+      - Escape's permission does not change when the spell may be cast.
+      - An escaped permanent stays on the battlefield and returns to the graveyard when it dies.
+      - A card put into the graveyard can be cast with escape at once.
+      - Escape cannot combine with other alternative costs, and keeps additional costs.
+      - Escape and flashback are separate cast choices; the unchosen one has no effect.
+      - Excess damage is prevented and removes all counters.
+      - If Polukranos's target is illegal when the ability resolves, it doesn't resolve; if Polukranos left, the target neither deals nor is dealt damage.
+      - Damage that can't be prevented is dealt to Polukranos while the same number of +1/+1 counters are removed, before lethal damage is checked.
+DamageTransform::Add (10 cards: 2 sparse, 8 cousins)
+  targets:
+    fra.tomik_izzet_sparkmage (none)
+    msh.hawkeye_young_avenger (none)
+  cousins:
+    blb.artists_talent (10 rulings)
+      - The cost reduction removes only generic mana from noncreature spells.
+      - If all of the damage is prevented, Artist's Talent's extra 2 damage no longer applies.
+      - You can't activate the first level ability of a Class unless that Class is level 1.
+      - Cost increases apply before reductions, and neither changes mana value.
+      - The extra 2 damage is dealt by the original source, so its lifelink gains life for all of it.
+      - Advancing a Class keeps the abilities of its earlier levels.
+      - Each Class starts with only the first of its three class abilities.
+      - Each Class has five abilities.
+      - Each Class permanent tracks its own level independently.
+      - Gaining a level is a normal activated ability.
+    blb.valley_flamecaller (3 rulings)
+      - Valley Flamecaller's ability doesn't cause it to deal damage; it modifies the original source's damage.
+      - Competing damage modifications are ordered by the damaged player or permanent's controller; fully prevented damage drops Flamecaller's bonus.
+      - Divided damage is split before Flamecaller adds 1.
+    bro.mechanized_warfare (3 rulings)
+      - Fully prevented damage gets no Mechanized Warfare bonus.
+      - The extra damage is dealt by the original source in the same event.
+      - Divided damage is split first, then each share gets the extra 1.
+    dft.far_fortune_end_boss (9 rulings)
+      - The added damage is dealt by the original source.
+      - The affected player orders the increase and prevention; fully prevented damage is not increased.
+      - Damage is divided before one is added to each part.
+      - Start your engines! is not a triggered ability: speed becomes 1 as a state-based action.
+      - Speed changes only through the inherent once-per-turn trigger or an effect, and persists after the permanent leaves.
+      - Each player tracks their own speed separately.
+      - A player with no speed is treated as having speed 0 when an effect needs to know it.
+      - A player has max speed when their speed is 4.
+      - Max speed abilities grant their ability only while you have max speed, including from the graveyard.
+    dsc.spiked_corridor (19 rulings)
+      - An effect that restricts what you may cast by characteristics considers only the door being cast.
+      - Unlocking a locked door is a special action that uses no stack object and is offered only at sorcery speed.
+      - Off the stack a Room card combines both doors, so its mana value is the sum.
+      - Casting a Room casts one door, which is unlocked as the Room enters.
+      - A Room with both doors locked has no name and no abilities.
+      - Torture Pit adds its damage from the original source.
+      - On the battlefield a Room combines the characteristics of its unlocked doors.
+      - "Whenever you fully unlock a Room" triggers when the second door unlocks.
+      - A Room has two names and a card-name choice picks one of them.
+      - Prevention and Torture Pit apply in the damaged player's chosen order.
+      - A Room entering from anywhere but the stack has both doors locked.
+      - "When you unlock this door" triggers on unlocking, whether on entry or on the battlefield.
+      - A Room spell on the stack has only the characteristics of the door cast.
+      - Divided noncombat damage is divided before adding 2.
+      - A door may be unlocked even when its triggered ability has too few legal targets.
+      - A Room card is a single card in every zone it counts in.
+      - Unlock effects cannot choose an already unlocked door but may still target the Room.
+      - Lock effects cannot choose an already locked door but may still target the Room.
+      - A copy of a Room spell keeps the cast door and ignores the other.
+    eld.torbran_thane_of_red_fell (3 rulings)
+      - Divided damage is divided first, then each amount gets 2 more.
+      - The extra damage comes from the original red source (the spell), not Torbran.
+      - Torbran adds nothing when all of the damage is prevented.
+    otj.taii_wakeen_perfect_shot (3 rulings)
+      - Marked damage is ignored; only the one damage event is compared with toughness.
+      - The extra X damage comes from the original source (the Shock), so Taii's trigger sees it.
+      - Fully prevented damage ends Taii's effect; no draw.
+    tla.fated_firepower (3 rulings)
+      - Assign the original damage before adding the fire counters' damage separately to each recipient.
+      - The additional damage is dealt by the same source as the original source of damage.
+      - The damaged player or permanent's controller orders damage modifiers, and Firepower cannot add to fully prevented damage.
+DamageTransform::Double (10 cards: 3 sparse, 7 cousins)
+  targets:
+    msh.mjolnir_hammer_of_thor (none)
+    ons.gratuitous_violence (none)
+    sld.wolverine_best_there_is (none)
+  cousins:
+    dsk.the_rollercrusher_ride (3 rulings)
+      - The damage is dealt by the same source as the original source of damage. The doubled damage isn't dealt by The Rollercrusher Ride unless it was the original source of damage.
+      - If another effect (or effects) modifies how much damage a source you control would deal while you have delirium—by preventing some of it, for example—the player being dealt damage or the controller of the permanent being dealt damage chooses the order in which
+      - If damage dealt by a source you control is being divided among multiple permanents and/or players while you have delirium, that damage is divided before doubling.
+    ecl.collective_inferno (7 rulings)
+      - An untapped creature you control can convoke even if it has summoning sickness.
+      - Convoke pays the total after alternative and additional costs, taxes, and reductions, without changing mana cost or mana value.
+      - Creatures tapped or sacrificed to activate mana abilities during casting cannot also convoke that spell.
+      - An attacking or blocking creature stays in combat when it taps for convoke.
+      - Assigned amounts are doubled after division.
+      - Affected player picks replacement order.
+      - Doubled damage is dealt by the original source.
+    fdn.twinflame_tyrant (3 rulings)
+      - The doubled damage is dealt by the original source, not by Twinflame Tyrant.
+      - The affected player or permanent's controller orders the damage modifiers. If prevention removes all damage, Twinflame Tyrant cannot restore it.
+      - Damage is assigned or divided first and then each amount is doubled.
+    fin.kuja_genome_sorcerer (12 rulings)
+      - Both faces contribute to Commander color identity, including color indicators and basic land types.
+      - A nonmodal double-faced card enters front face up unless an effect puts it onto the battlefield transformed or it was cast transformed.
+      - Divided or assigned damage is split before Trance Kuja doubles each part: 3 to the blocker and 4 to the player become 6 and 8.
+      - A nonmodal double-faced card uses its front face's mana value regardless of which face is up.
+      - On the battlefield, a nonmodal double-faced permanent has only the characteristics of the face that's up.
+      - FIN's nonmodal double-faced spells are cast front face up. Their cards use front-face characteristics away from the battlefield, and their permanents use only the face that's up.
+      - The Wizard trigger resolves ahead of the triggering spell and still resolves if that spell leaves the stack.
+      - Doubled damage keeps the original source: a Kuja Wizard token's ping is 2 from the token and Lightning Bolt's 3 stays Bolt's.
+      - A nonmodal double-faced card's back-face color indicator supplies its color when that face is up.
+      - The damaged permanent's controller orders prevention against Trance Kuja's doubling: Daunting Defender's prevent 1 first leaves 6, doubling first leaves 7.
+      - A single-faced card asked to enter transformed stays where it is. A single-faced copy of Crystal Fragments exiles itself and doesn't return.
+      - A token copy of a nonmodal double-faced permanent or a nonmodal double-faced card in another zone has both faces. It enters showing the copied face and can transform.
+    fin.lightning_army_of_one (3 rulings)
+      - Doubled damage under Stagger is still dealt by the original damage source, not by Lightning.
+      - The damaged player or permanent's controller orders Stagger's doubling with other damage modifications or prevention, and full prevention stops doubling.
+      - Damage is assigned or divided first and then each amount is doubled.
+    iko.obosh_the_preypiercer (16 rulings)
+      - The companion and commander are accounted for separately in Commander.
+      - Choose at most one eligible copy before shuffling and leave it publicly revealed.
+      - Taking a companion leaves priority with its owner and puts no object on the stack.
+      - An announced X can make a spell odd, while an off-stack X contributes zero.
+      - The recipient decides which replacement to apply first when several apply.
+      - Trample assigns the original damage amounts before Obosh doubles each allocation.
+      - The starting player chooses first and each declaration or decline is final.
+      - Only the starting main deck has to satisfy the condition.
+      - The sideboard is the source of companions in tournament play.
+      - The division uses the original amount and Obosh doubles the shares after the division.
+      - The owner can pay three mana at sorcery timing to move the outside card to hand.
+      - The owner can pay three mana at sorcery timing to move the outside card to hand.
+      - The damage event keeps the source that dealt the original amount.
+      - A card in the main deck imposes no companion condition.
+      - The companion's ordinary battlefield abilities remain inactive outside the game.
+      - X contributes zero to a card's mana value in a library.
+    tdm.neriv_heart_of_the_storm (3 rulings)
+      - Damage is divided before it is doubled.
+      - The damaged player orders doubling against prevention.
+      - Doubled damage keeps its original source.
+DamageTransform::PreventAll (19 cards: 13 sparse, 6 cousins)
+  targets:
+    bro.fog_of_war (none)
+    c15.arachnogenesis (none)
+    fdn.crystal_barricade (1 ruling)
+    fdn.fleeting_flight (none)
+    fin.diamond_weapon (1 ruling)
+    hob.old_fat_spider_cant_see_me (none)
+    leg.darkness (none)
+    lrw.dolmen_gate (none)
+    msh.king_tchalla (none)
+    plc.dawn_charm (1 ruling)
+    trk.the_needs_of_the_many (none)
+    usg.fog_bank (1 ruling)
+    woe.eerie_interference (none)
+  cousins:
+    bfz.gideon_ally_of_zendikar (4 rulings)
+      - Gideon becomes a Human Soldier Ally creature and stays a Gideon planeswalker.
+      - Becoming a creature is not a creature entering, so enters-triggers do not fire.
+      - Gideon cannot attack the turn he entered even after becoming a creature.
+      - Damage to an animated Gideon is marked as a creature and removes loyalty; at zero loyalty he dies despite indestructible.
+    dtk.dromokas_command (7 rulings)
+      - You choose the two modes as you cast the spell.
+      - As the spell resolves, follow the instructions of the modes you chose in the order they are printed on the card.
+      - If all targets for the chosen modes become illegal before the Command resolves, the spell won't resolve and none of its effects will happen.
+      - The first mode prevents only damage the spell deals itself, not damage creatures deal in a fight.
+      - If a Command is copied, the effect that creates the copy will usually allow you to choose new targets for the copy, but you can't choose new modes.
+      - You can choose a mode only if you can choose legal targets for that mode.
+      - The sacrifice mode may target a player who controls no enchantment.
+    ecl.morningtides_light (2 rulings)
+      - An exiled token ceases to exist and does not return to the battlefield.
+      - Exiled creatures lose their Auras, Equipment and counters.
+    fin.crystal_fragments (8 rulings)
+      - Both faces contribute to Commander color identity, including color indicators and basic land types.
+      - A nonmodal double-faced card enters front face up unless an effect puts it onto the battlefield transformed or it was cast transformed.
+      - A nonmodal double-faced card uses its front face's mana value regardless of which face is up.
+      - On the battlefield, a nonmodal double-faced permanent has only the characteristics of the face that's up.
+      - FIN's nonmodal double-faced spells are cast front face up. Their cards use front-face characteristics away from the battlefield, and their permanents use only the face that's up.
+      - A nonmodal double-faced card's back-face color indicator supplies its color when that face is up.
+      - A single-faced card asked to enter transformed stays where it is. A single-faced copy of Crystal Fragments exiles itself and doesn't return.
+      - A token copy of a nonmodal double-faced permanent or a nonmodal double-faced card in another zone has both faces. It enters showing the copied face and can transform.
+    inv.tangle (2 rulings)
+      - The affected creatures are fixed at resolution.
+      - Attackers that join after resolution still deal no combat damage but untap normally.
+    ori.kytheon_hero_of_akros (18 rulings)
+      - Damage to an animated planeswalker is marked and also removes loyalty counters.
+      - A manifested double-faced card is a face-down 2/2 that turns up as its front face for its mana cost.
+      - A planeswalker may activate a loyalty ability the turn it enters, in a main phase with an empty stack.
+      - Off the battlefield only the front face exists, so the planeswalker face is never cast.
+      - Animated Gideon is a creature and a planeswalker at once with the printed creature types.
+      - A double-faced card off the battlefield has the mana value of its front face.
+      - Becoming a creature is not entering the battlefield, so enter triggers do not fire.
+      - Kytheon counts declared attackers that left the battlefield but not those put onto it attacking.
+      - A planeswalker that enters transformed gets its printed loyalty counters.
+      - Transforming a creature-front Origins planeswalker on the battlefield leaves a loyalty-less planeswalker that dies.
+      - A forced attack on Gideon applies on the creature's new controller's next turn.
+      - Only the face that is up supplies characteristics on the battlefield; elsewhere only the front face.
+      - Gideon's forced attack is skipped for tapped, can't-attack, or summoning-sick creatures.
+      - A controlled-by-opponent animated Gideon can be attacked and can block at once.
+      - A double-faced card enters front face up unless instructed to enter transformed.
+      - If Gideon cannot be attacked the creature attacks elsewhere or not at all.
+      - A transformed permanent has the mana value of its front face.
+      - You can control a front-face-up and a back-face-up Jace at once.
+ReplacementEffect::EnterOrZone (2 cards: 1 sparse, 1 cousin)
+  targets:
+    sth.mox_diamond (1 ruling)
+  cousins:
+    all.lake_of_the_dead (2 rulings)
+      - Tapping and sacrificing a Swamp for mana is a mana ability that taps the land for mana.
+      - Lake of the Dead sacrifices a Swamp as it enters, however it enters.
+ReplacementEffect::AsEntersMove (3 cards: 1 sparse, 2 cousins)
+  targets:
+    dft.mimeoplasm_revered_one (none)
+  cousins:
+    eoe.famished_worldsire (3 rulings)
+      - Devour may sacrifice nothing.
+      - X is calculated once as the ability resolves.
+      - Devour land is devour over lands.
+    rex.ravenous_tyrannosaurus (3 rulings)
+      - Devour can't sacrifice creatures entering the battlefield at the same time.
+      - Excess damage is the damage dealt minus lethal damage (toughness minus damage already marked).
+      - The creature and its controller are dealt damage simultaneously.
+ReplacementEffect::Regenerate (5 cards: 3 sparse, 2 cousins)
+  targets:
+    plc.dawn_charm (1 ruling)
+    sld.wolverine_best_there_is (none)
+    tsp.swarmyard (none)
+  cousins:
+    dgm.varolz_the_scar_striped (6 rulings)
+      - Each instance keeps its own cost and paying either exiles the card.
+      - Creature spell discounts do not reduce the activation price.
+      - X is zero in the mana cost from which Scavenge derives its price.
+      - Scavenge uses the source’s last graveyard power.
+      - Exiling the source pays the activation cost before anyone can respond.
+      - The granted cost includes the printed colored mana requirement.
+    som.skithiryx_the_blight_dragon (7 rulings)
+      - Infect puts permanent -1/-1 counters on a creature, which persist across turns.
+      - Infect damage still interacts with lifelink and prevention.
+      - Infect damage gives creatures -1/-1 counters and players poison counters.
+      - Regeneration replaces destruction, including destruction from lethal damage.
+      - A player loses when state-based actions find at least ten poison counters.
+      - The shield can be created outside combat before the creature takes damage.
+      - Regeneration leaves the permanent alive, tapped and healed.
+ReplacementEffect::Skip (6 cards: 1 sparse, 5 cousins)
+  targets:
+    ptk.empty_city_ruse (none)
+  cousins:
+    ice.necropotence (4 rulings)
+      - Face-down cards exiled by Necropotence cannot be looked at.
+      - The end-step delayed trigger still returns the exiled card after Necropotence leaves the battlefield.
+      - A discarded card not put into the graveyard is not exiled.
+      - Madness discard is not exiled by Necropotence.
+    lea.time_vault (3 rulings)
+      - Extra turns created after the same turn are taken newest first.
+      - A tapped Vault offers the skip as the turn would begin and untaps first in the next turn that happens.
+      - Repeated activations do not require multiple skipped turns.
+    mh3.necrodominance (5 rulings)
+      - The enchantment replaces its own destruction with exile, but no longer replaces the destroying spell's move to the graveyard.
+      - Apply maximum hand size effects in timestamp order. Between no maximum and Necrodominance's limit of five, the later effect wins.
+      - A discarded card still triggers discard abilities and supplies characteristics to effects such as connive if the discard goes to exile.
+      - An owned card or token exiled instead of going to its owner's graveyard does not trigger dies abilities.
+      - The maximum hand size is enforced during the player's own cleanup step, not immediately when the limit falls.
+    mkc.trouble_in_pairs (6 rulings)
+      - Informational note about tournament time extensions, not a game rule.
+      - Countered spells still count toward the second-spell trigger.
+      - Extra turns stay queued and are skipped only when they would begin.
+      - A second attack with two or more creatures in one turn triggers again.
+      - The first draw or spell may precede Trouble in Pairs entering; the second still triggers.
+      - Each event triggers separately in the same turn.
+    sos.ral_zarek_guest_lecturer (2 rulings)
+      - Targeted players choose hidden cards in turn order and discard them at once.
+      - If a card in a graveyard has {X} in its mana cost, X is 0 for the purpose of determining its mana value.
+ReplacementEffect::ExileIfWouldDie (7 cards: 2 sparse, 5 cousins)
+  targets:
+    bro.miserys_shadow (1 ruling)
+    fra.garruk_veiled_butcher (none)
+  cousins:
+    blb.vren_the_relentless (4 rulings)
+      - While Vren is on the battlefield, creatures your opponents control are exiled instead of dying, and abilities that trigger when a creature dies won't trigger.
+      - Opposing creatures dying as Vren leaves are still exiled.
+      - Vren's last ability counts any creatures your opponents controlled that were exiled this turn, including creature tokens.
+      - The replacement applies only to dying creatures. Discarded or milled cards still go to the opponent's graveyard.
+    fin.the_darkness_crystal (5 rulings)
+      - If The Darkness Crystal leaves the battlefield simultaneously with opposing nontoken creatures dying, they are still exiled and you gain 2 life each.
+      - An opposing creature token that dies still goes to its owner's graveyard before ceasing to exist instead of being exiled.
+      - Because The Darkness Crystal exiles opposing nontoken creatures instead of letting them die, dies triggers do not trigger for them.
+      - The Darkness Crystal reduces only generic mana in the total cost of black spells you cast.
+      - Total cost applies alternative cost, then increases, then The Darkness Crystal's reduction, without changing the spell's mana value.
+    hob.head_of_the_hunt (3 rulings)
+      - An opponent's creatures are exiled in place of dying, so their death triggers do not fire.
+      - The replacement applies only to dying creatures. Discarded or milled cards still go to the opponent's graveyard.
+      - Head of the Hunt still replaces an opponent's creature dying in the same event that removes the Head.
+    lci.malicious_eclipse (2 rulings)
+      - Creatures opponents control will be exiled if they would die for any reason that turn, not just if they die by being reduced to 0 or less to
+      - While the -2/-2 applies only to creatures that are on the battlefield as Malicious Eclipse resolves, the replacement effect applies to all c
+    neo.kumano_faces_kakkazan (6 rulings)
+      - A transforming card enters front face up unless instructed to enter transformed.
+      - Each face has independent characteristics on the battlefield.
+      - A single-faced card told to enter transformed stays in its zone.
+      - Off the battlefield only the front face counts; on it, the face that is up.
+      - The transformed planeswalker retains mana value two from the front.
+      - The back face's color indicator defines its color.
+ReplacementEffect::DrawInstead (8 cards: 1 sparse, 7 cousins)
+  targets:
+    vow.eruth_tormented_prophet (1 ruling)
+  cousins:
+    cmr.hullbreacher (2 rulings)
+      - The drawing player orders multiple replacement effects on one draw.
+      - Multiple Hullbreachers create only one Treasure for one replaced draw.
+    dft.vnwxt_verbose_host (9 rulings)
+      - Each card of a multiple draw is doubled.
+      - Two draw doublers draw four times as many.
+      - The drawing player orders competing draw replacements.
+      - Start your engines! is not a triggered ability: speed becomes 1 as a state-based action.
+      - Speed changes only through the inherent once-per-turn trigger or an effect, and persists after the permanent leaves.
+      - Each player tracks their own speed separately.
+      - A player with no speed is treated as having speed 0 when an effect needs to know it.
+      - A player has max speed when their speed is 4.
+      - Max speed abilities grant their ability only while you have max speed, including from the graveyard.
+    hob.bard_king_of_dale (9 rulings)
+      - Double the token count before applying each token's copy choice and entry counters separately.
+      - A resolving permanent spell copy becomes one token without creating it, so Bard does not double it.
+      - The player drawing chooses which applicable draw replacement to apply first.
+      - A delayed instruction that acts on tokens created this way applies to every doubled token.
+      - Bard doubles a newly amassed Army, but only the chosen Army gets counters and the other dies as a 0/0.
+      - Each Bard doubles the token count once, so two make four times as many tokens.
+      - Each Bard doubles an eligible draw once, so two Bards draw four cards and three draw eight.
+      - An effect creating more than one kind of token creates twice as many of each kind.
+      - The doubled tokens enter simultaneously with the same characteristics before any individual entry changes.
+    isd.laboratory_maniac (2 rulings)
+      - If for some reason you can't win the game (because your opponent has cast Angel's Grace this turn, for example), you won't lose for having tried to draw a card from a library with no cards in it.
+      - If two or more players each control a Laboratory Maniac and each player is instructed to draw a number of cards, first the player whose turn it is draws that many cards.
+    mkm.living_conundrum (2 rulings)
+      - Drawing more cards than remain draws what is left and skips the rest.
+      - The player drawing chooses which applicable draw replacement to apply first.
+    trk.mr_spock_science_officer (3 rulings)
+      - The drawing player orders replacement effects.
+      - Stacking with another doubler such as thought reflection, which is not in the catalog.
+      - Spock doubles each card draw.
+    war.jace_wielder_of_mysteries (5 rulings)
+      - Jace's first ability mills the target then draws a card, in that order.
+      - Multiple Jace controllers draw in turn order.
+      - A short library draws what it can and wins after Jace has left.
+      - An illegal player target stops the +1 from resolving.
+      - With Platinum Angel the replaced draw neither wins nor loses.
+ReplacementEffect::MultiplyTokens (10 cards: 3 sparse, 7 cousins)
+  targets:
+    eoe.exalted_sunborn (1 ruling)
+    tdm.elspeth_storm_slayer (1 ruling)
+    vow.kaya_geist_hunter (1 ruling)
+  cousins:
+    akh.anointed_procession (6 rulings)
+      - Anointed Procession doubles the number of each kind of token created in the same event.
+      - Each Anointed Procession doubles the number resulting from the preceding replacement. Two quadruple it and three multiply it by eight.
+      - Anointed Procession's additional tokens have the same starting characteristics as the corresponding originals and enter in the same batch.
+      - A delayed instruction that acts on tokens created this way applies to every doubled token.
+      - Determine the doubled number of tokens first, then apply each token's own entry replacements independently.
+      - The story spotlight symbol has no rules effect.
+    c13.primal_vigor (4 rulings)
+      - Two Primal Vigors multiply to four times the tokens.
+      - Primal Vigor doubles +1/+1 counters a permanent enters with.
+      - Primal Vigor applies regardless of who controls the tokens or creature.
+      - Extra tokens copy the original creation's tapped-and-attacking state.
+    c21.adrix_and_nev_twincasters (2 rulings)
+      - Targeting several opposing permanents with ward triggers each ward separately. Failing to pay even one counters the spell.
+      - Additional tokens from Adrix and Nev's replacement carry what the creating effect specified, such as counters.
+    hob.bard_king_of_dale (9 rulings)
+      - Double the token count before applying each token's copy choice and entry counters separately.
+      - A resolving permanent spell copy becomes one token without creating it, so Bard does not double it.
+      - The player drawing chooses which applicable draw replacement to apply first.
+      - A delayed instruction that acts on tokens created this way applies to every doubled token.
+      - Bard doubles a newly amassed Army, but only the chosen Army gets counters and the other dies as a 0/0.
+      - Each Bard doubles the token count once, so two make four times as many tokens.
+      - Each Bard doubles an eligible draw once, so two Bards draw four cards and three draw eight.
+      - An effect creating more than one kind of token creates twice as many of each kind.
+      - The doubled tokens enter simultaneously with the same characteristics before any individual entry changes.
+    isd.parallel_lives (2 rulings)
+      - The extra tokens preserve the creation instruction, including tapped and attacking.
+      - Each Parallel Lives doubles the result again.
+    lci.ojer_taq_deepest_foundation (2 rulings)
+      - A non-transforming copy of Ojer Taq does not return when it dies.
+      - Extra tokens share the original effect, such as tapped and attacking.
+    rav.doubling_season (5 rulings)
+      - Doubling Season preserves token creation qualifiers such as tapped and attacking on every extra token.
+      - Doubling Season doubles starting loyalty, not loyalty counters added to pay an activation cost.
+      - Doubling Season doubles the defense counters a battle would enter with.
+      - Each Doubling Season applies once to the same event, multiplying both token and counter counts by two per Season.
+      - Doubling Season doubles counters placed as permanents enter.
+ReplacementEffect::ExileInstead (11 cards: 1 sparse, 10 cousins)
+  targets:
+    con.rotting_rats (1 ruling)
+  cousins:
+    bro.artificers_dragon (6 rulings)
+      - Unearth grants haste but its exile effects persist independently of the returned permanent's abilities.
+      - Countering unearth's one-shot delayed trigger leaves its independent exile replacement in force.
+      - An effect that already exiles the unearthed card can return it as a new object without unearth's exile effects.
+      - Unearth puts an activated ability on the stack, not a spell.
+      - Only artifact creatures present at resolution are pumped.
+      - Unearth does nothing if its card has left the graveyard before resolution.
+    bro.ashnods_harvester (5 rulings)
+      - Unearth grants haste but its exile effects persist independently of the returned permanent's abilities.
+      - Countering unearth's one-shot delayed trigger leaves its independent exile replacement in force.
+      - An effect that already exiles the unearthed card can return it as a new object without unearth's exile effects.
+      - Unearth puts an activated ability on the stack, not a spell.
+      - Unearth does nothing if its card has left the graveyard before resolution.
+    bro.cityscape_leveler (9 rulings)
+      - Unearth does not trigger the cast ability, but the returning Leveler can attack and trigger its attack ability.
+      - Powerstones are artifacts with the Powerstone subtype and tap for colorless mana that cannot cast a nonartifact spell.
+      - Unearth grants haste but its exile effects persist independently of the returned permanent's abilities.
+      - Countering unearth's one-shot delayed trigger leaves its independent exile replacement in force.
+      - An effect that already exiles the unearthed card can return it as a new object without unearth's exile effects.
+      - Unearth puts an activated ability on the stack, not a spell.
+      - A Powerstone copy enters untapped because the original creation effect's tapped instruction is not copiable.
+      - Powerstone mana can pay artifact and nonartifact activations and ward.
+      - Unearth does nothing if its card has left the graveyard before resolution.
+    bro.combat_courier (5 rulings)
+      - Unearth grants haste but its exile effects persist independently of the returned permanent's abilities.
+      - Countering unearth's one-shot delayed trigger leaves its independent exile replacement in force.
+      - An effect that already exiles the unearthed card can return it as a new object without unearth's exile effects.
+      - Unearth puts an activated ability on the stack, not a spell.
+      - Unearth does nothing if its card has left the graveyard before resolution.
+    bro.mask_of_the_jadecrafter (5 rulings)
+      - Unearth grants haste but its exile effects persist independently of the returned permanent's abilities.
+      - Countering unearth's one-shot delayed trigger leaves its independent exile replacement in force.
+      - An effect that already exiles the unearthed card can return it as a new object without unearth's exile effects.
+      - Unearth puts an activated ability on the stack, not a spell.
+      - Unearth does nothing if its card has left the graveyard before resolution.
+    bro.mishras_research_desk (6 rulings)
+      - Unearth grants haste but its exile effects persist independently of the returned permanent's abilities.
+      - Countering unearth's one-shot delayed trigger leaves its independent exile replacement in force.
+      - An effect that already exiles the unearthed card can return it as a new object without unearth's exile effects.
+      - Unearth puts an activated ability on the stack, not a spell.
+      - The exiled card is cast with its normal costs and timing.
+      - Unearth does nothing if its card has left the graveyard before resolution.
+    bro.phyrexian_dragon_engine (19 rulings)
+      - Powerstones are artifacts with the Powerstone subtype and tap for colorless mana that cannot cast a nonartifact spell.
+      - The mana value of a melded permanent is the sum of the mana values of its front faces.
+      - When a pair of cards are melded, the result is a single creature that's represented by two cards.
+      - The combined face is a legal card name and its characteristics are public.
+      - Only the matching physical pair can meld. Incompatible cards stay in exile and exiled tokens cease to exist.
+      - Unearth grants haste but its exile effects persist independently of the returned permanent's abilities.
+      - Countering unearth's one-shot delayed trigger leaves its independent exile replacement in force.
+      - Each unmelded card uses only its own front face in other zones or while front face up on the battlefield.
+      - An effect that already exiles the unearthed card can return it as a new object without unearth's exile effects.
+      - Unearth puts an activated ability on the stack, not a spell.
+      - A Powerstone copy enters untapped because the original creation effect's tapped instruction is not copiable.
+      - Powerstone mana can pay artifact and nonartifact activations and ward.
+      - Note that the permanent represented by the combined back faces has a color indicator.
+      - For Commander color identity a meld component uses its own face, not the combined meld face.
+      - A move followed by an instruction affecting the resulting card affects both physical cards of a melded permanent.
+      - A melded permanent uses only the combined face, including for replacement effects that modify how it enters.
+      - Unearth does nothing if its card has left the graveyard before resolution.
+      - One card in each pair of meld cards has an ability that instructs you to exile the two cards and meld them.
+      - When two cards are exiled and melded, they each leave the battlefield, then return together as one new object with no relation to either of the objects that left the battlefield.
+    bro.scrapwork_mutt (5 rulings)
+      - Unearth grants haste but its exile effects persist independently of the returned permanent's abilities.
+      - Countering unearth's one-shot delayed trigger leaves its independent exile replacement in force.
+      - An effect that already exiles the unearthed card can return it as a new object without unearth's exile effects.
+      - Unearth puts an activated ability on the stack, not a spell.
+      - Unearth does nothing if its card has left the graveyard before resolution.
+    bro.simian_simulacrum (5 rulings)
+      - Unearth grants haste but its exile effects persist independently of the returned permanent's abilities.
+      - Countering unearth's one-shot delayed trigger leaves its independent exile replacement in force.
+      - An effect that already exiles the unearthed card can return it as a new object without unearth's exile effects.
+      - Unearth puts an activated ability on the stack, not a spell.
+      - Unearth does nothing if its card has left the graveyard before resolution.
+    mh2.priest_of_fell_rites (3 rulings)
+      - You choose the target of the first ability before paying any of that ability's costs.
+      - A creature returned by unearth is exiled instead of leaving the battlefield.
+      - Unearth is an activated ability, not a spell cast.
+ReplacementEffect::ModifyCounters (16 cards: 2 sparse, 14 cousins)
+  targets:
+    fra.yoshimaru_beloved_companion (none)
+    msh.doc_samson_super_psychiatrist (none)
+  cousins:
+    blb.innkeepers_talent (9 rulings)
+      - Entry counters are put by the entering permanent's controller.
+      - You can't activate the first level ability of a Class unless that Class is level 1.
+      - Advancing a Class keeps the abilities of its earlier levels.
+      - Each Class starts with only the first of its three class abilities.
+      - The affected permanent's controller orders competing counter modifiers.
+      - Each Class has five abilities.
+      - A ward trigger already on the stack still taxes after the permanent loses ward.
+      - Each Class permanent tracks its own level independently.
+      - Gaining a level is a normal activated ability.
+    c13.primal_vigor (4 rulings)
+      - Two Primal Vigors multiply to four times the tokens.
+      - Primal Vigor doubles +1/+1 counters a permanent enters with.
+      - Primal Vigor applies regardless of who controls the tokens or creature.
+      - Extra tokens copy the original creation's tapped-and-attacking state.
+    dft.caradora_heart_of_alacria (3 rulings)
+      - The affected permanent's controller chooses the order of applicable counter replacements, regardless of which players control their sources.
+      - Caradora adds one to the +1/+1 counters with which a creature or Vehicle you control enters.
+      - Each copy of Caradora adds one to the same placement of +1/+1 counters on your creature or Vehicle.
+    eoe.loading_zone (4 rulings)
+      - Two Loading Zones quadruple counters.
+      - Joke ruling with no rules content.
+      - The affected permanent's controller orders competing counter modifiers.
+      - Entry counters are doubled.
+    fin.the_earth_crystal (7 rulings)
+      - Total cost applies alternative cost, then increases, then The Earth Crystal's reduction, without changing the spell's mana value.
+      - Multiple copies of The Earth Crystal stack multiplicatively on +1/+1 counters placed on your creatures.
+      - The Earth Crystal reduces only generic mana in the total cost of green spells you cast.
+      - A creature entering under your control with +1/+1 counters enters with twice that many under The Earth Crystal.
+      - If one target of The Earth Crystal's activated ability becomes illegal on resolution, its assigned counter is lost rather than reassigned.
+      - When multiple replacement effects modify counters put on a creature you control, you choose their application order.
+      - Targets and counter distribution for The Earth Crystal's ability are chosen on activation, with at least one counter assigned to each target.
+    khm.vorinclex_monstrous_raider (3 rulings)
+      - The affected permanent's controller orders competing counter modifiers.
+      - Vorinclex's doubling and halving depend on who puts the counters.
+      - The controller of a permanent entering with counters is the player putting them, so the matching Vorinclex ability applies.
+    m21.conclave_mentor (5 rulings)
+      - Two Conclave Mentors each add one counter.
+      - A creature entering with +1/+1 counters enters with one more under Michelangelo, Weirdness to 11.
+      - Life gained uses power as it last existed on the battlefield.
+      - When multiple replacement effects modify counters put on a creature you control, you choose their application order.
+      - The Mentor does not add a counter to itself when it enters with one.
+    mom.ozolith_the_shattered_spire (4 rulings)
+      - If another artifact or creature you control would enter the battlefield with a number of +1/+1 counters on it, it enters with that many plus one instead.
+      - If you somehow control two copies of Ozolith, the Shattered Spire, the number of +1/+1 counters put on an artifact or creature you control is two plus the original…
+      - However, if Ozolith, the Shattered Spire somehow enters the battlefield with +1/+1 counters it, its first ability won't apply to itself.
+      - The affected permanent's controller orders competing counter modifiers.
+    otj.prairie_dog (4 rulings)
+      - If a creature you control would enter the battlefield with a number of +1/+1 counters on it on a turn where Prairie Dog's last ability has resolved once, it enters with that many plus one instead.
+      - The affected permanent's controller orders competing counter modifiers.
+      - You can activate Prairie Dog's last ability multiple times in a single turn.
+      - At the beginning of your end step, Prairie Dog's triggered ability will check to see if you've cast a spell from your hand this turn.
+    rav.doubling_season (5 rulings)
+      - Doubling Season preserves token creation qualifiers such as tapped and attacking on every extra token.
+      - Doubling Season doubles starting loyalty, not loyalty counters added to pay an activation cost.
+      - Doubling Season doubles the defense counters a battle would enter with.
+      - Each Doubling Season applies once to the same event, multiplying both token and counter counts by two per Season.
+      - Doubling Season doubles counters placed as permanents enter.
+    tmt.michelangelo_weirdness_to_11 (5 rulings)
+      - Counter-modifying replacement effects are applied in the affected player's chosen order.
+      - A creature entering with +1/+1 counters enters with one more under Michelangelo, Weirdness to 11.
+      - A Mutagen-making spell with only an illegal target does not resolve and makes no Mutagen.
+      - A Mutagen is a colorless Mutagen artifact token that sacrifices for a +1/+1 counter at sorcery speed.
+      - Each Michelangelo, Weirdness to 11 you control adds one counter.
+    trk.brad_boimler_eager_ensign (3 rulings)
+      - Boimler adds a counter of each kind to counters a permanent enters with.
+      - The affected permanent's controller orders competing counter modifiers.
+      - Each resolution of Boimler adds one more.
+    trk.dr_joseph_mbenga (2 rulings)
+      - Entry counters are put by the entering permanent's controller.
+      - The affected permanent's controller orders competing counter modifiers.
+    trk.lt_cmdr_geordi_la_forge (2 rulings)
+      - Entry counters are put by the entering permanent's controller.
+      - The affected permanent's controller orders competing counter modifiers.
+ReplacementEffect::EntersAsCopy (24 cards: 2 sparse, 22 cousins)
+  targets:
+    dft.waxen_shapethief (none)
+    who.flesh_duplicate (none)
+  cousins:
+    blb.mockingbird (7 rulings)
+      - Enters and as-enters abilities of the copied creature work for the copy.
+      - Copying a creature that is itself a copy yields what that creature copied.
+      - Mockingbird counts all mana spent to cast it, not only mana spent on X.
+      - A copy takes only the copiable values, not tapped status, counters or attachments.
+      - Copying a token copies the characteristics stated by the effect that created it.
+      - Mockingbird may decline to copy and stays a 1/1 Bird Bard.
+      - X in the copied creature's mana cost is zero.
+    c18.estrids_invocation (10 rulings)
+      - The copied enchantment's enters-the-battlefield abilities trigger.
+      - The copy has the original's printed values and no counters.
+      - X in the copied enchantment's mana cost is 0.
+      - Copying a copy yields whatever the copy copied.
+      - After returning it is a new object that chooses an enchantment anew.
+      - A copied Aura picks its host as it enters, without targeting.
+      - Copying a token enchantment copies its original characteristics but is not a token.
+      - Without a copy it has no upkeep return ability.
+      - An enchantment entering at the same time cannot be copied.
+      - An Aura copy with no legal host stays in its zone.
+    cmr.sakashima_of_a_thousand_faces (18 rulings)
+      - Two commanders must have partner at the start of the game; later loss of partner changes neither designation.
+      - Hall's exemption lets its controller keep multiple legendary permanents with the same name.
+      - The two commanders' combined color identities restrict deck construction.
+      - A subsequent copy inherits Sakashima's legend-rule exemption as part of its copiable values.
+      - Commander tax and the damage needed to lose are tracked for each commander separately.
+      - Copying another creature does not change whether the card is a commander.
+      - The legend rule is enforced immediately when the exemption ends.
+      - The legend rule puts all but one of the same-name legends controlled by one player into their owners' graveyards.
+      - The copied creature's entry replacements and triggered abilities apply as Sakashima enters.
+      - A mana cost's X does not copy the value paid for the original creature.
+      - Sakashima copies the current copiable values of a creature already copying something else.
+      - Sakashima can take a token's created characteristics without becoming a token.
+      - Both commanders start in the command zone; the deck's remaining cards are shuffled as the library.
+      - Sakashima keeps its other abilities but copies the original's underlying values rather than counters, attachments, status, or animation.
+      - A check for control of your commander succeeds if you control either of your two commanders.
+      - Partner commanders may share colors, and Commander Draft can allow two copies of the same card as commanders.
+      - Sakashima cannot copy a creature entering in the same batch.
+      - When an effect refers to your commander and you have two, choose the relevant commander at the time of the effect.
+    ecl.omni_changeling (14 rulings)
+      - Declining the copy leaves a 0/0 that dies.
+      - An effect that sets a changeling creature to a new type leaves only that type, and the creature keeps changeling.
+      - An untapped creature you control can convoke even if it has summoning sickness.
+      - Convoke pays the total after alternative and additional costs, taxes, and reductions, without changing mana cost or mana value.
+      - Creatures tapped or sacrificed to activate mana abilities during casting cannot also convoke that spell.
+      - An attacking or blocking creature stays in combat when it taps for convoke.
+      - Changeling is a characteristic-defining ability and applies in every zone.
+      - The subtype Shapeshifter that appears on the type line is mostly there to reinforce the flavor. A creature card with changeling is just as much a Kithkin, a Goblin, a Merfolk, and a Brushwagg as it is a Shapeshifter.
+      - Removing the Mascot's abilities removes changeling in layer 6 but leaves the creature types already applied in layer 4.
+      - X in the copied creature's mana cost is zero.
+      - Copies printed values only.
+      - Copying a token uses its original characteristics.
+      - Copied enters abilities work.
+      - Copying a copy yields the original copy's values.
+    isd.essence_of_the_wild (8 rulings)
+      - An entrant inherits exceptions that are part of the copied Essence's copiable values.
+      - The copy replacement supersedes entry replacements printed on the entrant, including its own entry counters.
+      - Entry control changes apply before copy replacements, which apply before ordinary entry replacements. Back-face entry has its own intervening tier under current rules.
+      - External entry replacements can still apply to the entrant after it becomes an Essence copy.
+      - A Clone entering alongside Essence ends up as Essence in either order of the two copy replacements.
+      - Essence gives the entrant its copiable values, not its tapped status, counters, attachments or continuous modifiers.
+      - An entrant already copying Essence does not trigger the entry abilities printed on its own card.
+      - With two applicable Essences, the replacement applied last supplies the entrant's copiable characteristics.
+    ktk.clever_impersonator (10 rulings)
+      - Copying a copy uses the chosen permanent's copiable values.
+      - A copied planeswalker enters with its printed loyalty.
+      - The Impersonator can copy a token's characteristics and remains a card.
+      - Copying the printed characteristics leaves other effects and counters behind.
+      - A copied permanent's mana cost treats X as zero.
+      - The optional copy choice is made during entry and does not target.
+      - Copied entry triggers and as-enters abilities work for the entrant.
+      - A permanent entering at the same time is ineligible to be copied.
+      - Declining the copy leaves a 0/0 that dies to state-based actions.
+      - Copying a legendary permanent can cause the legend rule to apply.
+    lci.echoing_deeps (3 rulings)
+      - The copied land's enters, as-it-enters and enters-with abilities all apply.
+      - Echoing Deeps copies the chosen land card's printed values, plus being a Cave.
+      - Declining the copy, Echoing Deeps enters untapped.
+    lea.clone (8 rulings)
+      - Clone takes the copiable values of a creature that is already copying something else.
+      - Clone cannot copy a creature entering in the same batch.
+      - A battlefield copy treats X in the copied mana cost as zero.
+      - Clone may decline to copy and enters as a 0/0 Shapeshifter, normally dying immediately.
+      - Clone takes copiable characteristics rather than counters, attachments, combat status or other noncopy effects.
+      - Choosing a creature for Clone's replacement effect does not target it.
+      - An enters-as-copy replacement takes the copied object's entry replacements and triggers.
+      - Clone copies the characteristics the token was created with.
+    lea.copy_artifact (3 rulings)
+      - Copy Artifact takes the donor's copiable color rather than keeping its own blue color.
+      - Choose an artifact during entry or leave Copy Artifact as an enchantment with no further effect.
+      - The copy is both an artifact and an enchantment and keeps the donor's other card types.
+    m12.phantasmal_image (7 rulings)
+      - The copy’s Man-o’-War entry trigger returns a creature.
+      - Copying an Image preserves the Illusion exception and the sacrifice trigger.
+      - A mana cost's X does not copy the value paid for the original creature.
+      - The same-batch Gray Ogre is absent from copy choices.
+      - Image copying a copy inherits that copy’s Fleshgorger characteristics.
+      - The copy inherits copiable values, excluding a temporary power boost, and adds the Illusion exception.
+      - Image copies a Beast token and remains a card.
+    mom.invasion_of_amonkhet (20 rulings)
+      - A Siege that never had defense counters goes to the graveyard without exiling or casting its other face.
+      - Battles can't attack or block, even as creatures.
+      - A battle enters with its printed defense as defense counters.
+      - Damage dealt to a battle removes that many defense counters.
+      - A token or non-TDFC copy of a Siege stays exiled.
+      - A battle with no defense counters is put into the graveyard by state-based action unless its trigger is pending.
+      - Only the protector's creatures can block creatures attacking the battle.
+      - A battle can be dealt damage and targeted by any-target spells and abilities.
+      - An attacked battle that stops being a battle or changes controller is removed from combat.
+      - A TDFC copy of a Siege is exiled and cast transformed.
+      - A permanent that becomes a copy of a Siege has its controller choose a protector.
+      - The Siege's intrinsic trigger exiles it and may cast it transformed free.
+      - A Siege's controller can attack it.
+      - In multiplayer, a protector who leaves the game is replaced by the controller's choice.
+      - A Siege's controller chooses an opponent as protector.
+      - A Siege's protector who gains control of it gives it a new protector.
+      - Lazotep Convert copies exactly what was printed on the original creature card, with the noted exceptions.
+      - Any enters-the-battlefield abilities of the copied creature card will trigger when Lazotep Convert enters the battlefield.
+      - To resolve Invasion of Amonkhet's enters-the-battlefield ability, first each player mills three cards.
+      - Lazotep Convert has received an update to its official rules text to clarify that it keeps its other colors and types as part of its copy effect.
+    nph.phyrexian_metamorph (8 rulings)
+      - Declining to copy leaves a 0/0 artifact creature that dies to state-based actions.
+      - Copying a noncreature artifact leaves Phyrexian Metamorph no longer a creature.
+      - Copying a copy yields what the chosen creature copied, plus artifact.
+      - Copying a token copies its original characteristics, plus artifact; the copy is not a token.
+      - Only copiable values are copied: not tapped state, counters, Auras or noncopy effects.
+      - Enters abilities of the copied permanent trigger when Phyrexian Metamorph enters.
+      - Phyrexian Metamorph cannot copy a permanent entering at the same time; only permanents already on the battlefield may be chosen.
+      - X in the copied permanent's mana cost is zero.
+    otj.visage_bandit (12 rulings)
+      - Plot supplies the only alternative cost. Mandatory additional costs remain due and optional additional costs may be paid.
+      - Plot uses no stack, so other players cannot respond to the special action.
+      - The free plot permission requires X to be zero.
+      - Pay the plot cost during your main phase with priority and an empty stack to exile the card face up.
+      - An entering copy cannot copy a creature entering at the same time.
+      - Visage Bandit may decline to copy and enters as a 2/2 Shapeshifter Rogue.
+      - The copied creature's enters-the-battlefield abilities trigger for Visage Bandit.
+      - The free plot permission opens at sorcery timing on a later turn.
+      - The copy takes printed values only, not counters or other non-copy effects.
+      - X in the copied creature's mana cost is zero.
+      - Copying a token copies its stated characteristics.
+      - Copying a copy yields the original copied creature.
+    soi.altered_ego (9 rulings)
+      - Choosing X equal to zero adds no +1/+1 counters to the copiable values.
+      - Altered Ego copies only the face up at entry and cannot transform or enter transformed on its single-faced card.
+      - The permanent's mana-cost X is zero, but copied entry abilities that refer to X can use the X of the resolving Altered Ego spell.
+      - Altered Ego takes the donor's copiable values without its status, counters, attachments or noncopy effects.
+      - Altered Ego gets the donor's entry triggers and applies the copied entry replacements.
+      - Declining the copy leaves an unmodified 0/0 regardless of the chosen X.
+      - A copy of an already-copied permanent takes that permanent's current copiable values.
+      - Altered Ego takes the copiable values of a token without itself becoming a token.
+      - A simultaneous entrant is not on the battlefield in time to be chosen by Altered Ego.
+    som.quicksilver_gargantuan (9 rulings)
+      - The copy can trigger entry abilities and apply the copied as-enters and enters-with replacements.
+      - The donor's X is not carried over to Quicksilver Gargantuan's copied entry abilities.
+      - With no copy chosen, Quicksilver Gargantuan enters with its printed 7/7 characteristics.
+      - Quicksilver Gargantuan copies a token's copiable values except for its 7/7 exception and stays a nontoken.
+      - Quicksilver Gargantuan cannot choose a creature entering in the same event.
+      - The 7/7 copy ignores the donor's status, counters, attachments and effects outside the copy layer.
+      - The 7/7 exception modifies the copiable values of a donor that is already copying something else.
+      - A noncreature copy has no applicable power or toughness. Later animation sets its size.
+      - Setting the copy to 7/7 excludes the donor's power- or toughness-defining ability.
+    spm.chameleon_master_of_disguise (2 rulings)
+      - A card with mayhem still follows normal timing, so a non-flash creature cannot be cast on an opponent's turn.
+      - Mayhem is an alternative cost from the graveyard, and the spell's additional costs still apply.
+    spm.superior_spider_man (2 rulings)
+      - X in the copied card's mana cost is zero.
+      - Superior Spider-Man's copy gets the chosen card's enters-with abilities.
+    tdm.naga_fleshcrafter (7 rulings)
+      - Declining the copy leaves a 0/0 that dies.
+      - The active player may renew before anyone else acts.
+      - Enters abilities work for the entry copy, not for renew.
+      - Only copiable values are copied, not counters or other effects.
+      - A copied token gives its original characteristics.
+      - Copying a copy takes what it copied.
+      - X in the copied creature's mana cost is zero.
+    trc.voq_torchbearer (2 rulings)
+      - X in the copied card's mana cost is zero.
+      - Voq enters as the chosen card, so its enters ability works.
+    trk.dominion_saboteur (5 rulings)
+      - X in the copied permanent's mana cost is zero.
+      - The copied permanent's enters abilities trigger.
+      - Copying a copy yields what it copied.
+      - Only printed characteristics are copied, not tapped status.
+      - A copied token's original characteristics are copied.
+    vow.mirrorhall_mimic (7 rulings)
+      - Mirrorhall Mimic gets the copied creature's enters triggers and applies its entry choices and counters.
+      - Being a Spirit is a copiable part of Mirrorhall Mimic's copy effect.
+      - Mirrorhall Mimic copies a token's defined characteristics and adds Spirit but remains a nontoken permanent.
+      - Mirrorhall Mimic can copy a creature already on the battlefield, not one entering in the same batch.
+      - A battlefield copy treats X in the copied mana cost as zero.
+      - If its choice is copying something else, Mirrorhall Mimic gets that permanent's copiable values.
+      - Mirrorhall Mimic takes copiable values, not tapped status, counters, attachments, or animation making its choice a creature.
+    znr.glasspool_mimic (17 rulings)
+      - Modal double-faced cards use both faces when computing Commander color identity.
+      - Current rules allow modal double-faced cards to have transform or convert instructions and do not categorically forbid back-face entry.
+      - The Mimic's added Shapeshifter and Rogue types are copiable.
+      - The Mimic uses copied entry triggers and both as-enters and enters-with replacements.
+      - A modal double-faced card uses the selected face for mana value on the stack and battlefield, and the front face elsewhere.
+      - Glasspool Mimic may choose only a creature already on the battlefield as it enters.
+      - Either face can be named, but only the name of the spell cast or land played matches.
+      - The Mimic takes only copiable values and adds Shapeshifter and Rogue when it copies a creature.
+      - A battlefield copy treats X in the copied mana cost as zero.
+      - A direct move onto the battlefield uses only the front face and fails if that face cannot enter.
+      - The Mimic takes the copiable characteristics of a token but does not become a token.
+      - Permission to play cards from a group checks each face against the permission's criteria.
+      - Permission to play this object can use either legal face, while permission to cast it cannot play the land face.
+      - The printing marks the front face with a single triangle and the back face with two.
+      - For an already-copied donor, Glasspool Mimic uses that permanent's current copiable values.
+      - Legality is evaluated using the face proposed for casting or land play, not its other face.
+      - A Mimic that copies a noncreature does not gain the two creature subtypes, even when animated later.
+StaticAbility::AttackTax (2 cards: 1 sparse, 1 cousin)
+  targets:
+    ori.archangel_of_tithes (1 ruling)
+  cousins:
+    hob.dain_lord_of_the_iron_hills (7 rulings)
+      - A creature that must attack may stay home instead of paying Dáin's tax when no untaxed attack target exists.
+      - Once earned, an enduring story remains on the player for the rest of the game, even if qualifying permanents leave.
+      - The threshold counts permanents, including qualifying lands and tokens, but never spells or emblems.
+      - Controlling three qualifying permanents does not earn an enduring story without a source of storied.
+      - A permanent that meets several of the qualifying descriptions still counts only once.
+      - Storied is static and gives the designation immediately, without putting an ability on the stack.
+      - The designation is earned before a state-based action removes a permanent that completed the threshold.
+StaticAbility::Continuous/AddChosenCreatureType (2 cards: 1 sparse, 1 cousin)
+  targets:
+    dft.lifecraft_engine (none)
+  cousins:
+    dsk.leyline_of_transformation (3 rulings)
+      - Only an existing creature type can be chosen.
+      - Entry replacement effects apply after Leyline of Transformation retypes the creature.
+      - Opening-hand actions happen after mulligans and before turn one, starting with the starting player.
+StaticAbility::Continuous/AddColors (2 cards: 1 sparse, 1 cousin)
+  targets:
+    dsk.possessed_goat (none)
+  cousins:
+    neo.blade_of_the_oni (11 rulings)
+      - An effect other than reconfigure can attach the Equipment creature, and it stops being a creature.
+      - Losing abilities while attached does not make the Equipment a creature again.
+      - Attaching an Equipment with reconfigure stops it being a creature, and it loses its creature subtypes, until it becomes unattached.
+      - An Equipment does not tap when the creature it is attached to taps.
+      - A reconfigure Equipment that is still a creature after attaching immediately becomes unattached.
+      - Reconfigure is two sorcery-speed abilities: attach to another creature you control, and unattach while attached.
+      - An Equipment creature can never become attached to itself.
+      - A tapped Equipment may still reconfigure and attaching does not untap it.
+      - When an Equipment creature stops being a creature, creature-enchanting Auras and Equipment attached to it become unattached.
+      - Reconfigure is not an equip ability.
+      - Blade of the Oni sets base power and toughness while other modifiers and counters still apply.
+StaticAbility::Continuous/Hexproof (2 cards: 1 sparse, 1 cousin)
+  targets:
+    trk.the_needs_of_the_many (none)
+  cousins:
+    blb.dawns_truce (8 rulings)
+      - The promised opponent receives the gift before the spell's other effects (CR 702.174d).
+      - Gift kinds beyond the card's own are listed for reference.
+      - A permanent spell with gift gives the gift when its enters ability resolves.
+      - The gift is promised at most once per cast, as a single optional additional cost (CR 702.174b).
+      - A gift spell that is countered, fizzles, or leaves the stack gives no gift and has no other effects.
+      - The gift is promised as the spell is cast, but nothing is given until it resolves.
+      - Gift-conditional targets are ignored unless the gift is promised.
+      - A copy of a spell keeps the promised gift; a permanent copy does not.
+StaticAbility::CantBeTargetedBy (3 cards: 1 sparse, 2 cousins)
+  targets:
+    one.thrun_breaker_of_silence (none)
+  cousins:
+    m11.autumns_veil (7 rulings)
+      - Autumn's Veil affects spells and creatures controlled at any point this turn.
+      - Counter spells may still target a protected spell but their counter part does nothing.
+      - No new blue or black spell may target your creatures this turn.
+      - Auras on the battlefield do not target the permanent they enchant.
+      - Targeting spells already on the stack are checked for legality on resolution.
+      - Autumn's Veil itself may be countered; its effect starts only on resolution.
+      - Autumn's Veil has no effect on abilities.
+    zen.vines_of_vastwood (7 rulings)
+      - This is not hexproof: only your opponents are stopped from targeting the creature.
+      - Add kicker to the printed or alternative price before reductions, without changing the spell's mana value.
+      - A copy of a kicked spell is kicked, including a permanent-spell copy that becomes a token.
+      - Putting a permanent directly onto the battlefield does not pay its kicker.
+      - Entering as a copy of a kicked permanent does not make the copy kicked.
+      - Paying the kicker cost makes the spell kicked.
+      - This kicker can be paid only once as the spell is cast.
+StaticAbility::Continuous/SetChosenColor (3 cards: 2 sparse, 1 cousin)
+  targets:
+    ecl.foraging_wickermaw (none)
+    ecl.pucas_eye (none)
+  cousins:
+    ecl.shimmerwilds_growth (2 rulings)
+      - The granted mana ability adds chosen-color mana without the stack.
+      - Without a chosen color the mana ability adds nothing.
+StaticAbility::Continuous/SetName (3 cards: 1 sparse, 2 cousins)
+  targets:
+    woe.the_irencrag (1 ruling)
+  cousins:
+    mkm.tenth_district_hero (7 rulings)
+      - Opponents cannot remove graveyard cards during casting to prevent collection of evidence.
+      - Collecting evidence requires enough cards to reach the required mana value without the casting spell.
+      - Reactivating the first ability after Mileva keeps the name and re-sets base stats.
+      - The effects have no duration and persist across later activations.
+      - A pump from before the base-setting resolves is not overwritten.
+      - Activatable at any time; does nothing unless a Detective on resolution.
+      - Tenth District Hero checks whether it is a Detective, however it became one.
+    snc.witness_protection (4 rulings)
+      - Power and toughness modifiers, counters, and switching apply outside the base-setting layer regardless of timestamp.
+      - Witness Protection replaces earlier base power and toughness setters and yields to later ones.
+      - Legitimate Businessperson is a battlefield name, not an Oracle card name that can be chosen.
+      - Witness Protection also removes subtypes that are not creature types, including Vehicle.
+StaticAbility::GrantsAnyColorManaAbility (3 cards: 2 sparse, 1 cousin)
+  targets:
+    rtr.chromatic_lantern (1 ruling)
+    tla.great_divide_guide (1 ruling)
+  cousins:
+    dsk.greenhouse (16 rulings)
+      - An effect that restricts what you may cast by characteristics considers only the door being cast.
+      - Unlocking a locked door is a special action that uses no stack object and is offered only at sorcery speed.
+      - Off the stack a Room card combines both doors, so its mana value is the sum.
+      - Casting a Room casts one door, which is unlocked as the Room enters.
+      - A Room with both doors locked has no name and no abilities.
+      - On the battlefield a Room combines the characteristics of its unlocked doors.
+      - A Room has two names and a card-name choice picks one of them.
+      - A Room entering from anywhere but the stack has both doors locked.
+      - "When you unlock this door" triggers on unlocking, whether on entry or on the battlefield.
+      - A Room spell on the stack has only the characteristics of the door cast.
+      - A Room card is a single card in every zone it counts in.
+      - A copy of a Room spell keeps the cast door and ignores the other.
+      - "Whenever you fully unlock a Room" triggers when the second door unlocks.
+      - A door may be unlocked even when its triggered ability has too few legal targets.
+      - Unlock effects cannot choose an already unlocked door but may still target the Room.
+      - Lock effects cannot choose an already locked door but may still target the Room.
+StaticAbility::Landwalk (3 cards: 1 sparse, 2 cousins)
+  targets:
+    lea.lord_of_atlantis (none)
+  cousins:
+    mh2.chatterfang_squirrel_general (5 rulings)
+      - Commander defending-player wording.
+      - Only tokens created under your control gain extra Squirrels.
+      - The additional Squirrels have none of the other tokens' abilities.
+      - Chatterfang's replacement applies to Treasure and other predefined tokens.
+      - An effect that changes who creates a token applies before Chatterfang's replacement; one that changes who it enters under applies after.
+    wwk.thada_adel_acquisitor (3 rulings)
+      - The search happens even when no artifact is found.
+      - The exiled card is played with normal artifact timing and costs.
+      - An unplayed card stays exiled.
+StaticAbility::Continuous/CantCast (4 cards: 1 sparse, 3 cousins)
+  targets:
+    bro.calamitys_wake (none)
+  cousins:
+    hob.bilbos_gambit (6 rulings)
+      - The promised opponent receives the gift before the spell's other effects (CR 702.174d).
+      - A spell copy keeps the original Gift recipient. Entering as a copy of a permanent does not keep its Gift promise.
+      - The opponent receiving the promised gift creates one Treasure token.
+      - The gift is promised at most once per cast, as a single optional additional cost (CR 702.174b).
+      - A gift spell that is countered, fizzles, or leaves the stack gives no gift and has no other effects.
+      - The gift is promised as the spell is cast, but nothing is given until it resolves.
+    mh1.ranger_captain_of_eos (2 rulings)
+      - Your opponents may cast spells in response to the last ability of Ranger-Captain of Eos.
+      - X contributes zero to a card's mana value in a library.
+    pls.orims_chant (10 rulings)
+      - Add kicker to the printed or alternative price before reductions, without changing the spell's mana value.
+      - A copy of a kicked spell is kicked, including a permanent-spell copy that becomes a token.
+      - Putting a permanent directly onto the battlefield does not pay its kicker.
+      - The casting prohibition also stops a player from suspending a card.
+      - Entering as a copy of a kicked permanent does not make the copy kicked.
+      - A kicked Chant leaves attackers already in combat attacking.
+      - The affected player can still play lands and use abilities, including cycling.
+      - Paying the kicker cost makes the spell kicked.
+      - This kicker can be paid only once as the spell is cast.
+      - Spells cast earlier or in response to Chant still resolve normally.
+StaticAbility::Continuous/DamageCantBePrevented (4 cards: 1 sparse, 3 cousins)
+  targets:
+    dft.pyrewood_gearhulk (none)
+  cousins:
+    eld.bonecrusher_giant (15 rulings)
+      - Bonecrusher Giant’s trigger resolves above the spell and survives that spell being countered.
+      - An adventurer uses its main characteristics except on the stack as an Adventure. In the graveyard Giant Killer is a white creature with mana value one, not an instant.
+      - An Adventure on the stack uses only the inset's characteristics, including its color, cost and mana value. The card reverts to its primary characteristics when it leaves the stack.
+      - A casting permission checks the Adventure's own characteristics. A permission to cast creature spells does not allow Chop Down.
+      - Only a resolving Adventure exiles its card and allows its caster to cast the permanent from exile. A countered Adventure or one with no legal targets grants nothing.
+      - Exiling an adventurer by another means does not grant permission to cast it.
+      - Casting the permanent from exile follows its usual timing, normally your main phase with an empty stack.
+      - An Adventure spell copy exiles on resolution, then ceases to exist as a state-based action before it can be cast as a permanent.
+      - A copy of an adventurer keeps the inset. After a zone change a token ceases to exist and a nontoken stops being a copy, so neither can cast that inset.
+      - An Adventure's name can be chosen using only the inset's characteristics to determine eligibility.
+      - Casting the Adventure does not use an alternative cost. An applicable alternative cost or free-cast permission can still apply.
+      - Resolving Stomp turns off damage prevention.
+      - Stomp disables the damage-prevention part of protection while leaving its other restrictions intact.
+      - No part of Stomp resolves when its target becomes illegal.
+      - A spell with multiple target slots on the same Giant produces one trigger.
+    sos.impractical_joke (3 rulings)
+      - Only prevention effects are stopped; a shield counter no longer prevents damage.
+      - The target is optional; with an illegal target nothing happens and damage can still be prevented.
+      - Protection cannot prevent damage after Impractical Joke resolves.
+    vow.alchemists_gambit (7 rulings)
+      - Cleave cannot be combined with another alternative cost such as flashback.
+      - The most recently granted extra turn is taken first.
+      - Gambit exiles itself only on resolution, so a countered Gambit goes to the graveyard.
+      - Skipping the extra turn or its end step prevents the loss trigger from firing, and cleave never creates it.
+      - Paying cleave replaces the mana cost but leaves the spell’s mana value unchanged.
+      - A spell cast for its cleave cost omits the text in square brackets on the stack.
+      - Permission to cast without paying the mana cost cannot be combined with cleave.
+StaticAbility::Continuous/Legendary (4 cards: 3 sparse, 1 cousin)
+  targets:
+    msh.super_soldier_serum (none)
+    spm.origin_of_spider_man (none)
+    woe.the_irencrag (1 ruling)
+  cousins:
+    mkm.tenth_district_hero (7 rulings)
+      - Opponents cannot remove graveyard cards during casting to prevent collection of evidence.
+      - Collecting evidence requires enough cards to reach the required mana value without the casting spell.
+      - Reactivating the first ability after Mileva keeps the name and re-sets base stats.
+      - The effects have no duration and persist across later activations.
+      - A pump from before the base-setting resolves is not overwritten.
+      - Activatable at any time; does nothing unless a Detective on resolution.
+      - Tenth District Hero checks whether it is a Detective, however it became one.
+StaticAbility::OpeningHandReveal (4 cards: 1 sparse, 3 cousins)
+  targets:
+    nph.chancellor_of_the_dross (1 ruling)
+  cousins:
+    emn.providence (3 rulings)
+      - Opening-hand actions happen after mulligans and before turn one, starting with the starting player.
+      - Multiple revealed copies leave the life total at 26.
+      - Changing life to 26 counts as gaining or losing the difference.
+    nph.chancellor_of_the_annex (3 rulings)
+      - Opening-hand actions happen after mulligans and before turn one, starting with the starting player.
+      - Each revealed Chancellor taxes the first opposing spell independently.
+      - Each opponent’s first spell produces a separate occurrence in multiplayer.
+    nph.chancellor_of_the_forge (2 rulings)
+      - Opening-hand actions happen after mulligans and before turn one, starting with the starting player.
+      - Count creatures, including Chancellor if present, as the entry trigger resolves.
+StaticAbility::AnyNumberInDeck (5 cards: 3 sparse, 2 cousins)
+  targets:
+    fdn.hare_apparent (none)
+    fra.sphinxs_approach (1 ruling)
+    tdm.tempest_hawk (none)
+  cousins:
+    fin.cid_timeless_artificer (2 rulings)
+      - Cid's deckbuilding ability lifts the four-copy Constructed limit without overriding format legality.
+      - Cid's deckbuilding ability also overrides singleton rules in Commander.
+    mkm.slime_against_humanity (4 rulings)
+      - Slime Against Humanity ignores the four-of rule but not format legality.
+      - Slime Against Humanity ignores the singleton rule.
+      - Face-down exiled cards do not count toward X even if their owner may look at them.
+      - Slime Against Humanity does not count itself while resolving.
+StaticAbility::CastOnlyIf (5 cards: 4 sparse, 1 cousin)
+  targets:
+    dst.savage_beating (1 ruling)
+    fra.proft_sinister_mastermind (1 ruling)
+    lea.berserk (1 ruling)
+    spm.spider_man_2099 (none)
+  cousins:
+    otj.jace_reawakened (15 rulings)
+      - Plot supplies the only alternative cost. Mandatory additional costs remain due and optional additional costs may be paid.
+      - Plot uses no stack, so other players cannot respond to the special action.
+      - A spell copy uses the original additional-cost choices without paying those costs again.
+      - The free plot permission requires X to be zero.
+      - A spell copy retains the X announced while casting the original.
+      - Changing the targets of a divided spell copy changes neither the number of target slots nor the damage or counters assigned to each slot.
+      - Pay the plot cost during your main phase with priority and an empty stack to exile the card face up.
+      - A modal spell copy uses exactly the modes chosen for the original spell.
+      - Plot permits instants and spells with flash only at sorcery timing.
+      - The free plot permission opens at sorcery timing on a later turn.
+      - Karn Liberated's game restart is not modeled; no catalog card restarts the game.
+      - The copy is created on the stack, not cast, so it does not trigger Jace again.
+      - The limit counts turns you have taken, not turns the game has had.
+      - An effect granting flash lets Jace be cast during an opponent's first three turns.
+      - The copy keeps the original targets unless new legal ones are chosen, per target slot.
+StaticAbility::Continuous/BlockRestriction (5 cards: 3 sparse, 2 cousins)
+  targets:
+    msh.speed_young_avenger (none)
+    neo.tatsunari_toad_rider (none)
+    otj.resilient_roadrunner (1 ruling)
+  cousins:
+    eld.gingerbrute (5 rulings)
+      - Activating Gingerbrute's middle ability after it has become blocked by a creature without haste won't cause it to become unblocked.
+      - A Food reference means any Food artifact, not only Food tokens.
+      - Food is an artifact subtype even when the object is also a creature.
+      - The joke about eating the cards is not a game rule.
+      - A Food can pay a sacrifice cost only once, whether for its own ability or for another spell or ability.
+    lci.cavern_stomper (2 rulings)
+      - Activating after blocks undoes none of them.
+      - Shrinking a blocker doesn't unblock the Stomper.
+StaticAbility::Continuous/SpellCost (5 cards: 2 sparse, 3 cousins)
+  targets:
+    mkm.goblin_maskmaker (none)
+    msh.armor_wars (none)
+  cousins:
+    thb.elspeth_conquers_death (12 rulings)
+      - As a Saga enters the battlefield, its controller puts a lore counter on it.
+      - Treat X as zero in a battlefield creature's mana cost.
+      - At or above the final chapter’s threshold, the Saga’s controller sacrifices it as a state-based action once none of its triggered chapters are pending.
+      - The controller orders simultaneously triggered chapters and announces any targets while putting them on the stack, before any resolve.
+      - A stacked chapter ability is independent of further changes to lore or the Saga leaving the battlefield.
+      - Adding lore up to or past a chapter’s threshold puts its triggered ability on the stack, where players can respond.
+      - A chapter ability doesn't trigger if a lore counter is put on a Saga that already had a number of lore counters greater than or equal to that chapter's number.
+      - The chapter II tax lasts until your next turn after the Saga leaves.
+      - Multiplayer: leaving the game mid-duration.
+      - Removing lore counters triggers no chapter; a chapter triggers again when the Saga regains the counter.
+      - The returned permanent's counter kind is chosen after it enters, for either card type.
+      - Total cost applies cost increases before reductions; mana value is unchanged.
+    woe.rowan_scion_of_war (4 rulings)
+      - Rowan counts all life lost this turn, even if you also gained life.
+      - Rowan's activated ability can't reduce the amount of colored mana you pay for a spell. It reduces only the generic mana component of that cost.
+      - The value of X is determined only once, at the time Rowan, Scion of War's activated ability resolves.
+      - Rowan's activated ability doesn't change the mana cost or mana value of any spell. It changes only the total cost you pay.
+    woe.will_scion_of_peace (4 rulings)
+      - The value of X is determined only once, at the time Will, Scion of Peace's activated ability resolves.
+      - Will's activated ability can't reduce the amount of colored mana you pay for a spell.
+      - Will counts life gained without subtracting life lost that turn.
+      - Will reduces only the total cost paid, not a spell's mana cost or mana value.
+StaticAbility::Continuous/StateBasedActionDoesntApply (5 cards: 1 sparse, 4 cousins)
+  targets:
+    msc.council_of_reeds (none)
+  cousins:
+    cmr.sakashima_of_a_thousand_faces (18 rulings)
+      - Two commanders must have partner at the start of the game; later loss of partner changes neither designation.
+      - Hall's exemption lets its controller keep multiple legendary permanents with the same name.
+      - The two commanders' combined color identities restrict deck construction.
+      - A subsequent copy inherits Sakashima's legend-rule exemption as part of its copiable values.
+      - Commander tax and the damage needed to lose are tracked for each commander separately.
+      - Copying another creature does not change whether the card is a commander.
+      - The legend rule is enforced immediately when the exemption ends.
+      - The legend rule puts all but one of the same-name legends controlled by one player into their owners' graveyards.
+      - The copied creature's entry replacements and triggered abilities apply as Sakashima enters.
+      - A mana cost's X does not copy the value paid for the original creature.
+      - Sakashima copies the current copiable values of a creature already copying something else.
+      - Sakashima can take a token's created characteristics without becoming a token.
+      - Both commanders start in the command zone; the deck's remaining cards are shuffled as the library.
+      - Sakashima keeps its other abilities but copies the original's underlying values rather than counters, attachments, status, or animation.
+      - A check for control of your commander succeeds if you control either of your two commanders.
+      - Partner commanders may share colors, and Commander Draft can allow two copies of the same card as commanders.
+      - Sakashima cannot copy a creature entering in the same batch.
+      - When an effect refers to your commander and you have two, choose the relevant commander at the time of the effect.
+    fra.hall_of_echoes (8 rulings)
+      - A legend-rule choice uses no stack and cannot be interrupted by activating Hall of Echoes.
+      - Hall's exemption lets its controller keep multiple legendary permanents with the same name.
+      - When Hall's exemption expires, the legend rule applies in cleanup before both players receive priority and another cleanup begins.
+      - Hall copies the creature's copiable values without its tapped status, counters or attachments.
+      - Hall acquires the copiable form of a creature already copying another creature.
+      - Hall's copy ends at the same time as the legend-rule exemption, so Hall is no longer a copy when that rule resumes.
+      - The legend rule waits for resolution to finish, so Hall can copy a legendary creature and establish the exemption before either is lost.
+      - Changing Hall's copiable values does not cause an entry trigger or give it entry counters.
+    fra.sanctum_lurker (6 rulings)
+      - Empower Jace N creates a blue Jace planeswalker token with zero loyalty if needed, then puts N loyalty counters on a chosen Jace token you control. The new token can spend one loyalty to surveil one or three loyalty to draw a card.
+      - A spell or ability with no remaining legal targets does not resolve or empower Jace.
+      - A planeswalker has one loyalty activation each turn, shared by its printed and granted abilities.
+      - If you already control one or more Jace planeswalker tokens, choose one of them for the loyalty counters instead of creating a new token.
+      - Only Jace planeswalker tokens can receive loyalty from empower Jace, including tokens made by other effects such as a token copy of a Jace planeswalker.
+      - At zero loyalty your walkers survive while Lurker remains, and can activate zero-cost or positive loyalty abilities.
+    spm.spider_verse (4 rulings)
+      - A spell copy retains the X announced while casting the original.
+      - A legendary Spider and one legendary non-Spider of the same name do not trigger the legend rule.
+      - With several legendary non-Spiders and a Spider of one name, the legend rule applies to only the non-Spiders.
+      - Spider-Verse copies only the first spell cast outside the hand each turn.
+StaticAbility::TriggeredGrant (5 cards: 1 sparse, 4 cousins)
+  targets:
+    tla.sokka_tenacious_tactician (none)
+  cousins:
+    ecl.eirdu_carrier_of_dawn (18 rulings)
+      - A persist card that leaves the graveyard before the trigger resolves is not returned.
+      - Persist does not trigger for a creature that died with a -1/-1 counter on it.
+      - A nonmodal double-faced card enters front face up unless an effect puts it onto the battlefield transformed or it was cast transformed.
+      - A permanent that already transformed since a transform ability was put on the stack does not transform again.
+      - Sacrificing Eirdu to a mana ability while casting removes the granted convoke before payment.
+      - An untapped creature you control can convoke even if it has summoning sickness.
+      - Convoke pays the total after alternative and additional costs, taxes, and reductions, without changing mana cost or mana value.
+      - Creatures tapped or sacrificed to activate mana abilities during casting cannot also convoke that spell.
+      - A nonmodal double-faced card uses its front face's mana value regardless of which face is up.
+      - An attacking or blocking creature stays in combat when it taps for convoke.
+      - A single-faced card told to enter transformed does not enter.
+      - FIN's nonmodal double-faced spells are cast front face up. Their cards use front-face characteristics away from the battlefield, and their permanents use only the face that's up.
+      - Only the face-up side's characteristics apply to a nonmodal double-faced permanent.
+      - The creature persist returns is a new object without its old Auras, Equipment or counters.
+      - A nonmodal double-faced card's back-face color indicator supplies its color when that face is up.
+      - Commander color identity covers both faces of a double-faced card.
+      - Counters cancelled by state-based actions leave none, so persist can return the creature.
+      - A token copy of a nonmodal double-faced permanent or a nonmodal double-faced card in another zone has both faces. It enters showing the copied face and can transform.
+    hob.wizards_staff (5 rulings)
+      - Repeated triggers link all the cards they exile to the same second ability.
+      - Each additional trigger independently chooses modes and targets on placement and makes its own resolution choices.
+      - Triggered abilities are identified by their trigger words, including in keyword reminder text.
+      - Use the sum when a linked ability derives a variable from multiple exiled cards.
+      - Wizard’s Staff doubles prowess but leaves an equipped creature’s replacement effect unchanged.
+    sos.prismari_the_inspiration (4 rulings)
+      - Each instance of storm triggers separately.
+      - Countering the spell with storm leaves its copies on the stack.
+      - Storm counts countered spells and spells cast from other zones.
+      - Storm copies are not cast and are not counted by later storm.
+    sos.quandrix_the_proof (9 rulings)
+      - Countering the spell with cascade does not stop the cascade trigger.
+      - Cascade may cast either half of a split card, if it costs less.
+      - Cascade exiles cards before asking whether to cast the hit, and only the cast is optional.
+      - A cascade cast that waives the mana cost fixes X at zero.
+      - A cast without paying the mana cost cannot combine alternative costs but still permits optional and requires mandatory additional costs.
+      - Cascade exiles every card face up before offering the cast.
+      - Mana value uses the mana cost rather than the alternative cost, additional costs, taxes, or discounts.
+      - The spell cast with cascade must itself have lesser mana value.
+      - Cascade resolves before the spell that triggered it and puts the spell cast from exile above that spell.
+StaticAbility::Continuous/AllCreatureTypes (6 cards: 2 sparse, 4 cousins)
+  targets:
+    mor.mutavault (1 ruling)
+    msh.undercover_skrull (none)
+  cousins:
+    ecl.glamer_gifter (2 rulings)
+      - Effects that modify a creature's power and/or toughness, such as the effect of Appeal to Eirdu, will apply to the creature no matter when they started to take effect. The same is true for any counters that change its power and/or toughness and effects that switch its power and toughness.
+      - Set base P/T overwrites earlier layer 7b effects.
+    ecl.oko_lorwyn_liege (10 rulings)
+      - A nonmodal double-faced card enters front face up unless an effect puts it onto the battlefield transformed or it was cast transformed.
+      - A permanent that already transformed since a transform ability was put on the stack does not transform again.
+      - Oko's creature-type grant lasts indefinitely.
+      - A nonmodal double-faced card uses its front face's mana value regardless of which face is up.
+      - A single-faced card told to enter transformed does not enter.
+      - FIN's nonmodal double-faced spells are cast front face up. Their cards use front-face characteristics away from the battlefield, and their permanents use only the face that's up.
+      - Only the face-up side's characteristics apply to a nonmodal double-faced permanent.
+      - A nonmodal double-faced card's back-face color indicator supplies its color when that face is up.
+      - Commander color identity covers both faces of a double-faced card.
+      - A token copy of a nonmodal double-faced permanent or a nonmodal double-faced card in another zone has both faces. It enters showing the copied face and can transform.
+    ecl.stalactite_dagger (4 rulings)
+      - An effect that sets a changeling creature to a new type leaves only that type, and the creature keeps changeling.
+      - Changeling is a characteristic-defining ability and applies in every zone.
+      - The subtype Shapeshifter that appears on the type line is mostly there to reinforce the flavor. A creature card with changeling is just as much a Kithkin, a Goblin, a Merfolk, and a Brushwagg as it is a Shapeshifter.
+      - Removing the Mascot's abilities removes changeling in layer 6 but leaves the creature types already applied in layer 4.
+    fdn.soulstone_sanctuary (2 rulings)
+      - An animated land that came under your control this turn can neither attack nor pay its own tap-symbol mana cost.
+      - Soulstone Sanctuary's animation has no duration. It persists across turns, subject to later effects and zone changes.
+StaticAbility::Continuous/CreatureRule (6 cards: 3 sparse, 3 cousins)
+  targets:
+    j25.plagon_lord_of_the_beach (1 ruling)
+    msh.the_kingpin_of_crime (none)
+    woe.territorial_witchstalker (none)
+  cousins:
+    dsk.stalked_researcher (2 rulings)
+      - "Whenever you fully unlock a Room" triggers when the second door unlocks.
+      - A permanent with an eerie ability entering with enchantments triggers for each of them.
+    ltr.bill_the_pony (5 rulings)
+      - A Food reference means any Food artifact, not only Food tokens.
+      - Food is an artifact subtype even when the object is also a creature.
+      - The joke about eating the cards is not a game rule.
+      - A Food can pay a sacrifice cost only once, whether for its own ability or for another spell or ability.
+      - Bill the Pony changes only assigned combat damage; fights and other power checks use real power.
+    mkm.the_pride_of_hull_clade (6 rulings)
+      - The granted draw uses the creature's last-known toughness.
+      - The cost reduction cannot reduce the cost below {G}.
+      - Mana value does not change with toughness.
+      - No player may act while a spell is being paid for.
+      - Cost to cast stays as determined if total toughness changes while activating mana abilities.
+      - Moving the spell to the stack first can change total toughness; the new toughness sets the cost reduction.
+StaticAbility::Continuous/MaxHandSize (6 cards: 3 sparse, 3 cousins)
+  targets:
+    sos.wisdom_of_ages (none)
+    trk.live_long_and_prosper (1 ruling)
+    war.finale_of_revelation (none)
+  cousins:
+    tla.spirit_water_revival (5 rulings)
+      - In a larger cost, the waterbend component limits how much generic mana can be replaced by taps.
+      - An object tapped or sacrificed for mana during casting is no longer available to tap for waterbend.
+      - Waterbend may tap untapped creatures or artifacts that just came under your control.
+      - Each untapped artifact or creature you control can contribute one generic mana to waterbend by tapping.
+      - A price change does not allow taps to pay more generic mana than the waterbend component permits.
+    trk.deep_space_scan (2 rulings)
+      - Count distinct effective land names, including names from copy and name-changing effects, regardless of land subtypes.
+      - X is counted once as the spell resolves.
+    vow.inspired_idea (7 rulings)
+      - Cleave cannot be combined with another alternative cost such as flashback.
+      - Paying cleave replaces the mana cost but leaves the spell’s mana value unchanged.
+      - An unlimited hand size masks the reduction until the unlimited effect expires.
+      - A spell cast for its cleave cost omits the text in square brackets on the stack.
+      - The maximum hand size is enforced during the player's own cleanup step, not immediately when the limit falls.
+      - A fixed maximum of two becomes zero if Inspired Idea resolves afterward; a later fixed maximum of two replaces the reduction.
+      - Permission to cast without paying the mana cost cannot be combined with cleave.
+StaticAbility::FlashIf (6 cards: 3 sparse, 3 cousins)
+  targets:
+    ecl.illusion_spinners (none)
+    otj.colossal_rattlewurm (1 ruling)
+    vow.supernatural_rescue (none)
+  cousins:
+    hob.bards_company (2 rulings)
+      - The Human is required only while casting with flash; losing it with the spell on the stack doesn't affect the spell.
+      - Players may respond before recruit resolves, not between the draw, discard, and possible Soldier creation.
+    otj.take_for_a_ride (7 rulings)
+      - For example, an ability that triggers when you cast a spell that targets an opponent will trigger at the same time as an ability that triggers whenever you commit a crime.
+      - Taking control of a creature does not change who controls its attachments.
+      - A player can commit only one crime per spell or ability they control.
+      - Take for a Ride can target any creature, even one that's untapped or one you already control.
+      - A player commits a crime as they cast a spell, activate an ability, or put a triggered ability on the stack that targets at least one opponent, at least one permanent, spell, or ability an opponent controls, and/or at least one card in an opponent's graveyard.
+      - Changing the target or targets of a spell or ability won't affect whether or not the controller of that spell or ability has committed a crime.
+      - The spell or ability that constituted a crime doesn't have to have resolved yet or at all.
+    tla.serpent_of_the_pass (2 rulings)
+      - Start with the mana cost or alternative cost, add increases, then apply reductions. The printed mana cost still determines mana value.
+      - The discount cannot reduce the two blue mana in the cost.
+StaticAbility::SpellsHaveAssist (6 cards: 1 sparse, 5 cousins)
+  targets:
+    msh.ironheart_clever_champion (none)
+  cousins:
+    dsk.dazzling_theater (22 rulings)
+      - An effect that restricts what you may cast by characteristics considers only the door being cast.
+      - Unlocking a locked door is a special action that uses no stack object and is offered only at sorcery speed.
+      - Off the stack a Room card combines both doors, so its mana value is the sum.
+      - Casting a Room casts one door, which is unlocked as the Room enters.
+      - A Room with both doors locked has no name and no abilities.
+      - On the battlefield a Room combines the characteristics of its unlocked doors.
+      - A Room has two names and a card-name choice picks one of them.
+      - A Room entering from anywhere but the stack has both doors locked.
+      - "When you unlock this door" triggers on unlocking, whether on entry or on the battlefield.
+      - A Room spell on the stack has only the characteristics of the door cast.
+      - A Room card is a single card in every zone it counts in.
+      - A copy of a Room spell keeps the cast door and ignores the other.
+      - "Whenever you fully unlock a Room" triggers when the second door unlocks.
+      - An untapped creature you control can convoke even if it has summoning sickness.
+      - Convoke pays the total after alternative and additional costs, taxes, and reductions, without changing mana cost or mana value.
+      - Creatures tapped or sacrificed to activate mana abilities during casting cannot also convoke that spell.
+      - A door may be unlocked even when its triggered ability has too few legal targets.
+      - Unlock effects cannot choose an already unlocked door but may still target the Room.
+      - Lock effects cannot choose an already locked door but may still target the Room.
+      - If you sacrifice Dazzling Theater while casting a creature spell (to activate a mana ability, for example), the spell won't have convoke when you pay its costs unless it has convoke some other way.
+      - All of your creatures untap during each other player's untap step if Prop Room is unlocked. You have no choice about what untaps unless another effect says otherwise.
+      - Some effects can prevent creatures from untapping during an untap step.
+    ecl.eirdu_carrier_of_dawn (18 rulings)
+      - A persist card that leaves the graveyard before the trigger resolves is not returned.
+      - Persist does not trigger for a creature that died with a -1/-1 counter on it.
+      - A nonmodal double-faced card enters front face up unless an effect puts it onto the battlefield transformed or it was cast transformed.
+      - A permanent that already transformed since a transform ability was put on the stack does not transform again.
+      - Sacrificing Eirdu to a mana ability while casting removes the granted convoke before payment.
+      - An untapped creature you control can convoke even if it has summoning sickness.
+      - Convoke pays the total after alternative and additional costs, taxes, and reductions, without changing mana cost or mana value.
+      - Creatures tapped or sacrificed to activate mana abilities during casting cannot also convoke that spell.
+      - A nonmodal double-faced card uses its front face's mana value regardless of which face is up.
+      - An attacking or blocking creature stays in combat when it taps for convoke.
+      - A single-faced card told to enter transformed does not enter.
+      - FIN's nonmodal double-faced spells are cast front face up. Their cards use front-face characteristics away from the battlefield, and their permanents use only the face that's up.
+      - Only the face-up side's characteristics apply to a nonmodal double-faced permanent.
+      - The creature persist returns is a new object without its old Auras, Equipment or counters.
+      - A nonmodal double-faced card's back-face color indicator supplies its color when that face is up.
+      - Commander color identity covers both faces of a double-faced card.
+      - Counters cancelled by state-based actions leave none, so persist can return the creature.
+      - A token copy of a nonmodal double-faced permanent or a nonmodal double-faced card in another zone has both faces. It enters showing the copied face and can transform.
+    mh3.party_thrasher (7 rulings)
+      - Convoke can help pay an alternative casting cost.
+      - Choose X before tapping creatures to pay the resulting total.
+      - Sacrificing Party Thrasher for mana removes its grant before payment. Another instance still works.
+      - Convoke pays the total after alternative and additional costs, taxes, and reductions, without changing mana cost or mana value.
+      - Two instances of convoke still pay only one mana per creature tapped.
+      - Creatures tapped or sacrificed to activate mana abilities during casting cannot also convoke that spell.
+      - The chosen card follows ordinary timing and cost rules this turn.
+    mom.hoarding_broodlord (8 rulings)
+      - Control changes do not change who may look at or play the exiled card.
+      - The exiling player may keep looking at the card after it leaves.
+      - A multicolored creature can convoke for one generic mana or one mana of any of its colors.
+      - Convoke can help pay an alternative casting cost.
+      - An untapped creature you control can convoke even if it has summoning sickness.
+      - Convoke pays the total after alternative and additional costs, taxes, and reductions, without changing mana cost or mana value.
+      - Creatures tapped or sacrificed to activate mana abilities during casting cannot also convoke that spell.
+      - An attacking or blocking creature stays in combat when it taps for convoke.
+    tdm.teval_arbiter_of_virtue (2 rulings)
+      - The announced value of X contributes to a spell's mana value on the stack, regardless of how it was paid.
+      - Delve pays generic mana in the final cost by exiling graveyard cards rather than adding a cost or replacing the spell's mana cost.
+StaticAbility::TypeGrant (6 cards: 4 sparse, 2 cousins)
+  targets:
+    bro.draconic_destiny (1 ruling)
+    dft.midnight_mangler (none)
+    tla.avatar_destiny (none)
+    tla.war_balloon (none)
+  cousins:
+    tla.phoenix_fleet_airship (3 rulings)
+      - If the Airship leaves before resolution, the token uses the Airship's last known copiable values.
+      - The token has the original's abilities and can make its own copies on later turns.
+      - The copy keeps earlier copy effects but leaves behind damage, counters, and non-copy changes such as crew.
+    tla.toph_the_first_metalbender (7 rulings)
+      - Toph only makes artifacts on the battlefield into lands and does not let you play artifact cards as lands.
+      - Earthbend does not return a land that leaves for a zone other than the graveyard or exile.
+      - An earthbent land keeps its other types, subtypes, supertypes, and subtype-granted mana abilities.
+      - Earthbend does not change a land's color.
+      - Earthbend animates a land you control as a base 0/0 with haste and adds counters, with a tapped return if it dies or is exiled.
+      - Earthbend can target a land that is already a creature, setting its base stats to zero, giving haste, and adding more counters.
+      - An illegal land target is not earthbent, and the entire spell fails if no legal targets remain.
+StaticAbility::Continuous/Control (8 cards: 3 sparse, 5 cousins)
+  targets:
+    dsk.duskmourns_domination (1 ruling)
+    eoe.tractor_beam (none)
+    lea.control_magic (1 ruling)
+  cousins:
+    blb.kitnap (8 rulings)
+      - The promised opponent receives the gift before the spell's other effects (CR 702.174d).
+      - Gift kinds beyond the card's own are listed for reference.
+      - A permanent spell with gift gives the gift when its enters ability resolves.
+      - The gift is promised at most once per cast, as a single optional additional cost (CR 702.174b).
+      - A gift spell that is countered, fizzles, or leaves the stack gives no gift and has no other effects.
+      - The gift is promised as the spell is cast, but nothing is given until it resolves.
+      - Gift-conditional targets are ignored unless the gift is promised.
+      - A copy of a spell keeps the promised gift; a permanent copy does not.
+    dis.cytoplast_manipulator (2 rulings)
+      - Control lasts while the Manipulator stays on the battlefield, regardless of tapping or counters.
+      - Control change does nothing once the Manipulator has left.
+    mkm.coerced_to_kill (2 rulings)
+      - Power- and toughness-changing effects and counters apply regardless of start time.
+      - Coerced to Kill overwrites earlier base power/toughness effects; later ones overwrite it.
+    uds.treachery (2 rulings)
+      - You can untap 0 to 5 lands.
+      - You choose which lands to untap as the triggered ability resolves. They aren't targeted, and they don't have to be lands that you control.
+    usg.confiscate (2 rulings)
+      - Taking a permanent with Confiscate does not also change control of its attached Auras or Equipment (CR 301.5d and 303.4e).
+      - Taking an Aura or Equipment with Confiscate leaves it attached to the same object (CR 301.5d and 303.4e).
+StaticAbility::SpellsHaveAlternative (8 cards: 2 sparse, 6 cousins)
+  targets:
+    eoe.weftwalking (1 ruling)
+    sth.dream_halls (1 ruling)
+  cousins:
+    dsk.charred_foyer (2 rulings)
+      - Cards played from Charred Foyer follow normal costs and timing, including land timing.
+      - A {0} alternative cost excludes other alternative costs but keeps additional costs.
+    dsk.leyline_of_mutation (4 rulings)
+      - A rather-than-pay cast excludes other alternative costs but keeps additional costs.
+      - If a spell doesn't define X, casting it without paying a cost that includes X fixes X at zero.
+      - Spending mana as though any color still applies to a Leyline of Mutation alternative-cost cast.
+      - Opening-hand actions happen after mulligans and before turn one, starting with the starting player.
+    eld.fires_of_invention (9 rulings)
+      - If a spell doesn't define X, casting it without paying a cost that includes X fixes X at zero.
+      - Fires overrides permission to cast on another player's turn and a third spell.
+      - A free cast still pays mandatory additional costs.
+      - Casting a card as an Adventure and then as a creature is two spells.
+      - Fires restricts neither land plays nor activated abilities.
+      - Flashback's alternative cost must still be paid under Fires.
+      - The mana cost may be paid instead of casting for free.
+      - Spells cast before Fires arrived count toward the two-spell limit.
+      - A countered spell still counts as one of the two spells.
+    mkm.conspiracy_unraveler (7 rulings)
+      - Opponents cannot remove graveyard cards during casting to prevent collection of evidence.
+      - Collecting evidence requires enough cards to reach the required mana value without the casting spell.
+      - If a spell doesn't define X, casting it without paying a cost that includes X fixes X at zero.
+      - Alternative and additional evidence each trigger collect-evidence abilities.
+      - A spell cast from your graveyard cannot exile itself as evidence.
+      - A mandatory additional cost is still paid with the evidence alternative.
+      - Alternative evidence does not satisfy 'if evidence was collected'.
+    spm.peter_parker (11 rulings)
+      - Modal double-faced cards use both faces when computing Commander color identity.
+      - Mana value uses the face that is up on the stack or battlefield and the front face elsewhere.
+      - Face icons mark the front and back of a modal double-faced card.
+      - Either face can be named, but only the name of the spell cast or land played matches.
+      - Putting a card onto the battlefield without casting it checks the front face and enters it front face up.
+      - Reminder text about the other face has no gameplay effect.
+      - Outside the stack and battlefield only the front face's characteristics exist.
+      - Permission to play cards from a group checks each face against the permission's criteria.
+      - Only the face that is up has characteristics on the stack or battlefield.
+      - Legality is evaluated using the face proposed for casting or land play, not its other face.
+      - A modal double-faced card transforms or enters transformed only if its other face is a permanent.
+    tdm.dracogenesis (4 rulings)
+      - Casting without paying a mana cost allows no other alternative cost.
+      - If a spell doesn't define X, casting it without paying a cost that includes X fixes X at zero.
+      - Dragon spells keep their normal timing.
+      - Another spell may be cast as soon as Dracogenesis resolves.
+StaticAbility::Continuous/LoseKeywords (9 cards: 5 sparse, 4 cousins)
+  targets:
+    dft.spectacular_pileup (none)
+    dsk.fear_of_falling (1 ruling)
+    mkm.jaded_analyst (none)
+    otj.quick_draw (1 ruling)
+    vis.emerald_charm (none)
+  cousins:
+    blb.starforged_sword (11 rulings)
+      - The promised opponent receives the gift before the spell's other effects (CR 702.174d).
+      - Gift kinds beyond the card's own are listed for reference.
+      - A permanent spell with gift gives the gift when its enters ability resolves.
+      - The gift is promised at most once per cast, as a single optional additional cost (CR 702.174b).
+      - A gift spell that is countered, fizzles, or leaves the stack gives no gift and has no other effects.
+      - The gift is promised as the spell is cast, but nothing is given until it resolves.
+      - Gift-conditional targets are ignored unless the gift is promised.
+      - A copy of a spell keeps the promised gift; a permanent copy does not.
+      - Flying gained after attaching still works.
+      - A conditional flying ability does not override the Sword.
+      - The Sword attaches to a creature without flying.
+    m20.colossus_hammer (3 rulings)
+      - When an earlier static ability's condition becomes true, its newly applicable flying grant still precedes the Hammer's later removal effect.
+      - A flying grant with a later timestamp than the Hammer's attachment takes precedence.
+      - Colossus Hammer can equip a creature without flying and still gives it +10/+10.
+    thb.shadowspear (3 rulings)
+      - Shadowspear's second ability can be activated while unattached.
+      - Permanents entering later with hexproof or indestructible keep it after the second ability resolves.
+      - Damage marked on an indestructible creature destroys it once the second ability removes indestructible.
+    tla.the_fire_nation_drill (2 rulings)
+      - Removing indestructible with the Drill can turn already marked damage into a lethal state-based action.
+      - The Drill does not strip protection from later arrivals or later grants until it is activated again.
+StaticAbility::SpellsCantBeCountered (9 cards: 3 sparse, 6 cousins)
+  targets:
+    ecl.hexing_squelcher (1 ruling)
+    gpt.leyline_of_lifeforce (1 ruling)
+    ogw.sphinx_of_the_final_word (1 ruling)
+  cousins:
+    eoe.frenzied_baloth (3 rulings)
+      - Protection cannot prevent combat damage under Frenzied Baloth.
+      - Only effects that say "prevent" are stopped; redirection still applies.
+      - An uncounterable spell can be targeted and the counter's other effects happen.
+    lci.chimil_the_inner_sun (11 rulings)
+      - An uncastable discovered card goes to hand (CR 701.57a).
+      - Cascade exiles every card face up before offering the cast.
+      - Free casts allow additional costs but not alternative costs (CR 118.9).
+      - Mana value uses the mana cost rather than the alternative cost, additional costs, taxes, or discounts.
+      - Split-card mana value rules for discover (CR 708.4).
+      - Multi-face cards use the face allowed by the discover value.
+      - A fizzled targeted spell does not discover (CR 608.2b).
+      - X is 0 for a free cast (CR 107.3b).
+      - Only the cast-or-hand choice is optional in discover.
+      - Chimil is counterable while it is a spell.
+      - A spell that counters spells can target an uncounterable spell, which isn't countered.
+    m11.autumns_veil (7 rulings)
+      - Autumn's Veil affects spells and creatures controlled at any point this turn.
+      - Counter spells may still target a protected spell but their counter part does nothing.
+      - No new blue or black spell may target your creatures this turn.
+      - Auras on the battlefield do not target the permanent they enchant.
+      - Targeting spells already on the stack are checked for legality on resolution.
+      - Autumn's Veil itself may be countered; its effect starts only on resolution.
+      - Autumn's Veil has no effect on abilities.
+    m20.veil_of_summer (3 rulings)
+      - Only one card is drawn.
+      - A counter may target but doesn't counter.
+      - Veil itself can be countered.
+    mid.malevolent_hermit (7 rulings)
+      - Disturb’s reverse face replaces a move to the graveyard with exile, including from the stack.
+      - Casting with Disturb uses the back face’s spell characteristics.
+      - A resolved Disturb spell enters with its reverse face up.
+      - A copy of the disturbed spell enters as a token with the back spell’s characteristics.
+      - Printed Disturb occurs on the front face.
+      - The transformed spell uses front-face mana value regardless of the actual cost to cast it.
+      - The Disturb cost opens a transformed cast from the graveyard.
+    rna.rhythm_of_the_wild (9 rulings)
+      - Two instances of riot each make a separate counter-or-haste choice.
+      - A noncreature permanent that becomes a creature later has missed riot's entry replacement.
+      - Haste chosen with riot lasts past end of turn.
+      - Riot applies by the characteristics the permanent has as it enters, not its card type.
+      - A riot creature that cannot get a +1/+1 counter gains haste.
+      - A creature keeps riot's counter or haste after losing riot.
+      - Riot is an entry replacement: the choice is made as the creature enters.
+      - A counterspell can target an uncounterable creature spell; its other effects still happen.
+      - Riot still applies when Rhythm leaves simultaneously with the creature entering.
+StaticAbility::AttachedHas (10 cards: 6 sparse, 4 cousins)
+  targets:
+    big.lotus_ring (none)
+    fdn.fishing_pole (1 ruling)
+    lci.deconstruction_hammer (1 ruling)
+    tdm.ringing_strike_mastery (none)
+    tla.honest_work (1 ruling)
+    tla.trusty_boomerang (none)
+  cousins:
+    eoe.the_dominion_bracelet (11 rulings)
+      - The ability's cost locks in before paying costs, including the power added by the Bracelet before it is exiled. Power three gives a cost of twelve mana.
+      - Of multiple controls on the same player, only the most recently created active one applies.
+      - The controller makes only legal choices the controlled player would make, and does not override an effect that assigns one of those choices elsewhere.
+      - Player control changes the chooser, not control of the controlled player's permanents, spells or abilities.
+      - Each player pays their own costs with their own resources, regardless of who makes their decisions.
+      - The controller makes the turn owner's game decisions, including spell and ability choices and choices required by resolving spells or triggered abilities.
+      - You cannot make the controlled player concede; they may concede at any time.
+      - You cannot make the controlled player's tournament-rules decisions, such as intentional draws or calling a judge.
+      - The controlled player remains the active player on their turn.
+      - When the targeted player skips a turn, the control effect waits until that player actually takes a turn.
+      - The controller still makes decisions for themself as well as for the controlled player.
+    lci.swashbucklers_whip (9 rulings)
+      - An uncastable discovered card goes to hand (CR 701.57a).
+      - Cascade exiles every card face up before offering the cast.
+      - Free casts allow additional costs but not alternative costs (CR 118.9).
+      - Mana value uses the mana cost rather than the alternative cost, additional costs, taxes, or discounts.
+      - Split-card mana value rules for discover (CR 708.4).
+      - Multi-face cards use the face allowed by the discover value.
+      - A fizzled targeted spell does not discover (CR 608.2b).
+      - X is 0 for a free cast (CR 107.3b).
+      - Only the cast-or-hand choice is optional in discover.
+    roe.splinter_twin (12 rulings)
+      - The activation uses the enchanted creature's last copiable values if it leaves before resolution.
+      - Activating during an end step schedules exile for the following turn's end step.
+      - Copying a token copies the original token characteristics and adds haste.
+      - The token copies copiable values plus haste, not counters, status, attachments, or the Aura's ability grant.
+      - The token copies the already-copied creature's copiable values, including copy exceptions, and adds haste.
+      - The creature token is not kicked even when the donor was kicked.
+      - X in the enchanted creature's mana cost is zero for the token.
+      - If the delayed exile trigger is countered, the token stays and keeps haste.
+      - The enchanted creature's controller can activate the granted ability and controls the resulting token.
+      - The token uses its own entry triggers, entry choices, and entry counter replacements.
+      - The delayed trigger exiles the token despite a change of controller or the loss of the Aura and creature.
+      - A legendary token copy and its original are subject to the legend rule.
+    xln.new_horizons (2 rulings)
+      - New Horizons targets a land as a spell. It can be cast without a creature to target with its later entry trigger.
+      - If the land becomes illegal, New Horizons doesn't resolve, enter, or trigger (CR 608.2b).
+StaticAbility::BeginOnBattlefield (10 cards: 4 sparse, 6 cousins)
+  targets:
+    fdn.leyline_axe (1 ruling)
+    gpt.leyline_of_lifeforce (1 ruling)
+    m11.leyline_of_anticipation (1 ruling)
+    msh.quicksilver_brash_blur (none)
+  cousins:
+    dsk.leyline_of_hope (6 rulings)
+      - Leyline of Hope adds exactly one to each life-gain event.
+      - Two-Headed Giant teammate life gain; the engine has two seats.
+      - Marked damage can become lethal when a static toughness bonus ends.
+      - Each Leyline of Hope adds one more life to a single gain.
+      - Each lifelink source is a separate life-gain event.
+      - Opening-hand actions happen after mulligans and before turn one, starting with the starting player.
+    dsk.leyline_of_mutation (4 rulings)
+      - A rather-than-pay cast excludes other alternative costs but keeps additional costs.
+      - If a spell doesn't define X, casting it without paying a cost that includes X fixes X at zero.
+      - Spending mana as though any color still applies to a Leyline of Mutation alternative-cost cast.
+      - Opening-hand actions happen after mulligans and before turn one, starting with the starting player.
+    dsk.leyline_of_resonance (6 rulings)
+      - A spell copy uses the original additional-cost choices without paying those costs again.
+      - A spell copy retains the X announced while casting the original.
+      - A modal spell copy uses exactly the modes chosen for the original spell.
+      - The copy keeps or changes any of its targets.
+      - The copy is created on the stack and never cast.
+      - Opening-hand actions happen after mulligans and before turn one, starting with the starting player.
+    dsk.leyline_of_transformation (3 rulings)
+      - Only an existing creature type can be chosen.
+      - Entry replacement effects apply after Leyline of Transformation retypes the creature.
+      - Opening-hand actions happen after mulligans and before turn one, starting with the starting player.
+    gpt.leyline_of_the_void (4 rulings)
+      - Leyline of the Void exiles opponents' nontoken cards instead of dying.
+      - Tokens still die while Leyline of the Void is on the battlefield.
+      - Discard-checking abilities still work when the card is exiled instead.
+      - Opening-hand actions happen after mulligans and before turn one, starting with the starting player.
+    mkm.leyline_of_the_guildpact (3 rulings)
+      - Opening-hand actions happen after mulligans and before turn one, starting with the starting player.
+      - Lands gain the five basic land types and their mana abilities while retaining other characteristics and abilities.
+      - Additional basic land types preserve the name and supertypes.
+StaticAbility::CastSpellsAsThoughFlash (11 cards: 3 sparse, 8 cousins)
+  targets:
+    fdn.high_fae_trickster (1 ruling)
+    m11.leyline_of_anticipation (1 ruling)
+    msh.captain_mar_vell_space_born (none)
+  cousins:
+    blb.valley_floodcaller (2 rulings)
+      - The second ability applies to noncreature cards in any zone, e.g. a sorcery with flashback.
+      - The second ability has no effect on abilities activated only as a sorcery.
+    hob.radagast_of_rhosgobel (7 rulings)
+      - Choose X before Radagast reduces the total cost of the first creature spell.
+      - Radagast reduces only the generic component of the first creature spell's cost.
+      - An earlier noncreature spell does not use Radagast's discount.
+      - Radagast changes the amount paid, not the creature spell's mana cost or mana value.
+      - Add any additional costs and cost increases before applying Radagast's reduction.
+      - A creature spell cast earlier in the turn, including Radagast himself, uses up the first creature spell.
+      - Radagast's reduction applies to alternative costs.
+    lcc.singer_of_swift_rivers (6 rulings)
+      - Unpreventable damage still spends a shield counter.
+      - Multiple shield counters are consumed one per damage event.
+      - The shield counter itself supplies the protection against damage or destruction.
+      - Spending a shield counter is not regeneration.
+      - A shield counter does not prevent a sacrifice.
+      - A permanent can be destroyed by a state-based action for lethal unpreventable damage.
+    ltr.gandalf_the_white (10 rulings)
+      - Gandalf's doubling applies to any trigger caused by a legendary or artifact permanent entering or leaving, such as a creature dying.
+      - Gandalf doubles a permanent's own enters or leaves triggers as well as other permanents' triggers about it.
+      - Only the trigger's source must be yours; an opponent's legendary permanent leaving still doubles it.
+      - A legendary permanent entering causes your permanent's trigger an additional time, including its own.
+      - An artifact's "as this enters" color choice is made once; Gandalf does not duplicate it.
+      - A legendary creature that enters with a +1/+1 counter gets exactly one; replacement effects are not doubled.
+      - The two instances each choose their own target as they are put on the stack.
+      - Flash permission covers casting only; equip stays sorcery-speed while an artifact spell is castable at instant speed.
+      - Two Gandalf the White copies trigger an ability three times; Sakashima of a Thousand Faces lets both stay under the legend rule.
+      - A nonlegendary creature made legendary (Ring-bearer) dying doubles leave triggers; no effect here grants Legendary.
+    mom.heliod_the_radiant_dawn (6 rulings)
+      - The last ability of Heliod, the Warped Eclipse doesn't change the mana cost or mana value of any spell.
+      - If there are additional costs to cast a spell, or if the cost to cast a spell is increased by an effect (such as the one created by Thalia, Guardian of Thraben's ability), apply those increases before applying cost reductions.
+      - That ability can't reduce the amount of colored mana you pay for a spell.
+      - The "as though they had flash" effect applies only to casting spells.
+      - The cost reduction can apply to alternative costs such as flashback costs.
+      - If a spell you cast has {X} in its mana cost, you choose the value of X before calculating the spell's total cost.
+    tdm.whirlwing_stormbrood (10 rulings)
+      - The Omen's name can be chosen when naming a card. A naming restriction checks the inset's characteristics alone.
+      - Casting an Omen card requires choosing the base spell or the Omen inset.
+      - A resolving Omen is shuffled into its owner's library in place of the normal move to the graveyard.
+      - An Omen card uses its base creature characteristics outside the stack and when cast as the base spell.
+      - Only the Omen inset determines whether permission to cast applies to the Omen spell.
+      - Choosing the Omen inset is not an alternative cost and can be combined with a separate free or alternative cost permission.
+      - An Omen that leaves the stack without resolving does not cause a shuffle.
+      - An Omen with no legal targets left goes to the graveyard without resolving or causing a shuffle.
+      - A resolving Omen copy still shuffles its owner's library but does not remain there.
+      - The cast Omen uses the inset's characteristics exclusively. Its base characteristics return as soon as it leaves the stack.
+    tsp.teferi_mage_of_zhalfir (5 rulings)
+      - While you control Teferi, you may exile creature cards in your hand with suspend any time you could cast an instant.
+      - If an effect allows an opponent to cast spells any time they could cast an instant (for example, if your opponent also controls Teferi), the restriction of Teferi's last ability takes precedence over that permission.
+      - If a spell or ability lets an opponent cast a spell as part of its effect (such as suspend and rebound do), that opponent can't cast that spell since the resolving ability is still on the stack.
+      - Teferi's last ability means that in order for an opponent to cast a spell, it must be that opponent's turn, during a main phase, and the stack must be empty.
+      - If a spell on the stack has split second while you control Teferi, you can't suspend creature cards since split second stops you from casting them, even though suspending them is a special action.
+    war.teferi_time_raveler (2 rulings)
+      - The −3 may have no target and then only draws; an illegal target means no draw.
+      - Teferi's restriction takes precedence over an opponent's flash permission.
+StaticAbility::HexproofFrom (11 cards: 4 sparse, 7 cousins)
+  targets:
+    ecl.tam_mindful_first_year (1 ruling)
+    fdn.elenda_saint_of_dusk (none)
+    mh2.general_ferrous_rokiric (none)
+    tdm.dragonfire_blade (none)
+  cousins:
+    dom.knight_of_grace (3 rulings)
+      - Knight of Grace's hexproof from black is a hexproof ability and is removed by an effect that removes hexproof.
+      - Knight of Grace gets only one +1/+0 bonus if any player controls one or more black permanents.
+      - Hexproof from black stops opposing black spells and abilities from opposing black sources from targeting Knight of Grace.
+    dom.knight_of_malice (3 rulings)
+      - Knight of Malice gets only one +1/+0 bonus if any player controls one or more white permanents.
+      - Knight of Malice's hexproof from white is a hexproof ability and is removed by an effect that removes hexproof.
+      - Hexproof from white stops opposing white spells and abilities from opposing white sources from targeting Knight of Malice.
+    m20.veil_of_summer (3 rulings)
+      - Only one card is drawn.
+      - A counter may target but doesn't counter.
+      - Veil itself can be countered.
+    mid.sungold_sentinel (3 rulings)
+      - For three creatures to have different powers from one another, each of their powers needs to be different.
+      - Many coven abilities, such as that of Dawnhart Wardens above, are triggered abilities with intervening if clauses.
+      - Count each distinct numeric power once, regardless of the creatures' toughness.
+    mkm.niv_mizzet_guildpact (2 rulings)
+      - A color pair is exactly two colors; a mono-colored card does not count.
+      - Niv-Mizzet's X is checked once, as its trigger resolves.
+    one.skrelv_defector_mite (7 rulings)
+      - Toxic instances are cumulative.
+      - Toxic leaves combat damage unchanged: the player loses life and also gets a poison counter.
+      - Ten poison counters cause a player to lose as a state-based action before anyone gets priority.
+      - Toxic has no effect when the creature is blocked or deals noncombat damage.
+      - Lifelink life gain from the same damage still applies.
+      - Counter-count replacement effects modify the poison counters.
+      - Toxic counters are unchanged when damage is modified by a replacement.
+    tmt.mondo_gecko (2 rulings)
+      - Colorless is not a color.
+      - Mondo Gecko becomes only the chosen color, losing its printed blue.
+StaticAbility::Continuous/SetTypes (14 cards: 3 sparse, 11 cousins)
+  targets:
+    msh.i_am_iron_man (none)
+    spm.lizard_connors_curse (1 ruling)
+    woe.the_irencrag (1 ruling)
+  cousins:
+    blb.sugar_coat (5 rulings)
+      - Food is an artifact subtype even when the object is also a creature.
+      - The joke about eating the cards is not a game rule.
+      - A Food can pay a sacrifice cost only once, whether for its own ability or for another spell or ability.
+      - Creature Auras on the enchanted permanent go to the graveyard.
+      - The permanent keeps its name and token status.
+    dsk.kaito_bane_of_nightmares (10 rulings)
+      - Stun counters are one untap replacement effect that removes a counter.
+      - Ninjutsu puts Kaito in attacking the same defender the returned creature was attacking.
+      - The Ninja stays in hand until the ability resolves; if it leaves first it never enters.
+      - The 0 ability counts opponents who lost life, not net life change.
+      - As a creature Kaito is not a planeswalker: damage marks on him and removes no loyalty, and his loyalty abilities still activate.
+      - An opponent who lost life and then lost the game still counts for the 0 ability.
+      - A Ninja put in attacking by ninjutsu was never declared as an attacker, so attack triggers do not see it.
+      - Ninjutsu in the first-strike damage step puts the Ninja in for the regular damage step.
+      - Ninjutsu after blockers still works, but a Ninja arriving after combat damage deals none.
+      - Ninjutsu is offered only after blockers are declared, and not for a blocked attacker.
+    eld.oko_thief_of_crowns (13 rulings)
+      - The joke about eating the cards is not a game rule.
+      - Food is an artifact subtype even when the object is also a creature.
+      - A Food can pay a sacrifice cost only once, whether for its own ability or for another spell or ability.
+      - Oko's second ability overwrites colors, creature types and non-legendary card types.
+      - Oko may target a permanent only temporarily an artifact or creature.
+      - The effects of Oko's second ability lasts indefinitely. It doesn't expire during the cleanup step or if you or Oko leave the game.
+      - Because damage remains marked on a creature until the damage is removed as the turn ends, nonlethal damage dealt to a creature may become lethal if Oko's second ability changes its toughness during that turn.
+      - Oko's third ability exchange lasts indefinitely, even if the stolen creature's power later rises above 3.
+      - An ability gained after Oko's +1 is kept.
+      - Counters added after Oko's +1 still modify the Elk.
+      - Exchanging creatures does not move attached Equipment's control or attachment.
+      - Oko's Elk size overwrites earlier base-size effects and yields to later ones.
+      - The exchange does nothing if either target is illegal on resolution.
+    emn.imprisoned_in_the_moon (5 rulings)
+      - Imprisoned in the Moon changes the card types without removing supertypes such as legendary.
+      - An enchanted land retains its land subtypes but their intrinsic mana abilities are lost; the Aura grants only colorless mana.
+      - After the Aura leaves, a planeswalker that tapped for mana can still activate a loyalty ability while tapped.
+      - When the permanent changes to a land, illegal Auras go to the graveyard, Equipment becomes unattached, and its counters remain.
+      - The Aura removes the enchanted permanent's abilities and grants colorless mana; a later effect can still grant it an ability.
+    lci.eaten_by_piranhas (3 rulings)
+      - Eaten by Piranhas replaces earlier base power and toughness setters and yields to later ones.
+      - Power and toughness modifiers, counters, and switching apply outside the base-setting layer regardless of timestamp.
+      - Eaten by Piranhas also removes subtypes that are not creature types, including Vehicle.
+    lci.kitesail_larcenist (3 rulings)
+      - If it leaves before its ability resolves, no target becomes a Treasure.
+      - Only the legal targets become Treasures when others are illegal.
+      - Targets lose other types and subtypes and are only Treasure artifacts while it stays.
+    nec.swift_reconfiguration (4 rulings)
+      - Enchanting an Equipment creature makes it a Vehicle that loses the Equipment subtype; the Aura unattaches from a creature.
+      - A creature planeswalker enchanted by it loses the planeswalker type and cannot be attacked.
+      - The enchanted attacking or blocking permanent is removed from combat.
+      - The permanent keeps its abilities and gains crew 5 in addition to any crew ability.
+    one.vraska_betrayals_sting (5 rulings)
+      - Only life spent on Phyrexian symbols reduces starting loyalty.
+      - The Treasure keeps its supertypes and loses its other types and subtypes.
+      - A Phyrexian mana symbol contributes 1 to mana value, so Vraska is always mana value 6.
+      - Other replacement effects change the loyalty counters Vraska enters with.
+      - Replacement effects (Melira) change the poison counters Vraska's last ability gives.
+    snc.witness_protection (4 rulings)
+      - Power and toughness modifiers, counters, and switching apply outside the base-setting layer regardless of timestamp.
+      - Witness Protection replaces earlier base power and toughness setters and yields to later ones.
+      - Legitimate Businessperson is a battlefield name, not an Oracle card name that can be chosen.
+      - Witness Protection also removes subtypes that are not creature types, including Vehicle.
+    spm.hydro_man_fluid_felon (2 rulings)
+      - Hydro-Man's land effect ends as his controller's turn begins; he can't be tapped for {U} then.
+      - After the end-step trigger resolves he taps for {U} even if he entered this turn.
+    tmt.mind_transfer_protocol (2 rulings)
+      - Base power/toughness setters apply in timestamp order.
+      - Counters and modifiers apply on top of base P/T regardless of timestamp.
+StaticAbility::Continuous/AddTypes (20 cards: 4 sparse, 16 cousins)
+  targets:
+    dsk.jump_scare (1 ruling)
+    hob.stone_by_sunlight (none)
+    msh.iron_man_armor (none)
+    msh.ultron_artificial_malevolence (none)
+  cousins:
+    atq.mishras_factory (2 rulings)
+      - An animated land that came under your control this turn can neither attack nor use its tap abilities.
+      - Mishra's Factory keeps its abilities after becoming a creature.
+    blb.ygra_eater_of_all (7 rulings)
+      - A Food reference means any Food artifact, not only Food tokens.
+      - Creatures that die while you control Ygra are still Food artifacts as they leave the battlefield, so Ygra's last ability will trigger whenever a creature affected by its second ability dies.
+      - A Food can pay a sacrifice cost only once, whether for its own ability or for another spell or ability.
+      - The affected creatures retain their other types and abilities.
+      - The joke about eating the cards is not a game rule.
+      - Food is an artifact subtype even when the object is also a creature.
+      - Replacements modifying artifacts as they enter apply after Ygra's type-adding effect.
+    bro.mishras_foundry (2 rulings)
+      - Animating again overrides earlier base-setting effects but not other modifiers.
+      - A newly animated Foundry is bound by summoning sickness.
+    dsk.unable_to_scream (3 rulings)
+      - Unable to Scream sets base power and toughness; other base-P/T effects apply in timestamp order.
+      - Abilities granted to the enchanted creature after Unable to Scream resolves are kept.
+      - Counters and power/toughness modifiers still apply on top of the 0/2 base.
+    dst.blinkmoth_nexus (2 rulings)
+      - It can pump itself; animating after blocking keeps it in combat.
+      - An animated land needs continuous control since the turn began to attack or use its tap ability.
+    ecl.firdoch_core (9 rulings)
+      - An effect that sets a changeling creature to a new type leaves only that type, and the creature keeps changeling.
+      - Informational: older tribal cards are now Kindred with no gameplay change.
+      - Changeling is a characteristic-defining ability and applies in every zone.
+      - Removing the Mascot's abilities removes changeling in layer 6 but leaves the creature types already applied in layer 4.
+      - Firdoch Core's last ability overwrites all previous effects that set its base power and toughness to specific values. Any power- or toughness-setting effects that start to apply after the ability resolves will overwrite this effect.
+      - Kindred is a card type that allows noncreature cards to have creature types. For example, Morcant's Eyes is an Elf (although not a creature) while on the battlefield and an Elf card (although not a creature card) in zones other than the battlefield.
+      - The subtype Shapeshifter that appears on the type line is mostly there to reinforce the flavor. A creature card with changeling is just as much a Kithkin, a Goblin, a Merfolk, and a Brushwagg as it is a Shapeshifter.
+      - Effects that modify a creature's power and/or toughness, such as the effect of Appeal to Eirdu, will apply to the creature no matter when they started to take effect. The same is true for any counters that change its power and/or toughness and effects that switch its power and toughness.
+      - While it appears only on cards that already have other card types, kindred is a card type and will be counted by effects that refer to the number of card types among cards in a zone.
+    lci.relics_roar (2 rulings)
+      - The target keeps its colors and abilities.
+      - Base power and toughness follow timestamp order (CR 613.4b).
+    mbs.inkmoth_nexus (2 rulings)
+      - Inkmoth Nexus controlled since the turn began can attack or tap for mana after it becomes a creature.
+      - Inkmoth Nexus that entered this turn can be tapped for mana while it isn't a creature, and once animated can neither attack nor tap for mana.
+    mkm.behind_the_mask (4 rulings)
+      - Opponents cannot remove graveyard cards during casting to prevent collection of evidence.
+      - Collecting evidence requires enough cards to reach the required mana value without the casting spell.
+      - Overwrites earlier set base power and toughness; modifiers and counters still apply.
+      - Animating a Vehicle is not crewing it.
+    mkm.case_of_the_filched_falcon (18 rulings)
+      - Sacrificing a Clue pays only one cost. The Clue paid to another spell or ability cannot also pay for its own activation.
+      - Cases don't lose their other abilities when they become solved.
+      - Informational: how "Solved — triggered ability" reads.
+      - Informational: how "Solved — static ability" reads.
+      - Animating an attached Equipment unattaches it.
+      - Clue is an artifact subtype, not a creature or land subtype.
+      - Informational: how "To Solve" reads as an end-step trigger.
+      - An investigate spell or ability with no remaining legal targets does not resolve or create any Clues.
+      - A solved Case stays solved until it leaves the battlefield.
+      - A nontoken Clue artifact counts as a Clue.
+      - Only continuous control since the turn began matters for attacking, not how long the artifact has been a creature.
+      - Informational: how "Solved — activated ability" reads.
+      - Animation adds the creature type and keeps the artifact's other types.
+      - To-solve abilities check their condition when triggering and again on resolution.
+      - Informational: Cases have to-solve and solved keyword abilities.
+      - Solved is not copiable: a copy of a solved Case is not solved.
+      - Tireless Tracker triggers whenever you sacrifice a Clue, including to pay a cost unrelated to its own ability.
+      - A Vehicle made 0/0 stays 0/0 after being crewed.
+    mkm.case_of_the_gorgons_kiss (11 rulings)
+      - Cases don't lose their other abilities when they become solved.
+      - Informational: how "Solved — triggered ability" reads.
+      - Informational: how "Solved — static ability" reads.
+      - Tokens are not cards and do not count toward the to-solve ability.
+      - Informational: how "To Solve" reads as an end-step trigger.
+      - The to-solve ability reads card types after the move to the graveyard.
+      - A solved Case stays solved until it leaves the battlefield.
+      - Informational: how "Solved — activated ability" reads.
+      - To-solve abilities check their condition when triggering and again on resolution.
+      - Informational: Cases have to-solve and solved keyword abilities.
+      - Solved is not copiable: a copy of a solved Case is not solved.
+    mkm.relive_the_past (3 rulings)
+      - Crewing a Vehicle does not set power and toughness, so the 5/5 remains.
+      - An Equipment that is also a creature cannot attach to anything.
+      - A returned artifact creature is a 5/5 Elemental in addition to its other types.
+    ori.kytheon_hero_of_akros (18 rulings)
+      - Damage to an animated planeswalker is marked and also removes loyalty counters.
+      - A manifested double-faced card is a face-down 2/2 that turns up as its front face for its mana cost.
+      - A planeswalker may activate a loyalty ability the turn it enters, in a main phase with an empty stack.
+      - Off the battlefield only the front face exists, so the planeswalker face is never cast.
+      - Animated Gideon is a creature and a planeswalker at once with the printed creature types.
+      - A double-faced card off the battlefield has the mana value of its front face.
+      - Becoming a creature is not entering the battlefield, so enter triggers do not fire.
+      - Kytheon counts declared attackers that left the battlefield but not those put onto it attacking.
+      - A planeswalker that enters transformed gets its printed loyalty counters.
+      - Transforming a creature-front Origins planeswalker on the battlefield leaves a loyalty-less planeswalker that dies.
+      - A forced attack on Gideon applies on the creature's new controller's next turn.
+      - Only the face that is up supplies characteristics on the battlefield; elsewhere only the front face.
+      - Gideon's forced attack is skipped for tapped, can't-attack, or summoning-sick creatures.
+      - A controlled-by-opponent animated Gideon can be attacked and can block at once.
+      - A double-faced card enters front face up unless instructed to enter transformed.
+      - If Gideon cannot be attacked the creature attacks elsewhere or not at all.
+      - A transformed permanent has the mana value of its front face.
+      - You can control a front-face-up and a back-face-up Jace at once.
+    otj.emergent_haunting (2 rulings)
+      - Emergent Haunting's first ability doesn't have a duration, which means it remains a creature indefinitely.
+      - At the beginning of your end step, Emergent Haunting's ability will check to see if you've cast a spell from your hand this turn or if Emergent Haunting is a creature.
+    usg.chimeric_staff (2 rulings)
+      - An animated land needs continuous control since the turn began to attack or use its tap ability.
+      - Reanimating Chimeric Staff sets its creature types and base size again without removing modifiers, counters or damage.
+    woe.tough_cookie (4 rulings)
+      - As Tough Cookie's second ability resolves, the target permanent keeps any other types and subtypes it had before it became an artifact creature.
+      - Food is an artifact subtype even when the object is also a creature.
+      - The joke about eating the cards is not a game rule.
+      - A Food can pay a sacrifice cost only once, whether for its own ability or for another spell or ability.
+StaticAbility::TriggersAdditionalTime (20 cards: 2 sparse, 18 cousins)
+  targets:
+    mh2.harmonic_prodigy (none)
+    tdm.windcrag_siege (none)
+  cousins:
+    dsk.mirror_room (28 rulings)
+      - An effect that restricts what you may cast by characteristics considers only the door being cast.
+      - Unlocking a locked door is a special action that uses no stack object and is offered only at sorcery speed.
+      - Off the stack a Room card combines both doors, so its mana value is the sum.
+      - Casting a Room casts one door, which is unlocked as the Room enters.
+      - A Room with both doors locked has no name and no abilities.
+      - A doubled linked exile gives every exiled card to the ability that refers to them, summing values.
+      - On the battlefield a Room combines the characteristics of its unlocked doors.
+      - A Room has two names and a card-name choice picks one of them.
+      - Copy's enters abilities trigger.
+      - A Room entering from anywhere but the stack has both doors locked.
+      - "When you unlock this door" triggers on unlocking, whether on entry or on the battlefield.
+      - A Room spell on the stack has only the characteristics of the door cast.
+      - A Room card is a single card in every zone it counts in.
+      - A creature copying something else is copied as what it copied.
+      - A copy of a Room spell keeps the cast door and ignores the other.
+      - Repeated triggers link all the cards they exile to the same second ability.
+      - "Whenever you fully unlock a Room" triggers when the second door unlocks.
+      - Triggered abilities are identified by their trigger words, including in keyword reminder text.
+      - A door may be unlocked even when its triggered ability has too few legal targets.
+      - Unlock effects cannot choose an already unlocked door but may still target the Room.
+      - Lock effects cannot choose an already locked door but may still target the Room.
+      - X in the copied creature's mana cost is zero.
+      - Replacement effects are unaffected by Fractured Realm's ability. For example, a 1/1 creature that enters under your control "with a +1/+1 counter on it" won't receive an additional +1/+1 counter.
+      - Abilities that apply "as [this creature] enters" or "as [this creature] is turned face up" are also unaffected by Fractured Realm's ability.
+      - Fractured Realm's ability doesn't copy the triggered ability; it just causes the ability to trigger an additional time. Any choices made as you put the ability onto the stack, such as modes and targets, are made separately for each instance of the ability.
+      - If the copied creature is a token, the token that's created copies the original characteristics of that token as stated by the effect that created that token, with the stated exception.
+      - Abilities that apply "when [this creature] is turned face up" will trigger an additional time due to Fractured Realm's ability.
+      - Except for the stated exception, the token created by Mirror Room's ability copies exactly what was printed on the original creature and nothing else (unless that creature is copying something else or is a token; see below).
+    ecl.twinflame_travelers (5 rulings)
+      - Twinflame Travelers does not repeat as-enters or turned-face-up abilities.
+      - Each additional trigger makes its own choices.
+      - Repeated triggers link all the cards they exile to the same second ability.
+      - A doubled linked exile gives every exiled card to the ability that refers to them, summing values.
+      - Only triggered abilities trigger again; enters-with replacements are unaffected.
+    eoe.starfield_vocalist (8 rulings)
+      - Each instance chooses its own targets.
+      - Repeated triggers link all the cards they exile to the same second ability.
+      - Enters-with replacements are not repeated.
+      - As-enters choices are not repeated.
+      - The Vocalist's own entry is repeated.
+      - Enter triggers of the permanent and of others are repeated.
+      - Linked values from two instances of Elite Arcanist's trigger are summed.
+      - Two Vocalists make three triggers, not four.
+    fin.cloud_midgar_mercenary (4 rulings)
+      - Repeated triggers link all the cards they exile to the same second ability.
+      - Cloud makes the ability trigger an extra time rather than copying it, so targets, modes, and resolution choices are made independently.
+      - Triggered abilities are identified by their trigger words, including in keyword reminder text.
+      - When a linked ability queries cards exiled by multiple doubled trigger instances, it receives all of them and sums numeric queries.
+    fin.the_masamune (8 rulings)
+      - The Masamune causes a second independent trigger rather than copying it, so targets, modes, and resolution choices are made separately.
+      - Abilities triggering on a cause of death such as sacrificing a creature do not trigger an additional time from The Masamune.
+      - If creatures die at the same time as the equipped creature, dies triggers of that creature or your emblems still trigger an additional time.
+      - The Masamune affects the equipped creature's own dies triggers as well as other dies triggers of that creature and your emblems.
+      - A leaves-the-battlefield trigger of the equipped creature or your emblem triggers twice when a creature leaves by dying.
+      - Two copies of The Masamune stack additively, causing covered dies triggers to trigger three times rather than four.
+      - A trigger phrased around putting a noncreature type such as an artifact into a graveyard from the battlefield still triggers twice when an artifact creature dies.
+      - Whether a dying permanent is a creature for The Masamune is checked on the battlefield with continuous effects, including animated lands.
+    fin.traveling_chocobo (13 rulings)
+      - Replacement effects are unaffected by Traveling Chocobo's ability.
+      - In a Two-Headed Giant game, Traveling Chocobo's second ability does not affect triggered abilities of permanents your teammate controls.
+      - Traveling Chocobo's ability doesn't copy the triggered ability; it just causes the ability to trigger an additional time.
+      - Repeated triggers link all the cards they exile to the same second ability.
+      - The top card of your library isn't in your hand, so you can't cycle it, discard it, or activate any of its abilities that could be activated from your hand.
+      - If you control two Traveling Chocobos, a land or Bird you control entering causes abilities to trigger three times, not four.
+      - Traveling Chocobo's last ability affects a permanent's own "enters" triggered abilities (as long as it's a land or Bird you control) as well as other triggered abilities that trigger when a land or Bird you control en...
+      - A top card newly exposed during an announcement cannot be looked at until the spell, activation, or special action is complete.
+      - Abilities that apply "as [this permanent] enters," such as choosing a color with Crossroads Village, are also unaffected.
+      - In some cases involving linked abilities, an ability requires information about "the exiled card." When this happens, the ability gets multiple answers.
+      - You must follow all normal timing rules for Bird spells cast and lands played using the middle ability and must pay all costs for spells cast this way.
+      - If a land or Bird you control entering at the same time as Traveling Chocobo (including Traveling Chocobo itself) causes a triggered ability of a permanent you control to trigger, that ability triggers an additional t...
+      - Traveling Chocobo lets you look at the top card of your library whenever you want (with one restriction—see below), even if you don't have priority.
+    hob.bifur_melodic_rider (11 rulings)
+      - Bifur's entry trigger doubles if his arrival establishes your enduring story.
+      - Repeated triggers link all the cards they exile to the same second ability.
+      - Once earned, an enduring story remains on the player for the rest of the game, even if qualifying permanents leave.
+      - The threshold counts permanents, including qualifying lands and tokens, but never spells or emblems.
+      - Each additional trigger independently chooses modes and targets on placement and makes its own resolution choices.
+      - Controlling three qualifying permanents does not earn an enduring story without a source of storied.
+      - Triggered abilities are identified by their trigger words, including in keyword reminder text.
+      - A permanent that meets several of the qualifying descriptions still counts only once.
+      - Use the sum when a linked ability derives a variable from multiple exiled cards.
+      - Storied is static and gives the designation immediately, without putting an ability on the stack.
+      - The designation is earned before a state-based action removes a permanent that completed the threshold.
+    hob.wizards_staff (5 rulings)
+      - Repeated triggers link all the cards they exile to the same second ability.
+      - Each additional trigger independently chooses modes and targets on placement and makes its own resolution choices.
+      - Triggered abilities are identified by their trigger words, including in keyword reminder text.
+      - Use the sum when a linked ability derives a variable from multiple exiled cards.
+      - Wizard’s Staff doubles prowess but leaves an equipped creature’s replacement effect unchanged.
+    lci.roaming_throne (2 rulings)
+      - Two Thrones make chosen-type triggers fire three times.
+      - The extra trigger is not a copy: targets are chosen separately for each instance.
+    ltr.gandalf_the_white (10 rulings)
+      - Gandalf's doubling applies to any trigger caused by a legendary or artifact permanent entering or leaving, such as a creature dying.
+      - Gandalf doubles a permanent's own enters or leaves triggers as well as other permanents' triggers about it.
+      - Only the trigger's source must be yours; an opponent's legendary permanent leaving still doubles it.
+      - A legendary permanent entering causes your permanent's trigger an additional time, including its own.
+      - An artifact's "as this enters" color choice is made once; Gandalf does not duplicate it.
+      - A legendary creature that enters with a +1/+1 counter gets exactly one; replacement effects are not doubled.
+      - The two instances each choose their own target as they are put on the stack.
+      - Flash permission covers casting only; equip stays sorcery-speed while an artifact spell is castable at instant speed.
+      - Two Gandalf the White copies trigger an ability three times; Sakashima of a Thousand Faces lets both stay under the legend rule.
+      - A nonlegendary creature made legendary (Ring-bearer) dying doubles leave triggers; no effect here grants Legendary.
+    mkm.delney_streetwise_lookout (10 rulings)
+      - Triggered abilities are identified by their trigger words, including in keyword reminder text.
+      - Two Delneys make small creatures' abilities trigger three times.
+      - Replacement effects are not doubled by Delney.
+      - A blocked creature stays blocked when powers change.
+      - Delney checks power as the trigger event happens; later power changes do not add or remove instances.
+      - Each additional instance is an independent trigger.
+      - Repeated triggers link all the cards they exile to the same second ability.
+      - A doubled linked exile gives every exiled card to the ability that refers to them, summing values.
+      - "As enters" and "as turned face up" effects are replacement effects and are not doubled.
+      - Delney repeats a creature's own turned-face-up trigger only if its power is 2 or less after it turns face up.
+    neo.isshin_two_heavens_as_one (2 rulings)
+      - Isshin, Two Heavens as One's ability affects only triggered abilities with conditions that are directly related to attacking, such as "whenever [this creature] attacks" or "whenever you attack with one or more creatures." It does not affect triggered abilities with other trigger conditions, such as "whenever [this creature] becomes tapped."
+      - Isshin's effect doesn't copy the triggered ability; it just causes the ability to trigger twice.
+    one.drivnod_carnage_dominus (9 rulings)
+      - Abilities triggering on a cause of death such as sacrificing a creature do not trigger an additional time from The Masamune.
+      - Whether a dying permanent is a creature for The Masamune is checked on the battlefield with continuous effects, including animated lands.
+      - A creature dying at the same time as Drivnod, including Drivnod itself dying, triggers an additional time.
+      - Two Drivnods trigger three times, not four; the legend-rule death triggers three times.
+      - A leaves-the-battlefield ability triggers twice when its creature dies.
+      - The extra trigger is not a copy; targets are chosen separately for each instance.
+      - Drivnod doubles an ability triggered by a creature dying even if the permanent you control with that ability leaves at the same time.
+      - Put-into-graveyard-from-battlefield triggers double when a creature dies.
+      - A creature's own dies trigger doubles as well.
+    otj.annie_joins_up (8 rulings)
+      - Each extra instance of a doubled trigger makes its own target choices.
+      - Replacement effects are not doubled by extra triggers.
+      - Repeated triggers link all the cards they exile to the same second ability.
+      - A doubled linked exile gives every exiled card to the ability that refers to them, summing values.
+      - "As enters" and "as turned face up" effects are replacement effects and are not doubled.
+      - Triggered abilities are identified by their trigger words, including in keyword reminder text.
+      - Changing a creature's legendary status after its ability triggered neither adds nor removes the additional trigger already on the stack.
+      - A turned-face-up ability triggers an additional time only if the creature is legendary once face up.
+    tla.katara_the_fearless (7 rulings)
+      - Two Kataras each add one Ally trigger, for three total rather than four.
+      - Repeated triggers link all the cards they exile to the same second ability.
+      - Triggered abilities are identified by their trigger words, including in keyword reminder text.
+      - Katara adds an independent trigger, with separate choices for modes, targets, and decisions on resolution.
+      - Katara doubles an Ally ability triggered by an Ally entering in the same batch as her.
+      - Use the sum when a linked ability derives a variable from multiple exiled cards.
+      - Katara does not double replacement effects, including an Ally entering with a +1/+1 counter.
+    tmt.splinter_radical_rat (4 rulings)
+      - Repeated triggers link all the cards they exile to the same second ability.
+      - Triggered abilities are identified by their trigger words, including in keyword reminder text.
+      - Repeated triggers link all the cards they exile to the same second ability.
+      - Each additional Ninja trigger instance chooses its own target.
+    trk.dr_beverly_crusher (7 rulings)
+      - Each lifelinker is one gain, however many things it damages.
+      - Lethal damage simultaneous with the gain kills Crusher before the triggers resolve.
+      - Triggered abilities are identified by their trigger words, including in keyword reminder text.
+      - A teammate's life gain is not yours.
+      - Crusher triggers once per gain, doubled.
+      - The extra instance resolves separately rather than being a copy.
+      - One event gaining several life triggers once, doubled.
+    woe.virtue_of_knowledge (29 rulings)
+      - An Adventure on the stack uses only the inset's characteristics, including its color, cost and mana value. The card reverts to its primary characteristics when it leaves the stack.
+      - An Adventure's name can be chosen using only the inset's characteristics to determine eligibility.
+      - Only a resolving Adventure exiles its card and allows its caster to cast the permanent from exile. A countered Adventure or one with no legal targets grants nothing.
+      - If a permanent entering the battlefield at the same time as Virtue of Knowledge (including Virtue of Knowledge itself) causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.
+      - Repeated triggers link all the cards they exile to the same second ability.
+      - Virtue of Knowledge's ability doesn't copy the triggered ability; it just causes the ability to trigger an additional time. Any choices made as you put the ability onto the stack, such as modes and targets, are made separately for each instance of the ability. Any choices made on resolution, such as whether to put counters on a permanent, are also made individually.
+      - If the ability copied by Vantress Visions is modal (that is, if it says, "Choose one —" or similar), the mode is copied and can't be changed.
+      - Replacement effects are unaffected by Virtue of Knowledge's ability. For example, a creature that enters the battlefield under your control with one +1/+1 counter on it won't receive an additional +1/+1 counter.
+      - A doubled linked exile gives every exiled card to the ability that refers to them, summing values.
+      - A spell cast as an Adventure uses the inset and does not itself have an Adventure.
+      - If the activated ability's cost contains a choice, such as a creature to sacrifice or a number of counters to remove, the copy created by Vantress Visions uses that same information. You can't pay the cost again, even if you want to.
+      - If the ability copied by Vantress Visions divides damage or distributes counters among a number of targets, the division and number of targets can't be changed. If you choose new targets, you must choose the same number of targets.
+      - In a Two-Headed Giant game, Virtue of Knowledge does not affect triggered abilities of permanents your teammate controls.
+      - Virtue of Knowledge's ability affects a permanent's own enters-the-battlefield triggered abilities as well as other triggered abilities that trigger when that permanent enters the battlefield. Such triggered abilities start with "when" or "whenever." Some keyword abilities also include a triggered ability that happens when a permanent enters the battlefield.
+      - Triggered abilities are identified by their trigger words, including in keyword reminder text.
+      - If you control two copies of Virtue of Knowledge, a permanent entering the battlefield causes abilities to trigger three times, not four. A third Virtue of Knowledge causes abilities to trigger four times, a fourth causes abilities to trigger five times, and so on.
+      - The source of the copy created by Vantress Visions is the same as the source of the original ability.
+      - Casting the Adventure does not use an alternative cost. An applicable alternative cost or free-cast permission can still apply.
+      - Outside the stack or when not cast as an Adventure, an adventurer uses only its permanent characteristics.
+      - Exiling an adventurer by another means does not grant permission to cast it.
+      - A card, spell or permanent with an Adventure inset has an Adventure even if that inset was never cast.
+      - Casting the permanent from exile follows its usual timing, normally your main phase with an empty stack.
+      - A copy of an adventurer keeps the inset. After a zone change a token ceases to exist and a nontoken stops being a copy, so neither can cast that inset.
+      - Casting permissions check the Adventure’s characteristics when proposing that inset.
+      - Abilities that apply "as [this permanent] enters the battlefield," such as choosing a number with Talion, the Kindly Lord, are also unaffected.
+      - Any choices made when the ability resolves won't have been made yet when it's copied by Vantress Visions. Any such choices will be made separately when the copy resolves. If a triggered ability asks you to pay a cost, you pay that cost for the copy separately.
+      - A copy of a linked ability is linked to the same second ability.
+      - Activated abilities are written cost: effect.
+      - An Adventure spell copy exiles on resolution, then ceases to exist as a state-based action before it can be cast as a permanent.
+StaticAbility::CreatureRule (21 cards: 16 sparse, 5 cousins)
+  targets:
+    dft.cloudspire_captain (none)
+    dft.deathless_pilot (none)
+    dft.dynamite_diver (1 ruling)
+    dft.interface_ace (none)
+    ecl.bark_of_doran (1 ruling)
+    eoe.mechan_shieldmate (1 ruling)
+    fin.demon_wall (none)
+    fra.surveillance_phantasm (none)
+    lci.bedrock_tortoise (1 ruling)
+    lci.shipwreck_sentry (1 ruling)
+    tdm.krotiq_nestguard (none)
+    tla.platypus_bear (1 ruling)
+    trk.starfleet_spanner_jockey (none)
+    vow.ancient_lumberknot (1 ruling)
+    vow.faithbound_judge (1 ruling)
+    vow.steelclad_spirit (none)
+  cousins:
+    eoe.tapestry_warden (3 rulings)
+      - Tapestry Warden changes combat damage assignment and station counters, not actual power or other uses of power such as Fling.
+      - If the station contributor has left, an applicable Warden uses the higher of that creature's last known power and toughness.
+      - Use power rather than toughness if you no longer control a Warden when station resolves.
+    fra.ghalta_the_immovable (6 rulings)
+      - Ghalta changes combat assignment, not a creature's power or the damage it deals through power-based effects.
+      - The toughness discount cannot pay the white mana symbol.
+      - Price the discount after putting the spell on the stack, using creatures' toughness after the move.
+      - Changes to the highest toughness while producing mana do not reprice the spell.
+      - An opponent cannot change your creatures' toughness in response to the announcement before payment finishes.
+      - The toughness discount changes the total cost, not the spell's mana value.
+    fra.loot_the_anomaly (2 rulings)
+      - Use Loot's toughness for combat damage if an effect says to assign by toughness, even when his power is negative.
+      - Loot's power stays negative outside combat assignment, so effects that deal damage equal to his power deal none.
+    mom.invasion_of_ikoria (19 rulings)
+      - A Siege that never had defense counters goes to the graveyard without exiling or casting its other face.
+      - Battles can't attack or block, even as creatures.
+      - A battle enters with its printed defense as defense counters.
+      - Damage dealt to a battle removes that many defense counters.
+      - A token or non-TDFC copy of a Siege stays exiled.
+      - A battle with no defense counters is put into the graveyard by state-based action unless its trigger is pending.
+      - Only the protector's creatures can block creatures attacking the battle.
+      - A battle can be dealt damage and targeted by any-target spells and abilities.
+      - An attacked battle that stops being a battle or changes controller is removed from combat.
+      - A TDFC copy of a Siege is exiled and cast transformed.
+      - A permanent that becomes a copy of a Siege has its controller choose a protector.
+      - The Siege's intrinsic trigger exiles it and may cast it transformed free.
+      - A Siege's controller can attack it.
+      - In multiplayer, a protector who leaves the game is replaced by the controller's choice.
+      - A Siege's controller chooses an opponent as protector.
+      - A Siege's protector who gains control of it gives it a new protector.
+      - Assigning a creature's damage as though it weren't blocked is all or nothing.
+      - Even if a creature assigns damage as though it were not blocked, it will still receive damage from creatures that are blocking it.
+      - You decide whether to assign a non-Human creature's combat damage as though it weren't blocked just before it assigns that damage.
+    otj.bristlepack_sentry (2 rulings)
+      - Once Bristlepack Sentry has legally attacked, causing its last ability to not apply by removing other creatures from the battlefield or reducing the power of one or more creatures won't cause Bristlepack Sentry to stop attacking.
+      - If you raise Bristlepack Sentry's power to 4 or greater, it fulfills its own condition and it can attack as though it didn't have defender.
+StaticAbility::Continuous/SetCreatureTypes (24 cards: 9 sparse, 15 cousins)
+  targets:
+    j22.mild_mannered_librarian (1 ruling)
+    msc.sauron_dino_devotee (none)
+    msh.reptil_dinomorpher (none)
+    sos.fractalize (none)
+    spm.secret_identity (none)
+    spm.spider_man_no_more (none)
+    trk.de_evolve (1 ruling)
+    trk.im_a_doctor_not_a (none)
+    vow.serpentine_ambush (none)
+  cousins:
+    dmu.evolved_sleeper (5 rulings)
+      - Later abilities check current creature types when they resolve.
+      - The effects have no duration (CR 611.2a).
+      - Overwrite effects follow layer timestamps (CR 613.7).
+      - Later activations are available whatever types it has; each step's payoff needs its type.
+      - Set-P/T effects overwrite earlier ones by timestamp (CR 613.4b).
+    ecl.figure_of_fable (4 rulings)
+      - Figure of Fable's effects have no duration.
+      - Figure of Fable's abilities replace its earlier creature types.
+      - Figure of Fable's abilities may be activated at any time and check its creature type as they resolve.
+      - Figure of Fable overwrites only earlier setters; modifiers, later setters and switches still apply.
+    ecl.noggle_the_mind (2 rulings)
+      - Modifiers, counters and switches still apply to a Noggled creature whenever they started.
+      - Noggle the Mind overwrites earlier base power and toughness setters, and later ones overwrite it.
+    eve.figure_of_destiny (5 rulings)
+      - None of these abilities has a duration.
+      - You can activate Figure of Destiny's second and third abilities regardless of what creature types it is.
+      - Figure of Destiny's second ability checks whether it's a Spirit, and its third ability checks whether it's a Warrior.
+      - Figure of Destiny's abilities overwrite its power, toughness, and creature types.
+      - The effect from the ability overwrites other effects that set power and/or toughness if and only if those effects existed before the ability resolved.
+    fdn.kellan_planar_trailblazer (4 rulings)
+      - Kellan's base power and toughness overwrite earlier settings but yield to later settings. Modifiers and counters still apply, and switching applies last.
+      - Kellan's abilities can be activated regardless of his creature types and check the required type only on resolution.
+      - Kellan's upgrades replace his creature types rather than adding to those he already has.
+      - Kellan's upgrades have no duration and persist across turns, subject to later effects on that object.
+    lrw.nameless_inversion (10 rulings)
+      - Informational: this card was reprinted from tribal to Kindred with no gameplay change.
+      - An effect that sets a changeling creature to a new type leaves only that type, and the creature keeps changeling.
+      - Informational: older tribal cards are now Kindred with no gameplay change.
+      - Changeling is a characteristic-defining ability and applies in every zone.
+      - Removing the Mascot's abilities removes changeling in layer 6 but leaves the creature types already applied in layer 4.
+      - Kindred is a card type that allows noncreature cards to have creature types. For example, Echoes of Eternity is an Eldrazi (although not a creature) while on the battlefield and an Eldrazi card (although not a creature card) in zones other than the battlefield.
+      - Kindred is a card type that allows noncreature cards to have creature types. For example, Morcant's Eyes is an Elf (although not a creature) while on the battlefield and an Elf card (although not a creature card) in zones other than the battlefield.
+      - The subtype Shapeshifter that appears on the type line is mostly there to reinforce the flavor. A creature card with changeling is just as much a Kithkin, a Goblin, a Merfolk, and a Brushwagg as it is a Shapeshifter.
+      - While it appears only on cards that already have other card types, kindred is a card type and will be counted by effects that refer to the number of card types among cards in a zone.
+      - A creature type granted after losing all creature types is kept (Minsc's {X} Giant grant).
+    mh1.scale_up (7 rulings)
+      - Scale Up's target keeps its abilities.
+      - Taxes and reductions apply to the overload cost without changing mana value.
+      - Counters and later pumps apply on top of Scale Up's base power and toughness.
+      - A free cast can't also pay the overload cost.
+      - A spell with overload has one target unless the overload cost was paid, then none.
+      - Scale Up overwrites earlier base-P/T effects and later ones overwrite it.
+      - An overloaded spell doesn't target, so hexproof and protection don't stop it.
+    mkm.tenth_district_hero (7 rulings)
+      - Opponents cannot remove graveyard cards during casting to prevent collection of evidence.
+      - Collecting evidence requires enough cards to reach the required mana value without the casting spell.
+      - Reactivating the first ability after Mileva keeps the name and re-sets base stats.
+      - The effects have no duration and persist across later activations.
+      - A pump from before the base-setting resolves is not overwritten.
+      - Activatable at any time; does nothing unless a Detective on resolution.
+      - Tenth District Hero checks whether it is a Detective, however it became one.
+    otj.metamorphic_blast (14 rulings)
+      - If a mode requires a target, you can select that mode only if there's a legal target available.
+      - A spree spell with every target illegal doesn't resolve; otherwise it affects the legal ones.
+      - No spree mode can be chosen twice.
+      - A spree spell needs at least one paid mode.
+      - Spree modes are chosen while casting and stay fixed.
+      - Paid modes and other additional costs don't change a spree spell's mana value.
+      - A copy of a spree spell may get new targets but not new modes.
+      - The spree plus symbols are card-frame reminders with no rules meaning.
+      - A free cast of a spree spell still chooses and pays for modes.
+      - Nothing can be cast or activated between a resolving spell's modes.
+      - The spree plus symbols are card-frame reminders with no rules meaning.
+      - Chosen spree modes resolve in printed order.
+      - The effect of Metamorphic Blast's first mode causes the target creature to lose its other colors and creature types. It doesn't lose any of its abilities.
+      - The effect of Metamorphic Blast's first mode will overwrite any previous effects that set the creature's power and toughness to specific values. Effects that otherwise modify the target creature's power and toughness will still apply no matter when they took effect. The same is true for +1/+1 counters.
+    tla.the_mechanist_aerial_artisan (6 rulings)
+      - A Clue is an artifact token that its controller can sacrifice for two mana to draw a card.
+      - Creating a Clue directly does not count as investigating or trigger investigate listeners.
+      - Mechanist sets a creature token's base P/T to 3/1, overriding earlier settings and giving way to later ones.
+      - Power and toughness modifiers, counters, and switches still apply after Mechanist's base P/T setting regardless of timestamp.
+      - Only continuous control since the turn began matters for attacking, not how long the artifact has been a creature.
+      - Mechanist changes creature types but retains other types, subtypes, supertypes, and abilities.
+    tmt.retro_mutation (2 rulings)
+      - Base power/toughness setters apply in timestamp order.
+      - Counters and modifiers apply on top of base P/T regardless of timestamp.
+    trk.nog_ambitious_cadet (5 rulings)
+      - Nog reads his current creature type, however he got it.
+      - Nog's type changes persist until he leaves or another effect changes them.
+      - The extra land play is cumulative.
+      - Graveyard land plays keep ordinary timing and grant no activated abilities.
+      - Each ability checks Nog's type on resolution.
+    usg.chimeric_staff (2 rulings)
+      - An animated land needs continuous control since the turn began to attack or use its tap ability.
+      - Reanimating Chimeric Staff sets its creature types and base size again without removing modifiers, counters or damage.
+    vow.sanguine_statuette (5 rulings)
+      - A later Blood animation sets the base size back to 3/3 under any still-active modifiers.
+      - Repeating the animation does not remove an existing power and toughness reduction.
+      - Sacrificing a Blood token can trigger a Blood-sacrifice ability whether paying for the token’s own ability or another cost.
+      - A Blood token sacrificed for one cost cannot also be sacrificed for another.
+      - An artifact token with the Blood subtype counts as a Blood token even if it has other subtypes.
+    woe.goddric_cloaked_reveler (7 rulings)
+      - Goddric pumps only Dragons present at resolution.
+      - Goddric stays a 4/4 Dragon after losing all abilities.
+      - Others are static abilities that give creatures abilities or power and toughness increases as long as two or more nonland permanents entered the battlefield under your control that turn.
+      - Some celebration abilities trigger at specific parts of the turn and check whether two or more nonland permanents entered the battlefield under your control already in that turn.
+      - Each celebration ability has a different effect.
+      - Celebration checks past entries, so permanents that have left still count.
+      - A third nonland permanent entering adds nothing; celebration is a flat +1/+1.

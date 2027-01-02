@@ -28,3 +28,16 @@
 8. **XMage substitutions (pass 2).** Use Stomp for the two unpreventable burn spells. Redirect it to a shielded Runeclaw Bear so prevention at the destination would change the outcome. Panther Habit's CR 615.12 row follows the existing Doubling Season precedent and tests the counter effect using Anti-Venom, including five marked damage and five counters before lethal is checked. Equipment attachment remains outside that witness. Oathsworn Knight, Undergrowth Champion and Protean Hydra need their card definitions. The three topic suites remain curated and only ShieldCounterTest joins whole-file discovery.
 
 9. **Continuous modifications and transfer data (pass 3).** Group temporary ApplyContinuous effects with matching StaticAbility::Continuous/<Modification> families and inspect granted statics too. JSON targets map keys to counts and cousins map keys to summaries. The current 7,463 cards each have either rulings or a none entry. In text, reserve “none” for confirmed zero-ruling entries, showing “0 rulings” for a new card awaiting ledger coverage.
+
+10. **Verification (pass 4).** Keep the README's illustrative count as catalog totals continue to change. Under host contention Judge check, mine and transfer took 18.11, 6.95 and 10.03 wall seconds (0.74, 0.69 and 0.81 CPU seconds). Defer the two-second wall target to a quieter host. The same native build held the lock throughout verification. Run these from the root when available. The filter covers all new references, the whole Harm's Way module after its helper change and the five rules checks.
+
+```sh
+.lf/scratch/native fmt --all -- --check
+set -- -p managym-cards --test a_c --test d_g --test h_l --test m --test s_z --test tdm --test vow -p managym --test rules_tests
+.lf/scratch/native test --locked --no-run "$@" &&
+.lf/scratch/native nextest run --locked --profile ci --ignore-default-filter --test-threads 2 "$@" -E "$(cat .lf/scratch/pass4-filter)"
+```
+
+11. **Compression.** Preserve the current CLI, candidate order, mandatory coverage, reports and ledger references. Treat the internal Python selection helpers as private to the census and its tests. The saved pass 4 reports provide a byte comparison for unmined questions and transfer text.
+
+Compression verification. All 11 selected Judge and ruling transfer pytest cases passed. Both mine --unmined (891 lines) and --transfer (54 families) match the saved pass 4 reports byte for byte. rustfmt --edition 2021 --check passed on snc.rs. Both 45-second lock waits for the s_z prebuild exited 75 before Cargo ran. CI still needs to run the five Disciplined Duelist / shield cases, including disciplined_duelist_enters_with_a_shield_counter in addition to the pass 4 filter.

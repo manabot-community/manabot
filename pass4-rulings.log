@@ -1,0 +1,7 @@
+warning: `VIRTUAL_ENV=/Users/jack/.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+rulings snapshot: 2027-01-01T22:00:32.581+00:00
+scope: catalog (7463 cards: 4781 with 21254 rulings, 2682 with none)
+ledger rows: 19824 tested, 1 ignored, 351 needs, 1078 out-of-scope
+missing rulings: 0
+missing zero-ruling cards: 0
+stale rows: 0

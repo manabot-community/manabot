@@ -81,20 +81,18 @@ Pass 2 complete — 8a1bd86e24 added ShieldCounterTest to XMAGE_SUITES, nine tes
 
 Pass 3 complete — ca0f577ffe added offline ruling transfer in scripts/rulings_census.py, six tests in tests/infra/test_rulings_census.py and README details. All 14 focused tests passed, with the six new tests rerun after refinements, Ruff and git diff --check clean. Review targets 3 and 4 passed on 7,463 cards. The default report showed 54 families, including three sparse prevention targets and both cousins. The final catalog JSON test took 1.19s and --transfer --set spm --primitive DamageTransform took 1.94s, though earlier timings were slower under contention. Next is pass 4, particularly Rust witness execution still outstanding from passes 1–2. Use .lf/scratch/native for bounded commands and defer unavailable checks to CI.
 
-### Pass 4 — Full verification sweep
-
-1. Run `cargo fmt --all -- --check` and targeted `cargo nextest` under `/usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=2` on `rules_tests` (`judge_qa_ledger`, `external_scenarios_ledger`, `oracle_rulings_ledger`, `cr_citations`, `cr_614_replacement`) and all modified `managym-cards` test targets.
-2. Run `uv run --extra dev python -m pytest tests/infra/test_judge_qa_census.py tests/infra/test_rulings_census.py tests/infra/test_external_census.py tests/infra/test_context_docs.py tests/infra/test_verify_plan.py -q`.
-3. Run the three census commands (`judge_qa_census.py check`, `judge_qa_census.py mine --unmined`, `rulings_census.py --transfer`, `rulings_census.py` against local/live snapshot if appropriate, and `external_census.py`) and verify clean `git diff` / `git status`.
+Pass 4 complete — verification at 9d2468c941 (includes ca0f577ffe), no tracked changes. All 237 checks passed across the five planned pytest files (229 first run, eight verify_plan tests passed on retry with Maturin beside Python). 70 required Judge rows, 977 candidates, 86 recorded, 891 unmined, zero missing/stale. Transfer's 54 families match pass 3 byte for byte. Scryfall 2027-01-01T22:00:32.581+00:00 passed on 7,463 cards and 21,254 rulings. External census exits 1 with the same 283 missing / 17 stale as pass 2, zero diagnostics in touched XMage files. Both ledger orders and all 20 distinct Rust witness names checked from source. Native prebuild and fmt each timed out on the cross-checkout lock before execution. Defer fmt, debug nextest and uncontended timing to CI/review (see questions.md item 10). git diff --check clean.
 
 ## Review targets
 
-Set by the plan-pass concept review (`.lf/scratch/concept-review.html`); targets 1 and 2 covered by pass 1a.
+Built concept review pass 1 at 9d2468c941 (`.lf/scratch/concept-review.html`): all four targets met, none open.
 
-1. `scripts/judge_qa_census.py` has `required` and `candidate` and no `in_scope` or `playable`; every `required` question is a `candidate`; `check` passes on the real catalog with all 70 existing rows admitted.
-2. `judge_qa_census.py mine --unmined --card "The One Ring"` prints only unmined questions linking that card; `mine` has no `--rule` or `--scope` flag.
-3. A test fails when the Python `PreventWithSideEffect` set differs from the `Prevent*` variants in the true arm of `DamageTransform::applies_when_unpreventable` in `managym/state/src/card.rs`.
-4. `rulings_census.py --transfer` with no filters prints only families of `<= 25` cards, still lists `spm.anti_venom_horrifying_healer`, `vow.magma_pummeler`, and `dsk.the_mindskinner` as targets with `m21.nine_lives` and `thb.polukranos_unchained` as cousins, and `*.none.txt` is parsed by one function.
+1. Met — no `in_scope` or `playable` in `scripts/judge_qa_census.py`; `check` exits 0 with `required: 70`, `candidates: 977, rows 86 (891 unmined)`, 0 missing, 0 stale.
+2. Met — `mine --unmined --card "The One Ring"` prints seven unmined Ring questions; `mine --rule 615` is rejected as an unrecognized argument.
+3. Met — `test_prevention_family_matches_unpreventable_damage_in_rust` compares the Python set to the Rust match arms and passes.
+4. Met — unfiltered `--transfer` prints 54 families, largest 24, with the three targets and two cousins; `*.none.txt` is globbed only in `zero_ruling_cards`.
+
+The three census pytest files pass (48 tests).
 
 ## Deferred findings
 
@@ -105,3 +103,6 @@ For `ship-review`:
 - **Note:** cousin rulings are mostly off-topic (7 of Polukranos's 10 are Escape rulings); a ruling hash that also appears outside the family could be dropped from the cousin list.
 - **Note:** `--transfer` is a subcommand spelled as a flag (`--rulings`, `--dump-missing` mean nothing with it); left to keep the documented `rulings_census.py --set` invocation.
 - **Note:** curated rows for XMage topic files outside `XMAGE_SUITES` are checked only for existing at the pin, so a partly classified file never reports its remaining methods.
+- **Rust witnesses not executed locally (this work, via CI).** The native build lock was held by another Task in every pass; the review's own attempt (`lockf -t 270`, `cargo test --locked --no-run -p managym-cards`) exited 75 without compiling. CI's Rust jobs are the gate for the 20 witness names in `judge_qa.jsonl` and `external_scenarios.jsonl`, `cargo fmt --check`, and the five `rules_tests` ledgers. Commands are in `questions.md` item 10.
+- **Note:** `check` in `scripts/judge_qa_census.py` still names its `catalog_names` argument `faces`.
+- **Note:** a one-shot `ApplyContinuous` effect is reported under `StaticAbility::Continuous/<Modification>`; report vocabulary only.

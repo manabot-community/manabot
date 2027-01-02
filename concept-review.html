@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: rules-oracle censuses (edec8c, plan pass)</title>
+<title>Concept review: rules-oracle censuses (edec8c, built pass 1)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1217,305 +1217,233 @@ button.lf-mark-number {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: rules-oracle censuses (<code>edec8c</code>, plan pass)</h1>
+<h1>Concept review: rules-oracle censuses (<code>edec8c</code>, built pass 1)</h1>
 
 <p>
   Area: the three offline census scripts that hold <code>managym</code> cards to independent rules
   oracles (Cranial Insertion Q&amp;A, XMage tests, Wizards rulings). Setup served: one author adding
-  a card batch on a laptop, plus CI's Python Unit Tests. No code exists yet, so this reviews the
-  plan against the scripts and data at <code>ed17ba7c21</code>. Every number below was measured on
-  this checkout.
+  a card batch on a laptop, plus CI's Python Unit Tests. This pass reviews the built code at
+  <code>9d2468c941</code>. Every number below was measured on this checkout.
 </p>
 
 <h2>Verdict</h2>
 <p>
-  The plan's shape holds: no new ledger, no new persisted state, three reports derived from data
-  that already exists. Four concepts were wrong or misnamed and are fixed in
-  <code>plan.md</code>. Nothing here is irreversible.
+  The code matches the domain model the plan review set. All four review targets hold. No new
+  ledger, persisted state, engine type, observation or wire shape was added: the three reports are
+  derived from data that already existed. The one thing this host could not show is the Rust
+  witnesses running, which stays with CI.
 </p>
 
+<h2>Review targets</h2>
 <table>
-  <thead><tr><th>Plan claim</th><th>Measured</th><th>Result</th></tr></thead>
+  <thead><tr><th>#</th><th>Target</th><th>Evidence</th><th>Result</th></tr></thead>
   <tbody>
-    <tr><td>964 full-catalog questions vs 70 in the gate</td><td>964 (927 before inset and split names) vs 70</td><td>holds</td></tr>
-    <tr><td><code>mine --rule PREFIX</code> finds CR 615.12 questions</td><td>949 of 964 questions carry no citation; zero cite <code>615</code>; three cite <code>614</code></td><td>dead filter</td></tr>
-    <tr><td><code>PreventWithSideEffect</code> "mirrors <code>applies_when_unpreventable()</code>"</td><td>that predicate is also true for <code>Double</code>, <code>Triple</code>, <code>Add</code>, <code>AtLeast</code>, the redirects and more</td><td>wrong definition</td></tr>
-    <tr><td>Transfer report surfaces Anti-Venom, Magma Pummeler, The Mindskinner</td><td>yes, but the default report is 70 families and 2,124 target lines; three families over 500 cards hold 1,159 of them</td><td>buried</td></tr>
-    <tr><td>Every catalog card is ruled or listed in <code>*.none.txt</code></td><td>7,384 cards: 4,739 ruled, 2,645 none, 0 unaudited</td><td>holds, so two states suffice</td></tr>
+    <tr>
+      <td>1</td>
+      <td><code>required</code> and <code>candidate</code>, no <code>in_scope</code> or <code>playable</code>; every required question is a candidate; <code>check</code> passes with the 70 rows admitted</td>
+      <td>No match for either old name in <code>scripts/judge_qa_census.py</code>. <code>candidate</code> returns true first for <code>required</code>. <code>check</code> exits 0: <code>required: 70 (tested 66, blocked 1, out-of-scope 3)</code>, <code>candidates: 977, rows 86 (891 unmined)</code>, 0 missing, 0 stale.</td>
+      <td>met</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td><code>mine --unmined --card "The One Ring"</code> prints only unmined questions linking that card; no <code>--rule</code> or <code>--scope</code></td>
+      <td>Seven rows, each linking The One Ring, none of the three recorded Ring rows among them. <code>mine --rule 615</code> fails with <code>unrecognized arguments</code>.</td>
+      <td>met</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td>A test fails when the Python prevention set differs from the <code>Prevent*</code> variants in the true arm of <code>applies_when_unpreventable</code></td>
+      <td><code>test_prevention_family_matches_unpreventable_damage_in_rust</code> parses the match arms of <code>managym/state/src/card.rs</code> and compares sets. It passes, and the three names agree with the Rust source read by hand.</td>
+      <td>met</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <td>Unfiltered <code>--transfer</code> prints only families of 25 or fewer, keeps the three targets and two cousins, and one function parses <code>*.none.txt</code></td>
+      <td>54 families, largest 24. <code>DamageTransform::PreventWithSideEffect</code> lists Anti-Venom (none), Magma Pummeler and The Mindskinner (1 ruling each) against Nine Lives and Polukranos. The glob appears once, in <code>zero_ruling_cards</code>, which both <code>check</code> and <code>transfer</code> call.</td>
+      <td>met</td>
+    </tr>
   </tbody>
 </table>
 
-<h2>Domain vs code concepts</h2>
+<p>
+  The three census test files pass here (48 tests, 7.0 s). The Rust witnesses were not run on this
+  host in any pass: another Task has held <code>/tmp/manabot-native-build.lock</code> throughout.
+  The result of this pass's one bounded attempt is recorded in <code>plan.md</code>.
+</p>
 
+<h2>Domain vs code concepts</h2>
 <table>
-  <thead><tr><th>Domain concept</th><th>Plan's code concept</th><th>Match</th></tr></thead>
+  <thead><tr><th>Domain concept</th><th>Code concept</th><th>Match</th></tr></thead>
   <tbody>
     <tr>
-      <td>A question the census <em>must</em> classify</td>
-      <td><code>in_scope</code></td>
-      <td>Mismatch in name. A curated row outside the gate would be "not in scope" yet in the ledger, while a gate row can carry status <code>out-of-scope</code>. Three meanings of one word. Renamed <code>required</code>.</td>
+      <td>A question the census must classify</td>
+      <td><code>required(question, catalog)</code></td>
+      <td>Matches. The gate (<code>FOUNDATIONS_COLUMNS</code>, <code>QUIZ_COLUMNS</code>, <code>SETS</code>) is the old predicate under a name that no longer collides with the <code>out-of-scope</code> status.</td>
     </tr>
     <tr>
-      <td>A question the census <em>may</em> classify</td>
-      <td><code>playable</code></td>
-      <td>Mismatch in name. The two Foundations columns qualify even when a card is unbuilt (that is what <code>needs</code> rows are for), and 3 of today's 70 rows are not playable in the plain sense. The script already calls these <code>candidates</code>. Renamed <code>candidate</code>, defined as <code>required</code> or every linked nonbasic card catalogued.</td>
-    </tr>
-    <tr>
-      <td>The closed sets whose questions are mandatory</td>
-      <td><code>SETS</code></td>
-      <td>Matches.</td>
+      <td>A question the census may classify</td>
+      <td><code>candidate(question, catalog)</code></td>
+      <td>Matches. Defined as required, or anchored with every linked nonbasic card catalogued. It drives <code>mine</code>, admits ledger rows, and sizes the backlog line.</td>
     </tr>
     <tr>
       <td>Names a column can link</td>
-      <td><code>catalog_names</code> beside <code>external_census.catalog_faces</code></td>
-      <td>Matches, provided it extends <code>catalog_faces</code> rather than walking the card data a second time.</td>
+      <td><code>catalog_names</code> over shared <code>catalog_cards</code> and <code>face_names</code></td>
+      <td>Matches. One catalog read feeds both censuses. <code>catalog_faces</code> keeps its strict XMage meaning and is now three lines over the same two helpers.</td>
     </tr>
     <tr>
       <td>Prevention whose side effect still happens under CR 615.12</td>
-      <td><code>DamageTransform::PreventWithSideEffect</code>, a Python list of three variants</td>
-      <td>Second spelling of a Rust predicate, and described as equal to a predicate it is only a subset of. See the biggest mismatch.</td>
+      <td><code>PREVENT_WITH_SIDE_EFFECT</code>, pinned to the Rust predicate by a test</td>
+      <td>Matches. Still a second spelling, but one that cannot drift silently. The Rust predicate stays the owner.</td>
     </tr>
     <tr>
       <td>Cards audited with zero rulings</td>
-      <td><code>*.none.txt</code>, parsed inline inside <code>check</code></td>
-      <td>The plan says "reuse the parsing", but there is no function to reuse. One loader, two callers.</td>
+      <td><code>zero_ruling_cards(root)</code></td>
+      <td>Matches. One loader. <code>transfer</code> also rejects a card that is both listed as zero-ruling and has ledger rows.</td>
     </tr>
     <tr>
-      <td>Cousin cards</td>
-      <td>any two cards sharing a primitive variant</td>
-      <td>Too wide. 705 cards share <code>ModifyPt</code>; that is a keyword, not a cousin. Needs a family-size ceiling.</td>
+      <td>A rules primitive two cards share</td>
+      <td>Strings from <code>primitives(card)</code>: <code>ReplacementEffect::X</code>, <code>DamageTransform::X</code>, <code>StaticAbility::X</code>, <code>StaticAbility::Continuous/X</code></td>
+      <td>Matches, with one stretch. A one-shot <code>ApplyContinuous</code> effect is filed under <code>StaticAbility::Continuous/X</code> although it is not a static ability. The grouping is what the report wants (same modification, same rulings), so the name is the only cost. Report vocabulary, not a rules type.</td>
+    </tr>
+    <tr>
+      <td>An offline report that is not the Scryfall audit</td>
+      <td><code>rulings_census.py --transfer</code></td>
+      <td>Mismatch in spelling only. See below.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Review targets</h2>
+<h2>Biggest mismatch and recommendation</h2>
 <p>
-  <code>plan.md</code> had no <code>## Review targets</code> section. This pass adds one with the
-  four targets below, all unmet because no code exists.
-</p>
-
-<h2>Biggest mismatch: the CR 615.12 family is a hand copy of a Rust predicate</h2>
-<p>
-  The whole Task exists because Anti-Venom (zero rulings) was never checked against Polukranos's
-  ruling on unpreventable damage. The key that joins them is the heart of the report, and the plan
-  defines it by reference to a predicate that means something else.
+  Nothing meets the bar for another implementation pass. The largest gap left is that the transfer
+  report is a second command spelled as a flag. The script has two jobs with disjoint options, and
+  <code>main</code> carries two guards whose only purpose is to keep the option sets apart.
 </p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <p><strong>Plan:</strong> "<code>PreventWithSideEffect</code> (<code>PreventAndAddCounters</code>,
-    <code>PreventAndRemoveCounters</code>, <code>PreventAndMill</code>) mirrors
-    <code>DamageTransform::applies_when_unpreventable()</code>."</p>
-    <p>The predicate's true arm is far wider, and the next variant added in Rust
-    (say a prevent-and-exile) silently falls out of the Python family. That is the same failure
-    this Task is the follow-up for.</p>
+    <p>Today: one flat parser, two guards.</p>
+    <div class="lf-codeblock" data-path="scripts/rulings_census.py"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">scripts/rulings_census.py</span><span class="lf-codeblock-range">:412-429</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="412"><td class="lf-ln lf-ln-single">412</td><td>    group = parser.add_argument_group(&quot;offline ruling transfer&quot;)</td></tr>
+<tr class="lf-code-row" data-line="413"><td class="lf-ln lf-ln-single">413</td><td>    group.add_argument(</td></tr>
+<tr class="lf-code-row" data-line="414"><td class="lf-ln lf-ln-single">414</td><td>        &quot;--transfer&quot;, action=&quot;store_true&quot;, help=&quot;find sparse cards with ruled cousins&quot;</td></tr>
+<tr class="lf-code-row" data-line="415"><td class="lf-ln lf-ln-single">415</td><td>    )</td></tr>
+<tr class="lf-code-row" data-line="416"><td class="lf-ln lf-ln-single">416</td><td>    group.add_argument(&quot;--primitive&quot;, metavar=&quot;PREFIX&quot;, help=&quot;filter primitive names&quot;)</td></tr>
+<tr class="lf-code-row" data-line="417"><td class="lf-ln lf-ln-single">417</td><td>    group.add_argument(</td></tr>
+<tr class="lf-code-row" data-line="418"><td class="lf-ln lf-ln-single">418</td><td>        &quot;--max-family&quot;, type=int, metavar=&quot;N&quot;, help=&quot;maximum family size (default 25)&quot;</td></tr>
+<tr class="lf-code-row" data-line="419"><td class="lf-ln lf-ln-single">419</td><td>    )</td></tr>
+<tr class="lf-code-row" data-line="420"><td class="lf-ln lf-ln-single">420</td><td>    group.add_argument(&quot;--json&quot;, action=&quot;store_true&quot;, help=&quot;emit JSON lines by family&quot;)</td></tr>
+<tr class="lf-code-row" data-line="421"><td class="lf-ln lf-ln-single">421</td><td>    args = parser.parse_args()</td></tr>
+<tr class="lf-code-row" data-line="422"><td class="lf-ln lf-ln-single">422</td><td>    if args.transfer and (args.rulings or args.dump_missing):</td></tr>
+<tr class="lf-code-row" data-line="423"><td class="lf-ln lf-ln-single">423</td><td>        parser.error(&quot;--rulings and --dump-missing cannot be used with --transfer&quot;)</td></tr>
+<tr class="lf-code-row" data-line="424"><td class="lf-ln lf-ln-single">424</td><td>    if not args.transfer and (</td></tr>
+<tr class="lf-code-row" data-line="425"><td class="lf-ln lf-ln-single">425</td><td>        args.primitive is not None or args.max_family is not None or args.json</td></tr>
+<tr class="lf-code-row" data-line="426"><td class="lf-ln lf-ln-single">426</td><td>    ):</td></tr>
+<tr class="lf-code-row" data-line="427"><td class="lf-ln lf-ln-single">427</td><td>        parser.error(&quot;--primitive, --max-family and --json require --transfer&quot;)</td></tr>
+<tr class="lf-code-row" data-line="428"><td class="lf-ln lf-ln-single">428</td><td>    if args.max_family is not None and args.max_family &lt; 1:</td></tr>
+<tr class="lf-code-row" data-line="429"><td class="lf-ln lf-ln-single">429</td><td>        parser.error(&quot;--max-family must be positive&quot;)</td></tr>
+</tbody></table></div></div>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <p><strong>Fixed plan:</strong> the family is the variants named <code>Prevent*</code> for which
-    <code>applies_when_unpreventable()</code> is true. The Python set stays three names, and a test
-    in <code>tests/infra/test_rulings_census.py</code> reads <code>managym/state/src/card.rs</code>
-    and fails when the Rust true arm gains or loses a <code>Prevent*</code> variant.</p>
-    <p>Enforcement lands in CI, not in prose.</p>
+    <p>
+      If it moves: <code>rulings_census.py transfer [--primitive] [--max-family] [--json]
+      [--set]</code> beside a default <code>check</code>, as <code>judge_qa_census.py</code> already
+      does with <code>commands.add_subparsers(dest="command")</code>. Both guards go away.
+    </p>
+    <div class="lf-codeblock" data-path="scripts/judge_qa_census.py"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">scripts/judge_qa_census.py</span><span class="lf-codeblock-range">:571-584</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="571"><td class="lf-ln lf-ln-single">571</td><td>def main() -&gt; int:</td></tr>
+<tr class="lf-code-row" data-line="572"><td class="lf-ln lf-ln-single">572</td><td>    parser = argparse.ArgumentParser(description=__doc__)</td></tr>
+<tr class="lf-code-row" data-line="573"><td class="lf-ln lf-ln-single">573</td><td>    commands = parser.add_subparsers(dest=&quot;command&quot;)</td></tr>
+<tr class="lf-code-row" data-line="574"><td class="lf-ln lf-ln-single">574</td><td>    downloader = commands.add_parser(&quot;fetch&quot;)</td></tr>
+<tr class="lf-code-row" data-line="575"><td class="lf-ln lf-ln-single">575</td><td>    downloader.add_argument(&quot;--delay&quot;, type=float, default=1.5)</td></tr>
+<tr class="lf-code-row" data-line="576"><td class="lf-ln lf-ln-single">576</td><td>    downloader.add_argument(&quot;--cache-dir&quot;, type=Path)</td></tr>
+<tr class="lf-code-row" data-line="577"><td class="lf-ln lf-ln-single">577</td><td>    downloader.add_argument(&quot;--timeout&quot;, type=float, default=60)</td></tr>
+<tr class="lf-code-row" data-line="578"><td class="lf-ln lf-ln-single">578</td><td>    downloader.add_argument(&quot;--retries&quot;, type=int, default=3)</td></tr>
+<tr class="lf-code-row" data-line="579"><td class="lf-ln lf-ln-single">579</td><td>    mine = commands.add_parser(&quot;mine&quot;)</td></tr>
+<tr class="lf-code-row" data-line="580"><td class="lf-ln lf-ln-single">580</td><td>    mine.add_argument(&quot;--unmined&quot;, action=&quot;store_true&quot;)</td></tr>
+<tr class="lf-code-row" data-line="581"><td class="lf-ln lf-ln-single">581</td><td>    mine.add_argument(&quot;--set&quot;, action=&quot;append&quot;, default=[], type=str.lower)</td></tr>
+<tr class="lf-code-row" data-line="582"><td class="lf-ln lf-ln-single">582</td><td>    mine.add_argument(&quot;--card&quot;, action=&quot;append&quot;, default=[], type=name_key)</td></tr>
+<tr class="lf-code-row" data-line="583"><td class="lf-ln lf-ln-single">583</td><td>    commands.add_parser(&quot;check&quot;)</td></tr>
+<tr class="lf-code-row" data-line="584"><td class="lf-ln lf-ln-single">584</td><td>    args = parser.parse_args()</td></tr>
+</tbody></table></div></div>
   
   </div>
 </div>
 
 
-<div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/card.rs</span><span class="lf-codeblock-range">:1320-1342</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1320"><td class="lf-ln lf-ln-single">1320</td><td>    /// CR 615.12. Counter changes and milling still happen. Effects that</td></tr>
-<tr class="lf-code-row" data-line="1321"><td class="lf-ln lf-ln-single">1321</td><td>    /// only prevent damage or depend on damage &quot;prevented this way&quot; do nothing.</td></tr>
-<tr class="lf-code-row" data-line="1322"><td class="lf-ln lf-ln-single">1322</td><td>    pub fn applies_when_unpreventable(&amp;self) -&gt; bool {</td></tr>
-<tr class="lf-code-row" data-line="1323"><td class="lf-ln lf-ln-single">1323</td><td>        match self {</td></tr>
-<tr class="lf-code-row" data-line="1324"><td class="lf-ln lf-ln-single">1324</td><td>            Self::Prevent(_)</td></tr>
-<tr class="lf-code-row" data-line="1325"><td class="lf-ln lf-ln-single">1325</td><td>            | Self::PreventAll</td></tr>
-<tr class="lf-code-row" data-line="1326"><td class="lf-ln lf-ln-single">1326</td><td>            | Self::PreventAndRetaliate</td></tr>
-<tr class="lf-code-row" data-line="1327"><td class="lf-ln lf-ln-single">1327</td><td>            | Self::PreventNext { .. }</td></tr>
-<tr class="lf-code-row" data-line="1328"><td class="lf-ln lf-ln-single">1328</td><td>            | Self::PreventNextAmount(_) =&gt; false,</td></tr>
-<tr class="lf-code-row" data-line="1329"><td class="lf-ln lf-ln-single">1329</td><td>            Self::PreventAndRemoveCounters { .. }</td></tr>
-<tr class="lf-code-row" data-line="1330"><td class="lf-ln lf-ln-single">1330</td><td>            | Self::PreventAndAddCounters { .. }</td></tr>
-<tr class="lf-code-row" data-line="1331"><td class="lf-ln lf-ln-single">1331</td><td>            | Self::PreventAndMill { .. }</td></tr>
-<tr class="lf-code-row" data-line="1332"><td class="lf-ln lf-ln-single">1332</td><td>            | Self::Double</td></tr>
-<tr class="lf-code-row" data-line="1333"><td class="lf-ln lf-ln-single">1333</td><td>            | Self::Triple</td></tr>
-<tr class="lf-code-row" data-line="1334"><td class="lf-ln lf-ln-single">1334</td><td>            | Self::AtLeast(_)</td></tr>
-<tr class="lf-code-row" data-line="1335"><td class="lf-ln lf-ln-single">1335</td><td>            | Self::Add(_)</td></tr>
-<tr class="lf-code-row" data-line="1336"><td class="lf-ln lf-ln-single">1336</td><td>            | Self::RedirectToSource</td></tr>
-<tr class="lf-code-row" data-line="1337"><td class="lf-ln lf-ln-single">1337</td><td>            | Self::RedirectToAttached</td></tr>
-<tr class="lf-code-row" data-line="1338"><td class="lf-ln lf-ln-single">1338</td><td>            | Self::ReplaceWithCounters(_)</td></tr>
-<tr class="lf-code-row" data-line="1339"><td class="lf-ln lf-ln-single">1339</td><td>            | Self::RedirectNext { .. }</td></tr>
-<tr class="lf-code-row" data-line="1340"><td class="lf-ln lf-ln-single">1340</td><td>            | Self::HealPriorDamage =&gt; true,</td></tr>
-<tr class="lf-code-row" data-line="1341"><td class="lf-ln lf-ln-single">1341</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="1342"><td class="lf-ln lf-ln-single">1342</td><td>    }</td></tr>
+<p>
+  Recommendation: leave it in this Task. The flag form is what the README, <code>docs/development.md</code>
+  and the card-batch handoff now document, bare <code>rulings_census.py --set</code> must keep
+  meaning the Scryfall audit, and the change is reversible at any time. It stays a deferred note.
+</p>
+
+<p>The mismatch the plan review called biggest is closed:</p>
+<div class="lf-codeblock" data-path="tests/infra/test_rulings_census.py"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">tests/infra/test_rulings_census.py</span><span class="lf-codeblock-range">:346-356</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -197,3 +199,171 @@ def test_zero_ruling_shard_allows_unsorted_rows_and_rejects_duplicates(inventory</td></tr>
+<tr class="lf-add lf-code-row" data-line="346"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">346</td><td class="lf-sign">+</td><td>def test_prevention_family_matches_unpreventable_damage_in_rust():</td></tr>
+<tr class="lf-add lf-code-row" data-line="347"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">347</td><td class="lf-sign">+</td><td>    source = (census.ROOT / &quot;managym/state/src/card.rs&quot;).read_text(&quot;utf-8&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="348"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">348</td><td class="lf-sign">+</td><td>    body = source.split(&quot;fn applies_when_unpreventable(&quot;, 1)[1].split(&quot;\n    }&quot;, 1)[0]</td></tr>
+<tr class="lf-add lf-code-row" data-line="349"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">349</td><td class="lf-sign">+</td><td>    arms = re.findall(r&quot;(Self::.*?)(?:=&gt;\s*(true|false))&quot;, body, re.DOTALL)</td></tr>
+<tr class="lf-add lf-code-row" data-line="350"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">350</td><td class="lf-sign">+</td><td>    assert census.PREVENT_WITH_SIDE_EFFECT == {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">The Python set is compared to the Rust match arms, so a new <code>Prevent*</code> variant in the true arm fails Python Unit Tests until the report knows about it.</td></tr>
+<tr class="lf-add lf-code-row" data-line="351"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">351</td><td class="lf-sign">+</td><td>        variant</td></tr>
+<tr class="lf-add lf-code-row" data-line="352"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">352</td><td class="lf-sign">+</td><td>        for patterns, result in arms</td></tr>
+<tr class="lf-add lf-code-row" data-line="353"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">353</td><td class="lf-sign">+</td><td>        if result == &quot;true&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="354"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">354</td><td class="lf-sign">+</td><td>        for variant in re.findall(r&quot;Self::(Prevent\w*)&quot;, patterns)</td></tr>
+<tr class="lf-add lf-code-row" data-line="355"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">355</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="356"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">356</td><td class="lf-sign">+</td><td></td></tr>
 </tbody></table></div></div>
 
-<h2>Findings</h2>
+<h2>Findings and open questions</h2>
+<table>
+  <thead><tr><th>Finding</th><th>Where it goes</th><th>Cost</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Rust witnesses for 16 Judge rows and 9 XMage rows were never executed on this host. Names and ledger order were checked from source only.</td>
+      <td>This work, through CI. The pull request's Rust jobs are the gate; a failure there is an implementation fix, not a concept change.</td>
+      <td>none here</td>
+    </tr>
+    <tr>
+      <td>Neither new report gates anything. 891 candidates stay unclassified and a new zero-ruling card with a ruled cousin passes CI.</td>
+      <td>Separate outcome. A required disposition for small prevention and replacement families is a new ledger concept.</td>
+      <td>about 1 day</td>
+    </tr>
+    <tr>
+      <td><code>external_census.py</code> exits 1 on <code>main</code> (283 missing, 17 stale, none in the five XMage files touched here).</td>
+      <td>Separate outcome.</td>
+      <td>unknown</td>
+    </tr>
+    <tr>
+      <td><code>--transfer</code> is a command spelled as a flag.</td>
+      <td>Note. Reversible.</td>
+      <td>under an hour with docs</td>
+    </tr>
+    <tr>
+      <td><code>check</code> in <code>judge_qa_census.py</code> still names its <code>catalog_names</code> argument <code>faces</code>.</td>
+      <td>Note for <code>ship-review</code>.</td>
+      <td>minutes</td>
+    </tr>
+    <tr>
+      <td>Cousin rulings are mostly off topic (7 of Polukranos's 10 are Escape rulings).</td>
+      <td>Note. Speculative filter.</td>
+      <td>n/a</td>
+    </tr>
+    <tr>
+      <td>Curated rows for XMage files outside <code>XMAGE_SUITES</code> are checked only for existing at the pin, so a partly classified file never reports its remaining methods.</td>
+      <td>Note. Existing behavior, unchanged here.</td>
+      <td>n/a</td>
+    </tr>
+  </tbody>
+</table>
 
-<div class="lf-decision" data-decision-id="f1">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">mine --rule filters on a field 98% of questions lack</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><em>This work.</em> A question's only rule data before curation is <code>cites</code>, the CR
-  numbers printed in the answer. 949 of 964 candidates have none and zero cite 615, so
-  <code>mine --rule 615</code> prints nothing. The plan's own sixteen picks were found by card
-  (Disciplined Duelist, The One Ring, Magma Pummeler). Plan now replaces <code>--rule</code> with a
-  repeatable <code>--card NAME</code>, and drops <code>--scope {catalog,closed}</code> because
-  <code>check</code> already prints the closed gate's missing rows.</p>
-</div>
-  <div data-choice="f1" data-label="mine --rule filters on a field 98% of questions lack">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-codeblock" data-path="scripts/judge_qa_census.py"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">scripts/judge_qa_census.py</span><span class="lf-codeblock-range">:414-422</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="414"><td class="lf-ln lf-ln-single">414</td><td>def in_scope(question: Question, faces: dict[str, str]) -&gt; bool:</td></tr>
-<tr class="lf-code-row" data-line="415"><td class="lf-ln lf-ln-single">415</td><td>    if question.column.id in FOUNDATIONS_COLUMNS:</td></tr>
-<tr class="lf-code-row" data-line="416"><td class="lf-ln lf-ln-single">416</td><td>        return True</td></tr>
-<tr class="lf-code-row" data-line="417"><td class="lf-ln lf-ln-single">417</td><td>    names = {name_key(card) for card in question.cards} - BASIC_NAMES</td></tr>
-<tr class="lf-code-row" data-line="418"><td class="lf-ln lf-ln-single">418</td><td>    return names &lt;= faces.keys() and (</td></tr>
-<tr class="lf-code-row" data-line="419"><td class="lf-ln lf-ln-single">419</td><td>        question.column.id in QUIZ_COLUMNS</td></tr>
-<tr class="lf-code-row" data-line="420"><td class="lf-ln lf-ln-single">420</td><td>        or any(faces[name].partition(&quot;.&quot;)[0] in SETS for name in names)</td></tr>
-<tr class="lf-code-row" data-line="421"><td class="lf-ln lf-ln-single">421</td><td>    )</td></tr>
-<tr class="lf-code-row" data-line="422"><td class="lf-ln lf-ln-single">422</td><td></td></tr>
-</tbody></table></div></div>
-
-<div class="lf-decision" data-decision-id="f2">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">in_scope and playable both lie about what they test</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><em>This work.</em> Rename to <code>required</code> and <code>candidate</code>, with
-  <code>required</code> implying <code>candidate</code>. The <code>check</code> report line becomes
-  <code>required: N (...)</code> and <code>candidates: 964, rows M</code>. Cost: one function
-  rename, its tests, and the README sample output.</p>
-</div>
-  <div data-choice="f2" data-label="in_scope and playable both lie about what they test">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f3">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">PreventWithSideEffect needs a pin against the Rust predicate</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><em>This work.</em> Described above. One extra test, no new flag.</p>
-</div>
-  <div data-choice="f3" data-label="PreventWithSideEffect needs a pin against the Rust predicate">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Default transfer report is 2,124 lines</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><em>This work.</em> Families of ten cards or fewer give 34 families and 66 targets; fifty or
-  fewer gives 169 targets. Plan now sets a default family ceiling of 25 with
-  <code>--max-family N</code>, and turns the sparse threshold into a constant instead of a
-  <code>--max-rulings</code> flag nobody will tune. Zero-ruling loading becomes one function shared
-  with <code>check</code>.</p>
-</div>
-  <div data-choice="f4" data-label="Default transfer report is 2,124 lines">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-codeblock" data-path="scripts/rulings_census.py"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">scripts/rulings_census.py</span><span class="lf-codeblock-range">:150-159</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="150"><td class="lf-ln lf-ln-single">150</td><td>    none = set()</td></tr>
-<tr class="lf-code-row" data-line="151"><td class="lf-ln lf-ln-single">151</td><td>    for shard in sorted((root / LEDGER).glob(&quot;*.none.txt&quot;)):</td></tr>
-<tr class="lf-code-row" data-line="152"><td class="lf-ln lf-ln-single">152</td><td>        set_code = shard.name.removesuffix(&quot;.none.txt&quot;)</td></tr>
-<tr class="lf-code-row" data-line="153"><td class="lf-ln lf-ln-single">153</td><td>        for line, card in enumerate(shard.read_text(encoding=&quot;utf-8&quot;).splitlines(), 1):</td></tr>
-<tr class="lf-code-row" data-line="154"><td class="lf-ln lf-ln-single">154</td><td>            if not card.startswith(f&quot;{set_code}.&quot;):</td></tr>
-<tr class="lf-code-row" data-line="155"><td class="lf-ln lf-ln-single">155</td><td>                raise ValueError(f&quot;{shard}:{line}: misplaced card {card}&quot;)</td></tr>
-<tr class="lf-code-row" data-line="156"><td class="lf-ln lf-ln-single">156</td><td>            if card in none:</td></tr>
-<tr class="lf-code-row" data-line="157"><td class="lf-ln lf-ln-single">157</td><td>                raise ValueError(f&quot;{shard}:{line}: duplicate zero-ruling card {card}&quot;)</td></tr>
-<tr class="lf-code-row" data-line="158"><td class="lf-ln lf-ln-single">158</td><td>            none.add(card)</td></tr>
-<tr class="lf-code-row" data-line="159"><td class="lf-ln lf-ln-single">159</td><td>    outside_scope = catalog.keys() - scope</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Neither new report gates anything</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><em>Separate outcome, about a day.</em> The Task's goal says new cards get "validated against
-  independent oracles". What ships is two reports an author must remember to run. 894 candidate
-  questions stay unclassified with no ratchet, and a new zero-ruling card with a ruling-rich cousin
-  passes CI. A count ratchet would fail unrelated card batches whenever the catalog grows, so the
-  honest gate is narrower: a card added to <code>*.none.txt</code> that shares a small
-  <code>DamageTransform</code> or <code>ReplacementEffect</code> family with a ruled cousin needs a
-  recorded disposition. That is a new ledger concept and deserves its own decision. For this Task
-  the plan documents the report in the card-batch steps of <code>managym/README.md</code>.</p>
-</div>
-  <div data-choice="f5" data-label="Neither new report gates anything">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">external_census.py is red on main</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><em>Separate outcome, size unknown.</em> The plan records 280 missing and 17 stale rows on
-  <code>main</code> and passes over them. That figure was not re-measured here (the census needs
-  the XMage and Forge checkouts). A census that exits 1 on <code>main</code> cannot tell an author
-  their batch added a gap, so this Task can only claim "no missing or stale rows in the files it
-  touched".</p>
-</div>
-  <div data-choice="f6" data-label="external_census.py is red on main">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h3>Notes (speculative, no action)</h3>
-<ul>
-  <li>Cousin rulings are mostly about something else: 7 of Polukranos's 10 rulings are Escape
-  rulings. A ruling hash that also appears on cards outside the family is a keyword ruling and could
-  be dropped from the cousin list using data the ledger already has.</li>
-  <li><code>--transfer</code> is a subcommand spelled as a flag: <code>--rulings</code> and
-  <code>--dump-missing</code> mean nothing with it. Left alone because a real subcommand would
-  change the documented <code>rulings_census.py --set</code> invocation.</li>
-  <li>Curated rows for XMage topic files outside <code>XMAGE_SUITES</code> are checked only for
-  existing at the pin, so a partly classified file never reports its remaining methods. Four
-  <code>PreventDamageRemoveCountersTest</code> rows already sit in the ledger this way.</li>
-</ul>
-
-<h2>Open questions</h2>
-<p>None block the work. All six findings are reversible; the two filed as separate outcomes are
-listed under <code>## Deferred findings</code> in <code>plan.md</code>.</p>
+<p>No irreversible choice is open. The timing target of under two seconds wall was met only in CPU time on this loaded host (0.7 to 0.8 CPU seconds); wall time is left to a quieter host.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"edec8c"},"steer":{"kind":"work","work_id":"edec8ce7-1169-853a-85bc-2f346c667700"},"operations":[],"images":[],"base":"ed17ba7c2167dde21da946a810eeb2d4af74c57c","head":"ed17ba7c21","path":".lf/scratch/concept-review.html","build_id":"f146de727bf86786","controls":[{"kind":"choice","id":"f1","label":"mine --rule filters on a field 98% of questions lack","reference":"`.lf/scratch/concept-review.html` § mine --rule filters on a field 98% of questions lack: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"in_scope and playable both lie about what they test","reference":"`.lf/scratch/concept-review.html` § in_scope and playable both lie about what they test: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"PreventWithSideEffect needs a pin against the Rust predicate","reference":"`.lf/scratch/concept-review.html` § PreventWithSideEffect needs a pin against the Rust predicate: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"Default transfer report is 2,124 lines","reference":"`.lf/scratch/concept-review.html` § Default transfer report is 2,124 lines: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"Neither new report gates anything","reference":"`.lf/scratch/concept-review.html` § Neither new report gates anything: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f6","label":"external_census.py is red on main","reference":"`.lf/scratch/concept-review.html` § external_census.py is red on main: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":81,"min_revision":81}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"edec8c"},"steer":{"kind":"work","work_id":"edec8ce7-1169-853a-85bc-2f346c667700"},"operations":[],"images":[],"base":"f977f17e9e1a3af9e05b7e1064e73cfcdb1f2642","head":"9d2468c941","path":".lf/scratch/concept-review.html","build_id":"c1a9dcce55ce6f41","controls":[],"protocol":{"revision":82,"min_revision":82}}</script>
 <script>
 (function () {
   "use strict";
