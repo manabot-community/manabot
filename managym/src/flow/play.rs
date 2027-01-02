@@ -3482,7 +3482,7 @@ impl Game {
         }
         let cast = cast.clone();
         self.pending_choice = None;
-        let settled = self.alternatives_before_x(object, &cast);
+        let settled = cast.alternative.is_some() || self.alternatives_before_x(object, &cast);
         let cast = self.announced(object, cast, x);
         if self.cast_needs_x_after_costs(object, &cast) {
             self.offer_splice(player, object, cast)
@@ -4510,11 +4510,24 @@ impl Game {
             return Err(AgentError("wrong player for cast cost choice".into()));
         }
         let object = *object;
+        let x_after_alternative = matches!(*step, CastChoiceStep::Alternative(_))
+            && self.alternatives_before_x(object, cast);
         let (answered, next) = self
             .cast_cost_prompt(player, object, cast, *step)
             .ok_or_else(|| AgentError("missing cast cost".into()))?
             .answer(cast, pay)?;
         self.pending_choice = None;
+        if x_after_alternative
+            && matches!(next, CastChoiceStep::Additional(_))
+            && self.cast_needs_x_before_costs(object, &answered)
+        {
+            self.pending_choice = Some(PendingChoice::AnnounceX {
+                player,
+                object,
+                cast: answered,
+            });
+            return Ok(());
+        }
         self.begin_cast_cost_choice(player, object, answered, next)
     }
 

@@ -415,6 +415,27 @@ mod disrupting_shoal {
     }
 
     #[test]
+    fn choosing_pitch_when_mana_is_also_available_still_announces_x() {
+        use crate::support::play::pay_or_decline;
+        // Both normal {X}{U}{U} and pitching a blue card are open: accepting
+        // the pitch must still announce X from the hand's mana values rather
+        // than leaving X at 0 and failing to find a 0-MV card to exile.
+        let (mut s, victim, shoal, pitched) = facing_bolt(&["Counterspell", "Opt"]);
+        s.set_player_mana_pool(1, "UUU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, shoal);
+        pay_or_decline(&mut s, true);
+        assert_eq!(x_menu(&s), vec![1, 2]);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::StackSpell(victim)));
+        select_card(&mut s, pitched[1]);
+        assert_eq!(zone_of(&s, pitched[1]), Some(ZoneType::Exile));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+        s.assert_life(1, 20);
+    }
+
+    #[test]
     fn it_cannot_pitch_itself_or_a_nonblue_card() {
         let (mut s, _, shoal, _) = facing_bolt(&["Giant Growth"]);
         assert!(!crate::support::play::castable(&mut s, shoal));
