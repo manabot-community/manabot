@@ -706,6 +706,8 @@ pub struct FrameResults {
     pub hidden_this_way: Vec<ObjectId>,
     /// The permanents the latest damage instruction dealt damage to.
     pub damaged: Vec<ObjectId>,
+    /// The permanents the latest `Tap` instruction tapped (CR 701.26a).
+    pub tapped: Vec<ObjectId>,
     /// The players the latest damage instruction dealt damage to.
     pub damaged_players: [bool; 2],
     /// The objects the resolution's latest `Move` or `Sacrifice` moved, as
@@ -975,7 +977,12 @@ impl Execution {
         effects: Vec<Effect>,
         secret_kind: Option<Box<crate::state::card::ValueChoiceKind>>,
     ) {
-        self.push(self.child_scope(effects), ReturnAction::Return);
+        let mut child = self.child_scope(effects);
+        // The chosen amount acts on what the enclosing instruction tapped.
+        if let Some(results) = &self.results {
+            child.results_mut().tapped = results.tapped.clone();
+        }
+        self.push(child, ReturnAction::Return);
         self.scope_mut().secret_kind = secret_kind;
     }
 

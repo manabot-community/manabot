@@ -7943,3 +7943,29 @@ fn devourer_of_destiny_cast_trigger_exiles_a_colored_permanent() {
     settle(&mut s);
     assert!(s.game().state.permanents[wurm].is_none());
 }
+
+/// Suppression Ray (CR 701.26a): only creatures the spell actually tapped can
+/// take stun counters; one that was already tapped is not tapped this way.
+#[test]
+fn suppression_ray_stuns_only_creatures_it_tapped() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Suppression Ray", "Gray Ogre"]);
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Energy, 2);
+    let fresh = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spent = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[spent].as_mut().unwrap().tap();
+    s.set_player_mana_pool(0, "3WW");
+    let card = force_new_card_in_hand(&mut s, 0, "Suppression Ray");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    s.pass_priority();
+    s.step_action(2);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, fresh, CounterKind::Stun), 1);
+    assert_eq!(counters_of(&s, spent, CounterKind::Stun), 0);
+    assert_eq!(energy_of(&s, 0), 0);
+}

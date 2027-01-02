@@ -5049,6 +5049,7 @@ impl Game {
             }
             Effect::Tap { what } => {
                 self.break_simultaneous_batch();
+                frame.results_mut().tapped.clear();
                 for id in self.selected_permanents(what, frame) {
                     let by = match (
                         frame.scope().selected_by_each,
@@ -5059,7 +5060,11 @@ impl Game {
                             .map_or(frame.actor, |permanent| permanent.controller),
                         _ => frame.actor,
                     };
-                    self.tap_in_batch(id, false, Some(by));
+                    if self.tap_in_batch(id, false, Some(by)) {
+                        if let Some(object) = self.permanent_object(id) {
+                            frame.results_mut().tapped.push(object);
+                        }
+                    }
                 }
                 None
             }
@@ -9105,12 +9110,14 @@ impl Game {
             | ObjectSelector::CountersPutThisWay
             | ObjectSelector::CardsThisWay
             | ObjectSelector::DamagedThisWay
+            | ObjectSelector::TappedThisWay
             | ObjectSelector::Selected
             | ObjectSelector::Unselected => (match what {
                 ObjectSelector::Moved => &frame.results().moved,
                 ObjectSelector::CountersPutThisWay => &frame.results().counters_put_on,
                 ObjectSelector::CardsThisWay => &frame.results().this_way,
                 ObjectSelector::DamagedThisWay => &frame.results().damaged,
+                ObjectSelector::TappedThisWay => &frame.results().tapped,
                 ObjectSelector::Selected => &frame.scope().selected,
                 ObjectSelector::Unselected => &frame.scope().unselected,
                 _ => unreachable!(),

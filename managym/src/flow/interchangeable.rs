@@ -1757,6 +1757,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             // A subset of `this_way`, marked with it.
             hidden_this_way: _,
             damaged,
+            tapped,
             moved,
             moved_from,
             departed_pt,
@@ -1809,6 +1810,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
         for &object in this_way
             .iter()
             .chain(damaged)
+            .chain(tapped)
             .chain(countered_ability_sources)
         {
             self.mark_object(object);
