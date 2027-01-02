@@ -776,6 +776,7 @@ fn project_offers(
                             action,
                             game.action_trigger(action),
                             &mut descriptions,
+                            crate::flow::action::ActionText::Display,
                             None,
                         )
                         .unwrap_or_else(|| format_offer_label(game, s.kind, action, offer_subjects))

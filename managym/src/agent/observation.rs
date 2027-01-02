@@ -3698,6 +3698,7 @@ impl Observation {
                 action,
                 trigger,
                 descriptions,
+                crate::flow::action::ActionText::Display,
                 taps,
             ),
             continuation_index: frame.filter(|_| action.player() == visible.viewer),

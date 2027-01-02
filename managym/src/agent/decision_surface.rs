@@ -400,6 +400,7 @@ impl Game {
                     action,
                     self.action_trigger(action),
                     &mut descriptions,
+                    crate::flow::action::ActionText::Semantic,
                     None,
                 )
                 .unwrap_or_else(|| format!("{:?}", action.action_type()));

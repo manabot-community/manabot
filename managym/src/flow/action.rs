@@ -157,6 +157,14 @@ impl<'a> PriorityWindow<'a> {
     }
 }
 
+/// Semantic labels are serialized into the fingerprints on object-bound commands.
+/// Observations and interactive decisions describe even a lone activation.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ActionText {
+    Semantic,
+    Display,
+}
+
 impl Game {
     /// Whether a ChooseMode index at this decision is an announced X quantity
     /// (X for a spell or activation, a replicate count, a payment's X, or
@@ -189,6 +197,7 @@ impl Game {
             action,
             self.action_trigger(action),
             &mut TriggerDescriptions::default(),
+            ActionText::Display,
             None,
         )
     }
@@ -211,6 +220,7 @@ impl Game {
         action: &Action,
         trigger: Option<&'a PendingTrigger>,
         descriptions: &mut TriggerDescriptions<'a>,
+        text: ActionText,
         taps: Option<&super::payment::HelpTapChoices<'_>>,
     ) -> Option<String> {
         if let Some(opening) = self
@@ -242,6 +252,12 @@ impl Game {
                         cost_description(&self.card_activation_cost(*player, card, &ability)),
                         amount,
                     ));
+                }
+                let zone = ability.zone;
+                if text == ActionText::Semantic && ability.effects.modes().is_none() {
+                    self.card_abilities(*object, 0)
+                        .filter(|other| other.zone == zone && !other.scavenge)
+                        .nth(1)?;
                 }
                 Some(format!(
                     "Activate {}: {}",
@@ -586,6 +602,16 @@ impl Game {
                     ));
                 }
                 if !ability.has_grantor_cost() {
+                    if text == ActionText::Semantic && ability.effects.modes().is_none() {
+                        view.activated_abilities
+                            .iter()
+                            .filter(|other| {
+                                other.loyalty_cost().is_none()
+                                    && !other.is_simple_mana_tap()
+                                    && !other.has_grantor_cost()
+                            })
+                            .nth(1)?;
+                    }
                     let name = self.observed_object_name(self.permanent_object(*permanent)?);
                     return Some(format!("Activate {name}: {}", activated_ability_description(
                         &crate::cards::tokens::public_activation(&ability.ability)
@@ -640,7 +666,16 @@ impl Game {
                 let name = self.observed_object_name(self.permanent_object(*permanent)?);
                 Some(format!("Tap {name} to pay {}", tap_payments_text(options)))
             }
-            Action::TapForMana { player, permanent } => {
+            Action::TapForMana { player, permanent }
+                if text == ActionText::Display
+                    || (self.state.suspended_decision.is_none()
+                        && matches!(self.paying(), Some((_, _, CostComponent::Mana { .. }))))
+                    || matches!(
+                        self.state.suspended_decision.as_ref().map(|s| &s.decision),
+                        Some(Decision::Payment(payment))
+                            if matches!(payment.owed.first(), Some(CostComponent::Mana { .. }))
+                    ) =>
+            {
                 let name = self.observed_object_name(self.permanent_object(*permanent)?);
                 let mut output = self.fixed_tap(*permanent)?.mana;
                 output.scale(self.tap_multiplier(*player, *permanent));
