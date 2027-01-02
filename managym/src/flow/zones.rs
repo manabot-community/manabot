@@ -1445,6 +1445,11 @@ impl Game {
         }
         self.presentation_event(&event);
         self.state.pending_events_mut().push(event.clone());
+        // Only trigger matching needs the scry count. The public choice
+        // already records it, and replay ledgers retain the original event.
+        if let GameEvent::Scried { bottom, .. } = &mut event {
+            *bottom = 0;
+        }
         if self.record_viewer_history {
             self.state.observation_events_mut().push(event.clone());
         }
