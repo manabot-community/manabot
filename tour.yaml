@@ -1,20 +1,42 @@
-at: 7870300e6f8f15a030bffe7dc472d7ccc145bfaf
+at: b62b5a77e17337accefb4fd6f22f556992ad270e
 first:
+  - path: docs/engine.md
+    why: could_produce predicate contract update
+  - path: managym/state/src/predicate.rs
+    why: CR 106.7 Symbol::CouldProduce on CardPredicate
   - path: managym/state/src/ability.rs
-    why: new ability data model
-  - path: managym/src/flow/action.rs
-    why: core engine action changes
-  - path: managym/src/flow/mana.rs
-    why: indirect mana sharing
-  - path: managym/src/flow/layers.rs
+    why: ExileFromHandManaValueX and CardsRevealedThisWay
+  - path: managym/state/src/effect.rs
+    why: CantCastMoreThanAdditional modification
+  - path: managym/state/src/permission.rs
+    why: PlayTerms.group_limit shared quota
+  - path: managym/src/flow/cast_permission.rs
+    why: CastPermissions.group_plays lifecycle and pruning
   - path: managym/src/flow/play.rs
-    why: hand exile and X counts
+    why: pitch-for-X announcement and March exile pricing
+  - path: managym/src/flow/mana/hand.rs
+    why: hand-mana reservation guard
+  - path: managym/src/flow/mana.rs
+    why: shared indirect mana queries per target list
+  - path: managym/src/flow/layers.rs
+    why: could_produce evaluation and re-entry guard
+  - path: managym/src/flow/resolution.rs
+    why: CantCastMoreThanAdditional lowering, cards_revealed, lazy grant groups
+  - path: managym/src/flow/action.rs
+    why: pitch alternative and plural exile offer labels
+  - path: protocol/experience-v1.schema.json
+    why: CastPermission.group_plays wire and API projection
+  - path: managym/__init__.pyi
+  - path: manabot/semantic/text_observation.py
+  - path: academy/ui/src/lib/board/inspect.ts
   - path: managym/cards/data/
-    why: the 22 card definitions
+    why: 22 Modern cards, Angel Warrior token, Obsidian Charmaw migration
   - path: managym/cards/tests/cards/
-    why: card witnesses
+    why: card and Oracle ruling witnesses
+  - path: managym/examples/bench_states/modern.rs
+    why: seven Modern stress-state benchmarks
 hide:
   - path: managym/tests/fixtures/
-    why: Scryfall and oracle fixtures
+    why: Scryfall snapshots and Oracle ruling ledgers
   - path: managym/cards/src/printings/
-    why: generated printings
+    why: generated printing tables

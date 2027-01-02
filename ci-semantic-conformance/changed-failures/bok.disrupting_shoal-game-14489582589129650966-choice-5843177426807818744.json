@@ -1,0 +1,622 @@
+{
+  "schema_version": 3,
+  "contract_id": "manabot.semantic-kernel-conformance.v1",
+  "content_digest": "aafda2f099af9cbaed98614534a62387dbfa4a575001b25ed45bcee1bfb677b3",
+  "optimized": "optimized/skip-trivial-v1",
+  "start": {
+    "decks": [
+      {
+        "name": "card under test",
+        "decklist": {
+          "Aang's Journey": 1,
+          "Abandon Attachments": 1,
+          "Chameleon Colossus": 1,
+          "Disrupting Shoal": 1,
+          "Divination": 1,
+          "Forest": 10,
+          "Hill Giant": 1,
+          "Island": 10,
+          "Mountain": 10,
+          "Plains": 9,
+          "Savannah Lions": 1,
+          "Swamp": 10,
+          "Three Tree Mascot": 3,
+          "Unsummon": 1
+        },
+        "sideboard": {},
+        "world": "world"
+      },
+      {
+        "name": "opponent",
+        "decklist": {
+          "Azorius Guildgate": 1,
+          "Divination": 1,
+          "Forest": 9,
+          "Giant Growth": 1,
+          "Gray Ogre": 1,
+          "Honor of the Pure": 1,
+          "Island": 9,
+          "Lightning Bolt": 1,
+          "Mountain": 9,
+          "Plains": 9,
+          "Savannah Lions": 3,
+          "Swamp": 9,
+          "Typhoid Rats": 1,
+          "Unsummon": 2,
+          "Wall of Stone": 1,
+          "Waterbending Scroll": 1,
+          "Wind Drake": 1
+        },
+        "sideboard": {},
+        "world": "world"
+      }
+    ],
+    "edits": [
+      {
+        "kind": "move_card",
+        "player": 0,
+        "name": "Disrupting Shoal",
+        "zone": null,
+        "to": "hand"
+      },
+      {
+        "kind": "move_card",
+        "player": 0,
+        "name": "Three Tree Mascot",
+        "zone": null,
+        "to": "hand"
+      },
+      {
+        "kind": "move_card",
+        "player": 0,
+        "name": "Aang's Journey",
+        "zone": null,
+        "to": "hand"
+      },
+      {
+        "kind": "move_card",
+        "player": 0,
+        "name": "Abandon Attachments",
+        "zone": null,
+        "to": "hand"
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Plains",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Island",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Swamp",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Mountain",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Forest",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Plains",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Island",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Swamp",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Mountain",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Forest",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Plains",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Island",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Swamp",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Mountain",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Forest",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Plains",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Island",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Swamp",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Mountain",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Forest",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Three Tree Mascot",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 0,
+        "name": "Chameleon Colossus",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_card",
+        "player": 0,
+        "name": "Savannah Lions",
+        "zone": null,
+        "to": "graveyard"
+      },
+      {
+        "kind": "move_card",
+        "player": 0,
+        "name": "Hill Giant",
+        "zone": null,
+        "to": "graveyard"
+      },
+      {
+        "kind": "move_card",
+        "player": 0,
+        "name": "Three Tree Mascot",
+        "zone": null,
+        "to": "graveyard"
+      },
+      {
+        "kind": "move_card",
+        "player": 0,
+        "name": "Divination",
+        "zone": null,
+        "to": "graveyard"
+      },
+      {
+        "kind": "move_card",
+        "player": 0,
+        "name": "Unsummon",
+        "zone": null,
+        "to": "graveyard"
+      },
+      {
+        "kind": "move_card",
+        "player": 1,
+        "name": "Giant Growth",
+        "zone": null,
+        "to": "hand"
+      },
+      {
+        "kind": "move_card",
+        "player": 1,
+        "name": "Unsummon",
+        "zone": null,
+        "to": "hand"
+      },
+      {
+        "kind": "move_card",
+        "player": 1,
+        "name": "Lightning Bolt",
+        "zone": null,
+        "to": "hand"
+      },
+      {
+        "kind": "move_card",
+        "player": 1,
+        "name": "Savannah Lions",
+        "zone": null,
+        "to": "hand"
+      },
+      {
+        "kind": "move_card",
+        "player": 1,
+        "name": "Typhoid Rats",
+        "zone": null,
+        "to": "hand"
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 1,
+        "name": "Plains",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 1,
+        "name": "Island",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 1,
+        "name": "Swamp",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 1,
+        "name": "Mountain",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 1,
+        "name": "Forest",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 1,
+        "name": "Azorius Guildgate",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 1,
+        "name": "Gray Ogre",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 1,
+        "name": "Savannah Lions",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 1,
+        "name": "Wind Drake",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 1,
+        "name": "Wall of Stone",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 1,
+        "name": "Waterbending Scroll",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_to_battlefield",
+        "player": 1,
+        "name": "Honor of the Pure",
+        "zone": null,
+        "controller": null,
+        "ready": true,
+        "tapped": false,
+        "attached_to": null
+      },
+      {
+        "kind": "move_card",
+        "player": 1,
+        "name": "Savannah Lions",
+        "zone": null,
+        "to": "graveyard"
+      },
+      {
+        "kind": "move_card",
+        "player": 1,
+        "name": "Divination",
+        "zone": null,
+        "to": "graveyard"
+      },
+      {
+        "kind": "move_card",
+        "player": 1,
+        "name": "Unsummon",
+        "zone": null,
+        "to": "graveyard"
+      },
+      {
+        "kind": "create_token",
+        "key": "token.bear_2_2_g",
+        "controller": 1,
+        "ready": true,
+        "tapped": false
+      },
+      {
+        "kind": "create_token",
+        "key": "token.zombie_2_2_b",
+        "controller": 1,
+        "ready": true,
+        "tapped": false
+      }
+    ]
+  },
+  "game_seed": 14489582589129650966,
+  "choice_seed": 5843177426807818744,
+  "max_commands": 128,
+  "case_timeout_ms": 30000,
+  "reference": null,
+  "failing_step": 10,
+  "action_tape": [
+    {
+      "PassPriority": {
+        "player": 0
+      }
+    },
+    {
+      "CastSpell": {
+        "card": 71,
+        "player": 1
+      }
+    },
+    {
+      "ChooseTarget": {
+        "player": 1,
+        "target": {
+          "Permanent": 29
+        }
+      }
+    },
+    {
+      "CastSpell": {
+        "card": 115,
+        "player": 1
+      }
+    },
+    {
+      "ChooseTarget": {
+        "player": 1,
+        "target": {
+          "Permanent": 30
+        }
+      }
+    },
+    {
+      "PayCost": {
+        "player": 1
+      }
+    },
+    {
+      "CastSpell": {
+        "card": 83,
+        "player": 1
+      }
+    },
+    {
+      "ChooseTarget": {
+        "player": 1,
+        "target": {
+          "Permanent": 34
+        }
+      }
+    },
+    {
+      "CastSpell": {
+        "card": 3,
+        "player": 0
+      }
+    },
+    {
+      "PayCost": {
+        "player": 0
+      }
+    },
+    {
+      "ChooseTarget": {
+        "player": 0,
+        "target": {
+          "StackSpell": 115
+        }
+      }
+    }
+  ],
+  "last_matching_checkpoint": {
+    "state_hash": "v61:c30d8bf7175279ab417ec05dea2a0b551ab7e1b5d92d7f7839f41c321eab32a9",
+    "action_space_digest": "80276d1b80b852fd19e00663110fcc954d01bf4ec25761375fca487fdbe99092",
+    "pending_choice_digest": "b7c146fd8a7d2872d529923ae3adcb850a2e5fe6a243c3eb0c7ec74f53faeb0d",
+    "event_boundary": [
+      17,
+      0,
+      17
+    ],
+    "game_over": false,
+    "winner": null
+  },
+  "error": "AgentError: empty non-terminal action space: LookAndSelect"
+}

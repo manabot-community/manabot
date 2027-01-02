@@ -15,10 +15,7 @@ Review pass 3 (against `31bff3633`): **advance** — no new concepts added since
 ## Deferred findings
 
 - **Unify `PlayTerms.one_of` / `group_limit` and `CastPermissionData.one_of` / `group_plays` at `0.5.0`:** Keeping `one_of: bool` alongside `group_limit` / `group_plays` is required on the `0.4.x` patch line to avoid breaking public API, `experience-v1.schema.json`, and frozen catalog/policy tokens. Collapse into one field in `0.5.0`.
-- **Optional cleanup notes:** `tsp.living_end` and `tsp.greater_gargadon` in `managym/tests/fixtures/oracle_rulings/tsp.jsonl` share ruling hash `97e2df5967d7` and can be switched from `needs: ["targeted-suspend-card"]` to `tested` against `mh2::inevitable_betrayal_is_suspended_then_steals_a_creature_from_the_opponents_library`.
-- **`usg.meltdown` `X = 0` witness:** `meltdown_destroys_artifacts_up_to_x` tests `X = 1`; an `X = 0` assertion (0-MV artifact/token) is optional polish.
-- **Academy UI Svelte typecheck (`npm --prefix academy/ui run check`):** `svelte-kit` is absent from `academy/ui/node_modules` on `mini-heart`; deferred to CI (4-line additive diff in `types.ts` and `inspect.ts`).
-- **Full `cargo clippy --workspace --all-targets --all-features`:** Run in CI or on the repaired diff to confirm zero new warnings in touched modules.
+- **Full `cargo clippy --workspace --all-targets --all-features` and `Rust Tests`:** Deferred to CI on the repaired HEAD (all 15 other CI jobs including `Engine Budget`, `Academy UI`, `Python Unit Tests`, `Protocol v1 Conformance`, `Stress States Sentinel`, `Clean-machine Play`, and `Integration` passed on `7870300e6`; the sole failure on `7870300e6`, `Semantic Kernel Conformance` on `bok.disrupting_shoal`, is fixed and verified locally with 0 failures across 23 cases / 3,234 commands).
 
 ## Host & build rules (carry on every pass)
 

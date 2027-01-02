@@ -1,0 +1,187 @@
+{
+  "schema_version": 2,
+  "content_digest": "aafda2f099af9cbaed98614534a62387dbfa4a575001b25ed45bcee1bfb677b3",
+  "seed": 24301,
+  "max_commands": 128,
+  "case_timeout_ms": 30000,
+  "cases": 6,
+  "commands": 761,
+  "elapsed_ms": 951,
+  "not_run": [],
+  "totals": {
+    "activated": {
+      "resolved": 4
+    },
+    "triggered": {
+      "resolved": 4
+    },
+    "replacement": {
+      "applied": 3
+    },
+    "keyword": {
+      "listed": 1
+    }
+  },
+  "cards": [
+    {
+      "definition": "jou.banishing_light",
+      "face": "front",
+      "name": "Banishing Light",
+      "abilities": [
+        {
+          "kind": "triggered",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        }
+      ]
+    },
+    {
+      "definition": "jou.dictate_of_kruphix",
+      "face": "front",
+      "name": "Dictate of Kruphix",
+      "abilities": [
+        {
+          "kind": "triggered",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 5,
+            "resolved": 5,
+            "applied": 0
+          },
+          "status": "resolved"
+        },
+        {
+          "kind": "keyword",
+          "printed_index": 0,
+          "status": "listed"
+        }
+      ]
+    },
+    {
+      "definition": "pjou.heroes_bane",
+      "face": "front",
+      "name": "Heroes' Bane",
+      "abilities": [
+        {
+          "kind": "activated",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 3,
+            "resolved": 3,
+            "applied": 0
+          },
+          "status": "resolved"
+        },
+        {
+          "kind": "replacement",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 0,
+            "resolved": 0,
+            "applied": 1
+          },
+          "status": "applied"
+        }
+      ]
+    },
+    {
+      "definition": "jou.mana_confluence",
+      "face": "front",
+      "name": "Mana Confluence",
+      "abilities": [
+        {
+          "kind": "activated",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 2,
+            "resolved": 2,
+            "applied": 0
+          },
+          "status": "resolved"
+        }
+      ]
+    },
+    {
+      "definition": "jou.temple_of_epiphany",
+      "face": "front",
+      "name": "Temple of Epiphany",
+      "abilities": [
+        {
+          "kind": "activated",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        },
+        {
+          "kind": "triggered",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        },
+        {
+          "kind": "replacement",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 0,
+            "resolved": 0,
+            "applied": 1
+          },
+          "status": "applied"
+        }
+      ]
+    },
+    {
+      "definition": "jou.temple_of_malady",
+      "face": "front",
+      "name": "Temple of Malady",
+      "abilities": [
+        {
+          "kind": "activated",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 2,
+            "resolved": 2,
+            "applied": 0
+          },
+          "status": "resolved"
+        },
+        {
+          "kind": "triggered",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        },
+        {
+          "kind": "replacement",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 0,
+            "resolved": 0,
+            "applied": 1
+          },
+          "status": "applied"
+        }
+      ]
+    }
+  ],
+  "never_reached_by_kind": [],
+  "stacked_never_resolved_by_kind": [],
+  "failures": []
+}

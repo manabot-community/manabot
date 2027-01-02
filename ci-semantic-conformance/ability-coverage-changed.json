@@ -1,0 +1,579 @@
+{
+  "schema_version": 2,
+  "content_digest": "aafda2f099af9cbaed98614534a62387dbfa4a575001b25ed45bcee1bfb677b3",
+  "seed": 24301,
+  "max_commands": 128,
+  "case_timeout_ms": 30000,
+  "cases": 23,
+  "commands": 3123,
+  "elapsed_ms": 2836,
+  "not_run": [],
+  "totals": {
+    "spell": {
+      "resolved": 19,
+      "stacked_never_resolved": 1,
+      "never_reached": 2
+    },
+    "activated": {
+      "resolved": 1
+    },
+    "triggered": {
+      "resolved": 1
+    },
+    "mana": {
+      "resolved": 2
+    },
+    "replacement": {
+      "applied": 3
+    },
+    "static": {
+      "listed": 7
+    },
+    "keyword": {
+      "listed": 1
+    }
+  },
+  "cards": [
+    {
+      "definition": "znr.beyeen_veil",
+      "face": "front",
+      "name": "Beyeen Veil",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        }
+      ]
+    },
+    {
+      "definition": "znr.beyeen_veil",
+      "face": "back",
+      "name": "Beyeen Coast",
+      "abilities": [
+        {
+          "kind": "mana",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        },
+        {
+          "kind": "replacement",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 0,
+            "resolved": 0,
+            "applied": 1
+          },
+          "status": "applied"
+        }
+      ]
+    },
+    {
+      "definition": "mh2.break_the_ice",
+      "face": "front",
+      "name": "Break the Ice",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        }
+      ]
+    },
+    {
+      "definition": "znr.cleansing_wildfire",
+      "face": "front",
+      "name": "Cleansing Wildfire",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        }
+      ]
+    },
+    {
+      "definition": "thb.cling_to_dust",
+      "face": "front",
+      "name": "Cling to Dust",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 2,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        },
+        {
+          "kind": "static",
+          "printed_index": 0,
+          "status": "listed"
+        }
+      ]
+    },
+    {
+      "definition": "avr.cloudshift",
+      "face": "front",
+      "name": "Cloudshift",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        }
+      ]
+    },
+    {
+      "definition": "csp.commandeer",
+      "face": "front",
+      "name": "Commandeer",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        }
+      ]
+    },
+    {
+      "definition": "chk.desperate_ritual",
+      "face": "front",
+      "name": "Desperate Ritual",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        },
+        {
+          "kind": "static",
+          "printed_index": 0,
+          "status": "listed"
+        }
+      ]
+    },
+    {
+      "definition": "bok.disrupting_shoal",
+      "face": "front",
+      "name": "Disrupting Shoal",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 0,
+            "applied": 0
+          },
+          "status": "stacked_never_resolved"
+        }
+      ]
+    },
+    {
+      "definition": "znr.emerias_call",
+      "face": "front",
+      "name": "Emeria's Call",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        }
+      ]
+    },
+    {
+      "definition": "znr.emerias_call",
+      "face": "back",
+      "name": "Emeria, Shattered Skyclave",
+      "abilities": [
+        {
+          "kind": "mana",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        },
+        {
+          "kind": "replacement",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 0,
+            "resolved": 0,
+            "applied": 1
+          },
+          "status": "applied"
+        }
+      ]
+    },
+    {
+      "definition": "mid.faithful_mending",
+      "face": "front",
+      "name": "Faithful Mending",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 2,
+            "resolved": 2,
+            "applied": 0
+          },
+          "status": "resolved"
+        },
+        {
+          "kind": "static",
+          "printed_index": 0,
+          "status": "listed"
+        }
+      ]
+    },
+    {
+      "definition": "mh2.inevitable_betrayal",
+      "face": "front",
+      "name": "Inevitable Betrayal",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 0,
+            "resolved": 0,
+            "applied": 0
+          },
+          "status": "never_reached"
+        },
+        {
+          "kind": "static",
+          "printed_index": 0,
+          "status": "listed"
+        }
+      ]
+    },
+    {
+      "definition": "eld.irencrag_feat",
+      "face": "front",
+      "name": "Irencrag Feat",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        }
+      ]
+    },
+    {
+      "definition": "mh3.kozileks_command",
+      "face": "front",
+      "name": "Kozilek's Command",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 0,
+            "resolved": 0,
+            "applied": 0
+          },
+          "status": "never_reached"
+        }
+      ]
+    },
+    {
+      "definition": "chk.lava_spike",
+      "face": "front",
+      "name": "Lava Spike",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        }
+      ]
+    },
+    {
+      "definition": "mh3.legion_leadership",
+      "face": "front",
+      "name": "Legion Leadership",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        }
+      ]
+    },
+    {
+      "definition": "mh3.legion_leadership",
+      "face": "back",
+      "name": "Legion Stronghold",
+      "abilities": [
+        {
+          "kind": "activated",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        },
+        {
+          "kind": "replacement",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 0,
+            "resolved": 0,
+            "applied": 1
+          },
+          "status": "applied"
+        }
+      ]
+    },
+    {
+      "definition": "kld.madcap_experiment",
+      "face": "front",
+      "name": "Madcap Experiment",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        }
+      ]
+    },
+    {
+      "definition": "neo.march_of_reckless_joy",
+      "face": "front",
+      "name": "March of Reckless Joy",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        },
+        {
+          "kind": "static",
+          "printed_index": 0,
+          "status": "listed"
+        }
+      ]
+    },
+    {
+      "definition": "nph.marrow_shards",
+      "face": "front",
+      "name": "Marrow Shards",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        }
+      ]
+    },
+    {
+      "definition": "usg.meltdown",
+      "face": "front",
+      "name": "Meltdown",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        }
+      ]
+    },
+    {
+      "definition": "aer.metallic_rebuke",
+      "face": "front",
+      "name": "Metallic Rebuke",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        }
+      ]
+    },
+    {
+      "definition": "mrd.molten_rain",
+      "face": "front",
+      "name": "Molten Rain",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        }
+      ]
+    },
+    {
+      "definition": "mh2.obsidian_charmaw",
+      "face": "front",
+      "name": "Obsidian Charmaw",
+      "abilities": [
+        {
+          "kind": "triggered",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 1,
+            "resolved": 1,
+            "applied": 0
+          },
+          "status": "resolved"
+        },
+        {
+          "kind": "static",
+          "printed_index": 0,
+          "status": "listed"
+        },
+        {
+          "kind": "keyword",
+          "printed_index": 0,
+          "status": "listed"
+        }
+      ]
+    },
+    {
+      "definition": "mid.otherworldly_gaze",
+      "face": "front",
+      "name": "Otherworldly Gaze",
+      "abilities": [
+        {
+          "kind": "spell",
+          "printed_index": 0,
+          "counts": {
+            "stacked": 2,
+            "resolved": 2,
+            "applied": 0
+          },
+          "status": "resolved"
+        },
+        {
+          "kind": "static",
+          "printed_index": 0,
+          "status": "listed"
+        }
+      ]
+    }
+  ],
+  "never_reached_by_kind": [
+    [
+      "spell",
+      {
+        "count": 2,
+        "sample_cards": [
+          "Inevitable Betrayal",
+          "Kozilek's Command"
+        ]
+      }
+    ]
+  ],
+  "stacked_never_resolved_by_kind": [
+    [
+      "spell",
+      {
+        "count": 1,
+        "sample_cards": [
+          "Disrupting Shoal"
+        ]
+      }
+    ]
+  ],
+  "failures": [
+    {
+      "error": "AgentError: empty non-terminal action space: LookAndSelect",
+      "receipt": "target/semantic-conformance/changed-failures/bok.disrupting_shoal-game-14489582589129650966-choice-5843177426807818744.json"
+    }
+  ]
+}
