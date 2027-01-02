@@ -3702,6 +3702,7 @@ fn toward_keyword(toward: Toward) -> &'static str {
     match toward {
         Toward::Convoke => "convoke",
         Toward::Improvise => "improvise",
+        Toward::TapCreatureForMana => "tap for mana",
         _ => "waterbend",
     }
 }

@@ -245,6 +245,11 @@ impl Projection<'_> {
         for counter in entry.counters.iter() {
             terms.extend(program(&counter)?);
         }
+        if let Some(modifications) = entry.entry_modifications.as_deref() {
+            for conditional in modifications.conditional_counters.iter() {
+                terms.extend(program(conditional)?);
+            }
+        }
         if let Some(player) = entry.controller {
             let node = self.target(Target::Player(player));
             self.context.push((answer(AnswerLabel::Controller), node));

@@ -1989,6 +1989,7 @@ impl Game {
                             modifications,
                             source: None,
                             controller: player,
+                            conditional_counters: Vec::new(),
                         })
                     }),
                     ..Default::default()
@@ -6090,6 +6091,7 @@ impl Game {
             most = most.min(i32::from(u8::MAX));
         } else if (ability.mana_cost.mana_value > 0
             || ability.waterbend
+            || ability.tap_creatures_for_mana
             || ability.life_cost() > 0
             || ability.sacrifice().is_some()
             || ability.chosen_tap().is_some())
