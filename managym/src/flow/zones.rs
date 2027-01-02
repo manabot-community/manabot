@@ -1271,7 +1271,7 @@ impl Game {
             let owner = self.state[copy.id()].owner;
             self.cease_object(copy, Some(ZoneType::Exile), owner);
         }
-        self.state.cast_permissions_mut().grants.retain(|grant| {
+        self.state.cast_permissions_mut().retain_grants(|grant| {
             !(grant.is_keyword(PlayKeyword::Prepared) && grant.source == Some(source))
         });
     }

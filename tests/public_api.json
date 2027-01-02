@@ -1356,6 +1356,9 @@
           "foretold": {
             "kind": "attribute"
           },
+          "group_plays": {
+            "kind": "attribute"
+          },
           "harmonize": {
             "kind": "attribute"
           },

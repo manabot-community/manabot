@@ -385,6 +385,15 @@ impl CastPermissions {
             .retain(|grant| grant.group != Some(group) || grant.object == object);
     }
 
+    /// Keep the grants `keep` accepts, and drop the play counts of groups
+    /// left with no grant.
+    pub fn retain_grants(&mut self, mut keep: impl FnMut(&PlayGrant) -> bool) {
+        self.grants.retain(|grant| keep(grant));
+        let grants = &self.grants;
+        self.group_plays
+            .retain(|(group, _)| grants.iter().any(|grant| grant.group == Some(*group)));
+    }
+
     pub fn is_empty(&self) -> bool {
         self.grants.is_empty() && self.spent_types.is_empty() && self.group_plays.is_empty()
     }
@@ -698,11 +707,7 @@ impl Game {
         }
         let permissions = self.state.cast_permissions_mut();
         permissions.spent_types.clear();
-        permissions.grants.retain(keeps);
-        let grants = &permissions.grants;
-        permissions
-            .group_plays
-            .retain(|(group, _)| grants.iter().any(|grant| grant.group == Some(*group)));
+        permissions.retain_grants(keeps);
     }
 
     /// "For as long as you control [source]" ends the moment that stops being
@@ -729,8 +734,7 @@ impl Game {
             let mut kept = kept.into_iter();
             self.state
                 .cast_permissions_mut()
-                .grants
-                .retain(|_| kept.next().unwrap_or(true));
+                .retain_grants(|_| kept.next().unwrap_or(true));
         }
     }
 
@@ -746,8 +750,7 @@ impl Game {
         if self.state.cast_permissions.grants.iter().any(expires) {
             self.state
                 .cast_permissions_mut()
-                .grants
-                .retain(|grant| !expires(grant));
+                .retain_grants(|grant| !expires(grant));
         }
     }
 
@@ -761,8 +764,7 @@ impl Game {
         if self.state.cast_permissions.grants.iter().any(expires) {
             self.state
                 .cast_permissions_mut()
-                .grants
-                .retain(|grant| !expires(grant));
+                .retain_grants(|grant| !expires(grant));
         }
     }
 
