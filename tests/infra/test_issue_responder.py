@@ -176,3 +176,156 @@ def test_render_launchagent_plist_uses_uv_and_script_path(tmp_path: Path) -> Non
     assert parsed["StartInterval"] == 45
     assert parsed["ProgramArguments"][1:5] == ["run", "--no-project", "--offline", "python"]
     assert parsed["ProgramArguments"][5] == str(SCRIPT_PATH.resolve())
+
+
+def test_internal_and_automated_issue_classification() -> None:
+    mod = _load_module()
+    external = {
+        "number": 1348,
+        "user": {"login": "bowenYu", "type": "User"},
+        "author_association": "NONE",
+        "labels": [],
+    }
+    member = {
+        "number": 1400,
+        "user": {"login": "jacklionheart", "type": "User"},
+        "author_association": "MEMBER",
+        "labels": [],
+    }
+    bot_nightly = {
+        "number": 1361,
+        "user": {"login": "github-actions[bot]", "type": "Bot"},
+        "author_association": "NONE",
+        "labels": [{"name": "nightly-failure"}],
+    }
+
+    assert mod.is_automated_issue(external) is False
+    assert mod.should_reply_to_issue(external) is True
+
+    assert mod.is_automated_issue(member) is False
+    assert mod.should_reply_to_issue(member) is False
+
+    assert mod.is_automated_issue(bot_nightly) is True
+    assert mod.should_reply_to_issue(bot_nightly) is False
+
+
+def test_handle_new_issues_skips_reply_for_internal_and_automated_issues(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    mod = _load_module()
+    monkeypatch.setattr(mod, "STATE_PATH", tmp_path / "state.json")
+    monkeypatch.setattr(mod, "issue_has_comment_marker", lambda num, marker: False)
+    commented: list[int] = []
+    monkeypatch.setattr(
+        mod, "post_issue_comment", lambda num, body, *, dry_run: commented.append(num)
+    )
+    monkeypatch.setattr(
+        mod, "create_and_start_fix_task", lambda issue, *, dry_run: f"work-{issue['number']}"
+    )
+
+    state: dict = {"issues": {}, "release": None, "release_history": []}
+    mod.handle_new_issues(
+        state,
+        [
+            {
+                "number": 1,
+                "title": "External bug",
+                "user": {"login": "someone", "type": "User"},
+                "author_association": "NONE",
+                "labels": [],
+            },
+            {
+                "number": 2,
+                "title": "Owner bug",
+                "user": {"login": "jacklionheart", "type": "User"},
+                "author_association": "OWNER",
+                "labels": [],
+            },
+            {
+                "number": 3,
+                "title": "Nightly failure: Stress States",
+                "user": {"login": "github-actions[bot]", "type": "Bot"},
+                "author_association": "NONE",
+                "labels": [{"name": "nightly-failure"}],
+            },
+        ],
+        dry_run=False,
+    )
+
+    assert commented == [1]
+    assert state["issues"]["1"]["reply"] is True
+    assert state["issues"]["1"]["release"] is True
+    assert state["issues"]["2"]["reply"] is False
+    assert state["issues"]["2"]["release"] is True
+    assert state["issues"]["3"]["reply"] is False
+    assert state["issues"]["3"]["release"] is False
+
+
+def test_automated_issue_does_not_block_release_and_internal_skips_release_reply(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    mod = _load_module()
+    monkeypatch.setattr(mod, "STATE_PATH", tmp_path / "state.json")
+    monkeypatch.setattr(mod, "QUIET_WINDOW_SECONDS", 60)
+
+    started: list[list[int]] = []
+    monkeypatch.setattr(
+        mod,
+        "start_patch_release",
+        lambda state, nums, *, dry_run: started.append(list(nums)),
+    )
+
+    now = time.time()
+    state = {
+        "issues": {
+            "10": {
+                "status": "fixed_pending_release",
+                "merged_at": now - 120,
+                "reply": False,
+                "release": True,
+            },
+            "11": {
+                "status": "fixing",
+                "merged_at": None,
+                "reply": False,
+                "release": False,
+            },
+        },
+        "release": None,
+        "release_history": [],
+    }
+    mod.advance_release(state, dry_run=True)
+    assert started == [[10]]
+
+    class FakeProc:
+        returncode = 0
+        stdout = json.dumps(
+            {
+                "url": "https://github.com/manabot-community/manabot/releases/tag/v0.4.3",
+                "isDraft": False,
+                "publishedAt": "2027-01-01T21:00:00Z",
+            }
+        )
+        stderr = ""
+
+    monkeypatch.setattr(mod, "run", lambda *a, **kw: FakeProc())
+    monkeypatch.setattr(mod, "issue_has_comment_marker", lambda num, marker: False)
+    commented: list[int] = []
+    closed: list[int] = []
+    monkeypatch.setattr(
+        mod, "post_issue_comment", lambda num, body, *, dry_run: commented.append(num)
+    )
+    monkeypatch.setattr(
+        mod, "close_issue_if_open", lambda num, *, dry_run: closed.append(num)
+    )
+    state["release"] = {
+        "version": "0.4.3",
+        "tag": "v0.4.3",
+        "work_id": "rel456",
+        "issue_numbers": [10],
+        "status": "publishing",
+    }
+    mod.advance_release(state, dry_run=False)
+    assert commented == []
+    assert closed == [10]
+    assert state["issues"]["10"]["status"] == "released"
