@@ -917,6 +917,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         DiscardMatching(predicate()),
         Reveal(creature()),
         ExileFromHand(predicate()),
+        ExileFromHandManaValueX(predicate()),
         Unattach(predicate()),
         Forage,
         All(vec![PaymentCost::Life(1)]),

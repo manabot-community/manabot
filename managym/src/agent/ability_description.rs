@@ -4247,6 +4247,10 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             "exiling {} from your hand",
             with_indefinite_article(&predicate_description(predicate, "card"))
         ),
+        PaymentCost::ExileFromHandManaValueX(predicate) => format!(
+            "exiling {} with mana value X from your hand",
+            with_indefinite_article(&predicate_description(predicate, "card"))
+        ),
         PaymentCost::Unattach(predicate) => format!(
             "unattaching {} from this permanent",
             with_indefinite_article(&predicate_description(predicate, "permanent"))
@@ -4415,6 +4419,9 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         PaymentCost::Reveal(predicate) => format!("Reveal {} from your hand", card(predicate)),
         PaymentCost::ExileFromHand(predicate) => {
             format!("Exile {} from your hand", card(predicate))
+        }
+        PaymentCost::ExileFromHandManaValueX(predicate) => {
+            format!("Exile {} with mana value X from your hand", card(predicate))
         }
         PaymentCost::Unattach(predicate) => {
             format!("Unattach {} from this permanent", card(predicate))

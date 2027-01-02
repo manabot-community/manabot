@@ -751,6 +751,7 @@ impl CostComponent {
             | PaymentCost::RemoveCountersX { .. }
             | PaymentCost::SacrificeX(_)
             | PaymentCost::SacrificeManaValueX(_)
+            | PaymentCost::ExileFromHandManaValueX(_)
             | PaymentCost::SacrificePowerX(_)
             | PaymentCost::TapX(_)
             | PaymentCost::ExileFromGraveyardX { .. }

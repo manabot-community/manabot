@@ -265,3 +265,120 @@ fn goryos_vengeance_exiles_only_the_returned_appearance() {
         );
     }
 }
+
+/// Disrupting Shoal: X is the mana value of the blue card pitched (CR 107.3c),
+/// so the payable X values are the distinct mana values in hand, gaps included.
+mod disrupting_shoal {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::{now, top_spell, zone_of},
+        play::{cast, cast_card, choose, select_card, settle, target_opponent},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::{
+        game_object::{ObjectId, Target},
+        zone::ZoneType,
+    };
+
+    /// Player 0 casts `spell`; player 1 holds Disrupting Shoal plus `hand`.
+    fn facing(spell: &str, hand: &[&str]) -> (Scenario, ObjectId, ObjectId, Vec<ObjectId>) {
+        let mut s = five_color_setup(&[
+            "Disrupting Shoal",
+            spell,
+            "Counterspell",
+            "Opt",
+            "Brainstorm",
+            "Giant Growth",
+        ]);
+        let victim = cast(&mut s, spell);
+        if spell == "Lightning Bolt" {
+            target_opponent(&mut s);
+        }
+        let victim = now(&s, victim);
+        s.pass_priority();
+        clear_hand(&mut s, 1);
+        s.set_player_mana_pool(1, "");
+        let pitched = hand
+            .iter()
+            .map(|name| force_new_card_in_hand(&mut s, 1, name))
+            .collect();
+        let shoal = force_new_card_in_hand(&mut s, 1, "Disrupting Shoal");
+        (s, victim, shoal, pitched)
+    }
+
+    fn x_menu(s: &Scenario) -> Vec<usize> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn x_menu_is_the_pitchable_mana_values_not_a_range() {
+        // Counterspell (MV 2) and Opt (MV 1): X ∈ {1, 2}; 0 is a gap.
+        let (mut s, _, shoal, _) = facing("Lightning Bolt", &["Counterspell", "Opt"]);
+        cast_card(&mut s, shoal);
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        assert_eq!(x_menu(&s), vec![1, 2]);
+    }
+
+    #[test]
+    fn pitching_a_matching_card_counters_the_spell_and_stack_value_includes_x() {
+        // Lightning Bolt is MV 1; pitch Opt (MV 1): X = 1, Shoal's MV is 1 + 2.
+        let (mut s, victim, shoal, pitched) = facing("Lightning Bolt", &["Counterspell", "Opt"]);
+        cast_card(&mut s, shoal);
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        crate::support::play::choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::StackSpell(victim)));
+        select_card(&mut s, pitched[1]);
+        assert_eq!(zone_of(&s, pitched[1]), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, pitched[0]), Some(ZoneType::Hand));
+        let stack = top_spell(&s);
+        assert_eq!(stack.x, 1);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+        s.assert_life(1, 20);
+        let _ = ActionSpaceKind::ChooseTarget;
+    }
+
+    #[test]
+    fn a_mismatched_value_resolves_without_countering() {
+        // Pitch Counterspell (MV 2, X = 2) against a Bolt (MV 1): Bolt lands.
+        let (mut s, victim, shoal, pitched) = facing("Lightning Bolt", &["Counterspell", "Opt"]);
+        cast_card(&mut s, shoal);
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        crate::support::play::choose_mode(&mut s, 2);
+        assert!(s.choose_target(Target::StackSpell(victim)));
+        select_card(&mut s, pitched[0]);
+        settle(&mut s);
+        s.assert_life(1, 17);
+    }
+
+    #[test]
+    fn it_cannot_pitch_itself_or_a_nonblue_card() {
+        let (mut s, _, shoal, _) = facing("Lightning Bolt", &["Giant Growth"]);
+        assert!(!crate::support::play::castable(&mut s, shoal));
+    }
+}

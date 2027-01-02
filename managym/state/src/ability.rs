@@ -4039,6 +4039,11 @@ pub enum PaymentCost {
     /// hand, chosen as the cost is paid (Force of Negation). The spell being
     /// cast never pays for itself.
     ExileFromHand(Box<CardPredicate>),
+    /// "Exile a [predicate] card with mana value X from your hand" (CR 107.3c,
+    /// 118.9): the announced X is that card's mana value, so the cost is a
+    /// fixed `ExileFromHand` once X is announced. The payable values of X
+    /// have gaps (Disrupting Shoal).
+    ExileFromHandManaValueX(Box<CardPredicate>),
     /// "Unattach an [predicate] from this permanent" (CR 701.3d): an
     /// object attached to the source, chosen as the cost is announced.
     Unattach(Box<CardPredicate>),
@@ -4267,6 +4272,27 @@ pub enum PaymentCost {
 }
 
 impl PaymentCost {
+    /// This cost once X is announced: "exile a card with mana value X from
+    /// your hand" is a fixed hand exile of a card with that mana value
+    /// (CR 107.3c).
+    pub fn with_announced_hand_exile(self, x: u8) -> Self {
+        match self {
+            Self::ExileFromHandManaValueX(predicate) => {
+                Self::ExileFromHand(Box::new(predicate.with(|fields| {
+                    fields.min_mana_value = Some(x);
+                    fields.max_mana_value = Some(x);
+                })))
+            }
+            Self::All(parts) => Self::All(
+                parts
+                    .into_iter()
+                    .map(|part| part.with_announced_hand_exile(x))
+                    .collect(),
+            ),
+            cost => cost,
+        }
+    }
+
     pub fn announces_x(&self) -> bool {
         match self {
             Self::Mana(cost) => cost.x > 0,
@@ -4275,6 +4301,7 @@ impl PaymentCost {
             Self::BlightX { .. }
             | Self::SacrificeX(_)
             | Self::SacrificePowerX(_)
+            | Self::ExileFromHandManaValueX(_)
             | Self::ExileTotalManaValueX { .. } => true,
             Self::AnyOf(parts) | Self::All(parts) => parts.iter().any(Self::announces_x),
             _ => false,
@@ -4300,6 +4327,7 @@ impl PaymentCost {
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
+            | Self::ExileFromHandManaValueX(_)
             | Self::Unattach(_)
             | Self::Forage
             | Self::Sacrifice(_)
@@ -4505,6 +4533,7 @@ impl PaymentCost {
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
+            | Self::ExileFromHandManaValueX(_)
             | Self::Unattach(_)
             | Self::Forage
             | Self::ExileFromGraveyard { .. }
@@ -8374,6 +8403,7 @@ impl PaymentCost {
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
+            | Self::ExileFromHandManaValueX(_)
             | Self::Unattach(_)
             | Self::Forage
             | Self::Behold { .. }
@@ -8410,6 +8440,7 @@ impl PaymentCost {
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
+            | Self::ExileFromHandManaValueX(_)
             | Self::Unattach(_)
             | Self::Forage
             | Self::Sacrifice(_)

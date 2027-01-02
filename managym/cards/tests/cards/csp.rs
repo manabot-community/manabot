@@ -441,3 +441,83 @@ fn mishras_bauble_ignores_an_additional_upkeep_of_the_same_turn() {
         "drawn at the next turn's upkeep"
     );
 }
+
+/// Commandeer: two blue cards pay its alternative cost (CR 118.9); the spell
+/// it steals changes controller before it is retargeted (CR 108.4a, 115.7).
+mod commandeer {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::{now, offered_targets, top_spell, zone_of},
+        play::{cast, cast_card, castable, choose, select_card, settle, target_opponent},
+    };
+    use managym::agent::action::Action;
+    use managym::state::{
+        game_object::{ObjectId, PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    /// Player 0 casts Lightning Bolt at player 1; player 1 holds Commandeer
+    /// with `blue` Counterspells (and one Giant Growth) in hand.
+    fn stolen_bolt(blue: usize) -> (Scenario, ObjectId, ObjectId, Vec<ObjectId>) {
+        let mut s = five_color_setup(&[
+            "Commandeer",
+            "Lightning Bolt",
+            "Counterspell",
+            "Giant Growth",
+        ]);
+        let bolt = cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let bolt = now(&s, bolt);
+        s.pass_priority();
+        clear_hand(&mut s, 1);
+        let pitched = (0..blue)
+            .map(|_| force_new_card_in_hand(&mut s, 1, "Counterspell"))
+            .collect();
+        force_new_card_in_hand(&mut s, 1, "Giant Growth");
+        let commandeer = force_new_card_in_hand(&mut s, 1, "Commandeer");
+        (s, bolt, commandeer, pitched)
+    }
+
+    #[test]
+    fn it_needs_two_other_blue_cards() {
+        for blue in [0, 1] {
+            let (mut s, _, commandeer, _) = stolen_bolt(blue);
+            s.set_player_mana_pool(1, "");
+            assert!(!castable(&mut s, commandeer), "{blue} blue card(s)");
+        }
+        let (mut s, _, commandeer, _) = stolen_bolt(2);
+        s.set_player_mana_pool(1, "");
+        assert!(castable(&mut s, commandeer));
+    }
+
+    #[test]
+    fn exiling_two_blue_cards_steals_the_spell_and_it_can_be_aimed_back() {
+        let (mut s, bolt, commandeer, pitched) = stolen_bolt(2);
+        s.set_player_mana_pool(1, "");
+        cast_card(&mut s, commandeer);
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        for &card in &pitched {
+            select_card(&mut s, card);
+        }
+        for &card in &pitched {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+        s.pass_priority();
+        s.pass_priority();
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Player(PlayerId(0))));
+        assert_eq!(top_spell(&s).controller, PlayerId(1));
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (17, 20));
+        // CR 608.2: the stolen spell goes to its owner's graveyard.
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    }
+}

@@ -60,6 +60,35 @@
     "text_box": "{T}: Target artifact creature's controller sacrifices it. That player may search their library for a noncreature artifact card, put it onto the battlefield, then shuffle."
   },
   {
+    "key": "csp.commandeer",
+    "scryfall_id": "7e6e6204-c622-4efe-ac4f-8195528cec9c",
+    "name": "Commandeer",
+    "mana_cost": "{5}{U}{U}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {
+            "All": [
+              {"cost": "ExileFromHand", "colors_any": ["Blue"]},
+              {"cost": "ExileFromHand", "colors_any": ["Blue"]}
+            ]
+          }
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "GainControl",
+        "player": "You",
+        "what": {"select": "Target", "zones": ["Stack"], "none_of": [{"card_type": "Creature"}]},
+        "duration": "Indefinite"
+      },
+      {"effect": "ChangeTarget", "what": "Target", "may_keep": true}
+    ],
+    "text_box": "You may exile two blue cards from your hand rather than pay this spell's mana cost.\nGain control of target noncreature spell. You may choose new targets for it."
+  },
+  {
     "key": "csp.dark_depths",
     "scryfall_id": "92409c3a-fb1a-4205-9fe1-0f5affc7b21d",
     "name": "Dark Depths",

@@ -334,7 +334,9 @@ impl StateReads {
             Discard | DiscardX | DiscardAtRandom | DiscardHand => {
                 self.zone(ZoneType::Hand);
             }
-            DiscardMatching(predicate) | ExileFromHand(predicate) => {
+            DiscardMatching(predicate)
+            | ExileFromHand(predicate)
+            | ExileFromHandManaValueX(predicate) => {
                 self.zone(ZoneType::Hand);
                 self.predicate(predicate);
             }
