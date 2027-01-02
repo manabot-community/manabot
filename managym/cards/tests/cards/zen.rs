@@ -4,7 +4,7 @@ use crate::support::game::move_card;
 use crate::support::{
     game::five_color_setup,
     inspect::{card_of, counters, library_card, permanent_named},
-    play::{activate_first, choose, play_and_settle, settle, spend_colorless},
+    play::{activate_first, choose, play_and_settle, resolve_everything, settle, spend_colorless},
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
@@ -1676,8 +1676,8 @@ fn goblin_guide_gives_the_defender_a_revealed_land_only() {
         let card = pin_library_top(&mut s, 1, &[top])[0];
         s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
         attack_with(&mut s, guide);
-        settle_attack(&mut s);
-        zone_of(&s, crate::support::inspect::now(&s, card))
+        resolve_everything(&mut s);
+        zone_of(&s, card)
     };
     assert_eq!(run("Forest"), Some(ZoneType::Hand));
     assert_eq!(run("Gray Ogre"), Some(ZoneType::Library));
@@ -1705,17 +1705,10 @@ fn goblin_guide_reveal_of_a_nonland_stays_visible_to_the_attacker() {
     assert!(before.opponent.known_library.is_empty());
     s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
     attack_with(&mut s, guide);
-    settle_attack(&mut s);
-    assert_eq!(
-        zone_of(&s, crate::support::inspect::now(&s, card)),
-        Some(ZoneType::Library)
-    );
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
     let attacker = Observation::for_player(s.game(), PlayerId(0));
     assert_eq!(attacker.opponent.known_library.get(&0), Some(&ogre));
-}
-
-fn settle_attack(s: &mut crate::support::game::Scenario) {
-    crate::support::play::resolve_everything(s);
 }
 
 /// Goblin Guide attacking a planeswalker: that planeswalker's controller is
@@ -1724,7 +1717,7 @@ fn settle_attack(s: &mut crate::support::game::Scenario) {
 fn goblin_guide_attacking_a_planeswalker_reveals_its_controllers_library() {
     use crate::support::{
         game::{clear_summoning_sickness, pin_library_top, set_counters},
-        inspect::{now, zone_of},
+        inspect::zone_of,
         play::choose,
     };
     use managym::{
@@ -1746,6 +1739,6 @@ fn goblin_guide_attacking_a_planeswalker_reveals_its_controllers_library() {
                 if (*permanent == guide && *attack == Some(target)) || (*permanent != guide && attack.is_none()))
         });
     }
-    settle_attack(&mut s);
-    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
 }

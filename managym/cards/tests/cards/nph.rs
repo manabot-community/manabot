@@ -1269,15 +1269,25 @@ mod surgical_extraction {
     use crate::support::{
         game::{
             five_color_unfunded_setup, force_new_card_in_hand, move_from_library,
-            plant_in_graveyard,
+            plant_in_graveyard, Scenario,
         },
         inspect::{library_card, zone_of},
-        play::{cast_card, choose, select_card, settle},
+        play::{cast_card, choose, pay_rest, resolve_top, select_card, settle},
     };
     use managym::{
         agent::action::Action,
-        state::{game_object::Target, zone::ZoneType},
+        state::{
+            game_object::{ObjectId, Target},
+            zone::ZoneType,
+        },
     };
+
+    fn cast_extraction(s: &mut Scenario, target: ObjectId) {
+        let spell = force_new_card_in_hand(s, 0, "Surgical Extraction");
+        cast_card(s, spell);
+        assert!(s.choose_target(Target::GraveyardCard(target)));
+        pay_rest(s);
+    }
 
     #[test]
     fn searches_the_targets_owner_and_exiles_copies_from_every_zone() {
@@ -1286,12 +1296,9 @@ mod surgical_extraction {
         let in_hand = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
         let in_library = library_card(&s, 1, "Hill Giant");
         s.set_player_mana_pool(0, "B");
-        let spell = force_new_card_in_hand(&mut s, 0, "Surgical Extraction");
-        cast_card(&mut s, spell);
-        assert!(s.choose_target(Target::GraveyardCard(in_graveyard)));
-        crate::support::play::pay_rest(&mut s);
+        cast_extraction(&mut s, in_graveyard);
         // Resolve: the copies are offered one at a time, then declined.
-        crate::support::play::resolve_top(&mut s);
+        resolve_top(&mut s);
         select_card(&mut s, in_graveyard);
         select_card(&mut s, in_hand);
         select_card(&mut s, in_library);
@@ -1307,12 +1314,9 @@ mod surgical_extraction {
         let mut s = five_color_unfunded_setup(&["Surgical Extraction", "Hill Giant"]);
         let in_graveyard = plant_in_graveyard(&mut s, 0, "Hill Giant");
         let in_hand = move_from_library(&mut s, 0, "Hill Giant", ZoneType::Hand);
-        let spell = force_new_card_in_hand(&mut s, 0, "Surgical Extraction");
-        cast_card(&mut s, spell);
-        assert!(s.choose_target(Target::GraveyardCard(in_graveyard)));
-        crate::support::play::pay_rest(&mut s);
+        cast_extraction(&mut s, in_graveyard);
         assert_eq!(s.life(0), 18);
-        crate::support::play::resolve_top(&mut s);
+        resolve_top(&mut s);
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         settle(&mut s);
         assert_eq!(zone_of(&s, in_graveyard), Some(ZoneType::Graveyard));
@@ -1330,17 +1334,14 @@ mod surgical_extraction {
         let in_graveyard = plant_in_graveyard(&mut s, 1, "Hill Giant");
         let in_hand = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
         s.set_player_mana_pool(0, "B");
-        let spell = force_new_card_in_hand(&mut s, 0, "Surgical Extraction");
-        cast_card(&mut s, spell);
-        assert!(s.choose_target(Target::GraveyardCard(in_graveyard)));
-        crate::support::play::pay_rest(&mut s);
+        cast_extraction(&mut s, in_graveyard);
         let hand_copy = |view: &Observation| {
             view.opponent_cards
                 .iter()
                 .any(|c| c.zone == ZoneType::Hand && c.owner_id == 1)
         };
         assert!(!hand_copy(&Observation::for_player(s.game(), PlayerId(0))));
-        crate::support::play::resolve_top(&mut s);
+        resolve_top(&mut s);
         let searcher = Observation::for_player(s.game(), PlayerId(0));
         assert!(hand_copy(&searcher));
         select_card(&mut s, in_hand);
@@ -1360,10 +1361,7 @@ mod surgical_extraction {
         let in_hand = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
         let order = library(&s, 1);
         s.set_player_mana_pool(0, "B");
-        let spell = force_new_card_in_hand(&mut s, 0, "Surgical Extraction");
-        cast_card(&mut s, spell);
-        assert!(s.choose_target(Target::GraveyardCard(in_graveyard)));
-        crate::support::play::pay_rest(&mut s);
+        cast_extraction(&mut s, in_graveyard);
         crate::support::game::move_card(&mut s, in_graveyard, ZoneType::Exile);
         settle(&mut s);
         assert_eq!(zone_of(&s, in_hand), Some(ZoneType::Hand));
@@ -1377,11 +1375,8 @@ mod surgical_extraction {
         let in_graveyard = plant_in_graveyard(&mut s, 1, "Cease // Desist");
         let in_hand = move_from_library(&mut s, 1, "Cease // Desist", ZoneType::Hand);
         s.set_player_mana_pool(0, "B");
-        let spell = force_new_card_in_hand(&mut s, 0, "Surgical Extraction");
-        cast_card(&mut s, spell);
-        assert!(s.choose_target(Target::GraveyardCard(in_graveyard)));
-        crate::support::play::pay_rest(&mut s);
-        crate::support::play::resolve_top(&mut s);
+        cast_extraction(&mut s, in_graveyard);
+        resolve_top(&mut s);
         select_card(&mut s, in_graveyard);
         select_card(&mut s, in_hand);
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));

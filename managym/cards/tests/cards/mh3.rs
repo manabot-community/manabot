@@ -7885,10 +7885,7 @@ fn boggart_trawler_exiles_a_players_graveyard() {
     crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     settle(&mut s);
-    assert_eq!(
-        zone_of(&s, crate::support::inspect::now(&s, bolt)),
-        Some(ZoneType::Exile)
-    );
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
 }
 
 /// Disciple of Freyalise may sacrifice another creature to gain life and
@@ -7901,8 +7898,8 @@ fn disciple_of_freyalise_sacrifices_for_life_and_cards() {
     let cards = hand(&s, 0).len();
     crate::support::play::cast_owned(&mut s, "Disciple of Freyalise");
     pay_rest(&mut s);
-    crate::support::play::resolve_top(&mut s);
-    crate::support::play::resolve_top(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
@@ -7928,8 +7925,8 @@ fn disciple_of_freyalise_uses_last_known_power_of_pumped_and_token_creatures() {
         let cards = hand(&s, 0).len();
         crate::support::play::cast_owned(&mut s, "Disciple of Freyalise");
         pay_rest(&mut s);
-        crate::support::play::resolve_top(&mut s);
-        crate::support::play::resolve_top(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
         choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
         settle(&mut s);
         assert_eq!(s.life(0), life + power, "{fodder}");
@@ -7946,8 +7943,8 @@ fn disciple_of_freyalise_declined_sacrifice_does_nothing() {
     let cards = hand(&s, 0).len();
     crate::support::play::cast_owned(&mut s, "Disciple of Freyalise");
     pay_rest(&mut s);
-    crate::support::play::resolve_top(&mut s);
-    crate::support::play::resolve_top(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
@@ -7961,39 +7958,26 @@ fn waterlogged_teachings_searches_for_an_instant() {
     let mut s = five_color_setup(&["Waterlogged Teachings", "Lightning Bolt"]);
     crate::support::play::cast_owned(&mut s, "Waterlogged Teachings");
     pay_rest(&mut s);
-    crate::support::play::resolve_top(&mut s);
-    let bolts: Vec<ObjectId> = library(&s, 0)
-        .into_iter()
-        .filter(|c| s.game().state.object(*c).unwrap().name == "Lightning Bolt")
-        .collect();
-    choose(
-        &mut s,
-        |a| matches!(a, Action::SelectCard { object, .. } if bolts.contains(object)),
-    );
+    resolve_top(&mut s);
+    let bolt = crate::support::inspect::library_card(&s, 0, "Lightning Bolt");
+    crate::support::play::select_card(&mut s, bolt);
     settle(&mut s);
-    assert!(hand(&s, 0)
-        .iter()
-        .any(|c| s.game().state.object(*c).unwrap().name == "Lightning Bolt"));
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
 }
 
-/// Devourer of Destiny's cast trigger exiles a colored permanent.
-#[test]
-fn devourer_of_destiny_cast_trigger_exiles_a_colored_permanent() {
-    let mut s = five_color_setup(&["Devourer of Destiny", "Craw Wurm", "Sol Ring"]);
-    s.force_permanent_on_battlefield(0, "Sol Ring");
-    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
-    crate::support::play::cast_owned(&mut s, "Devourer of Destiny");
-    pay_rest(&mut s);
-    assert!(s.choose_target(Target::Permanent(wurm)));
-    settle(&mut s);
-    assert!(s.game().state.permanents[wurm].is_none());
+fn cast_suppression_ray(s: &mut Scenario, energy: usize) {
+    s.set_player_mana_pool(0, "3WW");
+    let card = force_new_card_in_hand(s, 0, "Suppression Ray");
+    cast_card(s, card);
+    target_opponent(s);
+    resolve_top(s);
+    s.step_action(energy);
 }
 
 /// Suppression Ray (CR 701.26a): only creatures the spell actually tapped can
 /// take stun counters; one that was already tapped is not tapped this way.
 #[test]
 fn suppression_ray_stuns_only_creatures_it_tapped() {
-    use managym::state::permanent::CounterKind;
     let mut s = five_color_setup(&["Suppression Ray", "Gray Ogre"]);
     s.game_mut().state.players[0]
         .counters
@@ -8001,13 +7985,7 @@ fn suppression_ray_stuns_only_creatures_it_tapped() {
     let fresh = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let spent = s.force_permanent_on_battlefield(1, "Gray Ogre");
     s.game_mut().state.permanents[spent].as_mut().unwrap().tap();
-    s.set_player_mana_pool(0, "3WW");
-    let card = force_new_card_in_hand(&mut s, 0, "Suppression Ray");
-    cast_card(&mut s, card);
-    assert!(s.choose_target(Target::Player(PlayerId(1))));
-    s.pass_priority();
-    s.pass_priority();
-    s.step_action(2);
+    cast_suppression_ray(&mut s, 2);
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     settle(&mut s);
     assert_eq!(counters_of(&s, fresh, CounterKind::Stun), 1);
@@ -8030,13 +8008,7 @@ fn suppression_ray_multi_pick_offers_only_fresh_creatures_and_keeps_change() {
     let spent = s.force_permanent_on_battlefield(1, "Gray Ogre");
     s.game_mut().state.permanents[spent].as_mut().unwrap().tap();
     let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    s.set_player_mana_pool(0, "3WW");
-    let card = force_new_card_in_hand(&mut s, 0, "Suppression Ray");
-    cast_card(&mut s, card);
-    assert!(s.choose_target(Target::Player(PlayerId(1))));
-    s.pass_priority();
-    s.pass_priority();
-    s.step_action(2);
+    cast_suppression_ray(&mut s, 2);
     let offered = s
         .action_space()
         .actions
@@ -8066,31 +8038,11 @@ fn suppression_ray_with_no_energy_paid_taps_without_stunning() {
         .counters
         .change(CounterKind::Energy, 2);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    s.set_player_mana_pool(0, "3WW");
-    let card = force_new_card_in_hand(&mut s, 0, "Suppression Ray");
-    cast_card(&mut s, card);
-    assert!(s.choose_target(Target::Player(PlayerId(1))));
-    s.pass_priority();
-    s.pass_priority();
-    s.step_action(0);
+    cast_suppression_ray(&mut s, 0);
     settle(&mut s);
     assert!(tapped(&s, ogre));
     assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 0);
     assert_eq!(energy_of(&s, 0), 2);
-}
-
-/// Orderly Plaza (CR 712.11a) is played as a land and enters tapped.
-#[test]
-fn orderly_plaza_is_played_from_the_back_face_and_enters_tapped() {
-    let mut s = five_color_setup(&["Suppression Ray"]);
-    let card = force_new_card_in_hand(&mut s, 0, "Suppression Ray");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    choose(
-        &mut s,
-        |a| matches!(a, Action::PlayLand { object, profile: SpellProfile::BackFace, .. } if *object == card),
-    );
-    let plaza = permanent_named(&s, "Orderly Plaza");
-    assert!(tapped(&s, plaza));
 }
 
 /// Play `front` from hand as its back-face land, untap it, and pay a real
@@ -8111,9 +8063,9 @@ fn back_face_land_pays_each_color(front: &str, land: &str, colors: &str) {
             &mut s,
             |a| matches!(a, Action::PlayLand { object, profile: SpellProfile::BackFace, .. } if *object == card),
         );
-        let plains = permanent_named(&s, land);
-        assert!(tapped(&s, plains), "{land} enters tapped");
-        s.game_mut().state.permanents[plains]
+        let source = permanent_named(&s, land);
+        assert!(tapped(&s, source), "{land} enters tapped");
+        s.game_mut().state.permanents[source]
             .as_mut()
             .unwrap()
             .tapped = false;
@@ -8128,7 +8080,7 @@ fn back_face_land_pays_each_color(front: &str, land: &str, colors: &str) {
         if colors.contains(color) {
             cast_card(&mut s, id);
             settle(&mut s);
-            assert!(tapped(&s, plains), "{land} pays {color}");
+            assert!(tapped(&s, source), "{land} pays {color}");
             assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
         }
     }
@@ -8147,26 +8099,25 @@ fn inundated_archive_pays_blue_or_black_through_its_mana_ability() {
 }
 
 /// Devourer of Destiny's cast trigger resolves before the spell does: the
-/// permanent is exiled while Devourer is still on the stack, and the trigger
-/// still resolves if Devourer is countered in response.
+/// colored permanent is exiled while Devourer is still on the stack.
 #[test]
 fn devourer_of_destiny_trigger_resolves_before_the_spell() {
-    use crate::support::inspect::{now, zone_of};
     let mut s = five_color_setup(&["Devourer of Destiny", "Craw Wurm", "Sol Ring"]);
     s.force_permanent_on_battlefield(0, "Sol Ring");
     let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
     let devourer = crate::support::play::cast_owned(&mut s, "Devourer of Destiny");
     pay_rest(&mut s);
     assert!(s.choose_target(Target::Permanent(wurm)));
-    s.pass_priority();
-    s.pass_priority();
+    resolve_top(&mut s);
     assert!(s.game().state.permanents[wurm].is_none());
     assert_eq!(s.game().state.stack_objects.len(), 1);
     assert_eq!(
-        zone_of(&s, now(&s, devourer)),
+        zone_of(&s, devourer),
         Some(ZoneType::Stack),
         "the spell waits below its trigger"
     );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, devourer), Some(ZoneType::Battlefield));
 }
 
 /// Revealing two Devourers of Destiny from the opening hand puts two triggers
@@ -8181,14 +8132,12 @@ fn two_opening_reveals_of_devourer_of_destiny_give_two_upkeep_triggers() {
         3,
     );
     let (mut orderings, mut looks_after_ordering) = (0, 0);
-    let mut ordered = false;
     for _ in 0..30 {
         match s.action_space().kind {
             ActionSpaceKind::OrderTriggers => {
                 orderings += 1;
-                ordered = true;
             }
-            ActionSpaceKind::LookAndSelect if ordered => looks_after_ordering += 1,
+            ActionSpaceKind::LookAndSelect if orderings > 0 => looks_after_ordering += 1,
             _ => {}
         }
         if s.current_step() == managym::flow::turn::StepKind::Draw {

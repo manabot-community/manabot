@@ -1767,28 +1767,13 @@ fn hall_of_storm_giants_animated_twice_triggers_ward_twice() {
     }
 }
 
-/// Wish resolves and grants a play from outside the game for the turn.
-#[test]
-fn wish_resolves_and_grants_an_outside_the_game_play() {
-    use crate::support::{
-        game::five_color_setup,
-        play::{cast_owned, settle, spend_colorless},
-    };
-    let mut s = five_color_setup(&["Wish"]);
-    cast_owned(&mut s, "Wish");
-    spend_colorless(&mut s);
-    settle(&mut s);
-    let wish = crate::support::inspect::owned_card(&s, 0, "Wish");
-    assert_eq!(zone_of(&s, wish), Some(ZoneType::Graveyard));
-}
-
 /// Wish offers the sideboard's cards only once it resolves, at their normal
 /// costs and timing; the choice is made when playing, not when Wish resolves.
 #[test]
 fn wish_offers_outside_game_plays_at_normal_cost_and_timing() {
     use crate::support::{
-        game::{deck, force_new_card_in_hand},
-        play::cast_card,
+        game::deck,
+        play::{cast_owned, resolve_top},
     };
     use managym::{flow::turn::StepKind, state::player::ManaPayment};
     let mut s = Scenario::with_sideboards(
@@ -1812,9 +1797,9 @@ fn wish_offers_outside_game_plays_at_normal_cost_and_timing() {
     };
     assert_eq!(outside(&s), 0);
     s.set_player_mana_pool(0, "2R");
-    let wish = force_new_card_in_hand(&mut s, 0, "Wish");
-    cast_card(&mut s, wish);
-    crate::support::play::resolve_top(&mut s);
+    let wish = cast_owned(&mut s, "Wish");
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, wish), Some(ZoneType::Graveyard));
     s.set_player_mana_pool(0, "R");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert_eq!(outside(&s), 2, "the land and the Bolt");
@@ -1859,15 +1844,11 @@ fn two_wishes_grant_two_independent_outside_game_plays_that_expire() {
     );
     s.advance_to_active_step(0, StepKind::Main);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    let outside_casts = |s: &Scenario| {
-        s.action_space()
-            .actions
-            .iter()
-            .filter(|a| {
-                matches!(a, Action::CastSpell { object, .. }
-                    if s.game().state.is_outside_game(*object))
-            })
-            .count()
+    let outside_cast = |s: &Scenario| {
+        s.action_space().actions.iter().position(|a| {
+            matches!(a, Action::CastSpell { object, .. }
+                if s.game().state.is_outside_game(*object))
+        })
     };
     for _ in 0..2 {
         s.set_player_mana_pool(0, "2R");
@@ -1877,7 +1858,6 @@ fn two_wishes_grant_two_independent_outside_game_plays_that_expire() {
     }
     s.set_player_mana_pool(0, "RRR");
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(outside_casts(&s) > 0, "both grants are live");
 
     let snapshot = s.snapshot();
     let restored = snapshot.restore(Default::default()).unwrap();
@@ -1897,22 +1877,13 @@ fn two_wishes_grant_two_independent_outside_game_plays_that_expire() {
     );
 
     for _ in 0..2 {
-        assert!(outside_casts(&s) > 0);
-        let bolt = s
-            .action_space()
-            .actions
-            .iter()
-            .position(|a| {
-                matches!(a, Action::CastSpell { object, .. }
-                    if s.game().state.is_outside_game(*object))
-            })
-            .unwrap();
+        let bolt = outside_cast(&s).expect("one play per Wish");
         s.step_action(bolt);
-        crate::support::play::choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
         resolve_top(&mut s);
     }
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert_eq!(outside_casts(&s), 0, "two grants, two plays");
+    assert_eq!(outside_cast(&s), None, "two grants, two plays");
 
     // A single Wish's grant expires at the end of the turn.
     s.set_player_mana_pool(0, "2R");
@@ -1921,5 +1892,5 @@ fn two_wishes_grant_two_independent_outside_game_plays_that_expire() {
     resolve_top(&mut s);
     s.advance_to_active_step(1, StepKind::Main);
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert_eq!(outside_casts(&s), 0, "the grant ended with the turn");
+    assert_eq!(outside_cast(&s), None, "the grant ended with the turn");
 }
