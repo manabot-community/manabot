@@ -282,6 +282,8 @@ def test_set_filters_only_targets_and_includes_reprints(transfer_inventory, offl
     expected["targets"]["abc.island"] = 0
     assert json.loads(offline(*args, "--set", "abc", "--max-family", "3")) == expected
     assert "no built cards in scope" in offline("--set", "bad", status=1)
+    assert "3 cards: 1 of 2 sparse" in offline("--set", "XYZ")
+    assert "no primitive starts with: Nope" in offline("--primitive", "Nope", status=1)
 
 
 def test_transfer_reports_invalid_inputs(transfer_inventory, offline):

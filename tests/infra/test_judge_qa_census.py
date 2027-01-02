@@ -241,6 +241,10 @@ def test_mine_and_check_optional_questions(index_data, monkeypatch, capsys):
     ) == ["q2", "q3"]
     assert mine("--set", "eld", "--card", "The One Ring") == ["q2"]
     assert mine("--set", "LTR", "--set", "eld") == ["q1", "q2", "q3"]
+    for flag, error in [("--card", "no built card named"), ("--set", "printed in")]:
+        monkeypatch.setattr(sys, "argv", ["judge_qa_census.py", "mine", flag, "typo"])
+        assert census.main() == 1
+        assert f"{error}: typo" in capsys.readouterr().err
 
     monkeypatch.setattr(sys, "argv", ["judge_qa_census.py"])
     assert census.main() == 0

@@ -29,3 +29,9 @@ uv run --no-sync python -m pytest tests/infra/test_rulings_census.py -q
 Run real witnesses in the owning card binary. For a ticketed ignore, run that
 test with `--run-ignored only` and confirm the assertion fails for the reason
 on the ticket. Passing the offline guard only proves the reference is valid.
+
+## Offline reports
+
+Walk `rulings_census.py --transfer` and `judge_qa_census.py mine` with a
+misspelled `--primitive`, `--set` or `--card` (exit 1 naming it) and pipe each
+into `head -1` under `pipefail` (exit 141, no traceback). Neither needs a build.

@@ -15,6 +15,7 @@ import math
 import os
 from pathlib import Path
 import re
+import signal
 import sys
 from tempfile import NamedTemporaryFile
 import time
@@ -449,8 +450,10 @@ def classify(
         foundations = column in FOUNDATIONS_COLUMNS
         if not foundations and any(name not in catalog for name in names):
             continue
-        if foundations or column in QUIZ_COLUMNS or any(
-            catalog[name].partition(".")[0] in SETS for name in names
+        if (
+            foundations
+            or column in QUIZ_COLUMNS
+            or any(catalog[name].partition(".")[0] in SETS for name in names)
         ):
             required.add(question.url)
         elif not question.anchor or not names:
@@ -575,8 +578,15 @@ def mine(
 ) -> None:
     candidates, _ = classify(scanned, catalog)
     mined = ledger() if args.unmined else {}
-    cards = {catalog.get(name, name) for name in args.card}
+    cards = set()
+    for name in args.card:
+        if not (key := catalog.get(name_key(name))):
+            raise ValueError(f"no built card named: {name}")
+        cards.add(key)
     prefixes = tuple(f"{code}." for code in args.set)
+    for prefix in prefixes:
+        if not any(key.startswith(prefix) for key in catalog.values()):
+            raise ValueError(f"no built card first printed in: {prefix[:-1]}")
     for url, question in candidates.items():
         if url in mined:
             continue
@@ -606,8 +616,17 @@ def main() -> int:
     downloader.add_argument("--retries", type=int, default=3)
     mining = commands.add_parser("mine")
     mining.add_argument("--unmined", action="store_true")
-    mining.add_argument("--set", action="append", default=[], type=str.lower)
-    mining.add_argument("--card", action="append", default=[], type=name_key)
+    mining.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        type=str.lower,
+        metavar="CODE",
+        help="set of a linked card's first printing",
+    )
+    mining.add_argument(
+        "--card", action="append", default=[], metavar="NAME", help="linked card name"
+    )
     commands.add_parser("check")
     args = parser.parse_args()
     try:
@@ -628,6 +647,8 @@ def main() -> int:
         columns, scanned, current_rules = load_index()
         catalog = catalog_names(ROOT)
         if args.command == "mine":
+            # Exit quietly when a reader such as `head` closes the pipe.
+            signal.signal(signal.SIGPIPE, signal.SIG_DFL)
             mine(scanned, catalog, args)
             return 0
         return int(not check(columns, scanned, catalog, current_rules))

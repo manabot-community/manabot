@@ -11,6 +11,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -334,6 +335,8 @@ def primitive_families(
         # DamageTransform, ReplacementEffect, StaticAbility.
         return name.partition("::")[0], len(families[name]), name
 
+    if prefix and not families:
+        raise ValueError(f"no primitive starts with: {prefix}")
     for name in sorted(families, key=rank):
         if len(families[name]) <= max_family:
             yield name, families[name]
@@ -402,7 +405,9 @@ def fetch(directory: Path) -> tuple[Path, str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--set", action="append", default=[], metavar="CODE")
+    parser.add_argument(
+        "--set", action="append", default=[], metavar="CODE", type=str.lower
+    )
     parser.add_argument(
         "--rulings", type=Path, help="local Scryfall JSONL or JSONL gzip"
     )
@@ -454,4 +459,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # Exit quietly when a reader such as `head` closes the pipe.
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     raise SystemExit(main())
