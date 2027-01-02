@@ -1281,6 +1281,18 @@ property. These checks run outside the engine's normal game loop.
   effect may apply only once (CR 614.5), and a prohibition must leave the
   checkpoint intact with no replacement applied (CR 614.17). Constructed
   boards check precedence (CR 616.1c–g), affected players, and APNAP order.
+- **Priority offers.** At those same boundaries — or at the next `Priority`
+  space when a boundary lands off-priority, such as during opening mulligans —
+  fork up to 4 offered `CastSpell`, `ActivateAbility`, and
+  `ActivateCardAbility` actions on unobserved clones (`Game::fork_unobserved`
+  in `src/conformance/priority_offers.rs`). Each fork takes seeded follow-up
+  choices (up to 16 per fork) until `Priority` returns or the game ends,
+  stepping through cast-time choices, payment entry, and initial payment
+  decisions without mutating the original game. Any `AgentError` or missing or
+  empty non-terminal `ActionSpace` fails the case immediately and writes a
+  schema-v3 `FailureReceipt` whose `error` records the probe `seed`, `step`,
+  offered `action`, follow-up `choice_prefix` (encoded with `CardKeys`), and
+  underlying error.
 
 The ledger omits some event-time characteristics. Combat-hit snapshots need
 matching source appearances and recipients in ledger order. Land-entry and
@@ -1298,8 +1310,24 @@ CARGO_BUILD_JOBS=2 cargo run --locked --manifest-path managym/Cargo.toml --bin s
 
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --profile ci --test-threads 2 --ignore-default-filter \
-  -E 'test(differential) | binary(semantic_conformance_tests)'
+  -E 'test(differential) | test(priority_offers) | binary(semantic_conformance_tests)'
 ```
+
+A passing `fuzz` run prints `fuzzed 32 cases / <commands> commands from seed 24301`.
+When a priority-offer probe fails, `replay` reproduces the exact pre-fork
+priority state and reports the failing offer and follow-up choice prefix:
+
+```bash
+cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+  replay target/semantic-conformance/failures/case-0000-game-<seed>-choice-<seed>.json
+```
+
+```text
+reproduced failure at step 15: priority offer after 16 commands (seed=..., offer_index=0, action={"CastSpell":{...}}, choice_prefix=[{"ChooseTarget":{...}}]): empty non-terminal action space: PayOrNot
+```
+
+After the underlying bug is fixed, the same `replay` command exits non-zero
+with `no longer reproduces`.
 
 ### Native allocator
 
