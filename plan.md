@@ -15,7 +15,7 @@ uv run --no-project python scripts/judge_qa_census.py check && \
 uv run --no-project python scripts/judge_qa_census.py mine --unmined | head -n 5 && \
 uv run --no-project python scripts/rulings_census.py --transfer --primitive DamageTransform && \
 uv run --extra dev python -m pytest tests/infra/test_judge_qa_census.py tests/infra/test_rulings_census.py tests/infra/test_external_census.py -q && \
-/usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=3 \
+/usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=2 \
   perl -e 'alarm 285; exec @ARGV' -- \
   cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 \
     --test rules_tests -E 'test(judge_qa_ledger) | test(external_scenarios_ledger) | test(oracle_rulings_ledger) | test(cr_citations) | test(cr_614_replacement)'
@@ -59,7 +59,7 @@ Plus targeted `managym-cards` nextest runs on every card test root touched by ne
 
 - **Offline-first & fast:** `judge_qa_census.py check/mine` and `rulings_census.py --transfer` perform zero network calls and complete in `< 2s` over the full 7,384-card catalog and 4,307-question index.
 - **No engine/protocol/state surface changes:** No changes to `managym/state/`, `managym/src/`, `cards/data/*.json`, `cards/src/printings/`, observations, replay hashes, `card_frames`, or public Python APIs. 0.4.x compatibility and Engine Budget / Stress States budgets are preserved verbatim.
-- **Host safety:** All Rust builds/tests run sequentially under `/usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=3` with `--test-threads 2` and `perl -e 'alarm 285; exec @ARGV' --` (releasing the lock between commands).
+- **Host safety:** All Rust builds/tests run sequentially under `/usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=2` with `--test-threads 2` and `perl -e 'alarm 285; exec @ARGV' --` (releasing the lock between commands).
 - **Security review:** Not needed (`lf security-review` skipped) — offline local fixtures, test harnesses, and read-only census scripts only; no auth, secrets, network protocols, or untrusted input handling added.
 
 ## What goes
@@ -73,18 +73,13 @@ Plus targeted `managym-cards` nextest runs on every card test root touched by ne
 
 ## Passes
 
-### Pass 1 — Expand `scripts/judge_qa_census.py` to full catalog & mine CR 615.12 / replacement / prevention Q&As (highest risk: face/inset resolution + gate invariants + verifying real engine behavior on new Q&As)
+Pass 1a complete — fc0efbba08 and 5fe7a93ca7 added full-catalog Judge mining/checking and six shield/Ring rows (3761#q2–4, 4235#q1, 4046#q10, 4075#q10). 33 focused pytest checks passed, Ruff and focused rustfmt clean, check has 971 candidates / 76 rows / 895 unmined and 0 missing/stale. Shared external_census.catalog_cards(root) streams the live catalog once, reuse it for transfer. Wall time exceeded 2s under contention (0.68 CPU seconds). Rust deferred after two native lock timeouts.
 
-1. Update `scripts/judge_qa_census.py`:
-   - Add `catalog_names(root)` resolving front face, `back_face`, `inset` names, split halves (`" // "`), and combined `"Front // Secondary"` names (keeping `external_census.catalog_faces` untouched).
-   - Rename `in_scope` to `required(question, names)` (mandatory closed gate: `FOUNDATIONS_COLUMNS`, `QUIZ_COLUMNS`, or `SETS`) and add `candidate(question, names)` = `required` or an anchored question with non-empty `names <= catalog`. `required` must imply `candidate` (3 of today's 70 rows are required without being anchored-and-fully-catalogued).
-   - Update `mine` to print full-catalog `candidate` questions and support `--unmined`, `--set CODE` (repeatable), and `--card NAME` (repeatable; matches any linked card by `name_key`, including insets and split halves). No `--rule` or `--scope` flag.
-   - Update `check` to validate every row in `judge_qa.jsonl` against `candidate` (admitting curated full-catalog rows without marking them stale), enforce zero missing rows for `required`, and print `required: N (...)` in place of `in-scope mined:` plus a `candidates: N, rows M` coverage line. Default missing subcommand to `check`.
-   - Add unit tests in `tests/infra/test_judge_qa_census.py` covering split/adventure autocard resolution, full-catalog `mine` filters (`--unmined`, `--set`, `--card`), `required` implying `candidate`, admitting curated full-catalog rows in `check` while still rejecting unplayable/removed cards, and keeping `test_real_catalog_judge_qa_ledger_is_closed` passing.
-2. Add high-signal CR 615.12, shield-counter, prevention, and CR 614.12 replacement rows to `managym/tests/fixtures/judge_qa.jsonl` (in strict numeric-rule, URL order) with Rust witnesses (reusing existing tests where exact, adding focused witnesses where missing):
-   - CR `615.12`: `3761#q3` (Disciplined Duelist + Bonecrusher Giant // Stomp — unpreventable damage removes shield counter and kills Duelist), `4046#q10` (The One Ring + Questing Beast — combat damage bypasses protection's prevention).
-   - CR `122.1c`: `3761#q2` (Disciplined Duelist shield counter mandatory), `3761#q4` (multiple shield counters vs Murder removes only one), `4235#q1` (Death's Shadow + Titan of Industry — shield counter does not prevent lethal-damage SBA 704.5g).
-   - CR `615.1a` / `615.5` / `615.6`: `3682#q6` (Magma Pummeler 3 counters blocks 5/5 -> deals 3), `3810#q15` (Inkmoth Nexus + Deflecting Palm -> regular life loss, not poison), `4075#q10` (The One Ring prevents Ragavan combat damage trigger), `4344#q6` (Comeuppance prevents and retaliates during combat damage), `4380#q17` / `4383#q12` / `4386#q14` (New Way Forward reflexive trigger draw vs lethal SBA loss).
+### Pass 1b — Remaining prevention and replacement questions
+
+1. Verify the new snc and ltr witnesses and judge_qa_ledger when the shared lock is available (managym-cards --test s_z --test h_l, filter shield and the_one_ring). The current managym/AGENTS.md lock and jobs take precedence. See .lf/scratch/questions.md.
+2. Add the remaining ten rows to managym/tests/fixtures/judge_qa.jsonl with Rust witnesses, using the existing cached article HTML under ~/.cache/managym/judge_qa/cranial_insertion. Keep numeric rule and URL sort. Refresh the example backlog counts in managym/README.md.
+   - CR `615.1a` / `615.5` / `615.6`: `3682#q6` (Magma Pummeler 3 counters blocks 5/5 -> deals 3), `3810#q15` (Inkmoth Nexus + Deflecting Palm -> regular life loss, not poison), `4344#q6` (Comeuppance prevents and retaliates during combat damage), `4380#q17` / `4383#q12` / `4386#q14` (New Way Forward reflexive trigger draw vs lethal SBA loss).
    - CR `614.1a` / `614.12`: `3810#q2` (Murktide Regent + Dress Down, `cites: ["614.12"]`), `4344#q1` (Kaito, Bane of Nightmares + Containment Priest, `cites: ["614.12"]`), `4344#q17` (Walking Ballista + Dress Down, `cites: ["614.12"]`), `4133#q12` (Ojer Axonil + End the Festivities).
 3. Verify `judge_qa_census.py check`, `test_judge_qa_census.py`, `judge_qa_ledger_is_valid`, and every new/referenced Rust witness in debug nextest.
 
@@ -110,13 +105,13 @@ Plus targeted `managym-cards` nextest runs on every card test root touched by ne
 
 ### Pass 4 — Full verification sweep
 
-1. Run `cargo fmt --all -- --check` and targeted `cargo nextest` under `/usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=3` on `rules_tests` (`judge_qa_ledger`, `external_scenarios_ledger`, `oracle_rulings_ledger`, `cr_citations`, `cr_614_replacement`) and all modified `managym-cards` test targets.
+1. Run `cargo fmt --all -- --check` and targeted `cargo nextest` under `/usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=2` on `rules_tests` (`judge_qa_ledger`, `external_scenarios_ledger`, `oracle_rulings_ledger`, `cr_citations`, `cr_614_replacement`) and all modified `managym-cards` test targets.
 2. Run `uv run --extra dev python -m pytest tests/infra/test_judge_qa_census.py tests/infra/test_rulings_census.py tests/infra/test_external_census.py tests/infra/test_context_docs.py tests/infra/test_verify_plan.py -q`.
 3. Run the three census commands (`judge_qa_census.py check`, `judge_qa_census.py mine --unmined`, `rulings_census.py --transfer`, `rulings_census.py` against local/live snapshot if appropriate, and `external_census.py`) and verify clean `git diff` / `git status`.
 
 ## Review targets
 
-Set by the plan-pass concept review (`.lf/scratch/concept-review.html`); all unmet until code exists.
+Set by the plan-pass concept review (`.lf/scratch/concept-review.html`); targets 1 and 2 covered by pass 1a.
 
 1. `scripts/judge_qa_census.py` has `required` and `candidate` and no `in_scope` or `playable`; every `required` question is a `candidate`; `check` passes on the real catalog with all 70 existing rows admitted.
 2. `judge_qa_census.py mine --unmined --card "The One Ring"` prints only unmined questions linking that card; `mine` has no `--rule` or `--scope` flag.

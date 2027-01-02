@@ -1,0 +1,3 @@
+#!/bin/sh
+cd managym || exit 1
+exec /usr/bin/lockf -k -t 45 /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=2 perl -e 'alarm 285; exec @ARGV' -- cargo "$@"

@@ -20,3 +20,5 @@
    - **Chosen:** Default family ceiling of 25 cards (`--max-family N`), sparse threshold fixed at `<= 1` ruling.
    - **Passed over:** An uncapped default (2,124 target lines) and a `--max-rulings` flag.
 
+
+6. **Catalog stream and native checks (implementation pass 1).** The initial two reads exceeded the timing target on the loaded host. Both censuses now share external_census.catalog_cards and face_names. catalog_faces retains its strict XMage behavior. Judge --card compares catalog keys so either half matches combined links. The current managym/AGENTS.md specifies /tmp/manabot-native-build.lock and CARGO_BUILD_JOBS=2, superseding the plan's older lock and job count. Two 45s lock waits timed out. Leave Rust execution to the next pass or CI.
