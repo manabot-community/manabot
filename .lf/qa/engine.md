@@ -26,8 +26,9 @@ Read when the change touches engine rules, action offers, payments, observations
 - Reset `managym.Env(seed=…)` with `GameSetup` and two external seats.
   From the opening hand, call `capture_text_decision(env)`, pick from
   `decision.actions` and call `submit_response(env, decision, action.reference)`.
+  Match `"Keep hand" in action.description` (a mode prefix comes first).
   Log seed, `env.current_agent_index()`, selected description and competing
-  offers. Inspect grouped plans with `env.decision()` and `env.preview`.
+  offers. Inspect plans with `env.decision()` and `env.preview`.
   Play Tea, Earl Grey, Hot in a Mountain deck. Check for one activation then
   a mode prompt. Preview and submit damage, target the opponent and check life
   and battlefield.
