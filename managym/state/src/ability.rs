@@ -3264,6 +3264,9 @@ pub enum ManaTypeSource {
     /// The types this permanent last noted when mana was spent on its linked
     /// ability (CR 607.2a, 106.1b); none until it notes one.
     LastNoted,
+    /// Types the permanent sacrificed to pay this ability could produce
+    /// immediately before it left the battlefield (CR 106.7, 608.2h).
+    PaidCouldProduce,
 }
 
 /// Whose control a moved card enters under, when not the resolving player's.
@@ -8685,6 +8688,13 @@ impl Effect {
     /// values and child instructions it holds.
     fn direct_reads(&self) -> ContextMask {
         match self {
+            Self::AddManaOfType {
+                of: ManaTypeSource::PaidCouldProduce,
+            }
+            | Self::AddManaPerColor {
+                of: Some(ManaTypeSource::PaidCouldProduce),
+                ..
+            } => ContextMask::PAID_COST,
             Self::Train
             | Self::SetClassLevel(_)
             | Self::CumulativeUpkeep { .. }
