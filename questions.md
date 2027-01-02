@@ -22,3 +22,5 @@
 
 
 6. **Catalog stream and native checks (implementation pass 1).** The initial two reads exceeded the timing target on the loaded host. Both censuses now share external_census.catalog_cards and face_names. catalog_faces retains its strict XMage behavior. Judge --card compares catalog keys so either half matches combined links. The current managym/AGENTS.md specifies /tmp/manabot-native-build.lock and CARGO_BUILD_JOBS=2, superseding the plan's older lock and job count. Two 45s lock waits timed out. Leave Rust execution to the next pass or CI.
+
+7. **New Way Forward timing (pass 1b).** Record 4380#q17, 4383#q12 and 4386#q14 under CR 704.3, the rule that puts state-based actions before waiting triggers and applies all losses simultaneously. CR 615.6 explains why prevention triggers the ability. The two draw answers share the six-damage, three-card-library witness. The other combat uses two 5/5 Tolarian Terrors in place of generic Elephant tokens. The choice of a damage source does not target.

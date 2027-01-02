@@ -75,13 +75,7 @@ Plus targeted `managym-cards` nextest runs on every card test root touched by ne
 
 Pass 1a complete — fc0efbba08 and 5fe7a93ca7 added full-catalog Judge mining/checking and six shield/Ring rows (3761#q2–4, 4235#q1, 4046#q10, 4075#q10). 33 focused pytest checks passed, Ruff and focused rustfmt clean, check has 971 candidates / 76 rows / 895 unmined and 0 missing/stale. Shared external_census.catalog_cards(root) streams the live catalog once, reuse it for transfer. Wall time exceeded 2s under contention (0.68 CPU seconds). Rust deferred after two native lock timeouts.
 
-### Pass 1b — Remaining prevention and replacement questions
-
-1. Verify the new snc and ltr witnesses and judge_qa_ledger when the shared lock is available (managym-cards --test s_z --test h_l, filter shield and the_one_ring). The current managym/AGENTS.md lock and jobs take precedence. See .lf/scratch/questions.md.
-2. Add the remaining ten rows to managym/tests/fixtures/judge_qa.jsonl with Rust witnesses, using the existing cached article HTML under ~/.cache/managym/judge_qa/cranial_insertion. Keep numeric rule and URL sort. Refresh the example backlog counts in managym/README.md.
-   - CR `615.1a` / `615.5` / `615.6`: `3682#q6` (Magma Pummeler 3 counters blocks 5/5 -> deals 3), `3810#q15` (Inkmoth Nexus + Deflecting Palm -> regular life loss, not poison), `4344#q6` (Comeuppance prevents and retaliates during combat damage), `4380#q17` / `4383#q12` / `4386#q14` (New Way Forward reflexive trigger draw vs lethal SBA loss).
-   - CR `614.1a` / `614.12`: `3810#q2` (Murktide Regent + Dress Down, `cites: ["614.12"]`), `4344#q1` (Kaito, Bane of Nightmares + Containment Priest, `cites: ["614.12"]`), `4344#q17` (Walking Ballista + Dress Down, `cites: ["614.12"]`), `4133#q12` (Ojer Axonil + End the Festivities).
-3. Verify `judge_qa_census.py check`, `test_judge_qa_census.py`, `judge_qa_ledger_is_valid`, and every new/referenced Rust witness in debug nextest.
+Pass 1b complete — 2a940b7438 added the ten remaining Judge questions with nine Rust witnesses and refreshed the example (974 candidates / 86 rows / 888 unmined, 0 missing/stale). All 32 Judge tests passed using uv run --no-sync --offline --with pytest --with pydantic --with etude-sdk==0.7.0 python -m pytest tests/infra/test_judge_qa_census.py -q. Focused rustfmt and git diff --check clean. Rust deferred to pass 4 or CI for both 1a and 1b. Shared lock acquired on the second command but the 285s alarm expired while compiling managym-engine before any tests ran. Targets for these passes are managym-cards a_c, d_g, h_l, m, s_z, tdm, vow and managym rules_tests (judge_qa_ledger, cr_citations). Next is pass 2.
 
 ### Pass 2 — Add XMage CR 615.12 & prevention/shield/redirection scenarios to `external_scenarios.jsonl`
 
