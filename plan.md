@@ -2,6 +2,8 @@
 
 ## Review targets
 
+**Pass 8 progress (card-implement):** targets 1–3 DONE and committed (TappedThisWay enum order/gating/hash/projection/rebind + engine witness `suppression_ray_tapped_this_way_reaches_every_projection_and_the_digest`; Disciple of Freyalise `Departed` + witnesses + ruling 8b84b43cef26 relinked; `PlayScope::OutsideGame` in deps.rs/content_pack.rs + `input_wish_projects_the_sideboard_to_its_owner_only` + afr `two_wishes_grant_two_independent_outside_game_plays_that_expire`). Remaining for next pass: ALL of target 4 (mom.wrenns_resolve, gtc.skullcrack, Orderly Plaza/Inundated Archive mana, zen.goblin_guide visibility, nph.surgical_extraction, mh2.foundation_breaker + ruling 12049a8e23ba wording), then rebuild extension, ruling/printing/coverage censuses, fmt, clippy, Python handoff suites, and record the tested SHA. Note: suspended-decision edges (`tapped`) only project to the acting seat.
+
 Concrete blockers from `card-review` pass 1 (all must hold before advancing):
 
 1. **Finish `ObjectSelector::TappedThisWay` / `FrameResults.tapped` across hashing, projection, rebinding, and enum order (`Suppression Ray // Orderly Plaza`):**
