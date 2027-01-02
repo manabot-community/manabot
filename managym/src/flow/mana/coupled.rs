@@ -451,7 +451,8 @@ impl<'a> CoupledPayment<'a> {
         if self.has_auxiliary_costs_or_sources()
             || model.life_colors != 0
             || game.life_to_mana_permission(self.player).is_some()
-            || !Self::closed_board(game)
+            || game.functioning_command_objects(None).next().is_some()
+            || !game.state.delayed_triggers.is_empty()
             || !game.state.effects.is_empty()
         {
             return None;
@@ -470,6 +471,12 @@ impl<'a> CoupledPayment<'a> {
             for replacement in &object.replacement_effects {
                 profile.add_replacement(replacement);
             }
+            // CR 610.3. A linked card can return during payment only if
+            // the source leaves. Check that source like a land-type supplier.
+            let mut must_stay =
+                game.state.exile_links.iter().any(|link| {
+                    link.source == permanent.object && link.returns_when_source_leaves()
+                });
             // Inspect underlying rules too. A suppressed grant or an ability
             // removal must not become active after a sacrifice.
             for ability in &object.statics {
@@ -491,23 +498,19 @@ impl<'a> CoupledPayment<'a> {
                                 .iter()
                                 .all(|m| matches!(m, RemoveTypes(_) | AddSubtypes(_))) => {}
                     StaticAbility::SetsLandType(set) => {
-                        if set.condition.is_some()
-                            || !set.predicate.only_type_line_and_colors()
-                            || view.is_land()
-                            || view.activated_abilities.iter().any(|a| {
-                                a.mana_parts().is_some_and(|(_, suffix)| {
-                                    a.source_departure().is_some() || !suffix.is_empty()
-                                })
-                            })
-                        {
+                        if set.condition.is_some() || !set.predicate.only_type_line_and_colors() {
                             return None;
                         }
+                        must_stay = true;
                     }
                     _ => profile.add_static(ability),
                 }
             }
             if permanent.controller != self.player {
                 continue;
+            }
+            if must_stay && view.is_land() {
+                return None;
             }
             if view.is_land() && !view.triggered_abilities.is_empty() {
                 // Ordinary triggers wait until priority. Keep their sources
@@ -519,7 +522,8 @@ impl<'a> CoupledPayment<'a> {
                 let Some((output, suffix)) = a.mana_parts() else {
                     continue;
                 };
-                if !a.restrictions.is_none()
+                if (must_stay && (a.source_departure().is_some() || !suffix.is_empty()))
+                    || !a.restrictions.is_none()
                     || !a.cost_modifications.is_empty()
                     || a.mana_cost.x != 0
                     || a.mana_cost.mana_value != 0
@@ -699,13 +703,6 @@ impl<'a> CoupledPayment<'a> {
             && self.fixed_sources(self.game, |ability| ability.mana_parts().is_none())
     }
 
-    fn closed_board(game: &Game) -> bool {
-        game.functioning_command_objects(None).next().is_none()
-            && game.state.delayed_triggers.is_empty()
-            // CR 610.3. A sacrifice can return an untapped mana source.
-            && !game.state.exile_links.iter().any(|link| link.returns_when_source_leaves())
-    }
-
     /// Inspect the underlying rules on both seats, including grants and mana
     /// abilities that are inactive now. Each permitted static leaves mana
     /// production, control and the set of eligible taps unchanged during payment.
@@ -714,7 +711,14 @@ impl<'a> CoupledPayment<'a> {
         game: &Game,
         allows: impl Fn(&ActivatedAbilityDefinition) -> bool,
     ) -> bool {
-        if !Self::closed_board(game) {
+        if game.functioning_command_objects(None).next().is_some()
+            || !game.state.delayed_triggers.is_empty()
+            || game
+                .state
+                .exile_links
+                .iter()
+                .any(|link| link.returns_when_source_leaves())
+        {
             return false;
         }
         let mut profile = PaymentProfileBuilder::default();

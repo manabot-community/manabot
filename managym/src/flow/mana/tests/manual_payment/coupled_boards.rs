@@ -5942,6 +5942,50 @@ fn squandered_resources_can_pay_after_the_land_type_supplier_sacrifices_itself()
 }
 
 #[test]
+fn squandered_resources_counts_an_exile_return_only_if_its_source_can_leave() {
+    use crate::flow::trigger::ExileReturn;
+    use crate::state::ability::AbilitySet;
+
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        for linked_land in [false, true] {
+            let mut game = payment_game(
+                507,
+                [
+                    ("Forest", 25),
+                    ("Lotus Petal", 12),
+                    ("Static Prison", 1),
+                    ("Squandered Resources", 1),
+                    ("Predator Ooze", 1),
+                ],
+            );
+            game.keep_opening_hands();
+            game.mana_payment[0] = mode;
+            let spell = only_card_in_main(&mut game, PAYER, "Predator Ooze");
+            let resources = put(&mut game, "Squandered Resources");
+            let forest = put(&mut game, "Forest");
+            let prison = put(&mut game, "Static Prison");
+            // Tap and sacrifice supply GG. A third green requires the
+            // exiled Petal to return before payment ends.
+            let source = game
+                .live_permanent(if linked_land { forest } else { prison })
+                .object;
+            let card = put_in_graveyard(&mut game, "Lotus Petal");
+            let exiled = game.move_object(card, ZoneType::Exile);
+            let ability_set = AbilitySet::Printed(game.state[source].definition_id);
+            game.state.link_exile(
+                source,
+                ability_set,
+                exiled,
+                ExileReturn::UntilSourceLeaves {
+                    to: ZoneType::Battlefield,
+                },
+            );
+            compare_color_offers(&mut game, resources, spell, linked_land, mode);
+        }
+    }
+}
+
+#[test]
 fn squandered_resources_counts_one_sacrifice_per_city_not_per_color() {
     for mode in [ManaPayment::Auto, ManaPayment::Manual] {
         let mut game = payment_game(
