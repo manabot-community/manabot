@@ -1,6 +1,8 @@
 import gzip
 import hashlib
 import json
+import re
+import sys
 
 import pytest
 
@@ -197,3 +199,171 @@ def test_zero_ruling_shard_allows_unsorted_rows_and_rejects_duplicates(inventory
         ValueError, match=r"abc\.none\.txt:3: duplicate zero-ruling card"
     ):
         check()
+
+
+@pytest.fixture
+def offline(monkeypatch, capsys):
+    def report(*args, status=0):
+        monkeypatch.setattr(sys, "argv", ["rulings_census.py", "--transfer", *args])
+        assert census.main() == status
+        output = capsys.readouterr()
+        if status:
+            assert not output.out
+            return output.err
+        assert not output.err
+        return output.out
+
+    monkeypatch.setattr(census, "fetch", lambda _: pytest.fail("Scryfall download"))
+    return report
+
+
+@pytest.fixture
+def transfer_inventory(inventory, tmp_path, monkeypatch):
+    monkeypatch.setattr(census, "ROOT", tmp_path)
+    write, write_ledger, _, bolt, other = inventory
+    write_ledger(
+        bolt,
+        dict(bolt, ruling_hash="123456789abc", summary="Damage still counts."),
+        other,
+    )
+    damage = {"replace": "ModifyDamage", "transform": {"PreventAndAddCounters": {}}}
+    static = {
+        "static": "Continuous",
+        "modifications": [{"Replacement": damage}, "BecomeCreature"],
+    }
+    temporary = {
+        "effect": "ApplyContinuous",
+        "modification": {"Replacement": "Regenerate"},
+    }
+    data = "managym/cards/data"
+    write(
+        f"{data}/abc.json",
+        json.dumps(
+            [
+                {"key": "abc.bolt", "statics": [static]},
+                {
+                    "key": "abc.island",
+                    "back_face": {
+                        "replacement_effects": [
+                            {"replace": "ActiveIf", "effect": damage},
+                        ],
+                        "abilities": [
+                            {"Activated": {"program": [temporary, temporary]}}
+                        ],
+                    },
+                },
+                {"key": "abc.new_mechanic", "statics": ["CantBeCountered"]},
+            ]
+        ),
+    )
+    write(
+        f"{data}/xyz.json",
+        json.dumps(
+            [
+                {
+                    "key": "xyz.other",
+                    "replacement_effects": [
+                        {"replace": "ModifyDamage", "transform": {"PreventAndMill": {}}}
+                    ],
+                }
+            ]
+        ),
+    )
+    write(
+        f"{data}/tokens.json", json.dumps([{"key": "token.copy", "statics": [static]}])
+    )
+    return write
+
+
+def test_transfer_ranks_shared_shapes_and_counts_cards_once(
+    transfer_inventory, offline
+):
+    output = offline()
+    assert [line for line in output.splitlines() if not line.startswith(" ")] == [
+        "DamageTransform::PreventAndAddCounters (2 cards: 1 sparse, 1 cousin)",
+        "DamageTransform::PreventWithSideEffect (3 cards: 2 sparse, 1 cousin)",
+        "ReplacementEffect::ModifyDamage (3 cards: 2 sparse, 1 cousin)",
+        "StaticAbility::Continuous/Replacement (2 cards: 1 sparse, 1 cousin)",
+    ]
+    assert "    abc.island (none)" in output
+    assert "    xyz.other (1 ruling)" in output
+    assert "    abc.bolt (2 rulings)\n      - The object is a spell." in output
+
+
+def test_set_filters_only_targets_and_includes_reprints(transfer_inventory, offline):
+    args = "--json", "--primitive", "DamageTransform::PreventWith"
+    expected = {
+        "primitive": "DamageTransform::PreventWithSideEffect",
+        "family_size": 3,
+        "targets": {"xyz.other": 1},
+        "cousins": {"abc.bolt": ["The object is a spell.", "Damage still counts."]},
+    }
+    assert json.loads(offline(*args, "--set", "xyz")) == expected
+    assert "3 cards: 1 of 2 sparse, 1 cousin" in offline("--set", "xyz")
+    assert offline(*args, "--set", "xyz", "--max-family", "2") == ""
+    expected["targets"]["abc.island"] = 0
+    assert json.loads(offline(*args, "--set", "abc", "--max-family", "3")) == expected
+    assert "no built cards in scope" in offline("--set", "bad", status=1)
+
+
+def test_transfer_reports_invalid_inputs(transfer_inventory, offline):
+    write = transfer_inventory
+    write("managym/cards/data/abc.json", "{broken}")
+    assert "Expecting property name" in offline(status=1)
+    write(census.LEDGER / "abc.none.txt", "abc.bolt\n")
+    assert "abc.bolt: listed as zero-ruling" in offline(status=1)
+    write(census.LEDGER / "abc.none.txt", "xyz.other\n")
+    assert "abc.none.txt:1: misplaced card" in offline(status=1)
+
+
+def test_primitives_resolve_unit_and_newtype_variants_in_granted_abilities():
+    card = {
+        "statics": ["CantBeCountered", {"Ward": {"Mana": "{1}"}}],
+        "replacement_effects": ["EntersPrepared", {"EntersTappedUnless": {}}],
+        "program": [
+            {
+                "effect": "ApplyContinuous",
+                "modification": {"Replacement": "Regenerate"},
+            },
+            {
+                "effect": "ApplyContinuous",
+                "modification": {"GrantStatic": {"Plot": {}}},
+            },
+        ],
+    }
+    assert set(census.primitives(card)) == {
+        "StaticAbility::CantBeCountered",
+        "StaticAbility::Ward",
+        "ReplacementEffect::EntersPrepared",
+        "ReplacementEffect::EntersTappedUnless",
+        "StaticAbility::Continuous/Replacement",
+        "ReplacementEffect::Regenerate",
+        "StaticAbility::Continuous/GrantStatic",
+        "StaticAbility::Plot",
+    }
+
+
+def test_prevention_family_matches_unpreventable_damage_in_rust():
+    source = (census.ROOT / "managym/state/src/card.rs").read_text("utf-8")
+    body = source.split("fn applies_when_unpreventable(", 1)[1].split("\n    }", 1)[0]
+    arms = re.findall(r"(Self::.*?)(?:=>\s*(true|false))", body, re.DOTALL)
+    assert census.PREVENT_WITH_SIDE_EFFECT == {
+        variant
+        for patterns, result in arms
+        if result == "true"
+        for variant in re.findall(r"Self::(Prevent\w*)", patterns)
+    }
+
+
+def test_real_catalog_transfers_unpreventable_damage_rulings(offline):
+    families = [json.loads(line) for line in offline("--json").splitlines()]
+    assert all(row["family_size"] <= 25 for row in families)
+    by_name = {row["primitive"]: row for row in families}
+    family = by_name["DamageTransform::PreventWithSideEffect"]
+    assert family["targets"].items() >= {
+        ("spm.anti_venom_horrifying_healer", 0),
+        ("vow.magma_pummeler", 1),
+        ("dsk.the_mindskinner", 1),
+    }
+    for card in ("m21.nine_lives", "thb.polukranos_unchained"):
+        assert any("prevent" in summary for summary in family["cousins"][card])

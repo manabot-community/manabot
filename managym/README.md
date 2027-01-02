@@ -985,14 +985,20 @@ DamageTransform::PreventWithSideEffect (5 cards: 3 sparse, 2 cousins)
 The report extracts `DamageTransform::*`,
 `DamageTransform::PreventWithSideEffect` (`PreventAndAddCounters`,
 `PreventAndRemoveCounters`, `PreventAndMill`), `ReplacementEffect::*`, and
-`StaticAbility::*` (including `StaticAbility::Continuous/<Modification>`) from
-card definitions, ranking `DamageTransform` first, then `ReplacementEffect`,
-then `StaticAbility`, smallest family first. Families larger than 25 cards are
-omitted by default so broad primitives such as `ModifyPt` stay out of the
-report; override the cap with `--max-family N`. Repeat `--set <set>` to narrow
-targets to a card batch (including reprints, matching the audit scope) while
-keeping cousins and family sizes from the full catalog, filter primitive names
-with `--primitive PREFIX`, or pass `--json` for one JSON object per family.
+`StaticAbility::*` from card definitions. The
+`StaticAbility::Continuous/<Modification>` families include matching
+`ApplyContinuous` effects from spells and abilities. The report lists damage
+transforms first, then replacements, then static abilities, with the smallest
+families first in each group.
+
+Families larger than 25 cards are omitted by default so broad primitives such
+as `ModifyPt` stay out of the report. Override the cap with `--max-family N`.
+Repeat `--set <set>` to narrow targets to a card batch (including reprints)
+while keeping cousins and family sizes from the full catalog. Filter names
+with `--primitive PREFIX`. With `--json`, each line gives the `primitive`,
+`family_size`, `targets` mapping card keys to ruling counts, and `cousins`
+mapping card keys to lists of ruling summaries. Check each summary for
+relevance to the shared ability.
 
 ```bash
 uv run --no-project python scripts/rulings_census.py --transfer --set <set>
