@@ -689,6 +689,37 @@ fn forests(count: usize) -> PaymentModel<'static> {
 }
 
 #[test]
+fn painland_feasibility_preserves_the_ordered_auto_witness() {
+    let mut tap = tapping_ability(vec![Mana::parse("W"), Mana::parse("R")]);
+    tap.life_delta = -1;
+    tap.facts.life = true;
+    let mut model = forests(0);
+    model.life = life_budget(1);
+    model.sources = Arc::new(
+        (0..5)
+            .map(|id| source(id, Some("C"), vec![tap.clone()]))
+            .collect(),
+    );
+    let pool = Mana::default();
+    let owed = [pay("1WR")];
+    let problem = model.problem(&pool, &owed);
+    SEARCHED.with(|s| s.set(0));
+    assert!(problem.is_feasible());
+    assert_eq!(SEARCHED.with(|s| s.get()), 0);
+    // A minimum assignment would leave two lands untapped, changing replay state.
+    let path = model
+        .search(pool.clone(), owed.to_vec(), SourcePolicy::All)
+        .unwrap();
+    assert_eq!(
+        path.iter()
+            .filter(|step| matches!(step, PaymentStep::Fixed(_)))
+            .count(),
+        3
+    );
+    assert_eq!(problem.projected_plan(), Some(path));
+}
+
+#[test]
 fn painland_modes_apply_damage_once_before_a_later_life_payment() {
     let search = |life, delta, cost, fee: u32| {
         let mut tap = tapping_ability(vec![Mana::parse("W"), Mana::parse("R")]);
@@ -696,11 +727,13 @@ fn painland_modes_apply_damage_once_before_a_later_life_payment() {
         let mut model = forests(0);
         model.life = life_budget(life);
         model.sources = Arc::new(vec![source(0, None, vec![tap])]);
-        model.search(
-            Mana::default(),
-            Obligation::mana_and_life(&ManaCost::parse(cost), fee.into()),
-            SourcePolicy::All,
-        )
+        let owed = Obligation::mana_and_life(&ManaCost::parse(cost), fee.into());
+        let pool = Mana::default();
+        let problem = model.problem(&pool, &owed);
+        let path = model.search(pool.clone(), owed.clone(), SourcePolicy::All);
+        assert_eq!(problem.is_feasible(), path.is_some());
+        assert_eq!(problem.projected_plan(), path);
+        path
     };
     let witness = |mode| {
         Some(vec![

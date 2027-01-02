@@ -695,3 +695,59 @@ fn cant_spend_mana_requires_both_convoke_and_delve() {
         );
     }
 }
+
+#[test]
+fn painland_units_share_a_tap_and_defer_life_payments() {
+    let mut tap = tapping_ability(vec![Mana::parse("W"), Mana::parse("R")]);
+    tap.facts.life = true;
+    tap.life_delta = -1;
+    let board = [source(0, Some("C"), vec![tap.clone()])];
+    let pool = Mana::default();
+    let index = SupplyIndex::all(&board);
+    let payable = |costs: &[Obligation]| {
+        let demand = Demand::new(life_budget(1), costs, SourcePolicy::All, 0).unwrap();
+        index.payable(&pool, &demand, [None; 3], None)
+    };
+    assert_eq!(payable(&[cost("R")]), Some(true));
+    assert_eq!(payable(&[cost("WR")]), Some(false));
+    assert_eq!(payable(&[cost("{R/P}")]), None);
+    assert_eq!(payable(&[cost("W"), Obligation::PayLife(1.into())]), None);
+    assert_eq!(
+        payable(&[
+            cost("R"),
+            Obligation::Output {
+                choices: vec![Mana::parse("U")].into(),
+                life_cost: 1.into(),
+                life_delta: 0,
+            }
+        ]),
+        None
+    );
+
+    let generic = [cost("1")];
+    let demand = Demand::new(life_budget(1), &generic, SourcePolicy::All, 0).unwrap();
+    assert_eq!(
+        index.plan(&board, &pool, &demand),
+        Some(Some(vec![
+            PaymentStep::Fixed(PermanentId(0)),
+            PaymentStep::Spend
+        ]))
+    );
+
+    // Damage prevention leaves the life effect in the activation facts.
+    tap.life_delta = 0;
+    let mut land = source(0, None, vec![tap]);
+    let red = [cost("R")];
+    let demand = Demand::new(life_budget(1), &red, SourcePolicy::All, 0).unwrap();
+    let index = SupplyIndex::all(std::slice::from_ref(&land));
+    assert_eq!(index.payable(&pool, &demand, [None; 3], None), Some(true));
+    let mut filter = tapping_ability(vec![Mana::parse("R")]);
+    filter.cost = ManaCost::parse("1");
+    land.abilities.push(filter);
+    let blue = [cost("U")];
+    let demand = Demand::new(life_budget(1), &blue, SourcePolicy::All, 0).unwrap();
+    assert_eq!(
+        SupplyIndex::all(&[land]).payable(&pool, &demand, [None; 3], None),
+        None
+    );
+}
