@@ -1,5 +1,39 @@
 # Task 5cab2c — MTGO Modern 4 (22 cards)
 
+## Review targets
+
+Concrete blockers from `card-review` pass 1 (all must hold before advancing):
+
+1. **Finish `ObjectSelector::TappedThisWay` / `FrameResults.tapped` across hashing, projection, rebinding, and enum order (`Suppression Ray // Orderly Plaza`):**
+   - Append `ObjectSelector::TappedThisWay` at the end of `enum ObjectSelector` in `managym/state/src/ability.rs` (after `GraveyardTopMatching`) instead of mid-enum between `DamagedThisWay` and `DrawnThisTurn`.
+   - Gate recording `frame.results_mut().tapped` in `Effect::Tap` (`managym/src/flow/resolution.rs`) on `reads_tapped_this_way(frame)` (same `queue_reads` pattern as `reads_damaged_players` in `decision.rs:1199`) so unrelated `Tap` instructions neither allocate `FrameResults` nor perturb existing digests/projections.
+   - Hash `tapped: &'a Vec<ObjectId>` (with `#[serde(skip_serializing_if = "Vec::is_empty")]` and `exact`) in `CanonicalFrame` (`managym/src/state/hash/frame.rs`), alongside `damaged` and `counters_put_on`.
+   - Project `results.tapped` in `managym/src/agent/effect_execution.rs` (`field::TAPPED` alongside `field::DAMAGED`, emitting `out.objects(field::TAPPED, &results.tapped)`) AND in `managym/src/policy_input/execution.rs` (`resolving_node`, emitting `self.object_edge(node, object, answer(AnswerLabel::Tapped))` when `!frame.results().tapped.is_empty()`).
+   - Rebind `results.tapped` in `managym/src/flow/selection_sampling.rs:1281` alongside `results.damaged`.
+   - Add a directed witness verifying that at `Suppression Ray`'s energy-payment choice (`ChooseEntryValue`): (a) `PolicyInput` (both `card_frames` settings) and `text_observation` distinguish freshly-tapped creatures from already-tapped creatures, (b) two paused states with different tapped-this-way creatures have distinct `state_digest`, and (c) fork and replay preserve the exact stun-selection offers and outcome.
+2. **Fix `mh3.disciple_of_freyalise` to read `Departed` last-known power (CR 608.2h, 400.7):**
+   - Change `{"effect": "Remember", "what": "Moved"}` in `managym/cards/data/mh3.json` (`mh3.disciple_of_freyalise`) to `{"effect": "Remember", "what": "Departed"}` (matching `otj.the_gitrog_ravenous_ride`).
+   - Add a directed Rust witness in `managym/cards/tests/cards/mh3.rs` sacrificing a pumped creature (e.g., `+3/+3` or `+1/+1` counters) and a creature token (plus declining the optional sacrifice), and point Oracle ruling `8b84b43cef26` in `managym/tests/fixtures/oracle_rulings/mh3.jsonl` to that witness.
+3. **Include `PlayScope::OutsideGame` in `accesses_outside_game` and complete `afr.wish` outward-contract witnesses:**
+   - Set `self.accesses_outside_game = true` when visiting `PlayScope::OutsideGame` in `managym/src/compiler/deps.rs` and include `"PlayScope::OutsideGame"` in `outside_game_access_matches_the_catalog_programs` in `managym/src/cards/content_pack.rs`.
+   - Add a directed Rust witness in `managym/cards/tests/cards/afr.rs` proving: (a) owner's `PolicyInput` (both `card_frames`) exposes remaining sideboard counts while `Wish` is in hand/deck while opponent's `Observation`/`PolicyInput` leaks zero unplayed sideboard cards, (b) two resolved `Wish`es grant two independent outside-game plays and expire at end of turn, and (c) fork/cold restore keep unplayed sideboard cards outside the game.
+4. **Tighten loose ruling witnesses and missing card-contract checks (and record exact handoff commit):**
+   - `mom.wrenns_resolve` (`mom.rs`): verify unplayed exiled cards remain in exile after end of your next turn (`3f14679cf720`) and obey normal timing/cost rules (`5885b098302e`).
+   - `gtc.skullcrack` (`gtc.rs`): add a life-gain replacement witness for `0e0887b839b5` and a damage-prevention override witness (e.g., `Skullcrack` overriding `Surge of Salvation`).
+   - `mh3.suppression_ray` (`Orderly Plaza`) and `mh3.waterlogged_teachings` (`Inundated Archive`): verify paying real `{W}`/`{U}` and `{U}`/`{B}` costs through their `ChooseOne` mana abilities.
+   - `zen.goblin_guide` (`zen.rs`): verify a revealed nonland card on top of the opponent's library is visible in the attacker's `Observation` / `PolicyInput`.
+   - `nph.surgical_extraction` (`nph.rs`): verify hand-reveal privacy (searcher sees opponent's hand), target-departure fizzle (no search/shuffle), and split/MDFC name matching.
+   - `mh2.foundation_breaker` (`mh2.rs`, `mh2.jsonl`): fix ruling `12049a8e23ba` summary wording ("enter/destroy trigger", not "damage trigger") and verify declining the optional destroy.
+   - Re-run all card-batch handoff checks (rebuild extension, Rust handoff suites under locks, `cargo fmt --check`, `cargo clippy --workspace --all-targets`, Python handoff suites) and record the exact tested commit SHA in `plan.md`.
+
+## Deferred findings
+
+Below-bar items recorded for `ship-review` (do not block this batch):
+
+- **`choose_value_scope` result inheritance (`managym/src/flow/decision.rs:975`):** Currently copies only `results.tapped` into the child scope, while `select_scope` copies `moved`/`moved_from`/`counters_put_on`. No current card reads another `FrameResults` field inside `ChooseValue`; unify result inheritance across child scopes when a second caller needs it (~20 lines).
+- **`search_and_exile_named` `LibrarySearched` event (`managym/src/flow/resolution.rs:3279`):** Emits `GameEvent::LibrarySearched` only when `player == owner` (pre-existing behavior shared with `woe.the_end`). Changing it affects opponent-search triggers and differential conformance seat tracking; track separately rather than shifting `The End` silently here.
+- **`ltr.boromir_warden_of_the_tower` Ring `needs` slugs (`7c71249348f8`, `cc0fe07a7b55`):** Matches existing catalog convention (`ltr.samwise_the_stouthearted`); separate mechanic follow-up.
+
 Modern 95% MTGO-winning full-75 batch 4 of 5. Reconciled against `main` (`7abfaf37455f4fe933f12860ba15f53ea74c52c0`): **0 of 22** assigned Oracle IDs are currently in `managym/cards/data/` or `managym/cards/src/printings/`. None appear in `.lf/wave/coverage/review.jsonl`. All 22 are unblocked and require **zero cross-engine refactors**: **20 cards** compose purely over existing primitives (plus 1 new printed token `token.bird_2_2_u_flying`), **1 card** (`Suppression Ray // Orderly Plaza`) needs one local `ObjectSelector::TappedThisWay` primitive, and **1 card** (`Surgical Extraction`) needs a 3-line `PlayerSelector::TargetOwner` fix for off-battlefield card targets.
 
 ## Host, Build Lock, and Validation Constraints
