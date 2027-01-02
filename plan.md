@@ -5,6 +5,8 @@ Base commit audited: `d6939112e` (`origin/main`). All 22 Oracle IDs are currentl
 
 ## Review targets
 
+**Progress (pass 26):** target 7 complete (avr 272b fizzle witness, csp Commandeer relative/noncreature/creature-reject, eld Irencrag castOnStack, mh2 Charmaw+Pool already witnessed; commit 9bc2451e2). Target 8: coverage report (22 ready, 0 problems), rulings_census clean, rules_tests oracle_rulings ok, printings current. Deferred to CI: npm academy check, full clippy, test_text_observation.py, test_check_scryfall.py.
+
 **Progress (pass 25):** target 7 bok (f471 X-in-hand, Fire // Ice pitch, stack MV 3), avr Cloudshift 1ba5 control persists, chk Desperate Ritual splice done and committed. Still open: avr 272bb829edb2 (blink fizzles targeting spell), csp Commandeer (861301887f8a, 4058cb7c110f; noncreature steal/creature reject), eld Irencrag castOnStack, mh2 Charmaw+Reflecting Pool witness; then 8.
 
 **Progress (pass 24):** target 7 mh2 ruling 97e2df5967d7 -> tested (committed). Still open in 7: bok Disrupting Shoal witnesses (f471aa625b44, 69f4791f0515, XMage X/Fire//Ice), avr Cloudshift (1ba5661908d9, 272bb829edb2), csp Commandeer (861301887f8a, 4058cb7c110f), eld Irencrag castOnStack, chk Desperate Ritual splice, Obsidian Charmaw + Reflecting Pool witness; then 8.

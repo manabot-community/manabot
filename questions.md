@@ -1,1 +1,2 @@
 - could_produce on a predicate: evaluated on live battlefield permanents only; indirect sources (Reflecting Pool) resolved via the completed layer board, and an indirect source's own predicate may not itself read could_produce (no card does). Chose simplest; revisit if such a card appears.
+- printings refresh touches only unrelated cn2/eoe (Scryfall drift); reverted, batch printings are current.
