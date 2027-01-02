@@ -1703,7 +1703,7 @@
         "up_to": 2
       }
     },
-    "text_box": "Choose two —\n• Target player creates X 0/1 colorless Eldrazi Spawn creature tokens. They have \"Sacrifice this token: Add {C}.\"\n• Target player scries X, then draws a card.\n• Exile target creature with mana value X or less.\n• Exile up to X target cards from graveyards."
+    "text_box": "Choose two —\n• Target player creates X 0/1 colorless Eldrazi Spawn creature tokens with \"Sacrifice this token: Add {C}.\"\n• Target player scries X, then draws a card.\n• Exile target creature with mana value X or less.\n• Exile up to X target cards from graveyards."
   },
   {
     "key": "mh3.legion_leadership",
@@ -1740,7 +1740,7 @@
         ]
       }
     ],
-    "text_box": "Double target creature's power until end of turn. It gains first strike until end of turn.",
+    "text_box": "Until end of turn, double target creature's power and it gains first strike.",
     "modal_back": true,
     "back_face": {
       "name": "Legion Stronghold",

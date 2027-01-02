@@ -846,12 +846,12 @@
     "scryfall_id": "780e1bf1-e392-40f2-9e84-764dedc5fcd4",
     "name": "March of Reckless Joy",
     "mana_cost": "{X}{R}",
-    "types": ["Sorcery"],
+    "types": ["Instant"],
     "additional_costs": [{"AnyNumber": {"cost": "ExileFromHand", "colors_any": ["Red"]}}],
     "spell_effects": [
       {
         "effect": "Move",
-        "what": {"LibraryTop": {"value": "Arithmetic", "op": "Add", "left": "X", "right": 1}},
+        "what": {"LibraryTop": "X"},
         "to": "Exile"
       },
       {
@@ -879,7 +879,7 @@
         }
       }
     ],
-    "text_box": "As an additional cost to cast this spell, you may exile any number of red cards from your hand. This spell costs {2} less to cast for each card exiled this way.\nExile the top X plus one cards of your library. Until the end of your next turn, you may play up to two of those cards."
+    "text_box": "As an additional cost to cast this spell, you may exile any number of red cards from your hand. This spell costs {2} less to cast for each card exiled this way.\nExile the top X cards of your library. You may play up to two of those cards until the end of your next turn."
   },
   {
     "key": "neo.march_of_wretched_sorrow",

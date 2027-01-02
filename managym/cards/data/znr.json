@@ -180,7 +180,7 @@
       },
       {"effect": "DrawCards", "count": 1}
     ],
-    "text_box": "Destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle. You draw a card."
+    "text_box": "Destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle.\nDraw a card."
   },
   {
     "key": "znr.crawling_barrens",
@@ -244,7 +244,7 @@
         "duration": "UntilYourNextTurn"
       }
     ],
-    "text_box": "Create two 4/4 white Angel Warrior creature tokens with flying and vigilance. Non-Angel creatures you control gain indestructible until your next turn.",
+    "text_box": "Create two 4/4 white Angel Warrior creature tokens with flying. Non-Angel creatures you control gain indestructible until your next turn.",
     "modal_back": true,
     "back_face": {
       "name": "Emeria, Shattered Skyclave",

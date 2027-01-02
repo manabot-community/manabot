@@ -1714,6 +1714,7 @@ fn emerias_call_protects_non_angels_only() {
     assert_eq!(angels.len(), 2);
     for angel in angels {
         assert!(keywords(&s, angel).has(Keyword::Flying));
+        assert!(!keywords(&s, angel).has(Keyword::Vigilance));
         assert!(!keywords(&s, angel).has(Keyword::Indestructible));
     }
 }

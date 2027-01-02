@@ -2943,7 +2943,7 @@ fn cast_exiled(s: &mut Scenario, card: ObjectId, pool: &str) {
 fn march_of_reckless_joy_allows_two_plays_of_the_exiled_cards() {
     use crate::support::inspect::zone_of;
     let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Savannah Lions"]);
-    let lions = resolve_reckless_joy(&mut s, 2, &["Savannah Lions"; 3]);
+    let lions = resolve_reckless_joy(&mut s, 3, &["Savannah Lions"; 3]);
     s.assert_zone_size(0, ZoneType::Exile, 3);
     for card in &lions {
         assert!(castable_with_pool(&mut s, "W", *card));
@@ -2967,7 +2967,7 @@ fn march_of_reckless_joy_allows_two_plays_of_the_exiled_cards() {
 fn march_of_reckless_joy_counts_land_plays_across_both_turns() {
     use crate::support::inspect::can_play_land;
     let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Forest", "Savannah Lions"]);
-    let top = resolve_reckless_joy(&mut s, 2, &["Forest", "Savannah Lions", "Savannah Lions"]);
+    let top = resolve_reckless_joy(&mut s, 3, &["Forest", "Savannah Lions", "Savannah Lions"]);
     assert!(can_play_land(&s, top[0]));
     s.game_mut().scenario_refresh_priority().unwrap();
     let forest = crate::support::inspect::now(&s, top[0]);
@@ -2988,7 +2988,7 @@ fn march_of_reckless_joy_counts_land_plays_across_both_turns() {
 #[test]
 fn march_of_reckless_joy_cards_stay_exiled_after_the_next_turn() {
     let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Savannah Lions"]);
-    let lions = resolve_reckless_joy(&mut s, 1, &["Savannah Lions"; 2]);
+    let lions = resolve_reckless_joy(&mut s, 2, &["Savannah Lions"; 2]);
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
     assert!(
@@ -3005,8 +3005,8 @@ fn march_of_reckless_joy_cards_stay_exiled_after_the_next_turn() {
 #[test]
 fn march_of_reckless_joy_groups_are_independent() {
     let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Savannah Lions"]);
-    let first = resolve_reckless_joy(&mut s, 1, &["Savannah Lions"; 2]);
-    let second = resolve_reckless_joy(&mut s, 1, &["Savannah Lions"; 2]);
+    let first = resolve_reckless_joy(&mut s, 2, &["Savannah Lions"; 2]);
+    let second = resolve_reckless_joy(&mut s, 2, &["Savannah Lions"; 2]);
     cast_exiled(&mut s, first[0], "W");
     cast_exiled(&mut s, first[1], "W");
     assert!(castable_with_pool(&mut s, "W", second[0]));
@@ -3019,7 +3019,7 @@ fn march_of_reckless_joy_groups_are_independent() {
 fn march_of_reckless_joy_projects_the_group_remaining() {
     use managym::{agent::observation::Observation, state::game_object::PlayerId};
     let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Savannah Lions"]);
-    let lions = resolve_reckless_joy(&mut s, 2, &["Savannah Lions"; 3]);
+    let lions = resolve_reckless_joy(&mut s, 3, &["Savannah Lions"; 3]);
     let plays = |s: &Scenario| {
         let view = Observation::for_player(s.game(), PlayerId(0));
         view.agent_cards
@@ -3032,6 +3032,23 @@ fn march_of_reckless_joy_projects_the_group_remaining() {
     assert_eq!(plays(&s), vec![(false, Some(2)); 3]);
     cast_exiled(&mut s, lions[1], "W");
     assert_eq!(plays(&s), vec![(true, None); 2]);
+}
+
+// Oracle: exactly the top X cards are exiled, X = 0 exiles nothing, and the
+// spell is an instant (castable on the opponent's turn).
+#[test]
+fn march_of_reckless_joy_exiles_exactly_x_cards_at_instant_speed() {
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Savannah Lions"]);
+    let top = resolve_reckless_joy(&mut s, 2, &["Savannah Lions"; 3]);
+    assert_eq!(top.len(), 3);
+    s.assert_zone_size(0, ZoneType::Exile, 2);
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY]);
+    resolve_reckless_joy(&mut s, 0, &[]);
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY]);
+    let march = crate::support::game::force_new_card_in_hand(&mut s, 0, MARCH_OF_RECKLESS_JOY);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(castable_with_pool(&mut s, "R", march));
 }
 
 // Ruling 2022-02-18: on the stack the mana value is the chosen X plus 1.

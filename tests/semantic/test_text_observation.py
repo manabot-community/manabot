@@ -135,7 +135,7 @@ def test_until_next_end_step_duration_is_phrased() -> None:
 # Modifications whose records always arrive with a native description.
 NATIVELY_DESCRIBED = frozenset(
     """AddChosenColor AddChosenCreatureType AddColors AddTypes CantActivate CantCast CantCastMoreThan
-    CantDrawMoreThan Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
+    CantCastMoreThanAdditional CantDrawMoreThan Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
     GrantStatic GrantTriggered GraveyardInstead LoyaltyActivationsPerTurn LoyaltyAtInstantSpeed MaxHandSize
     ModifyCounters ModifyDamage MultiplyTokens OpponentEffectsCantCauseDiscard OpponentEffectsCantCauseSacrifice Regenerate RemoveTypes
     SetBasicLandType SetChosenBasicLandType SetChosenColor SetColors SetEnchant SetName SetTypes
