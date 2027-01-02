@@ -1,0 +1,277 @@
+<h1>Ship Review — MTGO Modern 3 (<code>eb7a0a</code>)</h1>
+
+<p>
+  <strong>Outcome:</strong> Adds 22 Modern full-75 cards (batch 3 of 5) across 16 existing first-printing sets plus the 4/4 white Angel Warrior token, 6 rules primitives/unifications, 7 Modern stress-state benchmarks, and paired performance fixes for <code>March of Reckless Joy</code> and <code>Break the Ice</code>.
+  Branch <code>jack-heart/eb7a0a-mtgo-modern-3</code> at <code>b62b5a77e</code> against base <code>0d8c52757</code>
+  (<a href="https://github.com/manabot-community/manabot/pull/1378">PR #1378</a>).
+</p>
+
+<section>
+  <h2>What changes for the person</h2>
+  <p>
+    All 22 Modern staples are playable in <code>managym</code> with exact Comprehensive Rules (CR) casting, mana, and resolution behavior — including pitching a blue card to set mana value (MV) <code>X</code> with non-contiguous menus (<code>Disrupting Shoal</code>), exiling two blue cards to steal and retarget a noncreature spell (<code>Commandeer</code>), casting up to two lands or spells from a shared exile batch across turns (<code>March of Reckless Joy</code>), targeting snow or colorless-producing lands including indirect sources like <code>Reflecting Pool</code> (<code>Break the Ice</code>), relative post-resolution spell caps (<code>Irencrag Feat</code>), and damage equal to total cards revealed across zone moves (<code>Madcap Experiment</code>).
+  </p>
+
+  <p><strong>Try it locally:</strong></p>
+  <pre><code>uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv
+cargo test --manifest-path managym/Cargo.toml -p managym-cards --test a_c -- bok::disrupting_shoal</code></pre>
+
+  <p><strong>Real output (batch coverage &amp; changed-card semantic conformance at <code>b62b5a77e</code>):</strong></p>
+  <pre><code>## Batch (.lf/scratch/batch.tsv)
+| Slice | Assigned | Printed | Eligible | Ready | Blocked |
+|---|---|---|---|---|---|
+| slice-1-composing | 16 | 16 | 16 | 16 | 0 |
+| slice-2-could-produce-predicate | 1 | 1 | 1 | 1 | 0 |
+| slice-3-pitch-costs | 2 | 2 | 2 | 2 | 0 |
+| slice-4-resolution-counters-and-limits | 2 | 2 | 2 | 2 | 0 |
+| slice-5-group-play-quota-and-handoff | 1 | 1 | 1 | 1 | 0 |
+## Problems
+None
+
+$ semantic_conformance coverage --cards &lt;23 changed cards&gt; --seed 24301 --max-commands 128
+coverage: 26 definitions, 37 abilities (resolved 24/26 rated, 0 stacked_never_resolved, 2 never_reached; 3 applied, 0 never_applied), 0 failures
+played 23 cases / 3234 commands</code></pre>
+</section>
+
+<section>
+  <h2>Engine Budget &amp; Performance</h2>
+  <p>
+    CI <code>Engine Budget</code> (<a href="https://github.com/manabot-community/manabot/actions/runs/53293370016">run 53293370016</a> on <code>7870300e6</code>, GitHub-hosted <code>ubuntu-24.04</code> AMD EPYC 9V45, 4 vCPU, release, ABBA paired order against reference <code data-no-check>e57d1d57b</code>) passed with faster throughput and zero digest drift. The final commit <code>b62b5a77e</code> only touches the interactive <code>PayCost</code> handler for alternative-before-X spells (never hit on ordinary boards); CI is re-verifying it on PR #1378.
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Benchmark (paired CI Engine Budget, <code>7870300e6</code>)</th>
+        <th>Reference (<code data-no-check>e57d1d57b</code>)</th>
+        <th>Candidate (<code>7870300e6</code>)</th>
+        <th>Delta</th>
+        <th>Digest</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>bench_steps</code> (512 games, 119,452 steps)</td>
+        <td>35,037.6 steps/s</td>
+        <td>38,196.3 steps/s</td>
+        <td>+9.0% faster</td>
+        <td>Unchanged (<code>143573614047661880</code>)</td>
+      </tr>
+      <tr>
+        <td><code>bench_search</code> total (seeds 1–3, 19,776 sims)</td>
+        <td>54.624 s</td>
+        <td>40.772 s</td>
+        <td>−25.4% faster</td>
+        <td>Unchanged (all 3 seeds + score hashes)</td>
+      </tr>
+      <tr>
+        <td><code>bench_search</code> worst reply</td>
+        <td>1.315 s</td>
+        <td>0.992 s</td>
+        <td>−24.5% faster</td>
+        <td>Seed 1 (<code>16.211 s</code> vs <code>21.863 s</code>)</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p>
+    <strong>Local retired-instruction check against merge base <code>0d8c52757</code> (<code>mini-heart</code>, release, workspace defaults):</strong>
+    <code>bench_steps</code> retired <code>27,359,086,805</code> vs <code>27,335,453,864</code> (+0.09% instructions, −5.6% cycles; −0.21% vs pre-optimization <code>e6dc92e61</code>).
+    <code>bench_search</code> retired <code>309,087,973,395</code> vs <code>307,349,477,700</code> (+0.57% instructions, identical simulation counts and digests across all 3 seeds). A 6 s <code>sample</code> profile on <code>7870300e6</code> (4,456 main-thread samples) isolated no new hot hook (<code>TargetLookups</code> drop: 1/4,456 samples; top stacks remained pre-existing <code>memmove</code>, <code>priority_actions</code>, <code>advance_event_batch</code>, <code>evaluate_board</code>), indicating cross-module codegen/layout drift rather than per-step overhead.
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Modern stress board (<code>bench_states</code>, <code>mini-heart</code>)</th>
+        <th>Before (<code>e6dc92e61</code>)</th>
+        <th>After (<code>7870300e6</code>)</th>
+        <th>Speedup / Alloc drop</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>march-grants</code> priority <code>step:cast</code> (N=32)</td>
+        <td>542.4 µs · 11,863 allocs</td>
+        <td>113.6 µs · 741 allocs</td>
+        <td>4.8× faster · 16× fewer allocs</td>
+      </tr>
+      <tr>
+        <td><code>march-grants</code> one-play <code>step:cast</code> (N=32)</td>
+        <td>390.9 µs · 8,350 allocs</td>
+        <td>90.7 µs · 628 allocs</td>
+        <td>4.3× faster · 13.3× fewer allocs</td>
+      </tr>
+      <tr>
+        <td><code>break-ice</code> mixed lands <code>actions</code> (N=16/32/64)</td>
+        <td>8.79 / 22.83 / 84.67 µs · 552 allocs@64</td>
+        <td>4.92 / 8.79 / 16.83 µs · 253 allocs@64</td>
+        <td>5.0× faster at 64 · 2.2× fewer allocs</td>
+      </tr>
+      <tr>
+        <td><code>break-ice</code> direct Wastes control (N=16/32/64)</td>
+        <td>3.54 / 6.46 / 12.67 µs · 203 allocs@64</td>
+        <td>3.58 / 6.54 / 12.88 µs · 203 allocs@64</td>
+        <td>Flat (no direct-path regression)</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>How it works</h2>
+  <p>
+    Five small primitives sit on top of existing engine owners (<code>CardPredicate</code>, <code>PaymentCost</code>, <code>Modification</code>, <code>FrameResults</code>, and <code>CastPermissions</code>) and flow out to the wire schema and UI consumers. Select a node in the map to inspect its diff hunks.
+  </p>
+
+  <div class="lf-split">
+    <div class="lf-sticky">
+      <lf-map group="node">
+        <lf-node key="state" title="State &amp; Predicates" kicker="managym-state" delta="5 primitives" diff="changed">
+          <code>Symbol::CouldProduce</code>, <code>ExileFromHandManaValueX</code>, <code>CantCastMoreThanAdditional</code>, <code>CardsRevealedThisWay</code>, <code>PlayTerms.group_limit</code>.
+        </lf-node>
+        <lf-node key="flow" title="Cast &amp; Resolution Flow" kicker="managym-engine" delta="play / mana / resolution" diff="changed">
+          Pitch-before-X announcement, hand-mana reservation, shared indirect mana queries, lazy grant groups.
+        </lf-node>
+        <lf-node key="consumers" title="Public API &amp; Consumers" kicker="protocol / python / ui" delta="additive 0.4.x" diff="changed">
+          <code>CastPermission.group_plays</code> across Observation, Experience, PolicyInput, text observation, and Academy UI.
+        </lf-node>
+        <lf-node key="cards" title="22 Cards &amp; Witnesses" kicker="managym-cards" delta="16 sets + token" diff="added">
+          16 composing cards, 6 mechanism-backed cards, 120 Oracle rulings, and 7 Modern stress boards.
+        </lf-node>
+        <lf-tier label="Model">state</lf-tier>
+        <lf-tier label="Engine">flow</lf-tier>
+        <lf-tier label="Surface">consumers cards</lf-tier>
+        <lf-edge from="state" to="flow" diff="changed"/>
+        <lf-edge from="flow" to="consumers" diff="changed"/>
+        <lf-edge from="flow" to="cards" diff="added"/>
+      </lf-map>
+    </div>
+
+    <div>
+      <section data-panel="node:state">
+        <h3>State model (<code>managym/state/src/</code>)</h3>
+        <p>
+          <code>could_produce</code> (CR 106.7: mana a battlefield permanent could produce, ignoring whether activation costs can currently be paid) moves from an ad-hoc field on <code>EachSelector</code> onto <code>CardPredicate</code> as <code>Symbol::CouldProduce(Color)</code> so it composes inside <code>any_of</code> and targeting clauses. <code>reads_could_produce()</code> guards layer-board evaluation against re-entry.
+        </p>
+        <lf-diff path="managym/state/src/predicate.rs" lines="910-935">
+          <lf-note line="917">Exhaustive recursive check used by <code>LayerValueEnv</code> so indirect sources like <code>Reflecting Pool</code> never re-enter a partial layer board.</lf-note>
+        </lf-diff>
+        <p>
+          <code>PaymentCost::ExileFromHandManaValueX</code> mirrors <code>SacrificeManaValueX</code> and lowers to a fixed exact-MV <code>ExileFromHand</code> once <code>X</code> is announced (CR 107.3c).
+        </p>
+        <lf-diff path="managym/state/src/ability.rs" lines="4275-4302">
+          <lf-note line="4281">Pins <code>min_mana_value</code> and <code>max_mana_value</code> to the announced <code>x</code> so payment only accepts matching hand cards.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:flow">
+        <h3>Casting, indirect mana, and grant groups (<code>managym/src/flow/</code>)</h3>
+        <p>
+          <strong>Pitch-before-X &amp; hand-mana reservation (<code>play.rs</code>, <code>mana/hand.rs</code>):</strong>
+          For <code>Disrupting Shoal</code>, choosing the pitch alternative comes before <code>X</code>, and <code>legal_x_values</code> enumerates only the distinct mana values of eligible blue cards in hand (gaps included). Accepting the pitch interactively when normal <code>{X}{U}{U}</code> is also open now hands off to <code>PendingChoice::AnnounceX</code> instead of jumping straight to <code>Additional(0)</code>. For <code>March of Reckless Joy</code>, <code>independent_hand_exiles</code> reuses one hand count across the <code>X</code> menu only when <code>!has_hand_mana</code>, so <code>Simian Spirit Guide</code> is never double-counted as both <code>{R}</code> and a <code>{2}</code> cost reduction.
+        </p>
+        <lf-diff path="managym/src/flow/play.rs" lines="4508-4536">
+          <lf-note line="4520">Fixed in this review: accepting an alternative-before-X cost that still announces X now enters <code>PendingChoice::AnnounceX</code> (closes the CI <code>Semantic Kernel Conformance</code> failure on <code>Disrupting Shoal</code>).</lf-note>
+        </lf-diff>
+        <p>
+          <strong>Indirect mana sharing (<code>mana.rs</code>):</strong>
+          <code>IndirectMana</code> caches completed source-independent CR 106.7 queries per target list (e.g. <code>Reflecting Pool</code> lands on a <code>Break the Ice</code> target enumeration), dropping mixed-board 64-land enumeration 5× while keeping direct reads local.
+        </p>
+        <lf-diff path="managym/src/flow/mana.rs" lines="4455-4495">
+          <lf-note line="4465">Only predicates verified <code>only_type_line_and_colors()</code> share cached results; partial cycle walks are never cached.</lf-note>
+        </lf-diff>
+        <p>
+          <strong>Shared play quotas &amp; relative cast caps (<code>cast_permission.rs</code>, <code>resolution.rs</code>):</strong>
+          <code>CastPermissions.group_plays</code> stores <code>(group_id, plays)</code> only while more than one play remains, so existing <code>one_of</code> grants allocate nothing. <code>Effect::GrantPlay</code> allocates the group lazily on the first granted object, and <code>CantCastMoreThanAdditional</code> lowers per affected player into <code>CantCastMoreThan</code> at resolution.
+        </p>
+        <lf-diff path="managym/src/flow/cast_permission.rs" lines="366-398">
+          <lf-note line="370">Called by both <code>cast_spell</code> and <code>play_land</code> so lands and spells share the same 2-play quota across turns.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/resolution.rs" lines="4200-4228">
+          <lf-note line="4203">Snapshots each recipient’s matching casts so far this turn plus <code>count</code> and emits a normal <code>CantCastMoreThan</code> continuous effect.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:consumers">
+        <h3>Public API &amp; wire contract (<code>0.4.x</code> additive)</h3>
+        <p>
+          <code>CastPermission.group_plays: Option&lt;u8&gt;</code> is projected across Observation JSON, <code>Experience</code> / <code>protocol/experience-v1.schema.json</code>, <code>PolicyInput</code> (both <code>card_frames</code> layouts via <code>PlayGrantExtension</code>), Python bindings (<code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>), <code>manabot/semantic/text_observation.py</code>, and Academy UI (<code>academy/ui/src/lib/types.ts</code>, <code>inspect.ts</code>). When a 2-play group drops to 1 play remaining, <code>group_plays</code> becomes absent/<code>null</code> and <code>one_of</code> flips to <code>true</code> — preserving exact <code>0.4.x</code> digests on all pre-existing grants.
+        </p>
+        <lf-diff path="protocol/experience-v1.schema.json" lines="948-964">
+          <lf-note line="952">Omitted when null; verified green in CI <code>Protocol v1 Conformance</code>, <code>Python Unit Tests</code>, and <code>Academy UI</code>.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:cards">
+        <h3>22 Modern cards &amp; witness coverage</h3>
+        <p>
+          16 cards compose from existing primitives (<code>Metallic Rebuke</code>, <code>Cloudshift</code>, <code>Desperate Ritual</code>, <code>Lava Spike</code>, <code>Inevitable Betrayal</code>, <code>Kozilek's Command</code>, <code>Legion Leadership // Legion Stronghold</code>, <code>Faithful Mending</code>, <code>Otherworldly Gaze</code>, <code>Molten Rain</code>, <code>Marrow Shards</code>, <code>Cling to Dust</code>, <code>Meltdown</code>, <code>Beyeen Veil // Beyeen Coast</code>, <code>Cleansing Wildfire</code>, <code>Emeria's Call // Emeria, Shattered Skyclave</code> + <code>token.angel_warrior_4_4_w_flying</code>). 6 cards exercise the new primitives/unifications (<code>Break the Ice</code>, <code>Commandeer</code>, <code>Disrupting Shoal</code>, <code>Irencrag Feat</code>, <code>Madcap Experiment</code>, <code>March of Reckless Joy</code>), and <code>mh2.obsidian_charmaw</code> migrates to predicate <code>could_produce</code>. All 120 Scryfall Oracle rulings across the 16 touched sets are ledgered (0 missing, 0 stale).
+        </p>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Trade-offs &amp; Security</h2>
+  <ul>
+    <li><strong>Dual <code>one_of</code> / <code>group_plays</code> representation on <code>0.4.x</code>:</strong> Kept <code>PlayTerms.one_of</code> and <code>CastPermission.one_of: bool</code> alongside <code>group_limit</code> / <code>group_plays</code> to stay patch-clean on <code>0.4.x</code> without breaking frozen policy tokens, public API snapshots, or existing <code>one_of</code> digests. Planned for unification in <code>0.5.0</code> (decision 1 below).</li>
+    <li><strong>Authoring schema move for <code>could_produce</code>:</strong> Deleting <code>EachSelector.could_produce</code> in favor of <code>CardPredicate.could_produce</code> is a breaking change for any out-of-tree card JSON; all in-repo data (<code>mh2.obsidian_charmaw</code>) and <code>docs/engine.md</code> are migrated.</li>
+    <li><strong>Bounded CR 106.7 evaluation:</strong> Indirect mana sources (<code>Reflecting Pool</code>) resolve on the completed layer board, and <code>LayerValueEnv</code> refuses to evaluate <code>Symbol::CouldProduce</code> during layer construction so cyclic predicates stay finite (no Magic card’s indirect mana predicate asks <code>could_produce</code>).</li>
+    <li><strong>Lowered <code>CantCastMoreThanAdditional</code>:</strong> Resolving into runtime <code>CantCastMoreThan</code> per affected player avoids any new runtime prohibition state or hot-path check while matching CR 601.3 / 611.2a (including copies, stacked casts, and stricter caps like <code>Archon of Emeria</code>).</li>
+    <li><strong>Hidden-information privacy:</strong> Pitched hand cards for <code>Disrupting Shoal</code> and <code>Commandeer</code> stay hidden until payment commits (CR 601.2h); <code>Madcap Experiment</code> reveals cards publicly before bottom-randomizing misses.</li>
+    <li><strong>Follow-up reviews:</strong> No new security boundary is introduced; run <code>lf tech-review</code> if you want a ranked cross-consumer review before collapsing <code>one_of</code> / <code>group_plays</code> in <code>0.5.0</code>.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Fixed here (commit <code>b62b5a77e</code>)</h2>
+  <ul>
+    <li><strong>Disrupting Shoal pitch-with-mana crash (CI <code>Semantic Kernel Conformance</code> failure):</strong> Routed <code>cast_cost_choice_action</code> in <code>managym/src/flow/play.rs</code> to <code>PendingChoice::AnnounceX</code> when accepting an alternative-before-X cost that still announces <code>X</code> (and simplified <code>announce_x_action</code>’s <code>settled</code> check). Added witness <code>bok::disrupting_shoal::choosing_pitch_when_mana_is_also_available_still_announces_x</code>; verified 9/9 Shoal tests and 23/23 changed-card <code>semantic_conformance coverage</code> (0 failures across 3,234 commands).</li>
+    <li><strong>Meltdown <code>X = 0</code> assertion:</strong> Extended <code>usg::meltdown_destroys_artifacts_up_to_x</code> in <code>managym/cards/tests/cards/usg.rs</code> with a 0-MV artifact (<code>Mishra's Bauble</code>) destroyed at <code>X = 0</code> while sparing 1-MV artifacts.</li>
+    <li><strong>Shared suspend-target Oracle ruling rows:</strong> Updated <code>tsp.living_end</code> and <code>tsp.greater_gargadon</code> for ruling hash <code data-no-check>97e2df5967d7</code> in <code>managym/tests/fixtures/oracle_rulings/tsp.jsonl</code> from <code>needs</code> to <code>tested</code> against <code>mh2::inevitable_betrayal_is_suspended_then_steals_a_creature_from_the_opponents_library</code>; verified <code>rules_tests oracle_rulings</code> and <code>rulings_census.py</code> (0 missing, 0 stale).</li>
+    <li><strong>PR #1378 description copy:</strong> Corrected two factual slips from auto-generation (Angel Warrior is 4/4 flying only, not vigilance; Disrupting Shoal announces <code>X</code> before exiling at payment time).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Outside findings</h2>
+
+  <lf-component name="decision" id="f1" title="1. Unify PlayTerms.one_of / group_limit and CastPermission.group_plays in 0.5.0" recommendation="File Task">
+    <p>
+      <strong>Practical cost / effect:</strong> Carrying both <code>one_of: bool</code> and <code>group_plays: Option&lt;u8&gt;</code> is required on <code>0.4.x</code> to avoid breaking public API and frozen schema/tokens, but leaves two fields encoding one concept across Rust, Python, Experience v1, and Academy. Collapsing them during the <code>0.5.0</code> minor cut removes the duplication in one coordinated breaking release.
+    </p>
+    <p>
+      <button data-lf='{"kind":"work.create","title":"Unify PlayTerms.one_of / group_limit and CastPermission.group_plays in 0.5.0"}'>File 0.5.0 Task</button>
+    </p>
+    <div data-choice="q1" data-label="1. Unify one_of / group_plays at 0.5.0">
+      <button data-value="1a">1a. File Task for 0.5.0 (Recommended)</button>
+      <button data-value="1b">1b. Drop (keep both fields indefinitely)</button>
+    </div>
+  </lf-component>
+
+  <lf-component name="decision" id="f2" title="2. Optimize multi-target Decision::Retarget completion checks in flow/retarget.rs" recommendation="File Task">
+    <p>
+      <strong>Practical cost / effect:</strong> Pre-existing in untouched <code>managym/src/flow/retarget.rs</code>. On <code>Commandeer</code> retargeting a multi-target <code>Kozilek's Command</code>, <code>step:choice</code> grew quadratically (<code>27.0 / 49.3 / 168.1 µs</code> at 8 / 16 / 32 targets) while allocations stayed flat (<code>243 / 283 / 341</code>). Filing one <code>engine-performance</code> Task isolates the retarget solver rewrite from card batches.
+    </p>
+    <p>
+      <button data-lf='{"kind":"work.create","title":"Optimize multi-target Decision::Retarget completion checks in flow/retarget.rs"}'>File Retarget Perf Task</button>
+    </p>
+    <div data-choice="q2" data-label="2. Multi-target Retarget scaling">
+      <button data-value="2a">2a. File engine-performance Task (Recommended)</button>
+      <button data-value="2b">2b. Drop (accept current scaling on rare multi-target steals)</button>
+    </div>
+  </lf-component>
+
+  <h3>Dropped (no Task needed)</h3>
+  <ul>
+    <li><strong>Thread <code>IndirectMana</code> into <code>EachSelector</code> for overloaded <code>Break the Ice</code>:</strong> Dropped — overload measured linear allocations and outer pool re-scans are small next to destroying dozens of lands and rebuilding <code>LayerBoard</code>.</li>
+    <li><strong>Inline fixed-size storage on <code>TargetLookups</code> (reverted <code>inline.patch</code>):</strong> Dropped — retired more instructions on both <code>bench_steps</code> and <code>bench_search</code> than keeping the cold <code>Vec</code>.</li>
+  </ul>
+
+  <h3>Deferred to CI on <code>b62b5a77e</code></h3>
+  <ul>
+    <li>Full CI re-run on <code>b62b5a77e</code> (notably <code>Semantic Kernel Conformance</code> confirming the local 0-failure pass, <code>Rust Tests</code> + workspace <code>clippy</code>, and paired <code>Engine Budget</code> re-confirmation). On <code>7870300e6</code>, 15 of 16 completed CI jobs passed including <code>Engine Budget</code>, <code>Academy UI</code>, <code>Python Unit Tests</code>, <code>Protocol v1 Conformance</code>, <code>Stress States Sentinel</code>, <code>Clean-machine Play</code>, and all <code>Integration</code> / <code>Academy Integration</code> suites.</li>
+  </ul>
+</section>
