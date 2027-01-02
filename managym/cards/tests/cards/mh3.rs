@@ -7860,3 +7860,170 @@ fn sundering_eruption_with_an_illegal_target_does_nothing() {
     assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
     assert_eq!(blocks_against(&mut s, attacker), [(ogre, vec![attacker])]);
 }
+
+/// Legion Leadership doubles power (negative power too, CR 701.10b) and
+/// grants first strike.
+#[test]
+fn legion_leadership_doubles_power_and_grants_first_strike() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, pt_modifications},
+        play::{cast, pay_rest, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Legion Leadership", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Legion Leadership");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, ogre), (2, 0));
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+}
+
+/// Doubling a negative power doubles it: a -2/2 creature becomes -4/2 (CR 701.10b).
+#[test]
+fn legion_leadership_doubles_negative_power() {
+    use crate::support::play::{cast, enchant_with, pay_rest, settle};
+    use managym::state::game_object::Target;
+    let mut s = crate::support::game::five_color_setup(&[
+        "Legion Leadership",
+        "Dead Weight",
+        "Wall of Omens",
+    ]);
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+    enchant_with(&mut s, "Dead Weight", "B", wall);
+    assert_eq!(s.game().characteristics(wall).pt(), (-2, 2));
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Legion Leadership");
+    assert!(s.choose_target(Target::Permanent(wall)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wall).pt(), (-4, 2));
+}
+
+/// Kozilek's Command with X = 2: target player creates two Eldrazi Spawn and
+/// exile target creature with mana value 2 or less (Gray Ogre) — modes 0 and 2.
+#[test]
+fn kozileks_command_makes_x_spawn_and_exiles_a_creature_of_mana_value_x_or_less() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast_owned, choose_mode, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Kozilek's Command", "Llanowar Elves"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let card = crate::support::inspect::card_of(&s, ogre);
+    let before = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Battlefield, PlayerId(0))
+        .len();
+    s.set_player_mana_pool(0, "CC2");
+    cast_owned(&mut s, "Kozilek's Command");
+    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let after = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Battlefield, PlayerId(0))
+        .len();
+    assert_eq!(after, before + 2);
+}
+
+/// X = 0 is legal: scry 0 then draw a card, and up to zero graveyard targets.
+#[test]
+fn kozileks_command_with_x_zero_still_draws_a_card() {
+    use crate::support::play::{cast_owned, choose_mode, settle};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+    let mut s = crate::support::game::five_color_setup(&["Kozilek's Command"]);
+    s.set_player_mana_pool(0, "CC");
+    cast_owned(&mut s, "Kozilek's Command");
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Mode 4 exiles up to X target cards from graveyards; X is shared with the
+/// other chosen mode, so X = 2 lets two cards go (and mode 1 still draws).
+#[test]
+fn kozileks_command_exiles_up_to_x_cards_from_graveyards() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::zone_of,
+        play::{cast_owned, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = crate::support::game::five_color_setup(&["Kozilek's Command", "Llanowar Elves"]);
+    let a = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    let b = plant_in_graveyard(&mut s, 1, "Llanowar Elves");
+    let (ca, cb) = (a, b);
+    s.set_player_mana_pool(0, "CC2");
+    cast_owned(&mut s, "Kozilek's Command");
+    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+    assert!(s.choose_target(Target::GraveyardCard(a)));
+    assert!(s.choose_target(Target::GraveyardCard(b)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ca), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, cb), Some(ZoneType::Exile));
+}
+
+/// Ruling 2024-06-07: with every target illegal on resolution Kozilek's
+/// Command does nothing; with one still legal it does as much as it can.
+#[test]
+fn kozileks_command_does_nothing_when_all_targets_are_illegal_but_acts_on_a_legal_one() {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard},
+        inspect::{card_of, zone_of},
+        play::{cast_owned, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    for keep_graveyard_card in [false, true] {
+        let mut s = five_color_setup(&["Kozilek's Command", "Llanowar Elves"]);
+        let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        let elves_card = card_of(&s, elves);
+        let buried = plant_in_graveyard(&mut s, 1, "Llanowar Elves");
+        s.set_player_mana_pool(0, "CC2");
+        cast_owned(&mut s, "Kozilek's Command");
+        choose_mode(&mut s, 2);
+        choose_mode(&mut s, 2);
+        choose_mode(&mut s, 3);
+        assert!(s.choose_target(Target::Permanent(elves)));
+        assert!(s.choose_target(Target::GraveyardCard(buried)));
+        move_card(&mut s, elves_card, ZoneType::Hand);
+        if !keep_graveyard_card {
+            move_card(&mut s, buried, ZoneType::Hand);
+        }
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, buried),
+            Some(if keep_graveyard_card {
+                ZoneType::Exile
+            } else {
+                ZoneType::Hand
+            })
+        );
+        assert_eq!(zone_of(&s, elves_card), Some(ZoneType::Hand));
+    }
+}

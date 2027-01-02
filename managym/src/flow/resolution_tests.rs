@@ -11660,12 +11660,9 @@ fn could_produce_counts_and_describes_only_battlefield_sources() {
     let land = game
         .scenario_force_battlefield(player, "Mountain", true)
         .unwrap();
-    let lands = CardPredicate::card_type(CardType::Land);
-    let mut each = EachSelector::new(ObjectClause::any_of(vec![
-        ObjectClause::permanent(lands.clone()),
-        ObjectClause::graveyard_card_you_own(lands),
-    ]));
-    each.could_produce = Some(Color::Red);
+    let lands = CardPredicate::card_type(CardType::Land)
+        .with(|fields| fields.could_produce = Some(Color::Red));
+    let each = EachSelector::new(ObjectClause::permanent(lands));
     let count = ObjectSelector::Each(Box::new(each)).count();
     let frame = super::Frame::new(player, vec![]);
     let text = describe_value(&count);

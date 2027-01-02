@@ -101,6 +101,7 @@ pub(crate) fn effect_value_witnesses(
         TriggeringSpellModes => TriggeringSpellModes, "the number of modes chosen for the spell";
         LifeLostThisWay => LifeLostThisWay, "the life lost this way";
         CardsDrawnThisWay => CardsDrawnThisWay, "the number of cards drawn this way";
+        CardsRevealedThisWay => CardsRevealedThisWay, "the number of cards revealed this way";
         CountersRemovedThisWay => CountersRemovedThisWay, "the number of counters removed this way";
         CountersMovedThisWay => CountersMovedThisWay, "the number of counters moved this way";
         SurveilledOnTop => SurveilledOnTop, "the number of cards put back on top of your library";

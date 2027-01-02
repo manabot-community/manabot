@@ -6,7 +6,10 @@ use crate::support::{
         Scenario,
     },
     inspect::{card_of, counters_of, permanent_named},
-    play::{activate, castable, choose, choose_entry_value, choose_mode, offers_ability, settle},
+    play::{
+        activate, castable, castable_with_pool, choose, choose_entry_value, choose_mode,
+        offers_ability, settle,
+    },
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
@@ -2912,4 +2915,266 @@ fn the_restoration_of_eiganjo_transforms_into_architect_of_restoration() {
         .types
         .types
         .contains(&CardType::Creature));
+}
+
+const MARCH_OF_RECKLESS_JOY: &str = "March of Reckless Joy";
+
+/// Cast March of Reckless Joy for `x`, exiling nothing from hand, with
+/// `exiled` on top of the library, and resolve it. Returns the exiled cards.
+fn resolve_reckless_joy(s: &mut Scenario, x: usize, exiled: &[&str]) -> Vec<ObjectId> {
+    use crate::support::{game::pin_top, play::cast};
+    let top = pin_top(s, exiled);
+    s.set_player_mana_pool(0, &format!("{x}R"));
+    cast(s, MARCH_OF_RECKLESS_JOY);
+    choose_mode(s, x);
+    settle(s);
+    top
+}
+
+fn cast_exiled(s: &mut Scenario, card: ObjectId, pool: &str) {
+    s.set_player_mana_pool(0, pool);
+    crate::support::play::cast_card(s, card);
+    settle(s);
+}
+
+// CR 601.2a: the grants of one March share two plays; ruling 2022-02-18: the
+// cards are chosen as they are played, not at resolution.
+#[test]
+fn march_of_reckless_joy_allows_two_plays_of_the_exiled_cards() {
+    use crate::support::inspect::zone_of;
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Savannah Lions"]);
+    let lions = resolve_reckless_joy(&mut s, 3, &["Savannah Lions"; 3]);
+    s.assert_zone_size(0, ZoneType::Exile, 3);
+    for card in &lions {
+        assert!(castable_with_pool(&mut s, "W", *card));
+    }
+    cast_exiled(&mut s, lions[2], "W");
+    assert!(
+        castable_with_pool(&mut s, "W", lions[0]),
+        "one play is left"
+    );
+    cast_exiled(&mut s, lions[0], "W");
+    assert_eq!(zone_of(&s, lions[0]), Some(ZoneType::Battlefield));
+    assert!(
+        !castable_with_pool(&mut s, "W", lions[1]),
+        "both plays are used"
+    );
+}
+
+// A land play spends one of the two plays (unlike XMage, which counts only
+// casts) and the quota does not reset on the next turn (unlike Forge).
+#[test]
+fn march_of_reckless_joy_counts_land_plays_across_both_turns() {
+    use crate::support::inspect::can_play_land;
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Forest", "Savannah Lions"]);
+    let top = resolve_reckless_joy(&mut s, 3, &["Forest", "Savannah Lions", "Savannah Lions"]);
+    assert!(can_play_land(&s, top[0]));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let forest = crate::support::inspect::now(&s, top[0]);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == forest),
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    cast_exiled(&mut s, top[1], "W");
+    assert!(
+        !castable_with_pool(&mut s, "W", top[2]),
+        "a land and a spell used both plays"
+    );
+}
+
+// The grants end with the controller's next turn.
+#[test]
+fn march_of_reckless_joy_cards_stay_exiled_after_the_next_turn() {
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Savannah Lions"]);
+    let lions = resolve_reckless_joy(&mut s, 2, &["Savannah Lions"; 2]);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(
+        castable_with_pool(&mut s, "W", lions[0]),
+        "still playable next turn"
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!castable_with_pool(&mut s, "W", lions[0]));
+    assert!(!castable_with_pool(&mut s, "W", lions[1]));
+}
+
+// Each resolution issues its own group of two plays.
+#[test]
+fn march_of_reckless_joy_groups_are_independent() {
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Savannah Lions"]);
+    let first = resolve_reckless_joy(&mut s, 2, &["Savannah Lions"; 2]);
+    let second = resolve_reckless_joy(&mut s, 2, &["Savannah Lions"; 2]);
+    cast_exiled(&mut s, first[0], "W");
+    cast_exiled(&mut s, first[1], "W");
+    assert!(castable_with_pool(&mut s, "W", second[0]));
+    cast_exiled(&mut s, second[0], "W");
+    assert!(castable_with_pool(&mut s, "W", second[1]));
+}
+
+// Observation: two plays left, then only one.
+#[test]
+fn march_of_reckless_joy_projects_the_group_remaining() {
+    use managym::{agent::observation::Observation, state::game_object::PlayerId};
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Savannah Lions"]);
+    let lions = resolve_reckless_joy(&mut s, 3, &["Savannah Lions"; 3]);
+    let plays = |s: &Scenario| {
+        let view = Observation::for_player(s.game(), PlayerId(0));
+        view.agent_cards
+            .iter()
+            .filter(|c| c.zone == ZoneType::Exile)
+            .flat_map(|c| &c.cast_permissions)
+            .map(|p| (p.one_of, p.group_plays))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(plays(&s), vec![(false, Some(2)); 3]);
+    cast_exiled(&mut s, lions[1], "W");
+    assert_eq!(plays(&s), vec![(true, None); 2]);
+}
+
+// Oracle: exactly the top X cards are exiled, X = 0 exiles nothing, and the
+// spell is an instant (castable outside a main phase).
+#[test]
+fn march_of_reckless_joy_exiles_exactly_x_cards_at_instant_speed() {
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Savannah Lions"]);
+    let top = resolve_reckless_joy(&mut s, 2, &["Savannah Lions"; 3]);
+    assert_eq!(top.len(), 3);
+    s.assert_zone_size(0, ZoneType::Exile, 2);
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY]);
+    resolve_reckless_joy(&mut s, 0, &[]);
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+    assert!(s.game().state.cast_permissions.is_empty());
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY]);
+    let march = crate::support::game::force_new_card_in_hand(&mut s, 0, MARCH_OF_RECKLESS_JOY);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(castable_with_pool(&mut s, "R", march));
+}
+
+// Ruling 2022-02-18: on the stack the mana value is the chosen X plus 1.
+#[test]
+fn march_of_reckless_joy_mana_value_is_x_plus_one_on_the_stack() {
+    use crate::support::{inspect::stack_spell_card, play::cast};
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY]);
+    s.set_player_mana_pool(0, "3R");
+    cast(&mut s, MARCH_OF_RECKLESS_JOY);
+    choose_mode(&mut s, 3);
+    let spell = stack_spell_card(&s, MARCH_OF_RECKLESS_JOY);
+    assert_eq!(s.game().state[spell].mana_value_with_x(3), 4);
+}
+
+// Ruling 2022-02-18: exiling more red cards than needed is allowed, but the
+// cost never drops below {R}.
+#[test]
+fn march_of_reckless_joy_cost_reduction_cannot_remove_the_red_mana() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast, select_card},
+    };
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Lightning Bolt", "Savannah Lions"]);
+    clear_hand(&mut s, 0);
+    let bolts: Vec<_> = (0..2)
+        .map(|_| force_new_card_in_hand(&mut s, 0, "Lightning Bolt"))
+        .collect();
+    crate::support::game::pin_top(&mut s, &["Savannah Lions"; 2]);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, MARCH_OF_RECKLESS_JOY);
+    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 2);
+    for &bolt in &bolts {
+        select_card(&mut s, bolt);
+    }
+    for &bolt in &bolts {
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    }
+    crate::support::play::pay_rest(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Exile, 4);
+}
+
+#[test]
+fn march_of_reckless_joy_prices_each_x_with_only_the_other_red_cards() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        play::cast_card,
+    };
+    let thalia = "Thalia, Guardian of Thraben";
+    for (red, mixed, tax) in [(0, false, 0), (2, false, 0), (2, true, 1)] {
+        let mut s = five_color_setup(&[
+            MARCH_OF_RECKLESS_JOY,
+            "Lightning Bolt",
+            "Shock",
+            "Savannah Lions",
+            thalia,
+        ]);
+        clear_hand(&mut s, 0);
+        let march = force_new_card_in_hand(&mut s, 0, MARCH_OF_RECKLESS_JOY);
+        let eligible: Vec<_> = ["Lightning Bolt", "Shock"]
+            .into_iter()
+            .take(red)
+            .map(|name| force_new_card_in_hand(&mut s, 0, name))
+            .collect();
+        if mixed {
+            force_new_card_in_hand(&mut s, 0, "Savannah Lions");
+        }
+        if tax > 0 {
+            s.force_permanent_on_battlefield(1, thalia);
+        }
+        assert!(!castable_with_pool(&mut s, "8", march));
+        s.set_player_mana_pool(0, "2R");
+        cast_card(&mut s, march);
+        let counts = |x: usize| (0..=red).filter(move |n| x + tax <= 2 + 2 * n);
+        let xs: Vec<_> = (0..=255).filter(|&x| counts(x).next().is_some()).collect();
+        assert_eq!(march_modes(&mut s), xs);
+        if red > 0 {
+            choose_mode(&mut s, 1);
+            assert_eq!(march_modes(&mut s), counts(1).collect::<Vec<_>>());
+            choose_mode(&mut s, 1);
+            let choices: Vec<_> = s
+                .action_space()
+                .actions
+                .iter()
+                .map(|action| match action {
+                    Action::SelectCard { object, .. } => *object,
+                    other => panic!("expected an exile choice, got {other:?}"),
+                })
+                .collect();
+            assert_eq!(choices, eligible);
+        }
+    }
+}
+
+#[test]
+fn march_of_reckless_joy_cannot_exile_a_spirit_guide_for_both_mana_and_reduction() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast_card, choose, pay_rest, select_card},
+    };
+    for (pool, max_x, count) in [("", 0, 0), ("1", 1, 0), ("R", 2, 1)] {
+        let mut s = five_color_unfunded_setup(&[MARCH_OF_RECKLESS_JOY, "Simian Spirit Guide"]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+        let march = force_new_card_in_hand(&mut s, 0, MARCH_OF_RECKLESS_JOY);
+        let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+        s.set_player_mana_pool(0, pool);
+        cast_card(&mut s, march);
+        assert_eq!(march_modes(&mut s), (0..=max_x).collect::<Vec<_>>());
+        choose_mode(&mut s, max_x);
+        // A sole payable count goes straight to the corresponding payment.
+        if count == 0 {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == guide),
+            );
+        } else {
+            select_card(&mut s, guide);
+        }
+        pay_rest(&mut s);
+        assert_eq!(zone_of(&s, guide), Some(ZoneType::Exile));
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
 }

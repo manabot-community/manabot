@@ -2339,6 +2339,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         min_colors,
         mana_cost,
         has_mana_symbol,
+        could_produce,
         has_x_in_mana_cost,
         has_adventure,
         no_abilities,
@@ -2627,6 +2628,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
             "with one or more {} mana symbols in its mana cost",
             color_word(*color)
         ));
+    }
+    if let Some(color) = could_produce {
+        terms.push(format!("that could produce {{{}}}", color.symbol()));
     }
     terms.extend(suffixes);
     if let Some(n) = max_mana_value {
@@ -3277,11 +3281,7 @@ fn describe_selector(
                 max_toughness,
                 min_power,
                 same_name_as_target,
-                could_produce,
             } = &**selected;
-            let produces = could_produce.map_or_else(String::new, |color| {
-                format!(" that could produce {{{}}}", color.symbol())
-            });
             let power = min_power.as_ref().map_or_else(String::new, |value| {
                 format!(
                     " with power {} or greater",
@@ -3326,7 +3326,6 @@ fn describe_selector(
             for branch in clause.branches() {
                 for zone in ObjectClause::BATCH_ZONES {
                     if !branch.branch_admits_zone(zone)
-                        || (could_produce.is_some() && zone != ZoneType::Battlefield)
                         || (controller.is_some()
                             && !matches!(zone, ZoneType::Battlefield | ZoneType::Stack))
                     {
@@ -3346,7 +3345,7 @@ fn describe_selector(
                         );
                         let whose = whose_description(branch.whose, true);
                         choices.push(format!(
-                            "{other}{noun}{mana}{toughness}{power}{whose}{bound}{same_name}{produces}"
+                            "{other}{noun}{mana}{toughness}{power}{whose}{bound}{same_name}"
                         ));
                         continue;
                     }
@@ -3828,6 +3827,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             }
         }
         EffectValue::CardsDrawnThisWay => "the number of cards drawn this way".into(),
+        EffectValue::CardsRevealedThisWay => "the number of cards revealed this way".into(),
         EffectValue::CountersRemovedThisWay => "the number of counters removed this way".into(),
         EffectValue::SurveilledOnTop => {
             "the number of cards put back on top of your library".into()
@@ -4248,6 +4248,10 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             "exiling {} from your hand",
             with_indefinite_article(&predicate_description(predicate, "card"))
         ),
+        PaymentCost::ExileFromHandManaValueX(predicate) => format!(
+            "exiling {} with mana value X from your hand",
+            with_indefinite_article(&predicate_description(predicate, "card"))
+        ),
         PaymentCost::Unattach(predicate) => format!(
             "unattaching {} from this permanent",
             with_indefinite_article(&predicate_description(predicate, "permanent"))
@@ -4416,6 +4420,9 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         PaymentCost::Reveal(predicate) => format!("Reveal {} from your hand", card(predicate)),
         PaymentCost::ExileFromHand(predicate) => {
             format!("Exile {} from your hand", card(predicate))
+        }
+        PaymentCost::ExileFromHandManaValueX(predicate) => {
+            format!("Exile {} with mana value X from your hand", card(predicate))
         }
         PaymentCost::Unattach(predicate) => {
             format!("Unattach {} from this permanent", card(predicate))
@@ -6719,6 +6726,10 @@ fn modification_sentence(
         }
         Modification::CantCastMoreThan { spells, each_turn } => format!(
             "{subject} can't cast more than {each_turn} of {} each turn{until}",
+            predicate_description(spells, "spells")
+        ),
+        Modification::CantCastMoreThanAdditional { spells, count } => format!(
+            "{subject} can cast only {count} more of {} this turn{until}",
             predicate_description(spells, "spells")
         ),
         Modification::CantCast(spells) => format!(

@@ -241,12 +241,18 @@ fn validate_rules(root: &impl Walk) -> Result<(), String> {
                     }))
                 .then_some("CreatureTypes requires a nonempty list of distinct creature types")
             } else if let Some(terms) = node.downcast_ref::<PlayTerms>() {
-                match terms.cost {
-                    PlayCost::PayCountersManaValue(_) => {
-                        Some("counter pricing requires a CastWindow")
+                if terms.group_limit == Some(0) {
+                    Some("group_limit must allow at least one play")
+                } else if terms.one_of && terms.group_limit.is_some() {
+                    Some("one_of and group_limit both set the group's plays; use one")
+                } else {
+                    match terms.cost {
+                        PlayCost::PayCountersManaValue(_) => {
+                            Some("counter pricing requires a CastWindow")
+                        }
+                        PlayCost::Discard => Some("discard pricing requires a CastWindow"),
+                        _ => None,
                     }
-                    PlayCost::Discard => Some("discard pricing requires a CastWindow"),
-                    _ => None,
                 }
             } else if let Some(PaymentCost::RemoveCountersX { from, .. }) =
                 node.downcast_ref::<PaymentCost>()
@@ -263,8 +269,17 @@ fn validate_rules(root: &impl Walk) -> Result<(), String> {
                     .then_some("player counter costs require You and a counter kind")
             } else if let Some(window) = node.downcast_ref::<CastWindow>() {
                 (!window.cost.supported_in_cast_window()).then_some("unsupported CastWindow cost")
-            } else if let Some(ObjectSelector::Each(each)) = node.downcast_ref::<ObjectSelector>() {
-                (each.could_produce == Some(crate::mana::Color::Generic))
+            } else if let Some(StaticAbility::PlayerHas { modification, .. }) =
+                node.downcast_ref::<StaticAbility>()
+            {
+                // The additional allowance counts casts so far; a static has no resolution to count at.
+                matches!(
+                    modification.as_ref(),
+                    crate::effect::Modification::CantCastMoreThanAdditional { .. }
+                )
+                .then_some("CantCastMoreThanAdditional belongs in ApplyContinuous, not a static")
+            } else if let Some(predicate) = node.downcast_ref::<crate::predicate::CardPredicate>() {
+                (predicate.wire().could_produce == Some(crate::mana::Color::Generic))
                     .then_some("could_produce requires a mana type (CR 106.1b)")
             } else if let Some(mana) = node.downcast_ref::<Mana>() {
                 mana.classes

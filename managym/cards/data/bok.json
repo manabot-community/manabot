@@ -1,5 +1,30 @@
 [
   {
+    "key": "bok.disrupting_shoal",
+    "scryfall_id": "15589745-4c0a-4edf-ad45-3b7fa45e70c5",
+    "name": "Disrupting Shoal",
+    "mana_cost": "{X}{U}{U}",
+    "types": ["Instant"],
+    "subtypes": ["Arcane"],
+    "alternative_costs": [
+      {"Pay": {"cost": {"cost": "ExileFromHandManaValueX", "colors_any": ["Blue"]}}}
+    ],
+    "spell_effects": [
+      {"effect": "TargetClause", "requirement": {"spec": {"zones": ["Stack"]}, "min": 1, "max": 1}},
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "Target", "property": "ManaValue"},
+          "op": "Eq",
+          "right": "X"
+        },
+        "then": [{"effect": "Counter", "what": "Target"}]
+      }
+    ],
+    "text_box": "You may exile a blue card with mana value X from your hand rather than pay this spell's mana cost.\nCounter target spell if its mana value is X."
+  },
+  {
     "key": "bok.goryos_vengeance",
     "scryfall_id": "3027e6c5-eed3-44e7-bb12-67569721af99",
     "name": "Goryo's Vengeance",

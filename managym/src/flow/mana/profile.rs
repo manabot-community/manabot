@@ -553,6 +553,7 @@ impl PaymentProfileBuilder {
             | BlockRestriction(_)
             | CantCast(_)
             | CantCastMoreThan { .. }
+            | CantCastMoreThanAdditional { .. }
             | CastOnlyFromHand
             | CantPlayFromHand
             | CastOnlyAsSorcery

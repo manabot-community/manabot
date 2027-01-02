@@ -1445,7 +1445,9 @@ impl Game {
         cast: &CastChoices,
     ) {
         if let Some(PlayRoute::Grant(key)) = cast.route {
-            self.state.cast_permissions_mut().end_group_of(object, key);
+            self.state
+                .cast_permissions_mut()
+                .consume_group_of(object, key);
         }
         if cast.limited_route {
             if let Some(route) = cast.route {
@@ -2197,6 +2199,9 @@ impl Game {
         } else {
             self.casting_mana_cost(object, cast)
                 .is_some_and(|cost| cost.x > 0)
+                || self
+                    .chosen_alternative(object, cast)
+                    .is_some_and(|cost| cost.exile_from_hand_mana_value_x().is_some())
         };
         if selected_x {
             return true;
@@ -2228,7 +2233,9 @@ impl Game {
             && self
                 .alternative_costs(object, cast)
                 .iter()
-                .all(|cost| !cost.announces_x())
+                // Exiling a card for X is chosen with the alternative itself,
+                // so X follows it (CR 601.2b, 107.3c).
+                .all(|cost| !cost.announces_x() || cost.exile_from_hand_mana_value_x().is_some())
     }
 
     fn cast_needs_x_after_costs(&self, object: ObjectId, cast: &CastChoices) -> bool {
@@ -2294,7 +2301,7 @@ impl Game {
         let count = match cost {
             PaymentCost::ExileFromHand(predicate) => self
                 .hand_exile_objects(player, Some(object), predicate)
-                .len(),
+                .count(),
             PaymentCost::Sacrifice(cost) => {
                 let candidates = self.cost_candidates(
                     player,
@@ -2329,7 +2336,8 @@ impl Game {
             // cards with other costs or sacrificing a mana source.
             only_reduces_mana: matches!(cost, PaymentCost::ExileFromHand(_))
                 && cast.alternative.is_none()
-                && cast.spell(&self.state[object]).additional_costs.len() == 1,
+                && cast.spell(&self.state[object]).additional_costs.len() == 1
+                && !self.has_hand_mana(player, object),
             sacrifices: shared,
         })
     }
@@ -3189,6 +3197,54 @@ impl Game {
             .then_some(clauses)
     }
 
+    /// The distinct mana values of the cards `player` may exile from hand to
+    /// pay for `object` (CR 107.3c), ascending.
+    fn hand_exile_mana_values(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        predicate: &CardPredicate,
+    ) -> Vec<u8> {
+        let mut values: Vec<u8> = self
+            .hand_exile_objects(player, Some(object), predicate)
+            .map(|card| self.object_mana_value(card))
+            .collect();
+        values.sort_unstable();
+        values.dedup();
+        values
+    }
+
+    /// A lone hand exile can pay its maximum reduction at every X. Count
+    /// once only when neither announcing X nor moving to the stack can
+    /// change eligibility, and no other payment can claim the same cards.
+    fn independent_hand_exiles(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+    ) -> Option<u8> {
+        let spell = cast.spell(&self.state[object]);
+        let [AdditionalCost::AnyNumber(cost @ PaymentCost::ExileFromHand(predicate))] =
+            spell.additional_costs.as_slice()
+        else {
+            return None;
+        };
+        if cast.count_announced
+            || !cast.announced_costs.is_empty()
+            || cast.additional_cost.is_some()
+            || cast.alternative.is_some()
+            || cast.route.is_some()
+            || spell.spell_modes().is_some()
+            || !predicate.only_types_subtypes_and_colors()
+            || (cast.origin.is_none() && self.cast_move_observed(player, object))
+        {
+            return None;
+        }
+        self.additional_count_bounds(player, object, cast, 0, cost)
+            .filter(|bounds| bounds.only_reduces_mana)
+            .map(|bounds| bounds.max)
+    }
+
     /// Legal announcements within the requested range. Cast prohibitions can
     /// leave gaps among the payable values, and so can mana restricted to
     /// large mana values.
@@ -3211,8 +3267,27 @@ impl Game {
             })
             .min()
             .unwrap_or(usize::MAX);
-        let payable =
-            move |x| self.can_pay_cast(player, object, &self.announced(object, cast.clone(), x));
+        let exiles = self.independent_hand_exiles(player, object, cast);
+        let payable = move |x| {
+            let announced = self.announced(object, cast.clone(), x);
+            let Some(count) = exiles else {
+                return self.can_pay_cast(player, object, &announced);
+            };
+            // Keep the count for pricing, but the hand already proved payable.
+            let counted = self.with_additional_count(object, &announced, 0, count);
+            let cost = self.payable_spell_branch(
+                player,
+                object,
+                &counted,
+                None,
+                SpellPaymentProbe::Parts(&[]),
+            );
+            debug_assert_eq!(
+                cost,
+                self.payable_spell_cost(player, object, &announced, None)
+            );
+            cost.is_some()
+        };
         // "X can't be greater than ..." (CR 107.3a).
         let cost_limit = spell
             .payment_costs()
@@ -3271,7 +3346,24 @@ impl Game {
                 && spell.mana_cost.as_ref().is_none_or(|cost| cost.x == 0)
                 && spell.replicate().is_none()
         };
+        // CR 107.3c: X is the mana value of the card exiled from hand, so the
+        // payable values are the distinct mana values there — gaps included.
+        let pitched: Option<Vec<u8>> = self.chosen_alternative(object, cast).and_then(|cost| {
+            cost.exile_from_hand_mana_value_x()
+                .map(|predicate| self.hand_exile_mana_values(player, object, predicate))
+        });
+        let gaps = pitched.is_some();
         let (candidates, checked) = match request {
+            XAnnouncements::Menu if gaps => (
+                min..=pitched
+                    .iter()
+                    .flatten()
+                    .copied()
+                    .max()
+                    .unwrap_or(0)
+                    .min(limit),
+                false,
+            ),
             XAnnouncements::Menu => {
                 let required_x = spell.payment_costs().any(PaymentCost::announces_x);
                 if !required_x && !casualty_only() {
@@ -3323,7 +3415,8 @@ impl Game {
         let board = self.layer_board();
         let targets = self.x_target_clauses(object, cast);
         candidates
-            .take_while(move |&x| checked || x < reach || payable(x))
+            .filter(move |x| pitched.as_ref().is_none_or(|values| values.contains(x)))
+            .take_while(move |&x| checked || gaps || x < reach || payable(x))
             // Missing targets can leave gaps below or between legal X values.
             .filter(move |&x| {
                 targets.as_ref().is_none_or(|clauses| {
@@ -3332,7 +3425,9 @@ impl Game {
                 })
             })
             // `take_while` already probed everything from `reach` up.
-            .filter(move |&x| permission_allows(x) && (checked || x >= reach || payable(x)))
+            .filter(move |&x| {
+                permission_allows(x) && ((!gaps && (checked || x >= reach)) || payable(x))
+            })
             .filter(move |&x| {
                 let prohibitions = &board.play_rules[player.0].cast_prohibitions;
                 prohibitions.is_empty()
@@ -3387,7 +3482,7 @@ impl Game {
         }
         let cast = cast.clone();
         self.pending_choice = None;
-        let settled = self.alternatives_before_x(object, &cast);
+        let settled = cast.alternative.is_some() || self.alternatives_before_x(object, &cast);
         let cast = self.announced(object, cast, x);
         if self.cast_needs_x_after_costs(object, &cast) {
             self.offer_splice(player, object, cast)
@@ -4171,6 +4266,21 @@ impl Game {
                 .clone()
                 .choose_alternative(CastAlternative::Cost(index))?
                 .replacing_x(true, &costs[index]);
+            // CR 107.3c: X is the exiled card's mana value, so the cost is
+            // payable when some card in hand makes it so.
+            if costs[index].exile_from_hand_mana_value_x().is_some() {
+                // Cast prohibitions on the announced mana value apply here too.
+                let cost = self
+                    .legal_x_values(player, object, &accepted, XAnnouncements::Menu)
+                    .find_map(|x| {
+                        let probe = CastChoices {
+                            x,
+                            ..accepted.clone()
+                        };
+                        self.cast_tail_cost_from(player, object, &probe, 0)
+                    });
+                return cost.map(|cost| (accepted, index, cost));
+            }
             self.cast_tail_cost_from(player, object, &accepted, 0)
                 .map(|cost| (accepted, index, cost))
         })
@@ -4357,7 +4467,9 @@ impl Game {
             return PlayCost::Discard.nonmana();
         }
         match self.chosen_alternative(object, cast) {
-            Some(cost) => cost.nonmana(),
+            Some(cost) => cost
+                .nonmana()
+                .map(|cost| cost.with_announced_hand_exile(cast.x)),
             None => self
                 .cast_play_permission(object, cast)
                 .and_then(|permission| permission.terms().cost.nonmana()),
@@ -4398,11 +4510,24 @@ impl Game {
             return Err(AgentError("wrong player for cast cost choice".into()));
         }
         let object = *object;
+        let x_after_alternative = matches!(*step, CastChoiceStep::Alternative(_))
+            && self.alternatives_before_x(object, cast);
         let (answered, next) = self
             .cast_cost_prompt(player, object, cast, *step)
             .ok_or_else(|| AgentError("missing cast cost".into()))?
             .answer(cast, pay)?;
         self.pending_choice = None;
+        if x_after_alternative
+            && matches!(next, CastChoiceStep::Additional(_))
+            && self.cast_needs_x_before_costs(object, &answered)
+        {
+            self.pending_choice = Some(PendingChoice::AnnounceX {
+                player,
+                object,
+                cast: answered,
+            });
+            return Ok(());
+        }
         self.begin_cast_cost_choice(player, object, answered, next)
     }
 

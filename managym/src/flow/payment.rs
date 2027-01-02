@@ -751,6 +751,7 @@ impl CostComponent {
             | PaymentCost::RemoveCountersX { .. }
             | PaymentCost::SacrificeX(_)
             | PaymentCost::SacrificeManaValueX(_)
+            | PaymentCost::ExileFromHandManaValueX(_)
             | PaymentCost::SacrificePowerX(_)
             | PaymentCost::TapX(_)
             | PaymentCost::ExileFromGraveyardX { .. }
@@ -2062,7 +2063,6 @@ impl Game {
             }
             CostComponent::ExileFromHand { predicate, .. } => self
                 .hand_exile_objects(player, source, predicate)
-                .into_iter()
                 .filter(|id| {
                     !receipt
                         .paid_as(How::Discarded)
@@ -2257,7 +2257,8 @@ impl Game {
                 remaining,
                 ..
             } => Some((
-                self.hand_exile_objects(player, Some(source), predicate),
+                self.hand_exile_objects(player, Some(source), predicate)
+                    .collect(),
                 usize::from(*remaining),
             )),
             _ => self
@@ -3308,20 +3309,19 @@ impl Game {
 
     /// Cards in `player`'s hand matching `predicate`, never the spell the
     /// exile pays for.
-    pub(super) fn hand_exile_objects(
-        &self,
+    pub(super) fn hand_exile_objects<'a>(
+        &'a self,
         player: PlayerId,
         source: Option<ObjectId>,
-        predicate: &CardPredicate,
-    ) -> Vec<ObjectId> {
+        predicate: &'a CardPredicate,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
         self.state
             .zone_cards(ZoneType::Hand, player)
             .map(|card| self.state.object_of(card))
-            .filter(|&other| {
+            .filter(move |&other| {
                 Some(other) != source
                     && self.object_matches_predicate(other, predicate, Asker::if_present(source))
             })
-            .collect()
     }
 
     /// What `player` may choose to forage with for `payment`: a Food to

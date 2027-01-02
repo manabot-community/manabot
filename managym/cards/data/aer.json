@@ -272,6 +272,22 @@
     "text_box": "As this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nEach other creature you control of the chosen type enters with an additional +1/+1 counter on it."
   },
   {
+    "key": "aer.metallic_rebuke",
+    "scryfall_id": "f712ac26-dca4-459b-84c1-010597007f60",
+    "name": "Metallic Rebuke",
+    "mana_cost": "{2}{U}",
+    "types": ["Instant"],
+    "mana_assists": ["Improvise"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{3}"}
+      }
+    ],
+    "text_box": "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nCounter target spell unless its controller pays {3}."
+  },
+  {
     "key": "aer.renegade_rallier",
     "scryfall_id": "90bad312-80e3-45b0-9556-60ce06808a47",
     "name": "Renegade Rallier",

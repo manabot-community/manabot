@@ -1526,3 +1526,64 @@ fn commune_with_nature_takes_a_creature_and_bottoms_the_rest() {
         }
     }
 }
+
+/// Lava Spike hits only players and planeswalkers, never creatures.
+#[test]
+fn lava_spike_deals_three_to_a_player_and_cannot_target_a_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{cast, pay_rest, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["Lava Spike", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Lava Spike");
+    let offered = offered_targets(&s);
+    assert!(!offered.contains(&Target::Permanent(ogre)));
+    assert!(offered.contains(&Target::Player(PlayerId(1))));
+    let life = s.life(1);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), life - 3);
+}
+
+/// Spliced onto Lava Spike (CR 702.47), Desperate Ritual's text runs after
+/// the Spike's damage, so {R}{R}{R} lands in the pool as the spell resolves.
+#[test]
+fn desperate_ritual_spliced_onto_lava_spike_adds_three_red_after_the_damage() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast, pay_rest, select_card, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Lava Spike", "Desperate Ritual"]);
+    let ritual = force_new_card_in_hand(&mut s, 0, "Desperate Ritual");
+    s.set_player_mana_pool(0, "RR1");
+    cast(&mut s, "Lava Spike");
+    select_card(&mut s, ritual);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pay_rest(&mut s);
+    let life = s.life(1);
+    settle(&mut s);
+    assert_eq!(s.life(1), life - 3);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+    assert_eq!(zone_of(&s, ritual), Some(ZoneType::Hand));
+}
+
+/// Desperate Ritual adds {R}{R}{R} on resolution (it is a spell, not a mana
+/// ability).
+#[test]
+fn desperate_ritual_adds_three_red_as_it_resolves() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, pay_rest, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Desperate Ritual"]);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Desperate Ritual");
+    pay_rest(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+}

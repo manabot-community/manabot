@@ -1650,3 +1650,134 @@ fn shatterskull_the_hammer_pass_enters_untapped_only_for_three_life() {
         );
     }
 }
+
+/// Cleansing Wildfire destroys a land, lets its controller fetch a tapped
+/// basic, and draws you a card.
+#[test]
+fn cleansing_wildfire_replaces_the_land_and_draws() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, pay_rest, settle_answering_may},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Cleansing Wildfire"]);
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    let before = s.battlefield_permanents_named(1, "Forest").len();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Cleansing Wildfire");
+    assert!(s.choose_target(Target::Permanent(land)));
+    pay_rest(&mut s);
+    settle_answering_may(&mut s, true);
+    assert!(s.game().state.permanents[land].is_none());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert!(s.battlefield_permanents_named(1, "Forest").len() >= before - 1);
+}
+
+/// Beyeen Veil shrinks only creatures the opponent controls by 2 power.
+#[test]
+fn beyeen_veil_gives_opposing_creatures_minus_two_power() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::pt_modifications,
+        play::{cast, pay_rest, settle},
+    };
+    let mut s = five_color_setup(&["Beyeen Veil", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Beyeen Veil");
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, theirs), (-2, 0));
+    assert_eq!(pt_modifications(&s, mine), (0, 0));
+}
+
+/// Emeria's Call makes two Angel Warriors; only the non-Angels already in
+/// play gain indestructible.
+#[test]
+fn emerias_call_protects_non_angels_only() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{cast, pay_rest, settle},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Emeria's Call", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "4WWW");
+    cast(&mut s, "Emeria's Call");
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    assert!(!keywords(&s, theirs).has(Keyword::Indestructible));
+    let angels = s.battlefield_permanents_named(0, "Angel Warrior Token");
+    assert_eq!(angels.len(), 2);
+    for angel in angels {
+        assert!(keywords(&s, angel).has(Keyword::Flying));
+        assert!(!keywords(&s, angel).has(Keyword::Vigilance));
+        assert!(!keywords(&s, angel).has(Keyword::Indestructible));
+    }
+}
+
+/// Ruling 2020-09-25: an indestructible target still draws and fetches; an
+/// illegal target makes the spell do nothing.
+#[test]
+fn cleansing_wildfire_needs_a_legal_target_but_not_a_destroyed_one() {
+    use crate::support::{
+        game::{five_color_setup, move_card, until_end_of_turn},
+        inspect::card_of,
+        play::{cast, pay_rest, settle_answering_may},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Cleansing Wildfire"]);
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    until_end_of_turn(
+        &mut s,
+        land,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+    );
+    let (before, hand) = (
+        s.zone_size(1, ZoneType::Battlefield),
+        s.zone_size(0, ZoneType::Hand),
+    );
+    cast(&mut s, "Cleansing Wildfire");
+    assert!(s.choose_target(Target::Permanent(land)));
+    pay_rest(&mut s);
+    settle_answering_may(&mut s, true);
+    assert!(s.game().state.permanents[land].is_some());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert!(s.zone_size(1, ZoneType::Battlefield) >= before);
+
+    let gone = s.force_permanent_on_battlefield(1, "Island");
+    s.set_player_mana_pool(0, "1R");
+    let (hand, lands) = (
+        s.zone_size(0, ZoneType::Hand),
+        s.zone_size(1, ZoneType::Battlefield),
+    );
+    cast(&mut s, "Cleansing Wildfire");
+    assert!(s.choose_target(Target::Permanent(gone)));
+    let card = card_of(&s, gone);
+    move_card(&mut s, card, ZoneType::Hand);
+    pay_rest(&mut s);
+    settle_answering_may(&mut s, true);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    assert_eq!(s.zone_size(1, ZoneType::Battlefield), lands - 1);
+}
+
+/// Ruling 2020-09-25: Emeria's Call affects only creatures present on
+/// resolution.
+#[test]
+fn emerias_call_does_not_protect_creatures_that_arrive_later() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{cast, pay_rest, settle},
+    };
+    let mut s = five_color_setup(&["Emeria's Call", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "4WWW");
+    cast(&mut s, "Emeria's Call");
+    pay_rest(&mut s);
+    settle(&mut s);
+    let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!keywords(&s, late).has(Keyword::Indestructible));
+}

@@ -3407,7 +3407,7 @@ fn run(
             || (recipe.state == "fin_tiered_hand" && checkpoint == "ice-target")
             || (matches!(
                 recipe.state.as_str(),
-                "terror-bolt" | "terror-trail" | "terror-many" | "terror-single"
+                "terror-bolt" | "terror-trail" | "terror-many" | "terror-single" | "break-ice"
             ) && checkpoint == "targets");
         if layer == "actions"
             && !cast_targets

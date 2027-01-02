@@ -32,7 +32,7 @@ use crate::{
             CounterProvenance, DiscardCause, EntryFace, EventBatch, EventBinding, EventCause,
             LibraryDeparture, ProposedDamageTarget, ProposedEvent, TokenSource, ZoneEntry,
         },
-        statics::{Asker, BoardFeature, Characteristics, LayerBoard, TargetNames},
+        statics::{Asker, BoardFeature, Characteristics, LayerBoard, TargetLookups},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
         value::{bind_departed_source, evaluate_value, TriggeringContext, ValueEnv},
     },
@@ -621,7 +621,6 @@ impl<'a> GameValueEnv<'a> {
                     max_toughness,
                     min_power,
                     same_name_as_target,
-                    could_produce,
                 } = &**each;
                 debug_assert!(clause.only_batch_zones());
                 let controller = self.controller;
@@ -750,18 +749,10 @@ impl<'a> GameValueEnv<'a> {
                         }) && toughness.is_none_or(|limit| view.toughness <= limit)
                             && power.is_none_or(|limit| view.power >= limit)
                             && target_name.is_none_or(|name| view.name == name)
-                            && could_produce.is_none_or(|color| {
-                                game.permanent_producible_mana_types_on(board, [id])
-                                    .contains(color as usize)
-                            })
                         {
                             visit(object, Some((id, view)));
                         }
                     }
-                }
-
-                if could_produce.is_some() {
-                    return Some(());
                 }
 
                 for object in game.matching_spells(
@@ -1320,6 +1311,7 @@ impl ValueEnv for GameValueEnv<'_> {
             EffectValue::DamageDealtThisWay => frame.results().damage_dealt,
             EffectValue::LifeLostThisWay => frame.results().life_lost,
             EffectValue::CardsDrawnThisWay => frame.results().cards_drawn,
+            EffectValue::CardsRevealedThisWay => frame.results().cards_revealed,
             EffectValue::CountersRemovedThisWay => frame.results().counters_removed,
             EffectValue::CountersMovedThisWay => frame.results().counters_moved,
             EffectValue::SurveilledOnTop => frame.results().surveilled_top,
@@ -3845,6 +3837,8 @@ impl Game {
                     .filter(|object| self.state.permanent_of(*object).is_some());
                 Modification::SetEnchant(Box::new(EnchantCreature::Exact(host)))
             }
+            // Bound per affected player in `Effect::ApplyContinuous`.
+            (Modification::CantCastMoreThanAdditional { .. }, _) => return None,
             (modification, _) => modification.resolve(|value| self.effect_value(value, frame)),
         };
         if let Modification::Replacement(effect) = &mut modification {
@@ -4203,6 +4197,30 @@ impl Game {
                             modification,
                             *duration,
                         );
+                    }
+                    return None;
+                }
+                if let Modification::CantCastMoreThanAdditional { spells, count } = modification {
+                    // CR 601.3, 611.2a: each affected player's matching casts
+                    // so far this turn plus `count`.
+                    let asker = frame.source_ref().map_or(Asker::Rules, Asker::Source);
+                    for recipient in affected {
+                        let Affected::Player(player) = recipient else {
+                            continue;
+                        };
+                        let already = self.state.turn.casts.this_turn[player.0]
+                            .iter()
+                            .filter(|&&cast| {
+                                self.recorded_cast_matches_predicate(cast, spells, asker)
+                            })
+                            .count();
+                        let limit = Modification::CantCastMoreThan {
+                            spells: spells.clone(),
+                            each_turn: u8::try_from(already)
+                                .unwrap_or(u8::MAX)
+                                .saturating_add(*count),
+                        };
+                        self.apply_continuous_in_frame(frame, vec![recipient], limit, *duration);
                     }
                     return None;
                 }
@@ -6105,9 +6123,7 @@ impl Game {
                 let origin = frame
                     .source_ref()
                     .map(|source| self.state.source_base(source).0);
-                let group = terms
-                    .one_of
-                    .then(|| self.state.cast_permissions.next_group());
+                let mut group = None;
                 let reads_source = terms
                     .condition
                     .as_ref()
@@ -6129,6 +6145,11 @@ impl Game {
                             && zone != Some(ZoneType::Exile))
                     {
                         continue;
+                    }
+                    if group.is_none() {
+                        group = terms
+                            .plays_per_group()
+                            .map(|plays| self.state.cast_permissions_mut().new_group(plays));
                     }
                     let grant = PlayGrant {
                         origin,
@@ -6201,6 +6222,7 @@ impl Game {
             }
             Effect::Reveal { what } => {
                 let objects = self.select(what, frame);
+                frame.results_mut().cards_revealed = objects.len() as i32;
                 if let Some((owner, ZoneType::Hand)) = self.selection_zone(what, frame) {
                     self.reveal_hand(owner);
                 } else {
@@ -6280,6 +6302,7 @@ impl Game {
                 let count = self.effect_value(count, frame).clamp(0, u8::MAX.into()) as u8;
                 let (found, passed) =
                     self.reveal_until(frame.actor, predicate, count, Asker::Frame(frame));
+                frame.results_mut().cards_revealed = (found.len() + passed.len()) as i32;
                 frame.select_scope(found, passed, None, effects.clone());
                 None
             }
@@ -9937,11 +9960,11 @@ impl Game {
             triggering_player,
             &[],
         );
-        let target_names = TargetNames::default();
+        let target_lookups = TargetLookups::default();
         self.target_candidates(requirement.spec, targeting.controller, linked)
             .filter(move |target| {
                 let asker = linked.as_ref().map_or(Asker::Rules, |source| {
-                    Asker::TargetList(source, &target_names)
+                    Asker::TargetList(source, &target_lookups)
                 });
                 fits(target, asker)
             })

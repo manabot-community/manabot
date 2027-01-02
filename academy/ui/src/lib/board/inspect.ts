@@ -157,7 +157,8 @@ export function permissionTerms(card: Pick<CardState, 'cast_permission' | 'cast_
     if (grant.through_next_turn) rest.push('until the end of their next turn');
     if (grant.until_your_next_end_step) rest.push('until their next end step');
     if (grant.until_next_turn_of != null) rest.push(`until ${playerName(grant.until_next_turn_of)}'s next turn begins`);
-    if (grant.one_of) rest.push('only one of its group');
+    if (grant.group_plays) rest.push(`up to ${grant.group_plays} of its group`);
+    else if (grant.one_of) rest.push('only one of its group');
     if (grant.own_turn_only) rest.push('during their own turn only');
     if (grant.after_turn != null) rest.push(`only after turn ${grant.after_turn}`);
     if (grant.flash) rest.push('as though it had flash');

@@ -252,7 +252,9 @@ impl Game {
                 Some(format!(
                     "Activate {}: {}",
                     self.observed_object_name(*object),
-                    activated_ability_description(&crate::cards::tokens::public_activation(&ability)),
+                    activated_ability_description(&crate::cards::tokens::public_activation(
+                        &ability
+                    )),
                 ))
             }
             Action::ChooseTarget { target, .. } => {
@@ -304,7 +306,10 @@ impl Game {
             Action::CastSpell { object, .. } | Action::SelectCard { object, .. }
                 if let Some(Decision::CastDuringResolution { offer, .. }) =
                     self.state.suspended_decision.as_ref().map(|s| &s.decision)
-                    && matches!(offer.cost, PlayCost::PayCountersManaValue(_) | PlayCost::Discard) =>
+                    && matches!(
+                        offer.cost,
+                        PlayCost::PayCountersManaValue(_) | PlayCost::Discard
+                    ) =>
             {
                 let card = &self.state[*object];
                 let profile = action.spell_profile();
@@ -312,14 +317,17 @@ impl Game {
                 let face = cast.spell(card);
                 let price = if let PlayCost::PayCountersManaValue(kind) = offer.cost {
                     let counters = crate::agent::ability_description::counters_description(
-                        cast.mana_value(card, face).into(), Some(kind),
+                        cast.mana_value(card, face).into(),
+                        Some(kind),
                     );
                     format!("paying {counters}")
                 } else {
                     "discarding a card".into()
                 };
                 Some(format!(
-                    "Cast {}{} by {price}", face.name, spell_profile_label(profile, face)
+                    "Cast {}{} by {price}",
+                    face.name,
+                    spell_profile_label(profile, face)
                 ))
             }
             Action::CastSpell {
@@ -336,9 +344,9 @@ impl Game {
                 ))
             }
             Action::CastSpell { object, player, .. } | Action::PlayLand { object, player, .. }
-                if let Some(route) = self.resolved_play_route(action).or_else(|| {
-                    action.flash_cleanup_sacrifice().then_some(PlayRoute::Hand)
-                }) =>
+                if let Some(route) = self
+                    .resolved_play_route(action)
+                    .or_else(|| action.flash_cleanup_sacrifice().then_some(PlayRoute::Hand)) =>
             {
                 use crate::flow::cast_permission::PlayRoute;
                 let card = default_content_pack()
@@ -357,13 +365,19 @@ impl Game {
                         let price = if matches!(action, Action::CastSpell { .. })
                             && !matches!(action.spell_profile(), SpellProfile::Swapped(_))
                         {
-                            self.priority_cast_price(*player, *object, action.spell_profile(), Some(route), action.flash_cleanup_sacrifice())
-                                .and_then(|price| {
-                                    price.mana.map(|cost| match price.spending {
-                                        Some(spending) => cost.spent_as(spending),
-                                        None => cost,
-                                    })
+                            self.priority_cast_price(
+                                *player,
+                                *object,
+                                action.spell_profile(),
+                                Some(route),
+                                action.flash_cleanup_sacrifice(),
+                            )
+                            .and_then(|price| {
+                                price.mana.map(|cost| match price.spending {
+                                    Some(spending) => cost.spent_as(spending),
+                                    None => cost,
                                 })
+                            })
                         } else {
                             None
                         };
@@ -499,18 +513,16 @@ impl Game {
                                     ..
                                 },
                                 _,
-                            ) => {
-                                match play.terms.additional_costs.as_slice() {
-                                    [crate::state::ability::PaymentCost::Forage] => {
-                                        "from graveyard by foraging".into()
-                                    }
-                                    [crate::state::ability::PaymentCost::RemoveCounters {
-                                        count,
-                                        ..
-                                    }] => format!("from graveyard by removing {count} counters"),
-                                    _ => "from graveyard".into(),
+                            ) => match play.terms.additional_costs.as_slice() {
+                                [crate::state::ability::PaymentCost::Forage] => {
+                                    "from graveyard by foraging".into()
                                 }
-                            }
+                                [crate::state::ability::PaymentCost::RemoveCounters {
+                                    count,
+                                    ..
+                                }] => format!("from graveyard by removing {count} counters"),
+                                _ => "from graveyard".into(),
+                            },
                             (_, PlayScope::ExiledWithCounter { counter, .. }, _) => {
                                 format!(
                                     "from exile with a {} counter",
@@ -616,16 +628,20 @@ impl Game {
                             .nth(1)?;
                     }
                     let name = self.observed_object_name(self.permanent_object(*permanent)?);
-                    return Some(format!("Activate {name}: {}", activated_ability_description(
-                        &crate::cards::tokens::public_activation(&ability.ability)
-                    )));
+                    return Some(format!(
+                        "Activate {name}: {}",
+                        activated_ability_description(&crate::cards::tokens::public_activation(
+                            &ability.ability
+                        ))
+                    ));
                 }
                 let grantor = self
                     .state
                     .permanent_of(ability.acquired?.attachment?.grantor)?;
                 // Two grantors of one ability differ only by the grantor named.
                 let also_tap = if ability.taps_source() { ", {T}," } else { "" };
-                let grantor_cost = paid_object_verb(ability.grantor_costs().next()?).to_ascii_lowercase();
+                let grantor_cost =
+                    paid_object_verb(ability.grantor_costs().next()?).to_ascii_lowercase();
                 Some(format!(
                     "Activate ability of {}: pay {}{also_tap} and {grantor_cost} {} (permanent {}) — {}",
                     view.name,
@@ -685,8 +701,11 @@ impl Game {
                 Some(format!("Tap {name} for {}", mana_description(&output)))
             }
             Action::PayLifeToAddMana { .. } => Some("Pay 1 life: Add {C}".into()),
-            Action::TurnFaceUp { object, .. } if self.state.zones.zone_of(*object) == Some(ZoneType::Command) =>
-                Some(format!("Turn {} face up", self.agenda_label(*object)?)),
+            Action::TurnFaceUp { object, .. }
+                if self.state.zones.zone_of(*object) == Some(ZoneType::Command) =>
+            {
+                Some(format!("Turn {} face up", self.agenda_label(*object)?))
+            }
             Action::TurnFaceUp { object, .. } => Some(format!(
                 "Turn {} face up for {}",
                 self.state[*object].retained_base().1.name,
@@ -706,23 +725,32 @@ impl Game {
                     return Some(format!("Unlock {}", half.name));
                 }
                 let cost = self.locked_door_cost(*object, *door)?;
-                Some(format!("Unlock {} for {}", half.name, cost_description(&cost)))
+                Some(format!(
+                    "Unlock {} for {}",
+                    half.name,
+                    cost_description(&cost)
+                ))
             }
             Action::LockDoor { object, door, .. } => {
                 let (left, right) = self.state[*object].copiable_face().split_halves()?;
                 let half = if *door == RoomDoor::Left { left } else { right };
                 Some(format!("Lock {}", half.name))
             }
-            Action::TakeCompanion { object, .. } => {
-                Some(format!("Put {} into your hand for {{3}}", self.state[*object].name))
-            }
+            Action::TakeCompanion { object, .. } => Some(format!(
+                "Put {} into your hand for {{3}}",
+                self.state[*object].name
+            )),
             Action::Plot {
                 player,
                 object,
                 granted,
             } => {
                 let cost = self.plot_cost(*player, *object, *granted)?;
-                let from = if self.state.zones.contains(*object, ZoneType::Library, *player) {
+                let from = if self
+                    .state
+                    .zones
+                    .contains(*object, ZoneType::Library, *player)
+                {
                     " from library"
                 } else {
                     ""
@@ -742,9 +770,7 @@ impl Game {
             Action::ChooseMode { mode, .. } => self.mode_description(*mode),
             // CR 702.94a. Neither offer names the card: a declined reveal
             // leaves no label an opponent could read it from.
-            Action::PayCost { .. } if choosing_evidence() => {
-                Some("Finish exiling cards".into())
-            }
+            Action::PayCost { .. } if choosing_evidence() => Some("Finish exiling cards".into()),
             Action::PayCost { .. } if self.pending_miracle_cost().is_some() => {
                 Some("Reveal for miracle".into())
             }
@@ -756,22 +782,46 @@ impl Game {
                     Some("Cast without paying its mana cost".into())
                 }
                 Some(PendingChoice::CastCostChoice {
-                    player, object, cast, step
-                }) => match self.cast_cost_prompt(*player, *object, cast, *step).as_ref()? {
+                    player,
+                    object,
+                    cast,
+                    step,
+                }) => match self
+                    .cast_cost_prompt(*player, *object, cast, *step)
+                    .as_ref()?
+                {
                     CastCostPrompt::Alternative(_, cost) => Some(match cost {
+                        cost @ AlternativeCost::Pay { .. } if cost.exile_from_hand_mana_value_x().is_some() => {
+                            "Exile a card from your hand instead of paying the mana cost; X is its mana value".to_string()
+                        }
                         cost @ AlternativeCost::Pay { .. } if cost.exile_from_hand().is_some() => {
+                            let cards = match cost.exile_from_hand_count() {
+                                2 => "two cards".to_string(),
+                                1 => "a card".to_string(),
+                                n => format!("{n} cards"),
+                            };
                             match cost.life() {
-                                0 => "Exile a card from your hand instead of paying the mana cost".into(),
-                                life => format!("Pay {life} life and exile a card from your hand instead of paying the mana cost"),
+                                0 => format!("Exile {cards} from your hand instead of paying the mana cost"),
+                                life => format!("Pay {life} life and exile {cards} from your hand instead of paying the mana cost"),
                             }
                         }
                         AlternativeCost::Surge(cost) => {
                             format!("Surge {}", cost_description(cost))
                         }
-                        route @ AlternativeCost::Pay { cost, cast_with, .. } => match cost.as_ref() {
-                            crate::state::ability::PaymentCost::OpponentGainsLife(life) => format!("Have an opponent gain {life} life instead of paying the mana cost"),
-                            _ if *cast_with == Some(PlayKeyword::AlternativeCost) => format!("Pay the printed alternative cost {}", cost_description(&route.mana())),
-                            _ => format!("Pay {} instead of the mana cost", cost_description(&route.mana())),
+                        route @ AlternativeCost::Pay {
+                            cost, cast_with, ..
+                        } => match cost.as_ref() {
+                            crate::state::ability::PaymentCost::OpponentGainsLife(life) => format!(
+                                "Have an opponent gain {life} life instead of paying the mana cost"
+                            ),
+                            _ if *cast_with == Some(PlayKeyword::AlternativeCost) => format!(
+                                "Pay the printed alternative cost {}",
+                                cost_description(&route.mana())
+                            ),
+                            _ => format!(
+                                "Pay {} instead of the mana cost",
+                                cost_description(&route.mana())
+                            ),
                         },
                         AlternativeCost::WebSlinging(cost) => format!(
                             "Web-slinging: pay {} and return a tapped creature to hand",
@@ -804,10 +854,15 @@ impl Game {
                     }),
                     CastCostPrompt::Casualty(_, instance) => Some(format!(
                         "Casualty {}: sacrifice a creature with power {} or greater (from {} #{})",
-                        instance.power, instance.power, self.observed_object_name(instance.grant.source), self.observed_object_id(instance.grant.source).0
+                        instance.power,
+                        instance.power,
+                        self.observed_object_name(instance.grant.source),
+                        self.observed_object_id(instance.grant.source).0
                     )),
                     CastCostPrompt::Conspire(_, grant) => Some(format!(
-                        "Conspire with {} #{}", self.observed_object_name(grant.source), self.observed_object_id(grant.source).0
+                        "Conspire with {} #{}",
+                        self.observed_object_name(grant.source),
+                        self.observed_object_id(grant.source).0
                     )),
                     CastCostPrompt::Additional(_, _, cost) => match cost {
                         AdditionalCost::Bargain => {
@@ -865,9 +920,7 @@ impl Game {
                     CostComponent::ExileFromGraveyardSymbols { .. }
                     | CostComponent::CollectEvidence { .. }
                     | CostComponent::ExileFromGraveyardCardTypes { .. }
-                    | CostComponent::Craft { .. } => {
-                        Some("Finish exiling cards".into())
-                    }
+                    | CostComponent::Craft { .. } => Some("Finish exiling cards".into()),
                     CostComponent::ExileTotalManaValue { .. } => {
                         Some("Finish exiling permanents".into())
                     }
@@ -921,12 +974,15 @@ impl Game {
                     return Some(format!("Unattach {name}"));
                 }
                 let leaving = |verb: &str, suffix: &str| {
-                    let lost = self.pending_spell_cast()
+                    let lost = self
+                        .pending_spell_cast()
                         .and_then(|(spell, _)| self.spell_on_stack(spell))
                         .and_then(|spell| {
                             let costs = &spell.announced_costs;
-                            match (costs.casualty_grants().any(|g| g.source == *object_id),
-                                   costs.conspire_grants().any(|g| g.source == *object_id)) {
+                            match (
+                                costs.casualty_grants().any(|g| g.source == *object_id),
+                                costs.conspire_grants().any(|g| g.source == *object_id),
+                            ) {
                                 (true, true) => Some("casualty and conspire"),
                                 (true, false) => Some("casualty"),
                                 (false, true) => Some("conspire"),
@@ -934,94 +990,112 @@ impl Game {
                             }
                         });
                     if let Some(lost) = lost {
-                        format!("{verb} {name} #{}{suffix} (loses paid {lost})", self.observed_object_id(*object_id).0)
+                        format!(
+                            "{verb} {name} #{}{suffix} (loses paid {lost})",
+                            self.observed_object_id(*object_id).0
+                        )
                     } else {
                         format!("{verb} {name}{suffix}")
                     }
                 };
-                let forage = || if self.state.permanent_of(*object_id).is_some() {
-                    leaving("Sacrifice", " (forage)")
-                } else {
-                    format!("Exile {name} (forage)")
+                let forage = || {
+                    if self.state.permanent_of(*object_id).is_some() {
+                        leaving("Sacrifice", " (forage)")
+                    } else {
+                        format!("Exile {name} (forage)")
+                    }
                 };
-                if self.state.suspended_decision.as_ref().and_then(|s| s.decision.mana_forage_exiled()).is_some() {
+                if self
+                    .state
+                    .suspended_decision
+                    .as_ref()
+                    .and_then(|s| s.decision.mana_forage_exiled())
+                    .is_some()
+                {
                     return Some(forage());
                 }
-                let paying = self.paying().and_then(|(payer, payment, component)| match component {
-                    CostComponent::ExileFromHand { .. } | CostComponent::Exile { .. } | CostComponent::ExileTotalManaValue { .. } => {
-                        Some(format!("Exile {name} to pay"))
-                    }
-                    CostComponent::Reveal(_) => Some(format!("Reveal {name} to pay")),
-                    CostComponent::Behold { exile, .. } => {
-                        Some(self.behold_label(*object_id, *exile))
-                    }
-                    CostComponent::Blight(_) => Some(format!("Blight {name}")),
-                    CostComponent::Choose(_) => Some(format!("Choose {name}")),
-                    CostComponent::Unattach(_) => Some(format!("Unattach {name}")),
-                    CostComponent::AnyOf(_) | CostComponent::BeholdChosenType { .. } => None,
-                    CostComponent::TapPower {
-                        toward: Toward::Saddle,
-                        ..
-                    } => Some(format!("Tap {name} to saddle")),
-                    CostComponent::TapPower {
-                        toward: Toward::Teamwork,
-                        ..
-                    } => Some(format!("Tap {name} for teamwork")),
-                    CostComponent::TapPower { .. } => Some(format!("Tap {name} to crew")),
-                    CostComponent::Tap(_, Toward::Station) => {
-                        Some(format!("Tap {name} to station"))
-                    }
-                    CostComponent::Tap(..) => Some(format!("Tap {name} to pay")),
-                    CostComponent::Sacrifice(_, Toward::Bargain) => {
-                        Some(leaving("Sacrifice", " (bargain)"))
-                    }
-                    CostComponent::Sacrifice(_, Toward::Casualty) => {
-                        Some(leaving("Sacrifice", " (casualty)"))
-                    }
-                    CostComponent::Sacrifice(..) | CostComponent::SacrificePower { .. } => {
-                        Some(leaving("Sacrifice", ""))
-                    }
-                    CostComponent::ReturnToHand(..) => Some(leaving("Return", " to hand")),
-                    CostComponent::ExileFromGraveyard { .. }
-                    | CostComponent::ExileFromGraveyardSymbols { .. }
-                    | CostComponent::CollectEvidence { .. }
-                    | CostComponent::Craft { .. }
-                    | CostComponent::ExileFromGraveyardCardTypes { .. } => {
-                        Some(format!("Exile {name} to pay"))
-                    }
-                    CostComponent::Forage { .. } => Some(forage()),
-                    CostComponent::Mana { .. }
-                        if self.payment_help(payer, payment).delve.is_some() && self.state.suspended_decision.is_none() =>
-                    {
-                        Some(format!("Exile {name} to pay {{1}} (delve)"))
-                    }
-                    CostComponent::RemoveCounters { kind: None, .. } => {
-                        Some(format!("Remove a counter from {name}"))
-                    }
-                    CostComponent::RemoveCounters {
-                        kind: Some(kind), ..
-                    } => Some(format!(
-                        "Remove a {} counter from {name}",
-                        counter_description(*kind)
-                    )),
-                    CostComponent::Discard
-                    | CostComponent::DiscardMatching(_)
-                    | CostComponent::Mana { .. }
-                    | CostComponent::TapPays { .. }
-                    | CostComponent::Life(_)
-                    | CostComponent::LifeForMana(_)
-                    | CostComponent::OpponentGainsLife(_)
-                    | CostComponent::RemoveSourceCounters(..)
-                    | CostComponent::AddCounters(..)
-                    | CostComponent::RemovePlayerCounters(..)
-                    | CostComponent::GetCounters(..)
-                    | CostComponent::DiscardAtRandom
-                    | CostComponent::RevealChosen
-                    | CostComponent::DiscardHand
-                    | CostComponent::Loyalty(_)
-                    | CostComponent::Source(_)
-                    | CostComponent::Grantor(..) => None,
-                });
+                let paying =
+                    self.paying()
+                        .and_then(|(payer, payment, component)| match component {
+                            CostComponent::ExileFromHand { .. }
+                            | CostComponent::Exile { .. }
+                            | CostComponent::ExileTotalManaValue { .. } => {
+                                Some(format!("Exile {name} to pay"))
+                            }
+                            CostComponent::Reveal(_) => Some(format!("Reveal {name} to pay")),
+                            CostComponent::Behold { exile, .. } => {
+                                Some(self.behold_label(*object_id, *exile))
+                            }
+                            CostComponent::Blight(_) => Some(format!("Blight {name}")),
+                            CostComponent::Choose(_) => Some(format!("Choose {name}")),
+                            CostComponent::Unattach(_) => Some(format!("Unattach {name}")),
+                            CostComponent::AnyOf(_) | CostComponent::BeholdChosenType { .. } => {
+                                None
+                            }
+                            CostComponent::TapPower {
+                                toward: Toward::Saddle,
+                                ..
+                            } => Some(format!("Tap {name} to saddle")),
+                            CostComponent::TapPower {
+                                toward: Toward::Teamwork,
+                                ..
+                            } => Some(format!("Tap {name} for teamwork")),
+                            CostComponent::TapPower { .. } => Some(format!("Tap {name} to crew")),
+                            CostComponent::Tap(_, Toward::Station) => {
+                                Some(format!("Tap {name} to station"))
+                            }
+                            CostComponent::Tap(..) => Some(format!("Tap {name} to pay")),
+                            CostComponent::Sacrifice(_, Toward::Bargain) => {
+                                Some(leaving("Sacrifice", " (bargain)"))
+                            }
+                            CostComponent::Sacrifice(_, Toward::Casualty) => {
+                                Some(leaving("Sacrifice", " (casualty)"))
+                            }
+                            CostComponent::Sacrifice(..) | CostComponent::SacrificePower { .. } => {
+                                Some(leaving("Sacrifice", ""))
+                            }
+                            CostComponent::ReturnToHand(..) => Some(leaving("Return", " to hand")),
+                            CostComponent::ExileFromGraveyard { .. }
+                            | CostComponent::ExileFromGraveyardSymbols { .. }
+                            | CostComponent::CollectEvidence { .. }
+                            | CostComponent::Craft { .. }
+                            | CostComponent::ExileFromGraveyardCardTypes { .. } => {
+                                Some(format!("Exile {name} to pay"))
+                            }
+                            CostComponent::Forage { .. } => Some(forage()),
+                            CostComponent::Mana { .. }
+                                if self.payment_help(payer, payment).delve.is_some()
+                                    && self.state.suspended_decision.is_none() =>
+                            {
+                                Some(format!("Exile {name} to pay {{1}} (delve)"))
+                            }
+                            CostComponent::RemoveCounters { kind: None, .. } => {
+                                Some(format!("Remove a counter from {name}"))
+                            }
+                            CostComponent::RemoveCounters {
+                                kind: Some(kind), ..
+                            } => Some(format!(
+                                "Remove a {} counter from {name}",
+                                counter_description(*kind)
+                            )),
+                            CostComponent::Discard
+                            | CostComponent::DiscardMatching(_)
+                            | CostComponent::Mana { .. }
+                            | CostComponent::TapPays { .. }
+                            | CostComponent::Life(_)
+                            | CostComponent::LifeForMana(_)
+                            | CostComponent::OpponentGainsLife(_)
+                            | CostComponent::RemoveSourceCounters(..)
+                            | CostComponent::AddCounters(..)
+                            | CostComponent::RemovePlayerCounters(..)
+                            | CostComponent::GetCounters(..)
+                            | CostComponent::DiscardAtRandom
+                            | CostComponent::RevealChosen
+                            | CostComponent::DiscardHand
+                            | CostComponent::Loyalty(_)
+                            | CostComponent::Source(_)
+                            | CostComponent::Grantor(..) => None,
+                        });
                 if let Some(label) = paying {
                     Some(label)
                 } else if let Some(Decision::Payment(progress) | Decision::Behold(progress)) =
@@ -1032,7 +1106,9 @@ impl Game {
                         Some(CostComponent::ReturnToHand(..)) => {
                             Some(format!("Return {name} to hand"))
                         }
-                        Some(CostComponent::RemoveCounters { kind: None, .. }) => Some(format!("Choose a counter on {name}")),
+                        Some(CostComponent::RemoveCounters { kind: None, .. }) => {
+                            Some(format!("Choose a counter on {name}"))
+                        }
                         Some(CostComponent::RemoveCounters {
                             kind: Some(kind), ..
                         }) => Some(format!(
@@ -1077,7 +1153,10 @@ impl Game {
                         Decision::CastDuringResolution { offer, .. } => {
                             Some(match (&offer.cost, offer.keyword) {
                                 (PlayCost::Mana(cost), Some(PlayKeyword::Madness)) => {
-                                    format!("Cast {name} with madness for {}", cost_description(cost))
+                                    format!(
+                                        "Cast {name} with madness for {}",
+                                        cost_description(cost)
+                                    )
                                 }
                                 (PlayCost::WithoutPayingManaCost, _) => {
                                     format!("Cast {name} without paying its mana cost")
@@ -1096,7 +1175,9 @@ impl Game {
                                 OrderedEnd::Bottom => "bottom",
                             }
                         )),
-                        Decision::OrderGraveyard {..} => Some(format!("Put {name} next in your graveyard (top first)")),
+                        Decision::OrderGraveyard { .. } => {
+                            Some(format!("Put {name} next in your graveyard (top first)"))
+                        }
                         Decision::OrderSpellCopies { .. } => {
                             let recipient = self.observed_object_name(*object_id);
                             Some(format!("Resolve the copy targeting {recipient} next"))
@@ -1161,7 +1242,7 @@ impl Game {
                     &self.pending_choice,
                     Some(PendingChoice::CastCostChoice { player, object, cast, step })
                         if matches!(self.cast_cost_prompt(*player, *object, cast, *step),
-                            Some(CastCostPrompt::Alternative(_, cost)) if cost.exile_from_hand().is_some())
+                            Some(CastCostPrompt::Alternative(_, cost)) if cost.exile_from_hand().is_some() || cost.exile_from_hand_mana_value_x().is_some())
                 ) =>
             {
                 Some("Pay the mana cost".into())
@@ -1173,8 +1254,16 @@ impl Game {
                 Decision::OrderReplacement { .. } => Some("Don't replace".into()),
                 Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::Library,
-                    selected, ..
-                } => Some(if selected.is_empty() { "Find nothing" } else { "Finish searching" }.into()),
+                    selected,
+                    ..
+                } => Some(
+                    if selected.is_empty() {
+                        "Find nothing"
+                    } else {
+                        "Finish searching"
+                    }
+                    .into(),
+                ),
                 // Ending an entry's selection keeps what was picked.
                 Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::AsEnters(how),

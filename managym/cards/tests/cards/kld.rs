@@ -2743,3 +2743,94 @@ fn flame_lash_deals_four_to_any_target() {
     settle(&mut s);
     assert_eq!(s.life(1), life - 4);
 }
+
+/// Madcap Experiment puts the artifact onto the battlefield, the rest on the
+/// bottom, and deals damage for every card revealed, the artifact included
+/// (Oracle ruling 2016-07-13; Forge `RememberRevealed`, XMage `toReveal.size()`).
+#[test]
+fn madcap_experiment_damages_you_for_each_card_revealed_including_the_artifact() {
+    use crate::support::{
+        game::pin_library_top,
+        inspect::{library, zone_of},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Madcap Experiment", "Gray Ogre", "Sol Ring"]);
+    let pinned = pin_library_top(&mut s, 0, &["Gray Ogre", "Gray Ogre", "Sol Ring"]);
+    let life = s.life(0);
+    cast_owned(&mut s, "Madcap Experiment");
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 3);
+    assert_eq!(zone_of(&s, pinned[2]), Some(ZoneType::Battlefield));
+    let names: Vec<_> = library(&s, 0)
+        .iter()
+        .take(2)
+        .map(|&card| s.game().state[card].name.to_string())
+        .collect();
+    assert_eq!(
+        names,
+        ["Gray Ogre", "Gray Ogre"],
+        "the non-artifacts go to the bottom of the library"
+    );
+}
+
+/// Oracle rulings 2016-09-20: the artifact's enters-the-battlefield trigger
+/// waits until Madcap Experiment is done resolving, and no player acts in
+/// between (CR 603.3, 608.2). When the opponent first gets priority Madcap is
+/// already in the graveyard, the life is already lost and the trigger is the
+/// only object on the stack.
+#[test]
+fn madcap_experiment_artifact_triggers_wait_until_it_finishes_resolving() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::{now, zone_of},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Madcap Experiment", "Gray Ogre", "Solemn Simulacrum"]);
+    pin_library_top(&mut s, 0, &["Gray Ogre", "Solemn Simulacrum"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Madcap Experiment");
+    let life = s.life(0);
+    crate::support::play::cast_card(&mut s, spell);
+    crate::support::play::pay_rest(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(
+        s.life(0),
+        life - 2,
+        "resolution finished before any priority"
+    );
+    assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "only Solemn Simulacrum's trigger is on the stack"
+    );
+}
+
+/// An artifact on top reveals just one card.
+#[test]
+fn madcap_experiment_with_an_artifact_on_top_deals_one() {
+    use crate::support::game::pin_library_top;
+    let mut s = five_color_setup(&["Madcap Experiment", "Gray Ogre", "Sol Ring"]);
+    pin_library_top(&mut s, 0, &["Sol Ring"]);
+    let life = s.life(0);
+    cast_owned(&mut s, "Madcap Experiment");
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 1);
+}
+
+/// With no artifact the whole library is revealed and bottomed: damage equals
+/// the library's size (Oracle ruling 2016-07-13).
+#[test]
+fn madcap_experiment_without_an_artifact_reveals_the_whole_library() {
+    use crate::support::{
+        game::{force_new_card_in_hand, shorten_library},
+        play::cast_card,
+    };
+    let mut s = five_color_setup(&["Madcap Experiment", "Gray Ogre"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Madcap Experiment");
+    shorten_library(&mut s, 0, 5);
+    let life = s.life(0);
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 5);
+}

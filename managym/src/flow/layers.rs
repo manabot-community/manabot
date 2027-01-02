@@ -14,7 +14,7 @@ use crate::{
         combat::AttackTarget,
         game::Game,
         history_reads::HistoryMask,
-        mana::PaymentProfileBuilder,
+        mana::{IndirectMana, PaymentProfileBuilder},
         proposed_event::{EntryFace, ZoneEntry},
         statics::{Asker, CharacteristicDetails, Characteristics},
         value::{evaluate_value, ValueEnv},
@@ -2698,7 +2698,10 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                 if each.max_toughness.is_none()
                     && each.min_power.is_none()
                     && !each.same_name_as_target
-                    && each.could_produce.is_none() =>
+                    && !each
+                        .clause
+                        .branches()
+                        .any(|branch| branch.predicate.reads_could_produce()) =>
             {
                 let crate::state::ability::EachSelector {
                     clause,
@@ -4091,7 +4094,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         let view = self.view(id);
         let subject = match self.input.entry(id) {
             Some(entry) => Some(entry.predicate_view(view)),
-            None => live_predicate_view(self.input.game(), id, view),
+            None => live_predicate_view(self.input.game(), id, view, None),
         };
         subject.is_some_and(|mut view| {
             if query.reads_abilities {
@@ -5304,7 +5307,18 @@ pub(super) fn matches_view(
     view: &Characteristics,
     source: Option<PredicateSource<'_>>,
 ) -> bool {
-    live_predicate_view(game, id, view).is_some_and(|view| p.matches(&view, source.as_ref()))
+    matches_target_view(game, id, p, view, source, None)
+}
+
+pub(super) fn matches_target_view(
+    game: &Game,
+    id: PermanentId,
+    p: &CardPredicate,
+    view: &Characteristics,
+    source: Option<PredicateSource<'_>>,
+    mana: Option<&IndirectMana>,
+) -> bool {
+    live_predicate_view(game, id, view, mana).is_some_and(|view| p.matches(&view, source.as_ref()))
 }
 
 /// Test the tapped status a mana trigger will see. Layered characteristics
@@ -5316,7 +5330,7 @@ pub(super) fn matches_view_after_tap(
     view: &Characteristics,
     source: Option<PredicateSource<'_>>,
 ) -> bool {
-    live_predicate_view(game, id, view).is_some_and(|mut view| {
+    live_predicate_view(game, id, view, None).is_some_and(|mut view| {
         view.tapped = true;
         p.matches(&view, source.as_ref())
     })
@@ -5326,6 +5340,7 @@ fn live_predicate_view<'a>(
     game: &'a Game,
     id: PermanentId,
     view: &'a Characteristics,
+    mana: Option<&'a IndirectMana>,
 ) -> Option<CharacteristicView<'a>> {
     let permanent = game.state.permanents[id].as_ref()?;
     let object = &game.state[permanent.object];
@@ -5334,6 +5349,7 @@ fn live_predicate_view<'a>(
         object,
         view,
         DerivedStatus::Live {
+            mana,
             game,
             id,
             object: permanent.object,
@@ -5419,6 +5435,7 @@ enum DerivedStatus<'a> {
         view: &'a Characteristics,
     },
     Live {
+        mana: Option<&'a IndirectMana>,
         game: &'a Game,
         id: PermanentId,
         object: ObjectId,
@@ -5431,6 +5448,29 @@ enum DerivedStatus<'a> {
 }
 
 impl DerivedStatus<'_> {
+    /// CR 106.7. A source that asks what other permanents could produce is
+    /// resolved on the completed board. The asked predicate never itself asks
+    /// (no card does), which keeps that resolution finite.
+    fn could_produce(&self, color: Color) -> bool {
+        let Self::Live {
+            game,
+            id,
+            view,
+            mana,
+            ..
+        } = self
+        else {
+            return false;
+        };
+        let mut types = crate::state::mana::ManaTypeSet::EMPTY;
+        let mut indirect = crate::state::mana::ManaTypeSet::EMPTY;
+        game.collect_view_mana_types(*id, view, &mut types, &mut |source, predicate| {
+            indirect.insert(game.indirect_mana_types(source, predicate, *mana));
+        });
+        types.insert(indirect);
+        types.contains(color as usize)
+    }
+
     fn copiable_supertypes(&self) -> SupertypeMask {
         match self {
             Self::Entering { entry, .. } => entry.record.supertypes.mask(),
@@ -5711,6 +5751,7 @@ impl PredicateTarget for CharacteristicView<'_> {
             Symbol::ManaSymbol(c) => self
                 .mana_cost()
                 .is_some_and(|cost| cost.symbols_of(&[c].into()) > 0),
+            Symbol::CouldProduce(c) => self.derived.could_produce(c),
         }
     }
     fn status(&self, flag: FastFlag, source: Option<&PredicateSource<'_>>) -> bool {

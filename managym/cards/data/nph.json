@@ -334,6 +334,24 @@
     "text_box": "({R/P} can be paid with either {R} or 2 life.)\nGut Shot deals 1 damage to any target."
   },
   {
+    "key": "nph.marrow_shards",
+    "scryfall_id": "53ca60ee-e54b-4a28-b6a6-7bf3503c35b4",
+    "name": "Marrow Shards",
+    "mana_cost": "{W/P}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 1,
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"}
+        }
+      }
+    ],
+    "text_box": "({W/P} can be paid with either {W} or 2 life.)\nMarrow Shards deals 1 damage to each attacking creature."
+  },
+  {
     "key": "nph.mutagenic_growth",
     "scryfall_id": "af2d23da-70a1-49ba-91bf-c110cc4bbedc",
     "name": "Mutagenic Growth",

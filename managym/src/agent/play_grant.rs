@@ -67,7 +67,13 @@ impl CastPermissionData {
                     .id
                     .0 as i32
             }),
-            one_of: grant.group.is_some(),
+            one_of: grant
+                .group
+                .is_some_and(|group| game.state.cast_permissions.plays_left(group) == 1),
+            group_plays: grant
+                .group
+                .map(|group| game.state.cast_permissions.plays_left(group))
+                .filter(|plays| *plays > 1),
             condition: grant.terms.condition.as_ref().map(|condition| {
                 crate::agent::ability_description::condition_text("permanent", condition)
             }),
@@ -99,6 +105,8 @@ pub(crate) struct PlayGrantExtension<'a> {
     pub(crate) until_your_next_end_step: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) one_of: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) group_plays: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) cost_increase: Option<&'a ManaCost>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]

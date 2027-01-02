@@ -3863,6 +3863,9 @@ pub enum EffectValue {
     LifeLostThisWay,
     /// Cards actually drawn by the latest draw instruction in this scope.
     CardsDrawnThisWay,
+    /// Cards the scope's latest reveal instruction revealed (CR 701.20a),
+    /// still counted after they move (Madcap Experiment).
+    CardsRevealedThisWay,
     /// Counters actually removed by this scope's `RemoveCounters`
     /// instructions (Garnet: "for each lore counter removed this way").
     CountersRemovedThisWay,
@@ -4039,6 +4042,11 @@ pub enum PaymentCost {
     /// hand, chosen as the cost is paid (Force of Negation). The spell being
     /// cast never pays for itself.
     ExileFromHand(Box<CardPredicate>),
+    /// "Exile a [predicate] card with mana value X from your hand" (CR 107.3c,
+    /// 118.9): the announced X is that card's mana value, so the cost is a
+    /// fixed `ExileFromHand` once X is announced. The payable values of X
+    /// have gaps (Disrupting Shoal).
+    ExileFromHandManaValueX(Box<CardPredicate>),
     /// "Unattach an [predicate] from this permanent" (CR 701.3d): an
     /// object attached to the source, chosen as the cost is announced.
     Unattach(Box<CardPredicate>),
@@ -4267,6 +4275,27 @@ pub enum PaymentCost {
 }
 
 impl PaymentCost {
+    /// This cost once X is announced: "exile a card with mana value X from
+    /// your hand" is a fixed hand exile of a card with that mana value
+    /// (CR 107.3c).
+    pub fn with_announced_hand_exile(self, x: u8) -> Self {
+        match self {
+            Self::ExileFromHandManaValueX(predicate) => {
+                Self::ExileFromHand(Box::new(predicate.with(|fields| {
+                    fields.min_mana_value = Some(x);
+                    fields.max_mana_value = Some(x);
+                })))
+            }
+            Self::All(parts) => Self::All(
+                parts
+                    .into_iter()
+                    .map(|part| part.with_announced_hand_exile(x))
+                    .collect(),
+            ),
+            cost => cost,
+        }
+    }
+
     pub fn announces_x(&self) -> bool {
         match self {
             Self::Mana(cost) => cost.x > 0,
@@ -4275,6 +4304,7 @@ impl PaymentCost {
             Self::BlightX { .. }
             | Self::SacrificeX(_)
             | Self::SacrificePowerX(_)
+            | Self::ExileFromHandManaValueX(_)
             | Self::ExileTotalManaValueX { .. } => true,
             Self::AnyOf(parts) | Self::All(parts) => parts.iter().any(Self::announces_x),
             _ => false,
@@ -4300,6 +4330,7 @@ impl PaymentCost {
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
+            | Self::ExileFromHandManaValueX(_)
             | Self::Unattach(_)
             | Self::Forage
             | Self::Sacrifice(_)
@@ -4505,6 +4536,7 @@ impl PaymentCost {
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
+            | Self::ExileFromHandManaValueX(_)
             | Self::Unattach(_)
             | Self::Forage
             | Self::ExileFromGraveyard { .. }
@@ -4941,9 +4973,6 @@ pub struct EachSelector {
     /// (face-down, CR 708.2) matches nothing.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub same_name_as_target: bool,
-    /// CR 106.7, evaluated on the permanent's current abilities.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub could_produce: Option<Color>,
 }
 
 impl EachSelector {
@@ -4957,7 +4986,6 @@ impl EachSelector {
             max_toughness: None,
             min_power: None,
             same_name_as_target: false,
-            could_produce: None,
         }
     }
 }
@@ -5121,7 +5149,6 @@ impl ObjectSelector {
                     max_toughness: None,
                     min_power: None,
                     same_name_as_target: false,
-                    could_produce: None,
                 } if except.as_ref() == expected => Some(clause),
                 _ => None,
             },
@@ -8154,7 +8181,6 @@ impl ObjectSelector {
                     max_toughness,
                     min_power,
                     same_name_as_target,
-                    could_produce: _,
                 } = &**each;
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
@@ -8261,7 +8287,6 @@ impl ObjectSelector {
                     max_toughness,
                     min_power,
                     same_name_as_target: _,
-                    could_produce: _,
                 } = &**each;
                 controller.map_or(ContextMask::NONE, |controller| controller.context_reads())
                     | except
@@ -8381,6 +8406,7 @@ impl PaymentCost {
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
+            | Self::ExileFromHandManaValueX(_)
             | Self::Unattach(_)
             | Self::Forage
             | Self::Behold { .. }
@@ -8417,6 +8443,7 @@ impl PaymentCost {
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
+            | Self::ExileFromHandManaValueX(_)
             | Self::Unattach(_)
             | Self::Forage
             | Self::Sacrifice(_)
@@ -10992,6 +11019,7 @@ impl EffectValue {
             | Self::DamageDealtThisWay
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
+            | Self::CardsRevealedThisWay
             | Self::CountersRemovedThisWay
             | Self::CountersMovedThisWay
             | Self::SurveilledOnTop
@@ -11070,6 +11098,7 @@ impl EffectValue {
             | Self::DamageDealtThisWay
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
+            | Self::CardsRevealedThisWay
             | Self::CountersRemovedThisWay
             | Self::CountersMovedThisWay
             | Self::SurveilledOnTop

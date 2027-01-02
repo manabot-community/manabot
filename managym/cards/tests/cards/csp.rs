@@ -441,3 +441,232 @@ fn mishras_bauble_ignores_an_additional_upkeep_of_the_same_turn() {
         "drawn at the next turn's upkeep"
     );
 }
+
+/// Commandeer: two blue cards pay its alternative cost (CR 118.9); the spell
+/// it steals changes controller before it is retargeted (CR 108.4a, 115.7).
+mod commandeer {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::{now, offered_targets, stack_spell_card, top_spell, zone_of},
+        play::{
+            cast, cast_card, castable, choose, pay_or_decline, select_card, settle, target_opponent,
+        },
+    };
+    use managym::agent::action::Action;
+    use managym::state::{
+        game_object::{ObjectId, PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    fn commandeer_in_hand(s: &mut Scenario, blue: usize) -> (ObjectId, Vec<ObjectId>) {
+        clear_hand(s, 1);
+        s.set_player_mana_pool(1, "");
+        let pitched = (0..blue)
+            .map(|_| force_new_card_in_hand(s, 1, "Counterspell"))
+            .collect();
+        let commandeer = force_new_card_in_hand(s, 1, "Commandeer");
+        (commandeer, pitched)
+    }
+
+    fn commandeer_top_spell(s: &mut Scenario, spell: ObjectId) {
+        let (commandeer, pitched) = commandeer_in_hand(s, 2);
+        cast_card(s, commandeer);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        for &card in &pitched {
+            select_card(s, card);
+        }
+        for card in pitched {
+            assert_eq!(zone_of(s, card), Some(ZoneType::Exile));
+        }
+    }
+
+    #[test]
+    fn it_needs_two_other_blue_cards() {
+        for blue in 0..=2 {
+            let mut s = five_color_setup(&[
+                "Commandeer",
+                "Lightning Bolt",
+                "Counterspell",
+                "Giant Growth",
+            ]);
+            cast(&mut s, "Lightning Bolt");
+            target_opponent(&mut s);
+            s.pass_priority();
+            let (commandeer, _) = commandeer_in_hand(&mut s, blue);
+            force_new_card_in_hand(&mut s, 1, "Giant Growth");
+            assert_eq!(
+                castable(&mut s, commandeer),
+                blue == 2,
+                "{blue} blue card(s)"
+            );
+        }
+    }
+
+    #[test]
+    fn exiling_two_blue_cards_steals_the_spell_and_it_can_be_aimed_back() {
+        let mut s = five_color_setup(&["Commandeer", "Lightning Bolt", "Counterspell"]);
+        let bolt = cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let bolt = now(&s, bolt);
+        s.pass_priority();
+        commandeer_top_spell(&mut s, bolt);
+        s.pass_priority();
+        s.pass_priority();
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Player(PlayerId(0))));
+        assert_eq!(top_spell(&s).controller, PlayerId(1));
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (17, 20));
+        // CR 608.2: the stolen spell goes to its owner's graveyard.
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    }
+
+    /// Ruling 2006-07-15: a copy made by the stolen spell's storm trigger is
+    /// controlled by the player who cast the spell (CR 702.40a, 707.10).
+    #[test]
+    fn storm_copies_are_controlled_by_the_player_who_cast_the_stolen_spell() {
+        let mut s =
+            five_color_setup(&["Commandeer", "Counterspell", "Lightning Bolt", "Grapeshot"]);
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        s.pass_priority();
+        settle(&mut s);
+        let grapeshot = cast(&mut s, "Grapeshot");
+        target_opponent(&mut s);
+        crate::support::play::pay_rest(&mut s);
+        let grapeshot = now(&s, grapeshot);
+        s.pass_priority();
+        commandeer_top_spell(&mut s, grapeshot);
+        s.pass_priority();
+        s.pass_priority();
+        // Commandeer resolved: player 1 controls Grapeshot; the storm trigger
+        // is next and its copy must belong to player 0.
+        assert_eq!(top_spell(&s).controller, PlayerId(1));
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        s.pass_priority();
+        s.pass_priority();
+        // The copy's controller, not the new owner of Grapeshot, picks its
+        // targets.
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let copy = top_spell(&s);
+        assert_eq!(copy.controller, PlayerId(0));
+    }
+
+    /// Ruling 2007-02-01: buyback applies to the card, so the new controller's
+    /// resolution returns it to its owner's hand.
+    #[test]
+    fn a_stolen_spell_with_buyback_paid_returns_to_its_owners_hand() {
+        let mut s = five_color_setup(&["Commandeer", "Counterspell", "Corpse Dance"]);
+        let dance = cast(&mut s, "Corpse Dance");
+        let dance = now(&s, dance);
+        pay_or_decline(&mut s, true);
+        crate::support::play::spend_colorless(&mut s);
+        assert!(top_spell(&s).announced_costs.was_buyback_paid());
+        s.pass_priority();
+        commandeer_top_spell(&mut s, dance);
+        s.pass_priority();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(zone_of(&s, dance), Some(ZoneType::Hand));
+    }
+
+    /// Judge Test 4302 q1: Commandeer takes Mana Drain and retargets it at
+    /// Commandeer itself. Commandeer has left the stack, so Mana Drain's only
+    /// target is illegal and it does not resolve (CR 608.2b): no delayed mana.
+    #[test]
+    fn commandeer_retargeting_mana_drain_at_itself_fizzles_it() {
+        use managym::flow::turn::PhaseKind;
+        let mut s = five_color_setup(&["Commandeer", "Counterspell", "Gray Ogre", "Mana Drain"]);
+        s.set_player_mana_pool(0, "2R");
+        let ogre = cast(&mut s, "Gray Ogre");
+        let ogre = now(&s, ogre);
+        force_new_card_in_hand(&mut s, 1, "Mana Drain");
+        s.set_player_mana_pool(1, "UU");
+        s.pass_priority();
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::CastSpell {
+                    player: PlayerId(1),
+                    ..
+                }
+            )
+        });
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        let drain = stack_spell_card(&s, "Mana Drain");
+        commandeer_top_spell(&mut s, drain);
+        s.pass_priority();
+        s.pass_priority();
+        // Commandeer resolved; the new controller of Mana Drain may retarget.
+        let offered = offered_targets(&s);
+        let commandeer = offered
+            .iter()
+            .copied()
+            .find(|t| matches!(t, Target::StackSpell(_)))
+            .expect("a stack spell is offered as Mana Drain's new target");
+        assert!(s.choose_target(commandeer));
+        settle(&mut s);
+        s.advance_to_phase(PhaseKind::PostcombatMain);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[1].mana_pool.total(), 0);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    /// Rulings 2006-07-15: control flips before new targets are chosen, so
+    /// "target creature you control" is re-read for the new controller and
+    /// only the thief's creatures are offered (CR 108.4a, 115.7).
+    #[test]
+    fn a_relative_target_is_retargeted_from_the_new_controllers_point_of_view() {
+        let mut s = five_color_setup(&[
+            "Commandeer",
+            "Counterspell",
+            "Magic Damper",
+            "Gray Ogre",
+            "Bear Cub",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let damper = cast(&mut s, "Magic Damper");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let damper = now(&s, damper);
+        s.pass_priority();
+        commandeer_top_spell(&mut s, damper);
+        s.pass_priority();
+        s.pass_priority();
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(bear)));
+        assert!(!offered.contains(&Target::Permanent(ogre)));
+    }
+
+    /// Commandeer takes a noncreature permanent spell and it enters under the
+    /// thief's control (CR 108.4a); a creature spell is not a legal target.
+    #[test]
+    fn a_stolen_noncreature_permanent_spell_enters_under_the_thiefs_control() {
+        let mut s = five_color_setup(&["Commandeer", "Counterspell", "Bonesplitter"]);
+        let equipment = cast(&mut s, "Bonesplitter");
+        crate::support::play::pay_rest(&mut s);
+        let equipment = now(&s, equipment);
+        s.pass_priority();
+        commandeer_top_spell(&mut s, equipment);
+        s.pass_priority();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Bonesplitter").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Bonesplitter").is_empty());
+    }
+
+    #[test]
+    fn a_creature_spell_is_not_a_legal_commandeer_target() {
+        let mut s = five_color_setup(&["Commandeer", "Counterspell", "Gray Ogre"]);
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Gray Ogre");
+        s.pass_priority();
+        let (commandeer, _) = commandeer_in_hand(&mut s, 2);
+        assert!(
+            !castable(&mut s, commandeer),
+            "no noncreature spell to take"
+        );
+    }
+}

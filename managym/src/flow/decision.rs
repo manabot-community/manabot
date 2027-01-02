@@ -682,6 +682,8 @@ pub struct FrameResults {
     /// Committed loss across all players in the scope's latest LoseLife.
     pub life_lost: i32,
     pub cards_drawn: i32,
+    /// Cards the scope's latest reveal instruction revealed (CR 701.20a).
+    pub cards_revealed: i32,
     /// Counters actually removed by this scope's `RemoveCounters`
     /// instructions; a child scope starts its own count.
     pub counters_removed: i32,
@@ -1007,6 +1009,7 @@ impl Execution {
         if let Some(results) = &self.results {
             let inherited = child.results_mut();
             inherited.counters_put = results.counters_put;
+            inherited.cards_revealed = results.cards_revealed;
             inherited.suspected = results.suspected;
             inherited.counters_put_on = results.counters_put_on.clone();
         }

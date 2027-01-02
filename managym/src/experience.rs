@@ -342,6 +342,9 @@ pub struct LegacyCastPermissionView {
     /// Playing a card through this grant ends the rest of its group.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub one_of: bool,
+    /// Plays its group still allows when more than one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_plays: Option<u8>,
     /// What must hold for the player to use it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub condition: Option<String>,

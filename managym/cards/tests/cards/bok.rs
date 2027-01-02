@@ -265,3 +265,179 @@ fn goryos_vengeance_exiles_only_the_returned_appearance() {
         );
     }
 }
+
+/// Disrupting Shoal: X is the mana value of the blue card pitched (CR 107.3c),
+/// so the payable X values are the distinct mana values in hand, gaps included.
+mod disrupting_shoal {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::{card_of, now, top_spell, zone_of},
+        play::{cast, cast_card, choose_mode, select_card, settle, target_opponent},
+    };
+    use managym::agent::action::Action;
+    use managym::state::{
+        game_object::{ObjectId, Target},
+        zone::ZoneType,
+    };
+
+    fn facing_bolt(hand: &[&str]) -> (Scenario, ObjectId, ObjectId, Vec<ObjectId>) {
+        let mut cards = vec!["Disrupting Shoal", "Lightning Bolt"];
+        cards.extend_from_slice(hand);
+        let mut s = five_color_setup(&cards);
+        let victim = cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let victim = now(&s, victim);
+        s.pass_priority();
+        clear_hand(&mut s, 1);
+        s.set_player_mana_pool(1, "");
+        let pitched = hand
+            .iter()
+            .map(|name| force_new_card_in_hand(&mut s, 1, name))
+            .collect();
+        let shoal = force_new_card_in_hand(&mut s, 1, "Disrupting Shoal");
+        (s, victim, shoal, pitched)
+    }
+
+    fn x_menu(s: &Scenario) -> Vec<usize> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn pitch_against_bolt(hand: &[&str]) -> (Scenario, ObjectId, Vec<ObjectId>) {
+        let (mut s, bolt, shoal, pitched) = facing_bolt(hand);
+        cast_card(&mut s, shoal);
+        (s, bolt, pitched)
+    }
+
+    #[test]
+    fn x_menu_is_the_pitchable_mana_values_not_a_range() {
+        let (s, _, _) = pitch_against_bolt(&["Fire // Ice", "Opt", "Opt"]);
+        assert_eq!(x_menu(&s), vec![1, 4]);
+    }
+
+    #[test]
+    fn pitching_a_matching_card_counters_the_spell_and_stack_value_includes_x() {
+        // Lightning Bolt is MV 1; pitch Opt (MV 1): X = 1, Shoal's MV is 1 + 2.
+        let (mut s, victim, pitched) = pitch_against_bolt(&["Counterspell", "Opt"]);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::StackSpell(victim)));
+        select_card(&mut s, pitched[1]);
+        assert_eq!(zone_of(&s, pitched[1]), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, pitched[0]), Some(ZoneType::Hand));
+        let stack = top_spell(&s);
+        assert_eq!(stack.x, 1);
+        // Mana value on the stack is X + 2 = 3 though no mana was spent on X,
+        // so Spell Snare (mana value 2) could not target it.
+        assert_eq!(s.game().state[stack.object].mana_value_with_x(stack.x), 3);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+        s.assert_life(1, 20);
+    }
+
+    #[test]
+    fn a_pitched_card_with_x_in_its_cost_counts_x_as_zero() {
+        // Ruling f471aa625b44: the second Shoal in hand is {X}{U}{U}, mana
+        // value 2 in hand, so the only payable X is 2.
+        let (s, _, _) = pitch_against_bolt(&["Disrupting Shoal"]);
+        assert_eq!(x_menu(&s), vec![2]);
+    }
+
+    #[test]
+    fn a_split_card_is_pitched_at_its_combined_mana_value() {
+        // CR 709.4b: Fire // Ice in hand has mana value 4 (blue and red).
+        let (s, _, _) = pitch_against_bolt(&["Fire // Ice"]);
+        assert_eq!(x_menu(&s), vec![4]);
+    }
+
+    #[test]
+    fn a_mismatched_value_resolves_without_countering() {
+        // Pitch Counterspell (MV 2, X = 2) against a Bolt (MV 1): Bolt lands.
+        let (mut s, victim, pitched) = pitch_against_bolt(&["Counterspell", "Opt"]);
+        choose_mode(&mut s, 2);
+        assert!(s.choose_target(Target::StackSpell(victim)));
+        select_card(&mut s, pitched[0]);
+        settle(&mut s);
+        s.assert_life(1, 17);
+    }
+
+    #[test]
+    fn a_cast_prohibition_on_every_pitchable_value_leaves_no_cast_offer() {
+        // Shoal's stack value is X + 2: with "can't cast spells with mana
+        // value 3 or greater" every pitchable X >= 1 is illegal.
+        use managym::state::{
+            ability::Actor, card::StaticAbility, effect::Modification, predicate::CardPredicate,
+        };
+        let (mut s, _, shoal, _) = facing_bolt(&["Counterspell", "Opt"]);
+        let source = s.force_permanent_on_battlefield(0, "Lightning Bolt");
+        let object = card_of(&s, source);
+        s.game_mut().state[object].statics = vec![StaticAbility::PlayerHas {
+            who: Actor::Opponent,
+            modification: Box::new(Modification::CantCast(Box::new(
+                CardPredicate::default().with(|fields| fields.min_mana_value = Some(3)),
+            ))),
+            condition: None,
+            enchanted: false,
+        }];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!crate::support::play::castable(&mut s, shoal));
+    }
+
+    #[test]
+    fn the_alternative_cost_prompt_names_the_exiled_card_not_a_zero_cost() {
+        let (mut s, _, shoal, _) = facing_bolt(&["Counterspell", "Opt"]);
+        // With mana for {X}{U}{U} the pitch is offered beside the mana cost.
+        s.set_player_mana_pool(1, "UUU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, shoal);
+        let observation = managym::agent::observation::Observation::for_player(
+            s.game(),
+            managym::state::game_object::PlayerId(1),
+        );
+        let labels: Vec<_> = observation
+            .action_space
+            .actions
+            .iter()
+            .filter_map(|option| option.description.clone())
+            .collect();
+        assert!(
+            labels
+                .iter()
+                .any(|l| l.contains("Exile a card from your hand")),
+            "{labels:?}"
+        );
+        assert!(labels.iter().all(|l| !l.contains("Pay {0}")), "{labels:?}");
+    }
+
+    #[test]
+    fn choosing_pitch_when_mana_is_also_available_still_announces_x() {
+        use crate::support::play::pay_or_decline;
+        // Both normal {X}{U}{U} and pitching a blue card are open: accepting
+        // the pitch must still announce X from the hand's mana values rather
+        // than leaving X at 0 and failing to find a 0-MV card to exile.
+        let (mut s, victim, shoal, pitched) = facing_bolt(&["Counterspell", "Opt"]);
+        s.set_player_mana_pool(1, "UUU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, shoal);
+        pay_or_decline(&mut s, true);
+        assert_eq!(x_menu(&s), vec![1, 2]);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::StackSpell(victim)));
+        select_card(&mut s, pitched[1]);
+        assert_eq!(zone_of(&s, pitched[1]), Some(ZoneType::Exile));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+        s.assert_life(1, 20);
+    }
+
+    #[test]
+    fn it_cannot_pitch_itself_or_a_nonblue_card() {
+        let (mut s, _, shoal, _) = facing_bolt(&["Giant Growth"]);
+        assert!(!crate::support::play::castable(&mut s, shoal));
+    }
+}

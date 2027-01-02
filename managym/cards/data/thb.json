@@ -56,6 +56,42 @@
     "text_box": "Reach\nWhenever an opponent casts an instant or sorcery spell, create a 1/2 green Spider creature token with reach."
   },
   {
+    "key": "thb.cling_to_dust",
+    "scryfall_id": "52c2de5f-e486-4cfe-9fb6-be0078ce5f93",
+    "name": "Cling to Dust",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Graveyard"]}, "min": 1, "max": 1},
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Exile"},
+          {
+            "effect": "If",
+            "condition": {"if": "TargetCardExiled", "card_type": "Creature"},
+            "then": [{"effect": "GainLife", "amount": 3}],
+            "otherwise": [{"effect": "DrawCards", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Escape",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{3}{B}"},
+          "additional_costs": [{"cost": "ExileFromGraveyard", "count": 5}]
+        }
+      }
+    ],
+    "text_box": "Exile target card from a graveyard. If it was a creature card, you gain 3 life. Otherwise, you draw a card.\nEscape—{3}{B}, Exile five other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)"
+  },
+  {
     "key": "thb.dryad_of_the_ilysian_grove",
     "scryfall_id": "6d964876-194b-49f1-8e74-cfe9269f2c62",
     "name": "Dryad of the Ilysian Grove",

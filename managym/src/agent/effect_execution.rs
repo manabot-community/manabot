@@ -123,6 +123,7 @@ execution_fields! {
     AMASSED, "amassed", 1_421_372_949;
     CAN_PROLIFERATE, "can proliferate", 1_236_595_475;
     CARDS_DRAWN_THIS_WAY, "cards drawn this way", 1_171_226_580;
+    CARDS_REVEALED_THIS_WAY, "cards revealed this way", 190_206_764;
     PAYMENTS_MADE_THIS_WAY, "payments made this way", 400_286_482;
     CHOSEN_RESOLUTION_VALUE, "chosen resolution value", 1_651_915_742;
     CHOSEN_TO_PROLIFERATE, "chosen to proliferate", 1_864_079_695;
@@ -2658,6 +2659,9 @@ fn project_frame(
     }
     if results.cards_drawn != 0 {
         out.field(field::CARDS_DRAWN_THIS_WAY, &results.cards_drawn);
+    }
+    if results.cards_revealed != 0 {
+        out.field(field::CARDS_REVEALED_THIS_WAY, &results.cards_revealed);
     }
     if results.life_lost != 0 {
         out.field(field::LIFE_LOST_THIS_WAY, &results.life_lost);

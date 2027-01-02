@@ -1242,3 +1242,30 @@ mod gut_shot {
         s.assert_life(1, 19);
     }
 }
+
+/// Marrow Shards pings each attacking creature for 1 and leaves others alone;
+/// {W/P} is payable with life (CR 107.4f).
+#[test]
+fn marrow_shards_damages_only_attackers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
+        play::{attack_with, cast_card, pay_rest, settle},
+    };
+    let mut s = combat_priority_setup(&["Marrow Shards", "Gray Ogre", "Hill Giant"]);
+    let idle = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    let shards = force_new_card_in_hand(&mut s, 0, "Marrow Shards");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, shards);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let damage = |s: &crate::support::game::Scenario,
+                  p: managym::state::game_object::PermanentId| {
+        s.game().state.permanents[p].as_ref().unwrap().damage
+    };
+    assert_eq!(damage(&s, attacker), 1);
+    assert_eq!(damage(&s, idle), 0);
+}

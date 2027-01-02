@@ -1598,7 +1598,9 @@ class _Renderer:
             terms.append(
                 f"until {self.name(permission.until_next_turn_of)}'s next turn begins"
             )
-        if permission.one_of:
+        if permission.group_plays is not None:
+            terms.append(f"up to {permission.group_plays} of its group")
+        elif permission.one_of:
             terms.append("only one of its group")
         if permission.own_turn_only:
             terms.append("during their own turn only")

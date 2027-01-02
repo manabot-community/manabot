@@ -1639,6 +1639,132 @@
     "text_box": "Choose target spell, then flip a coin. If you win the flip, gain control of that spell and you may choose new targets for it. If you lose the flip, counter that spell."
   },
   {
+    "key": "mh3.kozileks_command",
+    "scryfall_id": "92585587-cfdc-406a-9114-4f6dd8802c37",
+    "name": "Kozilek's Command",
+    "mana_cost": "{X}{C}{C}",
+    "types": ["Instant", "Kindred"],
+    "subtypes": ["Eldrazi"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {"effect": "CreateToken", "token": "token.eldrazi_spawn", "count": "X"}
+                  ]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {"effect": "Scry", "count": "X"},
+                    {"effect": "DrawCards", "count": 1}
+                  ]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1,
+                "max_mana_value": "X"
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 1, "max_x": true},
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
+            }
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Target player creates X 0/1 colorless Eldrazi Spawn creature tokens with \"Sacrifice this token: Add {C}.\"\n• Target player scries X, then draws a card.\n• Exile target creature with mana value X or less.\n• Exile up to X target cards from graveyards."
+  },
+  {
+    "key": "mh3.legion_leadership",
+    "scryfall_id": "7676abd9-0a3d-4721-b17b-778d2e3c2e25",
+    "name": "Legion Leadership",
+    "mana_cost": "{1}{R/W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {
+              "ModifyPt": {
+                "power": {"value": "Property", "of": "Target", "property": "Power"},
+                "toughness": 0
+              }
+            },
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["first_strike"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Until end of turn, double target creature's power and it gains first strike.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Legion Stronghold",
+      "types": ["Land"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [{"effect": "AddMana", "mana": "{R}"}],
+                [{"effect": "AddMana", "mana": "{W}"}]
+              ]
+            }
+          ]
+        }
+      ],
+      "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+      "text_box": "This land enters tapped.\n{T}: Add {R} or {W}."
+    }
+  },
+  {
     "key": "mh3.malevolent_rumble",
     "scryfall_id": "a178cfe8-f9fa-4255-88d0-54a0bed079f5",
     "name": "Malevolent Rumble",

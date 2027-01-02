@@ -80,6 +80,8 @@ struct CanonicalFrame<'a> {
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     cards_drawn: i32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
+    cards_revealed: i32,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
     counters_removed: i32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     counters_moved: i32,
@@ -376,6 +378,7 @@ impl Serialize for FrameRef<'_> {
             damage_dealt: results.damage_dealt,
             life_lost: results.life_lost,
             cards_drawn: results.cards_drawn,
+            cards_revealed: results.cards_revealed,
             counters_removed: results.counters_removed,
             counters_moved: results.counters_moved,
             surveilled_top: results.surveilled_top,

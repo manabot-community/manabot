@@ -845,3 +845,71 @@ fn shrapnel_blast_sacrifices_its_artifact_before_anyone_can_respond() {
     select_cost_cards(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
 }
+
+/// Molten Rain destroys a land; a nonbasic one also costs its controller 2.
+#[test]
+fn molten_rain_damages_only_for_nonbasic_lands() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, pay_rest, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Molten Rain", "Stomping Ground"]);
+    let basic = s.force_permanent_on_battlefield(1, "Forest");
+    let nonbasic = s.force_permanent_on_battlefield(1, "Stomping Ground");
+    let life = s.life(1);
+    cast(&mut s, "Molten Rain");
+    assert!(s.choose_target(Target::Permanent(basic)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[basic].is_none());
+    assert_eq!(s.life(1), life);
+    s.set_player_mana_pool(0, "1RR");
+    cast(&mut s, "Molten Rain");
+    assert!(s.choose_target(Target::Permanent(nonbasic)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[nonbasic].is_none());
+    assert_eq!(s.life(1), life - 2);
+}
+
+/// Ruling 2021-03-19: a legal but undestroyed nonbasic land still costs its
+/// controller 2; an illegal target deals no damage.
+#[test]
+fn molten_rain_damages_for_an_indestructible_land_and_not_for_an_illegal_target() {
+    use crate::support::{
+        game::{five_color_setup, move_card, until_end_of_turn},
+        inspect::card_of,
+        play::{cast, pay_rest, settle},
+    };
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        game_object::Target,
+        zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Molten Rain", "Stomping Ground"]);
+    let tough = s.force_permanent_on_battlefield(1, "Stomping Ground");
+    until_end_of_turn(
+        &mut s,
+        tough,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+    );
+    let life = s.life(1);
+    cast(&mut s, "Molten Rain");
+    assert!(s.choose_target(Target::Permanent(tough)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[tough].is_some());
+    assert_eq!(s.life(1), life - 2);
+
+    let gone = s.force_permanent_on_battlefield(1, "Stomping Ground");
+    s.set_player_mana_pool(0, "1RR");
+    cast(&mut s, "Molten Rain");
+    assert!(s.choose_target(Target::Permanent(gone)));
+    let card = card_of(&s, gone);
+    move_card(&mut s, card, ZoneType::Hand);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), life - 2);
+}

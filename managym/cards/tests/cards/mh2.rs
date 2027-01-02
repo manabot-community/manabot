@@ -5204,3 +5204,286 @@ mod obsidian_charmaw {
         }
     }
 }
+
+/// Suspend 3 (CR 702.62): Inevitable Betrayal is never cast from hand; when its
+/// last time counter goes it is cast for free, and it takes a creature from the
+/// targeted opponent's library under the caster's control.
+#[test]
+fn inevitable_betrayal_is_suspended_then_steals_a_creature_from_the_opponents_library() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{library_card, now, permanent_of, zone_of},
+        play::{select_card, settle, spend_colorless, target_opponent},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Inevitable Betrayal", "Cloudblazer"]);
+    let card = move_to_hand(&mut s, "Inevitable Betrayal");
+    let creature = library_card(&s, 1, "Cloudblazer");
+    s.set_player_mana_pool(0, "1UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let actions = &s.action_space().actions;
+    assert!(!actions
+        .iter()
+        .any(|a| matches!(a, Action::CastSpell { .. })));
+    let index = actions
+        .iter()
+        .position(|a| matches!(a, Action::Suspend { .. }))
+        .expect("suspend offered");
+    s.step_action(index);
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let time = |s: &crate::support::game::Scenario| {
+        s.game()
+            .state
+            .object_counters
+            .get(&now(s, card))
+            .map_or(0, |c| c.get(managym::state::permanent::CounterKind::Time))
+    };
+    assert_eq!(time(&s), 3);
+
+    s.advance_until(
+        |s| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+        },
+        "free cast never offered".into(),
+    );
+    let cast = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::SelectCard { .. }))
+        .unwrap();
+    s.step_action(cast);
+    target_opponent(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    select_card(&mut s, creature);
+    settle(&mut s);
+    let taken = permanent_of(&s, creature).expect("entered the battlefield");
+    let permanent = s.game().state.permanents[taken].as_ref().unwrap();
+    assert_eq!(
+        permanent.controller,
+        managym::state::game_object::PlayerId(0)
+    );
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Oracle ruling 2021-06-18: the search for a creature is optional, so the
+/// caster may decline even though the opponent's library holds one.
+#[test]
+fn inevitable_betrayal_may_find_no_creature_in_the_opponents_library() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{library_card, now, permanent_of, zone_of},
+        play::{select_card, settle, spend_colorless, target_opponent},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Inevitable Betrayal", "Cloudblazer"]);
+    let card = move_to_hand(&mut s, "Inevitable Betrayal");
+    let creature = library_card(&s, 1, "Cloudblazer");
+    s.set_player_mana_pool(0, "1UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let actions = &s.action_space().actions;
+    assert!(!actions
+        .iter()
+        .any(|a| matches!(a, Action::CastSpell { .. })));
+    let index = actions
+        .iter()
+        .position(|a| matches!(a, Action::Suspend { .. }))
+        .expect("suspend offered");
+    s.step_action(index);
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let time = |s: &crate::support::game::Scenario| {
+        s.game()
+            .state
+            .object_counters
+            .get(&now(s, card))
+            .map_or(0, |c| c.get(managym::state::permanent::CounterKind::Time))
+    };
+    assert_eq!(time(&s), 3);
+
+    s.advance_until(
+        |s| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+        },
+        "free cast never offered".into(),
+    );
+    let cast = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::SelectCard { .. }))
+        .unwrap();
+    s.step_action(cast);
+    target_opponent(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    let decline = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::Decline { .. }))
+        .expect("finding a creature is optional");
+    s.step_action(decline);
+    settle(&mut s);
+    assert_eq!(permanent_of(&s, creature), None, "nothing was found");
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Break the Ice destroys a land that is snow or could produce {C} (CR 106.7),
+/// tapped or not, and spares a land that produces only colored mana; overloaded
+/// it destroys each such land without targeting, and Blood Moon removes the {C}.
+mod break_the_ice {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{offered_targets, zone_of},
+        play::{cast, cast_profile, castable, settle, tap},
+    };
+    use managym::state::{
+        card::{SpellProfile, TextSwap},
+        game_object::Target,
+        zone::ZoneType,
+    };
+
+    const CARDS: &[&str] = &[
+        "Break the Ice",
+        "Dark Depths",
+        "Wastes",
+        "Eldrazi Temple",
+        "Blood Moon",
+    ];
+
+    #[test]
+    fn targets_snow_and_colorless_lands_including_tapped_and_spares_colored_ones() {
+        let mut s = five_color_unfunded_setup(CARDS);
+        let depths = s.force_permanent_on_battlefield(1, "Dark Depths");
+        let wastes = s.force_permanent_on_battlefield(1, "Wastes");
+        let temple = s.force_permanent_on_battlefield(1, "Eldrazi Temple");
+        let mountain = s.force_permanent_on_battlefield(1, "Mountain");
+        tap(&mut s, temple);
+        s.set_player_mana_pool(0, "BB");
+        cast(&mut s, "Break the Ice");
+        let targets = offered_targets(&s);
+        for land in [depths, wastes, temple] {
+            assert!(targets.contains(&Target::Permanent(land)));
+        }
+        assert!(!targets.contains(&Target::Permanent(mountain)));
+        let card = s.game().state.permanents[temple].as_ref().unwrap().object;
+        assert!(s.choose_target(Target::Permanent(temple)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn overload_destroys_each_matching_land_and_spares_the_rest() {
+        let mut s = five_color_unfunded_setup(CARDS);
+        s.force_permanent_on_battlefield(0, "Dark Depths");
+        s.force_permanent_on_battlefield(1, "Wastes");
+        s.force_permanent_on_battlefield(1, "Eldrazi Temple");
+        s.force_permanent_on_battlefield(1, "Mountain");
+        let spell = force_new_card_in_hand(&mut s, 0, "Break the Ice");
+        s.set_player_mana_pool(0, "4BB");
+        cast_profile(&mut s, spell, SpellProfile::Swapped(TextSwap::Overload));
+        settle(&mut s);
+        for (seat, name) in [(0, "Dark Depths"), (1, "Wastes"), (1, "Eldrazi Temple")] {
+            assert!(
+                s.battlefield_permanents_named(seat, name).is_empty(),
+                "{name}"
+            );
+        }
+        assert_eq!(s.battlefield_permanents_named(1, "Mountain").len(), 1);
+    }
+
+    #[test]
+    fn reflecting_pool_cycles_follow_only_their_controllers_current_lands() {
+        use crate::support::{game::move_card, inspect::card_of, play::cast_card};
+
+        let mut s = five_color_unfunded_setup(&[
+            "Break the Ice",
+            "Reflecting Pool",
+            "Wastes",
+            "Dark Depths",
+        ]);
+        s.force_permanent_on_battlefield(0, "Reflecting Pool");
+        s.force_permanent_on_battlefield(0, "Reflecting Pool");
+        let first = s.force_permanent_on_battlefield(1, "Reflecting Pool");
+        let second = s.force_permanent_on_battlefield(1, "Reflecting Pool");
+        tap(&mut s, second);
+        let spell = force_new_card_in_hand(&mut s, 0, "Break the Ice");
+        s.set_player_mana_pool(0, "BB");
+        assert!(!castable(&mut s, spell));
+
+        let outlet = s.force_permanent_on_battlefield(1, "Wastes");
+        let snow = s.force_permanent_on_battlefield(1, "Dark Depths");
+        cast_card(&mut s, spell);
+        assert_eq!(
+            offered_targets(&s),
+            [first, second, outlet, snow].map(Target::Permanent)
+        );
+        assert!(s.choose_target(Target::Permanent(first)));
+
+        // CR 608.2b checks the chosen Pool again after the sole outlet leaves.
+        let wastes = card_of(&s, outlet);
+        move_card(&mut s, wastes, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Reflecting Pool").len(),
+            2
+        );
+    }
+
+    /// Reflecting Pool reads what other lands could produce (CR 106.7) and is
+    /// itself read by Break the Ice on the same board, so the predicate must
+    /// resolve on the completed layer board without re-entering it.
+    #[test]
+    fn reflecting_pool_is_destroyed_only_when_a_land_it_reflects_makes_colorless() {
+        let mut s = five_color_unfunded_setup(&["Break the Ice", "Reflecting Pool", "Wastes"]);
+        s.force_permanent_on_battlefield(1, "Reflecting Pool");
+        s.force_permanent_on_battlefield(1, "Wastes");
+        let spell = force_new_card_in_hand(&mut s, 0, "Break the Ice");
+        s.set_player_mana_pool(0, "4BB");
+        cast_profile(&mut s, spell, SpellProfile::Swapped(TextSwap::Overload));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(1, "Reflecting Pool")
+            .is_empty());
+        assert!(s.battlefield_permanents_named(1, "Wastes").is_empty());
+    }
+
+    #[test]
+    fn reflecting_pool_over_colored_lands_is_spared() {
+        let mut s = five_color_unfunded_setup(&["Break the Ice", "Reflecting Pool"]);
+        s.force_permanent_on_battlefield(1, "Reflecting Pool");
+        s.force_permanent_on_battlefield(1, "Mountain");
+        let spell = force_new_card_in_hand(&mut s, 0, "Break the Ice");
+        s.set_player_mana_pool(0, "4BB");
+        cast_profile(&mut s, spell, SpellProfile::Swapped(TextSwap::Overload));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Reflecting Pool").len(),
+            1
+        );
+    }
+
+    #[test]
+    fn blood_moon_removes_the_colorless_ability_so_the_land_is_no_longer_a_target() {
+        let mut s = five_color_unfunded_setup(CARDS);
+        let temple = s.force_permanent_on_battlefield(1, "Eldrazi Temple");
+        let spell = force_new_card_in_hand(&mut s, 0, "Break the Ice");
+        s.set_player_mana_pool(0, "BB");
+        assert!(castable(&mut s, spell));
+        s.force_permanent_on_battlefield(1, "Blood Moon");
+        assert!(
+            !castable(&mut s, spell),
+            "{temple:?} is a Mountain with no {{C}} ability"
+        );
+    }
+}

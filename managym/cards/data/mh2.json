@@ -231,6 +231,48 @@
     "text_box": "As an additional cost to cast this spell, sacrifice a creature or discard a card.\nDestroy target creature or planeswalker."
   },
   {
+    "key": "mh2.break_the_ice",
+    "scryfall_id": "01ca9568-06b6-4c57-b1f6-8a74ec2a2b91",
+    "name": "Break the Ice",
+    "mana_cost": "{B}{B}",
+    "types": ["Sorcery"],
+    "alternative_costs": [{"Overload": "{4}{B}{B}"}],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "any_of": [{"supertype": "snow"}, {"could_produce": "Colorless"}],
+          "card_type": "Land"
+        }
+      }
+    ],
+    "inset": {
+      "Overload": {
+        "name": "Break the Ice",
+        "mana_cost": "{B}{B}",
+        "types": ["Sorcery"],
+        "alternative_costs": [{"Overload": "{4}{B}{B}"}],
+        "spell_effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "any_of": [{"supertype": "snow"}, {"could_produce": "Colorless"}],
+                "card_type": "Land"
+              }
+            }
+          }
+        ],
+        "text_box": "Destroy target land that is snow or could produce {C}.\nOverload {4}{B}{B} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+      }
+    },
+    "text_box": "Destroy target land that is snow or could produce {C}.\nOverload {4}{B}{B} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+  },
+  {
     "key": "mh2.breyas_apprentice",
     "scryfall_id": "62a7da2c-3156-403b-8722-d1fa5eb5192e",
     "name": "Breya's Apprentice",
@@ -977,6 +1019,32 @@
     "text_box": "Exalted (Whenever a creature you control attacks alone, that creature gets +1/+1 until end of turn.)\n{T}: Add {B}, {R}, or {G}."
   },
   {
+    "key": "mh2.inevitable_betrayal",
+    "scryfall_id": "71725895-38cd-4017-bbf0-0b7dc9b5db60",
+    "name": "Inevitable Betrayal",
+    "color_override": ["Blue"],
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {
+          "select": "ZoneOf",
+          "player": {"Target": {"players": "Opponent"}},
+          "zone": "Library"
+        },
+        "predicate": {"card_type": "Creature"},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+          {"effect": "ForPlayer", "player": "Target", "effects": ["ShuffleLibrary"]}
+        ],
+        "if_declined": [{"effect": "ForPlayer", "player": "Target", "effects": ["ShuffleLibrary"]}]
+      }
+    ],
+    "statics": [{"static": "Suspend", "time": 3, "cost": "{1}{U}{U}"}],
+    "text_box": "Suspend 3—{1}{U}{U}\nSearch target opponent's library for a creature card and put that card onto the battlefield under your control. Then that player shuffles."
+  },
+  {
     "key": "mh2.kaldra_compleat",
     "scryfall_id": "87cc2855-6b14-44dd-a398-7dc2bbae081f",
     "name": "Kaldra Compleat",
@@ -1310,9 +1378,9 @@
                   "clause": {
                     "zones": ["Battlefield"],
                     "whose": {"controlled_by": "Opponent"},
+                    "could_produce": "Colorless",
                     "card_type": "Land"
-                  },
-                  "could_produce": "Colorless"
+                  }
                 }
               }
             }

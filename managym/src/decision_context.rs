@@ -822,10 +822,20 @@ impl Game {
                 }
             }
             match prompt.as_ref() {
-                Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand().is_some() => match cost.life() {
-                    0 => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
-                    life => format!("Choose whether to pay {life} life and exile a card from hand rather than pay the mana cost."),
-                },
+                Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand_mana_value_x().is_some() => {
+                    "Choose whether to exile a card from hand rather than pay the mana cost; X is its mana value.".to_string()
+                }
+                Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand().is_some() => {
+                    let cards = match cost.exile_from_hand_count() {
+                        1 => "a card".to_string(),
+                        2 => "two cards".to_string(),
+                        n => format!("{n} cards"),
+                    };
+                    match cost.life() {
+                        0 => format!("Choose whether to exile {cards} from hand rather than pay the mana cost: paying the cost uses the alternative."),
+                        life => format!("Choose whether to pay {life} life and exile {cards} from hand rather than pay the mana cost."),
+                    }
+                }
                 Some(CastCostPrompt::Alternative(_, route @ AlternativeCost::Pay { cost, .. })) => match cost.as_ref() {
                     crate::state::ability::PaymentCost::OpponentGainsLife(life) => format!("Choose whether to have an opponent gain {life} life instead of paying the mana cost."),
                     _ => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&route.mana())),

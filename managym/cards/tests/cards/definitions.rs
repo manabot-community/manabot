@@ -3634,8 +3634,9 @@ fn as_cast_conditions_are_only_in_spell_effects() {
 fn could_produce_takes_a_mana_type_and_does_not_read_the_cast_move() {
     use managym::state::{authoring::Definition, mana::Color};
     let mut card = catalog_definition("Divination").unwrap().clone();
-    let mut each = managym::state::ability::EachSelector::new(ObjectClause::creature());
-    each.could_produce = Some(Color::Generic);
+    let producer =
+        CardPredicate::default().with(|fields| fields.could_produce = Some(Color::Generic));
+    let each = managym::state::ability::EachSelector::new(ObjectClause::permanent(producer));
     card.printed.spell_effects = vec![Effect::destroy(ObjectSelector::Each(Box::new(each)))].into();
     assert!(card.validate().unwrap_err().contains("could_produce"));
 

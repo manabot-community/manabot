@@ -67,7 +67,8 @@ use std::{
 
 /// Lazy lookups for a single controller and immutable target list.
 #[derive(Default)]
-pub(crate) struct TargetNames {
+pub(crate) struct TargetLookups {
+    pub(super) mana: super::mana::IndirectMana,
     tokens: OnceCell<Vec<u32>>,
     probed: Cell<bool>,
     // CR 201.2b: each name of a Room counts separately. None means multiple objects.
@@ -82,7 +83,7 @@ pub(crate) enum Asker<'a> {
     /// The exact object and set that own a linked ability.
     Linked(LinkedAbilitySource),
     /// One linked source and immutable board for a single target enumeration.
-    TargetList(&'a LinkedAbilitySource, &'a TargetNames),
+    TargetList(&'a LinkedAbilitySource, &'a TargetLookups),
     /// An ability of an entering object with its prospective entry choice.
     Entering(ObjectId, &'a ValueChoice),
     /// A spell copy choosing targets before it has an appearance.
@@ -4363,7 +4364,7 @@ impl Game {
     fn with_namesakes(
         &self,
         board: Option<&LayerBoard>,
-        target_names: Option<&TargetNames>,
+        target_lookups: Option<&TargetLookups>,
         source: Option<PredicateSource<'_>>,
         matches: impl FnOnce(Option<PredicateSource<'_>>) -> bool,
     ) -> bool {
@@ -4380,7 +4381,7 @@ impl Game {
                     })
                     .map(|id| board.view(id).name)
                     .filter(|name| !name.is_empty());
-                if let Some(index) = target_names {
+                if let Some(index) = target_lookups {
                     index
                         .tokens
                         .get_or_init(|| {
@@ -4423,7 +4424,7 @@ impl Game {
         let other_named = |candidate, name: NameId| {
             let lookup = |board: &LayerBoard| {
                 // Availability checks often stop after one candidate.
-                if let Some(index) = target_names.filter(|index| index.probed.replace(true)) {
+                if let Some(index) = target_lookups.filter(|index| index.probed.replace(true)) {
                     let owners = index.sole_owner.get_or_init(|| {
                         let mut owners = Vec::new();
                         for id in self.iter_battlefield_permanents(controller) {
@@ -4483,13 +4484,20 @@ impl Game {
         // A battlefield candidate reads the asking ability's linked exiles
         // too (a played land "shares a card type with the exiled card").
         let source = self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
-        let target_names = match asker {
+        let target_lookups = match asker {
             Asker::TargetList(_, names) => Some(names),
             _ => None,
         };
-        self.with_namesakes(Some(board), target_names, source, |source| {
+        self.with_namesakes(Some(board), target_lookups, source, |source| {
             self.with_linked_predicate_source(asker, source, |source| {
-                matches_view(self, id, predicate, board.view(id), source)
+                super::layers::matches_target_view(
+                    self,
+                    id,
+                    predicate,
+                    board.view(id),
+                    source,
+                    target_lookups.map(|index| &index.mana),
+                )
             })
         })
     }

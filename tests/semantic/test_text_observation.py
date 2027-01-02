@@ -135,7 +135,7 @@ def test_until_next_end_step_duration_is_phrased() -> None:
 # Modifications whose records always arrive with a native description.
 NATIVELY_DESCRIBED = frozenset(
     """AddChosenColor AddChosenCreatureType AddColors AddTypes CantActivate CantCast CantCastMoreThan
-    CantDrawMoreThan Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
+    CantCastMoreThanAdditional CantDrawMoreThan Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
     GrantStatic GrantTriggered GraveyardInstead LoyaltyActivationsPerTurn LoyaltyAtInstantSpeed MaxHandSize
     ModifyCounters ModifyDamage MultiplyTokens OpponentEffectsCantCauseDiscard OpponentEffectsCantCauseSacrifice Regenerate RemoveTypes
     SetBasicLandType SetChosenBasicLandType SetChosenColor SetColors SetEnchant SetName SetTypes
@@ -2508,6 +2508,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "this_turn": "this turn only",
         "through_next_turn": "until the end of their next turn",
         "one_of": "only one of its group",
+        "group_plays": "up to N of its group",
         "own_turn_only": "during their own turn only",
         "after_turn": "only after turn N",
         "source_permanent_id": "while they control / permission follows controller of <source>",
