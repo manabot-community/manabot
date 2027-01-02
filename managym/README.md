@@ -966,6 +966,8 @@ DamageTransform::PreventAndAddCounters (2 cards: 1 sparse, 1 cousin)
   cousins:
     m21.nine_lives (5 rulings)
       - Nine Lives gets an incarnation counter even when it can't prevent the damage.
+      ...
+...
 DamageTransform::PreventWithSideEffect (5 cards: 3 sparse, 2 cousins)
   targets:
     dsk.the_mindskinner (1 ruling)
@@ -974,8 +976,10 @@ DamageTransform::PreventWithSideEffect (5 cards: 3 sparse, 2 cousins)
   cousins:
     m21.nine_lives (5 rulings)
       - Nine Lives gets an incarnation counter even when it can't prevent the damage.
+      ...
     thb.polukranos_unchained (10 rulings)
       - Damage that can't be prevented is dealt to Polukranos while the same number of +1/+1 counters are removed, before lethal damage is checked.
+      ...
 ```
 
 The report extracts `DamageTransform::*`,
