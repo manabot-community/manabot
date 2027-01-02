@@ -899,7 +899,10 @@ fn silence_leaves_abilities_and_responses_alone() {
     s.pass_priority();
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     s.set_player_mana_pool(1, "R");
-    assert!(!crate::support::play::castable(&mut s, bolt), "after Silence");
+    assert!(
+        !crate::support::play::castable(&mut s, bolt),
+        "after Silence"
+    );
     assert!(s
         .action_space()
         .actions

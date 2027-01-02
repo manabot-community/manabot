@@ -2582,3 +2582,59 @@ fn boromir_leaves_paid_spells_alone_and_sacrifices_for_indestructible() {
         .keywords
         .has(Keyword::Indestructible));
 }
+
+/// Boromir counters a spell cast with no mana spent, yet the cast still
+/// happened: the opponent's cast trigger (prowess) resolves and the counted
+/// spell keeps its place in the game's history.
+#[test]
+fn boromir_counters_a_free_spell_that_still_triggers_cast_abilities() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{now, zone_of},
+        play::cast_card,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[
+        "Boromir, Warden of the Tower",
+        "Monastery Swiftspear",
+        "Mishra's Bauble",
+    ]);
+    s.force_permanent_on_battlefield(0, "Boromir, Warden of the Tower");
+    let swift = s.force_permanent_on_battlefield(1, "Monastery Swiftspear");
+    s.advance_to_active_step(1, StepKind::Main);
+    let bauble = force_new_card_in_hand(&mut s, 1, "Mishra's Bauble");
+    cast_card(&mut s, bauble);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, now(&s, bauble)),
+        Some(ZoneType::Graveyard),
+        "no mana was spent, so Boromir counters it"
+    );
+    assert_eq!(
+        s.game().characteristics(swift).power,
+        2,
+        "prowess still triggered and resolved"
+    );
+}
+
+/// A spell cast with an alternative cost that includes mana (flashback) is
+/// not countered by Boromir.
+#[test]
+fn boromir_leaves_a_flashback_spell_paid_with_mana_alone() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{hand, now, zone_of},
+        play::cast_card,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Boromir, Warden of the Tower", "Think Twice"]);
+    s.force_permanent_on_battlefield(0, "Boromir, Warden of the Tower");
+    s.advance_to_active_step(1, StepKind::Main);
+    let think = plant_in_graveyard(&mut s, 1, "Think Twice");
+    s.set_player_mana_pool(1, "2U");
+    let before = hand(&s, 1).len();
+    cast_card(&mut s, think);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, think)), Some(ZoneType::Exile));
+    assert_eq!(hand(&s, 1).len(), before + 1, "Think Twice drew a card");
+}

@@ -1686,3 +1686,35 @@ fn goblin_guide_gives_the_defender_a_revealed_land_only() {
 fn settle_attack(s: &mut crate::support::game::Scenario) {
     crate::support::play::resolve_everything(s);
 }
+
+/// Goblin Guide attacking a planeswalker: that planeswalker's controller is
+/// the defending player, so they get the revealed land.
+#[test]
+fn goblin_guide_attacking_a_planeswalker_reveals_its_controllers_library() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_library_top, set_counters},
+        inspect::{now, zone_of},
+        play::choose,
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::combat::AttackTarget,
+        state::permanent::CounterKind,
+    };
+    let mut s = five_color_setup(&["Goblin Guide", "Forest", "Ajani, Caller of the Pride"]);
+    let guide = s.force_permanent_on_battlefield(0, "Goblin Guide");
+    clear_summoning_sickness(&mut s, guide);
+    let ajani = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    set_counters(&mut s, ajani, CounterKind::Loyalty, 4);
+    let card = pin_library_top(&mut s, 1, &["Forest"])[0];
+    let target = AttackTarget::Permanent(s.game().permanent_object(ajani).unwrap());
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack, .. }
+                if (*permanent == guide && *attack == Some(target)) || (*permanent != guide && attack.is_none()))
+        });
+    }
+    settle_attack(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
+}

@@ -1831,7 +1831,10 @@ fn wish_offers_outside_game_plays_at_normal_cost_and_timing() {
         .expect("Bolt is offered");
     s.set_player_mana_pool(0, "");
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!s.action_space().actions.iter().any(|a| matches!(
-        a, Action::CastSpell { object, .. } if *object == bolt
-    )), "costs still have to be paid");
+    assert!(
+        !s.action_space().actions.iter().any(|a| matches!(
+            a, Action::CastSpell { object, .. } if *object == bolt
+        )),
+        "costs still have to be paid"
+    );
 }

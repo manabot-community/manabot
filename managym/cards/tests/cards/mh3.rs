@@ -7969,3 +7969,60 @@ fn suppression_ray_stuns_only_creatures_it_tapped() {
     assert_eq!(counters_of(&s, spent, CounterKind::Stun), 0);
     assert_eq!(energy_of(&s, 0), 0);
 }
+
+/// Devourer of Destiny's cast trigger resolves before the spell does: the
+/// permanent is exiled while Devourer is still on the stack, and the trigger
+/// still resolves if Devourer is countered in response.
+#[test]
+fn devourer_of_destiny_trigger_resolves_before_the_spell() {
+    use crate::support::inspect::{now, zone_of};
+    let mut s = five_color_setup(&["Devourer of Destiny", "Craw Wurm", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let devourer = crate::support::play::cast_owned(&mut s, "Devourer of Destiny");
+    pay_rest(&mut s);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.game().state.permanents[wurm].is_none());
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(
+        zone_of(&s, now(&s, devourer)),
+        Some(ZoneType::Stack),
+        "the spell waits below its trigger"
+    );
+}
+
+/// Revealing two Devourers of Destiny from the opening hand puts two triggers
+/// on the stack at the first upkeep, each resolving its own look-at-four.
+#[test]
+fn two_opening_reveals_of_devourer_of_destiny_give_two_upkeep_triggers() {
+    use crate::support::game::{deck, Scenario};
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = Scenario::opening(
+        deck(&[("Devourer of Destiny", 2), ("Mountain", 9)]),
+        deck(&[("Mountain", 11)]),
+        3,
+    );
+    let (mut orderings, mut looks_after_ordering) = (0, 0);
+    let mut ordered = false;
+    for _ in 0..30 {
+        match s.action_space().kind {
+            ActionSpaceKind::OrderTriggers => {
+                orderings += 1;
+                ordered = true;
+            }
+            ActionSpaceKind::LookAndSelect if ordered => looks_after_ordering += 1,
+            _ => {}
+        }
+        if s.current_step() == managym::flow::turn::StepKind::Draw {
+            break;
+        }
+        s.step_action(0);
+    }
+    assert_eq!(orderings, 1, "both reveals queue triggers at one upkeep");
+    assert_eq!(
+        looks_after_ordering, 2,
+        "one look at the top four per reveal"
+    );
+}

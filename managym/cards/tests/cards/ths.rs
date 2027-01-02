@@ -867,3 +867,32 @@ fn swan_song_counters_a_spell_and_gives_its_controller_a_bird() {
     assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
     assert!(s.battlefield_permanents_named(1, "Bird Token").is_empty());
 }
+
+/// Swan Song can target a spell that can't be countered: the spell stays on
+/// the stack and resolves, but its controller still gets the Bird.
+#[test]
+fn swan_song_on_an_uncounterable_spell_still_gives_the_bird() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::{cast_card, spend_colorless};
+    let mut s = five_color_setup(&["Abrupt Decay", "Swan Song", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let decay = cast(&mut s, "Abrupt Decay");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    let spell = match s.game().state.stack_objects.last().unwrap() {
+        managym::state::stack_object::StackObject::Spell(spell) => spell.object,
+        _ => panic!("a spell"),
+    };
+    s.pass_priority();
+    let song = force_new_card_in_hand(&mut s, 1, "Swan Song");
+    cast_card(&mut s, song);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none(), "Decay resolved");
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, crate::support::inspect::now(&s, decay)),
+        Some(ZoneType::Graveyard)
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+}
