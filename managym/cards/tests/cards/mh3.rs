@@ -7971,10 +7971,7 @@ fn kozileks_command_exiles_up_to_x_cards_from_graveyards() {
         inspect::zone_of,
         play::{cast_owned, choose_mode, settle},
     };
-    use managym::state::{
-        game_object::Target,
-        zone::ZoneType,
-    };
+    use managym::state::{game_object::Target, zone::ZoneType};
     let mut s = crate::support::game::five_color_setup(&["Kozilek's Command", "Llanowar Elves"]);
     let a = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
     let b = plant_in_graveyard(&mut s, 1, "Llanowar Elves");
