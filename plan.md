@@ -5,7 +5,7 @@ Base commit audited: `d6939112e` (`origin/main`). All 22 Oracle IDs are currentl
 
 ## Review targets
 
-**Progress (pass 22):** target 5 done (LayerValueEnv guard via CardPredicate::reads_could_produce; Reflecting Pool witnesses in mh2 break_the_ice, 5/5). Remaining: 6, 7, 8.
+**Progress (pass 23):** targets 1-6 done (6: `CastPermissions::retain_grants`, rows.rs group_limit/one_of validation, public_api recorded). Remaining: 7 (ruling/XMage witnesses), 8 (handoff gates).
 
 **Progress (pass 21):** target 4 done (8fd4dabf0: per-player binding in ApplyContinuous, PlayerHas static rejection; eld 43/43). Remaining: 5, 6, 7, 8.
 
