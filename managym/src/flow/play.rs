@@ -1445,7 +1445,9 @@ impl Game {
         cast: &CastChoices,
     ) {
         if let Some(PlayRoute::Grant(key)) = cast.route {
-            self.state.cast_permissions_mut().end_group_of(object, key);
+            self.state
+                .cast_permissions_mut()
+                .consume_group_of(object, key);
         }
         if cast.limited_route {
             if let Some(route) = cast.route {

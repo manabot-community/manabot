@@ -53,6 +53,10 @@ pub struct PlayTerms {
     /// play only one: "you may play a card exiled with this" (CR 607.2a).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub one_of: bool,
+    /// "You may play up to N of those cards": the grants one instruction
+    /// issues share N plays, lands and spells alike (CR 305.1, 601.2a).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group_limit: Option<u8>,
     /// "Each spell cast this way costs [mana] more to cast": a cost
     /// increase, applied before reductions (CR 601.2f).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -90,6 +94,7 @@ impl PlayTerms {
             leave_stack: _,
             enters_with: _,
             one_of: _,
+            group_limit: _,
             cost_increase: _,
             lands_enter_tapped: _,
             warped: _,
@@ -112,6 +117,11 @@ impl PlayTerms {
             });
         }
         reads
+    }
+
+    /// Plays the grants of one instruction share: `one_of` is one.
+    pub fn plays_per_group(&self) -> Option<u8> {
+        self.group_limit.or(self.one_of.then_some(1))
     }
 
     pub fn flashback(cost: PlayCost) -> Self {

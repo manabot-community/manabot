@@ -417,6 +417,10 @@ pub struct CastPermissionData {
     /// instruction issued ("you may play one of them").
     #[serde(default)]
     pub one_of: bool,
+    /// Plays its group still allows when more than one ("up to two of
+    /// them"); `one_of` states the last play.
+    #[serde(default)]
+    pub group_plays: Option<u8>,
     /// What must hold for the player to use it ("you control a Wizard").
     #[serde(default)]
     pub condition: Option<String>,
@@ -989,7 +993,6 @@ pub const MODIFICATION_NAMES: [&str; 131] = [
     Restriction::CantPhaseIn.name(),
     "Regenerate",
     "CantCastMoreThan",
-    "CantCastMoreThanAdditional",
     "ModifyCounters",
     "TriggersAdditionalTime",
     "DamageLifeFloor",
@@ -1022,6 +1025,7 @@ pub const MODIFICATION_NAMES: [&str; 131] = [
     "LookAtOpponentFaceDownCreatures",
     "BlockRequirement",
     "LoyaltyActivationsPerTurn",
+    "CantCastMoreThanAdditional",
 ];
 
 impl ContinuousEffectData {

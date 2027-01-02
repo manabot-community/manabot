@@ -784,6 +784,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
         let CastPermissions {
             grants,
             spent_types,
+            group_plays: _,
         } = perms;
         for grant in grants {
             let PlayGrant {

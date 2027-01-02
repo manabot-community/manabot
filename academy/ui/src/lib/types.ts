@@ -97,6 +97,7 @@ export interface CastPermission {
   /** Ends as this player's next turn begins; the effect's controller. */
   until_next_turn_of?: number;
   one_of?: boolean;
+  group_plays?: number;
   /** What must hold to use it, such as "you control a Wizard". */
   condition?: string;
   /** Added to the cost of a spell cast with it; `cost` does not include it. */

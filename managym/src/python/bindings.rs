@@ -1952,6 +1952,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub one_of: bool,
     #[pyo3(get)]
+    pub group_plays: Option<u8>,
+    #[pyo3(get)]
     pub condition: Option<String>,
     #[pyo3(get)]
     pub cost_increase: Option<PyManaCost>,
@@ -1990,6 +1992,7 @@ impl From<CastPermissionData> for PyCastPermission {
             until_your_next_end_step: value.until_your_next_end_step,
             until_next_turn_of: value.until_next_turn_of,
             one_of: value.one_of,
+            group_plays: value.group_plays,
             condition: value.condition,
             cost_increase: value.cost_increase.map(Into::into),
             lands_enter_tapped: value.lands_enter_tapped,

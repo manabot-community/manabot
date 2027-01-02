@@ -411,6 +411,9 @@ impl Serialize for CastPermissionJson<'_> {
         if value.one_of {
             map.serialize_entry("one_of", &true)?;
         }
+        if let Some(plays) = value.group_plays {
+            map.serialize_entry("group_plays", &plays)?;
+        }
         if value.waterbend {
             map.serialize_entry("waterbend", &true)?;
         }

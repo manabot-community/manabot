@@ -6112,8 +6112,8 @@ impl Game {
                     .source_ref()
                     .map(|source| self.state.source_base(source).0);
                 let group = terms
-                    .one_of
-                    .then(|| self.state.cast_permissions.next_group());
+                    .plays_per_group()
+                    .map(|plays| self.state.cast_permissions.new_group(plays));
                 let reads_source = terms
                     .condition
                     .as_ref()

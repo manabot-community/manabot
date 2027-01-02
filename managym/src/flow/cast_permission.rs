@@ -309,6 +309,10 @@ pub struct CastPermissions {
     pub grants: Vec<PlayGrant>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub spent_types: Vec<(PlayerId, PlayRoute)>,
+    /// Plays left to a group issued with more than one (`(group, plays)`);
+    /// a group absent here has one play left.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub group_plays: Vec<(u32, u8)>,
 }
 
 impl CastPermissions {
@@ -338,31 +342,51 @@ impl CastPermissions {
         self.grants.push(grant);
     }
 
-    /// A group number no live grant uses.
-    pub fn next_group(&self) -> u32 {
-        self.grants
+    /// A group number no live grant uses, sharing `plays` plays.
+    pub fn new_group(&mut self, plays: u8) -> u32 {
+        let group = self
+            .grants
             .iter()
             .filter_map(|grant| grant.group)
+            .chain(self.group_plays.iter().map(|(group, _)| *group))
             .max()
-            .map_or(0, |group| group + 1)
+            .map_or(0, |group| group + 1);
+        if plays > 1 {
+            self.group_plays.push((group, plays));
+        }
+        group
     }
 
-    /// Playing `object` through grant `key` ends the other grants issued by
-    /// the same instruction.
-    pub fn end_group_of(&mut self, object: ObjectId, key: usize) {
+    /// Plays `group` still allows.
+    pub fn plays_left(&self, group: u32) -> u8 {
+        self.group_plays
+            .iter()
+            .find(|(id, _)| *id == group)
+            .map_or(1, |(_, plays)| *plays)
+    }
+
+    /// Playing `object` through grant `key` uses one play of its group; the
+    /// last one ends the other grants issued by the same instruction.
+    pub fn consume_group_of(&mut self, object: ObjectId, key: usize) {
         let group = self
             .grants
             .iter()
             .find(|grant| grant.object == object && grant.key == key)
             .and_then(|grant| grant.group);
-        if let Some(group) = group {
-            self.grants
-                .retain(|grant| grant.group != Some(group) || grant.object == object);
+        let Some(group) = group else { return };
+        if let Some(entry) = self.group_plays.iter_mut().find(|(id, _)| *id == group) {
+            entry.1 -= 1;
+            if entry.1 <= 1 {
+                self.group_plays.retain(|(id, _)| *id != group);
+            }
+            return;
         }
+        self.grants
+            .retain(|grant| grant.group != Some(group) || grant.object == object);
     }
 
     pub fn is_empty(&self) -> bool {
-        self.grants.is_empty() && self.spent_types.is_empty()
+        self.grants.is_empty() && self.spent_types.is_empty() && self.group_plays.is_empty()
     }
 }
 
@@ -675,6 +699,10 @@ impl Game {
         let permissions = self.state.cast_permissions_mut();
         permissions.spent_types.clear();
         permissions.grants.retain(keeps);
+        let grants = &permissions.grants;
+        permissions
+            .group_plays
+            .retain(|(group, _)| grants.iter().any(|grant| grant.group == Some(*group)));
     }
 
     /// "For as long as you control [source]" ends the moment that stops being

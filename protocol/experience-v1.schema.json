@@ -949,6 +949,16 @@
         "foretold": {
           "type": "boolean"
         },
+        "group_plays": {
+          "description": "Plays its group still allows when more than one.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
         "harmonize": {
           "type": "boolean"
         },

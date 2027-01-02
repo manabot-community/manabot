@@ -6,7 +6,10 @@ use crate::support::{
         Scenario,
     },
     inspect::{card_of, counters_of, permanent_named},
-    play::{activate, castable, choose, choose_entry_value, choose_mode, offers_ability, settle},
+    play::{
+        activate, castable, castable_with_pool, choose, choose_entry_value, choose_mode,
+        offers_ability, settle,
+    },
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
@@ -2912,4 +2915,121 @@ fn the_restoration_of_eiganjo_transforms_into_architect_of_restoration() {
         .types
         .types
         .contains(&CardType::Creature));
+}
+
+const MARCH_OF_RECKLESS_JOY: &str = "March of Reckless Joy";
+
+/// Cast March of Reckless Joy for `x`, exiling nothing from hand, with
+/// `exiled` on top of the library, and resolve it. Returns the exiled cards.
+fn resolve_reckless_joy(s: &mut Scenario, x: usize, exiled: &[&str]) -> Vec<ObjectId> {
+    use crate::support::{game::pin_top, play::cast};
+    let top = pin_top(s, exiled);
+    s.set_player_mana_pool(0, &format!("{x}R"));
+    cast(s, MARCH_OF_RECKLESS_JOY);
+    choose_mode(s, x);
+    settle(s);
+    top
+}
+
+fn cast_exiled(s: &mut Scenario, card: ObjectId, pool: &str) {
+    s.set_player_mana_pool(0, pool);
+    crate::support::play::cast_card(s, card);
+    settle(s);
+}
+
+// CR 601.2a: the grants of one March share two plays; ruling 2022-02-18: the
+// cards are chosen as they are played, not at resolution.
+#[test]
+fn march_of_reckless_joy_allows_two_plays_of_the_exiled_cards() {
+    use crate::support::inspect::zone_of;
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Savannah Lions"]);
+    let lions = resolve_reckless_joy(&mut s, 2, &["Savannah Lions"; 3]);
+    s.assert_zone_size(0, ZoneType::Exile, 3);
+    for card in &lions {
+        assert!(castable_with_pool(&mut s, "W", *card));
+    }
+    cast_exiled(&mut s, lions[2], "W");
+    assert!(
+        castable_with_pool(&mut s, "W", lions[0]),
+        "one play is left"
+    );
+    cast_exiled(&mut s, lions[0], "W");
+    assert_eq!(zone_of(&s, lions[0]), Some(ZoneType::Battlefield));
+    assert!(
+        !castable_with_pool(&mut s, "W", lions[1]),
+        "both plays are used"
+    );
+}
+
+// A land play spends one of the two plays (unlike XMage, which counts only
+// casts) and the quota does not reset on the next turn (unlike Forge).
+#[test]
+fn march_of_reckless_joy_counts_land_plays_across_both_turns() {
+    use crate::support::inspect::can_play_land;
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Forest", "Savannah Lions"]);
+    let top = resolve_reckless_joy(&mut s, 2, &["Forest", "Savannah Lions", "Savannah Lions"]);
+    assert!(can_play_land(&s, top[0]));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let forest = crate::support::inspect::now(&s, top[0]);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == forest),
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    cast_exiled(&mut s, top[1], "W");
+    assert!(
+        !castable_with_pool(&mut s, "W", top[2]),
+        "a land and a spell used both plays"
+    );
+}
+
+// The grants end with the controller's next turn.
+#[test]
+fn march_of_reckless_joy_cards_stay_exiled_after_the_next_turn() {
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Savannah Lions"]);
+    let lions = resolve_reckless_joy(&mut s, 1, &["Savannah Lions"; 2]);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(
+        castable_with_pool(&mut s, "W", lions[0]),
+        "still playable next turn"
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!castable_with_pool(&mut s, "W", lions[0]));
+    assert!(!castable_with_pool(&mut s, "W", lions[1]));
+}
+
+// Each resolution issues its own group of two plays.
+#[test]
+fn march_of_reckless_joy_groups_are_independent() {
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Savannah Lions"]);
+    let first = resolve_reckless_joy(&mut s, 1, &["Savannah Lions"; 2]);
+    let second = resolve_reckless_joy(&mut s, 1, &["Savannah Lions"; 2]);
+    cast_exiled(&mut s, first[0], "W");
+    cast_exiled(&mut s, first[1], "W");
+    assert!(castable_with_pool(&mut s, "W", second[0]));
+    cast_exiled(&mut s, second[0], "W");
+    assert!(castable_with_pool(&mut s, "W", second[1]));
+}
+
+// Observation: two plays left, then only one.
+#[test]
+fn march_of_reckless_joy_projects_the_group_remaining() {
+    use managym::{agent::observation::Observation, state::game_object::PlayerId};
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Savannah Lions"]);
+    let lions = resolve_reckless_joy(&mut s, 2, &["Savannah Lions"; 3]);
+    let plays = |s: &Scenario| {
+        let view = Observation::for_player(s.game(), PlayerId(0));
+        view.agent_cards
+            .iter()
+            .filter(|c| c.zone == ZoneType::Exile)
+            .flat_map(|c| &c.cast_permissions)
+            .map(|p| (p.one_of, p.group_plays))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(plays(&s), vec![(false, Some(2)); 3]);
+    cast_exiled(&mut s, lions[1], "W");
+    assert_eq!(plays(&s), vec![(true, None); 2]);
 }

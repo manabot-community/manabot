@@ -1090,6 +1090,8 @@ class CastPermission:
     until_next_turn_of: Optional[int]
     # Playing a card through this grant ends the rest of its group.
     one_of: bool
+    # Plays its group still allows when more than one.
+    group_plays: Optional[int]
     condition: Optional[str]
     # Added to the cost of a spell cast with it; `cost` does not include it.
     cost_increase: Optional[ManaCost]

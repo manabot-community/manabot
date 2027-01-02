@@ -775,6 +775,7 @@ fn play_permission_description(play: &StaticPlay) -> String {
         leave_stack: _,
         enters_with: _,
         one_of: _,
+        group_limit: _,
         cost_increase: _,
         lands_enter_tapped: _,
         warped: _,
@@ -948,6 +949,7 @@ fn push_play_costs(text: &mut String, terms: &PlayTerms) {
 fn push_play_riders(text: &mut String, terms: &PlayTerms) {
     let PlayTerms {
         one_of,
+        group_limit,
         leave_stack,
         enters_with,
         lands_enter_tapped,
@@ -957,6 +959,9 @@ fn push_play_riders(text: &mut String, terms: &PlayTerms) {
     } = terms;
     if *one_of {
         text.push_str(". Only one of those cards");
+    }
+    if let Some(plays) = group_limit {
+        text.push_str(&format!(". Only up to {plays} of those cards"));
     }
     match leave_stack {
         LeaveStack::Normal => {}

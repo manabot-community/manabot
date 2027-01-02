@@ -2508,6 +2508,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "this_turn": "this turn only",
         "through_next_turn": "until the end of their next turn",
         "one_of": "only one of its group",
+        "group_plays": "up to N of its group",
         "own_turn_only": "during their own turn only",
         "after_turn": "only after turn N",
         "source_permanent_id": "while they control / permission follows controller of <source>",

@@ -100,6 +100,7 @@ viewer_fields!(CastPermissionData {
     until_your_next_end_step,
     until_next_turn_of,
     one_of,
+    group_plays,
     condition,
     foretold,
     plotted,

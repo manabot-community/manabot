@@ -258,6 +258,9 @@ class LegacyCastPermissionView(ProtocolModel):
         default=None, exclude_if=lambda value: value is None
     )
     one_of: bool = Field(default=False, exclude_if=lambda value: not value)
+    group_plays: int | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     condition: str | None = Field(default=None, exclude_if=lambda value: value is None)
     cost_increase: str | None = Field(
         default=None, exclude_if=lambda value: value is None
