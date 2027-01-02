@@ -1301,4 +1301,33 @@ mod surgical_extraction {
             assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
         }
     }
+
+    #[test]
+    fn phyrexian_mana_pays_life_and_zero_picks_leave_every_copy() {
+        let mut s = five_color_unfunded_setup(&["Surgical Extraction", "Hill Giant"]);
+        let in_graveyard = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let in_hand = move_from_library(&mut s, 0, "Hill Giant", ZoneType::Hand);
+        let spell = force_new_card_in_hand(&mut s, 0, "Surgical Extraction");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::GraveyardCard(in_graveyard)));
+        crate::support::play::pay_rest(&mut s);
+        assert_eq!(s.life(0), 18);
+        crate::support::play::resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, in_graveyard), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, in_hand), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn basic_lands_are_not_targetable_but_nonbasic_lands_are() {
+        let mut s = five_color_unfunded_setup(&["Surgical Extraction", "Forest", "Karakas"]);
+        let basic = plant_in_graveyard(&mut s, 1, "Forest");
+        let nonbasic = plant_in_graveyard(&mut s, 1, "Karakas");
+        s.set_player_mana_pool(0, "B");
+        let spell = force_new_card_in_hand(&mut s, 0, "Surgical Extraction");
+        cast_card(&mut s, spell);
+        assert!(!s.choose_target(Target::GraveyardCard(basic)));
+        assert!(s.choose_target(Target::GraveyardCard(nonbasic)));
+    }
 }
