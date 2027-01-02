@@ -647,6 +647,28 @@ fn murder_removes_only_one_shield_counter() {
     assert_eq!(counters_of(&s, duelist, CounterKind::Shield), 1);
 }
 
+#[test]
+fn disciplined_duelist_spends_its_shield_in_regular_combat_damage() {
+    use crate::support::inspect::permanent;
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Disciplined Duelist", "Hill Giant"]);
+    cast(&mut s, "Disciplined Duelist");
+    settle(&mut s);
+    let duelist = s.battlefield_permanents_named(0, "Disciplined Duelist")[0];
+    clear_summoning_sickness(&mut s, duelist);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[duelist]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+    assert_eq!(counters_of(&s, duelist, CounterKind::Shield), 0);
+    assert_eq!(permanent(&s, duelist).damage, 0);
+}
+
 /// The shield counter absorbs the first damage (removed instead); the second
 /// Bolt kills the Duelist (CR 122.1c).
 #[test]

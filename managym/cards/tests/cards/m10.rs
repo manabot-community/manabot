@@ -346,6 +346,30 @@ mod harms_way {
 
     const HARMS_WAY: &str = "Harm's Way";
 
+    fn shield_against(
+        s: &mut crate::support::game::Scenario,
+        source: managym::state::game_object::ObjectId,
+        destination: Target,
+    ) {
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(1))
+            },
+            "no priority".into(),
+        );
+        let card = force_new_card_in_hand(s, 1, HARMS_WAY);
+        s.set_player_mana_pool(1, "W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(s, card);
+        assert!(s.choose_target(destination));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "no source choice".into(),
+        );
+        select_card(s, source);
+    }
+
     /// Player 0 bolts player 1 (Hill Giant is player 0's); player 1 answers
     /// with Harm's Way aimed at the Giant (`at_giant`) or player 0, naming
     /// the bolt as the source.
@@ -371,28 +395,12 @@ mod harms_way {
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
         let bolt = cast(&mut s, "Lightning Bolt");
         assert!(s.choose_target(Target::Player(PlayerId(1))));
-        s.advance_until(
-            |s| {
-                s.action_space().kind == ActionSpaceKind::Priority
-                    && s.action_space().player == Some(PlayerId(1))
-            },
-            "no priority".into(),
-        );
-        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
-        s.set_player_mana_pool(1, "W");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        cast_card(&mut s, card);
         let aim = if at_giant {
             Target::Permanent(giant)
         } else {
             Target::Player(PlayerId(0))
         };
-        assert!(s.choose_target(aim));
-        s.advance_until(
-            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
-            "no source choice".into(),
-        );
-        select_card(&mut s, bolt);
+        shield_against(&mut s, bolt, aim);
         if giant_leaves {
             let giant_card = crate::support::inspect::card_of(&s, giant);
             crate::support::game::move_card(
@@ -430,26 +438,43 @@ mod harms_way {
         let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
         let bolt = cast(&mut s, "Lightning Bolt");
         assert!(s.choose_target(Target::Permanent(giant)));
-        s.advance_until(
-            |s| {
-                s.action_space().kind == ActionSpaceKind::Priority
-                    && s.action_space().player == Some(PlayerId(1))
-            },
-            "no priority".into(),
-        );
-        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
-        s.set_player_mana_pool(1, "W");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        cast_card(&mut s, card);
-        assert!(s.choose_target(Target::Player(PlayerId(0))));
-        s.advance_until(
-            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
-            "no source choice".into(),
-        );
-        select_card(&mut s, bolt);
+        shield_against(&mut s, bolt, Target::Player(PlayerId(0)));
         settle(&mut s);
         assert_eq!(permanent(&s, giant).damage, 1);
         s.assert_life(0, 18);
+        s.assert_life(1, 20);
+    }
+
+    /// CR 614.9, 615.12. Stomp still deals its two damage through a shield
+    /// counter after Harm's Way changes the recipient.
+    #[test]
+    fn redirects_unpreventable_damage_to_a_shielded_creature() {
+        use crate::support::{
+            game::{move_to_hand, set_counters},
+            inspect::{card_of, zone_of},
+            play::{cast_profile, pay_rest},
+        };
+        use managym::state::{card::SpellProfile, zone::ZoneType};
+
+        let mut s = five_color_setup(&[
+            "Bonecrusher Giant",
+            "Birds of Paradise",
+            "Runeclaw Bear",
+            HARMS_WAY,
+        ]);
+        let birds = s.force_permanent_on_battlefield(1, "Birds of Paradise");
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let bear_card = card_of(&s, bear);
+        set_counters(&mut s, bear, CounterKind::Shield, 1);
+        let stomp = move_to_hand(&mut s, "Bonecrusher Giant");
+        cast_profile(&mut s, stomp, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Permanent(birds)));
+        pay_rest(&mut s);
+        shield_against(&mut s, stomp, Target::Permanent(bear));
+        settle(&mut s);
+        assert_eq!(permanent(&s, birds).damage, 0);
+        assert_eq!(zone_of(&s, bear_card), Some(ZoneType::Graveyard));
+        s.assert_life(0, 20);
         s.assert_life(1, 20);
     }
 
@@ -462,24 +487,8 @@ mod harms_way {
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         settle(&mut s);
         s.assert_life(1, 17);
-        s.advance_until(
-            |s| {
-                s.action_space().kind == ActionSpaceKind::Priority
-                    && s.action_space().player == Some(PlayerId(1))
-            },
-            "no priority".into(),
-        );
-        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
-        s.set_player_mana_pool(1, "W");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        cast_card(&mut s, card);
-        assert!(s.choose_target(Target::Permanent(giant)));
-        s.advance_until(
-            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
-            "no source choice".into(),
-        );
         let giant_card = crate::support::inspect::card_of(&s, giant);
-        select_card(&mut s, giant_card);
+        shield_against(&mut s, giant_card, Target::Permanent(giant));
         settle(&mut s);
         s.assert_life(1, 17);
         assert_eq!(permanent(&s, giant).damage, 0);
@@ -510,30 +519,6 @@ mod harms_way {
         let pyroclasm = cast(&mut s, "Pyroclasm");
         shield_against(&mut s, pyroclasm, Target::Player(PlayerId(0)));
         (s, ogres)
-    }
-
-    fn shield_against(
-        s: &mut crate::support::game::Scenario,
-        pyroclasm: managym::state::game_object::ObjectId,
-        destination: Target,
-    ) {
-        s.advance_until(
-            |s| {
-                s.action_space().kind == ActionSpaceKind::Priority
-                    && s.action_space().player == Some(PlayerId(1))
-            },
-            "no priority".into(),
-        );
-        let card = force_new_card_in_hand(s, 1, HARMS_WAY);
-        s.set_player_mana_pool(1, "W");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        cast_card(s, card);
-        assert!(s.choose_target(destination));
-        s.advance_until(
-            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
-            "no source choice".into(),
-        );
-        select_card(s, pyroclasm);
     }
 
     /// CR 616.1 then 614.9. Choose between distinct destinations, divide
@@ -665,23 +650,7 @@ mod harms_way {
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         let fodder = card_of(&s, ogre);
         select_card(&mut s, fodder);
-        s.advance_until(
-            |s| {
-                s.action_space().kind == ActionSpaceKind::Priority
-                    && s.action_space().player == Some(PlayerId(1))
-            },
-            "no priority".into(),
-        );
-        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
-        s.set_player_mana_pool(1, "W");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        cast_card(&mut s, card);
-        assert!(s.choose_target(Target::Player(PlayerId(0))));
-        s.advance_until(
-            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
-            "no source choice".into(),
-        );
-        select_card(&mut s, source);
+        shield_against(&mut s, source, Target::Player(PlayerId(0)));
         settle(&mut s);
         s.assert_life(1, 20);
         s.assert_life(0, 19);
@@ -745,25 +714,17 @@ mod harms_way {
                 _ => false,
             });
         }
-        s.advance_until(
-            |s| {
-                s.action_space().kind == ActionSpaceKind::Priority
-                    && s.action_space().player == Some(PlayerId(1))
-            },
-            "no priority".into(),
-        );
-        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
-        s.set_player_mana_pool(1, "W");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        cast_card(&mut s, card);
-        assert!(s.choose_target(Target::Player(PlayerId(0))));
-        s.advance_until(
-            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
-            "no source choice".into(),
-        );
         let source = card_of(&s, atk[0]);
-        select_card(&mut s, source);
+        shield_against(&mut s, source, Target::Player(PlayerId(0)));
         (s, atk, blk)
+    }
+
+    #[test]
+    fn redirects_two_of_six_unblocked_combat_damage() {
+        let (mut s, _, _) = combat_shield(&["Craw Wurm"], &["Gray Ogre"], &[]);
+        s.advance_to_step(StepKind::EndOfCombat);
+        s.assert_life(0, 18);
+        s.assert_life(1, 16);
     }
 
     /// CR 614.9, 510.1c: a trampler's combat damage to its blocker and to the

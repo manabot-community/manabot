@@ -32,6 +32,7 @@ XMAGE_SUITES = (
     "cards/cost/omen/OmenCardsTest.java",
     "cards/mana/WaterbendTest.java",
     "cards/planeswalker/EmpowerJaceEffectTest.java",
+    "cards/replacement/ShieldCounterTest.java",
 )
 FORGE_SUITES = (
     "game/combat/CombatExplainerTest.java",
