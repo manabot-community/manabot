@@ -5632,6 +5632,50 @@ mod bro_spells {
         }
     }
 
+    /// Sampling the waiting seat resamples the hidden exiled cards and leaves
+    /// the pending pile choice pointing at them, so the sampled world still
+    /// settles with nothing stranded in exile (CR 406.3, CR 608.2c).
+    #[test]
+    fn hostile_negotiations_resamples_face_down_piles_and_still_settles() {
+        for stage in 0..2 {
+            for seed in 0..4u64 {
+                for takes in 0..2 {
+                    let mut s = five_color_setup(&["Hostile Negotiations"]);
+                    auto(&mut s);
+                    cast(&mut s, "Hostile Negotiations");
+                    let hand = s.zone_size(0, ZoneType::Hand);
+                    crate::support::play::resolve_top(&mut s);
+                    if stage == 1 {
+                        choose_mode(&mut s, 0);
+                    }
+                    let exiled: Vec<_> = s
+                        .game()
+                        .state
+                        .zones
+                        .zone_objects(ZoneType::Exile, PlayerId(0))
+                        .iter()
+                        .copied()
+                        .collect();
+                    assert_eq!(exiled.len(), 6);
+                    s.game_mut().determinize(PlayerId(1), seed).unwrap();
+                    assert_eq!(s.zone_size(0, ZoneType::Exile), 6);
+                    if stage == 0 {
+                        choose_mode(&mut s, 0);
+                    }
+                    choose_mode(&mut s, takes);
+                    drain(&mut s);
+                    assert_eq!(
+                        s.zone_size(0, ZoneType::Exile),
+                        0,
+                        "stage {stage} seed {seed}"
+                    );
+                    assert_eq!(s.zone_size(0, ZoneType::Hand) - hand, 3);
+                    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 4);
+                }
+            }
+        }
+    }
+
     #[test]
     fn hostile_negotiations_teaches_the_opponent_only_the_turned_up_pile() {
         let mut s = five_color_setup(&["Hostile Negotiations"]);
