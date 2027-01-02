@@ -1,0 +1,20 @@
+at: 7870300e6f8f15a030bffe7dc472d7ccc145bfaf
+first:
+  - path: managym/state/src/ability.rs
+    why: new ability data model
+  - path: managym/src/flow/action.rs
+    why: core engine action changes
+  - path: managym/src/flow/mana.rs
+    why: indirect mana sharing
+  - path: managym/src/flow/layers.rs
+  - path: managym/src/flow/play.rs
+    why: hand exile and X counts
+  - path: managym/cards/data/
+    why: the 22 card definitions
+  - path: managym/cards/tests/cards/
+    why: card witnesses
+hide:
+  - path: managym/tests/fixtures/
+    why: Scryfall and oracle fixtures
+  - path: managym/cards/src/printings/
+    why: generated printings
