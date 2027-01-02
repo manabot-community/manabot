@@ -640,7 +640,11 @@ fn tishanas_tidebinder_leaving_first_still_counters_but_strips_nothing() {
 #[test]
 fn tishanas_tidebinder_counters_a_dies_trigger_of_a_departed_source() {
     use crate::support::play::{resolve_top, spend_colorless};
-    let mut s = five_color_setup(&["Tishana's Tidebinder", "Enduring Curiosity", "Lightning Bolt"]);
+    let mut s = five_color_setup(&[
+        "Tishana's Tidebinder",
+        "Enduring Curiosity",
+        "Lightning Bolt",
+    ]);
     let curiosity = s.force_permanent_on_battlefield(0, "Enduring Curiosity");
     crate::support::play::bolt(&mut s, curiosity);
     assert!(s
