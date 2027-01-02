@@ -3257,6 +3257,14 @@ impl Game {
     }
 
     pub(crate) fn execute_action(&mut self, action: &Action) -> Result<(), AgentError> {
+        self.execute_action_with(action, Self::dispatch_action)
+    }
+
+    pub(super) fn execute_action_with(
+        &mut self,
+        action: &Action,
+        dispatch: impl FnOnce(&mut Self, &Action) -> Result<(), AgentError>,
+    ) -> Result<(), AgentError> {
         self.clear_staged_announced_actions();
         // What came before this action is a whole state (turn-based
         // actions, the last resolution); so is what the action leaves.
@@ -3266,7 +3274,7 @@ impl Game {
             self.presentation_cut();
             return Ok(());
         }
-        self.dispatch_action(action)?;
+        dispatch(self, action)?;
         self.write_announced_choices()?;
         self.refresh_visible_cards();
         self.presentation_cut();

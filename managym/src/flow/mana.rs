@@ -5149,12 +5149,24 @@ impl Game {
         };
         // The census compares layered abilities and rules references. Its slots
         // follow the scan, including permanents retained only for other costs.
+        let quiet = LazyCell::new(|| {
+            !may_trigger
+                && self.possible_trigger_kinds() == super::triggers::EventMask::NONE
+                && !self.state.effects.has_replacement()
+                && board.replacement_sources.iter().all(|ids| ids.is_empty())
+        });
+        let plain_life = LazyCell::new(|| {
+            *quiet
+                && self.state.effects.is_empty()
+                && board
+                    .player_modifications
+                    .iter()
+                    .all(|rules| rules.is_empty())
+                && !board.arithmetic.has_life_modifiers()
+                && !self.is_game_over()
+        });
         let damage_reps = LazyCell::new(|| {
-            if may_trigger
-                || self.possible_trigger_kinds() != super::triggers::EventMask::NONE
-                || self.state.effects.has_replacement()
-                || board.replacement_sources.iter().any(|ids| !ids.is_empty())
-            {
+            if !*quiet {
                 return None;
             }
             self.interchangeable_permanent_reps(permanents().map(|(id, _)| Some(id)))
@@ -5325,27 +5337,48 @@ impl Game {
                 // Share only the prediction. Each actual activation still deals
                 // its own damage with its own source (CR 605.3b).
                 let predict = || self.mana_suffix_life_delta(player, source.object, suffix);
-                let shared = match suffix {
+                let life = self.state.players[player.0].life;
+                let predicted = match suffix {
+                    [Effect::GainLife {
+                        who,
+                        amount: EffectValue::Fixed(amount),
+                    }] if *amount >= 0 && *plain_life => match who {
+                        PlayerSelector::You => Some(life.saturating_add(*amount) - life),
+                        PlayerSelector::EachOpponent => Some(0),
+                        _ => None,
+                    },
                     [Effect::DealDamage {
                         what: ObjectSelector::Players(PlayerSelector::You),
-                        amount: EffectValue::Fixed(_),
+                        amount: EffectValue::Fixed(amount),
                         by: None,
                         ..
-                    }] if !sources.is_empty()
-                        && !characteristics.keywords.has(Keyword::Lifelink) =>
-                    {
-                        damage_reps.as_ref().and_then(|reps| {
-                            sources[reps[sources.len()]?].abilities.iter().find(|a| {
-                                a.kind == ManaActivationKind::Activated(index)
-                                    && !a.facts.unverified_suffix
+                    }] if !characteristics.keywords.has(Keyword::Lifelink) => {
+                        if *amount > 0
+                            && life > *amount
+                            && *plain_life
+                            && !characteristics.keywords.has(Keyword::Infect)
+                        {
+                            Some(-*amount)
+                        } else if !sources.is_empty() {
+                            damage_reps.as_ref().and_then(|reps| {
+                                sources[reps[sources.len()]?]
+                                    .abilities
+                                    .iter()
+                                    .find(|a| {
+                                        a.kind == ManaActivationKind::Activated(index)
+                                            && !a.facts.unverified_suffix
+                                    })
+                                    .map(|a| a.life_delta)
                             })
-                        })
+                        } else {
+                            None
+                        }
                     }
                     _ => None,
                 };
-                let life_delta = if let Some(activation) = shared {
-                    debug_assert_eq!(predict(), Some(activation.life_delta));
-                    Some(activation.life_delta)
+                let life_delta = if predicted.is_some() {
+                    debug_assert_eq!(predict(), predicted);
+                    predicted
                 } else {
                     predict()
                 };
@@ -7055,9 +7088,107 @@ impl Game {
         PaymentTaps::Choose(abilities)
     }
 
+    /// An independent witness still needs a colored activation after its
+    /// fixed taps. No intermediate pool can pay the bill, and the only
+    /// writes that the next tap may see are the tap, mana and turn history.
+    fn plain_payment_prefix(&self, saved: &PaymentCompletion) -> bool {
+        use super::event::EventKind;
+
+        let player = saved.player;
+        let Some((payer, payment, CostComponent::Mana { cost, .. })) = self.paying() else {
+            return false;
+        };
+        let board = self.layer_board();
+        payer == player
+            && *cost == saved.cost
+            && self.state.suspended_decision.is_none()
+            && self.payment_help(player, payment).is_empty()
+            && self.state.effects.is_empty()
+            && self.state.delayed_triggers.is_empty()
+            // A cast or entry trigger cannot observe a fixed tap.
+            && ![EventKind::PermanentTapped, EventKind::AbilityActivated, EventKind::Simultaneous]
+                .into_iter().any(|kind| self.possible_trigger_kinds().contains(kind))
+            && board.mana_trigger_sources.iter().all(|ids| ids.is_empty())
+            && board
+                .fixed_activation_reads(player)
+                .is_some_and(|reads| !reads.any())
+            && !board.arithmetic.flags.has(PaymentMask::MANA_MULTIPLIERS)
+            && board.arithmetic.reads.history == HistoryMask::default()
+            && !board.arithmetic.stateful_tap()
+    }
+
+    pub(super) fn execute_automatic_payment(
+        &mut self,
+        mut action: Action,
+        completion: &mut Option<Box<PaymentCompletion>>,
+    ) -> Result<(), AgentError> {
+        let Some(mut saved) = completion.take_if(|saved| self.plain_payment_prefix(saved)) else {
+            self.execute_action(&action)?;
+            self.skip_trivial_count += 1;
+            return Ok(());
+        };
+        while let Action::TapForMana { player, permanent } = action {
+            let mut next = None;
+            self.execute_action_with(&action, |game, _| {
+                let before = game.state.revisions();
+                game.activate_fixed_tap(player, permanent)?;
+                let after = game.state.revisions();
+                if after
+                    == (super::game::Revisions {
+                        tapped_and_combat: before.tapped_and_combat.wrapping_add(1),
+                        history: after.history,
+                        mana_pools: after.mana_pools,
+                        ..before
+                    })
+                    && game.state.suspended_decision.is_none()
+                    && !game.is_game_over()
+                    && matches!(game.paying(), Some((payer, _, CostComponent::Mana {cost, ..}))
+                        if payer == player && *cost == saved.cost)
+                    && game.pooled_mana(player) == saved.pool
+                {
+                    next = saved.remaining.next().and_then(|step| step.action(player));
+                }
+                if next.is_none() {
+                    game.resume_after_mana_production(player)?;
+                }
+                Ok(())
+            })?;
+            self.skip_trivial_count += 1;
+            let Some(step) = next else { return Ok(()) };
+            #[cfg(debug_assertions)]
+            {
+                let space = self.pending_choice_action_space().unwrap();
+                let (space, _) = self.fold_action_space(space);
+                debug_assert_eq!(
+                    Some(&step),
+                    self.automatic_payment_action(&space, &mut None)?.as_ref()
+                );
+            }
+            action = step;
+            if let Action::TapForMana { permanent, .. } = action {
+                let fixed = self
+                    .fixed_tap(permanent)
+                    .ok_or_else(|| AgentError("missing fixed tap in payment witness".into()))?;
+                saved.pool.add(&fixed.mana);
+            }
+        }
+        self.execute_action(&action)?;
+        self.skip_trivial_count += 1;
+        Ok(())
+    }
+
     /// Tap an offered fixed source, then return to its caller with the mana
     /// still in the pool.
     pub(crate) fn tap_for_mana_action(
+        &mut self,
+        player: PlayerId,
+        permanent: PermanentId,
+    ) -> Result<(), AgentError> {
+        self.activate_fixed_tap(player, permanent)?;
+        self.resume_after_mana_production(player)
+    }
+
+    fn activate_fixed_tap(
         &mut self,
         player: PlayerId,
         permanent: PermanentId,
@@ -7069,8 +7200,7 @@ impl Game {
         {
             return Err(AgentError("illegal mana activation".into()));
         }
-        self.produce_fixed_tap(player, permanent)?;
-        self.resume_after_mana_production(player)
+        self.produce_fixed_tap(player, permanent)
     }
 
     /// An enclosing payment owns its completion. Only standalone mana

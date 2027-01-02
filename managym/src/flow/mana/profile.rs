@@ -677,6 +677,11 @@ impl PaymentProfileBuilder {
 }
 
 impl BoardArithmeticProfile {
+    pub(super) fn has_life_modifiers(self) -> bool {
+        self.flags
+            .has(PaymentMask::DAMAGE_REPLACEMENTS | PaymentMask::LIFE_REPLACEMENTS)
+    }
+
     pub(super) fn stateful_tap(self) -> bool {
         self.reads.facts.has(FactMask::TAPPED | FactMask::MANA)
     }

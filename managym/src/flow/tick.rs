@@ -172,8 +172,7 @@ impl Game {
                 }
                 if let Some(action) = self.automatic_payment_action(&space, &mut payment)? {
                     completion.clear();
-                    self.execute_action(&action)?;
-                    self.skip_trivial_count += 1;
+                    self.execute_automatic_payment(action, &mut payment)?;
                     continue;
                 }
                 if !self.skip_trivial

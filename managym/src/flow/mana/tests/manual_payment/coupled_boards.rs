@@ -3148,13 +3148,40 @@ fn improvise_and_delve_keep_the_artifact_type_in_either_order() {
 }
 
 #[test]
+fn painland_auto_cast_keeps_the_fixed_prefix_and_damage() {
+    for entry_trigger in [false, true] {
+        let mut game = payment_game(
+            357,
+            [
+                ("Forest", 30),
+                ("Siege Rhino", 1),
+                ("Battlefield Forge", 8),
+                ("Gray Ogre", 1),
+            ],
+        );
+        game.keep_opening_hands();
+        game.mana_payment[PAYER.0] = ManaPayment::Auto;
+        if entry_trigger {
+            put(&mut game, "Siege Rhino");
+        }
+        let lands = [(); 8].map(|_| put(&mut game, "Battlefield Forge"));
+        let skipped = game.skip_trivial_count;
+        super::cast_only_card(&mut game, PAYER, "Gray Ogre");
+        assert!(lands.iter().all(|&id| game.live_permanent(id).tapped));
+        assert_eq!(game.state.players[PAYER.0].life, 19);
+        assert_eq!(game.pooled_mana(PAYER), Mana::parse("CCCCC"));
+        // Seven fixed taps, the colored activation and its output choice.
+        assert_eq!(game.skip_trivial_count - skipped, 9);
+    }
+}
+
+#[test]
 fn painland_predictions_keep_each_colored_activation_at_low_life() {
     let mut game = payment_game(
         357,
         [("Forest", 36), ("Battlefield Forge", 3), ("Gray Ogre", 1)],
     );
     game.keep_opening_hands();
-    game.scenario_set_life(PAYER, 1);
     let lands = [(); 3].map(|_| put(&mut game, "Battlefield Forge"));
     let check = |game: &Game, expected: [i32; 3]| {
         let scan = game.payment_sources(PAYER);
@@ -3174,6 +3201,8 @@ fn painland_predictions_keep_each_colored_activation_at_low_life() {
             lands.map(|id| activate(id, 0))
         );
     };
+    check(&game, [-1; 3]);
+    game.scenario_set_life(PAYER, 1);
     check(&game, [-1; 3]);
     let second = game.permanent_object(lands[1]).unwrap();
     game.state[second].keywords.insert(Keyword::Lifelink);
