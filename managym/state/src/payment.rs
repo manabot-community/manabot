@@ -148,6 +148,9 @@ pub enum Toward {
     /// An evidence card reserved in the graveyard that links to the activating
     /// source when exiled (CR 701.59a, 607.2a).
     LinkedGraveyardExile,
+    /// {1} for the untapped creature tapped to pay an activation that taps
+    /// creatures for mana (Heirloom Epic, CR 602.2b).
+    TapCreatureForMana,
 }
 
 impl Toward {

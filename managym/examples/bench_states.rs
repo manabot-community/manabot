@@ -32,6 +32,8 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, hint::black_box, time::Instant};
 
 const STATES: &[(&str, &str)] = &[
+    ("heirloom-payment", "Zirda reduces Heirloom Epic beside a Prophetic Prism and N creatures cycling ready Elves and summoning-sick Allies"),
+    ("thornvault-payment", "Treasure Cruise with six Islands, Thornvault Forager as a Food under Ygra, N-1 Food tokens and up to 15 graveyard cards (3N)"),
     ("web-slinging-payment", "Spider-Man, Web-Slinger beside a Plains and N ready Llanowar Elves; inspect the mana offers while a tapped return is owed"),
     ("mayhem-graveyard", "N Spider-Islanders in the graveyard, every other copy discarded this turn, with mana for mayhem"),
     ("skyward-modified", "N Skyward Spiders with no counters or attachments; every flying condition checks modified on a cold board"),
@@ -385,6 +387,20 @@ struct Recipe {
 fn inline_seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     match name {
         name if hob::is_state(name) => hob::seats(name, size, seats),
+        "heirloom-payment" => {
+            seats[0].add("Heirloom Epic", 1);
+            seats[0].add("Zirda, the Dawnwaker", 1);
+            seats[0].add("Prophetic Prism", 1);
+            seats[0].cycle(&["Llanowar Elves", "token.ally"], size);
+        }
+        "thornvault-payment" => {
+            seats[1].add("Ygra, Eater of All", 1);
+            seats[0].add("Thornvault Forager", 1);
+            seats[0].add("Island", 6);
+            seats[0].cycle(&["token.food"], size - 1);
+            seats[0].fill_graveyard((3 * size).min(15));
+            seats[0].hand.push("Treasure Cruise".into());
+        }
         "web-slinging-payment" => {
             seats[0].add("Plains", 1);
             seats[0].add("Llanowar Elves", size);
@@ -1616,7 +1632,7 @@ fn build(recipe: &Recipe) -> Env {
             let game = env.fixture_game_mut();
             let id = game.create_token(token, PlayerId(i)).unwrap();
             let permanent = game.state.permanents[id].as_mut().unwrap();
-            permanent.without_continuous_control = false;
+            permanent.without_continuous_control = recipe.state == "heirloom-payment";
             if matches!(
                 recipe.state.as_str(),
                 "blood-payment" | "forebear-graveyard" | "food-returns"
@@ -1654,7 +1670,10 @@ fn build(recipe: &Recipe) -> Env {
             }
         }
     }
-    if recipe.state == "web-slinging-payment" {
+    if matches!(
+        recipe.state.as_str(),
+        "web-slinging-payment" | "heirloom-payment" | "thornvault-payment"
+    ) {
         env.fixture_game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
     }
     if recipe.state == "mayhem-graveyard" {
@@ -2406,6 +2425,22 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     }
     let mut result = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
+        "heirloom-payment" => {
+            let mut pay = follow(root, &[("activate", 0)]);
+            assert!(actions(&mut pay)
+                .iter()
+                .any(|a| matches!(a, Action::WaterbendTap { .. })));
+            result.push(("payment".into(), pay));
+        }
+        "thornvault-payment" => {
+            let pay = follow(root, &[("cast", 0)]);
+            let mut forage = follow(&pay, &[("activate", 0)]);
+            assert!(actions(&mut forage)
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. })));
+            result.push(("payment".into(), pay));
+            result.push(("forage".into(), forage));
+        }
         "web-slinging-payment" => {
             let mut pay = follow(root, &[("cast", 0)]);
             if matches!(
@@ -3320,7 +3355,7 @@ fn run(
         let private = matches!(
             (recipe.state.as_str(), checkpoint),
             ("footage-manifests" | "transformation-zones", "priority")
-                | (bro_spells::HOSTILE, "reveal" | "take")
+                | (bro_spell_resolution::HOSTILE, "reveal" | "take")
                 | ("taste-exile" | "jar-hands" | "doomsday-exile", "settled")
                 | ("debut-library", "first")
                 | ("courier-return", "priority")
@@ -3346,7 +3381,7 @@ fn run(
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
-            || recipe.state == bro_spells::HOSTILE
+            || recipe.state == bro_spell_resolution::HOSTILE
             || recipe.state == "bro_one_with_the_multiverse_multi_copy"
             || recipe.state == "otj-calamity"
             || blb_sorceries::STATES.iter().any(|s| s.name == recipe.state)
@@ -3886,6 +3921,7 @@ fn default_sizes(name: &str) -> &'static [usize] {
     match name {
         "staff-prowess" | "fca-mana-copies" => &[1, 2, 4],
         "getaway-barrel" => &[4, 8, 13],
+        "thornvault-payment" => &[1, 3, 6],
         "lathril-elves" => &[10, 11, 12],
         "kuruk-waterbend-ozai" => &[4, 6, 8],
         "restricted-filter" | "distinct-restrictions" | "mixed-pools" => &[2, 3, 4],
@@ -4460,6 +4496,30 @@ mod tests {
         for state in dsk_creatures::STATES {
             assert_choices_at_every_size(state.name);
         }
+    }
+
+    #[test]
+    fn heirloom_epic_shares_supply_across_mana_taps() {
+        let [small, large] = [4, 64].map(|size| {
+            let mut env = build(&recipe("heirloom-payment", size));
+            let activate = first_action(&mut env, "activate").unwrap();
+            benchmark_payments::reset();
+            env.step(activate as i64).unwrap();
+            let indexes = benchmark_payments::snapshot().supply_indexes;
+            let offered = actions(&mut env);
+            assert!(offered
+                .iter()
+                .any(|a| matches!(a, Action::TapForMana { .. })));
+            assert!(offered
+                .iter()
+                .any(|a| matches!(a, Action::WaterbendTap { .. })));
+            indexes
+        });
+        // Debug builds also verify payment decisions with fresh solves.
+        assert!(
+            large <= small,
+            "supply indexes grew from {small} to {large}"
+        );
     }
 
     #[test]

@@ -1,242 +1,199 @@
 use super::{
-    actions, before_resolution, follow, hob::battlefield_named, msh::choose, msh_connive::cast,
-    until, Action, ActionSpaceKind, Env, PlayerId, Recipe, Seat, State, Target, ZoneType,
+    actions, before_resolution, follow, msh::choose, msh_connive::cast, settle, Action,
+    ActionSpaceKind, Env, PlayerId, Recipe, Seat, State, Target, ZoneType,
 };
-use managym::{flow::cast_permission::FaceDownExile, state::player::ManaPayment};
+use managym::state::player::ManaPayment;
 
-const FADE: &str = "bro-fade";
-const HURKYL: &str = "bro-hurkyl";
-const LEGIONS: &str = "bro-legions";
-const KAYLA: &str = "bro-kayla";
-const WAKE: &str = "bro-wake";
-pub(super) const HOSTILE: &str = "bro-hostile";
+const TOP: &str = "bro_over_the_top";
+const COPY: &str = "bro_over_the_top_clone";
+const MISHRA: &str = "bro_mishras_command";
+const REMORSE: &str = "bro_overwhelming_remorse";
+const TITANIA: &str = "bro_titanias_command";
+const SEARCH: &str = "bro_titanias_command_search";
+const KROOG: &str = "bro_fall_of_kroog";
+const SHELL: &str = "bro_unleash_shell";
+const URZA: &str = "bro_urzas_command";
+const SOUL: &str = "bro_soul_partition";
 
 pub(super) const STATES: &[State] = &[
     State::new(
-        FADE,
-        "Fade from History destroys N artifacts and enchantments beside Marionette Apprentice",
+        TOP,
+        "Over the Top reveals N cards per seat, including a sorcery",
     ),
     State::new(
-        HURKYL,
-        "Hurkyl's Final Meditation bounces a mixed board over Opt and N Impact Tremors triggers",
+        COPY,
+        "Over the Top reveals a Clone beside simultaneous entries",
     ),
     State::new(
-        LEGIONS,
-        "Legions to Ashes selects among N opposing tokens beside N friendly Soldiers",
-    ),
-    State::sized(
-        KAYLA,
-        "Kayla's Reconstruction picks all N eligible cards in the top seven",
-        &[2, 4, 7],
+        MISHRA,
+        "Mishra's Command targets a player with N cards and a creature at X=N",
     ),
     State::new(
-        WAKE,
-        "Calamity's Wake exiles N graveyard cards and restricts N hand spells",
+        REMORSE,
+        "Overwhelming Remorse with N dead creatures and N targets",
     ),
     State::new(
-        HOSTILE,
-        "Both Hostile Negotiations choices beside N other face-down exiles",
+        TITANIA,
+        "Titania's Command exiles N cards and puts counters on N creatures",
+    ),
+    State::new(
+        SEARCH,
+        "Titania's Command searches N extra lands before team counters",
+    ),
+    State::new(KROOG, "The Fall of Kroog against N lands and N creatures"),
+    State::new(SHELL, "Unleash Shell against N lands and N creatures"),
+    State::new(
+        URZA,
+        "Urza's Command shrinks N creatures and makes a Construct beside N artifacts",
+    ),
+    State::new(
+        SOUL,
+        "N opposing Spectral Sailors castable from exile through Soul Partition",
     ),
 ];
 
-pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
-    b.add("Mountain", 1);
-    b.hand.push("Lightning Bolt".into());
-    let spell = match name {
-        FADE => {
-            a.add("Forest", 4);
-            a.add("Marionette Apprentice", 1);
-            a.cycle(&["token.clue", "Impact Tremors"], n / 2);
-            b.cycle(&["token.treasure", "token.construct_2_2_c"], n - n / 2);
-            "Fade from History"
+pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
+    let [a, b] = seats;
+    // Keep the resolving pass visible even when the caster taps out.
+    if name != SOUL {
+        b.add("Mountain", 1);
+        b.hand.push("Lightning Bolt".into());
+    }
+    let (spell, land, cost) = match name {
+        TOP | COPY => {
+            for seat in [&mut *a, &mut *b] {
+                seat.add("Gray Ogre", n);
+                seat.library_top = vec!["Hill Giant".into(); n];
+            }
+            a.library_top[0] = if name == COPY { "Clone" } else { "Divination" }.into();
+            ("Over the Top", "Mountain", 7)
         }
-        HURKYL => {
-            a.add("Island", 8);
-            a.add("Forest", 1);
-            a.add("Impact Tremors", n);
-            a.hand.extend(["Llanowar Elves".into(), "Opt".into()]);
-            b.cycle(&["Bonesplitter", "token.soldier"], n);
-            "Hurkyl's Final Meditation"
+        MISHRA | REMORSE => {
+            b.battlefield.extend(super::hob::vanilla_creatures(n - 1));
+            b.entered.push("Chandra, Torch of Defiance".into());
+            if name == MISHRA {
+                a.hand = super::hob::vanilla_creatures(n);
+                ("Mishra's Command", "Mountain", n + 1)
+            } else {
+                a.graveyard = vec!["Hill Giant".into(); n];
+                ("Overwhelming Remorse", "Swamp", 1)
+            }
         }
-        LEGIONS => {
-            a.add("Plains", 2);
-            a.add("Swamp", 1);
-            a.cycle(&["token.soldier"], n);
-            b.cycle(&["token.soldier", "token.treasure"], n);
-            "Legions to Ashes"
+        TITANIA | SEARCH => {
+            a.add("Gray Ogre", n);
+            if name == SEARCH {
+                a.library_top = vec!["Forest".into(); n];
+            } else {
+                b.graveyard = vec!["Hill Giant".into(); n];
+            }
+            ("Titania's Command", "Forest", 6)
         }
-        KAYLA => {
-            a.add("Plains", n + 3);
-            a.library_top.extend(
-                [
-                    "Wall of Omens",
-                    "Spirited Companion",
-                    "Thraben Inspector",
-                    "Novice Inspector",
-                    "Prophetic Prism",
-                    "Gray Ogre",
-                    "Savannah Lions",
-                ]
-                .into_iter()
-                .take(n)
-                .map(String::from),
-            );
-            "Kayla's Reconstruction"
+        KROOG | SHELL => {
+            super::trk_fourth::add_distinct_lands(b, n - 1);
+            b.battlefield.extend(super::hob::vanilla_creatures(n));
+            if name == KROOG {
+                ("The Fall of Kroog", "Mountain", 6)
+            } else {
+                ("Unleash Shell", "Mountain", 5)
+            }
         }
-        WAKE => {
-            a.add("Plains", 3);
-            a.fill_graveyard(n / 2);
-            b.fill_graveyard(n - n / 2);
-            a.hand = vec!["Disfigure".into(); n];
-            a.hand.push("Savannah Lions".into());
-            a.add("Swamp", 1);
-            a.add("Gray Ogre", 1);
-            "Calamity's Wake"
+        URZA => {
+            a.add("Juggernaut", n);
+            b.add("Gray Ogre", n);
+            ("Urza's Command", "Island", 4)
         }
-        HOSTILE => {
-            a.add("Swamp", 4);
-            a.library_top.extend(
-                ["Forest", "Island", "Mountain"]
-                    .into_iter()
-                    .cycle()
-                    .take(n + 6)
-                    .map(String::from),
-            );
-            "Hostile Negotiations"
+        SOUL => {
+            b.add("Spectral Sailor", n);
+            b.add("Island", 3);
+            a.hand = vec!["Soul Partition".into(); n];
+            a.add("Plains", 2 * n);
+            a.hand.push("Lightning Bolt".into());
+            a.add("Mountain", 1);
+            return;
         }
         _ => unreachable!(),
     };
-    a.hand.push(spell.into());
+    a.hand.insert(0, spell.into());
+    a.add(land, cost);
 }
 
-pub(super) fn prepare(r: &Recipe, env: &mut Env) {
-    let game = env.fixture_game_mut();
-    game.mana_payment[0] = ManaPayment::Auto;
-    if r.state == HOSTILE {
-        for _ in 0..r.size {
-            let id = game
-                .state
-                .zones
-                .zone_objects(ZoneType::Library, PlayerId(0))[0];
-            let object = game.move_object(id, ZoneType::Exile);
-            game.state
-                .fixture_face_down_exile_mut()
-                .push(FaceDownExile {
-                    object,
-                    viewer: None,
-                    ends_this_turn: false,
-                    condition: None,
-                });
-        }
-    }
+pub(super) fn prepare(_: &Recipe, env: &mut Env) {
+    env.fixture_game_mut().mana_payment = [ManaPayment::Auto; 2];
 }
 
 pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut env = root.fork().unwrap();
-    let n = r.size;
-    if r.state == HURKYL {
-        cast(&mut env, "Llanowar Elves");
-        env = until(env, "Tremors on stack", |e| {
-            e.action_space_kind() == Some(ActionSpaceKind::Priority)
-                && e.fixture_game_mut().state.stack_objects.len() == n
-                && e.current_agent_index().unwrap() == 0
-        });
-        cast(&mut env, "Opt");
-        env = until(env, "respond to Opt", |e| {
-            e.action_space_kind() == Some(ActionSpaceKind::Priority)
-                && e.current_agent_index().unwrap() == 0
-        });
-        cast(&mut env, "Hurkyl's Final Meditation");
-        let resolution = until(env, "end turn", |e| {
-            let state = &e.fixture_game_mut().state;
-            state.stack_objects.len() == n + 2 && state.priority.consecutive_passes == 1
-        });
-        return vec![("resolution".into(), resolution)];
+    let mut points = vec![];
+    let name = r.state.as_str();
+    if name == SOUL {
+        for _ in 0..r.size {
+            cast(&mut env, "Soul Partition");
+            // Every legal target is a Sailor. Equivalent copies can auto-select.
+            env = settle(env);
+        }
+        let mut reply = follow(&env, &[("resolve", 0)]);
+        assert_eq!(
+            reply
+                .fixture_game_mut()
+                .state
+                .zones
+                .zone_objects(ZoneType::Exile, PlayerId(1))
+                .len(),
+            r.size
+        );
+        assert!(actions(&mut reply).iter().any(|a| matches!(
+            a,
+            Action::CastSpell {
+                player: PlayerId(1),
+                ..
+            }
+        )));
+        return vec![("priority".into(), reply)];
     }
-    if matches!(r.state.as_str(), FADE | WAKE) {
-        // A landless opening hand can skip the first main phase before setup.
-        env = until(env, "caster's main phase", |e| {
-            let turn = &e.fixture_game_mut().state.turn;
-            turn.active_player == PlayerId(0) && turn.current_step_kind() == super::StepKind::Main
-        });
-        cast(&mut env, r.seats[0].hand.last().unwrap());
-    } else {
-        env = follow(&env, &[("cast", 0)]);
-    }
-    if r.state == LEGIONS {
-        let game = env.fixture_game_mut();
-        let soldier = game
-            .state
-            .zones
-            .battlefield_objects(PlayerId(1))
-            .iter()
-            .find(|&&id| game.state[id].name == "Soldier Token")
-            .unwrap();
-        let target = Target::Permanent(game.state.permanent_of(*soldier).unwrap());
+    points.push(("priority".into(), root.fork().unwrap()));
+    cast(&mut env, &r.seats[0].hand[0]);
+    let modes: &[usize] = match name {
+        MISHRA => &[r.size, 0, 1],
+        TITANIA => &[0, 3],
+        SEARCH => &[1, 3],
+        URZA => &[0, 2],
+        _ => &[],
+    };
+    for &wanted in modes {
         choose(
             &mut env,
-            |a| matches!(a, Action::ChooseTarget { target: t, .. } if *t == target),
+            |a| matches!(a,Action::ChooseMode{mode,..} if *mode==wanted),
         );
     }
-    if r.state == KAYLA {
+    if matches!(name, MISHRA | TITANIA) {
+        let player = PlayerId(usize::from(name != MISHRA));
+        points.push(("player".into(), env.fork().unwrap()));
         choose(
             &mut env,
-            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == n),
+            |a| matches!(a,Action::ChooseTarget{target:Target::Player(id),..} if *id==player),
         );
+    }
+    if matches!(name, MISHRA | REMORSE | KROOG | SHELL) {
+        assert_eq!(env.action_space_kind(), Some(ActionSpaceKind::ChooseTarget));
+        points.push(("targets".into(), env.fork().unwrap()));
     }
     let resolution = before_resolution(env, false);
-    let mut result = follow(&resolution, &[("resolve", 0)]);
-    let mut points = vec![("resolution".into(), resolution)];
-    match r.state.as_str() {
-        LEGIONS => {
-            assert_eq!(battlefield_named(&mut result, 1, "Soldier Token"), 0);
-            assert_eq!(battlefield_named(&mut result, 0, "Soldier Token"), n);
-        }
-        WAKE => {
-            assert_eq!(result.action_space_kind(), Some(ActionSpaceKind::Priority));
-            let offered = actions(&mut result);
-            let game = result.fixture_game_mut();
-            for player in [PlayerId(0), PlayerId(1)] {
-                assert!(game
-                    .state
-                    .zones
-                    .zone_objects(ZoneType::Graveyard, player)
-                    .is_empty());
+    if matches!(name, COPY | MISHRA | SEARCH | URZA) {
+        let after = follow(&resolution, &[("resolve", 0)]);
+        let label = match name {
+            COPY => {
+                assert_eq!(
+                    after.action_space_kind(),
+                    Some(ActionSpaceKind::ChooseTarget)
+                );
+                "entry-choice"
             }
-            let casts: Vec<_> = offered
-                .iter()
-                .filter_map(|a| match a {
-                    Action::CastSpell { object, .. } => Some(game.state[*object].name.as_str()),
-                    _ => None,
-                })
-                .collect();
-            assert_eq!(casts, ["Savannah Lions"]);
-            points.push(("locked".into(), result));
-        }
-        KAYLA => {
-            for i in 0..n {
-                if i == 0 || i + 1 == n {
-                    points.push((format!("pick-{i}"), result.fork().unwrap()));
-                }
-                choose(&mut result, |a| matches!(a, Action::SelectCard { .. }));
-            }
-        }
-        HOSTILE => {
-            assert_eq!(
-                result
-                    .fixture_game_mut()
-                    .state
-                    .fixture_face_down_exile()
-                    .len(),
-                n + 6
-            );
-            let opponent = follow(&result, &[("choice", 0)]);
-            assert_eq!(opponent.current_agent_index().unwrap(), 1);
-            points.push(("reveal".into(), result));
-            points.push(("take".into(), opponent));
-        }
-        FADE => assert_eq!(battlefield_named(&mut result, 0, "Impact Tremors"), 0),
-        _ => unreachable!(),
+            MISHRA => "discard",
+            SEARCH => "search",
+            _ => "construct",
+        };
+        points.push((label.into(), after));
     }
+    points.push(("resolution".into(), resolution));
     points
 }

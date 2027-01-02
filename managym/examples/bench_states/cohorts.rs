@@ -121,4 +121,5 @@ cohorts! {
     lci_first => "lci_first.rs",
     bro => "bro.rs",
     bro_spells => "bro_spells.rs",
+    bro_spell_resolution => "bro_spell_resolution.rs",
 }

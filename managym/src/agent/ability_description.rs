@@ -3294,7 +3294,9 @@ fn describe_selector(
                 }
                 Some(BoundController::ChosenPlayer) => " the chosen player controls",
                 Some(BoundController::TargetPlayer) => " target player controls",
-                Some(BoundController::AffectedPlayer) => " that player controls",
+                Some(BoundController::AffectedPlayer | BoundController::TargetClause(_)) => {
+                    " that player controls"
+                }
                 Some(BoundController::TriggeringPlayer) => " the triggering player controls",
                 Some(BoundController::TargetController) => " that permanent's controller controls",
             };
@@ -3466,6 +3468,12 @@ fn move_description(
                     text.push_str(&format!(
                         "{} {kind} counters",
                         value_description(triggering, &entry.count)
+                    ));
+                }
+                if let Some(predicate) = &entry.if_entering {
+                    text.push_str(&format!(
+                        " if it is {}",
+                        predicate_description(predicate, "permanent")
                     ));
                 }
                 if index + 1 == with_counters.len() {
@@ -6051,6 +6059,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         equip,
         mana_cost,
         waterbend,
+        tap_creatures_for_mana,
         x_min,
         cant_be_copied,
         restrictions,
@@ -6109,6 +6118,12 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         .iter()
         .map(ability_cost_modification_description)
         .collect();
+    if *tap_creatures_for_mana {
+        riders.push(
+            "For each mana in this ability's activation cost, you may tap an untapped creature you control rather than pay that mana"
+                .into(),
+        );
+    }
     match x_min {
         0 => {}
         1 => riders.push("X can't be 0".into()),
@@ -7129,6 +7144,7 @@ pub(crate) fn toward_words(toward: Toward) -> &'static str {
         Toward::Craft => "craft",
         Toward::LinkedExile => "linked exile",
         Toward::LinkedGraveyardExile => "linked graveyard exile",
+        Toward::TapCreatureForMana => "tap creatures for mana",
         Toward::Casualty => "casualty",
         Toward::Conspire => "conspire",
         Toward::Harmonize => "harmonize",

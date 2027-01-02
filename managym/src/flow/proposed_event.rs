@@ -270,6 +270,11 @@ pub(crate) struct EntryModifications {
     pub modifications: Vec<Modification>,
     pub source: Option<CardDefId>,
     pub controller: PlayerId,
+    /// CR 614.12: counters that apply only if the permanent, as it would exist
+    /// on the battlefield after copy effects and continuous effects, matches
+    /// the predicate. Cold with the modifications so `ZoneEntry` stays small.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub conditional_counters: Vec<(CardPredicate, CounterKind, i32)>,
 }
 
 impl EntryModifications {
@@ -2078,6 +2083,7 @@ impl EventBatch {
                 modifications: Vec::new(),
                 source: None,
                 controller,
+                conditional_counters: Vec::new(),
             })
         });
         Arc::make_mut(modifications)
@@ -3973,7 +3979,10 @@ impl Game {
             && !departing.iter().any(|(_, reveals)| *reveals)
             && self.plain_face_down_moves(batch);
         let mut recorded = [false; 2];
-        for (pending, (departing_lki, reveals_departure)) in batch.events.iter().zip(departing) {
+        let mut revealed_run = None;
+        for (index, (pending, (departing_lki, reveals_departure))) in
+            batch.events.iter().zip(departing).enumerate()
+        {
             let event = &pending.event;
             let explicit_end = match event {
                 ProposedEvent::ZoneMove {
@@ -4133,6 +4142,33 @@ impl Game {
                     recorded[owner.0] = true;
                 } else {
                     recorded[owner.0] = false;
+                }
+                if *from == Some(ZoneType::Library)
+                    && *to == ZoneType::Battlefield
+                    && self.record_viewer_history
+                    && !shuffle_moved
+                    && self.state.knowledge.known_library[owner.0].public.len() > 1
+                    && self.plain_revealed_entry(pending).is_some()
+                    && batch
+                        .events
+                        .get(index + 1)
+                        .and_then(|next| self.plain_revealed_entry(next))
+                        .is_some_and(|next| {
+                            next != *object_id && self.state.entry_object(next).owner == owner
+                        })
+                {
+                    // CR 701.20a. A public rank becomes a visible permanent. An
+                    // unranked card can add evidence (ranks are bounded), so
+                    // keep the last scan too. At least one public rank survives
+                    // for the next departure, whose scan subsumes this one.
+                    let stable = match revealed_run {
+                        Some((next, stable)) if next == index => {
+                            context.decklist_recorded = stable;
+                            stable
+                        }
+                        _ => !self.may_change_visibility_during_moves(),
+                    };
+                    revealed_run = Some((index + 1, stable));
                 }
                 context.shown_printing = if reveals_departure {
                     reveal
@@ -4926,6 +4962,44 @@ impl Game {
             || (matches!(binding, EventBinding::Created { attacking: true })
                 && self.state.combat.is_some()
                 && controller == self.active_player())
+    }
+
+    fn plain_revealed_entry(&self, pending: &EventNode) -> Option<ObjectId> {
+        let ProposedEvent::ZoneMove {
+            object_id,
+            from: Some(ZoneType::Library),
+            to: ZoneType::Battlefield,
+            entry,
+        } = &pending.event
+        else {
+            return None;
+        };
+        let object = *object_id;
+        if pending.suppressed
+            || !pending.applied.is_empty()
+            || pending.extras.is_some()
+            || *entry
+                != (ZoneEntry {
+                    controller: entry.controller,
+                    library_departure: LibraryDeparture::Inspected,
+                    ..Default::default()
+                })
+            || !self.proposal_is_current(&pending.event)
+        {
+            return None;
+        }
+        let card = self.state.entry_object(object);
+        (card.is_card()
+            && card.copy().is_none()
+            && card.form_faces().is_none()
+            && card.statics.is_empty()
+            && self
+                .state
+                .knowledge
+                .library_top_exposure
+                .as_ref()
+                .is_some_and(|seats| seats[card.owner.0].instruction.contains(&object)))
+        .then_some(object)
     }
 
     // CR 406.3, 708.5: hiding cards can only reduce the opponent's evidence
@@ -7095,6 +7169,29 @@ impl Game {
                             players: false,
                         },
                     ));
+                }
+            }
+            // CR 614.12: counters that depend on what the permanent would be as
+            // it enters are read on the prospective permanent, after copy effects.
+            if let Some(modifications) = &entry.entry_modifications {
+                for (index, (predicate, kind, count)) in
+                    modifications.conditional_counters.iter().enumerate()
+                {
+                    if entering.matches(predicate, object) {
+                        entries.push(ReplacementCandidate::rule(
+                            object,
+                            &face.replacement_effects,
+                            next_offset + 1 + index,
+                            ReplacementEffect::EntersWithCounters {
+                                tapped_if: None,
+                                on: EntryScope::This,
+                                kind: *kind,
+                                count: EffectValue::Fixed(*count),
+                                condition: None,
+                                extra_counters: Vec::new(),
+                            },
+                        ));
+                    }
                 }
             }
         }

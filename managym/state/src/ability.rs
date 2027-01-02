@@ -4627,6 +4627,12 @@ pub struct EntryCounters {
     pub kind: CounterKind,
     #[author(default = EffectValue::Fixed(1))]
     pub count: EffectValue,
+    /// CR 614.12: the counters apply only if the permanent, as it would exist
+    /// on the battlefield after copy effects and continuous effects, matches
+    /// ("If a creature enters this way, it enters with an additional +1/+1
+    /// counter").
+    #[author(default)]
+    pub if_entering: Option<Box<CardPredicate>>,
 }
 
 impl From<CounterKind> for EntryCounters {
@@ -4634,16 +4640,17 @@ impl From<CounterKind> for EntryCounters {
         Self {
             kind,
             count: EffectValue::Fixed(1),
+            if_entering: None,
         }
     }
 }
 
 impl serde::Serialize for EntryCounters {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if self.count == EffectValue::Fixed(1) {
-            self.kind.serialize(serializer)
-        } else {
-            (&self.kind, &self.count).serialize(serializer)
+        match &self.if_entering {
+            Some(predicate) => (&self.kind, &self.count, predicate).serialize(serializer),
+            None if self.count == EffectValue::Fixed(1) => self.kind.serialize(serializer),
+            None => (&self.kind, &self.count).serialize(serializer),
         }
     }
 }
@@ -4970,6 +4977,10 @@ pub enum BoundController {
     /// evaluation (CR 608.2c): "each player ... equal to the number of
     /// nonbasic lands that player controls".
     AffectedPlayer,
+    /// The still-legal player targets of the separately declared (zero-based)
+    /// targeting clause (CR 115.3, 608.2b): "deals 1 damage to each
+    /// creature they control" after a later clause became active.
+    TargetClause(usize),
     /// The current controller of the frame's present primary target
     /// permanent (CR 608.2b: nobody if it is no longer a legal target).
     TargetController,
@@ -8114,9 +8125,11 @@ impl ObjectSelector {
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
                     Some(BoundController::AffectedPlayer) => Needs::AFFECTED,
-                    Some(BoundController::TargetPlayer | BoundController::TargetController) => {
-                        Needs::FRAME
-                    }
+                    Some(
+                        BoundController::TargetPlayer
+                        | BoundController::TargetClause(_)
+                        | BoundController::TargetController,
+                    ) => Needs::FRAME,
                     Some(BoundController::TriggeringPlayer) => {
                         Needs::FRAME.union(Needs::TRIGGERING)
                     }
@@ -8259,7 +8272,10 @@ impl BoundController {
             Self::ChosenPlayer | Self::DamagedBySourceInCombat => {
                 ContextMask::SOURCE_RECORDED_STATE
             }
-            Self::TargetPlayer | Self::AffectedPlayer | Self::TargetController => ContextMask::NONE,
+            Self::TargetPlayer
+            | Self::AffectedPlayer
+            | Self::TargetClause(_)
+            | Self::TargetController => ContextMask::NONE,
             Self::TriggeringPlayer => ContextMask::TRIGGERING_EVENT_VALUE,
         }
     }
@@ -11630,6 +11646,25 @@ impl TriggerCondition {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn entry_counters_serialize_their_entry_predicate() {
+        use super::{CardPredicate, EntryCounters};
+        use crate::permanent::CounterKind;
+        let plain = EntryCounters::from(CounterKind::PlusOnePlusOne);
+        let conditional = EntryCounters {
+            if_entering: Some(Box::new(CardPredicate::default())),
+            ..plain.clone()
+        };
+        assert_eq!(
+            serde_json::to_string(&plain).unwrap(),
+            serde_json::to_string(&CounterKind::PlusOnePlusOne).unwrap()
+        );
+        assert_ne!(
+            serde_json::to_string(&plain).unwrap(),
+            serde_json::to_string(&conditional).unwrap()
+        );
+    }
+
     use super::TriggerCondition;
 
     #[test]
@@ -11843,6 +11878,7 @@ mod tests {
             with_counters.push(EntryCounters {
                 kind: CounterKind::PlusOnePlusOne,
                 count: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                if_entering: None,
             });
         }
         assert!(counters.context_reads().reads(ContextMask::SOURCE_POWER));
