@@ -837,3 +837,33 @@ fn chained_to_the_rocks_leaving_before_its_trigger_resolves_exiles_nothing() {
     let _ = aura;
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
 }
+
+/// Swan Song counters an instant and gives that spell's controller a 2/2
+/// flying Bird, not the caster.
+#[test]
+fn swan_song_counters_a_spell_and_gives_its_controller_a_bird() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast_card, spend_colorless};
+    let mut s = five_color_setup(&["Lightning Bolt", "Swan Song"]);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    crate::support::play::target_opponent(&mut s);
+    spend_colorless(&mut s);
+    let spell = match s.game().state.stack_objects.last().unwrap() {
+        managym::state::stack_object::StackObject::Spell(spell) => spell.object,
+        _ => panic!("a spell"),
+    };
+    s.pass_priority();
+    let song = force_new_card_in_hand(&mut s, 1, "Swan Song");
+    cast_card(&mut s, song);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 20);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, bolt)),
+        Some(ZoneType::Graveyard)
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Bird Token").is_empty());
+}

@@ -411,5 +411,27 @@
       }
     ],
     "text_box": "Until end of turn, creatures you control get +1/+1 and gain trample and infect. (Creatures with infect deal damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)"
+  },
+  {
+    "key": "nph.whipflare",
+    "scryfall_id": "5a7e6c10-d066-4967-932f-5b6c8d74568b",
+    "name": "Whipflare",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 2,
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "none_of": [{"card_type": "Artifact"}],
+            "card_type": "Creature"
+          }
+        }
+      }
+    ],
+    "text_box": "Whipflare deals 2 damage to each nonartifact creature."
   }
 ]

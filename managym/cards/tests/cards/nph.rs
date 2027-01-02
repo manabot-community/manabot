@@ -1242,3 +1242,22 @@ mod gut_shot {
         s.assert_life(1, 19);
     }
 }
+
+/// Whipflare deals 2 to each nonartifact creature on both sides; artifact
+/// creatures are untouched.
+#[test]
+fn whipflare_damages_each_nonartifact_creature_and_spares_artifact_creatures() {
+    let mut s = five_color_setup(&["Whipflare", "Gray Ogre", "Craw Wurm", "Darksteel Colossus"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let colossus = s.force_permanent_on_battlefield(1, "Darksteel Colossus");
+    cast_owned(&mut s, "Whipflare");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.game().state.permanents[wurm].as_ref().unwrap().damage, 2);
+    assert_eq!(
+        s.game().state.permanents[colossus].as_ref().unwrap().damage,
+        0
+    );
+}

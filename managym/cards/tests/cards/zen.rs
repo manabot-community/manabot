@@ -1659,3 +1659,30 @@ fn disfigure_kills_a_two_toughness_creature() {
     settle(&mut s);
     assert!(s.game().state.permanents[ogre].is_none());
 }
+
+/// Goblin Guide's attack trigger reveals the defender's top card: a land goes
+/// to their hand, a nonland stays on top.
+#[test]
+fn goblin_guide_gives_the_defender_a_revealed_land_only() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_library_top},
+        inspect::zone_of,
+        play::attack_with,
+    };
+    let run = |top: &str| {
+        let mut s = five_color_setup(&["Goblin Guide", "Forest", "Gray Ogre"]);
+        let guide = s.force_permanent_on_battlefield(0, "Goblin Guide");
+        clear_summoning_sickness(&mut s, guide);
+        let card = pin_library_top(&mut s, 1, &[top])[0];
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, guide);
+        settle_attack(&mut s);
+        zone_of(&s, crate::support::inspect::now(&s, card))
+    };
+    assert_eq!(run("Forest"), Some(ZoneType::Hand));
+    assert_eq!(run("Gray Ogre"), Some(ZoneType::Library));
+}
+
+fn settle_attack(s: &mut crate::support::game::Scenario) {
+    crate::support::play::resolve_everything(s);
+}

@@ -2891,3 +2891,73 @@ mod corrupted_conviction {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 2);
     }
 }
+
+/// Surge of Salvation gives you and your permanents hexproof and prevents
+/// damage from black and red sources to your creatures, including creatures
+/// that arrive later; the hexproof only covers what you controlled.
+#[test]
+fn surge_of_salvation_grants_hexproof_and_shields_creatures_from_red_and_black() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, settle, spend_colorless},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Surge of Salvation", "Whipflare", "Gray Ogre", "Craw Wurm"]);
+    let early = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    cast_owned(&mut s, "Surge of Salvation");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s
+        .game()
+        .characteristics(early)
+        .keywords
+        .has(Keyword::Hexproof));
+    assert!(!s
+        .game()
+        .characteristics(theirs)
+        .keywords
+        .has(Keyword::Hexproof));
+    let late = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    assert!(!s
+        .game()
+        .characteristics(late)
+        .keywords
+        .has(Keyword::Hexproof));
+    cast_owned(&mut s, "Whipflare");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for id in [early, late] {
+        assert_eq!(s.game().state.permanents[id].as_ref().unwrap().damage, 0);
+    }
+    assert_eq!(
+        s.game().state.permanents[theirs].as_ref().unwrap().damage,
+        2
+    );
+}
+
+/// Wrenn's Resolve exiles the top two cards and lets you play them through
+/// your next turn, lands included.
+#[test]
+fn wrenns_resolve_exiles_two_and_lets_you_play_them() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::zone_of,
+        play::{cast_owned, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Wrenn's Resolve", "Mountain", "Divination"]);
+    let cards = pin_top(&mut s, &["Mountain", "Divination"]);
+    cast_owned(&mut s, "Wrenn's Resolve");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for card in &cards {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+    }
+    let land = crate::support::inspect::now(&s, cards[0]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(s.action_space().actions.iter().any(|a| matches!(
+        a,
+        managym::agent::action::Action::PlayLand { object, .. } if *object == land
+    )));
+}

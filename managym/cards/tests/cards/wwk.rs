@@ -1530,3 +1530,28 @@ fn explore_on_another_players_turn_draws_but_allows_no_extra_land() {
     let second = force_new_card_in_hand(&mut s, 0, "Forest");
     assert!(!can_play_land(&s, second));
 }
+
+/// Searing Blaze deals 1 to the player and their creature, or 3 each with a
+/// land entered under your control this turn (checked on resolution).
+#[test]
+fn searing_blaze_deals_one_or_three_with_landfall() {
+    use crate::support::play::{cast_owned, spend_colorless};
+    let run = |landfall: bool| {
+        let mut s = five_color_setup(&["Searing Blaze", "Craw Wurm", "Forest"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        if landfall {
+            crate::support::play::play_land(&mut s, "Forest");
+        }
+        cast_owned(&mut s, "Searing Blaze");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        (
+            s.life(1),
+            s.game().state.permanents[wurm].as_ref().unwrap().damage,
+        )
+    };
+    assert_eq!(run(false), (19, 1));
+    assert_eq!(run(true), (17, 3));
+}

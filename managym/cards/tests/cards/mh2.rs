@@ -5204,3 +5204,34 @@ mod obsidian_charmaw {
         }
     }
 }
+
+/// Foundation Breaker's enter trigger may destroy a target artifact; cast
+/// for its evoke cost it is also sacrificed (CR 702.74a).
+#[test]
+fn foundation_breaker_destroys_a_target_artifact_and_evoke_sacrifices_it() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, pass_until, pay_or_decline, resolve_everything, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    for evoke in [false, true] {
+        let mut s = five_color_setup(&["Foundation Breaker", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        cast_owned(&mut s, "Foundation Breaker");
+        pay_or_decline(&mut s, evoke);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        resolve_everything(&mut s);
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            s.step_action(0);
+            resolve_everything(&mut s);
+        }
+        assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Foundation Breaker")
+                .len(),
+            usize::from(!evoke)
+        );
+    }
+}

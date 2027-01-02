@@ -661,3 +661,23 @@ fn thespians_stage_copies_an_animated_land_unanimated() {
     assert!(!s.game().characteristics(stage).types.is_creature());
     assert_eq!(counters_of(&s, stage, CounterKind::PlusOnePlusOne), 0);
 }
+
+/// Skullcrack: players can't gain life this turn, and it deals 3 damage to
+/// the target player.
+#[test]
+fn skullcrack_deals_three_and_stops_life_gain_this_turn() {
+    use crate::support::play::{cast_owned, spend_colorless};
+    let mut s = five_color_setup(&["Skullcrack", "Deadly Riposte", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    crate::support::play::tap(&mut s, wurm);
+    cast_owned(&mut s, "Skullcrack");
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    cast_owned(&mut s, "Deadly Riposte");
+    s.choose_target_named("Craw Wurm");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 20);
+}
