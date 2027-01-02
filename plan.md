@@ -5,6 +5,8 @@ Base commit audited: `d6939112e` (`origin/main`). All 22 Oracle IDs are currentl
 
 ## Review targets
 
+**Progress (pass 22):** target 5 done (LayerValueEnv guard via CardPredicate::reads_could_produce; Reflecting Pool witnesses in mh2 break_the_ice, 5/5). Remaining: 6, 7, 8.
+
 **Progress (pass 21):** target 4 done (8fd4dabf0: per-player binding in ApplyContinuous, PlayerHas static rejection; eld 43/43). Remaining: 5, 6, 7, 8.
 
 **Progress (pass 20):** target 3 done (Disrupting Shoal labels at action.rs/decision_context.rs, `payable_alternative_branches` routed through `legal_x_values`, 2 bok.rs witnesses, 6/6). Remaining: 4 (resolution.rs/rows.rs), 5, 6, 7, 8.
