@@ -7881,6 +7881,27 @@ fn legion_leadership_doubles_power_and_grants_first_strike() {
     assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
 }
 
+/// Doubling a negative power doubles it: a -2/2 creature becomes -4/2 (CR 701.10b).
+#[test]
+fn legion_leadership_doubles_negative_power() {
+    use crate::support::play::{cast, enchant_with, pay_rest, settle};
+    use managym::state::game_object::Target;
+    let mut s = crate::support::game::five_color_setup(&[
+        "Legion Leadership",
+        "Dead Weight",
+        "Wall of Omens",
+    ]);
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+    enchant_with(&mut s, "Dead Weight", "B", wall);
+    assert_eq!(s.game().characteristics(wall).pt(), (-2, 2));
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Legion Leadership");
+    assert!(s.choose_target(Target::Permanent(wall)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wall).pt(), (-4, 2));
+}
+
 /// Kozilek's Command with X = 2: target player creates two Eldrazi Spawn and
 /// exile target creature with mana value 2 or less (Gray Ogre) — modes 0 and 2.
 #[test]
