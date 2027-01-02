@@ -3045,3 +3045,34 @@ fn march_of_reckless_joy_mana_value_is_x_plus_one_on_the_stack() {
     let spell = stack_spell_card(&s, MARCH_OF_RECKLESS_JOY);
     assert_eq!(s.game().state[spell].mana_value_with_x(3), 4);
 }
+
+// Ruling 2022-02-18: exiling more red cards than needed is allowed, but the
+// cost never drops below {R}.
+#[test]
+fn march_of_reckless_joy_cost_reduction_cannot_remove_the_red_mana() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast, select_card},
+    };
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Lightning Bolt", "Savannah Lions"]);
+    clear_hand(&mut s, 0);
+    let bolts: Vec<_> = (0..2)
+        .map(|_| force_new_card_in_hand(&mut s, 0, "Lightning Bolt"))
+        .collect();
+    crate::support::game::pin_top(&mut s, &["Savannah Lions"; 2]);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, MARCH_OF_RECKLESS_JOY);
+    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 2);
+    for &bolt in &bolts {
+        select_card(&mut s, bolt);
+    }
+    for &bolt in &bolts {
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    }
+    crate::support::play::pay_rest(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Exile, 4);
+}

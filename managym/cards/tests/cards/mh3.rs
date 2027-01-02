@@ -7988,3 +7988,42 @@ fn kozileks_command_exiles_up_to_x_cards_from_graveyards() {
     assert_eq!(zone_of(&s, ca), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, cb), Some(ZoneType::Exile));
 }
+
+/// Ruling 2024-06-07: with every target illegal on resolution Kozilek's
+/// Command does nothing; with one still legal it does as much as it can.
+#[test]
+fn kozileks_command_does_nothing_when_all_targets_are_illegal_but_acts_on_a_legal_one() {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard},
+        inspect::{card_of, zone_of},
+        play::{cast_owned, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    for keep_graveyard_card in [false, true] {
+        let mut s = five_color_setup(&["Kozilek's Command", "Llanowar Elves"]);
+        let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        let elves_card = card_of(&s, elves);
+        let buried = plant_in_graveyard(&mut s, 1, "Llanowar Elves");
+        s.set_player_mana_pool(0, "CC2");
+        cast_owned(&mut s, "Kozilek's Command");
+        choose_mode(&mut s, 2);
+        choose_mode(&mut s, 2);
+        choose_mode(&mut s, 3);
+        assert!(s.choose_target(Target::Permanent(elves)));
+        assert!(s.choose_target(Target::GraveyardCard(buried)));
+        move_card(&mut s, elves_card, ZoneType::Hand);
+        if !keep_graveyard_card {
+            move_card(&mut s, buried, ZoneType::Hand);
+        }
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, buried),
+            Some(if keep_graveyard_card {
+                ZoneType::Exile
+            } else {
+                ZoneType::Hand
+            })
+        );
+        assert_eq!(zone_of(&s, elves_card), Some(ZoneType::Hand));
+    }
+}

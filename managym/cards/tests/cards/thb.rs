@@ -2294,3 +2294,48 @@ fn cling_to_dust_treats_an_enchantment_creature_as_a_creature() {
     assert_eq!(s.life(0), life + 3);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
+
+/// Ruling 2020-01-24: Cling to Dust may target one of the five cards exiled to
+/// pay its escape cost; the target is then illegal and the spell does not
+/// resolve (CR 601.2c, 608.2b).
+#[test]
+fn cling_to_dust_escaped_targeting_a_card_it_exiles_as_cost_does_not_resolve() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{can_cast, now, offered_cards, zone_of},
+        play::{cast_card, pay_rest, select_card, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&[
+        "Cling to Dust",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Hill Giant",
+        "Lightning Bolt",
+        "Giant Growth",
+    ]);
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Swamp");
+    }
+    let cling = plant_in_graveyard(&mut s, 0, "Cling to Dust");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let others: Vec<_> = ["Craw Wurm", "Hill Giant", "Lightning Bolt", "Giant Growth"]
+        .into_iter()
+        .map(|name| plant_in_graveyard(&mut s, 0, name))
+        .collect();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, cling));
+    let (life, hand) = (s.life(0), s.zone_size(0, ZoneType::Hand));
+
+    cast_card(&mut s, cling);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    for card in std::iter::once(ogre).chain(others.iter().copied()) {
+        assert!(offered_cards(&s).contains(&card), "{card:?} exilable");
+        select_card(&mut s, card);
+    }
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Exile));
+    settle(&mut s);
+    assert_eq!(s.life(0), life);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}

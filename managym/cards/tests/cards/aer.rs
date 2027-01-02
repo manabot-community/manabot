@@ -1695,3 +1695,27 @@ fn metallic_rebuke_counters_unless_three_is_paid_and_improvises() {
     assert!(crate::support::inspect::tapped(&s, ring));
     assert_eq!(s.game().state.players[1].mana_pool.total(), 0);
 }
+
+/// Ruling 2020-08-07: improvise pays only the generic part of Metallic
+/// Rebuke's cost, never its {U}.
+#[test]
+fn metallic_rebuke_improvise_cannot_pay_the_blue_symbol() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand},
+        play::{cast_card, castable, pay_rest},
+    };
+    let mut s = five_color_unfunded_setup(&["Gray Ogre", "Metallic Rebuke", "Sol Ring"]);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(1, "Sol Ring");
+    }
+    s.set_player_mana_pool(0, "2R");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    let rebuke = force_new_card_in_hand(&mut s, 1, "Metallic Rebuke");
+    cast_card(&mut s, ogre);
+    pay_rest(&mut s);
+    s.pass_priority();
+    s.set_player_mana_pool(1, "");
+    assert!(!castable(&mut s, rebuke), "three artifacts cannot pay {{U}}");
+    s.set_player_mana_pool(1, "U");
+    assert!(castable(&mut s, rebuke), "{{U}} plus improvise pays {{2}}{{U}}");
+}
