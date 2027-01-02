@@ -2,7 +2,7 @@
 
 ## Outcome & demo
 
-At sampled priority states, the conformance harness forks each offered `CastSpell`, `ActivateAbility`, and `ActivateCardAbility` (within a per-fixture fork bound) using `Game::fork_unobserved`, steps it through immediate choices (`PendingChoice` pre-payment pipeline) and payment entry plus its first payment decisions (`PendingChoice::Pay`, cost-commit `RootCompletion`, and payment/mana `Decision` frames), and fails immediately on any `AgentError` or empty/missing non-terminal `ActionSpace`. The original `Game` is preserved bit-for-bit, and failures report `seed`, `step`, the offered `action`, and the follow-up `choice_prefix` (encoded with `CardKeys` for replay).
+At sampled priority states, the conformance harness forks each offered `CastSpell`, `ActivateAbility`, and `ActivateCardAbility` (within a per-fixture fork bound) using `Game::fork_unobserved`, takes seeded follow-up choices until the fork publishes a `Priority` space again (or `MAX_FOLLOW_UP_CHOICES` runs out) — which carries it through the cast-time `PendingChoice` pipeline, payment entry, and its first payment decisions — and fails immediately on any `AgentError` or empty/missing non-terminal `ActionSpace`. The original `Game` is preserved bit-for-bit, and failures report `seed`, `step`, the offered `action`, and the follow-up `choice_prefix` (encoded with `CardKeys` for replay).
 
 **Headless acceptance check:**
 ```bash
@@ -30,12 +30,16 @@ Acceptance criteria:
 
 | Noun | Disposition | Role / reason |
 | --- | --- | --- |
-| `check_priority_offers` (`conformance/priority_offers.rs`) | survives | Core bounded one-step probe over `&Game` at a priority state; takes `(game, seed, step, max_forks)` directly. |
-| `PriorityOfferCounts` (`conformance/priority_offers.rs`) | survives | Nonzero execution counters (`offers_seen`, `forks`, `immediate_choices`, `payment_entries`, `payment_decisions`) so tests distinguish real exercise from vacuous 0-fork passes. |
+| `check_priority_offers` (`conformance/priority_offers.rs`) | survives | Core bounded one-step probe over `&Game` at a priority state; takes `(game, seed, step)` directly. |
+| `PriorityOfferCounts` (`conformance/priority_offers.rs`) | survives | Nonzero execution counters (`offers_seen`, `forks`, `follow_up_choices`, `payment_entries`, `payment_decisions`) so tests distinguish real exercise from vacuous 0-fork passes. Payment counters read the engine's `Game::paying()` / `Game::pending_receipt()`; they only count and never steer the walk. |
 | `PriorityOfferFailure` (`conformance/priority_offers.rs`) | survives | Structured replay diagnostic (`seed`, `step`, `offer_index`, `action`, `choice_prefix`, `error`) with `Display` formatting for `FailureReceipt.error`. |
-| `ProbeConfig` / `ProbeRunner` / `ProbeBudget` | collapsed | Replaced by plain arguments (`seed`, `step`, `max_forks`) and module constants (`MAX_PRIORITY_OFFER_FORKS_PER_CASE`, `MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE`, `MAX_IMMEDIATE_CHOICE_STEPS`, `MAX_PAYMENT_DECISIONS`). |
+| `ProbeConfig` / `ProbeRunner` / `ProbeBudget` | collapsed | Replaced by plain arguments (`seed`, `step`) and two module constants (`MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE`, `MAX_FOLLOW_UP_CHOICES`). |
+| Conformance-side stage predicates (`is_immediate_choice`, `is_payment_phase` over `RootCompletion` / `Decision` variants) | deleted | A third spelling of "a cost is pending" beside `Game::paying()` and `Game::pending_receipt()`; it already missed `Decision::Behold`, and a miss silently ends the walk. The walk stops on the published `ActionSpaceKind::Priority` instead. |
+| `MAX_PRIORITY_OFFER_FORKS_PER_CASE` / `remaining_offer_forks` | deleted | First-come budget spends itself on early turns and leaves late boards (where `#1348` and `780738` live) unprobed. The per-fixture bound is derived: `(max_commands / PROBE_INTERVAL + 2) × MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE`. |
+| `MAX_IMMEDIATE_CHOICE_STEPS` / `MAX_PAYMENT_DECISIONS` | collapsed | One `MAX_FOLLOW_UP_CHOICES` per fork; two caps needed the deleted stage predicates to tell which one was ticking. |
+| `audience_flashback` / Rubble Rouser board (`flow/mana/tests/manual_payment/coupled_boards.rs`) | survives, shared | The `#1348` and `780738` boards already exist there; the probe tests import them (`pub(crate)` under `#[cfg(test)]`) instead of building a second copy. |
 | `Game::fork_unobserved` (`flow/game.rs`) | survives | Existing rules-probe fork primitive; drops coverage/stats/viewer sinks so probing cannot mutate or pollute the original game. |
-| `bounded::run_case` (`conformance/bounded.rs`) | survives | Shared runner for `fuzz`, `coverage`, and `replay`; tracks per-case `remaining_offer_forks` and `priority_probe_due` so sampled intervals landing off-priority (including `commands == 0` during opening mulligans) probe the next `Priority` state while keeping `probe_samples` and `FailureReceipt` (`schema_version = 3`) unchanged. |
+| `bounded::run_case` (`conformance/bounded.rs`) | survives | Shared runner for `fuzz`, `coverage`, and `replay`; tracks one `priority_probe_due` flag so sampled intervals landing off-priority (including `commands == 0` during opening mulligans) probe the next `Priority` state while keeping `probe_samples` and `FailureReceipt` (`schema_version = 3`) unchanged. |
 | `FailureReceipt` (`conformance/bounded.rs`) | survives | Existing `schema_version = 3` replay receipt; carries `PriorityOfferFailure` in `error` and reproduces the exact pre-fork priority state via `action_tape`. |
 | `check_sampled_proposals` (`conformance/differential/proposals.rs`) | survives | Existing no-op / replacement differential probe; kept separate from priority-offer probing. |
 | Separate CLI subcommand / CI job / receipt schema | deleted | Not created; existing `fuzz`, `coverage`, `replay`, and `semantic-conformance` CI job run the probe with zero schema or workflow churn. |
@@ -44,34 +48,13 @@ Migration-only pieces: none (internal to `managym-engine`; no public API, snapsh
 
 ## Source of truth & affected surfaces
 
-- **Canonical probe:** `managym/src/conformance/priority_offers.rs` (internal `pub(in crate::conformance)`), using `Game::action_space()`, `Game::fork_unobserved()`, `Game::step()`, `Game::pending_choice`, `Game::state.suspended_decision`, and `CardKeys::new(default_content_pack())` for canonical action encoding.
+- **Canonical probe:** `managym/src/conformance/priority_offers.rs` (internal `pub(in crate::conformance)`), using `Game::action_space()`, `Game::fork_unobserved()`, `Game::step()`, `Game::paying()`, `Game::pending_receipt()`, and `CardKeys::new(default_content_pack())` for canonical action encoding.
 - **Eligible offers:** `Action::CastSpell { .. } | Action::ActivateAbility { .. } | Action::ActivateCardAbility { .. }` when `space.kind == ActionSpaceKind::Priority`.
-- **Stage predicates (derived directly from engine state):**
-  - Immediate choices: `matches!(fork.pending_choice.as_ref(), Some(c) if !matches!(c, PendingChoice::Pay { .. }))`.
-  - Payment phase:
-    ```rust
-    matches!(fork.pending_choice, Some(PendingChoice::Pay { .. }))
-        || fork.state.suspended_decision.as_ref().is_some_and(|s| {
-            matches!(
-                s.execution.root,
-                RootCompletion::CostStep { .. }
-                    | RootCompletion::Paid { .. }
-                    | RootCompletion::Activated { .. }
-            ) || s.decisions().any(|d| {
-                matches!(
-                    d,
-                    Decision::Payment(_)
-                        | Decision::ManaSpend { .. }
-                        | Decision::ManaUpfront { .. }
-                        | Decision::ManaChoice { .. }
-                )
-            })
-        })
-    ```
-    Covers `PendingChoice::Pay`, manual mana activations (`ManaUpfront` / `ManaChoice` / `ManaSpend`), resolution payments (`Decision::Payment`), and replacement/selection suspensions inside cost commits (`RootCompletion::CostStep | Paid | Activated` or caller chain via `SuspendedResolution::decisions()`).
-  - Exited early (free / auto-paid / instant mana ability, or cast trigger after payment completes): `!is_immediate_choice && !is_payment_phase` after `fork.step(...)` — verify non-terminal `action_space()` is `Some` and non-empty, then stop immediately so the probe never plays out unrelated post-cast turns.
+- **Walk rule (public facts only):** after `fork.step(offer)`, keep choosing while `!fork.is_game_over()`, `fork.action_space().kind != ActionSpaceKind::Priority`, and fewer than `MAX_FOLLOW_UP_CHOICES` choices were taken. Returning to `Priority` covers a completed cast/activation, a declined or rolled-back one (CR 730.1), a free or auto-paid one, and an instant mana ability. No match on `PendingChoice`, `RootCompletion`, or `Decision` variants lives in `conformance/`.
+  - When trivial skipping auto-passes after the cast, the same `step` can resolve the spell and publish a resolution choice. The walk keeps choosing there until `Priority` or the cap; an `AgentError` or empty space there is still a real engine bug and the report (`action` + `choice_prefix`) still replays it.
+- **Payment counters (count only):** before each follow-up choice, `paying = fork.paying().is_some() || fork.pending_receipt().is_some()`. `payment_entries` counts forks where `paying` was ever true; `payment_decisions` counts choices taken while it was. These are the engine's existing queries (`flow/payment.rs`); a gap in them undercounts and never cuts the walk short.
 - **Deterministic choice walk & `choice_prefix`:**
-  - When eligible offers exceed `max_forks`, select a deterministic seeded subset of length `max_forks` via `ChaCha8Rng::seed_from_u64(seed)` (`rand::seq::index::sample` sorted in ascending offer order).
+  - When eligible offers exceed `MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE`, select a deterministic seeded subset of that length via `ChaCha8Rng::seed_from_u64(seed)` (`rand::seq::index::sample` sorted in ascending offer order).
   - Each forked offer seeds `offer_rng = ChaCha8Rng::seed_from_u64(mix_seed(seed, offer_index as u64))`.
   - Before each follow-up `fork.step(choice_idx)`: verify `!fork.is_game_over()`, require `Some(space)` with `!space.actions.is_empty()` (failing immediately on `None` or empty), pick `choice_idx = offer_rng.gen_range(0..space.actions.len())`, encode `space.actions[choice_idx]` with `CardKeys` and push onto `choice_prefix` *before* calling `fork.step(choice_idx)` so any `AgentError` reports the exact choice that triggered it.
 - **Consumers:**
@@ -80,7 +63,7 @@ Migration-only pieces: none (internal to `managym-engine`; no public API, snapsh
   3. Integration tests in `managym/tests/semantic_conformance_tests.rs` (`differential_checks_sample_each_fuzz_orientation`).
   4. CI `semantic-conformance` job (`.github/workflows/ci.yml`) and nightly `ability-coverage-nightly.yml` (automatically via `fuzz` and `coverage`, no YAML edits needed).
 - **Absent / error states:**
-  - Non-priority `ActionSpace`, `GameOver`, or `max_forks == 0`: returns `Ok(PriorityOfferCounts::default())` (no-op).
+  - Non-priority `ActionSpace` or `GameOver`: returns `Ok(PriorityOfferCounts::default())` (no-op).
   - `fork.step(...) -> Err(AgentError)`: fails immediately with `PriorityOfferFailure` (includes `AgentError("empty non-terminal action space: ...")` raised by `Game::tick()`).
   - Non-terminal `fork.action_space()` is `None` or `actions.is_empty()`: fails immediately with `PriorityOfferFailure`.
   - `bounded::run_case`: failure writes `FailureReceipt` to `failure_directory` and reproduces identically under `semantic_conformance replay <receipt.json>`.
@@ -89,11 +72,11 @@ Migration-only pieces: none (internal to `managym-engine`; no public API, snapsh
 ## Boundaries & security
 
 - **Fork & step bounds (initial defaults, verified against debug timing in Pass 1):**
-  - `MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE = 8` (deterministic seeded subset when a priority state has more than 8 eligible offers).
-  - `MAX_PRIORITY_OFFER_FORKS_PER_CASE = 32` (caps total forks across a 128–512 command fixture in `fuzz` and `coverage`).
-  - `MAX_IMMEDIATE_CHOICE_STEPS = 32` per fork.
-  - `MAX_PAYMENT_DECISIONS = 8` per fork (covers multi-component costs like sacrifice + mana and mana-ability `ManaUpfront`/`ManaChoice`/`ManaSpend` without looping across wide land boards).
-- **Runtime target:** `semantic_conformance_tests` stays well under 5 minutes local, and `semantic_conformance fuzz --cases 32 --max-commands 512` plus `coverage --sets jou` add minimal debug overhead suitable for the existing `semantic-conformance` CI job (measured with `/usr/bin/time -p` in Pass 1; tune per-case/per-sample fork caps if overhead is material).
+  - `MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE = 4` (deterministic seeded subset when a priority state has more eligible offers). Every sample gets the same allowance, so turn-12 boards are probed as often as turn-2 boards.
+  - Per-fixture bound, derived, not stored: `(max_commands / PROBE_INTERVAL + 2) × 4` — 136 forks for a 512-command fuzz case. No per-case counter in `run_case`.
+  - `MAX_FOLLOW_UP_CHOICES = 16` per fork (enough for targets plus a sacrifice + manual mana payment; a wide land board is cut off mid-payment, which is the intended "first payment decisions").
+  - If Pass 1 timing is too slow, lower `MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE` first; do not reintroduce a first-come case budget.
+- **Runtime target:** `semantic_conformance_tests` stays well under 5 minutes local, and `semantic_conformance fuzz --cases 32 --max-commands 512` plus `coverage --sets jou` add minimal debug overhead suitable for the existing `semantic-conformance` CI job (measured with `/usr/bin/time -p` in Pass 1; tune the per-sample fork cap if overhead is material).
 - **Security:** Pure deterministic in-process Rust test/conformance harness over local fixtures; no auth, secrets, network I/O, or untrusted input. `lf security-review` not needed.
 
 ## What goes
@@ -108,13 +91,32 @@ Migration-only pieces: none (internal to `managym-engine`; no public API, snapsh
 
 ### Pass 1: Build `priority_offers` probe, wire into `bounded::run_case`, and validate on CI fuzz/coverage + runtime measurement
 - Add `managym/src/conformance/priority_offers.rs` with `PriorityOfferCounts`, `PriorityOfferFailure`, `check_priority_offers`, and `CardKeys`-based action encoding, and declare `mod priority_offers;` in `managym/src/conformance.rs`.
-- Wire `check_priority_offers` into `managym/src/conformance/bounded.rs` (`run_case`) with `remaining_offer_forks` (`MAX_PRIORITY_OFFER_FORKS_PER_CASE`) and `priority_probe_due` (armed at every `sample` boundary and discharged on the current or next `Priority` state), preserving `probe_samples` and `FailureReceipt` replay semantics.
+- Wire `check_priority_offers` into `managym/src/conformance/bounded.rs` (`run_case`) with `priority_probe_due` (armed at every `sample` boundary and discharged on the current or next `Priority` state, seeded from the `commands` count at discharge so replay lands on the same probe), preserving `probe_samples` and `FailureReceipt` replay semantics.
 - Run `semantic_conformance_tests`, `semantic_conformance fuzz --cases 32 --max-commands 512`, and `semantic_conformance coverage --sets jou` + canary in debug, measuring exact runtime with `/usr/bin/time -p` and verifying zero latent false positives or excessive overhead (adjusting fork bounds only if measurement demands it).
 
 ### Pass 2: Focused fixture tests (`#1348` Dragonfly Swarm, SOS `780738` Rubble Rouser, payable & negative controls, replay)
-- Add unit tests in `managym/src/conformance/priority_offers.rs` covering:
+- Make `audience_flashback` `pub(crate)` and extract the inline Tome Blast board from `cast_move_cannot_fund_rubble_rouser_with_the_flashback_spell` into a `pub(crate)` helper taking the spare-graveyard-card switch (both in `flow/mana/tests/manual_payment/coupled_boards.rs`, with `pub(crate) mod` on the `tests` / `manual_payment` / `coupled_boards` chain, all `#[cfg(test)]`). The existing tests keep using them.
+- Add unit tests in `managym/src/conformance/priority_offers.rs` that import those boards and cover:
   - `#1348` Dragonfly Swarm position: unpayable (6 Forests, `mana_floats = Off` and `All`), payable control #1 (7 Forests, `Fire Nation Attacks` offered & stepped into payment), payable control #2 (6 Forests + pre-floated `{G}{G}` from `Raucous Audience`), and forged-offer negative control (injecting the `PlayRoute::SelfCard` flashback `Action::CastSpell` via `action_space_mut()`) reproducing `"empty non-terminal action space: PayOrNot"` with `seed`, `step`, `action`, empty `choice_prefix`, and preserved original `checkpoint(&game)`.
   - SOS `780738` Rubble Rouser position: unpayable sole-graveyard `Tome Blast` (`mana_floats = Off` and `All`), payable control (spare graveyard card: `Tome Blast` steps through `ChooseTarget` immediate choice into `PayOrNot` payment decisions), and forged-offer negative control verifying `choice_prefix` captures `ChooseTarget` before `"empty non-terminal action space: PayOrNot"` while preserving the original game.
-  - Illegal `ActivateAbility` (`AgentError`), empty non-terminal `ActionSpace`, deterministic fork-bound enforcement (`offers_seen > max_forks`, `forks == max_forks`), and multi-component cost (`Sacrifice` + `Mana`) coverage.
+  - Illegal `ActivateAbility` (`AgentError`), empty non-terminal `ActionSpace`, deterministic fork-bound enforcement (`offers_seen > MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE`, `forks == MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE`), a late-sample check that a 512-command case still forks at its last priority sample, and multi-component cost (`Sacrifice` + `Mana`) coverage.
 - Add a `bounded.rs` unit test using `after_step` to forge an unpayable `#1348` flashback offer at a sampled priority boundary, verifying `run_case` fails with the real `PriorityOfferFailure`, persists a `schema_version = 3` `FailureReceipt`, reproduces identically via `replay_failure_with`, and reports `"no longer reproduces"` under clean `replay_failure_receipt` (no test-only probe hooks needed).
 - Run full quality gates (`cargo fmt --all -- --check`, `cargo clippy -p managym-engine -p managym --all-targets`, targeted `cargo nextest` on `managym-engine` and `semantic_conformance_tests`, `cargo check -p managym --features python`).
+
+## Deferred findings
+
+For `ship-review`; none blocks the build.
+
+- **Forged-offer error string is unverified.** The acceptance text expects `"empty non-terminal action space: PayOrNot"` from a forged flashback `CastSpell`. Since `14820c1455` the cast path announces on a fork first and may reject the forged action with a different `AgentError`. Assert whatever the engine returns through `PriorityOfferFailure`; never loosen the engine to bring the old crash back. Prior art for forging: `managym/tests/interchangeable.rs:1951`.
+- **Walk can enter resolution.** Stopping at `Priority` means an auto-passed cast is followed into its resolution choices, up to `MAX_FOLLOW_UP_CHOICES`. Kept as extra coverage. Alternative if failures there prove noisy: an engine-owned `Game` query for "cast or activation still in progress" in `flow/payment.rs`, never a variant list in `conformance/`.
+- **`pending_receipt()` has gaps** (a `RootCompletion::CostStep` suspension carries its `Payment` in the root, not a `Decision`), so `payment_decisions` can undercount on sacrifice-with-replacement costs. Counting only; separate outcome if the number ever gates anything.
+- **Deferral flag.** `priority_probe_due` exists because a sample boundary can land off-priority. If Pass 1 shows most boundaries are already `Priority`, the flag can go and off-priority samples simply skip.
+- **Fuzz runs with `mana_floats` off**, so `ActivateAbility` offers for mana abilities are rare there; the floated `#1348` variant is covered by the fixture tests only.
+
+## Docs
+
+Edited user-facing docs:
+- `managym/README.md` (`### Differential conformance checks`): documented the **Priority offers** check alongside History, No-op writes, and Replacements, updated the `nextest` filter to include `test(priority_offers)`, and added a realistic `semantic_conformance replay` failure output example.
+
+Open question surfaced while writing docs:
+- **`PriorityOfferFailure` Display wording (`failing_step` vs `commands`):** `bounded::run_case` records 0-based `FailureReceipt.failing_step` (`15` after 16 commands) and `FailureReceipt::compare` prints `reproduced failure at step 15: <error>`, whereas `sample` passes the 1-based `commands` count (`16`) and `differential/proposals.rs` formats it as `after {commands} commands`. Should `PriorityOfferFailure`'s `Display` format its `step` field as `priority offer after {step} commands (...)` (matching `differential/proposals.rs` and the example in `managym/README.md`) rather than `step={step}` so replay output does not print conflicting numbers (`step 15` vs `step=16`)? (Default assumption if unasked: use `priority offer after {step} commands (...)` and keep the `step: usize` field on `PriorityOfferFailure`.)
