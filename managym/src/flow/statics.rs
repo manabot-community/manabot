@@ -36,8 +36,8 @@ use crate::{
     },
     state::{
         ability::{
-            AbilityOrigin, Actor, Condition, EffectiveTrigger, HistoryTurn, LinkedAbilitySource,
-            PaymentCost, TargetSpec, TriggeredAbility, ValueNeeds, Whose,
+            AbilityOrigin, Actor, Condition, ContextMask, EffectiveTrigger, HistoryTurn,
+            LinkedAbilitySource, PaymentCost, TargetSpec, TriggeredAbility, ValueNeeds, Whose,
         },
         card::{
             AlternativeCost, CardTypes, CreatureRule, EffectiveActivation, Keyword, Keywords,
@@ -2125,13 +2125,13 @@ impl Game {
                 } else {
                     cost
                 };
-            let output = if ability.mana_cost.x == 0
-                && ability.has_dynamic_mana_output()
-                && ability.mana_exile().is_none()
-            {
+            let output = if ability.mana_cost.x == 0 && ability.has_dynamic_mana_output() {
                 let mut frame = Frame::new(permanent.controller, Vec::new());
                 frame.bind_source(Some(permanent.object), Some(permanent.object));
                 ability.mana_parts().and_then(|(output, _)| {
+                    if output.context_reads().reads(ContextMask::PAID_COST) {
+                        return None;
+                    }
                     self.current_mana_output(output, &frame, permanent.chosen.as_deref())
                 })
             } else {
@@ -2618,6 +2618,36 @@ impl Game {
                 _ => None,
             })
             .fold(0, u8::saturating_add)
+    }
+
+    /// Loyalty activations per turn the controller's effects and functioning
+    /// statics allow `permanent` (CR 606.3, CR 101.1); the greatest count wins
+    /// and a static whose source lost the ability no longer applies
+    /// (CR 613.1f).
+    pub(crate) fn loyalty_activations_per_turn(
+        &self,
+        permanent: PermanentId,
+        controller: PlayerId,
+    ) -> u8 {
+        let granted = |modification: &Modification, asker: Asker<'_>| match modification {
+            Modification::LoyaltyActivationsPerTurn {
+                planeswalkers,
+                count,
+            } if self.permanent_matches_predicate(permanent, planeswalkers, asker) => Some(*count),
+            _ => None,
+        };
+        let from_effects = self
+            .player_effects(controller)
+            .filter_map(|effect| granted(&effect.modification, Asker::SourceNotKept));
+        if self.with_layer_board(|board| board.player_modifications[controller.0].is_empty()) {
+            return from_effects.fold(1, u8::max);
+        }
+        let board = self.layer_board();
+        let from_statics = board.player_modifications[controller.0]
+            .iter()
+            .filter(|rule| rule.applies(self))
+            .filter_map(|rule| granted(&rule.modification, Asker::Source(rule.source)));
+        from_effects.chain(from_statics).fold(1, u8::max)
     }
 
     /// What stretches `player`'s per-object activation limits right now.

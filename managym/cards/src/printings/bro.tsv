@@ -44,6 +44,26 @@ bro.mishras_domination	ede2354a-64b0-402c-8fbe-9da90f811a9b	-	bro
 bro.mishras_foundry	b43e9772-6ad4-49c7-9557-b18ee1e4587d	pbro prm	bro
 bro.one_with_the_multiverse	06bb4272-25d1-46db-8585-15f919267e1e	dsc pbro prm	bro
 bro.prison_sentence	6d9f2fe0-5657-45b4-9431-36e0f6c8eba2	-	bro
+bro.saheeli_filigree_master	68cf7415-b434-4284-89b4-c7d44a003eb8	pbro prm	bro
+bro.slagstone_refinery	a23c4378-9242-46a0-9f62-ca91f0baa428	-	bro
+bro.static_net	3f285781-ee03-4a58-a85e-a33f5efffc9d	-	bro
+bro.supply_drop	9594b8e0-a176-447a-a52e-e1a77175b748	-	bro
+bro.symmetry_matrix	2f6d129c-e6ad-4f35-b8b1-56a101fdd5db	-	bro
+bro.take_flight	b4cf61e5-b2b7-4fb9-addf-db84dec49681	-	bro
+bro.teferi_temporal_pilgrim	5f0fa785-37ab-46a8-9ec0-6f8b29576d93	pbro prm	bro
+bro.the_stasis_coffin	a46bfaf5-e631-4603-850a-f0074395b2f5	pbro prm	bro
+bro.the_stone_brain	b28dcb41-5e47-4719-892f-da009a5d50b4	pbro prm	bro
+bro.the_temporal_anchor	168f2fbb-8cf7-43e0-8bb6-5e4cc3c1e363	pbro prm	bro
+bro.thran_power_suit	3952c288-5633-4e40-abe6-18940d079644	-	bro
+bro.thran_vigil	01c179aa-533e-47e1-b6e5-c35587a39680	-	bro
+bro.tocasias_dig_site	a91f93fd-e428-4a36-b1b3-604b47a34287	mkc	bro
+bro.tocasias_welcome	25c983e0-a8c9-4784-91a4-8fe04c6df882	pbro plst prm sld soc tdc	bro
+bro.transmogrant_altar	239fea8d-c49d-40bc-96e1-b84d328a0e1e	-	bro
+bro.transmogrants_crown	767c82a7-ed42-4ef3-9d79-dd95e48f4326	pbro prm	bro
+bro.urzas_sylex	fb4d99c2-daec-430a-9ca2-5a178a96618b	pbro prm	bro
+bro.veterans_powerblade	da0b4e01-b312-4f37-a034-824ce58db02e	-	bro
+bro.visions_of_phyrexia	634b46a6-ec8b-41f0-8eb6-1e9144035847	pbro prm	bro
+bro.weakstones_subjugation	4c3745ff-6e1e-4660-abe6-1a30611ec00c	-	bro
 bro.mass_production	20150b58-a442-472c-8191-b44581322eeb	-	bro
 bro.mishras_command	25434ea3-bcfa-4dae-a16e-10ab87ce32af	pbro prm	bro
 bro.mishras_onslaught	3684edb5-bbf1-4ed7-b5b7-f24b452dbd64	-	bro
@@ -99,3 +119,27 @@ bro.clay_revenant	c183186b-d92c-45a2-92d1-42e0df2b441f	-	bro
 bro.coastal_bulwark	449ed4b4-9e1e-4181-9090-af91802eba49	-	bro
 bro.combat_courier	54d32245-c796-4e8e-b61e-c218e3902565	-	bro
 bro.combat_thresher	0c460bdd-460b-4312-9ed2-32f3809a7d36	-	bro
+bro.ashnods_intervention	c1a7d108-8073-42a5-ade0-a0643d078268	-	bro
+bro.calamitys_wake	a6436330-f35a-4d31-9230-03e0c62f9e7e	-	bro
+bro.defabricate	60fc5eb0-95d6-49b0-a538-945ef599e484	-	bro
+bro.desynchronize	dae81b1b-28dd-4f7f-9bcb-65e72eaa37e2	-	bro
+bro.emergency_weld	86b0e978-5b4e-4bb7-bfda-be899c632d8e	-	bro
+bro.excavation_explosion	4bb75182-6dd4-42f7-9541-d484d0b57897	-	bro
+bro.fade_from_history	533767ca-7208-4c88-b160-375479b68285	pbro prm	bro
+bro.fallaji_excavation	b13c91be-079a-46f1-8a99-b7dba99bb9c0	-	bro
+bro.fateful_handoff	1ecde43f-e418-437b-8b8f-efe120f96cb3	pbro prm	bro
+bro.flow_of_knowledge	b65f20de-52fa-4904-bbfe-7ba53ccd8ae5	-	bro
+bro.fog_of_war	103ca069-0bfe-4976-bee1-75406273875d	-	bro
+bro.forging_the_anchor	17c5b5c9-5c58-46dc-b0a7-a635b9997bb8	-	bro
+bro.gaeas_gift	2cb95721-56c8-4008-8055-579a5a97fc8b	plst	bro
+bro.gixs_caress	0180bed7-892a-4af9-ac4b-96c9cd4beb42	-	bro
+bro.gruesome_realization	c24e34e7-0ac6-451a-b73b-31c7f96d123f	-	bro
+bro.hostile_negotiations	c5cbd852-c42f-4592-a0bb-a8bffa2dd2f4	pbro prm	bro
+bro.hurkyls_final_meditation	a2099033-42d9-47ac-90c7-b41b55b7dadd	pbro prm	bro
+bro.involuntary_cooldown	4640ce0e-f82f-4bfd-93fc-2d865863fc2e	-	bro
+bro.kaylas_command	3d937cd9-b1e1-406d-9e29-3b9d3ceea3be	pbro prm	bro
+bro.kaylas_reconstruction	43bae4b3-57e8-4d9a-9d1b-9805b0e0fff5	pbro prm	bro
+bro.lay_down_arms	aa91d092-7f4a-4e4d-85db-e200692f3d9d	plg24	bro
+bro.legions_to_ashes	dc29cb25-57f5-4cac-9764-efa644b41296	fic pbro prm	bro
+bro.lorans_escape	1a9048d6-f3fa-4f3b-9baa-35318177bc6e	-	bro
+bro.machine_over_matter	37069c66-c17a-40ac-80f4-14ef49d18008	-	bro

@@ -74,6 +74,8 @@ struct CanonicalFrame<'a> {
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     excess_damage: i32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
+    damage_dealt: i32,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
     life_lost: i32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     cards_drawn: i32,
@@ -83,6 +85,8 @@ struct CanonicalFrame<'a> {
     counters_moved: i32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     surveilled_top: i32,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    scried_bottom: u32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     countered: i32,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -152,6 +156,9 @@ struct CanonicalFrame<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     amassed: &'a Option<ObjectId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    exile_piles: &'a Option<Vec<Vec<ObjectId>>>,
     #[serde(flatten)]
     targets: &'a FrameTargets,
     #[serde(rename = "context_target")]
@@ -366,11 +373,13 @@ impl Serialize for FrameRef<'_> {
             times_paid: results.times_paid,
             spent: &env.spent,
             excess_damage: results.excess_damage,
+            damage_dealt: results.damage_dealt,
             life_lost: results.life_lost,
             cards_drawn: results.cards_drawn,
             counters_removed: results.counters_removed,
             counters_moved: results.counters_moved,
             surveilled_top: results.surveilled_top,
+            scried_bottom: results.scried_bottom,
             countered: results.countered,
             countered_abilities: &results.countered_abilities,
             countered_ability_sources: &results.countered_ability_sources,
@@ -400,6 +409,7 @@ impl Serialize for FrameRef<'_> {
             chosen: &results.chosen,
             created: &scope.created,
             amassed: &results.amassed,
+            exile_piles: &results.exile_piles,
             targets: &self.targets,
             context: &env.context,
             attached: &env.attached,

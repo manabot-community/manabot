@@ -231,6 +231,7 @@ execution_fields! {
     EVENT, "event", 2_081_010_413;
     EVENT_ORDINAL, "event ordinal", 67_256_667;
     EXCESS_DAMAGE, "excess damage", 175_437_631;
+    DAMAGE_DEALT_THIS_WAY, "damage dealt this way", 1_900_580_753;
     DAMAGEEVENT_AMOUNT, "DamageEvent::Amount", 1_537_435_414;
     EXCLUDED, "excluded", 2_096_275_163;
     EXECUTION_HOLDER, "execution holder", 2_101_849_078;
@@ -376,6 +377,7 @@ execution_fields! {
     CONSPIRE_GRANTOR, "conspire grantor", 1_083_936_172;
     CASUALTY_GRANTOR, "casualty grantor", 1_425_093_643;
     SURVEILLED_ON_TOP, "surveilled on top", 1_022_550_419;
+    SCRIED_TO_BOTTOM, "scried to bottom", 2_086_271_182;
 
     // Keep these existing emissions outside the catalog and subject to the
     // same registration assertion until the vocabulary changes.
@@ -2629,6 +2631,9 @@ fn project_frame(
     if effect.env.triggering_amount != 0 {
         out.field(field::DAMAGEEVENT_AMOUNT, &effect.env.triggering_amount);
     }
+    if results.damage_dealt != 0 {
+        out.field(field::DAMAGE_DEALT_THIS_WAY, &results.damage_dealt);
+    }
     if results.excess_damage != 0 {
         out.field(field::EXCESS_DAMAGE, &results.excess_damage);
     }
@@ -2665,6 +2670,9 @@ fn project_frame(
     }
     if results.surveilled_top != 0 {
         out.field(field::SURVEILLED_ON_TOP, &results.surveilled_top);
+    }
+    if results.scried_bottom != 0 {
+        out.field(field::SCRIED_TO_BOTTOM, &results.scried_bottom);
     }
     if results.countered != 0 {
         out.field(field::COUNTERED_THIS_WAY, &results.countered);
@@ -3186,12 +3194,18 @@ fn project_decision(out: &mut Projection<'_, '_>, decision: &Decision) -> Result
             }
         }
         Decision::ChoosePile {
+            owner,
             looked,
             face_up,
             public,
+            outcome,
             ..
         } => {
-            if *public {
+            let turning = *outcome == PileOutcome::ExileTurnFaceUp;
+            if turning && !visible.shares(*owner) {
+                return Ok(());
+            }
+            if *public || turning {
                 out.object_ids(field::FIRST_PILE, face_up);
                 out.object_ids(
                     field::SECOND_PILE,
@@ -3467,7 +3481,7 @@ pub(crate) fn completion_terms(
 ) -> Result<(&'static str, &'static str, PlayerId), AgentError> {
     Ok(match *event {
         GameEvent::Explored { controller, .. } => ("explore", "GameEvent::Explored", controller),
-        GameEvent::Scried { player } => ("scry", "GameEvent::Scried", player),
+        GameEvent::Scried { player, .. } => ("scry", "GameEvent::Scried", player),
         GameEvent::Proliferated { player } => ("proliferate", "GameEvent::Proliferated", player),
         GameEvent::Surveilled { player } => ("surveil", "GameEvent::Surveilled", player),
         GameEvent::ManifestedDread { player, .. } => {
@@ -4725,6 +4739,7 @@ mod tests {
                     name: name.into(),
                     player: crate::state::ability::PlayerSelector::EachOpponent,
                     count: Some(1),
+                    draw_for_hand_exiled: false,
                 },
             ];
             let mut frame = Frame::new(viewer, effects.clone());

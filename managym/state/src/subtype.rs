@@ -470,6 +470,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Tyranid", Creature),
     ("Ugin", Planeswalker),
     ("Unicorn", Creature),
+    ("Urza", Planeswalker),
     ("Urza's", Land),
     ("Utrom", Creature),
     ("Vampire", Creature),

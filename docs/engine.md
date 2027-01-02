@@ -4722,6 +4722,19 @@ Smaug, Wicked Worm check the cast receipt for a Treasure producer. The receipt
 retains the original object so a sacrificed Treasure still qualifies through
 its last known information (CR 608.2h).
 
+### Mana from a sacrificed land
+
+Sacrifice a tapped Tropical Island to [Squandered Resources](../managym/cards/data/vis.json)
+to add either `{G}` or `{U}`. Under Blood Moon the same land yields only `{R}`.
+If the land has no mana ability, you can still sacrifice it and get no mana.
+
+Pair a single land sacrifice with `{"effect": "AddManaOfType", "of": "PaidCouldProduce"}`.
+Use the types that land could produce immediately before the sacrifice,
+including colorless. Ignore whether you could pay its activation costs
+(CR 106.7). [Reflecting Pool](../managym/cards/data/tmp.json) uses
+`CouldProduce` to check all lands you control. If you sacrifice the Pool
+itself, it sees the other lands you still control at that moment.
+
 ### Paying life to add mana
 
 Channel's `PayLifeToAddMana` player effect permits the special action
@@ -4736,7 +4749,8 @@ payment tries ordinary mana before spending life.
 Bolt with no lands in play. Exiling the Guide adds `{R}` immediately, without
 using the stack (CR 605.3b). A spell has already left the hand by this point
 (CR 601.2a), so casting the Guide with two Forests requires a second Guide
-or another red source.
+or another red source. [Elvish Spirit Guide](../managym/cards/data/all.json)
+works the same way for `{G}` and can pay for Giant Growth on its own.
 
 `hand_exile_mana()` recognizes hand abilities with no mana fee that exile
 only their source for unrestricted fixed mana. The catalog checks that

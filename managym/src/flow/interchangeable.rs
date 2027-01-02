@@ -1742,12 +1742,14 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
         let FrameResults {
             times_paid: _,
             excess_damage: _,
+            damage_dealt: _,
             damaged_players: _,
             life_lost: _,
             cards_drawn: _,
             counters_removed: _,
             counters_moved: _,
             surveilled_top: _,
+            scried_bottom: _,
             countered: _,
             countered_abilities: _,
             countered_ability_sources,
@@ -1765,6 +1767,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             counters_put_on: _,
             chosen,
             amassed,
+            exile_piles,
         } = frame.results();
 
         self.mark_opt_attack_target(*attacked);
@@ -1830,6 +1833,9 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             self.mark_object(object);
         }
         self.mark_opt_object(*amassed);
+        for &object in exile_piles.iter().flatten().flatten() {
+            self.mark_object(object);
+        }
         for ResolutionTarget {
             target,
             clause: _,
@@ -2230,6 +2236,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 AfterNaming::Exile {
                     player: _,
                     count: _,
+                    draw_for_hand_exiled: _,
                 } => {}
                 AfterNaming::Entry {
                     question: EntryQuestion { object, kind: _ },

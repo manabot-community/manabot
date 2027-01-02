@@ -194,6 +194,7 @@ _STAGES = frozenset(
         "split_revealed",
         "partition_piles",
         "choose_pile",
+        "turn_pile_face_up",
         "free_cast",
         "behold",
         "miracle",
@@ -508,6 +509,10 @@ def _turn_history(player: managym.Player) -> str:
     if count := history.plays_outside_hand:
         parts.append(
             f"played {count} land{'' if count == 1 else 's'} or spell{'' if count == 1 else 's'} from outside their hand"
+        )
+    if count := history.plays_from_exile:
+        parts.append(
+            f"played {count} land{'' if count == 1 else 's'} or spell{'' if count == 1 else 's'} from exile"
         )
     if count := history.cards_left_graveyard:
         parts.append(
@@ -2190,6 +2195,7 @@ class _Renderer:
         if context.stage in {
             "partition_piles",
             "choose_pile",
+            "turn_pile_face_up",
             "divide",
             "retarget",
             "additional_cost",

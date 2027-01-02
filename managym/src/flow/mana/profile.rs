@@ -465,6 +465,7 @@ impl PaymentProfileBuilder {
             | ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation
             | ExtraLoyaltyActivations(_)
+            | LoyaltyActivationsPerTurn { .. }
             | ExtraBoastActivation
             | PayLifeForMana(_)
             | CantCastOrActivate
@@ -720,7 +721,7 @@ impl BoardArithmeticProfile {
         let reads = self.reads;
         facts.chooses_graveyard()
             || facts.announces_x
-            || facts.chosen_exile
+            || facts.paid_output
             || facts.exhaust_closes_reuse
             || facts.funded_tap_cost
             || facts.counters
@@ -759,7 +760,7 @@ pub(super) struct ActivationFacts {
     pub(super) announces_x: bool,
     pub(super) collect_evidence: bool,
     pub(super) forage: bool,
-    pub(super) chosen_exile: bool,
+    pub(super) paid_output: bool,
     pub(super) rule_source: bool,
     /// Another mana ability's output or activation condition may read the departing source.
     pub(super) read_source: bool,
@@ -786,7 +787,7 @@ impl ActivationFacts {
             collect_evidence: self.collect_evidence || other.collect_evidence,
             forage: self.forage || other.forage,
             announces_x: self.announces_x || other.announces_x,
-            chosen_exile: self.chosen_exile || other.chosen_exile,
+            paid_output: self.paid_output || other.paid_output,
             rule_source: self.sacrifices && self.rule_source
                 || other.sacrifices && other.rule_source,
             read_source: self.sacrifices && self.read_source
@@ -864,6 +865,7 @@ fn output_departure_reads<'a>(
                 predicate,
                 colors_only: false,
             }),
+            ManaTypeSource::PaidCouldProduce => return None,
             // Linked notes and exiled cards do not read other permanents.
             ManaTypeSource::LastNoted | ManaTypeSource::ColorsOfExiledWithSource => {}
         },

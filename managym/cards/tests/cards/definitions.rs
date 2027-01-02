@@ -434,7 +434,9 @@ fn sourceless_predicate_slot(path: &[String], key: &str, parent: &Value, cda: bo
         // Stored permissions and mana or activation costs can outlive the source.
         (_, "triggered_mana_abilities" | "tap_cost" | "sacrifice") => true,
         // A static asks from its own source; only a stored permission outlives it.
-        (_, "LoyaltyAtInstantSpeed") => !path.iter().any(|part| part == "statics"),
+        (_, "LoyaltyAtInstantSpeed" | "planeswalkers") => {
+            !path.iter().any(|part| part == "statics")
+        }
         // Pending choices read their own predicate when listing or submitting offers.
         ("MayCast" | "RevealHandDiscardChosen", "predicate") => true,
         ("AdditionalCombatPhase", "attackers") => true,
@@ -1395,6 +1397,7 @@ impl TargetAudit {
                 | Effect::ManifestDread
                 | Effect::Cloak
                 | Effect::SeparatePiles { .. }
+                | Effect::ExileFaceDownPiles { .. }
                 | Effect::Surveil { .. }
                 | Effect::Proliferate
                 | Effect::AddCounterOfEachKind { .. }

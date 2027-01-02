@@ -610,33 +610,31 @@ fn simian_spirit_guide_auto_prefers_a_mountain() {
     assert_eq!(s.game().state.stack_objects.len(), 1);
 }
 
-/// Oracle ruling: Simian Spirit Guide's mana cannot pay a cost that begins by
-/// returning the Simian (ninjutsu) to hand — hand mana is not available while
-/// costs are paid, so {2}{U}{B} stays unaffordable with only three other mana.
+/// Mana abilities must be activated before returning the attacker to hand.
 #[test]
-fn simian_spirit_guide_cannot_pay_for_the_ninjutsu_that_returns_it() {
+fn spirit_guides_cannot_pay_for_the_ninjutsu_that_returns_them() {
     use crate::support::{
         game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::can_activate_card,
         play::attack_with,
     };
     use managym::flow::turn::StepKind;
 
-    let mut s = combat_priority_setup(&["Fallen Shinobi", "Simian Spirit Guide"]);
-    let guide = s.force_permanent_on_battlefield(0, "Simian Spirit Guide");
-    clear_summoning_sickness(&mut s, guide);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, guide);
-    s.advance_to_active_step(0, StepKind::DeclareBlockers);
-    let shinobi = force_new_card_in_hand(&mut s, 0, "Fallen Shinobi");
-    // The fixture's untapped Mountain makes this three mana; counting the
-    // returned Simian's own hand mana would make the {2}{U}{B} cost four.
-    s.set_player_mana_pool(0, "UB");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!s
-        .action_space()
-        .actions
-        .iter()
-        .any(|a| matches!(a, managym::agent::action::Action::ActivateCardAbility { object, .. } if *object == shinobi)));
+    for name in ["Simian Spirit Guide", "Elvish Spirit Guide"] {
+        let mut s = combat_priority_setup(&["Fallen Shinobi", name]);
+        let guide = s.force_permanent_on_battlefield(0, name);
+        clear_summoning_sickness(&mut s, guide);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, guide);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        let shinobi = force_new_card_in_hand(&mut s, 0, "Fallen Shinobi");
+        // The fixture's Mountain supplies one of the two generic mana.
+        for (pool, payable) in [("UB", false), ("1UB", true)] {
+            s.set_player_mana_pool(0, pool);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert_eq!(can_activate_card(&s, shinobi), payable, "{name}, {pool}");
+        }
+    }
 }
 
 /// CR 605.1a: the hand activation is marked as a mana ability for viewers, and

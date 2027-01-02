@@ -835,6 +835,11 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         TriggerCondition::BecomesMonstrous { subject } => {
             format!("When {} becomes monstrous", subject_description(subject, attached))
         }
+        TriggerCondition::ScryToBottom { who } => format!(
+            "Whenever {} {} and put one or more cards on the bottom",
+            actor_noun(*who),
+            keyword_action_text(*who, KeywordAction::Scry)
+        ),
         TriggerCondition::Explores { subject, revealed } => {
             let subject = subject_description(subject, attached);
             match revealed {
@@ -1565,6 +1570,13 @@ fn turn_history_at_least_text(
             amount(
                 "a land or cast a spell from anywhere other than a hand",
                 "lands or spells from anywhere other than a hand"
+            )
+        ),
+        TurnCount::PlaysFromExile => format!(
+            "{subject} played {}",
+            amount(
+                "a land or cast a spell from exile",
+                "lands or spells from exile"
             )
         ),
         TurnCount::TokensCreated => format!("{subject} created {}", amount("a token", "tokens")),
@@ -2477,6 +2489,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::ManaValueEqualsChosenNumber => {
                     "with mana value equal to the chosen number"
                 }
+                SourceRelation::PowerEqualsToughness => "with power equal to its toughness",
                 SourceRelation::PowerEqualsChosenNumber => "with power equal to the chosen number",
                 SourceRelation::ToughnessEqualsChosenNumber => {
                     "with toughness equal to the chosen number"
@@ -3136,6 +3149,10 @@ fn describe_selector(
             predicate_description(predicate, "card"),
             possessive(&player_description(triggering, owner))
         ),
+        ObjectSelector::LibraryBottom(count) => format!(
+            "the bottom {} cards of your library",
+            value_description(triggering.targeting_only(), count)
+        ),
         ObjectSelector::LibraryExceptBottom => "all but the bottom card of your library".into(),
         ObjectSelector::ExiledWithSource => "the cards exiled with this permanent".into(),
         ObjectSelector::Remembered => "the remembered objects".into(),
@@ -3259,6 +3276,7 @@ fn describe_selector(
                 exact_mana_value,
                 max_toughness,
                 min_power,
+                same_name_as_target,
                 could_produce,
             } = &**selected;
             let produces = could_produce.map_or_else(String::new, |color| {
@@ -3297,6 +3315,12 @@ fn describe_selector(
                     " that player controls"
                 }
                 Some(BoundController::TriggeringPlayer) => " the triggering player controls",
+                Some(BoundController::TargetController) => " that permanent's controller controls",
+            };
+            let same_name = if *same_name_as_target {
+                " with the same name as that permanent"
+            } else {
+                ""
             };
             let mut choices = Vec::new();
             for branch in clause.branches() {
@@ -3322,7 +3346,7 @@ fn describe_selector(
                         );
                         let whose = whose_description(branch.whose, true);
                         choices.push(format!(
-                            "{other}{noun}{mana}{toughness}{power}{whose}{bound}{produces}"
+                            "{other}{noun}{mana}{toughness}{power}{whose}{bound}{same_name}{produces}"
                         ));
                         continue;
                     }
@@ -3345,6 +3369,7 @@ fn describe_selector(
                             " except the tokens just created".to_string()
                         }
                         Some(Except::Remembered) => " except the remembered cards".to_string(),
+                        Some(Except::Selected) => " except the chosen permanents".to_string(),
                         Some(Except::SelectedAndKin) => {
                             " except each chosen creature and those sharing a type with it"
                                 .to_string()
@@ -3362,7 +3387,9 @@ fn describe_selector(
 fn plural_objects(triggering: TriggerText, selector: &ObjectSelector) -> bool {
     use ObjectSelector::*;
     match selector {
-        LibraryTop(count) | LibraryTopOf { count, .. } => **count != EffectValue::Fixed(1),
+        LibraryTop(count) | LibraryBottom(count) | LibraryTopOf { count, .. } => {
+            **count != EffectValue::Fixed(1)
+        }
         Moved => triggering.moved_plural,
         Selected => triggering.selected_plural,
         ClauseTarget(_)
@@ -3812,6 +3839,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of spells and abilities countered this way".into()
         }
         EffectValue::ExcessDamage => "the excess damage dealt this way".into(),
+        EffectValue::DamageDealtThisWay => "the damage dealt this way".into(),
         EffectValue::TriggeringAmount if triggering.amount > 0 => {
             format!("that many ({})", triggering.amount)
         }
@@ -3944,6 +3972,7 @@ fn turn_history_description(
         TurnCount::PlaysOutsideHand => {
             by_player("lands played and spells cast from anywhere other than a hand")
         }
+        TurnCount::PlaysFromExile => by_player("lands played and spells cast from exile"),
         TurnCount::TokensCreated => by_player("the number of tokens created"),
         TurnCount::DilemmasFaced => by_player("the number of dilemmas faced"),
         TurnCount::CreaturesLeft => by_player("the number of creatures that left the battlefield"),
@@ -4947,6 +4976,14 @@ fn card_count(triggering: TriggerText, count: &EffectValue) -> String {
     }
 }
 
+fn hand_exile_draw(draw: bool) -> &'static str {
+    if draw {
+        " and draws a card for each card exiled from their hand this way"
+    } else {
+        ""
+    }
+}
+
 fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String> {
     use Effect::*;
     Some(match effect {
@@ -5394,21 +5431,21 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         MayExileTriggeringWithSource => "You may exile it".into(),
         ChooseExiledWithSource { predicate } => format!("Choose a {} exiled with this", predicate_description(predicate, "card")),
         HaveAbilitiesOf { .. } => "This has all activated and triggered abilities of the chosen card".into(),
-        NameAndExileFromTargetPlayer { player, count, filter } => {
+        NameAndExileFromTargetPlayer { player, count, filter, draw_for_hand_exiled } => {
             let choice = card_name_choice(*filter);
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
-            format!("{choice}. Search the graveyard, hand, and library of {} for {limit} cards with that name and exile them. Then that player shuffles", player_description(triggering, player))
+            format!("{choice}. Search the graveyard, hand, and library of {} for {limit} cards with that name and exile them. Then that player shuffles{}", player_description(triggering, player), hand_exile_draw(*draw_for_hand_exiled))
         }
-        ExileNamed { name, player, count } => {
+        ExileNamed { name, player, count, draw_for_hand_exiled } => {
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
-            format!("Exile {limit} cards named {name} from the graveyard, hand, and library of {}, then that player shuffles", player_description(triggering, player))
+            format!("Exile {limit} cards named {name} from the graveyard, hand, and library of {}, then that player shuffles{}", player_description(triggering, player), hand_exile_draw(*draw_for_hand_exiled))
         }
         SearchAndExileNamed { player, named, any_number, draw_for_hand_exiled } => format!(
             "Search the graveyard, hand, and library of {} for {} cards with the same name as {}, exile them, then that player shuffles{}",
             player_description(triggering, player),
             if *any_number { "any number of" } else { "all" },
             selector_description(triggering, named),
-            if *draw_for_hand_exiled { " and draws a card for each card exiled from their hand this way" } else { "" },
+            hand_exile_draw(*draw_for_hand_exiled),
         ),
         OptionalManaPaymentX { min, max: None, if_paid } if *min == 0 => format!("Choose X. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),
         OptionalManaPaymentX { min, max: Some(max), if_paid } if *min == 0 => format!("Choose X, at most {max}. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),
@@ -5633,8 +5670,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         EnterRoom { dungeon, room: 0 } => format!("Enter {} ({})", dungeon.name(), default_content_pack().dungeon_room(*dungeon, 0).map_or("a room", |room| room.name)),
         EnterRoom { dungeon, room } => format!("Enter {}", default_content_pack().dungeon_room(*dungeon, *room).map_or("a room", |room| room.name)),
         Fight { first, second } => format!("{} fights {}", selector_description(triggering, first), selector_description(triggering, second)),
-        ShuffleIntoLibrary { player: PlayerSelector::You, what } => format!("Shuffle {} into your library", selector_description(triggering, what)),
-        ShuffleIntoLibrary { player, what } => format!(
+        ShuffleIntoLibrary { what, into_owners_libraries: true, .. } => format!("Shuffle {} into their owners' libraries", selector_description(triggering, what)),
+        ShuffleIntoLibrary { player: PlayerSelector::You, what, .. } => format!("Shuffle {} into your library", selector_description(triggering, what)),
+        ShuffleIntoLibrary { player, what, .. } => format!(
             "{} shuffles {} into their library",
             player_description(triggering, player),
             selector_description(triggering, what)
@@ -5659,6 +5697,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Scry { count } => format!("Scry {}", value_description(triggering.targeting_only(), count)),
         ManifestDread => "Manifest dread".into(),
         Cloak => "Cloak the top card of your library".into(),
+        ExileFaceDownPiles { per_pile, .. } => format!("Exile the top {per_pile} cards of your library in a face-down pile, then another {per_pile} in a second face-down pile, looking at each. Turn one pile face up. An opponent chooses a pile to put into your hand and the other into your graveyard."),
         SeparatePiles { permanents_of: Some(player), .. } => {
             let player = player_description(triggering, player);
             format!("Separate all permanents {player} controls into two piles. That player sacrifices all permanents in the pile of their choice.")
@@ -5707,11 +5746,13 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         AddManaCombination { amount, colors, restriction } => format!("Add X mana in any combination of {}, where X is {}{}", colors.iter().map(|color| format!("{{{}}}", color.symbol())).collect::<Vec<_>>().join(" and/or "), value_description(triggering, amount), restriction.as_ref().map_or_else(String::new, |r| format!(". Spend this mana only on {}", r.describe()))),
         AddManaPerColor { of: None, predicate } => format!("Add one mana of each color among {} you control", predicate_description(predicate, "permanents")),
         AddManaOfType { of: ManaTypeSource::ColorsAmong(predicate) } => format!("Add one mana of any color among {} you control", predicate_description(predicate, "permanents")),
+        AddManaOfType { of: ManaTypeSource::PaidCouldProduce } => "Add one mana of any type the sacrificed permanent could produce".to_string(),
         AddManaOfType { of: ManaTypeSource::LastNoted } => "Add one mana of the last type noted for this permanent".to_string(),
         AddManaPerColor { of: Some(of), .. } => match of {
             ManaTypeSource::ColorsOfExiledWithSource => "Add one mana of each color among the exiled cards used to craft this".to_string(),
             ManaTypeSource::ColorsAmong(predicate) => format!("Add one mana of each color among {} you control", predicate_description(predicate, "permanents")),
             ManaTypeSource::CouldProduce(predicate) => format!("Add one mana of each type that a {} you control could produce", predicate_description(predicate, "permanent")),
+            ManaTypeSource::PaidCouldProduce => "Add one mana of each type the sacrificed permanent could produce".to_string(),
             ManaTypeSource::LastNoted => "Add one mana of each type last noted for this permanent".to_string(),
         },
         AddManaOfType { of: ManaTypeSource::ColorsOfExiledWithSource } => "Add one mana of any of the exiled cards' colors".to_string(),
@@ -6628,6 +6669,12 @@ fn modification_sentence(
         Modification::ExtraLoyaltyActivations(extra) => {
             let times = if *extra == 1 { "time" } else { "times" };
             format!("{subject} may activate loyalty abilities {extra} more {times} this turn{until}")
+        }
+        Modification::LoyaltyActivationsPerTurn { planeswalkers, count } => {
+            let permanents = predicate_description(planeswalkers, "permanents");
+            format!(
+                "{subject} may activate loyalty abilities of {permanents} they control up to {count} times each turn rather than only once{until}"
+            )
         }
         Modification::ExtraBoastActivation => format!(
             "During their turn, {subject} may activate each boast ability one more time{until}"
@@ -7676,6 +7723,7 @@ mod tests {
             name: "Bolt".into(),
             player: PlayerSelector::EachOpponent,
             count: None,
+            draw_for_hand_exiled: false,
         }]);
         assert!(text.contains("of each opponent"), "{text}");
     }

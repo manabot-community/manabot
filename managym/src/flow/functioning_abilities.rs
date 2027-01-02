@@ -279,6 +279,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::BecomesSaddled { .. }
         | TriggerCondition::Enlists { .. }
         | TriggerCondition::Explores { .. }
+        | TriggerCondition::ScryToBottom { .. }
         | TriggerCondition::NthCounter { .. }
         | TriggerCondition::LastCounterRemoved { .. }
         | TriggerCondition::PutsCountersOn { .. }

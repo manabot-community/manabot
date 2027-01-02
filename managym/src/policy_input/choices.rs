@@ -21,8 +21,8 @@ use crate::{
         combat::AttackTarget,
         decision::{
             payment_x_cost, pile_members, CastOffer, Decision, Leftover, ManaProduction,
-            ManaUpfrontActivation, OfferedCards, PaymentXKind, SelectionDomain, SelectionOrigin,
-            SpendCompletion, SuspendedResolution,
+            ManaUpfrontActivation, OfferedCards, PaymentXKind, PileOutcome, SelectionDomain,
+            SelectionOrigin, SpendCompletion, SuspendedResolution,
         },
         game::{
             ActivatedTargeting, ActivationSource, CastChoiceStep, DivisionParent, PendingChoice,
@@ -2281,11 +2281,13 @@ impl<'game> Projection<'game> {
                     face_up,
                     owner,
                     public,
+                    outcome,
                     ..
                 } => {
                     self.ask_term = Some(AskTerm::ChoosePile);
                     let entitled = *public || self.view.shares(*owner);
-                    let roles = if *public {
+                    let turning = matches!(outcome, PileOutcome::ExileTurnFaceUp);
+                    let roles = if *public || turning {
                         [Some(TextTerm::First.word()), Some(TextTerm::Second.word())]
                     } else {
                         [
@@ -2302,7 +2304,7 @@ impl<'game> Projection<'game> {
                         } else {
                             looked.len() - face_up.len()
                         };
-                        let focus = if *mode == 0 {
+                        let focus = if *mode == 0 && (entitled || !turning) {
                             face_up
                                 .iter()
                                 .map(|id| view.card(*id))

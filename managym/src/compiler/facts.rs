@@ -241,6 +241,7 @@ impl StateReads {
                 false
             }
             ObjectSelector::LibraryTop(amount)
+            | ObjectSelector::LibraryBottom(amount)
             | ObjectSelector::LibraryTopOf { count: amount, .. } => {
                 self.zone(ZoneType::Library);
                 self.value(amount);
@@ -255,6 +256,7 @@ impl StateReads {
                     max_mana_value,
                     max_toughness,
                     min_power,
+                    same_name_as_target: _,
                     could_produce,
                 } = &**each;
                 let mut changes_on_delve = false;
@@ -781,11 +783,13 @@ pub(crate) fn mana_parts_reads(
                     ManaTypeSource::LastNoted => {}
                     // The other permanents' own mana abilities report the state
                     // their outputs branch on or count.
-                    ManaTypeSource::CouldProduce(predicate) => {
+                    ManaTypeSource::CouldProduce(_) | ManaTypeSource::PaidCouldProduce => {
                         reads
                             .facts
                             .include_fields(ABILITIES | SUBTYPES | CARD_TYPES);
-                        reads.predicate(predicate);
+                        if let ManaTypeSource::CouldProduce(predicate) = of {
+                            reads.predicate(predicate);
+                        }
                     }
                 }
             }
