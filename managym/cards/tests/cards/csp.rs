@@ -520,4 +520,78 @@ mod commandeer {
         // CR 608.2: the stolen spell goes to its owner's graveyard.
         assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     }
+
+    /// Player 1 exiles two blue cards to Commandeer the spell on top of the
+    /// stack (targeting it, keeping its targets).
+    fn commandeer_top_spell(s: &mut Scenario, spell: ObjectId) {
+        clear_hand(s, 1);
+        let pitched: Vec<ObjectId> = (0..2)
+            .map(|_| force_new_card_in_hand(s, 1, "Counterspell"))
+            .collect();
+        let commandeer = force_new_card_in_hand(s, 1, "Commandeer");
+        s.set_player_mana_pool(1, "");
+        cast_card(s, commandeer);
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            choose(s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        for &card in &pitched {
+            select_card(s, card);
+        }
+    }
+
+    /// Ruling 2006-07-15: a copy made by the stolen spell's storm trigger is
+    /// controlled by the player who cast the spell (CR 702.40a, 707.10).
+    #[test]
+    fn storm_copies_are_controlled_by_the_player_who_cast_the_stolen_spell() {
+        let mut s =
+            five_color_setup(&["Commandeer", "Counterspell", "Lightning Bolt", "Grapeshot"]);
+        let bolt = cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let _ = bolt;
+        s.pass_priority();
+        settle(&mut s);
+        let grapeshot = cast(&mut s, "Grapeshot");
+        target_opponent(&mut s);
+        crate::support::play::pay_rest(&mut s);
+        let grapeshot = now(&s, grapeshot);
+        s.pass_priority();
+        commandeer_top_spell(&mut s, grapeshot);
+        s.pass_priority();
+        s.pass_priority();
+        // Commandeer resolved: player 1 controls Grapeshot; the storm trigger
+        // is next and its copy must belong to player 0.
+        assert_eq!(top_spell(&s).controller, PlayerId(1));
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        s.pass_priority();
+        s.pass_priority();
+        // The copy's controller, not the new owner of Grapeshot, picks its
+        // targets.
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let copy = top_spell(&s);
+        assert_eq!(copy.controller, PlayerId(0));
+    }
+
+    /// Ruling 2007-02-01: buyback applies to the card, so the new controller's
+    /// resolution returns it to its owner's hand.
+    #[test]
+    fn a_stolen_spell_with_buyback_paid_returns_to_its_owners_hand() {
+        let mut s = five_color_setup(&["Commandeer", "Counterspell", "Corpse Dance"]);
+        let dance = cast(&mut s, "Corpse Dance");
+        let dance = now(&s, dance);
+        crate::support::play::pay_or_decline(&mut s, true);
+        crate::support::play::spend_colorless(&mut s);
+        assert!(top_spell(&s).announced_costs.was_buyback_paid());
+        s.pass_priority();
+        commandeer_top_spell(&mut s, dance);
+        s.pass_priority();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(zone_of(&s, dance), Some(ZoneType::Hand));
+    }
 }

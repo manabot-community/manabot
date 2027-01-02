@@ -4995,6 +4995,56 @@ fn irencrag_feat_limit_binds_its_controller_until_end_of_turn() {
     assert!(can_cast(&s, next_turn), "the effect ended with the turn");
 }
 
+/// Irencrag Feat's permission is not a way around another effect's limit:
+/// under Deafening Silence (one noncreature spell each turn) the Feat itself
+/// is the turn's noncreature spell, so no "one more" follows (Oracle ruling
+/// 2019-10-04, CR 101.2).
+#[test]
+fn irencrag_feat_does_not_let_a_second_spell_past_another_cast_limit() {
+    let mut s = five_color_setup(&[
+        "Irencrag Feat",
+        "Deafening Silence",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Deafening Silence");
+    let feat = put_in_hand(&mut s, 0, "Irencrag Feat");
+    s.set_player_mana_pool(0, "1RRR");
+    cast_card(&mut s, feat);
+    settle(&mut s);
+    let bolt = put_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(
+        !can_cast(&s, bolt),
+        "Deafening Silence still limits the turn"
+    );
+    let ogre = put_in_hand(&mut s, 0, "Gray Ogre");
+    assert!(can_cast(&s, ogre), "creature spells are outside that limit");
+}
+
+/// The Feat's restriction takes precedence over a permission to cast another
+/// spell: a cascade trigger from the one extra spell casts nothing (Oracle
+/// ruling 2019-10-04, CR 702.85a, 101.2).
+#[test]
+fn irencrag_feat_restriction_beats_cascade_casting_another_spell() {
+    use crate::support::game::pin_top;
+    let mut s = five_color_setup(&["Irencrag Feat", "Bloodbraid Elf", "Gray Ogre"]);
+    let feat = put_in_hand(&mut s, 0, "Irencrag Feat");
+    s.set_player_mana_pool(0, "1RRR");
+    cast_card(&mut s, feat);
+    settle(&mut s);
+    let pinned = pin_top(&mut s, &["Gray Ogre"]);
+    s.set_player_mana_pool(0, "RRRRG");
+    let elf = put_in_hand(&mut s, 0, "Bloodbraid Elf");
+    assert!(can_cast(&s, elf), "the one extra spell");
+    cast_card(&mut s, elf);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, pinned[0]),
+        Some(managym::state::zone::ZoneType::Library),
+        "cascade could not cast the Ogre"
+    );
+}
+
 /// Irencrag Feat restricts casting spells only: once the extra spell is used
 /// up, the controller can still play a land (Oracle ruling 2019-10-04).
 #[test]

@@ -1715,7 +1715,13 @@ fn metallic_rebuke_improvise_cannot_pay_the_blue_symbol() {
     pay_rest(&mut s);
     s.pass_priority();
     s.set_player_mana_pool(1, "");
-    assert!(!castable(&mut s, rebuke), "three artifacts cannot pay {{U}}");
+    assert!(
+        !castable(&mut s, rebuke),
+        "three artifacts cannot pay {{U}}"
+    );
     s.set_player_mana_pool(1, "U");
-    assert!(castable(&mut s, rebuke), "{{U}} plus improvise pays {{2}}{{U}}");
+    assert!(
+        castable(&mut s, rebuke),
+        "{{U}} plus improvise pays {{2}}{{U}}"
+    );
 }

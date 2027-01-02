@@ -2773,6 +2773,39 @@ fn madcap_experiment_damages_you_for_each_card_revealed_including_the_artifact()
     );
 }
 
+/// Oracle rulings 2016-09-20: the artifact's enters-the-battlefield trigger
+/// waits until Madcap Experiment is done resolving, and no player acts in
+/// between (CR 603.3, 608.2). When the opponent first gets priority Madcap is
+/// already in the graveyard, the life is already lost and the trigger is the
+/// only object on the stack.
+#[test]
+fn madcap_experiment_artifact_triggers_wait_until_it_finishes_resolving() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::{now, zone_of},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Madcap Experiment", "Gray Ogre", "Solemn Simulacrum"]);
+    pin_library_top(&mut s, 0, &["Gray Ogre", "Solemn Simulacrum"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Madcap Experiment");
+    let life = s.life(0);
+    crate::support::play::cast_card(&mut s, spell);
+    crate::support::play::pay_rest(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(
+        s.life(0),
+        life - 2,
+        "resolution finished before any priority"
+    );
+    assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "only Solemn Simulacrum's trigger is on the stack"
+    );
+}
+
 /// An artifact on top reveals just one card.
 #[test]
 fn madcap_experiment_with_an_artifact_on_top_deals_one() {
