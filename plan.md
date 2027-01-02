@@ -331,3 +331,6 @@ Witnessed and ledgered 4 of 11 missing rulings (aer metallic_rebuke, mh3 kozilek
 
 ## Pass 18
 Witnessed and ledgered the last 7 rulings (commit 09dcc42b8): csp commandeer x2 (storm copy controller = caster; Corpse Dance buyback returns to hand), eld irencrag x2 (Deafening Silence limit; cascade blocked), kld madcap x2 (one test), mh2 inevitable_betrayal decline. Focused tests pass; fmt applied. `scripts/rulings_census.py --set ... ` printed "no built cards in scope" — rebuild extension / check its flags, then re-run `--dump-missing` to confirm 0 missing. Still owed: oracle_rulings + mechanic_rulings rules tests, `--test catalog`, `--test observability`, judge_qa_census check, Python tests, clippy, coverage.py --batch.
+
+## Pass 19 (handoff checks)
+Extension rebuilt; `rulings_census.py` (no `--set`, live) = 0 missing, 0 stale. Fixed: stray `existing_tests` stub fields in mh2/mid ledger rows, tle pinned count 294→298 (reprints), judge_qa 4302#q1 row + Commandeer/Mana Drain witness. Passing: rules_tests rulings_ledger+cr_citations, catalog, observability, coverage.py batch report (22/22 ready), judge_qa_census check. Deferred: Python pytest (no pytest in venv), full clippy sweep (test-target warnings pre-existing, none in csp.rs).
