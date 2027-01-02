@@ -6111,8 +6111,14 @@ fn squandered_resources_bounds_floodpits_through_bestow_and_impending() {
                 );
             }
             game.scenario_refresh_priority().unwrap();
-            for &free in game.state.zones.zone_objects(ZoneType::Hand, PAYER) {
-                assert!(cast_offer(&game, free).is_some());
+            let hand = game.state.zones.zone_objects(ZoneType::Hand, PAYER);
+            assert_eq!(hand.len(), 2);
+            for &free in hand.iter() {
+                assert!(
+                    cast_offer(&game, free).is_some(),
+                    "{mode:?} {lands} lands: missing free cast for {}",
+                    game.state[free].name
+                );
             }
             let work = game.payment_cache.borrow().coupled.states - before;
             assert!(work < 64, "{mode:?} {lands} lands: {work} states");
