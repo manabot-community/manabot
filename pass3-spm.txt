@@ -1,0 +1,31 @@
+DamageTransform::PreventAndAddCounters (2 cards: 1 sparse, 1 cousin)
+  targets:
+    spm.anti_venom_horrifying_healer (none)
+  cousins:
+    m21.nine_lives (5 rulings)
+      - Nine Lives gets an incarnation counter even when it can't prevent the damage.
+      - While the state trigger is on the stack, preventing more damage adds counters without another trigger.
+      - Each simultaneous source adds its own counter, even when the total goes above nine.
+      - Leaving the battlefield triggers the game loss, including a move to the graveyard or exile.
+      - Countering the state trigger immediately rearms it if Nine Lives still has at least nine counters.
+DamageTransform::PreventWithSideEffect (5 cards: 1 of 3 sparse, 2 cousins)
+  targets:
+    spm.anti_venom_horrifying_healer (none)
+  cousins:
+    m21.nine_lives (5 rulings)
+      - Nine Lives gets an incarnation counter even when it can't prevent the damage.
+      - While the state trigger is on the stack, preventing more damage adds counters without another trigger.
+      - Each simultaneous source adds its own counter, even when the total goes above nine.
+      - Leaving the battlefield triggers the game loss, including a move to the graveyard or exile.
+      - Countering the state trigger immediately rearms it if Nine Lives still has at least nine counters.
+    thb.polukranos_unchained (10 rulings)
+      - Escape's cost does not change the spell's mana value.
+      - An escaped spell moves to the stack as it is cast, with its escape cost paid.
+      - Escape's permission does not change when the spell may be cast.
+      - An escaped permanent stays on the battlefield and returns to the graveyard when it dies.
+      - A card put into the graveyard can be cast with escape at once.
+      - Escape cannot combine with other alternative costs, and keeps additional costs.
+      - Escape and flashback are separate cast choices; the unchosen one has no effect.
+      - Excess damage is prevented and removes all counters.
+      - If Polukranos's target is illegal when the ability resolves, it doesn't resolve; if Polukranos left, the target neither deals nor is dealt damage.
+      - Damage that can't be prevented is dealt to Polukranos while the same number of +1/+1 counters are removed, before lethal damage is checked.
