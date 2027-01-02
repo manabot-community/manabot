@@ -5,19 +5,17 @@ Base commit audited: `d6939112e` (`origin/main`). All 22 Oracle IDs are currentl
 
 ## Review targets
 
-Review pass 2 (against `9bc2451e2`): **iterate** — 2 narrow blockers remain (pass 1 targets 2, 3, 4, 5, and 7 are met; all other checks pass: `conformance_tests` 6/6, `rules_tests` oracle/mechanic/cr_citations, `printings::` 4/4, `observability` 124/124, `managym-engine --lib` 314/314, `coverage.py --batch` 22/22 ready, `rulings_census.py` 0 missing/stale, `judge_qa_census.py check` 0 missing/stale, `public_api.py check`, `cargo fmt`, `ruff check`, and 461/461 Python `pytest` across Scryfall, coverage, text observation, policy input, admission, pinned pilot, observation, public API, game state edits, and Academy drift gates):
+Review pass 3 (against `31bff3633`): **advance** — no new concepts added since pass 2 (concept pass skipped; all cross-consumer checks re-verified after rebuilding `managym/_managym.cpython-313-darwin.so`):
 
-1. **Format `managym/cards/data/neo.json` and pass `managym-cards --test catalog` (69/69).**
-   - `catalog::data_format::data_files_are_canonical` fails on `["neo.json"]` after shortening `LibraryTop` to `"X"` in `259a6b962`.
-   - Under both native build locks, run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog` and verify `catalog` passes 69/69 cleanly.
-2. **Allocate `CastPermissions::new_group` lazily inside `Effect::GrantPlay` so `X = 0` / empty-selection casts do not leak orphaned `group_plays` entries (`managym/src/flow/resolution.rs`, `managym/cards/tests/cards/neo.rs`).**
-   - `resolution.rs:6126-6128` calls `self.state.cast_permissions.new_group(plays)` eagerly before iterating `self.select(what, frame)` (also triggering `TrackedState::deref_mut()` on empty selections). When `March of Reckless Joy` resolves with `X = 0` (or an empty library), zero grants are added yet `(group, 2)` stays in `cast_permissions.group_plays` permanently because `expire_turn_cast_grants` early-returns when `spent_types.is_empty() && grants.iter().all(keeps)` (`cast_permission.rs:705`), violating `cast_permissions.is_empty()` and polluting `CanonicalMatchState`.
-   - Lazily allocate `group` on the first granted object inside the `for object` loop using `self.state.cast_permissions_mut().new_group(plays)`, assert `assert!(s.game().state.cast_permissions.is_empty());` after the `X = 0` cast in `neo.rs::march_of_reckless_joy_exiles_exactly_x_cards_at_instant_speed`, rebuild the native extension under both locks, and re-run `cargo fmt --all -- --check`, `catalog`, and `managym-cards --test n_r -- neo::march_of_reckless_joy`.
+- **Pass 2 target 1 (met):** `managym/cards/data/neo.json` canonicalized in `31bff3633`; `cargo test -p managym-cards --test catalog` passes 69/69 (including `data_format::data_files_are_canonical`).
+- **Pass 2 target 2 (met):** `Effect::GrantPlay` in `managym/src/flow/resolution.rs` lazily allocates `CastPermissions::new_group` via `cast_permissions_mut()` on the first eligible granted object; `neo::march_of_reckless_joy_exiles_exactly_x_cards_at_instant_speed` asserts `cast_permissions.is_empty()` after `X = 0` (`n_r -- neo::march_of_reckless_joy` passes 8/8).
+- **Cross-consumer & handoff verification (all pass on `31bff3633`):** `cargo fmt --all -- --check`, `ruff check`, `conformance_tests` (6/6), `printings::` (4/4), `catalog` (69/69), `observability` (124/124), `rules_tests` (`oracle_rulings` / `mechanic_rulings` / `cr_citations` 6/6), `managym-engine --lib` (`state_edit`, `record_vocabulary`, `effect_execution`, `policy_input` 312/312), `coverage.py report --batch .lf/scratch/batch.tsv` (22/22 ready, 0 blocked, 0 problems), `rulings_census.py` (0 missing rulings, 0 missing zero-ruling cards, 0 stale rows), `judge_qa_census.py check` (0 missing, 0 stale), `public_api.py check`, and 490/490 Python `pytest` (Scryfall, coverage audit, text observation, input readings, admission, pinned pilot, observation, game state edits, experience protocol, Academy drift gates, public API contract).
+- **Deferred to CI:** Academy UI Svelte check (`npm --prefix academy/ui run check`, `svelte-kit` absent locally) and full `cargo clippy --workspace --all-targets --all-features`.
 
 ## Deferred findings
 
 - **Unify `PlayTerms.one_of` / `group_limit` and `CastPermissionData.one_of` / `group_plays` at `0.5.0`:** Keeping `one_of: bool` alongside `group_limit` / `group_plays` is required on the `0.4.x` patch line to avoid breaking public API, `experience-v1.schema.json`, and frozen catalog/policy tokens. Collapse into one field in `0.5.0`.
-- **Optional cleanup notes:** `managym/cards/tests/cards/csp.rs` lines 40, 127, 152 replaced `Sol Ring` with `Bonesplitter` in 3 unrelated tests (harmless); `tsp.living_end` and `tsp.greater_gargadon` in `managym/tests/fixtures/oracle_rulings/tsp.jsonl` share ruling hash `97e2df5967d7` and can be switched from `needs: ["targeted-suspend-card"]` to `tested` against `mh2::inevitable_betrayal_is_suspended_then_steals_a_creature_from_the_opponents_library`.
+- **Optional cleanup notes:** `tsp.living_end` and `tsp.greater_gargadon` in `managym/tests/fixtures/oracle_rulings/tsp.jsonl` share ruling hash `97e2df5967d7` and can be switched from `needs: ["targeted-suspend-card"]` to `tested` against `mh2::inevitable_betrayal_is_suspended_then_steals_a_creature_from_the_opponents_library`.
 - **`usg.meltdown` `X = 0` witness:** `meltdown_destroys_artifacts_up_to_x` tests `X = 1`; an `X = 0` assertion (0-MV artifact/token) is optional polish.
 - **Academy UI Svelte typecheck (`npm --prefix academy/ui run check`):** `svelte-kit` is absent from `academy/ui/node_modules` on `mini-heart`; deferred to CI (4-line additive diff in `types.ts` and `inspect.ts`).
 - **Full `cargo clippy --workspace --all-targets --all-features`:** Run in CI or on the repaired diff to confirm zero new warnings in touched modules.
@@ -190,25 +188,25 @@ Review pass 2 (against `9bc2451e2`): **iterate** — 2 narrow blockers remain (p
   - `token.angel_warrior_4_4_w_flying` (`scryfall_id: "91098481-46c2-49bf-8123-e9cab2f22b84"`, `tznr #1`, 4/4 white Angel Warrior with flying).
 - **Cards (all canonical first paper printings verified in snapshot):**
   - `a_c`:
-    - `aer.metallic_rebuke` (`f712ac26-dca4-459b-84c1-010597007f60`) — `{2}{U}` Instant, Improvise, Counter target spell unless its controller pays `{3}`.
-    - `avr.cloudshift` (`35b06c8f-5f08-43bd-a548-2a98ba30fd41`) — `{W}` Instant, Exile target creature you control, then return that card to the battlefield under your control.
-    - `chk.desperate_ritual` (`c8bdb92a-7bdb-434b-8cc0-873969faf566`) — `{1}{R}` Instant — Arcane, Add `{R}{R}{R}`, Splice onto Arcane `{1}{R}`.
-    - `chk.lava_spike` (`60b2fae1-242b-45e0-a757-b1adc02c06f3`) — `{R}` Sorcery — Arcane, 3 damage to target player or planeswalker.
+    - `aer.metallic_rebuke` (Oracle `c4920e95-a6fc-4373-a0d6-244f51851364`, printing `f712ac26-dca4-459b-84c1-010597007f60`) — `{2}{U}` Instant, Improvise, Counter target spell unless its controller pays `{3}`.
+    - `avr.cloudshift` (Oracle `6879f5ce-7a1b-4606-bad1-885779b0d456`, printing `35b06c8f-5f08-43bd-a548-2a98ba30fd41`) — `{W}` Instant, Exile target creature you control, then return that card to the battlefield under your control.
+    - `chk.desperate_ritual` (Oracle `3620ab8f-b693-4225-bb96-5ca3cb3fa465`, printing `c8bdb92a-7bdb-434b-8cc0-873969faf566`) — `{1}{R}` Instant — Arcane, Add `{R}{R}{R}`, Splice onto Arcane `{1}{R}`.
+    - `chk.lava_spike` (Oracle `2837888c-bfa8-4955-9334-0605ad409f7e`, printing `60b2fae1-242b-45e0-a757-b1adc02c06f3`) — `{R}` Sorcery — Arcane, 3 damage to target player or planeswalker.
   - `m`:
-    - `mh2.inevitable_betrayal` (`71725895-38cd-4017-bbf0-0b7dc9b5db60`, **use `#47`, NOT promo `pmh2 #47s` or `#390`**) — No mana cost, Sorcery, Suspend 3—`{1}{U}{U}`, Search target opponent's library for a creature card, put onto battlefield under your control, then that player shuffles (pattern: `mmq.bribery` + `tsp.living_end`).
-    - `mh3.kozileks_command` (`92585587-cfdc-406a-9114-4f6dd8802c37`) — `{X}{C}{C}` Kindred Instant — Eldrazi, `Program::Modes(2, 2)`: (1) target player creates X `token.eldrazi_spawn`, (2) target player scries X then draws 1, (3) exile target creature MV <= X, (4) exile up to X (`min: 0, max_x: true`) target cards from graveyards.
-    - `mh3.legion_leadership` (`7676abd9-0a3d-4721-b17b-778d2e3c2e25`) — MDFC: `{1}{R/W}` Instant, double target creature's power (`fdn.bulk_up` pattern) + first strike until EOT; Back `Legion Stronghold`: Land, enters tapped, `ChooseOne` `{R}` or `{W}`.
-    - `mid.faithful_mending` (`50752ca9-ea85-4c4b-9bf5-4f8759a7dcec`) — `{W}{U}` Instant, gain 2 life, draw 2, discard 2, Flashback `{1}{W}{U}`.
-    - `mid.otherworldly_gaze` (`9cebee20-869e-45ed-9ddc-843faf4032ad`) — `{U}` Instant, Surveil 3, Flashback `{1}{U}`.
-    - `mrd.molten_rain` (`f888b4d4-31f9-4322-8225-4d7e7a9f4dd5`) — `{1}{R}{R}` Sorcery, `TargetClause(land)` -> `Destroy(Target)`, `If(TargetMatches(nonbasic))` `DealDamage(2, TargetController)` (reads LKI when destroyed AND live when indestructible!).
+    - `mh2.inevitable_betrayal` (Oracle `aa5e9269-b1db-4bf0-a548-24f999f60e44`, printing `71725895-38cd-4017-bbf0-0b7dc9b5db60`, **use `#47`, NOT promo `pmh2 #47s` or `#390`**) — No mana cost, Sorcery, Suspend 3—`{1}{U}{U}`, Search target opponent's library for a creature card, put onto battlefield under your control, then that player shuffles (pattern: `mmq.bribery` + `tsp.living_end`).
+    - `mh3.kozileks_command` (Oracle `2f2c549d-0293-4b9d-b9a8-ff392800f3a5`, printing `92585587-cfdc-406a-9114-4f6dd8802c37`) — `{X}{C}{C}` Kindred Instant — Eldrazi, `Program::Modes(2, 2)`: (1) target player creates X `token.eldrazi_spawn`, (2) target player scries X then draws 1, (3) exile target creature MV <= X, (4) exile up to X (`min: 0, max_x: true`) target cards from graveyards.
+    - `mh3.legion_leadership` (Oracle `ad225ec2-ff3a-48f6-81a7-dfdd1b75e1f7`, printing `7676abd9-0a3d-4721-b17b-778d2e3c2e25`) — MDFC: `{1}{R/W}` Instant, double target creature's power (`fdn.bulk_up` pattern) + first strike until EOT; Back `Legion Stronghold`: Land, enters tapped, `ChooseOne` `{R}` or `{W}`.
+    - `mid.faithful_mending` (Oracle `b997a982-09e1-4ae1-a972-3c2e5f101e8c`, printing `50752ca9-ea85-4c4b-9bf5-4f8759a7dcec`) — `{W}{U}` Instant, gain 2 life, draw 2, discard 2, Flashback `{1}{W}{U}`.
+    - `mid.otherworldly_gaze` (Oracle `be668c2d-71ea-4346-8980-1fbf5e4cbed3`, printing `9cebee20-869e-45ed-9ddc-843faf4032ad`) — `{U}` Instant, Surveil 3, Flashback `{1}{U}`.
+    - `mrd.molten_rain` (Oracle `e9774695-b2f1-4014-8504-04b2339be568`, printing `f888b4d4-31f9-4322-8225-4d7e7a9f4dd5`) — `{1}{R}{R}` Sorcery, `TargetClause(land)` -> `Destroy(Target)`, `If(TargetMatches(nonbasic))` `DealDamage(2, TargetController)` (reads LKI when destroyed AND live when indestructible!).
   - `n_r`:
-    - `nph.marrow_shards` (`53ca60ee-e54b-4a28-b6a6-7bf3503c35b4`) — `{W/P}` Instant, 1 damage to each attacking creature.
+    - `nph.marrow_shards` (Oracle `be2ae8dc-afae-4bcf-8a97-08a2764d1148`, printing `53ca60ee-e54b-4a28-b6a6-7bf3503c35b4`) — `{W/P}` Instant, 1 damage to each attacking creature.
   - `s_z`:
-    - `thb.cling_to_dust` (`52c2de5f-e486-4cfe-9fb6-be0078ce5f93`) — `{B}` Instant, `TargetClause(card in graveyard)` -> `Move(Target, Exile)` -> `If(TargetCardExiled(Creature))` gain 3 life else draw 1; Escape `{3}{B}`, exile 5 other cards from your graveyard (`thb.uro` / `bro.carrion_locust` patterns).
-    - `usg.meltdown` (`9e7a967a-35a0-4e5c-a32b-123a9cfdb79e`) — `{X}{R}` Sorcery, Destroy `Each` artifact with `max_mana_value: X`.
-    - `znr.beyeen_veil` (`5f411f08-45dd-4d73-8894-daf51c175150`) — MDFC: `{1}{U}` Instant, opponent creatures get `-2/-0` until EOT; Back `Beyeen Coast`: Land, enters tapped, `{T}: Add {U}`.
-    - `znr.cleansing_wildfire` (`492d77e5-acc6-41b8-8930-f39d69234919`) — `{1}{R}` Sorcery, Destroy target land, `ForPlayer(TargetController)` `May` search basic land onto battlefield tapped + shuffle, draw 1 (`con.path_to_exile` / `grn.assassins_trophy` pattern).
-    - `znr.emerias_call` (`c470539a-9cc7-4175-8f7c-c982b6072b6d`) — MDFC: `{4}{W}{W}{W}` Sorcery, create two `token.angel_warrior_4_4_w_flying` + `ApplyContinuous` indestructible `UntilYourNextTurn` on `Each` non-Angel creature you control; Back `Emeria, Shattered Skyclave`: Land, `EntersTappedUnless(Pay(Life(3)))`, `{T}: Add {W}` (`znr.shatterskull_smashing` pattern).
+    - `thb.cling_to_dust` (Oracle `9c44e556-4c7a-48bf-a108-c584f69c2cfa`, printing `52c2de5f-e486-4cfe-9fb6-be0078ce5f93`) — `{B}` Instant, `TargetClause(card in graveyard)` -> `Move(Target, Exile)` -> `If(TargetCardExiled(Creature))` gain 3 life else draw 1; Escape `{3}{B}`, exile 5 other cards from your graveyard (`thb.uro` / `bro.carrion_locust` patterns).
+    - `usg.meltdown` (Oracle `8fd85a54-f0c7-4e9f-a4b4-b9b513b98d95`, printing `9e7a967a-35a0-4e5c-a32b-123a9cfdb79e`) — `{X}{R}` Sorcery, Destroy `Each` artifact with `max_mana_value: X`.
+    - `znr.beyeen_veil` (Oracle `b03de49d-246f-44e2-9487-9e4e43ec7be4`, printing `5f411f08-45dd-4d73-8894-daf51c175150`) — MDFC: `{1}{U}` Instant, opponent creatures get `-2/-0` until EOT; Back `Beyeen Coast`: Land, enters tapped, `{T}: Add {U}`.
+    - `znr.cleansing_wildfire` (Oracle `993b92f4-4160-4171-9e67-90dc935030fe`, printing `492d77e5-acc6-41b8-8930-f39d69234919`) — `{1}{R}` Sorcery, Destroy target land, `ForPlayer(TargetController)` `May` search basic land onto battlefield tapped + shuffle, draw 1 (`con.path_to_exile` / `grn.assassins_trophy` pattern).
+    - `znr.emerias_call` (Oracle `6ec2a242-9068-4ee2-8ac8-8341cc570f56`, printing `c470539a-9cc7-4175-8f7c-c982b6072b6d`) — MDFC: `{4}{W}{W}{W}` Sorcery, create two `token.angel_warrior_4_4_w_flying` + `ApplyContinuous` indestructible `UntilYourNextTurn` on `Each` non-Angel creature you control; Back `Emeria, Shattered Skyclave`: Land, `EntersTappedUnless(Pay(Life(3)))`, `{T}: Add {W}` (`znr.shatterskull_smashing` pattern).
 - **Non-trivial test scenarios to cover for composing cards:**
   - `thb.cling_to_dust`: escaping Cling to Dust targeting one of the 5 cards exiled to pay its escape cost makes the target illegal at resolution -> fizzles (no life, no draw — ruling 3); enchantment creature gives 3 life only (ruling 2); escaped spell returns to graveyard, not exiled (ruling 6).
   - `chk.desperate_ritual`: splicing Desperate Ritual onto Lava Spike (or another Desperate Ritual) adds `{R}{R}{R}` on resolution; cannot splice onto itself; fizzles completely if Lava Spike's target becomes illegal (rulings 1–5); not a mana ability (uses stack and can be countered).
@@ -228,7 +226,7 @@ Review pass 2 (against `9bc2451e2`): **iterate** — 2 narrow blockers remain (p
 - **Engine work:** Move `could_produce: Option<Color>` to `CardPredicate` (`PredicateNode::Has(Symbol::CouldProduce(Color))`), wire `PredicateTarget` + `LayerBoard` + `PredicateDomain` + `ability_description` + `authoring/rows.rs`.
 - **Deleted symbols:** `ObjectSelector::Each.could_produce` field (`managym/state/src/ability.rs`) and its ad-hoc `could_produce` filter branch in `managym/src/flow/resolution.rs`, `managym/src/flow/layers.rs`, and `managym/state/src/authoring/rows.rs`.
 - **Migrated card:** `mh2.obsidian_charmaw` (`managym/cards/data/mh2.json`).
-- **New card:** `mh2.break_the_ice` (`01ca9568-06b6-4c57-b1f6-8a74ec2a2b91`, root `m`).
+- **New card:** `mh2.break_the_ice` (Oracle `22ec98d2-0ac5-48a2-b48b-c6a98f35ecf0`, printing `01ca9568-06b6-4c57-b1f6-8a74ec2a2b91`, root `m`).
 - **Focused Cargo filters:** `managym-cards --test m` (`mh2::break_the_ice | mh2::obsidian_charmaw`), `managym-cards --test catalog --test observability`, `managym-engine --lib` (`could_produce`), `managym --test rules_tests` (predicate/layer checks).
 
 ### `slice-3-pitch-costs` (Local primitive + 2 cards)
@@ -237,8 +235,8 @@ Review pass 2 (against `9bc2451e2`): **iterate** — 2 narrow blockers remain (p
   1. Multi-card `ExileFromHand` alternative-cost support (`AlternativeCost::exile_from_hand_count()`, plural offer label in `action.rs`, verify `PaymentCost::All([ExileFromHand, ExileFromHand])` + `merge_hand_exiles` + `GainControl`/`ChangeTarget` on stack spells).
   2. `PaymentCost::ExileFromHandManaValueX(Box<CardPredicate>)` + non-monotone X candidate enumeration in `play.rs` + `ability_description` / `record_vocabulary` / `policy_input` / `observability.rs`.
 - **New cards:**
-  - `csp.commandeer` (`7e6e6204-c622-4efe-ac4f-8195528cec9c`, root `a_c`).
-  - `bok.disrupting_shoal` (`15589745-4c0a-4edf-ad45-3b7fa45e70c5`, root `a_c`).
+  - `csp.commandeer` (Oracle `ad7d854b-d303-40eb-acd6-03a8023e05e7`, printing `7e6e6204-c622-4efe-ac4f-8195528cec9c`, root `a_c`).
+  - `bok.disrupting_shoal` (Oracle `2912d93d-ed51-41ef-b64f-3cb6581c09e5`, printing `15589745-4c0a-4edf-ad45-3b7fa45e70c5`, root `a_c`).
 - **Focused Cargo filters:** `managym-cards --test a_c` (`csp::commandeer | bok::disrupting_shoal`), `managym-cards --test catalog --test observability`, `managym-engine --lib` (`record_vocabulary | effect_execution | policy_input`).
 
 ### `slice-4-resolution-counters-and-limits` (2 local primitives + 2 cards)
@@ -247,14 +245,14 @@ Review pass 2 (against `9bc2451e2`): **iterate** — 2 narrow blockers remain (p
   1. `Modification::CantCastMoreThanAdditional { spells, count }` lowering at `ApplyContinuous` resolution into `Modification::CantCastMoreThan { spells, each_turn: already_cast.saturating_add(count) }` + `ability_description` / `record_vocabulary` / `observability.rs`.
   2. `FrameResults.cards_revealed` + `EffectValue::CardsRevealedThisWay` populated by `Effect::Reveal` and `Effect::RevealUntil` + inherited across `select_scope` + `value.rs` / `resolution.rs` / `ability_description` / `record_vocabulary` / `observability.rs`.
 - **New cards:**
-  - `eld.irencrag_feat` (`b5bcf822-e129-45f6-9403-310ce9410f3b`, root `d_g`).
-  - `kld.madcap_experiment` (`05768b87-d2df-42fc-bf63-e471d31b32e3`, root `h_l`).
+  - `eld.irencrag_feat` (Oracle `2d550e17-7340-4b11-8b25-1d4f1a58f82f`, printing `b5bcf822-e129-45f6-9403-310ce9410f3b`, root `d_g`).
+  - `kld.madcap_experiment` (Oracle `684e2237-b860-45bf-a053-a02cc7ed1527`, printing `05768b87-d2df-42fc-bf63-e471d31b32e3`, root `h_l`).
 - **Focused Cargo filters:** `managym-cards --test d_g --test h_l` (`eld::irencrag_feat | kld::madcap_experiment`), `managym-cards --test catalog --test observability`, `managym-engine --lib` (`record_vocabulary | effect_execution`).
 
 ### `slice-5-group-play-quota-and-handoff` (1 local primitive + 1 card + handoff checks)
 
 - **Engine work:** `PlayTerms.group_limit: Option<u8>` + `CastPermissions.group_remaining: Vec<(u32, u8)>` + `consume_group_of` (covering both spell casts and land plays) + end-to-end consumer projection (`CastPermissionData`, `PlayGrantExtension`, `Experience` + schema if embedded, Python bindings, `text_observation.py`, Academy `types.ts` + `inspect.ts`).
-- **New card:** `neo.march_of_reckless_joy` (`780e1bf1-e392-40f2-9e84-764dedc5fcd4`, root `n_r`).
+- **New card:** `neo.march_of_reckless_joy` (Oracle `3b3ecaf2-7e95-4b62-9bc0-a61985508808`, printing `780e1bf1-e392-40f2-9e84-764dedc5fcd4`, root `n_r`).
 - **Focused Cargo filters:** `managym-cards --test n_r` (`neo::march_of_reckless_joy`), `managym-cards --test catalog --test observability`, `managym-engine --lib` (`record_vocabulary | effect_execution | policy_input`).
 - **Final slice card-batch handoff checks (run in order under locks for native commands):**
   1. `uv run python scripts/build_managym_extension.py` (under both locks, `CARGO_BUILD_JOBS=1`)
@@ -353,3 +351,7 @@ Witnessed and ledgered the last 7 rulings (commit 09dcc42b8): csp commandeer x2 
 
 ## Pass 19 (handoff checks)
 Extension rebuilt; `rulings_census.py` (no `--set`, live) = 0 missing, 0 stale. Fixed: stray `existing_tests` stub fields in mh2/mid ledger rows, tle pinned count 294→298 (reprints), judge_qa 4302#q1 row + Commandeer/Mana Drain witness. Passing: rules_tests rulings_ledger+cr_citations, catalog, observability, coverage.py batch report (22/22 ready), judge_qa_census check. Deferred: Python pytest (no pytest in venv), full clippy sweep (test-target warnings pre-existing, none in csp.rs).
+
+## Compression after 31bff3633
+
+Only bok.rs and csp.rs test bodies and helpers changed. All witness names retained. The 22 Oracle IDs in the brief match batch.tsv and the added printings exactly. Each slice now lists both IDs. Rechecked coverage.py report --batch .lf/scratch/batch.tsv (22/22, no problems), focused a_c (19/19, both locks, one build job, two test threads), rustfmt on both files and git diff --check. The first Commandeer assertion checked exile before the second selection and failed. Checking after both selections passes. Catalog, engine, protocol, ledgers and consumers unchanged since the recorded pass 3 checks.
