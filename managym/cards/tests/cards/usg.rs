@@ -1,7 +1,7 @@
 //! Urza's Saga card behavior.
 use crate::support::{
     game::{clear_summoning_sickness, five_color_setup, set_counters},
-    play::{attack_with, command, pass_until},
+    play::{attack_with, command, pass_until, settle},
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
@@ -1512,12 +1512,7 @@ fn corrupt_gains_life_equal_to_the_damage_dealt() {
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     crate::support::play::cast(&mut s, "Corrupt");
     assert!(s.choose_target(Target::Permanent(ogre)));
-    for _ in 0..10 {
-        if s.game().state.stack_objects.is_empty() {
-            break;
-        }
-        s.pass_priority();
-    }
+    settle(&mut s);
     s.assert_life(0, 23);
     assert!(s.game().state.permanents[ogre].is_none());
 }
@@ -1537,20 +1532,10 @@ fn corrupt_gains_only_the_unprevented_damage() {
     }
     crate::support::play::cast(&mut s, "Bandage");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
-    for _ in 0..10 {
-        if s.game().state.stack_objects.is_empty() {
-            break;
-        }
-        s.pass_priority();
-    }
+    settle(&mut s);
     crate::support::play::cast(&mut s, "Corrupt");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
-    for _ in 0..10 {
-        if s.game().state.stack_objects.is_empty() {
-            break;
-        }
-        s.pass_priority();
-    }
+    settle(&mut s);
     s.assert_life(1, 18);
     s.assert_life(0, 22);
 }
@@ -1568,12 +1553,7 @@ fn corrupt_to_a_player_drains_the_swamp_count() {
     }
     crate::support::play::cast(&mut s, "Corrupt");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
-    for _ in 0..10 {
-        if s.game().state.stack_objects.is_empty() {
-            break;
-        }
-        s.pass_priority();
-    }
+    settle(&mut s);
     s.assert_life(1, 18);
     s.assert_life(0, 22);
 }
@@ -1591,19 +1571,13 @@ fn corrupt_counts_swamp_subtype_lands_when_it_resolves() {
     for _ in 0..3 {
         s.force_permanent_on_battlefield(0, "Swamp");
     }
-    let dual = s.force_permanent_on_battlefield(0, "Underground Sea");
+    s.force_permanent_on_battlefield(0, "Underground Sea");
     let swamp = s.force_permanent_on_battlefield(0, "Swamp");
     crate::support::play::cast(&mut s, "Corrupt");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     let object = s.game().state.permanents[swamp].as_ref().unwrap().object;
     crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
-    let _ = dual;
-    for _ in 0..10 {
-        if s.game().state.stack_objects.is_empty() {
-            break;
-        }
-        s.pass_priority();
-    }
+    settle(&mut s);
     // 3 Swamps + Underground Sea remain on resolution.
     s.assert_life(1, 16);
     s.assert_life(0, 24);

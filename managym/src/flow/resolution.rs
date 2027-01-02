@@ -8051,45 +8051,36 @@ impl Game {
                 })
             }
             Effect::ExileFaceDownPiles { per_pile } => {
-                // CR 608.2c: two sequential exile batches, each looked at by
-                // the controller. Each entry banks the cards its predecessor
-                // left in exile (CR 400.7), then runs the next batch.
-                let mut piles = frame.results().exile_piles.clone();
-                if let Some(piles) = &mut piles {
-                    let settled = frame
-                        .results()
-                        .moved
-                        .iter()
-                        .copied()
-                        .filter(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Exile))
-                        .collect();
-                    piles.push(settled);
-                }
-                if let Some([first, second]) = piles.as_deref() {
-                    let owner = frame.actor;
-                    let (face_up, second) = (first.clone(), second.clone());
-                    let looked = face_up.iter().chain(&second).copied().collect();
-                    frame.results_mut().exile_piles = None;
-                    return Some(Ok(Decision::ChoosePile {
-                        player: owner,
-                        owner,
-                        looked,
-                        face_up,
-                        public: false,
-                        outcome: PileOutcome::ExileTurnFaceUp,
-                    }));
-                }
-                frame.results_mut().exile_piles = Some(piles.unwrap_or_default());
-                let pile = || {
-                    let mut exile = Effect::move_to(
-                        ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(*per_pile as i32))),
-                        ZoneType::Exile,
-                    );
-                    if let Effect::Move { face_down, .. } = &mut exile {
-                        *face_down = true;
+                // CR 608.2c, 400.7: each batch finishes before the next starts.
+                // Only cards that arrived in exile belong to the pile.
+                let owner = frame.actor;
+                let results = frame.results_mut();
+                if let Some(mut piles) = results.exile_piles.take() {
+                    let settled = results.moved.iter().copied().filter(|&object| {
+                        self.state.zones.zone_of(object) == Some(ZoneType::Exile)
+                    });
+                    if let Some(first) = piles.pop() {
+                        return Some(Ok(Decision::ChoosePile {
+                            player: owner,
+                            owner,
+                            looked: first.iter().copied().chain(settled).collect(),
+                            face_up: first,
+                            public: false,
+                            outcome: PileOutcome::ExileTurnFaceUp,
+                        }));
                     }
-                    exile
-                };
+                    results.exile_piles = Some(vec![settled.collect()]);
+                } else {
+                    results.exile_piles = Some(Vec::new());
+                }
+
+                let mut exile = Effect::move_to(
+                    ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(*per_pile as i32))),
+                    ZoneType::Exile,
+                );
+                if let Effect::Move { face_down, .. } = &mut exile {
+                    *face_down = true;
+                }
                 let program = frame.program.edit();
                 program.push_front(Effect::ExileFaceDownPiles {
                     per_pile: *per_pile,
@@ -8100,7 +8091,7 @@ impl Game {
                     condition: None,
                     until: Default::default(),
                 });
-                program.push_front(pile());
+                program.push_front(exile);
                 None
             }
             Effect::SeparatePiles {
