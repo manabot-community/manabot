@@ -1643,3 +1643,55 @@ mod glint_sleeve_siphoner {
         assert_eq!(energy(&s), 1);
     }
 }
+
+/// Metallic Rebuke counters unless its controller pays {3}; Improvise taps
+/// artifacts for generic mana only.
+#[test]
+fn metallic_rebuke_counters_unless_three_is_paid_and_improvises() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand},
+        inspect::top_spell,
+        play::{cast_card, pay_rest, settle, spend_colorless},
+    };
+    use managym::agent::action::{ActionSpaceKind, ActionType};
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Gray Ogre", "Metallic Rebuke"]);
+    s.set_player_mana_pool(0, "2R");
+    s.set_player_mana_pool(1, "2U");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    let rebuke = force_new_card_in_hand(&mut s, 1, "Metallic Rebuke");
+    cast_card(&mut s, ogre);
+    pay_rest(&mut s);
+    let target = top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, rebuke);
+    assert!(s.choose_target(Target::StackSpell(target)));
+    pay_rest(&mut s);
+    s.set_player_mana_pool(0, "3");
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    // Improvise: an artifact plus {U}{U} pays for {2}{U}.
+    let mut s = five_color_unfunded_setup(&["Gray Ogre", "Metallic Rebuke", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "2R");
+    s.set_player_mana_pool(1, "UU");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    let rebuke = force_new_card_in_hand(&mut s, 1, "Metallic Rebuke");
+    cast_card(&mut s, ogre);
+    pay_rest(&mut s);
+    let target = top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, rebuke);
+    assert!(s.choose_target(Target::StackSpell(target)));
+    crate::support::play::choose(
+        &mut s,
+        |a| matches!(a, managym::agent::action::Action::WaterbendTap { permanent, .. } if *permanent == ring),
+    );
+    assert!(crate::support::inspect::tapped(&s, ring));
+    assert_eq!(s.game().state.players[1].mana_pool.total(), 0);
+}

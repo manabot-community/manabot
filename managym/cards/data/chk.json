@@ -40,6 +40,17 @@
     "text_box": "Look at the top five cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in any order."
   },
   {
+    "key": "chk.desperate_ritual",
+    "scryfall_id": "c8bdb92a-7bdb-434b-8cc0-873969faf566",
+    "name": "Desperate Ritual",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "subtypes": ["Arcane"],
+    "spell_effects": [{"effect": "AddMana", "mana": "{R}{R}{R}"}],
+    "statics": [{"static": "Splice", "onto": {"subtype": "Arcane"}, "cost": {"Mana": "{1}{R}"}}],
+    "text_box": "Add {R}{R}{R}.\nSplice onto Arcane {1}{R} (As you cast an Arcane spell, you may reveal this card from your hand and pay its splice cost. If you do, add this card's effects to that spell.)"
+  },
+  {
     "key": "chk.glimpse_of_nature",
     "scryfall_id": "1ddcd76b-a7a1-4ae6-bf4a-f929c6574bdc",
     "name": "Glimpse of Nature",
@@ -174,6 +185,27 @@
       }
     ],
     "text_box": "Haste\n{T}: Create a token that's a copy of target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step."
+  },
+  {
+    "key": "chk.lava_spike",
+    "scryfall_id": "60b2fae1-242b-45e0-a757-b1adc02c06f3",
+    "name": "Lava Spike",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "subtypes": ["Arcane"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_type": "Planeswalker"
+        }
+      }
+    ],
+    "text_box": "Lava Spike deals 3 damage to target player or planeswalker."
   },
   {
     "key": "chk.minamo_school_at_waters_edge",

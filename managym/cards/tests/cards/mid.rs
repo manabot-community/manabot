@@ -1881,3 +1881,53 @@ fn suspicious_stowaway_is_unblockable_and_draws_on_combat_damage() {
     // Draw, then discard: the hand size is unchanged once the loot resolves.
     assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1 - 1);
 }
+
+/// Otherworldly Gaze surveils 3 and flashes back for {1}{U}.
+#[test]
+fn otherworldly_gaze_surveils_three_and_flashes_back() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::zone_of,
+        play::{cast, cast_card, resolve_top, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Otherworldly Gaze"]);
+    let tops = pin_top(&mut s, &["Forest", "Mountain", "Island"]);
+    let gaze = cast(&mut s, "Otherworldly Gaze");
+    resolve_top(&mut s);
+    select_card(&mut s, tops[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, tops[0]), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, gaze), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, gaze);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, gaze), Some(ZoneType::Exile));
+}
+
+/// Faithful Mending gains 2, draws 2, discards 2 (net hand unchanged), and
+/// flashes back for {1}{W}{U}.
+#[test]
+fn faithful_mending_loots_two_gains_two_and_flashes_back() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, cast_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Faithful Mending"]);
+    let life = s.life(0);
+    let mending = cast(&mut s, "Faithful Mending");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let grave = s.zone_size(0, ZoneType::Graveyard);
+    settle(&mut s);
+    crate::support::play::settle(&mut s);
+    assert_eq!(s.life(0), life + 2);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), grave + 3);
+    assert_eq!(zone_of(&s, mending), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "1WU");
+    cast_card(&mut s, mending);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mending), Some(ZoneType::Exile));
+}

@@ -486,6 +486,28 @@
     "text_box": "Return target creature to its owner's hand. If its mana value was 3 or less, scry 1. (Look at the top card of your library. You may put that card on the bottom.)"
   },
   {
+    "key": "mid.faithful_mending",
+    "scryfall_id": "50752ca9-ea85-4c4b-9bf5-4f8759a7dcec",
+    "name": "Faithful Mending",
+    "mana_cost": "{W}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "GainLife", "amount": 2},
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "Discard", "count": 2}
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{1}{W}{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "You gain 2 life, draw two cards, then discard two cards.\nFlashback {1}{W}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "mid.graveyard_trespasser",
     "scryfall_id": "daa2a273-488f-4285-a069-ad159ad2d393",
     "name": "Graveyard Trespasser",
@@ -850,6 +872,24 @@
       }
     ],
     "text_box": "Look at the top X cards of your library, where X is the amount of mana spent to cast this spell. Put two of them into your hand and the rest on the bottom of your library in a random order.\nFlashback {5}{U}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "mid.otherworldly_gaze",
+    "scryfall_id": "9cebee20-869e-45ed-9ddc-843faf4032ad",
+    "name": "Otherworldly Gaze",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "Surveil", "count": 3}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{1}{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Surveil 3. (Look at the top three cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nFlashback {1}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
   },
   {
     "key": "mid.outland_liberator",
