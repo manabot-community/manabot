@@ -2336,7 +2336,8 @@ impl Game {
             // cards with other costs or sacrificing a mana source.
             only_reduces_mana: matches!(cost, PaymentCost::ExileFromHand(_))
                 && cast.alternative.is_none()
-                && cast.spell(&self.state[object]).additional_costs.len() == 1,
+                && cast.spell(&self.state[object]).additional_costs.len() == 1
+                && !self.has_hand_mana(player, object),
             sacrifices: shared,
         })
     }
@@ -3240,6 +3241,7 @@ impl Game {
             return None;
         }
         self.additional_count_bounds(player, object, cast, 0, cost)
+            .filter(|bounds| bounds.only_reduces_mana)
             .map(|bounds| bounds.max)
     }
 

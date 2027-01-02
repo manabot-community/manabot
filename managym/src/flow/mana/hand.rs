@@ -59,24 +59,38 @@ impl Game {
         ability.hand_exile_mana().cloned()
     }
 
+    fn possible_hand_sources(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
+        let has_grants = self.state.effects.has_card_ability();
+        self.state
+            .zone_cards(ZoneType::Hand, player)
+            .filter_map(move |card| {
+                let object = self.state.object_of(card);
+                (has_grants
+                    || self.state[object]
+                        .copiable_face()
+                        .activated_abilities
+                        .iter()
+                        .any(|a| a.zone == ActivationZone::Hand))
+                .then_some(object)
+            })
+    }
+
+    pub(in crate::flow) fn has_hand_mana(&self, player: PlayerId, excluded: ObjectId) -> bool {
+        self.possible_hand_sources(player).any(|object| {
+            object != excluded
+                && self
+                    .card_abilities(object, 0)
+                    .any(|a| a.hand_exile_mana().is_some())
+        })
+    }
+
     fn hand_mana(
         &self,
         player: PlayerId,
         committed: impl Fn(ObjectId) -> bool,
     ) -> Option<HandMana> {
         let mut sources = Vec::new();
-        let has_grants = self.state.effects.has_card_ability();
-        for card in self.state.zone_cards(ZoneType::Hand, player) {
-            let object = self.state.object_of(card);
-            if !has_grants
-                && !self.state[object]
-                    .copiable_face()
-                    .activated_abilities
-                    .iter()
-                    .any(|a| a.zone == ActivationZone::Hand)
-            {
-                continue;
-            }
+        for object in self.possible_hand_sources(player) {
             for (index, ability) in self.card_abilities(object, 0).enumerate() {
                 if ability.hand_exile_mana().is_some()
                     && !committed(object)

@@ -3146,3 +3146,35 @@ fn march_of_reckless_joy_prices_each_x_with_only_the_other_red_cards() {
         }
     }
 }
+
+#[test]
+fn march_of_reckless_joy_cannot_exile_a_spirit_guide_for_both_mana_and_reduction() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast_card, choose, pay_rest, select_card},
+    };
+    for (pool, max_x, count) in [("", 0, 0), ("1", 1, 0), ("R", 2, 1)] {
+        let mut s = five_color_unfunded_setup(&[MARCH_OF_RECKLESS_JOY, "Simian Spirit Guide"]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+        let march = force_new_card_in_hand(&mut s, 0, MARCH_OF_RECKLESS_JOY);
+        let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+        s.set_player_mana_pool(0, pool);
+        cast_card(&mut s, march);
+        assert_eq!(march_modes(&mut s), (0..=max_x).collect::<Vec<_>>());
+        choose_mode(&mut s, max_x);
+        // A sole payable count goes straight to the corresponding payment.
+        if count == 0 {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == guide),
+            );
+        } else {
+            select_card(&mut s, guide);
+        }
+        pay_rest(&mut s);
+        assert_eq!(zone_of(&s, guide), Some(ZoneType::Exile));
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+}
