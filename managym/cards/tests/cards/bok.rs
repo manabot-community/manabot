@@ -289,6 +289,7 @@ mod disrupting_shoal {
             "Opt",
             "Brainstorm",
             "Giant Growth",
+            "Fire // Ice",
         ]);
         let victim = cast(&mut s, spell);
         if spell == "Lightning Bolt" {
@@ -351,10 +352,44 @@ mod disrupting_shoal {
         assert_eq!(zone_of(&s, pitched[0]), Some(ZoneType::Hand));
         let stack = top_spell(&s);
         assert_eq!(stack.x, 1);
+        // Mana value on the stack is X + 2 = 3 though no mana was spent on X,
+        // so Spell Snare (mana value 2) could not target it.
+        assert_eq!(s.game().state[stack.object].mana_value_with_x(stack.x), 3);
         settle(&mut s);
         assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
         s.assert_life(1, 20);
         let _ = ActionSpaceKind::ChooseTarget;
+    }
+
+    #[test]
+    fn a_pitched_card_with_x_in_its_cost_counts_x_as_zero() {
+        // Ruling f471aa625b44: the second Shoal in hand is {X}{U}{U}, mana
+        // value 2 in hand, so the only payable X is 2.
+        let (mut s, _, shoal, _) = facing("Lightning Bolt", &["Disrupting Shoal"]);
+        cast_card(&mut s, shoal);
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        assert_eq!(x_menu(&s), vec![2]);
+    }
+
+    #[test]
+    fn a_split_card_is_pitched_at_its_combined_mana_value() {
+        // CR 709.4b: Fire // Ice in hand has mana value 4 (blue and red).
+        let (mut s, _, shoal, _) = facing("Lightning Bolt", &["Fire // Ice"]);
+        cast_card(&mut s, shoal);
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        assert_eq!(x_menu(&s), vec![4]);
     }
 
     #[test]

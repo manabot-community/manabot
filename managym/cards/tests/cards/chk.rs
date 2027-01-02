@@ -1549,6 +1549,28 @@ fn lava_spike_deals_three_to_a_player_and_cannot_target_a_creature() {
     assert_eq!(s.life(1), life - 3);
 }
 
+/// Spliced onto Lava Spike (CR 702.47), Desperate Ritual's text runs after
+/// the Spike's damage, so {R}{R}{R} lands in the pool as the spell resolves.
+#[test]
+fn desperate_ritual_spliced_onto_lava_spike_adds_three_red_after_the_damage() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast, pay_rest, select_card, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Lava Spike", "Desperate Ritual"]);
+    let ritual = force_new_card_in_hand(&mut s, 0, "Desperate Ritual");
+    s.set_player_mana_pool(0, "RR1");
+    cast(&mut s, "Lava Spike");
+    select_card(&mut s, ritual);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pay_rest(&mut s);
+    let life = s.life(1);
+    settle(&mut s);
+    assert_eq!(s.life(1), life - 3);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+    assert_eq!(zone_of(&s, ritual), Some(ZoneType::Hand));
+}
+
 /// Desperate Ritual adds {R}{R}{R} on resolution (it is a spell, not a mana
 /// ability).
 #[test]

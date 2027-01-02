@@ -842,5 +842,9 @@ fn cloudshift_blinks_into_a_new_object_and_keeps_a_stolen_creature() {
     resolve_top(&mut s);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty()); // Control lasts indefinitely, past the end of the turn Act of Treason's
+                                                                        // own effect would have ended.
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
