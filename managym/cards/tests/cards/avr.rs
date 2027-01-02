@@ -800,6 +800,35 @@ fn blood_artist_sees_the_sacrifice_cost_and_only_sees_later_deaths_if_it_survive
     }
 }
 
+/// A creature blinked in response is a new object: the spell that targeted
+/// it fizzles (CR 400.7, 608.2b), while a non-targeting sweep still hits it.
+#[test]
+fn cloudshift_in_response_fizzles_a_targeting_spell_but_not_a_sweep() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, pay_rest, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Cloudshift", "Lightning Bolt", "Wrath of God", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    cast(&mut s, "Cloudshift");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gray Ogre").len(),
+        1,
+        "Bolt fizzled against the new object"
+    );
+    s.set_player_mana_pool(0, "2WW");
+    cast(&mut s, "Wrath of God");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}
+
 /// Cloudshift blinks a creature you control into a new object (counters
 /// gone); a creature you only borrowed stays under your control afterwards
 /// (ruling: it returns under your control).

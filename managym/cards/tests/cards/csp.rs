@@ -37,7 +37,7 @@ fn dark_depths_becomes_marit_lage_when_its_last_ice_counter_is_removed() {
 
 #[test]
 fn foundations_spell_flashfreeze() {
-    crate::check_counterspell("Flashfreeze", "Gray Ogre", "Sol Ring");
+    crate::check_counterspell("Flashfreeze", "Gray Ogre", "Bonesplitter");
 }
 
 #[test]
@@ -124,7 +124,7 @@ fn arcum_dagsson_makes_controller_sacrifice_artifact_creature() {
         play::{activate, settle},
     };
     use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Arcum Dagsson", "Juggernaut", "Gray Ogre", "Sol Ring"]);
+    let mut s = five_color_setup(&["Arcum Dagsson", "Juggernaut", "Gray Ogre", "Bonesplitter"]);
     let arcum = s.force_permanent_on_battlefield(0, "Arcum Dagsson");
     clear_summoning_sickness(&mut s, arcum);
     let jug = s.force_permanent_on_battlefield(1, "Juggernaut");
@@ -149,7 +149,7 @@ fn arcum_dagsson_does_nothing_when_its_target_is_gone() {
     };
     use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
     for target_leaves in [true, false] {
-        let mut s = five_color_setup(&["Arcum Dagsson", "Juggernaut", "Sol Ring"]);
+        let mut s = five_color_setup(&["Arcum Dagsson", "Juggernaut", "Bonesplitter"]);
         let arcum = s.force_permanent_on_battlefield(0, "Arcum Dagsson");
         clear_summoning_sickness(&mut s, arcum);
         let jug = s.force_permanent_on_battlefield(1, "Juggernaut");
@@ -635,5 +635,68 @@ mod commandeer {
         settle(&mut s);
         assert_eq!(s.game().state.players[1].mana_pool.total(), 0);
         assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    /// Rulings 2006-07-15: control flips before new targets are chosen, so
+    /// "target creature you control" is re-read for the new controller and
+    /// only the thief's creatures are offered (CR 108.4a, 115.7).
+    #[test]
+    fn a_relative_target_is_retargeted_from_the_new_controllers_point_of_view() {
+        let mut s = five_color_setup(&[
+            "Commandeer",
+            "Counterspell",
+            "Magic Damper",
+            "Gray Ogre",
+            "Bear Cub",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let damper = cast(&mut s, "Magic Damper");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let damper = now(&s, damper);
+        s.pass_priority();
+        commandeer_top_spell(&mut s, damper);
+        s.pass_priority();
+        s.pass_priority();
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(bear)));
+        assert!(!offered.contains(&Target::Permanent(ogre)));
+    }
+
+    /// Commandeer takes a noncreature permanent spell and it enters under the
+    /// thief's control (CR 108.4a); a creature spell is not a legal target.
+    #[test]
+    fn a_stolen_noncreature_permanent_spell_enters_under_the_thiefs_control() {
+        let mut s = five_color_setup(&["Commandeer", "Counterspell", "Bonesplitter"]);
+        let ring = cast(&mut s, "Bonesplitter");
+        crate::support::play::pay_rest(&mut s);
+        let ring = now(&s, ring);
+        s.pass_priority();
+        commandeer_top_spell(&mut s, ring);
+        s.pass_priority();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Bonesplitter").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Bonesplitter").is_empty());
+    }
+
+    #[test]
+    fn a_creature_spell_is_not_a_legal_commandeer_target() {
+        let mut s = five_color_setup(&["Commandeer", "Counterspell", "Gray Ogre"]);
+        s.set_player_mana_pool(0, "2R");
+        let ogre = cast(&mut s, "Gray Ogre");
+        let ogre = now(&s, ogre);
+        clear_hand(&mut s, 1);
+        for _ in 0..2 {
+            force_new_card_in_hand(&mut s, 1, "Counterspell");
+        }
+        let commandeer = force_new_card_in_hand(&mut s, 1, "Commandeer");
+        s.pass_priority();
+        s.set_player_mana_pool(1, "");
+        let _ = ogre;
+        assert!(
+            !castable(&mut s, commandeer),
+            "no noncreature spell to take"
+        );
     }
 }

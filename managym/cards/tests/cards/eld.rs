@@ -4971,6 +4971,26 @@ fn irencrag_feat_allows_one_more_spell_after_earlier_casts() {
     assert!(!can_cast(&s, third), "and no more after that");
 }
 
+/// A spell cast in response to Irencrag Feat counts before it resolves, yet
+/// exactly one more spell is still allowed afterwards (XMage `castOnStack`).
+#[test]
+fn irencrag_feat_allows_one_more_spell_after_casting_in_response() {
+    let mut s = five_color_setup(&["Irencrag Feat", "Lightning Bolt"]);
+    let feat = put_in_hand(&mut s, 0, "Irencrag Feat");
+    s.set_player_mana_pool(0, "1RRR");
+    cast_card(&mut s, feat);
+    s.set_player_mana_pool(0, "R");
+    let response = put_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, response);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    let next = put_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(can_cast(&s, next), "exactly one more spell");
+    bolt_player(&mut s, next, 1);
+    let last = put_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(!can_cast(&s, last), "and no more after that");
+}
+
 /// The limit ends with the turn and binds only the Feat's controller.
 #[test]
 fn irencrag_feat_limit_binds_its_controller_until_end_of_turn() {
