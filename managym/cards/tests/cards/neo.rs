@@ -3033,3 +3033,15 @@ fn march_of_reckless_joy_projects_the_group_remaining() {
     cast_exiled(&mut s, lions[1], "W");
     assert_eq!(plays(&s), vec![(true, None); 2]);
 }
+
+// Ruling 2022-02-18: on the stack the mana value is the chosen X plus 1.
+#[test]
+fn march_of_reckless_joy_mana_value_is_x_plus_one_on_the_stack() {
+    use crate::support::{inspect::stack_spell_card, play::cast};
+    let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY]);
+    s.set_player_mana_pool(0, "3R");
+    cast(&mut s, MARCH_OF_RECKLESS_JOY);
+    choose_mode(&mut s, 3);
+    let spell = stack_spell_card(&s, MARCH_OF_RECKLESS_JOY);
+    assert_eq!(s.game().state[spell].mana_value_with_x(3), 4);
+}

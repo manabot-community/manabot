@@ -2274,3 +2274,23 @@ fn cling_to_dust_fizzles_when_its_target_leaves_the_graveyard() {
     assert_eq!(s.life(0), life);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
+
+/// Ruling 2020-01-24: an enchantment creature card is a creature card, so it
+/// gains 3 life and does not draw.
+#[test]
+fn cling_to_dust_treats_an_enchantment_creature_as_a_creature() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::{cast, pay_rest, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Cling to Dust", "Aphemia, the Cacophony"]);
+    let card = plant_in_graveyard(&mut s, 1, "Aphemia, the Cacophony");
+    let (life, hand) = (s.life(0), s.zone_size(0, ZoneType::Hand));
+    cast(&mut s, "Cling to Dust");
+    assert!(s.choose_target(Target::GraveyardCard(card)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), life + 3);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}
