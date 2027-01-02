@@ -1781,3 +1781,57 @@ fn wish_resolves_and_grants_an_outside_the_game_play() {
     let wish = crate::support::inspect::owned_card(&s, 0, "Wish");
     assert_eq!(zone_of(&s, wish), Some(ZoneType::Graveyard));
 }
+
+/// Wish offers the sideboard's cards only once it resolves, at their normal
+/// costs and timing; the choice is made when playing, not when Wish resolves.
+#[test]
+fn wish_offers_outside_game_plays_at_normal_cost_and_timing() {
+    use crate::support::{
+        game::{deck, force_new_card_in_hand},
+        play::cast_card,
+    };
+    use managym::{flow::turn::StepKind, state::player::ManaPayment};
+    let mut s = Scenario::with_sideboards(
+        deck(&[("Island", 35), ("Wish", 4)]),
+        deck(&[("Island", 40)]),
+        deck(&[("Lightning Bolt", 1), ("Mountain", 1)]),
+        deck(&[]),
+        71,
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let outside = |s: &Scenario| {
+        s.action_space()
+            .actions
+            .iter()
+            .filter(|a| {
+                matches!(a, Action::PlayLand { object, .. } | Action::CastSpell { object, .. }
+                    if s.game().state.is_outside_game(*object))
+            })
+            .count()
+    };
+    assert_eq!(outside(&s), 0);
+    s.set_player_mana_pool(0, "2R");
+    let wish = force_new_card_in_hand(&mut s, 0, "Wish");
+    cast_card(&mut s, wish);
+    crate::support::play::resolve_top(&mut s);
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(outside(&s), 2, "the land and the Bolt");
+    let bolt = s
+        .action_space()
+        .actions
+        .iter()
+        .find_map(|a| match a {
+            Action::CastSpell { object, .. } if s.game().state.is_outside_game(*object) => {
+                Some(*object)
+            }
+            _ => None,
+        })
+        .expect("Bolt is offered");
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s.action_space().actions.iter().any(|a| matches!(
+        a, Action::CastSpell { object, .. } if *object == bolt
+    )), "costs still have to be paid");
+}

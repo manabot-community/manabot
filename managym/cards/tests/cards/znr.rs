@@ -1664,3 +1664,14 @@ fn sea_gate_restoration_draws_hand_plus_one() {
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), before + before + 1);
 }
+
+/// With no other cards in hand Sea Gate Restoration still draws one card.
+#[test]
+fn sea_gate_restoration_with_an_empty_hand_draws_one() {
+    let mut s = five_color_setup(&["Sea Gate Restoration"]);
+    crate::support::play::cast_owned(&mut s, "Sea Gate Restoration");
+    assert!(hand(&s, 0).is_empty());
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 1);
+}

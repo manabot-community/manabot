@@ -879,3 +879,30 @@ fn silence_does_not_stop_its_caster_from_casting() {
     s.set_player_mana_pool(0, "R");
     assert!(crate::support::play::castable(&mut s, bolt));
 }
+
+/// Silence stops only casting: an opponent may still activate abilities, and
+/// may still cast spells in response before Silence resolves.
+#[test]
+fn silence_leaves_abilities_and_responses_alone() {
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Silence", "Lightning Bolt", "Mishra's Bauble"]);
+    s.force_permanent_on_battlefield(1, "Mishra's Bauble");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    crate::support::play::cast_owned(&mut s, "Silence");
+    crate::support::play::spend_colorless(&mut s);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(crate::support::play::castable(&mut s, bolt), "in response");
+    s.pass_priority();
+    settle(&mut s);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    s.set_player_mana_pool(1, "R");
+    assert!(!crate::support::play::castable(&mut s, bolt), "after Silence");
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ActivateAbility { .. })));
+}

@@ -1555,3 +1555,14 @@ fn searing_blaze_deals_one_or_three_with_landfall() {
     assert_eq!(run(false), (19, 1));
     assert_eq!(run(true), (17, 3));
 }
+
+/// Searing Blaze needs two targets as it is cast: a player and a creature that
+/// player controls. With no creature on the battlefield it cannot be cast.
+#[test]
+fn searing_blaze_cannot_be_cast_without_a_creature_to_target() {
+    let mut s = five_color_setup(&["Searing Blaze", "Craw Wurm"]);
+    let blaze = force_new_card_in_hand(&mut s, 0, "Searing Blaze");
+    assert!(!crate::support::play::castable_with_pool(&mut s, "RR", blaze));
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    assert!(crate::support::play::castable_with_pool(&mut s, "RR", blaze));
+}

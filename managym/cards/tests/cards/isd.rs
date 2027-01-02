@@ -1759,3 +1759,17 @@ fn past_in_flames_grants_flashback_to_the_graveyard() {
     settle(&mut s);
     assert!(can_cast(&s, crate::support::inspect::now(&s, bolt)));
 }
+
+/// Past in Flames only affects the cards in the graveyard as it resolves; an
+/// instant that arrives later in the turn gains no flashback.
+#[test]
+fn past_in_flames_does_not_reach_cards_that_arrive_later() {
+    let mut s = five_color_setup(&["Past in Flames", "Lightning Bolt"]);
+    cast_owned(&mut s, "Past in Flames");
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    let bolt = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let bolt = move_card(&mut s, bolt, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "R");
+    assert!(!crate::support::play::castable(&mut s, bolt));
+}
