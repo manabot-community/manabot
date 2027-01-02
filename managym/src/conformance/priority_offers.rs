@@ -1,92 +1,47 @@
 //! Try published casts and activations without consuming the case's choice stream.
-use std::fmt;
-
-use rand::{seq::index, Rng, SeedableRng};
+use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
-use serde_json::Value;
 
-use super::encode_action;
+use super::encode_actions;
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind},
     flow::{game::Game, search::mix_seed},
 };
 
-const MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE: usize = 4;
+const MAX_FORKS: usize = 4;
 const MAX_FOLLOW_UP_CHOICES: usize = 16;
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct PriorityOfferCounts {
-    offers_seen: usize,
     forks: usize,
     follow_up_choices: usize,
     payment_entries: usize,
     payment_decisions: usize,
 }
 
-#[derive(Debug)]
-pub(super) struct PriorityOfferFailure {
-    seed: u64,
-    step: usize,
-    offer_index: Option<usize>,
-    action: Value,
-    choice_prefix: Vec<Value>,
-    error: String,
-}
-
-impl fmt::Display for PriorityOfferFailure {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "priority offer after {} commands (seed={}",
-            self.step, self.seed
-        )?;
-        if let Some(index) = self.offer_index {
-            let prefix = serde_json::to_string(&self.choice_prefix).map_err(|_| fmt::Error)?;
-            write!(
-                f,
-                ", offer_index={index}, action={}, choice_prefix={prefix}",
-                self.action
-            )?;
-        }
-        write!(f, "): {}", self.error)
-    }
-}
-
-fn active_space(game: &Game) -> Result<Option<&ActionSpace>, String> {
-    if game.is_game_over() {
-        return Ok(None);
-    }
-    let space = game
-        .action_space()
-        .ok_or("missing non-terminal action space")?;
+fn nonempty_actions(space: &ActionSpace) -> Result<&[Action], String> {
     if space.actions.is_empty() {
         return Err(format!("empty non-terminal action space: {:?}", space.kind));
     }
-    Ok(Some(space))
+    Ok(&space.actions)
 }
 
+/// Only a priority decision completes a sample, even when it offers no casts or activations.
 pub(super) fn check_priority_offers(
     game: &Game,
     seed: u64,
-    step: usize,
-) -> Result<PriorityOfferCounts, PriorityOfferFailure> {
-    let failure = |error| PriorityOfferFailure {
-        seed,
-        step,
-        offer_index: None,
-        action: Value::Null,
-        choice_prefix: Vec::new(),
-        error,
+    commands: usize,
+) -> Result<Option<PriorityOfferCounts>, String> {
+    let Some(space) = game
+        .action_space()
+        .filter(|space| space.kind == ActionSpaceKind::Priority)
+    else {
+        return Ok(None);
     };
-    let mut counts = PriorityOfferCounts::default();
-    let Some(space) = active_space(game).map_err(failure)? else {
-        return Ok(counts);
-    };
-    if space.kind != ActionSpaceKind::Priority {
-        return Ok(counts);
-    }
-    let mut offers: Vec<_> = space
-        .actions
+    let actions = nonempty_actions(space).map_err(|error| {
+        format!("priority offer after {commands} commands (seed={seed}): {error}")
+    })?;
+    let mut offers: Vec<_> = actions
         .iter()
         .enumerate()
         .filter_map(|(i, action)| {
@@ -99,54 +54,62 @@ pub(super) fn check_priority_offers(
             .then_some(i)
         })
         .collect();
-    counts.offers_seen = offers.len();
-    if offers.len() > MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE {
+    if offers.len() > MAX_FORKS {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
-        offers = index::sample(&mut rng, offers.len(), MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE)
-            .iter()
-            .map(|i| offers[i])
+        offers = offers
+            .choose_multiple(&mut rng, MAX_FORKS)
+            .copied()
             .collect();
         offers.sort_unstable();
     }
 
+    let mut counts = PriorityOfferCounts::default();
+    let mut choices = Vec::new();
     for index in offers {
-        let action = encode_action(&space.actions[index]).map_err(failure)?;
-        let mut choice_prefix = Vec::new();
-        let mut rng = ChaCha8Rng::seed_from_u64(mix_seed(seed, index as u64));
-        let mut fork = game.fork_unobserved();
-        counts.forks += 1;
-        let mut entered_payment = false;
-        let mut walk = || -> Result<(), String> {
-            fork.step(index).map_err(|error| error.to_string())?;
-            while let Some(next) = active_space(&fork)? {
-                if next.kind == ActionSpaceKind::Priority
-                    || choice_prefix.len() == MAX_FOLLOW_UP_CHOICES
-                {
-                    break;
-                }
-                // Payment queries measure coverage only. Suspensions can hide a cost.
-                if fork.paying().is_some() || fork.pending_receipt().is_some() {
-                    counts.payment_entries += usize::from(!entered_payment);
-                    entered_payment = true;
-                    counts.payment_decisions += 1;
-                }
-                let choice = rng.gen_range(0..next.actions.len());
-                choice_prefix.push(encode_action(&next.actions[choice])?);
-                counts.follow_up_choices += 1;
-                fork.step(choice).map_err(|error| error.to_string())?;
+        choices.clear();
+        let payments = match walk(game, seed, index, &mut choices) {
+            Ok(payments) => payments,
+            Err(error) => {
+                let action = encode_actions(&actions[index])?;
+                let prefix = encode_actions(&choices)?;
+                return Err(format!(
+                    "priority offer after {commands} commands (seed={seed}, offer_index={index}, action={action}, choice_prefix={prefix}): {error}"
+                ));
             }
-            Ok(())
         };
-        walk().map_err(|error| PriorityOfferFailure {
-            seed,
-            step,
-            offer_index: Some(index),
-            action,
-            choice_prefix,
-            error,
-        })?;
+        counts.forks += 1;
+        counts.follow_up_choices += choices.len();
+        counts.payment_entries += usize::from(payments > 0);
+        counts.payment_decisions += payments;
     }
-    Ok(counts)
+    Ok(Some(counts))
+}
+
+fn walk(
+    game: &Game,
+    seed: u64,
+    mut index: usize,
+    choices: &mut Vec<Action>,
+) -> Result<usize, String> {
+    let mut fork = game.fork_unobserved();
+    let mut rng = ChaCha8Rng::seed_from_u64(mix_seed(seed, index as u64));
+    let mut payments = 0;
+    while !fork.step(index).map_err(|error| error.0)? {
+        let next = fork
+            .action_space()
+            .ok_or("missing non-terminal action space")?;
+        let actions = nonempty_actions(next)?;
+        if next.kind == ActionSpaceKind::Priority || choices.len() == MAX_FOLLOW_UP_CHOICES {
+            break;
+        }
+        // Payment queries measure coverage only. Suspensions can hide a cost.
+        if fork.paying().is_some() || fork.pending_receipt().is_some() {
+            payments += 1;
+        }
+        index = rng.gen_range(0..actions.len());
+        choices.push(actions[index].clone());
+    }
+    Ok(payments)
 }
 
 #[cfg(test)]
@@ -167,11 +130,11 @@ pub(super) mod tests {
         },
     };
 
-    fn probe(game: &Game) -> Result<PriorityOfferCounts, PriorityOfferFailure> {
+    fn probe(game: &Game) -> Result<PriorityOfferCounts, String> {
         let before = checkpoint(game).unwrap();
         let result = check_priority_offers(game, 24301, 16);
         assert_eq!(checkpoint(game).unwrap(), before);
-        result
+        result.map(|counts| counts.expect("expected a priority decision"))
     }
 
     fn check_unpayable(game: &mut Game, spell: ObjectId) {
@@ -244,21 +207,19 @@ pub(super) mod tests {
         forge_flashback(&mut rubble, spell);
         for (game, targeted) in [(forged_audience(), false), (rubble, true)] {
             let failure = probe(&game).unwrap_err();
-            assert_eq!((failure.seed, failure.step), (24301, 16));
             let space = game.action_space().unwrap();
             let index = space.actions.len() - 1;
-            assert_eq!(failure.offer_index, Some(index));
-            assert_eq!(
-                failure.action,
-                encode_action(&space.actions[index]).unwrap()
-            );
-            assert_eq!(
-                failure.error, "empty non-terminal action space: PayOrNot",
-                "{failure}"
-            );
-            assert_eq!(failure.choice_prefix.len(), usize::from(targeted));
+            let action = encode_actions(&space.actions[index]).unwrap();
+            let start = format!("priority offer after 16 commands (seed=24301, offer_index={index}, action={action}, choice_prefix=");
+            let prefix = failure
+                .strip_prefix(&start)
+                .unwrap()
+                .strip_suffix("): empty non-terminal action space: PayOrNot")
+                .unwrap();
+            let choices: Vec<serde_json::Value> = serde_json::from_str(prefix).unwrap();
+            assert_eq!(choices.len(), usize::from(targeted));
             if targeted {
-                assert!(failure.choice_prefix[0].get("ChooseTarget").is_some());
+                assert!(choices[0].get("ChooseTarget").is_some());
             }
         }
     }
@@ -272,13 +233,12 @@ pub(super) mod tests {
             ability_index: 99,
         }];
         let failure = probe(&game).unwrap_err();
-        assert_eq!(failure.error, "invalid ability index");
-        assert!(failure.action.get("ActivateAbility").is_some());
+        assert!(failure.ends_with("invalid ability index"));
+        assert!(failure.contains("ActivateAbility"));
         game.action_space_mut().unwrap().actions.clear();
-        assert_eq!(
-            probe(&game).unwrap_err().error,
-            "empty non-terminal action space: Priority"
-        );
+        assert!(probe(&game)
+            .unwrap_err()
+            .ends_with("empty non-terminal action space: Priority"));
     }
 
     #[test]
@@ -313,10 +273,9 @@ pub(super) mod tests {
         let index = cast_offer(&game, spell).unwrap();
         let cast = game.action_space().unwrap().actions[index].clone();
         game.action_space_mut().unwrap().actions = vec![cast; 10];
-        let counts = check_priority_offers(&game, 24301, 512).unwrap();
-        assert_eq!(counts.offers_seen, 10);
-        assert_eq!(counts.forks, MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE);
+        let counts = probe(&game).unwrap();
+        assert_eq!(counts.forks, MAX_FORKS);
         assert_eq!(counts.payment_entries, counts.forks);
-        assert_eq!(counts, check_priority_offers(&game, 24301, 512).unwrap());
+        assert_eq!(counts, probe(&game).unwrap());
     }
 }

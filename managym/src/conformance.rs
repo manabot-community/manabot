@@ -395,8 +395,8 @@ fn semantic_action_index(game: &Game, expected: &Value) -> Result<usize, String>
     }
 }
 
-fn encode_action(action: &crate::agent::action::Action) -> Result<Value, String> {
-    serde_json::to_value(CardKeys::new(default_content_pack()).encode(action))
+fn encode_actions(actions: &impl Serialize) -> Result<Value, String> {
+    serde_json::to_value(CardKeys::new(default_content_pack()).encode(actions))
         .map_err(|error| error.to_string())
 }
 
@@ -413,7 +413,7 @@ fn selected_action(game: &Game, index: usize) -> Result<(String, String, Value),
     Ok((
         format!("{:?}", space.kind),
         format!("{:?}", action.action_type()),
-        encode_action(action)?,
+        encode_actions(action)?,
     ))
 }
 

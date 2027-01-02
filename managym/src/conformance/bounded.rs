@@ -21,7 +21,7 @@ use super::{
     CONTRACT_ID, OPTIMIZED_ID, REFERENCE_ID,
 };
 use crate::{
-    agent::action::{Action, ActionSpace, ActionSpaceKind},
+    agent::action::{Action, ActionSpace},
     cards::content_pack::default_content_pack,
     flow::{
         ability_coverage::{AbilityCounts, CoverageKey},
@@ -376,12 +376,7 @@ pub(super) fn run_case(
                 }
                 probe_samples += 1;
             }
-            if priority_due
-                && game
-                    .action_space()
-                    .is_some_and(|space| space.kind == ActionSpaceKind::Priority)
-            {
-                check_priority_offers(game, seed, commands).map_err(|error| error.to_string())?;
+            if priority_due && check_priority_offers(game, seed, commands)?.is_some() {
                 last_priority_probe = Some(commands);
             }
             Ok(())
@@ -638,6 +633,7 @@ pub(super) fn replay_failure_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::conformance::priority_offers::tests::forged_audience;
     use std::{
         cell::Cell,
         fs,
@@ -880,8 +876,7 @@ mod tests {
             move |execution| {
                 remaining -= 1;
                 if remaining == 0 {
-                    *execution =
-                        Execution::Native(super::super::priority_offers::tests::forged_audience());
+                    *execution = Execution::Native(forged_audience());
                 }
             }
         }
@@ -942,21 +937,13 @@ mod tests {
         let outcome = run_case(
             case,
             None,
-            Actions::Choose(&mut |_, space, _| {
-                Some(
-                    space
-                        .actions
-                        .iter()
-                        .position(|action| matches!(action, Action::PassPriority { .. }))
-                        .unwrap_or(0),
-                )
-            }),
+            Actions::Choose(&mut choose_uniform),
             case_clock,
             |_, _| Err("unexpected timeout".into()),
             |execution| {
                 commands += 1;
                 *execution = Execution::Native(if commands == 512 {
-                    super::super::priority_offers::tests::forged_audience()
+                    forged_audience()
                 } else {
                     payable.clone()
                 });
