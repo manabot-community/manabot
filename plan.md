@@ -307,3 +307,6 @@ Raw Scryfall ruling text is cached locally in `.lf/scratch/scryfall_rulings_raw.
 7. **`chk.desperate_ritual` — Splice onto Arcane**
    - **Step:** Casting an Arcane spell (`Lava Spike`, `Disrupting Shoal`, or `Desperate Ritual`) with multiple spliceable cards in hand.
    - **Growth axis:** Multiple Arcane / Splice cards in hand (2–4 copies of Desperate Ritual + other Arcane cards).
+
+## Pass log
+- Pass 1 (done): slice-1 cards lava_spike, desperate_ritual, metallic_rebuke, cloudshift, otherworldly_gaze, faithful_mending, marrow_shards authored in `data/*.json` + witness tests (aer/avr/chk/mid/nph.rs). Remaining for slice-1: cling_to_dust, meltdown, molten_rain, cleansing_wildfire, inevitable_betrayal, kozileks_command, legion_leadership, beyeen_veil, emerias_call (+ angel token). Findings: cards need a stack target to be castable in tests (counterspells); Improvise test via `Action::WaterbendTap`; printings/fixtures/rulings refresh deferred to final slice.
