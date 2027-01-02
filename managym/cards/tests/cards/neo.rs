@@ -3035,7 +3035,7 @@ fn march_of_reckless_joy_projects_the_group_remaining() {
 }
 
 // Oracle: exactly the top X cards are exiled, X = 0 exiles nothing, and the
-// spell is an instant (castable on the opponent's turn).
+// spell is an instant (castable outside a main phase).
 #[test]
 fn march_of_reckless_joy_exiles_exactly_x_cards_at_instant_speed() {
     let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY, "Savannah Lions"]);
@@ -3047,7 +3047,7 @@ fn march_of_reckless_joy_exiles_exactly_x_cards_at_instant_speed() {
     s.assert_zone_size(0, ZoneType::Exile, 0);
     let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY]);
     let march = crate::support::game::force_new_card_in_hand(&mut s, 0, MARCH_OF_RECKLESS_JOY);
-    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert!(castable_with_pool(&mut s, "R", march));
 }
 
@@ -3080,7 +3080,7 @@ fn march_of_reckless_joy_cost_reduction_cannot_remove_the_red_mana() {
     crate::support::game::pin_top(&mut s, &["Savannah Lions"; 2]);
     s.set_player_mana_pool(0, "R");
     cast(&mut s, MARCH_OF_RECKLESS_JOY);
-    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 2);
     choose_mode(&mut s, 2);
     for &bolt in &bolts {
         select_card(&mut s, bolt);
